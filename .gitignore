@@ -1,0 +1,12 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Environment variables (secrets) — .env.example is committed
+.env
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db

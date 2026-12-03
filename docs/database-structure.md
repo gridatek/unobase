@@ -1,0 +1,159 @@
+# Database Structure
+
+> Status: draft.
+
+See also: [architecture.md](architecture.md) · [backend.md](backend.md)
+
+All database code is SQL, versioned in Git, and applied by **Flyway**.
+Business logic lives in **PostgreSQL functions**, kept separate from the table schema.
+Only `backend` connects to the database (see [Access rule](architecture.md#access-rule)).
+
+## Folder layout
+
+Each project's database code lives in a `db/` folder inside the project (see [Project structure](architecture.md#project-structure)).
+
+```text
+projects/
+└── <project>/
+    └── db/
+        ├── migrations/      (V__ table DDL)
+        ├── functions/       (R__ SQL functions)
+        ├── policies/        (R__ RLS policies)
+        └── seeds/
+            ├── shared/      (all environments)
+            ├── local/
+            ├── staging/
+            └── production/
+```
+
+## Folders
+
+### `migrations/` — table structure (versioned)
+
+- Flyway **versioned** scripts: `V<version>__<name>.sql`
+- Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints.
+- Each script runs **once**, in order. Once applied, it is never edited — changes go in a new script.
+
+### `functions/` — business logic (repeatable)
+
+- Flyway **repeatable** scripts: `R__<name>.sql`
+- Contains SQL functions written with `CREATE OR REPLACE FUNCTION`.
+- Re-applied automatically whenever the file changes. The file always describes the **current** version of the function.
+- Kept apart from `migrations/`: functions do not live with the schema.
+
+### `policies/` — security (repeatable)
+
+- Flyway **repeatable** scripts: `R__<name>.sql`
+- Contains Row-Level Security: `ENABLE ROW LEVEL SECURITY`, `CREATE POLICY`.
+- Re-applied automatically whenever the file changes.
+
+### `seeds/` — data (repeatable, per environment)
+
+| Folder | Loaded in | Purpose |
+|---|---|---|
+| `shared/` | every environment | Reference / lookup data needed everywhere |
+| `local/` | local development | Dev fixtures |
+| `staging/` | staging | QA / test data |
+| `production/` | production | Essential production defaults |
+
+- On startup, `shared/` is loaded, then the folder matching the active environment.
+- Seeds are repeatable, so they re-run when changed and must be safe to run more than once.
+
+## Postgres schemas
+
+> "Schema" here means a **namespace (folder) inside the database**, not the table structure.
+
+### The rule
+
+> **Only functions in `public` are exposed. Every other schema is private.**
+
+| Schema | Contains | Created by | Reachable by clients |
+|---|---|---|---|
+| `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
+| `private` | Project tables, plus internal helper functions — the **default** schema | The framework | **Never** directly |
+| `auth` | `users`, `sessions`, helper `auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
+| `storage` | `files` (see [storage.md](storage.md)) | Starter migration | **Never** directly |
+| *any other* | The developer may create more schemas (e.g. `billing`, `catalog`) to organize a bigger project | The developer | **Never** directly |
+
+Signup, login and file upload are `backend` endpoints, not SQL functions — so `auth` and `storage` never need to be exposed.
+
+```text
+database
+├── public
+│     ├── public.create_project()    → POST /rpc/create_project
+│     └── public.list_my_projects()  → POST /rpc/list_my_projects
+├── private
+│     ├── private.projects           (table)
+│     └── private.some_helper()      (internal helper)
+├── auth
+│     ├── auth.users, auth.sessions  (tables)
+│     └── auth.user_id()             (helper)
+└── storage
+      └── storage.files              (table)
+```
+
+### Handled by the framework
+
+- Creates the `private` schema on first startup, before the project's migrations run (`public` exists in every database).
+- Exposes **only** functions in `public` at `/rpc/*`. Every other schema is unreachable from outside — the framework only looks at `public`, so new schemas need no configuration.
+- Sets `private` as Flyway's **default schema**: anything created without a schema prefix lands in `private`, so nothing is exposed by accident. Exposing a function always requires writing `public.` explicitly.
+- Never exposes functions that belong to a Postgres extension, even if the extension was installed in `public`.
+- **Refuses to start if a table exists in `public`** — a table there is almost always a mistake. The error message names the table(s) found.
+
+### What the developer writes
+
+```text
+migrations/  →  CREATE TABLE private.projects ...
+functions/   →  CREATE OR REPLACE FUNCTION public.create_project ...   (exposed)
+                CREATE OR REPLACE FUNCTION private.current_user_id ... (internal)
+policies/    →  CREATE POLICY ... ON private.projects ...
+```
+
+RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`private`). The `policies/` folder is only how the files are organized in Git.
+
+## Execution order
+
+1. `migrations/` — pending versioned scripts, in version order
+2. Repeatable scripts (`functions/`, `policies/`, `seeds/shared/`, `seeds/<env>/`) — any whose content changed, in name order (see below)
+
+## Naming rule for repeatable scripts
+
+Flyway runs all repeatable (`R__`) scripts from all folders **together, sorted alphabetically by name** — the folder they are in does not matter. Two problems follow:
+
+- **Order:** a policy that uses a function must run after that function; a seed must run after the policies and functions it relies on.
+- **Duplicates:** two `R__` files with the same name in different folders (e.g. `functions/R__projects.sql` and `policies/R__projects.sql`) make Flyway fail.
+
+To solve both, every repeatable script follows this pattern:
+
+```text
+R__<group>_<order>_<name>.sql
+```
+
+| Part | Meaning |
+|---|---|
+| `<group>` | One digit, fixed per folder (table below) — guarantees folders run in the right order |
+| `<order>` | Three digits, position inside the folder — numbered in steps of 10 to leave room (`010`, `020`, `030`…) |
+| `<name>` | Short snake_case description |
+
+| Group | Folder | Runs |
+|---|---|---|
+| `1` | `functions/` | first |
+| `2` | `policies/` | after functions |
+| `3` | `seeds/shared/` | after policies |
+| `4` | `seeds/<env>/` | last |
+
+Examples:
+
+```text
+functions/R__1_010_current_user_id.sql
+functions/R__1_020_create_project.sql      (uses current_user_id → higher number)
+policies/R__2_010_projects.sql
+seeds/shared/R__3_010_countries.sql
+seeds/local/R__4_010_demo_users.sql
+```
+
+Notes:
+
+- Versioned scripts (`V__`) in `migrations/` always run **before** all repeatable scripts, so functions and policies can rely on the tables existing.
+- When a repeatable script changes, **only that script** re-runs. Scripts that depend on it are not re-run automatically.
+
