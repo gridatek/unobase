@@ -26,3 +26,7 @@ Why:
 - **Memory** (~200–300 MB on the JVM) fits easily on a small VPS. A GraalVM native image (~80 MB) is possible later as an optimization.
 
 Custom endpoints written by the developer are therefore written in **Java**.
+
+### Other languages (future)
+
+Java is the **first** implementation, not the only one. Other `backend` languages (TypeScript/Node first) can be added later by implementing the same **specification** and passing the same **HTTP test suite**. The `db/` folder, the database and the frontend do not change. See [Multi-language backends](architecture.md#multi-language-backends-future).

@@ -34,6 +34,7 @@ monobase/                           (Nx workspace)
 ├── nx.json
 ├── package.json
 ├── framework/                      ← the framework itself
+│   ├── spec/                       (the contract: HTTP API + Postgres conventions — see Multi-language backends)
 │   ├── spring-boot-starter/        (Maven library: auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
 │   ├── client/                     (TypeScript client for frontends)
 │   └── admin-ui/                   (Angular admin library, included by each project — later)
@@ -44,6 +45,45 @@ monobase/                           (Nx workspace)
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `spring-boot-starter`), exactly as an outside user's project would.
 - Later, an **Nx generator** can create new projects in `projects/` with the standard layout (see [Later](#later-not-in-the-poc)).
 - **Nx + Maven:** Nx's Maven support is less mature than its Gradle support (official Maven plugin or the community `@jnxplus/nx-maven`) — to verify when setting up the workspace.
+
+## Multi-language backends (future)
+
+Java is the first `backend` language, not the only one. The framework is designed so that **other languages can be added later** (TypeScript/Node first, then maybe Python or Go).
+
+### Only `backend` is Java
+
+| Part | Language | Tied to Java? |
+|---|---|---|
+| `db/` (migrations, functions, policies, seeds) | SQL | No |
+| Schema rule (only `public` exposed) | PostgreSQL | No |
+| Passing the user (`SET LOCAL ROLE`, `app.user_id`, `auth.user_id()`) | PostgreSQL | No |
+| Auth and storage tables | SQL | No |
+| HTTP API (`POST /rpc/<name>`, login, upload…) | HTTP | No |
+| `frontend` + TypeScript client | TypeScript | No |
+| Docker, ports, `.env` | Configuration | No |
+| **`backend` runtime** | **Java** | **Yes — the only part** |
+
+Adding a language = writing **another `backend` runtime** that follows the same rules. The SQL, the database and the frontend stay exactly the same.
+
+### Rules that keep this possible
+
+1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON, the Postgres conventions (roles, settings, schemas) and the folder layout. The Java backend is the first implementation of this spec.
+2. **A shared test suite:** API and E2E tests are black-box HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they work for any language. A new backend is complete when it passes the same tests.
+3. **Migrations without Java:** other backends run Flyway through its command-line tool or Docker image, with the same `db/` files. The migration format never changes.
+4. **No Java-only behavior:** anything the Java backend does must be described in the spec, never only in code.
+
+### Future workspace
+
+```text
+framework/
+├── spec/                    (the contract)
+├── spring-boot-starter/     (Java — POC)
+├── node/                    (TypeScript — later)
+├── python/                  (later, maybe)
+└── client/
+```
+
+**For the POC:** Java only — but rules 1–4 apply from the start.
 
 ### `demo` — the example project (dogfooding)
 
