@@ -5,8 +5,10 @@ import type { Hono } from 'hono';
 
 import { createApp } from './app.ts';
 import { type Env, loadConfig, type MonobaseConfig } from './config.ts';
+import type { MonobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
 import { verifyDatabase } from './migrations/check.ts';
+import { createFileStore, type FileStore } from './storage/store.ts';
 
 export interface StartOptions {
   /** Defaults to `process.env`. */
@@ -14,7 +16,7 @@ export interface StartOptions {
   /** The project's local defaults, used when a variable is unset (see {@link loadConfig}). */
   defaults?: Env;
   /** Adds the project's own routes. */
-  configure?: (app: Hono, context: { config: MonobaseConfig; db: Db }) => void;
+  configure?: (app: Hono<MonobaseEnv>, context: { config: MonobaseConfig; db: Db; store: FileStore }) => void;
   /** Stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
 }
@@ -22,7 +24,8 @@ export interface StartOptions {
 export interface RunningServer {
   config: MonobaseConfig;
   db: Db;
-  app: Hono;
+  app: Hono<MonobaseEnv>;
+  store: FileStore;
   /** The port actually listened on (useful with `BACKEND_PORT=0`). */
   port: number;
   /** Stops accepting requests, then closes the database pool. */
@@ -45,8 +48,10 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     throw e;
   }
 
-  const app = createApp(db);
-  options.configure?.(app, { config, db });
+  const store = createFileStore(config.storage);
+  log(`storage = ${store.description}`);
+  const { app } = createApp({ config, db, store });
+  options.configure?.(app, { config, db, store });
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
     const s = serve({ fetch: app.fetch, port: config.port }, () => resolve(s));
@@ -74,7 +79,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     process.once('SIGTERM', stop);
   }
 
-  return { config, db, app, port, close };
+  return { config, db, app, store, port, close };
 }
 
 function log(message: string): void {

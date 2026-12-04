@@ -1,0 +1,361 @@
+/**
+ * The HTTP endpoints (auth, RPC, storage, access rules) on a real server, PostgreSQL migrated by Flyway with the demo
+ * project's db/ folder. They mirror the Playwright API tests (projects/demo/e2e/tests/api), which will also run
+ * against this backend once it is in Docker Compose (step 4 of docs/backend-node.md). Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+import { requireUser } from '../src/context.ts';
+import { type RunningServer, start } from '../src/server.ts';
+import { type Database, startDatabase } from './support.ts';
+
+const PASSWORD = 'correct-horse-battery';
+/** Made by the Java backend's encoder (Spring Security 7.2 DelegatingPasswordEncoder) for PASSWORD. */
+const SPRING_HASH = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
+
+let db: Database;
+let server: RunningServer;
+let base: string;
+let storageDir: string;
+
+before(async () => {
+  db = await startDatabase();
+  storageDir = mkdtempSync(join(tmpdir(), 'monobase-storage-'));
+  server = await start({
+    env: { ...db.env(), STORAGE_LOCAL_PATH: storageDir },
+    handleSignals: false,
+    configure: (app, { db: database }) => {
+      // A project route: requires login (not an open path) and runs as the current user.
+      app.get('/custom/whoami', async (c) => {
+        const user = requireUser(c);
+        const [row] = await database.asUser(user.id, (sql) => sql`SELECT current_setting('app.user_id') AS id`);
+        return c.json({ id: row!.id });
+      });
+    },
+  });
+  base = `http://localhost:${server.port}`;
+});
+
+after(async () => {
+  await server?.close();
+  await db?.stop();
+  if (storageDir) {
+    rmSync(storageDir, { recursive: true, force: true });
+  }
+});
+
+const uniqueEmail = () => `user-${randomUUID()}@example.com`;
+
+/** A response whose JSON body is untyped, to keep the assertions short. */
+type TestResponse = Omit<Response, 'json'> & { json(): Promise<any> };
+
+/** A small HTTP client: Bearer token, or a cookie jar of one cookie. */
+class Client {
+  token: string | undefined;
+  cookie: string | undefined;
+
+  constructor(token?: string) {
+    this.token = token;
+  }
+
+  async request(method: string, path: string, body?: unknown): Promise<TestResponse> {
+    const headers: Record<string, string> = {};
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.cookie) headers['Cookie'] = this.cookie;
+    let payload: string | FormData | undefined;
+    if (body instanceof FormData) {
+      payload = body;
+    } else if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      payload = typeof body === 'string' ? body : JSON.stringify(body);
+    }
+    const response = await fetch(base + path, { method, headers, body: payload });
+    const setCookie = response.headers.get('set-cookie');
+    if (setCookie) this.cookie = setCookie.split(';')[0];
+    return response as TestResponse;
+  }
+
+  get = (path: string) => this.request('GET', path);
+  post = (path: string, body?: unknown) => this.request('POST', path, body);
+  delete = (path: string) => this.request('DELETE', path);
+}
+
+async function signup(): Promise<{ email: string; token: string; api: Client }> {
+  const email = uniqueEmail();
+  const response = await new Client().post('/auth/signup', { email, password: PASSWORD });
+  assert.equal(response.status, 201);
+  const { token } = (await response.json()) as { token: string };
+  return { email, token, api: new Client(token) };
+}
+
+describe('auth', () => {
+  test('signup returns the user, a token and an HttpOnly session cookie', async () => {
+    const anon = new Client();
+    const email = uniqueEmail();
+    const response = await anon.post('/auth/signup', { email, password: PASSWORD });
+
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.user.email, email);
+    assert.match(body.user.id, /^[0-9a-f-]{36}$/);
+    assert.match(body.token, /^[A-Za-z0-9_-]{43}$/);
+    const cookie = response.headers.get('set-cookie')!;
+    assert.match(cookie, /^monobase_session=/);
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Strict/);
+    assert.match(cookie, /Path=\//);
+    assert.match(cookie, /Max-Age=2592000/);
+
+    // The cookie alone authenticates the next request.
+    const me = await anon.get('/auth/me');
+    assert.equal(me.status, 200);
+    assert.deepEqual(await me.json(), body.user);
+  });
+
+  test('passwords and tokens are stored like the Java backend does', async () => {
+    const { email, token } = await signup();
+    const [user] = await db.owner`SELECT id, password_hash FROM auth.users WHERE email = ${email}`;
+    assert.match(user!.password_hash, /^\{bcrypt\}\$2b\$10\$/);
+    const sessions = await db.owner`SELECT token_hash FROM auth.sessions WHERE user_id = ${user!.id}`;
+    assert.deepEqual(
+      sessions.map((s) => s.token_hash),
+      [createHash('sha256').update(token).digest('hex')],
+    );
+  });
+
+  test('a user created by the Java backend can log in', async () => {
+    const email = uniqueEmail();
+    await db.owner`INSERT INTO auth.users (email, password_hash) VALUES (${email}, ${SPRING_HASH})`;
+    const response = await new Client().post('/auth/login', { email, password: PASSWORD });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.email, email);
+  });
+
+  test('signing up twice with the same email is rejected', async () => {
+    const email = uniqueEmail();
+    await new Client().post('/auth/signup', { email, password: PASSWORD });
+    const again = await new Client().post('/auth/signup', { email: email.toUpperCase(), password: PASSWORD });
+    assert.equal(again.status, 409);
+    assert.deepEqual(await again.json(), { error: 'email_taken', message: 'An account with this email already exists' });
+  });
+
+  test('weak passwords, too long passwords, invalid emails and bad bodies are rejected', async () => {
+    const anon = new Client();
+    const short = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'short' });
+    assert.equal(short.status, 400);
+    assert.equal((await short.json()).error, 'weak_password');
+    const long = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'é'.repeat(40) });
+    assert.equal((await long.json()).error, 'password_too_long');
+    const email = await anon.post('/auth/signup', { email: 'not-an-email', password: PASSWORD });
+    assert.equal(email.status, 400);
+    assert.equal((await email.json()).error, 'invalid_email');
+    const body = await anon.post('/auth/signup', 'not json');
+    assert.equal(body.status, 400);
+    assert.equal((await body.json()).error, 'invalid_body');
+  });
+
+  test('login works with the right password only, and normalizes the email', async () => {
+    const user = await signup();
+    const wrong = await new Client().post('/auth/login', { email: user.email, password: 'wrong-password' });
+    assert.equal(wrong.status, 401);
+    assert.deepEqual(await wrong.json(), { error: 'invalid_credentials', message: 'Invalid email or password' });
+
+    const unknown = await new Client().post('/auth/login', { email: uniqueEmail(), password: PASSWORD });
+    assert.equal(unknown.status, 401);
+
+    const right = await new Client().post('/auth/login', { email: `  ${user.email.toUpperCase()} `, password: PASSWORD });
+    assert.equal(right.status, 200);
+    assert.equal((await right.json()).user.email, user.email);
+  });
+
+  test('a bearer token authenticates, and logout revokes it and clears the cookie', async () => {
+    const user = await signup();
+    assert.equal((await user.api.get('/auth/me')).status, 200);
+
+    const logout = await user.api.post('/auth/logout');
+    assert.equal(logout.status, 204);
+    assert.match(logout.headers.get('set-cookie')!, /^monobase_session=;.*Max-Age=0/);
+    assert.equal((await user.api.get('/auth/me')).status, 401);
+  });
+
+  test('requests without a session, or with an unknown token, are anonymous', async () => {
+    const me = await new Client().get('/auth/me');
+    assert.equal(me.status, 401);
+    assert.deepEqual(await me.json(), { error: 'unauthorized', message: 'Not logged in' });
+    assert.equal((await new Client('not-a-real-token').get('/auth/me')).status, 401);
+  });
+});
+
+describe('rpc', () => {
+  test('public functions are callable without logging in, with SQL defaults', async () => {
+    const withDefault = await new Client().post('/rpc/hello', {});
+    assert.equal(withDefault.status, 200);
+    assert.match(withDefault.headers.get('content-type')!, /^application\/json/);
+    assert.equal(await withDefault.json(), 'Hello, world!');
+
+    assert.equal(await (await new Client().post('/rpc/hello', { name: 'Monobase' })).json(), 'Hello, Monobase!');
+    assert.equal(await (await new Client().post('/rpc/hello')).json(), 'Hello, world!');
+  });
+
+  test('unknown functions and functions outside public are not found', async () => {
+    const missing = await new Client().post('/rpc/does_not_exist', {});
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { error: 'not_found', message: 'Function not found: does_not_exist' });
+    assert.equal((await new Client().post('/rpc/user_id', {})).status, 404);
+  });
+
+  test('unknown and missing arguments, and bodies that are not objects, are rejected', async () => {
+    const user = await signup();
+    const unknown = await user.api.post('/rpc/hello', { nope: 1 });
+    assert.equal(unknown.status, 400);
+    assert.deepEqual(await unknown.json(), { error: 'unknown_argument', message: 'Unknown argument(s): nope' });
+
+    const missing = await user.api.post('/rpc/create_project', {});
+    assert.deepEqual(await missing.json(), { error: 'missing_argument', message: 'Missing argument(s): project_name' });
+
+    const array = await user.api.post('/rpc/hello', [1]);
+    assert.equal((await array.json()).error, 'invalid_body');
+
+    const invalid = await user.api.post('/rpc/hello', '{not json');
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error, 'invalid_input');
+  });
+
+  test('creating a project requires login (RLS / grants: 403)', async () => {
+    const response = await new Client().post('/rpc/create_project', { project_name: 'x' });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, 'forbidden');
+  });
+
+  test('a function returning a row returns a JSON object', async () => {
+    const user = await signup();
+    const name = `project-${randomUUID()}`;
+    const response = await user.api.post('/rpc/create_project', { project_name: name });
+    assert.equal(response.status, 200);
+    const project = await response.json();
+    assert.equal(project.name, name);
+    assert.ok(project.id);
+  });
+
+  test('row-level security: users only see and delete their own projects', async () => {
+    const alice = await signup();
+    const bob = await signup();
+
+    const aliceProject = await (await alice.api.post('/rpc/create_project', { project_name: 'alice' })).json();
+    await bob.api.post('/rpc/create_project', { project_name: 'bob' });
+
+    const aliceList = await (await alice.api.post('/rpc/list_my_projects', {})).json();
+    assert.deepEqual(aliceList.map((p: { name: string }) => p.name), ['alice']);
+    const bobList = await (await bob.api.post('/rpc/list_my_projects', {})).json();
+    assert.deepEqual(bobList.map((p: { name: string }) => p.name), ['bob']);
+
+    assert.equal(await (await bob.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), false);
+    assert.equal(await (await alice.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), true);
+  });
+
+  test('a new user starts with no projects (empty set is [])', async () => {
+    const user = await signup();
+    assert.deepEqual(await (await user.api.post('/rpc/list_my_projects', {})).json(), []);
+  });
+
+  test('a bad value for a typed argument is invalid input', async () => {
+    const user = await signup();
+    const response = await user.api.post('/rpc/delete_project', { project_id: 'not-a-uuid' });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, 'invalid_input');
+  });
+});
+
+describe('access rules', () => {
+  test('project routes require login and run as the current user', async () => {
+    assert.equal((await new Client().get('/custom/whoami')).status, 401);
+    const user = await signup();
+    const me = await (await user.api.get('/auth/me')).json();
+    assert.deepEqual(await (await user.api.get('/custom/whoami')).json(), { id: me.id });
+  });
+
+  test('unknown paths: 401 when anonymous, 404 when logged in', async () => {
+    assert.equal((await new Client().get('/nothing-here')).status, 401);
+    const user = await signup();
+    const response = await user.api.get('/nothing-here');
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'not_found', message: 'Not found' });
+  });
+
+  test('health is open', async () => {
+    assert.equal((await new Client().get('/actuator/health')).status, 200);
+  });
+});
+
+describe('storage (local disk)', () => {
+  const file = (content: string, name = 'hello.txt', type = 'text/plain') => {
+    const form = new FormData();
+    form.append('file', new Blob([content], { type }), name);
+    return form;
+  };
+
+  test('upload, list, download and delete a private file', async () => {
+    const user = await signup();
+
+    const upload = await user.api.post('/storage/files', file('hello monobase'));
+    assert.equal(upload.status, 201);
+    const stored = await upload.json();
+    assert.equal(stored.name, 'hello.txt');
+    assert.equal(stored.size, 14);
+    assert.equal(stored.contentType, 'text/plain');
+    assert.match(stored.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/);
+
+    const list = await (await user.api.get('/storage/files')).json();
+    assert.deepEqual(list, [stored]);
+
+    const download = await user.api.get(`/storage/files/${stored.id}`);
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('content-type'), 'text/plain');
+    assert.equal(download.headers.get('content-length'), '14');
+    assert.equal(download.headers.get('content-disposition'), 'attachment; filename="hello.txt"');
+    assert.equal(await download.text(), 'hello monobase');
+
+    assert.equal((await user.api.delete(`/storage/files/${stored.id}`)).status, 204);
+    assert.equal((await user.api.get(`/storage/files/${stored.id}`)).status, 404);
+  });
+
+  test('non-ASCII names are kept and sent with an RFC 5987 file name', async () => {
+    const user = await signup();
+    const stored = await (await user.api.post('/storage/files', file('x', 'résumé été.txt'))).json();
+    assert.equal(stored.name, 'résumé été.txt');
+    const download = await user.api.get(`/storage/files/${stored.id}`);
+    assert.equal(
+      download.headers.get('content-disposition'),
+      `attachment; filename="r_sum_ _t_.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%C3%A9t%C3%A9.txt`,
+    );
+  });
+
+  test("users cannot see, download or delete another user's file", async () => {
+    const alice = await signup();
+    const bob = await signup();
+    const stored = await (await alice.api.post('/storage/files', file('secret'))).json();
+
+    assert.deepEqual(await (await bob.api.get('/storage/files')).json(), []);
+    assert.equal((await bob.api.get(`/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await bob.api.delete(`/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await alice.api.get(`/storage/files/${stored.id}`)).status, 200);
+  });
+
+  test('storage requires login; empty and missing files are rejected; files over 10 MB too', async () => {
+    assert.equal((await new Client().get('/storage/files')).status, 401);
+    const user = await signup();
+    const empty = await user.api.post('/storage/files', file(''));
+    assert.equal(empty.status, 400);
+    assert.equal((await empty.json()).error, 'empty_file');
+    const missing = await user.api.post('/storage/files', new FormData());
+    assert.equal(missing.status, 400);
+    assert.equal((await missing.json()).error, 'missing_file');
+    const big = await user.api.post('/storage/files', file('x'.repeat(10 * 1024 * 1024 + 1)));
+    assert.equal(big.status, 413);
+  });
+});

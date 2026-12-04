@@ -1,12 +1,70 @@
 import { Hono } from 'hono';
 
+import { authRoutes } from './auth/routes.ts';
+import { AuthService } from './auth/service.ts';
+import { readToken } from './auth/tokens.ts';
+import type { MonobaseConfig } from './config.ts';
+import type { MonobaseEnv } from './context.ts';
 import type { Db } from './db.ts';
+import { ApiError, errorBody, handleError } from './errors.ts';
+import { FunctionRegistry } from './rpc/registry.ts';
+import { rpcRoutes } from './rpc/routes.ts';
+import { storageRoutes } from './storage/routes.ts';
+import type { FileStore } from './storage/store.ts';
+
+export interface AppOptions {
+  config: MonobaseConfig;
+  db: Db;
+  store: FileStore;
+}
+
+export interface MonobaseApp {
+  app: Hono<MonobaseEnv>;
+  auth: AuthService;
+  functions: FunctionRegistry;
+}
 
 /**
- * The HTTP app. Step 1 of docs/backend-node.md: only the health check. RPC, auth and storage come next.
+ * Paths open without a session (the Java backend's default security rules). Everything else, including the
+ * project's own routes, requires a logged-in user: 401 otherwise.
  */
-export function createApp(db: Db): Hono {
-  const app = new Hono();
+export function isOpenPath(path: string): boolean {
+  return (
+    path === '/auth/signup' ||
+    path === '/auth/login' ||
+    path === '/auth/logout' ||
+    path === '/rpc' ||
+    path.startsWith('/rpc/') ||
+    path === '/actuator/health' ||
+    path.startsWith('/actuator/health/')
+  );
+}
+
+/**
+ * The HTTP app: health, auth, RPC and storage, with the same paths, status codes and JSON as the Java backend.
+ * Add the project's own routes to `app` afterwards; they require login unless their path is open.
+ */
+export function createApp({ config, db, store }: AppOptions): MonobaseApp {
+  const app = new Hono<MonobaseEnv>();
+  const auth = new AuthService(db, config.auth);
+  const functions = new FunctionRegistry(db);
+
+  app.onError(handleError);
+  app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
+
+  // Who is calling: the user of the session token (header or cookie), or null.
+  app.use('*', async (c, next) => {
+    c.set('user', await auth.findSession(readToken(c, config.auth.cookieName)));
+    await next();
+  });
+
+  // Access rule: login required, except on open paths.
+  app.use('*', async (c, next) => {
+    if (!c.get('user') && !isOpenPath(c.req.path)) {
+      throw ApiError.unauthorized();
+    }
+    await next();
+  });
 
   // Same path and body as the Java backend (Spring Boot Actuator).
   app.get('/actuator/health', async (c) => {
@@ -18,5 +76,9 @@ export function createApp(db: Db): Hono {
     }
   });
 
-  return app;
+  authRoutes(app, auth, config.auth);
+  rpcRoutes(app, functions, db);
+  storageRoutes(app, db, store);
+
+  return { app, auth, functions };
 }

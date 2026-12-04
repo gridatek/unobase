@@ -1,6 +1,11 @@
-export { createApp } from './app.ts';
+export { createApp, isOpenPath, type AppOptions, type MonobaseApp } from './app.ts';
+export { AuthService, type Session } from './auth/service.ts';
+export { hashPassword, verifyPassword } from './auth/passwords.ts';
+export { hashToken, newToken, readToken } from './auth/tokens.ts';
 export { ConfigError, type Env, loadConfig, type MonobaseConfig } from './config.ts';
+export { type CurrentUser, type MonobaseEnv, requireUser } from './context.ts';
 export { createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
+export { ApiError, handleError } from './errors.ts';
 export { flywayChecksum } from './migrations/checksum.ts';
 export {
   type AppliedMigration,
@@ -11,4 +16,7 @@ export {
 } from './migrations/check.ts';
 export { findScripts, locations, type Script } from './migrations/scripts.ts';
 export { checkPublicSchema, findPublicTables } from './public-schema-guard.ts';
+export { type RpcArg, type RpcFunction } from './rpc/function.ts';
+export { FunctionRegistry } from './rpc/registry.ts';
 export { type RunningServer, start, type StartOptions } from './server.ts';
+export { createFileStore, type FileStore, LocalFileStore, S3FileStore } from './storage/store.ts';

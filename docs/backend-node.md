@@ -1,6 +1,6 @@
 # Node Backend
 
-> Status: step 1 of the [implementation order](#implementation-order) is built (foundations: configuration, database pool, startup check, health endpoint). Steps 2–4 are not built yet. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
+> Status: steps 1 and 2 of the [implementation order](#implementation-order) are built (foundations, then the endpoints: RPC, auth, storage). Steps 3 and 4 (demo app in Docker Compose, shared E2E tests) are not built yet. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
 
 See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
 
@@ -67,11 +67,11 @@ The same database must work with both backends: a user created through Java can 
 
 | What | Rule |
 |---|---|
-| **Password hashes** | Spring stores `{bcrypt}$2a$10$…`. Node removes the `{bcrypt}` prefix to check a hash, and adds it when writing one. |
+| **Password hashes** | Spring stores `{bcrypt}$2a$10$…`. Node removes the `{bcrypt}` prefix to check a hash, and adds it when writing one (`{bcrypt}$2b$10$…`, which Spring accepts: checked with Spring Security 7.2). A test logs in with a hash made by Spring. |
 | **Session tokens** | 32 random bytes, base64url without padding. Only the SHA-256 hash (hex) is stored. Read from `Authorization: Bearer` first, then the session cookie. |
 | **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`, like `MonobaseDb.java`. |
 | **Migration check** | Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed. That equals the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer. Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file in `db/`. Also refuses to start if a table exists in `public`. |
-| **HTTP API** | Same endpoints, status codes and error body (`{error, message}`), checked by the shared Playwright tests. |
+| **HTTP API** | Same endpoints, status codes and error body (`{error, message}`), checked by the shared Playwright tests. RPC results are written as JSON by PostgreSQL in both backends, so they are identical. |
 
 ## Startup check rules
 
@@ -90,10 +90,27 @@ The Node check applies the rules of Flyway's `validate` with its default setting
 
 Callbacks (`db/callbacks`) are not migrations and are not checked.
 
+## Endpoints
+
+The same endpoints as the Java backend ([backend.md](backend.md#endpoints-provided-by-the-framework)), ported file by file:
+
+| Code | Java equivalent |
+|---|---|
+| `src/rpc/` (registry, SQL call, route) | `FunctionRegistry`, `RpcFunction`, `RpcController` |
+| `src/auth/` (passwords, tokens, service, routes) | `AuthService`, `AuthController`, `SessionAuthenticationFilter` |
+| `src/storage/` (local and S3 stores, routes) | `LocalFileStore`, `S3FileStore`, `StorageController` |
+| `src/errors.ts` (PostgreSQL error → status) | `ApiExceptionHandler` |
+| `src/app.ts` (who is calling, access rules) | `MonobaseAutoConfiguration` security rules |
+
+- **Access rules:** signup, login, logout, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise). A project adds routes with `start({ configure: (app, { db }) => … })`, reads the user with `requireUser(c)` and runs SQL as that user with `db.asUser(user.id, …)`.
+- **Uploads:** at most 10 MB (413 above), like the Java backend.
+- **Small differences** that the Playwright tests don't depend on: an unknown path answers 404 `{"error":"not_found"}` (and a wrong method also 404) where Spring answers 405 or its own error body; a malformed auth body or a missing upload field gets an `invalid_body` / `missing_file` code where Spring gives a generic 400.
+- **Exposed functions** are read from the catalog on the first call and cached, as in the Java backend. Editing a function's body only needs `migrate`; adding a function or changing its arguments also needs a restart of the backend.
+
 ## Implementation order
 
 1. **Foundations** *(built)*: framework skeleton, configuration from environment variables, database pool, migration check (with the checksum test), public-schema guard, `/actuator/health`.
-2. **Endpoints:** RPC (find the exposed functions, call them), then auth (signup, login, logout, me), then storage (local and S3).
+2. **Endpoints** *(built)*: RPC (find the exposed functions, call them), then auth (signup, login, logout, me), then storage (local and S3).
 3. **Running it:** the demo app, a Dockerfile and the Compose service.
 4. **CI:** E2E grows from 2 to 4 jobs (Java or Node × local or S3), plus the test where both backends start on the same database.
 
