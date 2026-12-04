@@ -76,8 +76,10 @@ For now the map is written by hand. Later, the CLI can generate it from the data
 
 ## In the workspace
 
-- Projects import `@monobase-dev/client`. A tsconfig `paths` entry points the import at `framework/client/src`, so there's no build step or npm link during development.
-- `nx run client:build` compiles it to `framework/client/dist`.
+- **Projects use the published npm package**, exactly as an outside user would: `@monobase-dev/client` is a normal dependency in the root `package.json` (`^0.1.1`), and imports resolve to its published `dist/` types.
+- **Changes to `framework/client` reach the demo only after a release.** Bump the version, publish it (see below), then update the dependency (`npm install @monobase-dev/client@<version>`). The demo's tests (`client` and `ui` Playwright projects) then check the released package.
+- `nx run client:build` compiles it to `framework/client/dist`. CI builds and typechecks it on every push.
+- The demo tsconfigs set `customConditions: []`, because the workspace sets `customConditions: ["monobase"]` and 0.1.1 still ships a leftover `monobase` export condition pointing to `src/`. The override makes TypeScript read `dist/` like an outside user would. The condition is removed from the next release.
 
 ## Publishing to npm
 

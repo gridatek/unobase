@@ -6,9 +6,7 @@
     "moduleResolution": "bundler",
     "module": "preserve",
     "lib": ["es2022", "dom", "dom.iterable"],
-    "paths": {
-      "@monobase-dev/client": ["../../../framework/client/src/index.ts"]
-    }
+    "customConditions": []
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,

@@ -9,9 +9,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "types": ["node"],
-    "paths": {
-      "@monobase-dev/client": ["../../../framework/client/src/index.ts"]
-    }
+    "customConditions": []
   },
   "include": ["**/*.ts"]
 }
