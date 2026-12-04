@@ -107,7 +107,7 @@ The same endpoints as the Java backend ([backend.md](backend.md#endpoints-provid
 - **Access rules:** signup, login, logout, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise). A project adds routes with `start({ configure: (app, { db }) => … })`, reads the user with `requireUser(c)` and runs SQL as that user with `db.asUser(user.id, …)`.
 - **Uploads:** at most 10 MB (413 above), like the Java backend.
 - **Small differences** that the Playwright tests don't depend on: an unknown path answers 404 `{"error":"not_found"}` (and a wrong method also 404) where Spring answers 405 or its own error body; a malformed auth body or a missing upload field gets an `invalid_body` / `missing_file` code where Spring gives a generic 400.
-- **Exposed functions** are read from the catalog and cached, as in the Java backend. At most once a second, both backends look at the latest entry of Flyway's history table and reload the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart.
+- **Exposed functions** are read from the catalog and cached, as in the Java backend. In dev mode, at most once a second, both backends look at the latest entry of Flyway's history table and reload the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. In prod mode the list is read once. See [Mode and environment](configuration.md#mode-and-environment).
 
 ## Implementation order
 

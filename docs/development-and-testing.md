@@ -36,7 +36,7 @@ Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · (Mailpit)
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE. After changing a SQL file, run `nx run <project>:migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending.
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. After changing a SQL file, run `nx run <project>:migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend in **dev mode**; the Docker images run in **prod mode** (see [Mode and environment](configuration.md#mode-and-environment)).
 
 ### 2. Full Docker mode — everything in Docker
 

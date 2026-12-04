@@ -4,9 +4,20 @@ import { resolve } from 'node:path';
  * Monobase settings, read from environment variables. The names are the same as for the Java backend
  * (docs/configuration.md), so one `.env` file works with either backend.
  */
+/** How the code runs (docs/configuration.md#mode-and-environment). */
+export type Mode = 'dev' | 'prod';
+/** The deployments, matching the `db/seeds/<environment>` folders. */
+export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
+export type Environment = (typeof ENVIRONMENTS)[number];
+
 export interface MonobaseConfig {
-  /** `MONOBASE_ENV`: selects the `db/seeds/<environment>` folder. */
-  environment: string;
+  /**
+   * `MONOBASE_MODE`: `dev` for local development (the Nx serve targets), `prod` for everything else, including
+   * Docker images in the local environment. Default `prod`.
+   */
+  mode: Mode;
+  /** `MONOBASE_ENV`: which deployment (local, staging or production); selects `db/seeds/<environment>`. */
+  environment: Environment;
   /** `BACKEND_PORT`: HTTP port. */
   port: number;
   db: {
@@ -24,6 +35,7 @@ export interface MonobaseConfig {
   auth: {
     cookieName: string;
     sessionDays: number;
+    /** `AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: true in prod mode, false in dev mode. */
     cookieSecure: boolean;
   };
   storage: {
@@ -90,6 +102,15 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): Monobase
     return raw === 'true';
   };
 
+  const mode = get('MONOBASE_MODE', 'prod').toLowerCase();
+  if (mode !== 'dev' && mode !== 'prod') {
+    problems.push(`MONOBASE_MODE must be 'dev' or 'prod', got: ${mode}`);
+  }
+  const environment = get('MONOBASE_ENV', 'local');
+  if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
+    problems.push(`MONOBASE_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
+  }
+
   const storageType = get('STORAGE_TYPE', 'local');
   if (storageType !== 'local' && storageType !== 's3') {
     problems.push(`STORAGE_TYPE must be 'local' or 's3', got: ${storageType}`);
@@ -97,7 +118,8 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): Monobase
   const s3 = storageType === 's3';
 
   const config: MonobaseConfig = {
-    environment: get('MONOBASE_ENV', 'local'),
+    mode: mode === 'dev' ? 'dev' : 'prod',
+    environment: environment as Environment,
     port: int('BACKEND_PORT', '8080'),
     db: {
       host: get('DB_HOST', 'localhost'),
@@ -111,7 +133,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): Monobase
     auth: {
       cookieName: 'monobase_session',
       sessionDays: 30,
-      cookieSecure: bool('AUTH_COOKIE_SECURE', 'false'),
+      cookieSecure: bool('AUTH_COOKIE_SECURE', mode === 'dev' ? 'false' : 'true'),
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',

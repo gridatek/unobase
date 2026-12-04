@@ -3,8 +3,13 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "projects/demo/backend/src/main/java",
-  "tags": ["project:demo", "type:backend"],
-  "implicitDependencies": ["backend-java"],
+  "tags": [
+    "project:demo",
+    "type:backend"
+  ],
+  "implicitDependencies": [
+    "backend-java"
+  ],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
@@ -29,7 +34,10 @@
           "node tools/mvnw.mjs -B -pl projects/demo/backend spring-boot:run"
         ],
         "parallel": false,
-        "cwd": "{workspaceRoot}"
+        "cwd": "{workspaceRoot}",
+        "env": {
+          "MONOBASE_MODE": "dev"
+        }
       }
     }
   }

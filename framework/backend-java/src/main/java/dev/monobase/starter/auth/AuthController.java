@@ -82,7 +82,7 @@ public class AuthController {
         MonobaseProperties.Auth auth = properties.getAuth();
         return ResponseCookie.from(auth.getCookieName(), value)
                 .httpOnly(true)
-                .secure(auth.isCookieSecure())
+                .secure(properties.isCookieSecure())
                 .sameSite("Strict")
                 .path("/")
                 .maxAge(maxAge)

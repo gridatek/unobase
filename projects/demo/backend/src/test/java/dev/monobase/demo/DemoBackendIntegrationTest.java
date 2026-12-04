@@ -123,6 +123,15 @@ class DemoBackendIntegrationTest {
         assertThat(get("/custom/project-stats", null).statusCode()).isEqualTo(401);
     }
 
+    @Test
+    void prodModeByDefaultSoTheSessionCookieIsHttpsOnly() throws Exception {
+        String email = "user-" + UUID.randomUUID() + "@example.com";
+        HttpResponse<String> response = post("/auth/signup",
+                "{\"email\":\"" + email + "\",\"password\":\"correct-horse-battery\"}", null);
+        assertThat(response.headers().firstValue("Set-Cookie")).get().asString()
+                .contains("HttpOnly").contains("SameSite=Strict").contains("Secure");
+    }
+
     // ---- helpers -----------------------------------------------------------------------------
 
     /** Signs up a new unique user and returns their session token. */

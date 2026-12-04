@@ -21,7 +21,8 @@ COPY projects/demo/backend-node/package.json projects/demo/backend-node/package.
 COPY projects/demo/backend-node/src projects/demo/backend-node/src
 COPY projects/demo/db db
 RUN mkdir -p /app/data/storage && chown -R node /app/data
-ENV BACKEND_PORT=8080 \
+ENV MONOBASE_MODE=prod \
+    BACKEND_PORT=8080 \
     MONOBASE_DB_LOCATION=/app/db \
     STORAGE_LOCAL_PATH=/app/data/storage
 USER node

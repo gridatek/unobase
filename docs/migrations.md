@@ -38,7 +38,7 @@ The same image, `db/` folder and configuration are used everywhere, so what runs
 
 - `compose.yaml` has a `migrate` service: the `flyway/flyway` image, the project's `db/` folder mounted read-only, and the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`.
 - It runs `migrate` and exits. The backend starts only after it succeeds (`depends_on: condition: service_completed_successfully`).
-- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes: within a second it sees the new entry in the history table and reloads the list of exposed functions, so new functions and changed arguments are picked up too.
+- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. In prod mode the list is read once at startup (see [configuration.md](configuration.md#mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for `migrate` to finish successfully.
 
 ### Production: migrate in CI, then deploy
@@ -48,7 +48,7 @@ push to main → build + tests → flyway migrate (production DB) → deploy the
 ```
 
 - **A failed migration stops the deploy**, so the previous version keeps running.
-- The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release.
+- The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release. The same goes for exposed functions: the running version keeps its list of functions (prod mode reads it once), so add a new function or new optional arguments rather than renaming a function or its arguments.
 - CI must reach the production database: directly for a managed Postgres, or through an SSH tunnel for a database on a VPS. That's decided with [deployment](architecture.md#later-not-in-the-poc).
 
 ## Flyway configuration

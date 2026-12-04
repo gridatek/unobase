@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { Hono } from 'hono';
+
 import { isOpenPath } from '../src/app.ts';
+import { createErrorHandler } from '../src/errors.ts';
 import { hashPassword, verifyPassword } from '../src/auth/passwords.ts';
 import { hashToken, newToken } from '../src/auth/tokens.ts';
 import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../src/rpc/function.ts';
@@ -45,6 +48,26 @@ test('open paths, like the Java security rules', () => {
   }
   for (const path of ['/auth/me', '/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
     assert.equal(isOpenPath(path), false, path);
+  }
+});
+
+test('unexpected errors show their cause only in dev mode', async () => {
+  const response = async (mode: 'dev' | 'prod') => {
+    const app = new Hono();
+    app.onError(createErrorHandler(mode));
+    app.get('/boom', () => {
+      throw new Error('connection lost');
+    });
+    const res = await app.request('/boom');
+    return { status: res.status, body: await res.json() };
+  };
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(await response('prod'), { status: 500, body: { error: 'internal_error', message: 'Internal error' } });
+    assert.deepEqual(await response('dev'), { status: 500, body: { error: 'internal_error', message: 'connection lost' } });
+  } finally {
+    console.error = errors;
   }
 });
 

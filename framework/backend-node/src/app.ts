@@ -6,7 +6,7 @@ import { readToken } from './auth/tokens.ts';
 import type { MonobaseConfig } from './config.ts';
 import type { MonobaseEnv } from './context.ts';
 import type { Db } from './db.ts';
-import { ApiError, errorBody, handleError } from './errors.ts';
+import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { FunctionRegistry } from './rpc/registry.ts';
 import { rpcRoutes } from './rpc/routes.ts';
 import { storageRoutes } from './storage/routes.ts';
@@ -47,9 +47,10 @@ export function isOpenPath(path: string): boolean {
 export function createApp({ config, db, store }: AppOptions): MonobaseApp {
   const app = new Hono<MonobaseEnv>();
   const auth = new AuthService(db, config.auth);
-  const functions = new FunctionRegistry(db);
+  // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
+  const functions = new FunctionRegistry(db, { checkIntervalMs: config.mode === 'dev' ? 1000 : null });
 
-  app.onError(handleError);
+  app.onError(createErrorHandler(config.mode));
   app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
 
   // Who is calling: the user of the session token (header or cookie), or null.

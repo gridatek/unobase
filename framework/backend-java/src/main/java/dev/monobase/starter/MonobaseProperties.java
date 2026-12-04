@@ -1,5 +1,7 @@
 package dev.monobase.starter;
 
+import java.util.List;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -8,8 +10,40 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("monobase")
 public class MonobaseProperties {
 
-    /** Active environment; selects the {@code db/seeds/<environment>} folder. */
+    /** How the code runs (docs/configuration.md#mode-and-environment). */
+    public enum Mode {
+        /** Local development (the Nx serve targets): functions re-checked after migrations, error details. */
+        DEV,
+        /** Everything else, including Docker images in the local environment: the safe default. */
+        PROD
+    }
+
+    /** The deployments, matching the {@code db/seeds/<environment>} folders. */
+    public static final List<String> ENVIRONMENTS = List.of("local", "staging", "production");
+
+    /** {@code MONOBASE_MODE}: dev or prod. Default prod. */
+    private Mode mode = Mode.PROD;
+
+    /** {@code MONOBASE_ENV}: which deployment (local, staging or production); selects {@code db/seeds/<environment>}. */
     private String environment = "local";
+
+    public Mode getMode() {
+        return mode;
+    }
+
+    /** Bound from {@code dev} or {@code prod} (any case); any other value stops the app at startup. */
+    public void setMode(Mode mode) {
+        this.mode = mode;
+    }
+
+    public boolean isDev() {
+        return mode == Mode.DEV;
+    }
+
+    /** The session cookie is HTTPS-only: {@code AUTH_COOKIE_SECURE} if set, otherwise true in prod mode. */
+    public boolean isCookieSecure() {
+        return auth.getCookieSecure() != null ? auth.getCookieSecure() : mode == Mode.PROD;
+    }
 
     private final Db db = new Db();
     private final Auth auth = new Auth();
@@ -20,6 +54,10 @@ public class MonobaseProperties {
     }
 
     public void setEnvironment(String environment) {
+        if (!ENVIRONMENTS.contains(environment)) {
+            throw new IllegalArgumentException(
+                    "MONOBASE_ENV must be one of " + String.join(", ", ENVIRONMENTS) + ", got: " + environment);
+        }
         this.environment = environment;
     }
 
@@ -53,8 +91,8 @@ public class MonobaseProperties {
         private String cookieName = "monobase_session";
         /** Session lifetime in days. */
         private int sessionDays = 30;
-        /** Send the session cookie only over HTTPS. Enable in production. */
-        private boolean cookieSecure = false;
+        /** Send the session cookie only over HTTPS. Unset (null): true in prod mode, false in dev mode. */
+        private Boolean cookieSecure;
 
         public String getCookieName() {
             return cookieName;
@@ -72,11 +110,12 @@ public class MonobaseProperties {
             this.sessionDays = sessionDays;
         }
 
-        public boolean isCookieSecure() {
+        /** As configured, or null; use {@link MonobaseProperties#isCookieSecure()} for the value in effect. */
+        public Boolean getCookieSecure() {
             return cookieSecure;
         }
 
-        public void setCookieSecure(boolean cookieSecure) {
+        public void setCookieSecure(Boolean cookieSecure) {
             this.cookieSecure = cookieSecure;
         }
     }

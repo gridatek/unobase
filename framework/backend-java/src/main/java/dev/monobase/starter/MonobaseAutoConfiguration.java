@@ -2,6 +2,7 @@ package dev.monobase.starter;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import javax.sql.DataSource;
@@ -61,6 +62,8 @@ public class MonobaseAutoConfiguration {
     @Bean
     SmartInitializingSingleton monobaseMigrationCheck(DataSource dataSource, MonobaseProperties properties) {
         return () -> {
+            log.info("Monobase: mode = {}, environment = {}", properties.getMode().name().toLowerCase(Locale.ROOT),
+                    properties.getEnvironment());
             int applied = MigrationCheck.verify(dataSource, Path.of(properties.getDb().getLocation()),
                     properties.getEnvironment());
             log.info("Monobase: database is up to date ({} migrations applied)", applied);
@@ -75,8 +78,9 @@ public class MonobaseAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    FunctionRegistry monobaseFunctionRegistry(MonobaseDb db) {
-        return new FunctionRegistry(db);
+    FunctionRegistry monobaseFunctionRegistry(MonobaseDb db, MonobaseProperties properties) {
+        // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
+        return new FunctionRegistry(db, properties.isDev() ? FunctionRegistry.DEFAULT_CHECK_INTERVAL : null);
     }
 
     // ---- Authentication ----------------------------------------------------------------------

@@ -17,11 +17,14 @@ server:
   port: ${BACKEND_PORT:10101}
 
 monobase:
+  # dev or prod (docs/configuration.md#mode-and-environment). Unset: prod; the Nx serve target sets dev.
+  mode: ${MONOBASE_MODE:prod}
   environment: ${MONOBASE_ENV:local}
   db:
     location: ${MONOBASE_DB_LOCATION:../db}
   auth:
-    cookie-secure: ${AUTH_COOKIE_SECURE:false}
+    # Unset: secure (HTTPS-only) in prod mode, not in dev mode.
+    cookie-secure: ${AUTH_COOKIE_SECURE:}
   storage:
     type: ${STORAGE_TYPE:local}
     local:

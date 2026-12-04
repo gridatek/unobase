@@ -2,6 +2,8 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
+import type { Mode } from './config.ts';
+
 /** An error returned to the client as `{"error": code, "message": message}` (ApiException.java). */
 export class ApiError extends Error {
   readonly status: ContentfulStatusCode;
@@ -39,9 +41,13 @@ export function errorBody(c: Context, status: ContentfulStatusCode, code: string
  * - `42501` (insufficient privilege, raised by RLS or a function): 403 `forbidden`
  * - `P0001` (`RAISE EXCEPTION`): 400 `function_error`
  * - `22…` (bad data) and `23…` (constraint violation): 400 `invalid_input`
- * - anything else: 500 `internal_error`, logged, details not sent
+ * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` in prod.
  */
-export function handleError(e: Error, c: Context): Response {
+export function createErrorHandler(mode: Mode): (e: Error, c: Context) => Response {
+  return (e, c) => handleError(e, c, mode);
+}
+
+function handleError(e: Error, c: Context, mode: Mode): Response {
   if (e instanceof ApiError) {
     return errorBody(c, e.status, e.code, e.message);
   }
@@ -61,7 +67,8 @@ export function handleError(e: Error, c: Context): Response {
     return errorBody(c, 400, 'invalid_input', e.message);
   }
   console.error('Monobase: request failed', e);
-  return errorBody(c, 500, 'internal_error', 'Internal error');
+  // Dev mode shows the cause to help debugging; prod never sends internals to the client.
+  return errorBody(c, 500, 'internal_error', mode === 'dev' ? e.message || String(e) : 'Internal error');
 }
 
 /** The SQLSTATE of an error raised by PostgreSQL (postgres.js PostgresError), or null. */

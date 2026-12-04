@@ -24,9 +24,10 @@ import org.slf4j.LoggerFactory;
  * <p>Not exposed (with a warning): overloaded names, unnamed / OUT / VARIADIC arguments,
  * and functions returning a pseudo-type other than {@code void} (e.g. {@code trigger}).
  *
- * <p>The list is cached. At most once per check interval (default 1 second), the registry reads the latest
+ * <p>The list is cached. In dev mode, at most once per check interval (1 second), the registry reads the latest
  * entry of Flyway's history table; when a migration ran since the last load, it reloads the list. So after
  * {@code nx run <project>:migrate}, new and changed functions are exposed without restarting the backend.
+ * In prod mode the list is read once (no check interval): a deploy restarts the backend.
  */
 public class FunctionRegistry {
 
@@ -70,10 +71,13 @@ public class FunctionRegistry {
         this(db, DEFAULT_CHECK_INTERVAL);
     }
 
-    /** @param checkInterval how often to look for a new migration ({@code Duration.ZERO}: on every call) */
+    /**
+     * @param checkInterval how often to look for a new migration: {@code Duration.ZERO} on every call,
+     *                      {@code null} never (the list is read once)
+     */
     public FunctionRegistry(MonobaseDb db, Duration checkInterval) {
         this.db = db;
-        this.checkIntervalNanos = checkInterval.toNanos();
+        this.checkIntervalNanos = checkInterval == null ? Long.MAX_VALUE : checkInterval.toNanos();
     }
 
     public Optional<RpcFunction> find(String name) {

@@ -41,24 +41,26 @@ interface CatalogRow {
  * Not exposed (with a warning): overloaded names, unnamed / OUT / VARIADIC arguments, and functions returning a
  * pseudo-type other than `void` (e.g. `trigger`).
  *
- * The list is cached. At most once per check interval (default 1 second), the registry reads the latest entry of
+ * The list is cached. In dev mode, at most once per check interval (1 second), the registry reads the latest entry of
  * Flyway's history table; when a migration ran since the last load, it reloads the list. So after
  * `nx run <project>:migrate`, new and changed functions are exposed without restarting the backend.
+ * In prod mode the list is read once (`checkIntervalMs: null`): a deploy restarts the backend.
  */
 export class FunctionRegistry {
   static readonly DEFAULT_CHECK_INTERVAL_MS = 1000;
 
   readonly #db: Db;
-  readonly #checkIntervalMs: number;
+  readonly #checkIntervalMs: number | null;
   #functions: Map<string, RpcFunction> | undefined;
   #version = -1;
   #checkedAt = 0;
   #checking: Promise<Map<string, RpcFunction>> | undefined;
 
-  /** @param options.checkIntervalMs how often to look for a new migration (0: on every call) */
-  constructor(db: Db, options: { checkIntervalMs?: number } = {}) {
+  /** @param options.checkIntervalMs how often to look for a new migration: 0 on every call, null never */
+  constructor(db: Db, options: { checkIntervalMs?: number | null } = {}) {
     this.#db = db;
-    this.#checkIntervalMs = options.checkIntervalMs ?? FunctionRegistry.DEFAULT_CHECK_INTERVAL_MS;
+    this.#checkIntervalMs =
+      options.checkIntervalMs === undefined ? FunctionRegistry.DEFAULT_CHECK_INTERVAL_MS : options.checkIntervalMs;
   }
 
   async find(name: string): Promise<RpcFunction | undefined> {
@@ -66,7 +68,10 @@ export class FunctionRegistry {
   }
 
   all(): Promise<Map<string, RpcFunction>> {
-    if (this.#functions && performance.now() - this.#checkedAt < this.#checkIntervalMs) {
+    if (
+      this.#functions &&
+      (this.#checkIntervalMs === null || performance.now() - this.#checkedAt < this.#checkIntervalMs)
+    ) {
       return Promise.resolve(this.#functions);
     }
     // One check at a time: concurrent requests share it.

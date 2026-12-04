@@ -39,6 +39,7 @@ export interface RunningServer {
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
   const config = loadConfig(options.env ?? process.env, options.defaults);
   const db = createDb(config.db);
+  log(`mode = ${config.mode}, environment = ${config.environment}`);
 
   try {
     const applied = await verifyDatabase(db.sql, config.db.location, config.environment);

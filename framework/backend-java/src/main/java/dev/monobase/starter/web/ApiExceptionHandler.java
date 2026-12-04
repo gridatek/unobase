@@ -3,6 +3,7 @@ package dev.monobase.starter.web;
 import java.sql.SQLException;
 import java.util.Map;
 
+import dev.monobase.starter.MonobaseProperties;
 import org.postgresql.util.PSQLException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +21,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    private final MonobaseProperties properties;
+
+    public ApiExceptionHandler(MonobaseProperties properties) {
+        this.properties = properties;
+    }
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Map<String, String>> handleApi(ApiException e) {
@@ -47,7 +54,9 @@ public class ApiExceptionHandler {
             }
         }
         log.error("Database error", e);
-        return body(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Internal error");
+        // Dev mode shows the cause to help debugging; prod never sends internals to the client.
+        String detail = properties.isDev() ? (message != null ? message : e.getMessage()) : "Internal error";
+        return body(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", detail);
     }
 
     private static ResponseEntity<Map<String, String>> body(HttpStatus status, String code, String message) {

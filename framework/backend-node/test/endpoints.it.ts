@@ -110,6 +110,8 @@ describe('auth', () => {
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Path=\//);
     assert.match(cookie, /Max-Age=2592000/);
+    // Prod mode (the default): HTTPS-only.
+    assert.match(cookie, /Secure/);
 
     // The cookie alone authenticates the next request.
     const me = await anon.get('/auth/me');
