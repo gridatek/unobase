@@ -3,7 +3,7 @@ name: Publish client
 # Publishes framework/client to npm as @unobase/client.
 # Trigger: push a tag client-v<version> matching framework/client/package.json, e.g.
 #   git tag client-v0.1.0 && git push origin client-v0.1.0
-# Auth: npm trusted publishing (OIDC). npm trusts this workflow file in klagrida/monobase, so no npm token
+# Auth: npm trusted publishing (OIDC). npm trusts this workflow file in klagrida/unobase, so no npm token
 # or secret is needed. Configured on npmjs.com: package settings > Trusted publishing (see docs/client.md: the first
 # release of a new package name needs a temporary token).
 
