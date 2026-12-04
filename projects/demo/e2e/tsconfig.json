@@ -8,7 +8,10 @@
     "lib": ["es2022", "dom"],
     "module": "preserve",
     "moduleResolution": "bundler",
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@monobase/client": ["../../../framework/client/src/index.ts"]
+    }
   },
   "include": ["**/*.ts"]
 }

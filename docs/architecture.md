@@ -36,13 +36,13 @@ monobase/                           (Nx workspace)
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see Multi-language backends)
 │   ├── spring-boot-starter/        (Maven library: auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
-│   ├── client/                     (TypeScript client for frontends)
+│   ├── client/                     (TypeScript client: @monobase/client — see client.md)
 │   └── admin-ui/                   (Angular admin library, included by each project — later)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
 ```
 
-- **Built so far:** `framework/spring-boot-starter` and `projects/demo`. `framework/spec`, `framework/client` and `framework/admin-ui` are planned, not created yet.
+- **Built so far:** `framework/spring-boot-starter`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` and `framework/admin-ui` are planned, not created yet.
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `spring-boot-starter`), exactly as an outside user's project would.
 - Later, an **Nx generator** can create new projects in `projects/` with the standard layout (see [Later](#later-not-in-the-poc)).
 - **Nx + Maven:** Nx's Maven support is less mature than its Gradle support (official Maven plugin or the community `@jnxplus/nx-maven`) — to verify when setting up the workspace.

@@ -8,11 +8,12 @@ A framework to **build apps faster** and **share code between projects**: one ba
 
 ```text
 framework/spring-boot-starter/   Monobase backend library (Spring Boot 4, Java 25)
+framework/client/                TypeScript client (@monobase/client), browser + Node
 projects/demo/                   Example project built with Monobase
   ├── db/                        SQL: migrations, functions, policies, seeds
   ├── backend/                   Spring Boot app using the starter
   ├── frontend/                  Angular app
-  ├── e2e/                       Playwright API + browser tests
+  ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) (+ backend + frontend with --profile full)
 ```
 
@@ -21,7 +22,8 @@ projects/demo/                   Example project built with Monobase
 Tests run in **GitHub Actions** on every push and pull request (`.github/workflows/ci.yml`):
 
 - **Backend:** `./mvnw verify` — integration tests against a real PostgreSQL (Testcontainers).
-- **E2E:** the full stack in Docker Compose, then Playwright API and browser tests.
+- **TypeScript:** builds and typechecks the client and the tests.
+- **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests (once with local storage, once with S3).
 
 ## Running locally (requires Docker, Java 25, Node)
 
@@ -42,6 +44,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
 - [Storage](docs/storage.md) — private files, local disk or S3-compatible
+- [TypeScript client](docs/client.md) — `@monobase/client`: auth, typed SQL functions, storage
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables
 - [Email](docs/email.md) — not in the POC

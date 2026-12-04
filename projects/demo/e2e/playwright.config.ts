@@ -6,7 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * - api: HTTP tests of the backend contract. They do not depend on Java: any backend implementation
  *   must pass them (see docs/architecture.md, "Multi-language backends").
- * - ui: real browser tests through the Angular app.
+ * - client: the TypeScript client (framework/client) in Node, token mode, against the same backend.
+ * - ui: real browser tests through the Angular app (which uses the client in cookie mode).
  *
  * Each test creates its own users and data, and reads only that data, so tests can run in parallel
  * against the same database without resetting it.
@@ -27,6 +28,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'api', testDir: './tests/api' },
+    { name: 'client', testDir: './tests/client' },
     { name: 'ui', testDir: './tests/ui', use: { ...devices['Desktop Chrome'] } },
   ],
 });

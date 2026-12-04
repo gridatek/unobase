@@ -1,0 +1,88 @@
+# TypeScript Client
+
+> Status: draft — POC.
+
+See also: [backend.md](backend.md) · [authentication.md](authentication.md) · [storage.md](storage.md)
+
+`framework/client` (`@monobase/client`) is a small TypeScript client for the Monobase HTTP API. Frontends use it instead of writing `fetch` calls by hand. It's optional: the API is plain HTTP, so any language or tool can call it directly.
+
+- **No dependencies.** It uses the standard `fetch`, `FormData` and `Blob`.
+- **Runs anywhere `fetch` exists:** the browser (Angular, React, anything) and Node (scripts, tests, a server-side app).
+- **Framework-neutral.** It isn't tied to Angular. The demo wraps it in a small Angular service (`projects/demo/frontend/src/app/api.ts`).
+- **Generic.** It knows nothing about a specific project. SQL functions are called by name and can be typed with a map (see [Typed functions](#typed-functions)).
+
+## Usage
+
+```ts
+import { createClient, MonobaseError } from '@monobase/client';
+
+const client = createClient(); // same origin; or createClient({ baseUrl: 'https://api.example.com' })
+
+await client.auth.signup('me@example.com', 'a-long-password');
+const user = await client.auth.me(); // null when not logged in
+
+const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
+await client.rpc('create_project', { project_name: 'Hello' });
+
+const file = await client.storage.upload(input.files[0]); // POST /storage/files
+const blob = await client.storage.download(file.id);
+
+const stats = await client.get<{ projectCount: number }>('/custom/project-stats'); // custom endpoint
+
+try {
+  await client.auth.login('me@example.com', 'wrong');
+} catch (e) {
+  if (e instanceof MonobaseError) console.log(e.status, e.code, e.message); // 401 ...
+}
+```
+
+| API | Endpoint |
+|---|---|
+| `auth.signup(email, password)` / `auth.login(...)` → `{ user, token }` | `POST /auth/signup` / `POST /auth/login` |
+| `auth.logout()` | `POST /auth/logout` |
+| `auth.me()` → user or `null` | `GET /auth/me` |
+| `rpc(name, args?)` | `POST /rpc/<name>` |
+| `storage.upload(blob, name?)` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
+| `get(path)` / `post(path, body?)` / `request(method, path, body?)` | Any path, e.g. `/custom/...` |
+
+Errors come back as `MonobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. See the SQLSTATE mapping in [backend.md](backend.md).
+
+## Session: cookie or token
+
+| Mode | Default when | How it works |
+|---|---|---|
+| **`cookie`** | Running in a browser | The backend sets an HttpOnly session cookie. JavaScript never handles the token. |
+| **`token`** | Running elsewhere (Node, tests) | The client keeps the token from signup/login in memory and sends `Authorization: Bearer <token>`. |
+
+To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token`.
+
+## Typed functions
+
+Pass a map of the project's exposed SQL functions, and `rpc` checks names, arguments and results at compile time:
+
+```ts
+interface DemoFunctions {
+  hello: { args: { name?: string }; returns: string };
+  create_project: { args: { project_name: string }; returns: Project };
+  list_my_projects: { args: {}; returns: Project[] };
+}
+
+const client = createClient<DemoFunctions>();
+const projects = await client.rpc('list_my_projects'); // Project[]
+client.rpc('create_project'); // ✗ compile error: project_name is required
+```
+
+For now the map is written by hand. Later, the CLI can generate it from the database (`nx run <project>:codegen`, see [architecture.md](architecture.md#later-not-in-the-poc)).
+
+## In the workspace
+
+- Projects import `@monobase/client`. A tsconfig `paths` entry points the import at `framework/client/src`, so there's no build step or npm link during development.
+- `nx run client:build` compiles it to `framework/client/dist`, ready to publish to npm later.
+
+## Tests
+
+The client is tested against the real backend, with no mocks:
+
+- **`client` Playwright project** (`projects/demo/e2e/tests/client`): runs in Node in token mode. It covers auth, typed and untyped RPC, errors, custom endpoints and storage (text and binary files).
+- **`ui` Playwright project**: covers cookie mode, because the demo frontend uses the client in the browser.
+- **CI typecheck:** `nx run-many -t typecheck` also checks the `@ts-expect-error` lines, which prove that wrong function names and arguments fail to compile.

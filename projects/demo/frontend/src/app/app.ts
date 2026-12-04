@@ -7,7 +7,7 @@ import { Api, Project, StoredFile, User } from './api';
   styleUrl: './app.css',
 })
 export class App implements OnInit {
-  private readonly api = inject(Api);
+  private readonly client = inject(Api).client;
 
   protected readonly user = signal<User | null>(null);
   protected readonly loading = signal(true);
@@ -22,7 +22,7 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.run(async () => {
-      const user = await this.api.me();
+      const user = await this.client.auth.me();
       this.user.set(user);
       if (user) await this.loadData();
     });
@@ -31,21 +31,25 @@ export class App implements OnInit {
 
   protected signup(): Promise<void> {
     return this.run(async () => {
-      this.user.set(await this.api.signup(this.email(), this.password()));
+      this.user.set(
+        (await this.client.auth.signup(this.email(), this.password())).user,
+      );
       await this.afterLogin();
     });
   }
 
   protected login(): Promise<void> {
     return this.run(async () => {
-      this.user.set(await this.api.login(this.email(), this.password()));
+      this.user.set(
+        (await this.client.auth.login(this.email(), this.password())).user,
+      );
       await this.afterLogin();
     });
   }
 
   protected logout(): Promise<void> {
     return this.run(async () => {
-      await this.api.logout();
+      await this.client.auth.logout();
       this.user.set(null);
       this.projects.set([]);
       this.files.set([]);
@@ -54,7 +58,9 @@ export class App implements OnInit {
 
   protected createProject(): Promise<void> {
     return this.run(async () => {
-      await this.api.rpc<Project>('create_project', { project_name: this.newProject() });
+      await this.client.rpc('create_project', {
+        project_name: this.newProject(),
+      });
       this.newProject.set('');
       await this.loadProjects();
     });
@@ -62,7 +68,7 @@ export class App implements OnInit {
 
   protected deleteProject(project: Project): Promise<void> {
     return this.run(async () => {
-      await this.api.rpc<boolean>('delete_project', { project_id: project.id });
+      await this.client.rpc('delete_project', { project_id: project.id });
       await this.loadProjects();
     });
   }
@@ -71,7 +77,7 @@ export class App implements OnInit {
     const file = input.files?.[0];
     if (!file) return Promise.resolve();
     return this.run(async () => {
-      await this.api.uploadFile(file);
+      await this.client.storage.upload(file);
       input.value = '';
       await this.loadFiles();
     });
@@ -79,7 +85,7 @@ export class App implements OnInit {
 
   protected deleteFile(file: StoredFile): Promise<void> {
     return this.run(async () => {
-      await this.api.deleteFile(file.id);
+      await this.client.storage.delete(file.id);
       await this.loadFiles();
     });
   }
@@ -98,11 +104,11 @@ export class App implements OnInit {
   }
 
   private async loadProjects(): Promise<void> {
-    this.projects.set(await this.api.rpc<Project[]>('list_my_projects'));
+    this.projects.set(await this.client.rpc('list_my_projects'));
   }
 
   private async loadFiles(): Promise<void> {
-    this.files.set(await this.api.listFiles());
+    this.files.set(await this.client.storage.list());
   }
 
   private async run(action: () => Promise<void>): Promise<void> {
