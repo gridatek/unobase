@@ -11,7 +11,13 @@
       "options": {
         "command": "playwright test -c projects/demo/e2e/playwright.config.ts",
         "cwd": "{workspaceRoot}"
-      }
+      },
+      "dependsOn": [
+        {
+          "projects": ["client"],
+          "target": "build"
+        }
+      ]
     }
   }
 }

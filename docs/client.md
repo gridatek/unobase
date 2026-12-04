@@ -76,10 +76,16 @@ For now the map is written by hand. Later, the CLI can generate it from the data
 
 ## In the workspace
 
-- **Projects use the published npm package**, exactly as an outside user would: `@monobase-dev/client` is a normal dependency in the root `package.json` (`^0.1.1`), and imports resolve to its published `dist/` types.
-- **Changes to `framework/client` reach the demo only after a release.** Bump the version, publish it (see below), then update the dependency (`npm install @monobase-dev/client@<version>`). The demo's tests (`client` and `ui` Playwright projects) then check the released package.
+Projects in the monorepo use the **local** client, so a change in `framework/client` is tested by the demo in the same commit, before any release.
+
+- **npm workspaces:** the root `package.json` lists `framework/client` under `workspaces` and depends on `"@monobase-dev/client": "*"`. npm links `node_modules/@monobase-dev/client` to `framework/client`. Projects import `@monobase-dev/client` like any npm package, exactly as an outside project would.
+- **Nx sees the dependency:** `demo-frontend` and `demo-e2e` depend on `client` in the project graph, so `nx affected` includes them when the client changes.
+- **Resolution:**
+  - TypeScript (typecheck, editor) uses the `monobase` export condition, enabled by `customConditions` in `tsconfig.base.json`, and reads `framework/client/src` directly, with no build needed. Outside users' tools ignore this condition.
+  - The Angular build and Node (Playwright) read the compiled `framework/client/dist`. Nx builds the client first: the frontend's `build` and `serve`, and the `e2e` target, depend on `client:build`.
+  - While `nx serve demo-frontend` is running, rebuild the client (`nx run client:build`) to pick up client changes.
+- **What users install is checked at release:** the publish workflow installs the packed package in a clean folder and imports it before publishing.
 - `nx run client:build` compiles it to `framework/client/dist`. CI builds and typechecks it on every push.
-- The demo tsconfigs set `customConditions: []`, because the workspace sets `customConditions: ["monobase"]` and 0.1.1 still ships a leftover `monobase` export condition pointing to `src/`. The override makes TypeScript read `dist/` like an outside user would. The condition is removed from the next release.
 
 ## Publishing to npm
 

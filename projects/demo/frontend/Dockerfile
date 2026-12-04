@@ -4,8 +4,10 @@ FROM node:26-alpine AS build
 WORKDIR /workspace
 ENV NX_DAEMON=false NX_NO_CLOUD=true
 COPY package.json package-lock.json ./
+COPY framework/client/package.json framework/client/package.json
 RUN npm ci --no-audit --no-fund
 COPY nx.json tsconfig.base.json tsconfig.json ./
+COPY framework/client framework/client
 COPY projects/demo/frontend projects/demo/frontend
 RUN npx nx build demo-frontend --skip-nx-cache
 

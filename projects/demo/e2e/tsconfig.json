@@ -8,8 +8,12 @@
     "lib": ["es2022", "dom"],
     "module": "preserve",
     "moduleResolution": "bundler",
-    "types": ["node"],
-    "customConditions": []
+    "types": ["node"]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  "references": [
+    {
+      "path": "../../../framework/client"
+    }
+  ]
 }

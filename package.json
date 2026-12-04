@@ -7,6 +7,9 @@
     "e2e": "nx run demo-e2e:e2e"
   },
   "private": true,
+  "workspaces": [
+    "framework/client"
+  ],
   "devDependencies": {
     "@angular-devkit/core": "~22.3.0",
     "@angular-devkit/schematics": "~22.3.0",
@@ -36,7 +39,7 @@
     "@angular/forms": "~22.3.0",
     "@angular/platform-browser": "~22.3.0",
     "@angular/router": "~22.3.0",
-    "@monobase-dev/client": "^0.1.1",
+    "@monobase-dev/client": "*",
     "rxjs": "~7.8.0"
   }
 }
