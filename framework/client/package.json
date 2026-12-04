@@ -1,6 +1,6 @@
 {
   "name": "@monobase-dev/client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript client for a Monobase backend: auth, SQL functions (RPC), storage and custom endpoints.",
   "license": "MIT",
   "keywords": ["monobase", "postgres", "rpc", "client", "fetch"],
