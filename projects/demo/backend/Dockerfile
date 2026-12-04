@@ -18,9 +18,9 @@ WORKDIR /app
 COPY --from=build /workspace/projects/demo/backend/target/demo-backend.jar app.jar
 COPY projects/demo/db db
 RUN mkdir -p /app/data/storage && chown -R app /app/data
-ENV MONOBASE_MODE=prod \
+ENV UNOBASE_MODE=prod \
     SERVER_PORT=8080 \
-    MONOBASE_DB_LOCATION=/app/db \
+    UNOBASE_DB_LOCATION=/app/db \
     STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080

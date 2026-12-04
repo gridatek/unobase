@@ -1,8 +1,8 @@
 import type { Context, Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 
-import type { MonobaseConfig } from '../config.ts';
-import { type MonobaseEnv, requireUser } from '../context.ts';
+import type { UnobaseConfig } from '../config.ts';
+import { type UnobaseEnv, requireUser } from '../context.ts';
 import { ApiError } from '../errors.ts';
 import type { AuthService, Session } from './service.ts';
 import { readToken } from './tokens.ts';
@@ -13,7 +13,7 @@ import { readToken } from './tokens.ts';
  * Signup and login set an HttpOnly, SameSite=Strict session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
-export function authRoutes(app: Hono<MonobaseEnv>, auth: AuthService, config: MonobaseConfig['auth']): void {
+export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: UnobaseConfig['auth']): void {
   const withCookie = (c: Context, session: Session, status: 200 | 201) => {
     const maxAge = config.sessionDays * 24 * 60 * 60;
     setCookie(c, config.cookieName, session.token, {

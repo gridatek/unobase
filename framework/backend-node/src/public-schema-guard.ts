@@ -16,7 +16,7 @@ export async function checkPublicSchema(sql: Sql): Promise<void> {
   const tables = await findPublicTables(sql);
   if (tables.length > 0) {
     throw new Error(
-      "Monobase refuses to start: tables are not allowed in the 'public' schema " +
+      "Unobase refuses to start: tables are not allowed in the 'public' schema " +
         "(only exposed functions go there). Move these tables to 'private' or another schema: " +
         tables.join(', '),
     );

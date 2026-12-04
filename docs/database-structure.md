@@ -56,7 +56,7 @@ projects/
 | `staging/` | staging | QA / test data |
 | `production/` | production | Essential production defaults |
 
-- Each migration run loads `shared/`, then the folder matching the active environment (`MONOBASE_ENV`).
+- Each migration run loads `shared/`, then the folder matching the active environment (`UNOBASE_ENV`).
 - Seeds are repeatable, so they re-run when changed and must be safe to run more than once.
 
 ## Postgres schemas

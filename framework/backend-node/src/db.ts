@@ -1,12 +1,12 @@
 import postgres from 'postgres';
 
-import type { MonobaseConfig } from './config.ts';
+import type { UnobaseConfig } from './config.ts';
 
 export type Sql = postgres.Sql;
 export type TransactionSql = postgres.TransactionSql;
 
 /**
- * Runs database work with the right identity (the Node version of MonobaseDb.java).
+ * Runs database work with the right identity (the Node version of UnobaseDb.java).
  *
  * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE authenticated|anon` and `app.user_id` set,
  *   so row-level security applies.
@@ -25,7 +25,7 @@ export interface Db {
   close(): Promise<void>;
 }
 
-export function createDb(config: MonobaseConfig['db']): Db {
+export function createDb(config: UnobaseConfig['db']): Db {
   const sql = postgres({
     host: config.host,
     port: config.port,
@@ -33,7 +33,7 @@ export function createDb(config: MonobaseConfig['db']): Db {
     username: config.user,
     password: config.password,
     max: config.poolMax,
-    connection: { application_name: 'monobase' },
+    connection: { application_name: 'unobase' },
   });
   return dbFor(sql);
 }

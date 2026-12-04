@@ -23,7 +23,7 @@ export class DatabaseNotUpToDateError extends Error {
 
   constructor(problems: readonly string[]) {
     super(
-      'Monobase refuses to start: the database is not up to date. ' +
+      'Unobase refuses to start: the database is not up to date. ' +
         'Run the migrate step first (locally: nx run <project>:migrate). Problems:\n  - ' +
         problems.join('\n  - '),
     );

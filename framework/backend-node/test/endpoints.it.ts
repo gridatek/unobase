@@ -25,7 +25,7 @@ let storageDir: string;
 
 before(async () => {
   db = await startDatabase();
-  storageDir = mkdtempSync(join(tmpdir(), 'monobase-storage-'));
+  storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
   server = await start({
     env: { ...db.env(), STORAGE_LOCAL_PATH: storageDir },
     handleSignals: false,
@@ -105,7 +105,7 @@ describe('auth', () => {
     assert.match(body.user.id, /^[0-9a-f-]{36}$/);
     assert.match(body.token, /^[A-Za-z0-9_-]{43}$/);
     const cookie = response.headers.get('set-cookie')!;
-    assert.match(cookie, /^monobase_session=/);
+    assert.match(cookie, /^unobase_session=/);
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Path=\//);
@@ -181,7 +181,7 @@ describe('auth', () => {
 
     const logout = await user.api.post('/auth/logout');
     assert.equal(logout.status, 204);
-    assert.match(logout.headers.get('set-cookie')!, /^monobase_session=;.*Max-Age=0/);
+    assert.match(logout.headers.get('set-cookie')!, /^unobase_session=;.*Max-Age=0/);
     assert.equal((await user.api.get('/auth/me')).status, 401);
   });
 
@@ -200,7 +200,7 @@ describe('rpc', () => {
     assert.match(withDefault.headers.get('content-type')!, /^application\/json/);
     assert.equal(await withDefault.json(), 'Hello, world!');
 
-    assert.equal(await (await new Client().post('/rpc/hello', { name: 'Monobase' })).json(), 'Hello, Monobase!');
+    assert.equal(await (await new Client().post('/rpc/hello', { name: 'Unobase' })).json(), 'Hello, Unobase!');
     assert.equal(await (await new Client().post('/rpc/hello')).json(), 'Hello, world!');
   });
 
@@ -304,7 +304,7 @@ describe('storage (local disk)', () => {
   test('upload, list, download and delete a private file', async () => {
     const user = await signup();
 
-    const upload = await user.api.post('/storage/files', file('hello monobase'));
+    const upload = await user.api.post('/storage/files', file('hello unobase'));
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.name, 'hello.txt');
@@ -320,7 +320,7 @@ describe('storage (local disk)', () => {
     assert.equal(download.headers.get('content-type'), 'text/plain');
     assert.equal(download.headers.get('content-length'), '14');
     assert.equal(download.headers.get('content-disposition'), 'attachment; filename="hello.txt"');
-    assert.equal(await download.text(), 'hello monobase');
+    assert.equal(await download.text(), 'hello unobase');
 
     assert.equal((await user.api.delete(`/storage/files/${stored.id}`)).status, 204);
     assert.equal((await user.api.get(`/storage/files/${stored.id}`)).status, 404);

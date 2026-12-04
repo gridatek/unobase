@@ -1,9 +1,9 @@
 {
-  "name": "@monobase-dev/client",
+  "name": "@unobase/client",
   "version": "0.1.2",
-  "description": "TypeScript client for a Monobase backend: auth, SQL functions (RPC), storage and custom endpoints.",
+  "description": "TypeScript client for a Unobase backend: auth, SQL functions (RPC), storage and custom endpoints.",
   "license": "MIT",
-  "keywords": ["monobase", "postgres", "rpc", "client", "fetch"],
+  "keywords": ["unobase", "postgres", "rpc", "client", "fetch"],
   "homepage": "https://github.com/klagrida/monobase/blob/main/docs/client.md",
   "repository": {
     "type": "git",
@@ -17,7 +17,7 @@
   "exports": {
     "./package.json": "./package.json",
     ".": {
-      "monobase": "./src/index.ts",
+      "unobase": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"

@@ -105,10 +105,10 @@ export async function startDatabase(): Promise<Database> {
       DB_NAME: container.getDatabase(),
       DB_APP_USER: APP_USER,
       DB_APP_PASSWORD: APP_PASSWORD,
-      MONOBASE_DB_LOCATION: DEMO_DB,
+      UNOBASE_DB_LOCATION: DEMO_DB,
     }),
     copyDb: () => {
-      const dir = mkdtempSync(join(tmpdir(), 'monobase-db-'));
+      const dir = mkdtempSync(join(tmpdir(), 'unobase-db-'));
       temp.push(dir);
       cpSync(DEMO_DB, dir, { recursive: true });
       return dir;

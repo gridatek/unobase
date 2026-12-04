@@ -3,8 +3,8 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes.ts';
 import { AuthService } from './auth/service.ts';
 import { readToken } from './auth/tokens.ts';
-import type { MonobaseConfig } from './config.ts';
-import type { MonobaseEnv } from './context.ts';
+import type { UnobaseConfig } from './config.ts';
+import type { UnobaseEnv } from './context.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { FunctionRegistry } from './rpc/registry.ts';
@@ -13,13 +13,13 @@ import { storageRoutes } from './storage/routes.ts';
 import type { FileStore } from './storage/store.ts';
 
 export interface AppOptions {
-  config: MonobaseConfig;
+  config: UnobaseConfig;
   db: Db;
   store: FileStore;
 }
 
-export interface MonobaseApp {
-  app: Hono<MonobaseEnv>;
+export interface UnobaseApp {
+  app: Hono<UnobaseEnv>;
   auth: AuthService;
   functions: FunctionRegistry;
 }
@@ -44,8 +44,8 @@ export function isOpenPath(path: string): boolean {
  * The HTTP app: health, auth, RPC and storage, with the same paths, status codes and JSON as the Java backend.
  * Add the project's own routes to `app` afterwards; they require login unless their path is open.
  */
-export function createApp({ config, db, store }: AppOptions): MonobaseApp {
-  const app = new Hono<MonobaseEnv>();
+export function createApp({ config, db, store }: AppOptions): UnobaseApp {
+  const app = new Hono<UnobaseEnv>();
   const auth = new AuthService(db, config.auth);
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
   const functions = new FunctionRegistry(db, { checkIntervalMs: config.mode === 'dev' ? 1000 : null });

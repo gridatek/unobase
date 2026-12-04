@@ -1,5 +1,5 @@
 /**
- * Monobase TypeScript client: talks to a Monobase backend over HTTP (/auth, /rpc, /storage, /custom).
+ * Unobase TypeScript client: talks to a Unobase backend over HTTP (/auth, /rpc, /storage, /custom).
  *
  * Works in the browser and in Node (or any runtime with `fetch`):
  * - **cookie** mode (default in browsers): the backend sets an HttpOnly session cookie; no token is kept in JS.
@@ -63,14 +63,14 @@ export interface ClientOptions {
 }
 
 /** An error answered by the backend: `{"error": code, "message": ...}` with an HTTP status. */
-export class MonobaseError extends Error {
+export class UnobaseError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
   ) {
     super(message);
-    this.name = 'MonobaseError';
+    this.name = 'UnobaseError';
   }
 }
 
@@ -88,7 +88,7 @@ interface Transport {
   setSession(session: Session | null): void;
 }
 
-export class MonobaseClient<
+export class UnobaseClient<
   F extends RpcFunctions<F> = AnyRpcFunctions,
 > implements Transport {
   readonly auth: AuthApi;
@@ -106,7 +106,7 @@ export class MonobaseClient<
     this.sessionToken = options.token ?? null;
     const f = options.fetch ?? globalThis.fetch;
     if (!f)
-      throw new Error('Monobase client: no fetch implementation available');
+      throw new Error('Unobase client: no fetch implementation available');
     this.fetchFn = f.bind(globalThis);
     this.auth = new AuthApi(this);
     this.storage = new StorageApi(this);
@@ -154,7 +154,7 @@ export class MonobaseClient<
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
-  /** Sends a request and returns the raw response; throws {@link MonobaseError} if it is not 2xx. */
+  /** Sends a request and returns the raw response; throws {@link UnobaseError} if it is not 2xx. */
   async send(
     method: string,
     path: string,
@@ -224,7 +224,7 @@ export class AuthApi {
     try {
       return await this.client.request<User>('GET', '/auth/me');
     } catch (e) {
-      if (e instanceof MonobaseError && e.status === 401) return null;
+      if (e instanceof UnobaseError && e.status === 401) return null;
       throw e;
     }
   }
@@ -264,8 +264,8 @@ export class StorageApi {
 /** Creates a client. See {@link ClientOptions}. */
 export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions>(
   options: ClientOptions = {},
-): MonobaseClient<F> {
-  return new MonobaseClient<F>(options);
+): UnobaseClient<F> {
+  return new UnobaseClient<F>(options);
 }
 
 function isNamed(file: Blob): file is Blob & { name: string } {
@@ -273,7 +273,7 @@ function isNamed(file: Blob): file is Blob & { name: string } {
   return typeof name === 'string' && name !== '';
 }
 
-async function toError(response: Response): Promise<MonobaseError> {
+async function toError(response: Response): Promise<UnobaseError> {
   let code = 'http_error';
   let message = `Request failed (${response.status})`;
   try {
@@ -286,5 +286,5 @@ async function toError(response: Response): Promise<MonobaseError> {
   } catch {
     // not JSON
   }
-  return new MonobaseError(response.status, code, message);
+  return new UnobaseError(response.status, code, message);
 }

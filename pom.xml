@@ -13,11 +13,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>dev.monobase</groupId>
-    <artifactId>monobase-root</artifactId>
+    <groupId>dev.unobase</groupId>
+    <artifactId>unobase-root</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>Monobase (root)</name>
+    <name>Unobase (root)</name>
 
     <properties>
         <java.version>25</java.version>
@@ -34,8 +34,8 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>dev.monobase</groupId>
-                <artifactId>monobase-spring-boot-starter</artifactId>
+                <groupId>dev.unobase</groupId>
+                <artifactId>unobase-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

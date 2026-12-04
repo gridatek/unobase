@@ -1,15 +1,15 @@
-# @monobase-dev/client
+# @unobase/client
 
-TypeScript client for a [Monobase](https://github.com/klagrida/monobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
+TypeScript client for a [Unobase](https://github.com/klagrida/monobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
 
 > Status: early POC (0.x) — the API may change.
 
 ```bash
-npm install @monobase-dev/client
+npm install @unobase/client
 ```
 
 ```ts
-import { createClient, MonobaseError } from '@monobase-dev/client';
+import { createClient, UnobaseError } from '@unobase/client';
 
 const client = createClient(); // same origin, or createClient({ baseUrl: 'https://api.example.com' })
 
@@ -23,6 +23,6 @@ const stats = await client.get('/custom/project-stats');
 
 - **Session:** `cookie` mode in browsers (HttpOnly cookie, no token in JS), `token` mode elsewhere (Bearer token kept in memory). Force with `createClient({ auth: 'cookie' | 'token' })`.
 - **Typed functions:** `createClient<MyFunctions>()` checks function names, arguments and results at compile time.
-- **Errors:** thrown as `MonobaseError` with `status`, `code` and `message`.
+- **Errors:** thrown as `UnobaseError` with `status`, `code` and `message`.
 
 Full documentation: [docs/client.md](https://github.com/klagrida/monobase/blob/main/docs/client.md). License: MIT.

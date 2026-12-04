@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 
 /**
- * Monobase settings, read from environment variables. The names are the same as for the Java backend
+ * Unobase settings, read from environment variables. The names are the same as for the Java backend
  * (docs/configuration.md), so one `.env` file works with either backend.
  */
 /** How the code runs (docs/configuration.md#mode-and-environment). */
@@ -10,13 +10,13 @@ export type Mode = 'dev' | 'prod';
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
-export interface MonobaseConfig {
+export interface UnobaseConfig {
   /**
-   * `MONOBASE_MODE`: `dev` for local development (the Nx serve targets), `prod` for everything else, including
+   * `UNOBASE_MODE`: `dev` for local development (the Nx serve targets), `prod` for everything else, including
    * Docker images in the local environment. Default `prod`.
    */
   mode: Mode;
-  /** `MONOBASE_ENV`: which deployment (local, staging or production); selects `db/seeds/<environment>`. */
+  /** `UNOBASE_ENV`: which deployment (local, staging or production); selects `db/seeds/<environment>`. */
   environment: Environment;
   /** `BACKEND_PORT`: HTTP port. */
   port: number;
@@ -27,7 +27,7 @@ export interface MonobaseConfig {
     /** The application account (never the owner account). */
     user: string;
     password: string;
-    /** Absolute path of the project's `db/` folder (`MONOBASE_DB_LOCATION`). */
+    /** Absolute path of the project's `db/` folder (`UNOBASE_DB_LOCATION`). */
     location: string;
     /** Connections in the pool. */
     poolMax: number;
@@ -61,7 +61,7 @@ export class ConfigError extends Error {
   readonly problems: readonly string[];
 
   constructor(problems: readonly string[]) {
-    super(`Monobase: invalid configuration:\n  - ${problems.join('\n  - ')}`);
+    super(`Unobase: invalid configuration:\n  - ${problems.join('\n  - ')}`);
     this.name = 'ConfigError';
     this.problems = problems;
   }
@@ -74,7 +74,7 @@ export class ConfigError extends Error {
  * @param defaults values used when a variable is unset: the project's local defaults, like the
  *   `${VAR:default}` values of the Java backend's application.yml.
  */
-export function loadConfig(env: Env = process.env, defaults: Env = {}): MonobaseConfig {
+export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseConfig {
   const problems: string[] = [];
 
   const get = (name: string, fallback?: string): string => {
@@ -102,13 +102,13 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): Monobase
     return raw === 'true';
   };
 
-  const mode = get('MONOBASE_MODE', 'prod').toLowerCase();
+  const mode = get('UNOBASE_MODE', 'prod').toLowerCase();
   if (mode !== 'dev' && mode !== 'prod') {
-    problems.push(`MONOBASE_MODE must be 'dev' or 'prod', got: ${mode}`);
+    problems.push(`UNOBASE_MODE must be 'dev' or 'prod', got: ${mode}`);
   }
-  const environment = get('MONOBASE_ENV', 'local');
+  const environment = get('UNOBASE_ENV', 'local');
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
-    problems.push(`MONOBASE_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
+    problems.push(`UNOBASE_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
   }
 
   const storageType = get('STORAGE_TYPE', 'local');
@@ -117,7 +117,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): Monobase
   }
   const s3 = storageType === 's3';
 
-  const config: MonobaseConfig = {
+  const config: UnobaseConfig = {
     mode: mode === 'dev' ? 'dev' : 'prod',
     environment: environment as Environment,
     port: int('BACKEND_PORT', '8080'),
@@ -127,11 +127,11 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): Monobase
       name: get('DB_NAME'),
       user: get('DB_APP_USER'),
       password: get('DB_APP_PASSWORD'),
-      location: resolve(get('MONOBASE_DB_LOCATION', 'db')),
+      location: resolve(get('UNOBASE_DB_LOCATION', 'db')),
       poolMax: 10,
     },
     auth: {
-      cookieName: 'monobase_session',
+      cookieName: 'unobase_session',
       sessionDays: 30,
       cookieSecure: bool('AUTH_COOKIE_SECURE', mode === 'dev' ? 'false' : 'true'),
     },

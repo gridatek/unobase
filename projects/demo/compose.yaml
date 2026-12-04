@@ -31,7 +31,7 @@ services:
       FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-demo}
       FLYWAY_USER: ${DB_OWNER_USER:-demo_owner}
       FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
-      FLYWAY_LOCATIONS: filesystem:/db/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/${MONOBASE_ENV:-local}
+      FLYWAY_LOCATIONS: filesystem:/db/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/${UNOBASE_ENV:-local}
       FLYWAY_DEFAULT_SCHEMA: private
       FLYWAY_SCHEMAS: private
       FLYWAY_CREATE_SCHEMAS: "true"
@@ -75,7 +75,7 @@ services:
       DB_NAME: ${DB_NAME:-demo}
       DB_APP_USER: ${DB_APP_USER:-demo_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
-      MONOBASE_ENV: ${MONOBASE_ENV:-local}
+      UNOBASE_ENV: ${UNOBASE_ENV:-local}
       # The image runs in prod mode, which makes the session cookie HTTPS-only by default; locally the stack is
       # served over plain HTTP (http://localhost:10100), so the cookie must not be Secure.
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}

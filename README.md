@@ -1,19 +1,19 @@
-# Monobase
+# Unobase
 
 A framework to **build apps faster** and **share code between projects**: one backend app and one PostgreSQL database per project, with business logic in SQL functions exposed automatically as an API.
 
-> Status: design phase (POC). "Monobase" is a working name.
+> Status: design phase (POC). "Unobase" is a working name.
 
 ## What's in the repository
 
 ```text
-framework/backend-java/          Java backend library: monobase-spring-boot-starter (Spring Boot 4, Java 25)
-framework/backend-node/          Node backend library: @monobase-dev/server (Hono, TypeScript)
-framework/client/                TypeScript client (@monobase-dev/client), browser + Node
-projects/demo/                   Example project built with Monobase
+framework/backend-java/          Java backend library: unobase-spring-boot-starter (Spring Boot 4, Java 25)
+framework/backend-node/          Node backend library: @unobase/server (Hono, TypeScript)
+framework/client/                TypeScript client (@unobase/client), browser + Node
+projects/demo/                   Example project built with Unobase
   ├── db/                        SQL: migrations, functions, policies, seeds
   ├── backend/                   Spring Boot app using the starter
-  ├── backend-node/              The same backend on Node, using @monobase-dev/server
+  ├── backend-node/              The same backend on Node, using @unobase/server
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) (+ backend + frontend with --profile full)
@@ -53,7 +53,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
 - [Storage](docs/storage.md) — private files, local disk or S3-compatible
-- [TypeScript client](docs/client.md) — `@monobase-dev/client`: auth, typed SQL functions, storage
+- [TypeScript client](docs/client.md) — `@unobase/client`: auth, typed SQL functions, storage
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables
 - [Email](docs/email.md) — not in the POC

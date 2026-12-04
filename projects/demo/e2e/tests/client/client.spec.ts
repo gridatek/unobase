@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createClient, MonobaseClient, MonobaseError } from '@monobase-dev/client';
+import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
@@ -21,11 +21,11 @@ interface DemoFunctions {
   delete_project: { args: { project_id: string }; returns: boolean };
 }
 
-function newClient(): MonobaseClient<DemoFunctions> {
+function newClient(): UnobaseClient<DemoFunctions> {
   return createClient<DemoFunctions>({ baseUrl: baseURL() });
 }
 
-async function loggedIn(): Promise<MonobaseClient<DemoFunctions>> {
+async function loggedIn(): Promise<UnobaseClient<DemoFunctions>> {
   const client = newClient();
   await client.auth.signup(uniqueEmail(), PASSWORD);
   return client;
@@ -63,28 +63,28 @@ test('a saved token can be reused by a new client', async () => {
   expect(await second.auth.me()).toEqual(user);
 });
 
-test('errors are thrown as MonobaseError with status and code', async () => {
+test('errors are thrown as UnobaseError with status and code', async () => {
   const client = newClient();
   const error = await client.auth
     .login(uniqueEmail(), PASSWORD)
     .catch((e: unknown) => e);
-  expect(error).toBeInstanceOf(MonobaseError);
-  expect((error as MonobaseError).status).toBe(401);
+  expect(error).toBeInstanceOf(UnobaseError);
+  expect((error as UnobaseError).status).toBe(401);
 
   const forbidden = await client
     .rpc('create_project', { project_name: 'x' })
     .catch((e: unknown) => e);
-  expect(forbidden).toBeInstanceOf(MonobaseError);
-  expect((forbidden as MonobaseError).status).toBe(403);
-  expect((forbidden as MonobaseError).code).toBe('forbidden');
+  expect(forbidden).toBeInstanceOf(UnobaseError);
+  expect((forbidden as UnobaseError).status).toBe(403);
+  expect((forbidden as UnobaseError).code).toBe('forbidden');
 });
 
 test('rpc calls typed SQL functions', async () => {
   const client = await loggedIn();
 
   expect(await client.rpc('hello')).toBe('Hello, world!');
-  expect(await client.rpc('hello', { name: 'Monobase' })).toBe(
-    'Hello, Monobase!',
+  expect(await client.rpc('hello', { name: 'Unobase' })).toBe(
+    'Hello, Unobase!',
   );
 
   const created = await client.rpc('create_project', {
@@ -114,7 +114,7 @@ test('untyped client calls any function by name', async () => {
   );
 
   const error = await client.rpc('no_such_function').catch((e: unknown) => e);
-  expect((error as MonobaseError).status).toBe(404);
+  expect((error as UnobaseError).status).toBe(404);
 });
 
 test('custom endpoints', async () => {
@@ -150,7 +150,7 @@ test('storage: upload, list, download, delete', async () => {
   const error = await client.storage
     .download(stored.id)
     .catch((e: unknown) => e);
-  expect((error as MonobaseError).status).toBe(404);
+  expect((error as UnobaseError).status).toBe(404);
 });
 
 test('storage: binary files keep their bytes; other users get 404', async () => {
@@ -170,7 +170,7 @@ test('storage: binary files keep their bytes; other users get 404', async () => 
   expect(downloaded).toEqual(bytes);
 
   const error = await bob.storage.download(stored.id).catch((e: unknown) => e);
-  expect((error as MonobaseError).status).toBe(404);
+  expect((error as UnobaseError).status).toBe(404);
 
   await alice.storage.delete(stored.id);
 });

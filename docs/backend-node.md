@@ -1,6 +1,6 @@
 # Node Backend
 
-> Status: built (all four steps of the [implementation order](#implementation-order)). CI runs the same E2E tests against both backends, and both on one database. Not yet: publishing `@monobase-dev/server` to npm, and production deployment. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
+> Status: built (all four steps of the [implementation order](#implementation-order)). CI runs the same E2E tests against both backends, and both on one database. Not yet: publishing `@unobase/server` to npm, and production deployment. Code: `framework/backend-node` (npm package `@unobase/server`).
 
 See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
 
@@ -51,14 +51,14 @@ The Node backend needs nothing Node-specific for migrations, apart from that sta
 
 Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
 
-**Publishing to npm (later):** Node does not run TypeScript files inside `node_modules`, so a published `@monobase-dev/server` will need a compile step at publish time (to `dist/`, like the client). The app itself still runs its `.ts` files directly. Until then the package is `private` and used only through npm workspaces.
+**Publishing to npm (later):** Node does not run TypeScript files inside `node_modules`, so a published `@unobase/server` will need a compile step at publish time (to `dist/`, like the client). The app itself still runs its `.ts` files directly. Until then the package is `private` and used only through npm workspaces.
 
 ## Layout
 
 The same split as Java: a framework package, and a small app in each project.
 
 ```text
-framework/backend-node/          @monobase-dev/server: the framework (like the Spring Boot starter)
+framework/backend-node/          @unobase/server: the framework (like the Spring Boot starter)
 projects/demo/backend-node/      the demo app: a few lines that start the server, plus custom routes
 ```
 
@@ -76,7 +76,7 @@ The same database must work with both backends: a user created through Java can 
 |---|---|
 | **Password hashes** | Spring stores `{bcrypt}$2a$10$…`. Node removes the `{bcrypt}` prefix to check a hash, and adds it when writing one (`{bcrypt}$2b$10$…`, which Spring accepts: checked with Spring Security 7.2). A test logs in with a hash made by Spring. |
 | **Session tokens** | 32 random bytes, base64url without padding. Only the SHA-256 hash (hex) is stored. Read from `Authorization: Bearer` first, then the session cookie. |
-| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`, like `MonobaseDb.java`. |
+| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`, like `UnobaseDb.java`. |
 | **Migration check** | Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed. That equals the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer. Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file in `db/`. Also refuses to start if a table exists in `public`. |
 | **HTTP API** | Same endpoints, status codes and error body (`{error, message}`), checked by the shared Playwright tests. RPC results are written as JSON by PostgreSQL in both backends, so they are identical. |
 
@@ -107,7 +107,7 @@ The same endpoints as the Java backend ([backend.md](backend.md#endpoints-provid
 | `src/auth/` (passwords, tokens, service, routes) | `AuthService`, `AuthController`, `SessionAuthenticationFilter` |
 | `src/storage/` (local and S3 stores, routes) | `LocalFileStore`, `S3FileStore`, `StorageController` |
 | `src/errors.ts` (PostgreSQL error → status) | `ApiExceptionHandler` |
-| `src/app.ts` (who is calling, access rules) | `MonobaseAutoConfiguration` security rules |
+| `src/app.ts` (who is calling, access rules) | `UnobaseAutoConfiguration` security rules |
 
 - **Access rules:** signup, login, logout, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise). A project adds routes with `start({ configure: (app, { db }) => … })`, reads the user with `requireUser(c)` and runs SQL as that user with `db.asUser(user.id, …)`.
 - **Uploads:** at most 10 MB (413 above), like the Java backend.

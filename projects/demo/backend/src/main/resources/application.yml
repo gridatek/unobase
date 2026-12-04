@@ -16,12 +16,12 @@ spring:
 server:
   port: ${BACKEND_PORT:10101}
 
-monobase:
+unobase:
   # dev or prod (docs/configuration.md#mode-and-environment). Unset: prod; the Nx serve target sets dev.
-  mode: ${MONOBASE_MODE:prod}
-  environment: ${MONOBASE_ENV:local}
+  mode: ${UNOBASE_MODE:prod}
+  environment: ${UNOBASE_ENV:local}
   db:
-    location: ${MONOBASE_DB_LOCATION:../db}
+    location: ${UNOBASE_DB_LOCATION:../db}
   auth:
     # Unset: secure (HTTPS-only) in prod mode, not in dev mode.
     cookie-secure: ${AUTH_COOKIE_SECURE:}

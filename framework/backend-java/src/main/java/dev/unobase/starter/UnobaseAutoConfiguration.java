@@ -1,0 +1,165 @@
+package dev.unobase.starter;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.stream.Stream;
+
+import javax.sql.DataSource;
+
+import dev.unobase.starter.auth.AuthController;
+import dev.unobase.starter.auth.AuthService;
+import dev.unobase.starter.auth.SessionAuthenticationFilter;
+import dev.unobase.starter.db.MigrationCheck;
+import dev.unobase.starter.db.UnobaseDb;
+import dev.unobase.starter.rpc.FunctionRegistry;
+import dev.unobase.starter.rpc.RpcController;
+import dev.unobase.starter.storage.FileStore;
+import dev.unobase.starter.storage.LocalFileStore;
+import dev.unobase.starter.storage.S3FileStore;
+import dev.unobase.starter.storage.StorageController;
+import dev.unobase.starter.web.ApiExceptionHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderNotFoundException;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Unobase auto-configuration: database startup check, auto-exposed SQL functions,
+ * email + password authentication, private file storage.
+ */
+@AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
+@EnableConfigurationProperties(UnobaseProperties.class)
+@Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class})
+public class UnobaseAutoConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(UnobaseAutoConfiguration.class);
+
+    // ---- Database ----------------------------------------------------------------------------
+
+    /**
+     * The app never migrates: Flyway runs before it starts (docs/migrations.md). At startup it only checks,
+     * read-only, that the database matches the project's {@code db/} folder, and refuses to start otherwise.
+     */
+    @Bean
+    SmartInitializingSingleton unobaseMigrationCheck(DataSource dataSource, UnobaseProperties properties) {
+        return () -> {
+            log.info("Unobase: mode = {}, environment = {}", properties.getMode().name().toLowerCase(Locale.ROOT),
+                    properties.getEnvironment());
+            int applied = MigrationCheck.verify(dataSource, Path.of(properties.getDb().getLocation()),
+                    properties.getEnvironment());
+            log.info("Unobase: database is up to date ({} migrations applied)", applied);
+        };
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    UnobaseDb unobaseDb(JdbcClient jdbcClient, TransactionTemplate transactionTemplate) {
+        return new UnobaseDb(jdbcClient, transactionTemplate);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    FunctionRegistry unobaseFunctionRegistry(UnobaseDb db, UnobaseProperties properties) {
+        // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
+        return new FunctionRegistry(db, properties.isDev() ? FunctionRegistry.DEFAULT_CHECK_INTERVAL : null);
+    }
+
+    // ---- Authentication ----------------------------------------------------------------------
+
+    @Bean
+    @ConditionalOnMissingBean
+    PasswordEncoder unobasePasswordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    AuthService unobaseAuthService(UnobaseDb db, PasswordEncoder passwordEncoder, UnobaseProperties properties) {
+        return new AuthService(db, passwordEncoder, properties);
+    }
+
+    /** Unobase authenticates with session tokens only; this also disables Boot's generated default user. */
+    @Bean
+    @ConditionalOnMissingBean
+    AuthenticationManager unobaseAuthenticationManager() {
+        return authentication -> {
+            throw new ProviderNotFoundException("Unobase authenticates requests with session tokens");
+        };
+    }
+
+    /**
+     * Default security rules (replace by declaring your own {@link SecurityFilterChain}):
+     * signup/login/logout, {@code /rpc/**} (anon or authenticated, decided by PostgreSQL) and health are open;
+     * everything else, including custom endpoints, requires a logged-in user.
+     *
+     * <p>CSRF tokens are not used: the session cookie is {@code SameSite=Strict}.
+     */
+    @Bean
+    @ConditionalOnMissingBean(SecurityFilterChain.class)
+    SecurityFilterChain unobaseSecurityFilterChain(HttpSecurity http, AuthService authService,
+                                                    UnobaseProperties properties) throws Exception {
+        http.csrf(csrf -> csrf.disable())
+                .httpBasic(basic -> basic.disable())
+                .formLogin(form -> form.disable())
+                .logout(logout -> logout.disable())
+                .requestCache(cache -> cache.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, e) -> {
+                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    response.getOutputStream().write(
+                            "{\"error\":\"unauthorized\",\"message\":\"Not logged in\"}".getBytes(StandardCharsets.UTF_8));
+                }))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/auth/signup", "/auth/login", "/auth/logout").permitAll()
+                        .requestMatchers("/rpc/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated())
+                .addFilterBefore(new SessionAuthenticationFilter(authService, properties.getAuth().getCookieName()),
+                        UsernamePasswordAuthenticationFilter.class);
+        return http.build();
+    }
+
+    // ---- Storage -----------------------------------------------------------------------------
+
+    @Bean
+    @ConditionalOnMissingBean
+    FileStore unobaseFileStore(UnobaseProperties properties) {
+        UnobaseProperties.Storage storage = properties.getStorage();
+        return switch (storage.getType()) {
+            case "local" -> {
+                Path path = Path.of(storage.getLocal().getPath()).toAbsolutePath().normalize();
+                log.info("Unobase: storage = local disk ({})", path);
+                yield new LocalFileStore(path);
+            }
+            case "s3" -> {
+                UnobaseProperties.Storage.S3 s3 = storage.getS3();
+                log.info("Unobase: storage = s3 (bucket '{}' at {})", s3.getBucket(),
+                        s3.getEndpoint() == null || s3.getEndpoint().isBlank() ? "AWS" : s3.getEndpoint());
+                yield new S3FileStore(s3);
+            }
+            default -> throw new IllegalStateException(
+                    "unobase.storage.type must be 'local' or 's3', got: " + storage.getType());
+        };
+    }
+}

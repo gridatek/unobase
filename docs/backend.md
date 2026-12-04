@@ -26,7 +26,7 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 
 Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types.
 
-**Custom endpoints** use the `MonobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. Example: `projects/demo/backend/.../ProjectStatsController.java`.
+**Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. Example: `projects/demo/backend/.../ProjectStatsController.java`.
 
 ## Technology
 

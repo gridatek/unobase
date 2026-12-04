@@ -8,8 +8,8 @@ test('public functions are callable without logging in, with SQL defaults', asyn
   expect(withDefault.status()).toBe(200);
   expect(await withDefault.json()).toBe('Hello, world!');
 
-  const withArgument = await anon.post('/rpc/hello', { data: { name: 'Monobase' } });
-  expect(await withArgument.json()).toBe('Hello, Monobase!');
+  const withArgument = await anon.post('/rpc/hello', { data: { name: 'Unobase' } });
+  expect(await withArgument.json()).toBe('Hello, Unobase!');
   await anon.dispose();
 });
 

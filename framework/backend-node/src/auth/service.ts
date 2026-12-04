@@ -1,4 +1,4 @@
-import type { MonobaseConfig } from '../config.ts';
+import type { UnobaseConfig } from '../config.ts';
 import type { CurrentUser } from '../context.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
@@ -22,7 +22,7 @@ export class AuthService {
   readonly #sessionDays: number;
   #dummyHash: Promise<string> | undefined;
 
-  constructor(db: Db, auth: MonobaseConfig['auth']) {
+  constructor(db: Db, auth: UnobaseConfig['auth']) {
     this.#db = db;
     this.#sessionDays = auth.sessionDays;
   }
@@ -87,7 +87,7 @@ export class AuthService {
   }
 
   #dummy(): Promise<string> {
-    return (this.#dummyHash ??= hashPassword('monobase-dummy-password'));
+    return (this.#dummyHash ??= hashPassword('unobase-dummy-password'));
   }
 }
 

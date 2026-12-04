@@ -1,10 +1,11 @@
 name: Publish client
 
-# Publishes framework/client to npm as @monobase-dev/client.
+# Publishes framework/client to npm as @unobase/client.
 # Trigger: push a tag client-v<version> matching framework/client/package.json, e.g.
 #   git tag client-v0.1.0 && git push origin client-v0.1.0
 # Auth: npm trusted publishing (OIDC). npm trusts this workflow file in klagrida/monobase, so no npm token
-# or secret is needed. Configured on npmjs.com: package settings > Trusted publishing.
+# or secret is needed. Configured on npmjs.com: package settings > Trusted publishing (see docs/client.md: the first
+# release of a new package name needs a temporary token).
 
 on:
   push:
@@ -16,7 +17,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish @monobase-dev/client
+    name: Publish @unobase/client
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -56,9 +57,9 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE/framework/client/$tarball"
           node --input-type=module -e "
-            import { createClient, MonobaseError } from '@monobase-dev/client';
+            import { createClient, UnobaseError } from '@unobase/client';
             const client = createClient({ baseUrl: 'http://localhost:1' });
-            if (client.mode !== 'token' || typeof client.rpc !== 'function' || typeof MonobaseError !== 'function') process.exit(1);
+            if (client.mode !== 'token' || typeof client.rpc !== 'function' || typeof UnobaseError !== 'function') process.exit(1);
             console.log('import ok');
           "
           rm "$GITHUB_WORKSPACE/framework/client/$tarball"

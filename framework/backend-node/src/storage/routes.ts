@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import { type MonobaseEnv, requireUser } from '../context.ts';
+import { type UnobaseEnv, requireUser } from '../context.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import type { FileStore } from './store.ts';
@@ -33,7 +33,7 @@ const COLUMNS = `id, name, path, size, content_type,
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
-export function storageRoutes(app: Hono<MonobaseEnv>, db: Db, store: FileStore): void {
+export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, store: FileStore): void {
   const limit = bodyLimit({
     maxSize: MAX_UPLOAD_BYTES,
     onError: () => {

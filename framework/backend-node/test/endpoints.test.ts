@@ -163,7 +163,7 @@ test('content disposition: ASCII names quoted, others also as RFC 5987', () => {
 });
 
 test('local file store: put, get, delete; keys must be UUIDs', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'monobase-store-'));
+  const root = mkdtempSync(join(tmpdir(), 'unobase-store-'));
   try {
     const store = new LocalFileStore(root);
     const key = crypto.randomUUID();

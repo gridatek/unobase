@@ -8,15 +8,15 @@ export interface CurrentUser {
   email: string;
 }
 
-/** Hono environment of a Monobase app: `c.get('user')` is the logged-in user, or null. */
-export interface MonobaseEnv {
+/** Hono environment of a Unobase app: `c.get('user')` is the logged-in user, or null. */
+export interface UnobaseEnv {
   Variables: {
     user: CurrentUser | null;
   };
 }
 
 /** The logged-in user, or a 401 `unauthorized` error. */
-export function requireUser(c: Context<MonobaseEnv>): CurrentUser {
+export function requireUser(c: Context<UnobaseEnv>): CurrentUser {
   const user = c.get('user');
   if (!user) {
     throw ApiError.unauthorized();

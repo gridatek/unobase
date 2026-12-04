@@ -137,7 +137,7 @@ describe('server', () => {
     const folder = db.copyDb();
     writeFileSync(join(folder, 'migrations', 'V999__pending_change.sql'), 'SELECT 1;\n');
     await assert.rejects(
-      start({ env: { ...db.env(), MONOBASE_DB_LOCATION: folder }, handleSignals: false }),
+      start({ env: { ...db.env(), UNOBASE_DB_LOCATION: folder }, handleSignals: false }),
       /V999__pending_change\.sql/,
     );
   });

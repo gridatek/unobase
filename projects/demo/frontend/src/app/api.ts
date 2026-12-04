@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { createClient, MonobaseClient } from '@monobase-dev/client';
+import { createClient, UnobaseClient } from '@unobase/client';
 
-export type { StoredFile, User } from '@monobase-dev/client';
+export type { StoredFile, User } from '@unobase/client';
 
 export interface Project {
   id: string;
@@ -19,12 +19,12 @@ export interface DemoFunctions {
 }
 
 /**
- * The Monobase client for this app, on the same origin (nginx or the dev server proxies to the backend).
+ * The Unobase client for this app, on the same origin (nginx or the dev server proxies to the backend).
  * Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is handled here.
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
-  readonly client: MonobaseClient<DemoFunctions> = createClient<DemoFunctions>({
+  readonly client: UnobaseClient<DemoFunctions> = createClient<DemoFunctions>({
     auth: 'cookie',
   });
 }

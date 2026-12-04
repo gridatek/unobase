@@ -4,8 +4,8 @@ import { serve } from '@hono/node-server';
 import type { Hono } from 'hono';
 
 import { createApp } from './app.ts';
-import { type Env, loadConfig, type MonobaseConfig } from './config.ts';
-import type { MonobaseEnv } from './context.ts';
+import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
+import type { UnobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { createFileStore, type FileStore } from './storage/store.ts';
@@ -16,15 +16,15 @@ export interface StartOptions {
   /** The project's local defaults, used when a variable is unset (see {@link loadConfig}). */
   defaults?: Env;
   /** Adds the project's own routes. */
-  configure?: (app: Hono<MonobaseEnv>, context: { config: MonobaseConfig; db: Db; store: FileStore }) => void;
+  configure?: (app: Hono<UnobaseEnv>, context: { config: UnobaseConfig; db: Db; store: FileStore }) => void;
   /** Stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
 }
 
 export interface RunningServer {
-  config: MonobaseConfig;
+  config: UnobaseConfig;
   db: Db;
-  app: Hono<MonobaseEnv>;
+  app: Hono<UnobaseEnv>;
   store: FileStore;
   /** The port actually listened on (useful with `BACKEND_PORT=0`). */
   port: number;
@@ -33,7 +33,7 @@ export interface RunningServer {
 }
 
 /**
- * Starts a Monobase backend: reads the configuration, checks the database is up to date (it never migrates,
+ * Starts a Unobase backend: reads the configuration, checks the database is up to date (it never migrates,
  * see docs/migrations.md), then listens. Rejects without listening if the check fails.
  */
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
@@ -84,18 +84,18 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */
-function connectionError(e: unknown, config: MonobaseConfig): Error | null {
+function connectionError(e: unknown, config: UnobaseConfig): Error | null {
   const code = (e as { code?: unknown }).code;
   const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'EAI_AGAIN') {
-    return new Error(`Monobase: cannot reach ${where}. Is it running? Locally: nx run <project>:up`, { cause: e });
+    return new Error(`Unobase: cannot reach ${where}. Is it running? Locally: nx run <project>:up`, { cause: e });
   }
   if (code === '28P01' || code === '28000' || code === '3D000') {
-    return new Error(`Monobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });
+    return new Error(`Unobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });
   }
   return null;
 }
 
 function log(message: string): void {
-  console.log(`Monobase: ${message}`);
+  console.log(`Unobase: ${message}`);
 }

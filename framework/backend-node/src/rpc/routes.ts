@@ -1,6 +1,6 @@
 import type { Hono } from 'hono';
 
-import type { MonobaseEnv } from '../context.ts';
+import type { UnobaseEnv } from '../context.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { argumentProblem, isVoid, querySql } from './function.ts';
@@ -13,7 +13,7 @@ import type { FunctionRegistry } from './registry.ts';
  * (`authenticated`) or `anon`, so RLS applies. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  */
-export function rpcRoutes(app: Hono<MonobaseEnv>, registry: FunctionRegistry, db: Db): void {
+export function rpcRoutes(app: Hono<UnobaseEnv>, registry: FunctionRegistry, db: Db): void {
   app.post('/rpc/:name', async (c) => {
     const name = c.req.param('name');
     const fn = await registry.find(name);

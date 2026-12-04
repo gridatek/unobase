@@ -63,8 +63,8 @@ name: <project>
 | `DB_NAME` | Database name | `demo` |
 | `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | Owner account — used only by the migrate step (`migrate` service, CI), never given to the app | `demo_owner` |
 | `DB_APP_USER` / `DB_APP_PASSWORD` | Application account — used by `backend`; created and updated by the `beforeMigrate.sql` callback | `demo_app` |
-| `MONOBASE_MODE` | Mode — how the code runs: `dev` or `prod` (default `prod`). See [Mode and environment](#mode-and-environment) | `dev` with Nx serve, `prod` in Docker |
-| `MONOBASE_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
+| `UNOBASE_MODE` | Mode — how the code runs: `dev` or `prod` (default `prod`). See [Mode and environment](#mode-and-environment) | `dev` with Nx serve, `prod` in Docker |
+| `UNOBASE_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
 | `BACKEND_APP` | Which backend runs in full Docker mode: `backend` (Java) or `backend-node` (Node) | `backend` |
 | `STORAGE_TYPE` | `local` or `s3` | `local` |
 | `S3_PORT` / `S3_CONSOLE_PORT` | Host ports of RustFS (S3 API / web console) | `10103` / `10104` |
@@ -80,8 +80,8 @@ Two separate settings, because they answer different questions:
 
 | Setting | Question | Values |
 |---|---|---|
-| **Mode** (`MONOBASE_MODE`) | How does the code run? | `dev`, `prod` |
-| **Environment** (`MONOBASE_ENV`) | Which deployment, with which data? | `local`, `staging`, `production` |
+| **Mode** (`UNOBASE_MODE`) | How does the code run? | `dev`, `prod` |
+| **Environment** (`UNOBASE_ENV`) | Which deployment, with which data? | `local`, `staging`, `production` |
 
 They combine freely. The local environment runs both modes, which is why they're separate:
 

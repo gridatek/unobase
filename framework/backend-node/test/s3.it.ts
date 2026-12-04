@@ -40,7 +40,7 @@ const store = (bucket: string, createBucket: boolean) =>
   });
 
 test('put, get and delete, creating the bucket on first upload', async () => {
-  const s3 = store(`monobase-${randomUUID().slice(0, 8)}`, true);
+  const s3 = store(`unobase-${randomUUID().slice(0, 8)}`, true);
   const key = randomUUID();
   const content = new TextEncoder().encode('hello s3 ✓');
 
@@ -54,7 +54,7 @@ test('put, get and delete, creating the bucket on first upload', async () => {
 });
 
 test('binary content round-trips byte for byte', async () => {
-  const s3 = store(`monobase-${randomUUID().slice(0, 8)}`, true);
+  const s3 = store(`unobase-${randomUUID().slice(0, 8)}`, true);
   const key = randomUUID();
   const content = new Uint8Array(256 * 1024).map((_, i) => (i * 31) % 256);
   await s3.put(key, content, 'application/octet-stream');

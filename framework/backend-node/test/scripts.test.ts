@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { compareVersions, findScripts, locations, versionKey } from '../src/migrations/scripts.ts';
 
 function dbFolder(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), 'monobase-db-'));
+  const root = mkdtempSync(join(tmpdir(), 'unobase-db-'));
   for (const [path, content] of Object.entries(files)) {
     const file = join(root, ...path.split('/'));
     mkdirSync(join(file, '..'), { recursive: true });

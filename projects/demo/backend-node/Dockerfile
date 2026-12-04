@@ -13,7 +13,7 @@ RUN npm ci --omit=dev --workspace demo-backend-node --no-audit --no-fund
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@monobase-dev/server links to framework/backend-node.
+# Same layout as the workspace: node_modules/@unobase/server links to framework/backend-node.
 COPY --from=deps /workspace/node_modules node_modules
 COPY framework/backend-node/package.json framework/backend-node/package.json
 COPY framework/backend-node/src framework/backend-node/src
@@ -23,9 +23,9 @@ COPY projects/demo/db db
 # Same user id as the Java image (10001): both can share the storage volume (docs/backend-node.md).
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
     && mkdir -p /app/data/storage && chown -R app:app /app/data
-ENV MONOBASE_MODE=prod \
+ENV UNOBASE_MODE=prod \
     BACKEND_PORT=8080 \
-    MONOBASE_DB_LOCATION=/app/db \
+    UNOBASE_DB_LOCATION=/app/db \
     STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080

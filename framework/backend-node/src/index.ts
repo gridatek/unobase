@@ -1,4 +1,4 @@
-export { createApp, isOpenPath, type AppOptions, type MonobaseApp } from './app.ts';
+export { createApp, isOpenPath, type AppOptions, type UnobaseApp } from './app.ts';
 export { AuthService, type Session } from './auth/service.ts';
 export { hashPassword, verifyPassword } from './auth/passwords.ts';
 export { hashToken, newToken, readToken } from './auth/tokens.ts';
@@ -9,9 +9,9 @@ export {
   ENVIRONMENTS,
   loadConfig,
   type Mode,
-  type MonobaseConfig,
+  type UnobaseConfig,
 } from './config.ts';
-export { type CurrentUser, type MonobaseEnv, requireUser } from './context.ts';
+export { type CurrentUser, type UnobaseEnv, requireUser } from './context.ts';
 export { createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, createErrorHandler } from './errors.ts';
 export { flywayChecksum } from './migrations/checksum.ts';

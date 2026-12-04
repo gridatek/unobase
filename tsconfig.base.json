@@ -16,7 +16,7 @@
     "skipLibCheck": true,
     "strict": true,
     "target": "es2022",
-    "customConditions": ["monobase"],
+    "customConditions": ["unobase"],
     "noUncheckedSideEffectImports": false,
     "types": ["*"]
   }

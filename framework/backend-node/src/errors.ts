@@ -66,7 +66,7 @@ function handleError(e: Error, c: Context, mode: Mode): Response {
   if (state !== null && (state.startsWith('22') || state.startsWith('23'))) {
     return errorBody(c, 400, 'invalid_input', e.message);
   }
-  console.error('Monobase: request failed', e);
+  console.error('Unobase: request failed', e);
   // Dev mode shows the cause to help debugging; prod never sends internals to the client.
   return errorBody(c, 500, 'internal_error', mode === 'dev' ? e.message || String(e) : 'Internal error');
 }

@@ -85,7 +85,7 @@ jobs:
     env:
       BACKEND_APP: "${{ matrix.backend == 'node' && 'backend-node' || 'backend' }}"
       # A line only that backend logs at startup.
-      BACKEND_STARTED: "${{ matrix.backend == 'node' && 'Monobase: listening on port 8080' || 'Started DemoApplication' }}"
+      BACKEND_STARTED: "${{ matrix.backend == 'node' && 'Unobase: listening on port 8080' || 'Started DemoApplication' }}"
     steps:
       - uses: actions/checkout@v7
 
@@ -106,7 +106,7 @@ jobs:
           docker compose --profile full up -d --build --wait --wait-timeout 300
           # The expected backend runs, with the expected storage.
           docker compose logs backend | grep "$BACKEND_STARTED"
-          docker compose logs backend | grep "Monobase: storage = ${{ matrix.storage }}"
+          docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
@@ -185,7 +185,7 @@ jobs:
         working-directory: projects/demo
         run: |
           BACKEND_APP=backend-node docker compose --profile full up -d --build --wait --wait-timeout 300 backend
-          docker compose logs backend | grep "Monobase: listening on port 8080"
+          docker compose logs backend | grep "Unobase: listening on port 8080"
 
       - name: 'Phase 2 (Node): check user A, create user B'
         run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch

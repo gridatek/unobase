@@ -1,4 +1,4 @@
-# Monobase — Architecture
+# Unobase — Architecture
 
 > Status: draft.
 
@@ -6,9 +6,9 @@ See also: [backend.md](backend.md) · [database-structure.md](database-structure
 
 ## Vision
 
-> **Name:** "Monobase" is a working name. As of 2026-12-03, the `monobase` npm package, GitHub name and main domains (`.com`, `.dev`, `.io`, `.app`, `.org`) are taken; the `monobase` npm org name is taken too, so npm packages use the `@monobase-dev` scope (e.g. `@monobase-dev/client`). To revisit before any public release.
+> **Name:** Unobase ("uno": one base), domain **unobase.dev** (bought 2026-12-04). npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/server`); the Java package is `dev.unobase`, matching the domain. The working name was **Monobase**, renamed because its domains were taken: the client versions 0.1.0 to 0.1.2 were published as `@monobase-dev/client`, and the GitHub repository is still `klagrida/monobase` until it is renamed.
 
-Monobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
+Unobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
 
 ## Goals
 
@@ -30,20 +30,20 @@ Only `backend` holds database credentials.
 The repository is an **Nx workspace** (monorepo) with two parts: the **framework** itself, and **projects** built with it.
 
 ```text
-monobase/                           (Nx workspace)
+unobase/                           (Nx workspace)
 ├── nx.json
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see Multi-language backends)
-│   ├── backend-java/               (Java backend library: monobase-spring-boot-starter — auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
-│   ├── client/                     (TypeScript client: @monobase-dev/client — see client.md)
+│   ├── backend-java/               (Java backend library: unobase-spring-boot-starter — auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
+│   ├── client/                     (TypeScript client: @unobase/client — see client.md)
 │   └── admin-ui/                   (Angular admin library, included by each project — later)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
 ```
 
 - **Built so far:** `framework/backend-java`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` and `framework/admin-ui` are planned, not created yet.
-- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `monobase-spring-boot-starter`, built from `framework/backend-java`), exactly as an outside user's project would.
+- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `unobase-spring-boot-starter`, built from `framework/backend-java`), exactly as an outside user's project would.
 - Later, an **Nx generator** can create new projects in `projects/` with the standard layout (see [Later](#later-not-in-the-poc)).
 - **Nx + Maven:** Nx's Maven support is less mature than its Gradle support (official Maven plugin or the community `@jnxplus/nx-maven`) — to verify when setting up the workspace.
 
@@ -79,12 +79,12 @@ Adding a language = writing **another `backend` runtime** that follows the same 
 framework/
 ├── spec/                    (the contract)
 ├── backend-java/            (Java, Spring Boot starter — POC)
-├── backend-node/            (TypeScript, Hono — @monobase-dev/server, decided)
+├── backend-node/            (TypeScript, Hono — @unobase/server, decided)
 ├── backend-python/          (later, maybe)
 └── client/
 ```
 
-Each backend runtime is a folder `framework/backend-<language>`; its package keeps the ecosystem's naming convention (e.g. `monobase-spring-boot-starter` for Maven, `@monobase-dev/...` for npm).
+Each backend runtime is a folder `framework/backend-<language>`; its package keeps the ecosystem's naming convention (e.g. `unobase-spring-boot-starter` for Maven, `@unobase/...` for npm).
 
 **For the POC:** Java only — but rules 1–4 apply from the start.
 
@@ -130,7 +130,7 @@ projects/
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
 - **CLI — as an Nx plugin**, not a separate tool (Nx is already the workspace CLI):
-  - **Generators** (create files): `nx g @monobase-dev/nx:project <name>` — folders, starter migrations, `compose.yaml`, `.env` with the next free port block · `nx g @monobase-dev/nx:migration <project> <name>` — correct `V<timestamp>__<name>.sql` · `nx g @monobase-dev/nx:function <project> <name>` (and `policy`) — correct `R__<group>_<order>_<name>.sql` with the next order number.
+  - **Generators** (create files): `nx g @unobase/nx:project <name>` — folders, starter migrations, `compose.yaml`, `.env` with the next free port block · `nx g @unobase/nx:migration <project> <name>` — correct `V<timestamp>__<name>.sql` · `nx g @unobase/nx:function <project> <name>` (and `policy`) — correct `R__<group>_<order>_<name>.sql` with the next order number.
   - **Targets** (run tasks): `nx run <project>:up`, `nx run <project>:db-reset`, `nx run <project>:codegen` (generate the TypeScript client).
   - **Priority after the POC:** first "create project" (ports + starter files), then "new function / policy" (naming rule).
   - **During the POC:** no CLI — only `demo` exists; files are created by hand, and a few commands live as plain Nx targets or in the README.

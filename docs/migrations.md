@@ -57,7 +57,7 @@ The same settings in every environment:
 
 | Setting | Value |
 |---|---|
-| Locations | `db/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `MONOBASE_ENV`) |
+| Locations | `db/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UNOBASE_ENV`) |
 | Default schema | `private` (created if missing) |
 | History table | `private.flyway_schema_history` |
 | Placeholders | Only `app_user` and `app_password` (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks. Project SQL files must not contain `${…}`. |
@@ -85,7 +85,7 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 | An entry with `success = false` | Failed migration |
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
-- **Java:** uses Flyway's library **only** for this check (`validate`, read-only, `dev.monobase.starter.db.MigrationCheck`). It never calls `migrate`. It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
+- **Java:** uses Flyway's library **only** for this check (`validate`, read-only, `dev.unobase.starter.db.MigrationCheck`). It never calls `migrate`. It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
 - **Node:** compares its `db/` files with the history table, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend-node.md](backend-node.md#startup-check-rules)). It also refuses to start if a table exists in `public`.
 - The check catches a deploy that skipped the migrate step, or a developer who forgot `nx run <project>:migrate`.
 

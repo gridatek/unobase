@@ -8,7 +8,7 @@ const file = (content: string) => ({
 test('upload, list, download and delete a private file', async () => {
   const user = await signup();
 
-  const upload = await user.api.post('/storage/files', { multipart: file('hello monobase') });
+  const upload = await user.api.post('/storage/files', { multipart: file('hello unobase') });
   expect(upload.status()).toBe(201);
   const stored = await upload.json();
   expect(stored.name).toBe('hello.txt');
@@ -19,7 +19,7 @@ test('upload, list, download and delete a private file', async () => {
 
   const download = await user.api.get(`/storage/files/${stored.id}`);
   expect(download.status()).toBe(200);
-  expect(await download.text()).toBe('hello monobase');
+  expect(await download.text()).toBe('hello unobase');
 
   expect((await user.api.delete(`/storage/files/${stored.id}`)).status()).toBe(204);
   expect((await user.api.get(`/storage/files/${stored.id}`)).status()).toBe(404);

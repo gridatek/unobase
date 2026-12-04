@@ -112,13 +112,13 @@ export class FunctionRegistry {
       if (problem) {
         if (!skipped.has(row.name)) {
           skipped.add(row.name);
-          console.warn(`Monobase: public.${row.name} is not exposed (${problem})`);
+          console.warn(`Unobase: public.${row.name} is not exposed (${problem})`);
         }
         continue;
       }
       result.set(row.name, candidate.fn!);
     }
-    console.log(`Monobase: exposing ${result.size} function(s) at /rpc: [${[...result.keys()].sort().join(', ')}]`);
+    console.log(`Unobase: exposing ${result.size} function(s) at /rpc: [${[...result.keys()].sort().join(', ')}]`);
     return result;
   }
 }
