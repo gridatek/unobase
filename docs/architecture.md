@@ -42,7 +42,7 @@ unobase/                           (Nx workspace)
     └── demo/                       (example project — see below)
 ```
 
-- **Built so far:** `framework/backend-java`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` and `framework/admin-ui` are planned, not created yet.
+- **Built so far:** `framework/backend-java`, `framework/backend-node`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` holds the OpenAPI document of the fixed endpoints (see [openapi.md](openapi.md)). `framework/admin-ui` is planned, not created yet.
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `unobase-spring-boot-starter`, built from `framework/backend-java`), exactly as an outside user's project would.
 - Later, an **Nx generator** can create new projects in `projects/` with the standard layout (see [Later](#later-not-in-the-poc)).
 - **Nx + Maven:** Nx's Maven support is less mature than its Gradle support (official Maven plugin or the community `@jnxplus/nx-maven`) — to verify when setting up the workspace.
@@ -68,7 +68,7 @@ Adding a language = writing **another `backend` runtime** that follows the same 
 
 ### Rules that keep this possible
 
-1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON, the Postgres conventions (roles, settings, schemas) and the folder layout. The Java backend is the first implementation of this spec.
+1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON (in OpenAPI, see [openapi.md](openapi.md)), the Postgres conventions (roles, settings, schemas) and the folder layout. The Java backend is the first implementation of this spec.
 2. **A shared test suite:** API and E2E tests are black-box HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they work for any language. A new backend is complete when it passes the same tests.
 3. **Migrations outside the app:** every backend uses Flyway, run **before** the app starts: a `migrate` service in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in shared Flyway SQL callbacks. The app only checks that nothing is pending. See [migrations.md](migrations.md).
 4. **No Java-only behavior:** anything the Java backend does must be described in the spec, never only in code.

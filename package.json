@@ -31,10 +31,13 @@
     "@swc/core": "1.15.8",
     "@swc/helpers": "0.5.18",
     "@types/node": "^26.0.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "nx": "24.1.0",
     "prettier": "^3.8.1",
     "tslib": "^2.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "yaml": "^2.9.1"
   },
   "packageManager": "npm@12.2.1",
   "dependencies": {

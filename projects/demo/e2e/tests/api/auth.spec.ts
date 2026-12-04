@@ -63,3 +63,13 @@ test('requests without a session are anonymous', async () => {
   expect((await anon.get('/auth/me')).status()).toBe(401);
   await anon.dispose();
 });
+
+test('a body that is not a JSON object is rejected', async () => {
+  const anon = await anonymousClient();
+  for (const data of ['not json', '["a", "list"]']) {
+    const response = await anon.post('/auth/login', { data, headers: { 'Content-Type': 'application/json' } });
+    expect(response.status()).toBe(400);
+    expect((await response.json()).error).toBe('invalid_body');
+  }
+  await anon.dispose();
+});

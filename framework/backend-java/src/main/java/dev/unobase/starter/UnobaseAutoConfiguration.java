@@ -19,6 +19,7 @@ import dev.unobase.starter.storage.LocalFileStore;
 import dev.unobase.starter.storage.S3FileStore;
 import dev.unobase.starter.storage.StorageController;
 import dev.unobase.starter.web.ApiExceptionHandler;
+import dev.unobase.starter.web.RequestErrorHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -48,7 +49,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
 @EnableConfigurationProperties(UnobaseProperties.class)
-@Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class})
+@Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class,
+        RequestErrorHandler.class})
 public class UnobaseAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(UnobaseAutoConfiguration.class);

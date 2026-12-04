@@ -43,3 +43,32 @@ test('storage requires login', async () => {
   expect((await anon.get('/storage/files')).status()).toBe(401);
   await anon.dispose();
 });
+
+test('an upload needs a non-empty file', async () => {
+  const user = await signup();
+  const missing = await user.api.post('/storage/files', { multipart: { other: 'no file field' } });
+  expect(missing.status()).toBe(400);
+  expect((await missing.json()).error).toBe('missing_file');
+
+  const empty = await user.api.post('/storage/files', { multipart: file('') });
+  expect(empty.status()).toBe(400);
+  expect((await empty.json()).error).toBe('empty_file');
+});
+
+test('a file id must be a UUID', async () => {
+  const user = await signup();
+  const response = await user.api.get('/storage/files/not-a-uuid');
+  expect(response.status()).toBe(400);
+  expect((await response.json()).error).toBe('invalid_input');
+});
+
+test('an unknown path is a JSON 404 when logged in, 401 otherwise', async () => {
+  const user = await signup();
+  const response = await user.api.get('/storage/unknown');
+  expect(response.status()).toBe(404);
+  expect((await response.json()).error).toBe('not_found');
+
+  const anon = await anonymousClient();
+  expect((await anon.get('/storage/unknown')).status()).toBe(401);
+  await anon.dispose();
+});

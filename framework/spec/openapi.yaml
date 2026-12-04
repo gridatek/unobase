@@ -1,0 +1,363 @@
+openapi: 3.1.1
+info:
+  title: Unobase
+  version: 0.1.0
+  summary: The HTTP API every Unobase backend implements.
+  description: |
+    The fixed part of the Unobase API: health, authentication, the generic SQL function endpoint and private file
+    storage. Every backend (framework/backend-java, framework/backend-node) implements it, and the Playwright API
+    tests (projects/demo/e2e/tests/api) check every response against it, for both backends.
+
+    The exposed SQL functions of a project are added to this document by the backend, in dev mode
+    (docs/openapi.md). Here, `POST /rpc/{function}` describes what every function has in common.
+
+    Errors are always `{"error": code, "message": text}`, where `code` is stable (clients branch on it) and
+    `message` is for people.
+
+    Login: signup and login set an HttpOnly session cookie and also return the token. Send either the cookie
+    (browsers, same origin) or `Authorization: Bearer <token>`.
+  license:
+    name: MIT
+    identifier: MIT
+
+tags:
+  - name: health
+  - name: auth
+    description: Email and password accounts, sessions (docs/authentication.md)
+  - name: rpc
+    description: The project's SQL functions in the `public` schema (docs/backend.md)
+  - name: storage
+    description: Private files, each visible only to the user who uploaded it (docs/storage.md)
+
+security:
+  - session: []
+  - bearer: []
+
+paths:
+  /actuator/health:
+    get:
+      tags: [health]
+      operationId: health
+      summary: Whether the backend can reach the database
+      security: []
+      responses:
+        '200':
+          description: Up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Down (the database can't be reached)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /auth/signup:
+    post:
+      tags: [auth]
+      operationId: signup
+      summary: Create an account and log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: The account is created and the session started (also set as a cookie)
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: '`invalid_body`, `invalid_email`, `weak_password` (under 8 characters) or `password_too_long` (over 72 bytes)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: '`email_taken`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: The session is started (also set as a cookie)
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: '`invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: '`invalid_credentials`: unknown email or wrong password (the same answer for both)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: End the current session, if any
+      security: []
+      responses:
+        '204':
+          description: Logged out (the session is revoked and the cookie cleared). Also when not logged in.
+
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: me
+      summary: The logged-in user
+      responses:
+        '200':
+          description: The user of the session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /rpc/{function}:
+    post:
+      tags: [rpc]
+      operationId: callFunction
+      summary: Call an exposed SQL function
+      description: |
+        Calls `public.<function>` with the named arguments of the body, as the current user (anonymous
+        callers too: the function and row-level security decide). The result is the function's value as JSON:
+        a scalar, an object for a row, an array for `SETOF`, `null` for no value; `void` functions answer 204.
+      security: []
+      parameters:
+        - name: function
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        description: The named arguments. Arguments with a SQL default may be left out. An empty body counts as `{}`.
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: The function's result
+          content:
+            application/json:
+              schema: {}
+        '204':
+          description: The function returns `void`
+        '400':
+          description: |
+            `invalid_body` (not a JSON object), `unknown_argument`, `missing_argument`, `invalid_input` (a value
+            PostgreSQL rejects: bad data or a constraint) or `function_error` (`RAISE EXCEPTION` in the function)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: '`forbidden`: no privilege, or refused by row-level security'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: '`not_found`: no exposed function with this name'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /storage/files:
+    get:
+      tags: [storage]
+      operationId: listFiles
+      summary: My files, newest first
+      responses:
+        '200':
+          description: The files of the logged-in user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/StoredFile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [storage]
+      operationId: uploadFile
+      summary: Upload a file (at most 10 MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+              required: [file]
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFile' }
+        '400':
+          description: '`missing_file` (no multipart field `file`) or `empty_file`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: '`payload_too_large`: over 10 MB'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /storage/files/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [storage]
+      operationId: downloadFile
+      summary: Download one of my files
+      responses:
+        '200':
+          description: |
+            The file, with its stored content type, `Content-Length`, and
+            `Content-Disposition: attachment; filename="…"` (plus `filename*` for names outside ASCII)
+          content:
+            '*/*':
+              schema: {}
+        '400':
+          description: '`invalid_input`: the id is not a UUID'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/FileNotFound' }
+    delete:
+      tags: [storage]
+      operationId: deleteFile
+      summary: Delete one of my files
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: '`invalid_input`: the id is not a UUID'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/FileNotFound' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: unobase_session
+      description: The session cookie set by signup and login (name set by `AUTH_COOKIE_NAME`)
+    bearer:
+      type: http
+      scheme: bearer
+      description: The token returned by signup and login
+
+  headers:
+    SessionCookie:
+      description: '`unobase_session=<token>; Path=/; Max-Age=<seconds>; HttpOnly; SameSite=Strict`, plus `Secure` in prod mode'
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: '`unauthorized`: not logged in'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    FileNotFound:
+      description: '`not_found`: no such file, or it belongs to another user (the answer is the same)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: '`internal_error`: the message is the real error in dev mode, `Internal error` in prod mode'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: A stable code, such as `unauthorized` or `function_error`
+          pattern: '^[a-z_]+$'
+        message:
+          type: string
+          description: For people; may change
+      required: [error, message]
+      additionalProperties: false
+
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+      required: [status]
+
+    Credentials:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+      required: [email, password]
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+      required: [id, email]
+      additionalProperties: false
+
+    Session:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token:
+          type: string
+          minLength: 1
+          description: The session token, also set as the cookie
+      required: [user, token]
+      additionalProperties: false
+
+    StoredFile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: The uploaded file name }
+        size: { type: integer, minimum: 1, description: In bytes }
+        contentType: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, size, contentType, createdAt]
+      additionalProperties: false

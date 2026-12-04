@@ -10,12 +10,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
- * Turns errors from Unobase endpoints into JSON responses.
+ * Turns errors from Unobase endpoints into JSON responses, as described by framework/spec/openapi.yaml.
  * PostgreSQL errors are mapped by SQLSTATE so that SQL functions can signal client errors.
+ * Errors raised before an endpoint is chosen (unknown path, upload too large) are in {@link RequestErrorHandler}.
  */
 @RestControllerAdvice(basePackages = "dev.unobase.starter")
 public class ApiExceptionHandler {
@@ -31,6 +37,27 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Map<String, String>> handleApi(ApiException e) {
         return body(e.status(), e.code(), e.getMessage());
+    }
+
+    /** A body that isn't the expected JSON (malformed, or not an object). */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String, String>> handleUnreadable(HttpMessageNotReadableException e) {
+        return body(HttpStatus.BAD_REQUEST, "invalid_body", "The request body must be a JSON object");
+    }
+
+    /** A path variable of the wrong type, such as a file id that is not a UUID. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<Map<String, String>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return body(HttpStatus.BAD_REQUEST, "invalid_input", "Invalid " + e.getName() + ": " + e.getValue());
+    }
+
+    /** An upload without the multipart field `file`, or not multipart at all. */
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    ResponseEntity<Map<String, String>> handleMissingFile(Exception e) {
+        if (e instanceof MaxUploadSizeExceededException) {
+            return body(HttpStatus.CONTENT_TOO_LARGE, "payload_too_large", "The file is too large");
+        }
+        return body(HttpStatus.BAD_REQUEST, "missing_file", "A file is required (multipart field \"file\")");
     }
 
     @ExceptionHandler(DataAccessException.class)
@@ -59,7 +86,7 @@ public class ApiExceptionHandler {
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", detail);
     }
 
-    private static ResponseEntity<Map<String, String>> body(HttpStatus status, String code, String message) {
+    static ResponseEntity<Map<String, String>> body(HttpStatus status, String code, String message) {
         return ResponseEntity.status(status).body(Map.of("error", code, "message", message == null ? "" : message));
     }
 
