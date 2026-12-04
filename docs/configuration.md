@@ -64,6 +64,7 @@ name: <project>
 | `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | Owner account — used only by the migrate step (`migrate` service, CI), never given to the app | `demo_owner` |
 | `DB_APP_USER` / `DB_APP_PASSWORD` | Application account — used by `backend`; created and updated by the `beforeMigrate.sql` callback | `demo_app` |
 | `MONOBASE_ENV` | Environment — selects `db/seeds/<env>` | `local` |
+| `BACKEND_APP` | Which backend runs in full Docker mode: `backend` (Java) or `backend-node` (Node) | `backend` |
 | `STORAGE_TYPE` | `local` or `s3` | `local` |
 | `S3_PORT` / `S3_CONSOLE_PORT` | Host ports of RustFS (S3 API / web console) | `10103` / `10104` |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3-compatible storage, when `STORAGE_TYPE=s3` | bucket `demo` |

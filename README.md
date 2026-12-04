@@ -13,6 +13,7 @@ framework/client/                TypeScript client (@monobase-dev/client), brows
 projects/demo/                   Example project built with Monobase
   ├── db/                        SQL: migrations, functions, policies, seeds
   ├── backend/                   Spring Boot app using the starter
+  ├── backend-node/              The same backend on Node, using @monobase-dev/server
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) (+ backend + frontend with --profile full)
@@ -33,13 +34,14 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 npm ci
 cp projects/demo/.env.example projects/demo/.env
 npx nx run demo:up                 # PostgreSQL + RustFS in Docker, then migrations (Flyway)
-npx nx run demo-backend:serve      # backend on http://localhost:10101
+npx nx run demo-backend:serve      # backend on http://localhost:10101 (Java)
+# or: npx nx run demo-backend-node:serve   (the same backend on Node)
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
 After changing SQL files: `npx nx run demo:migrate`.
 
-Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100.
+Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100. Set `BACKEND_APP=backend-node` in `projects/demo/.env` to run the Node backend there.
 
 ## Docs
 

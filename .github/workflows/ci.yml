@@ -49,9 +49,12 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Typecheck, unit tests, integration tests
-        run: npx nx run-many -t typecheck test integration-test -p backend-node --output-style=static
+        run: npx nx run-many -t typecheck test integration-test -p backend-node demo-backend-node --output-style=static
         env:
           NX_DAEMON: 'false'
+
+      - name: Build the demo's Node backend image
+        run: docker build -f projects/demo/backend-node/Dockerfile -t demo-backend-node .
 
   backend:
     name: Backend (Maven + Testcontainers)

@@ -1,6 +1,6 @@
 # Node Backend
 
-> Status: steps 1 and 2 of the [implementation order](#implementation-order) are built (foundations, then the endpoints: RPC, auth, storage). Steps 3 and 4 (demo app in Docker Compose, shared E2E tests) are not built yet. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
+> Status: steps 1 to 3 of the [implementation order](#implementation-order) are built (foundations, the endpoints, and the demo app in Docker Compose). Step 4 (the shared E2E tests in CI against both backends) is not built yet. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
 
 See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
 
@@ -58,8 +58,10 @@ projects/demo/backend-node/      the demo app: a few lines that start the server
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL and the real Flyway image, needs Docker): built. `serve` (Node `--watch`) and `docker-build` come with step 3.
-- **Docker Compose:** a `backend-node` service next to `backend`, with the same environment variables, also waiting for `migrate`. A Compose profile chooses which backend runs.
+- **Nx targets:** `backend-node` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend-node` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
+- **The app** (`projects/demo/backend-node/src/main.ts`) calls `start()` with the project's local defaults (the same as the Java backend's `application.yml`) and adds its own routes, like `/custom/project-stats`.
+- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (7 packages, about 3 MB). No build step. Same paths, port (8080), health check and storage folder as the Java image.
+- **Docker Compose:** the same `backend` service builds either image: `BACKEND_APP=backend` (Java, default) or `BACKEND_APP=backend-node` in `.env`. The service name, port, variables and `migrate` dependency don't change, so the frontend's proxy and the tests work with either backend. (This replaces the idea of a second service chosen by a profile: one variable is simpler, and nothing else has to know which backend runs.)
 
 ## Compatibility with the Java backend
 
@@ -105,13 +107,13 @@ The same endpoints as the Java backend ([backend.md](backend.md#endpoints-provid
 - **Access rules:** signup, login, logout, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise). A project adds routes with `start({ configure: (app, { db }) => … })`, reads the user with `requireUser(c)` and runs SQL as that user with `db.asUser(user.id, …)`.
 - **Uploads:** at most 10 MB (413 above), like the Java backend.
 - **Small differences** that the Playwright tests don't depend on: an unknown path answers 404 `{"error":"not_found"}` (and a wrong method also 404) where Spring answers 405 or its own error body; a malformed auth body or a missing upload field gets an `invalid_body` / `missing_file` code where Spring gives a generic 400.
-- **Exposed functions** are read from the catalog on the first call and cached, as in the Java backend. Editing a function's body only needs `migrate`; adding a function or changing its arguments also needs a restart of the backend.
+- **Exposed functions** are read from the catalog and cached, as in the Java backend. At most once a second, both backends look at the latest entry of Flyway's history table and reload the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart.
 
 ## Implementation order
 
 1. **Foundations** *(built)*: framework skeleton, configuration from environment variables, database pool, migration check (with the checksum test), public-schema guard, `/actuator/health`.
 2. **Endpoints** *(built)*: RPC (find the exposed functions, call them), then auth (signup, login, logout, me), then storage (local and S3).
-3. **Running it:** the demo app, a Dockerfile and the Compose service.
+3. **Running it** *(built)*: the demo app, a Dockerfile and the Compose service.
 4. **CI:** E2E grows from 2 to 4 jobs (Java or Node × local or S3), plus the test where both backends start on the same database.
 
 ## Still open

@@ -1,7 +1,11 @@
 package dev.monobase.demo;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.stream.Stream;
 
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -38,6 +42,11 @@ final class FlywayMigration {
      * @throws IllegalStateException with Flyway's output when the migration fails
      */
     static String migrate(Network network, PostgreSQLContainer postgres) {
+        return migrate(network, postgres, DB);
+    }
+
+    /** Migrates with another db/ folder (for example a changed copy, see {@link #copyDb}). */
+    static String migrate(Network network, PostgreSQLContainer postgres, Path db) {
         StringBuffer output = new StringBuffer();
         String env = "local";
         String locations = String.join(",",
@@ -45,7 +54,7 @@ final class FlywayMigration {
                 "filesystem:/db/policies", "filesystem:/db/seeds/shared", "filesystem:/db/seeds/" + env);
         try (GenericContainer<?> flyway = new GenericContainer<>(IMAGE)
                 .withNetwork(network)
-                .withCopyFileToContainer(MountableFile.forHostPath(DB), "/db")
+                .withCopyFileToContainer(MountableFile.forHostPath(db), "/db")
                 .withEnv("FLYWAY_URL", "jdbc:postgresql://postgres:5432/" + postgres.getDatabaseName())
                 .withEnv("FLYWAY_USER", postgres.getUsername())
                 .withEnv("FLYWAY_PASSWORD", postgres.getPassword())
@@ -65,6 +74,25 @@ final class FlywayMigration {
             throw new IllegalStateException("flyway migrate failed:\n" + output, e);
         }
         return output.toString();
+    }
+
+    /** A copy of the project's db/ folder in {@code target}, to change files without touching the real ones. */
+    static Path copyDb(Path target) throws IOException {
+        try (Stream<Path> paths = Files.walk(DB)) {
+            paths.forEach(path -> {
+                Path copy = target.resolve(DB.relativize(path).toString());
+                try {
+                    if (Files.isDirectory(path)) {
+                        Files.createDirectories(copy);
+                    } else {
+                        Files.write(copy, Files.readAllBytes(path));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        }
+        return target;
     }
 
     /** Log frames arrive asynchronously: give the last ones a moment after the container exited. */

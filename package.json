@@ -12,7 +12,8 @@
   "private": true,
   "workspaces": [
     "framework/client",
-    "framework/backend-node"
+    "framework/backend-node",
+    "projects/demo/backend-node"
   ],
   "devDependencies": {
     "@angular-devkit/core": "~22.3.0",

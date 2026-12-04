@@ -1,0 +1,14 @@
+{
+  "name": "demo-backend-node",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The demo project's backend on Node: the Monobase server plus the project's own routes.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@monobase-dev/server": "*"
+  }
+}

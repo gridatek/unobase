@@ -45,7 +45,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     log(`database is up to date (${applied} migrations applied)`);
   } catch (e) {
     await db.close();
-    throw e;
+    throw connectionError(e, config) ?? e;
   }
 
   const store = createFileStore(config.storage);
@@ -80,6 +80,19 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   }
 
   return { config, db, app, store, port, close };
+}
+
+/** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */
+function connectionError(e: unknown, config: MonobaseConfig): Error | null {
+  const code = (e as { code?: unknown }).code;
+  const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
+  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'EAI_AGAIN') {
+    return new Error(`Monobase: cannot reach ${where}. Is it running? Locally: nx run <project>:up`, { cause: e });
+  }
+  if (code === '28P01' || code === '28000' || code === '3D000') {
+    return new Error(`Monobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });
+  }
+  return null;
 }
 
 function log(message: string): void {

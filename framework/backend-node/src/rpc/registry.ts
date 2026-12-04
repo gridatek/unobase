@@ -39,14 +39,26 @@ interface CatalogRow {
  * functions that belong to an extension.
  *
  * Not exposed (with a warning): overloaded names, unnamed / OUT / VARIADIC arguments, and functions returning a
- * pseudo-type other than `void` (e.g. `trigger`). Loaded on first use and cached; {@link refresh} reloads.
+ * pseudo-type other than `void` (e.g. `trigger`).
+ *
+ * The list is cached. At most once per check interval (default 1 second), the registry reads the latest entry of
+ * Flyway's history table; when a migration ran since the last load, it reloads the list. So after
+ * `nx run <project>:migrate`, new and changed functions are exposed without restarting the backend.
  */
 export class FunctionRegistry {
-  readonly #db: Db;
-  #functions: Promise<Map<string, RpcFunction>> | undefined;
+  static readonly DEFAULT_CHECK_INTERVAL_MS = 1000;
 
-  constructor(db: Db) {
+  readonly #db: Db;
+  readonly #checkIntervalMs: number;
+  #functions: Map<string, RpcFunction> | undefined;
+  #version = -1;
+  #checkedAt = 0;
+  #checking: Promise<Map<string, RpcFunction>> | undefined;
+
+  /** @param options.checkIntervalMs how often to look for a new migration (0: on every call) */
+  constructor(db: Db, options: { checkIntervalMs?: number } = {}) {
     this.#db = db;
+    this.#checkIntervalMs = options.checkIntervalMs ?? FunctionRegistry.DEFAULT_CHECK_INTERVAL_MS;
   }
 
   async find(name: string): Promise<RpcFunction | undefined> {
@@ -54,18 +66,30 @@ export class FunctionRegistry {
   }
 
   all(): Promise<Map<string, RpcFunction>> {
-    if (!this.#functions) {
-      this.#functions = this.#load();
-      // A failed load is retried on the next call.
-      this.#functions.catch(() => (this.#functions = undefined));
+    if (this.#functions && performance.now() - this.#checkedAt < this.#checkIntervalMs) {
+      return Promise.resolve(this.#functions);
     }
-    return this.#functions;
+    // One check at a time: concurrent requests share it.
+    this.#checking ??= this.#check(false).finally(() => (this.#checking = undefined));
+    return this.#checking;
   }
 
-  /** Reloads the functions from the database catalog. */
+  /** Reloads the functions from the database catalog now. */
   refresh(): Promise<Map<string, RpcFunction>> {
-    this.#functions = undefined;
-    return this.all();
+    return this.#check(true);
+  }
+
+  async #check(force: boolean): Promise<Map<string, RpcFunction>> {
+    // The last Flyway run: a new row is added each time a migration or a repeatable script is applied.
+    const [{ version }] = (await this.#db.sql`
+      SELECT CAST(coalesce(max(installed_rank), 0) AS integer) AS version
+      FROM private.flyway_schema_history`) as unknown as [{ version: number }];
+    if (force || !this.#functions || version !== this.#version) {
+      this.#functions = await this.#load();
+      this.#version = version;
+    }
+    this.#checkedAt = performance.now();
+    return this.#functions;
   }
 
   async #load(): Promise<Map<string, RpcFunction>> {

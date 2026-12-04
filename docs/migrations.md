@@ -38,7 +38,7 @@ The same image, `db/` folder and configuration are used everywhere, so what runs
 
 - `compose.yaml` has a `migrate` service: the `flyway/flyway` image, the project's `db/` folder mounted read-only, and the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`.
 - It runs `migrate` and exits. The backend starts only after it succeeds (`depends_on: condition: service_completed_successfully`).
-- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes.
+- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes: within a second it sees the new entry in the history table and reloads the list of exposed functions, so new functions and changed arguments are picked up too.
 - In full Docker mode (`--profile full`), the backend waits for `migrate` to finish successfully.
 
 ### Production: migrate in CI, then deploy

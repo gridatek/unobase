@@ -3,6 +3,7 @@ package dev.monobase.starter.rpc;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,6 +23,10 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Not exposed (with a warning): overloaded names, unnamed / OUT / VARIADIC arguments,
  * and functions returning a pseudo-type other than {@code void} (e.g. {@code trigger}).
+ *
+ * <p>The list is cached. At most once per check interval (default 1 second), the registry reads the latest
+ * entry of Flyway's history table; when a migration ran since the last load, it reloads the list. So after
+ * {@code nx run <project>:migrate}, new and changed functions are exposed without restarting the backend.
  */
 public class FunctionRegistry {
 
@@ -49,11 +54,26 @@ public class FunctionRegistry {
             ORDER BY p.proname
             """;
 
+    /** The last Flyway run: a new row is added each time a migration or a repeatable script is applied. */
+    private static final String HISTORY_VERSION =
+            "SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history";
+
+    public static final Duration DEFAULT_CHECK_INTERVAL = Duration.ofSeconds(1);
+
     private final MonobaseDb db;
+    private final long checkIntervalNanos;
     private volatile Map<String, RpcFunction> functions;
+    private volatile long version;
+    private volatile long checkedAt;
 
     public FunctionRegistry(MonobaseDb db) {
+        this(db, DEFAULT_CHECK_INTERVAL);
+    }
+
+    /** @param checkInterval how often to look for a new migration ({@code Duration.ZERO}: on every call) */
+    public FunctionRegistry(MonobaseDb db, Duration checkInterval) {
         this.db = db;
+        this.checkIntervalNanos = checkInterval.toNanos();
     }
 
     public Optional<RpcFunction> find(String name) {
@@ -62,20 +82,33 @@ public class FunctionRegistry {
 
     public Map<String, RpcFunction> all() {
         Map<String, RpcFunction> current = functions;
-        if (current == null) {
-            synchronized (this) {
-                if (functions == null) {
-                    functions = load();
-                }
-                current = functions;
-            }
+        if (current != null && System.nanoTime() - checkedAt < checkIntervalNanos) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            if (functions != null && System.nanoTime() - checkedAt < checkIntervalNanos) {
+                return functions;
+            }
+            long latest = historyVersion();
+            if (functions == null || latest != version) {
+                functions = load();
+                version = latest;
+            }
+            checkedAt = System.nanoTime();
+            return functions;
+        }
     }
 
-    /** Reloads the functions from the database catalog. */
+    /** Reloads the functions from the database catalog now. */
     public synchronized void refresh() {
+        long latest = historyVersion();
         functions = load();
+        version = latest;
+        checkedAt = System.nanoTime();
+    }
+
+    private long historyVersion() {
+        return db.asSystem(jdbc -> jdbc.sql(HISTORY_VERSION).query(Long.class).single());
     }
 
     private Map<String, RpcFunction> load() {

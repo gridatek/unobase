@@ -44,7 +44,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 Docker:  PostgreSQL · migrate · RustFS · (Mailpit) · backend · frontend
 ```
 
-For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly.
+For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly. `BACKEND_APP` in `.env` chooses the backend image: `backend` (Java, default) or `backend-node` (Node); the service name, port and API stay the same.
 
 Both modes use the **same Docker Compose file** (see [Docker](#docker)).
 
