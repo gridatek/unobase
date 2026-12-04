@@ -1,21 +1,21 @@
 {
-  "name": "monobase-spring-boot-starter",
+  "name": "backend-java",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
-  "sourceRoot": "framework/spring-boot-starter/src/main/java",
+  "sourceRoot": "framework/backend-java/src/main/java",
   "tags": ["type:framework"],
   "targets": {
     "build": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/mvnw.mjs -B -pl framework/spring-boot-starter -am install -DskipTests",
+        "command": "node tools/mvnw.mjs -B -pl framework/backend-java -am install -DskipTests",
         "cwd": "{workspaceRoot}"
       }
     },
     "test": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/mvnw.mjs -B -pl framework/spring-boot-starter -am verify",
+        "command": "node tools/mvnw.mjs -B -pl framework/backend-java -am verify",
         "cwd": "{workspaceRoot}"
       }
     }

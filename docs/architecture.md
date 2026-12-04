@@ -35,15 +35,15 @@ monobase/                           (Nx workspace)
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see Multi-language backends)
-│   ├── spring-boot-starter/        (Maven library: auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
+│   ├── backend-java/               (Java backend library: monobase-spring-boot-starter — auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
 │   ├── client/                     (TypeScript client: @monobase-dev/client — see client.md)
 │   └── admin-ui/                   (Angular admin library, included by each project — later)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
 ```
 
-- **Built so far:** `framework/spring-boot-starter`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` and `framework/admin-ui` are planned, not created yet.
-- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `spring-boot-starter`), exactly as an outside user's project would.
+- **Built so far:** `framework/backend-java`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` and `framework/admin-ui` are planned, not created yet.
+- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `monobase-spring-boot-starter`, built from `framework/backend-java`), exactly as an outside user's project would.
 - Later, an **Nx generator** can create new projects in `projects/` with the standard layout (see [Later](#later-not-in-the-poc)).
 - **Nx + Maven:** Nx's Maven support is less mature than its Gradle support (official Maven plugin or the community `@jnxplus/nx-maven`) — to verify when setting up the workspace.
 
@@ -78,11 +78,13 @@ Adding a language = writing **another `backend` runtime** that follows the same 
 ```text
 framework/
 ├── spec/                    (the contract)
-├── spring-boot-starter/     (Java — POC)
-├── node/                    (TypeScript — later)
-├── python/                  (later, maybe)
+├── backend-java/            (Java, Spring Boot starter — POC)
+├── backend-node/            (TypeScript — later)
+├── backend-python/          (later, maybe)
 └── client/
 ```
+
+Each backend runtime is a folder `framework/backend-<language>`; its package keeps the ecosystem's naming convention (e.g. `monobase-spring-boot-starter` for Maven, `@monobase-dev/...` for npm).
 
 **For the POC:** Java only — but rules 1–4 apply from the start.
 
@@ -97,7 +99,7 @@ framework/
 
 There is **no central admin** for all projects. The admin is **shared code** provided by the framework:
 
-- **Backend:** admin endpoints in `spring-boot-starter`, under their own prefix (`/_admin/`).
+- **Backend:** admin endpoints in `backend-java` (the Spring Boot starter), under their own prefix (`/_admin/`).
 - **Frontend:** the `admin-ui` Angular library.
 
 Each project includes them and gets **its own admin**, managing only that project (its users, files…).

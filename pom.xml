@@ -25,7 +25,7 @@
     </properties>
 
     <modules>
-        <module>framework/spring-boot-starter</module>
+        <module>framework/backend-java</module>
         <module>projects/demo/backend</module>
     </modules>
 

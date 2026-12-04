@@ -7,7 +7,7 @@ A framework to **build apps faster** and **share code between projects**: one ba
 ## What's in the repository
 
 ```text
-framework/spring-boot-starter/   Monobase backend library (Spring Boot 4, Java 25)
+framework/backend-java/          Java backend library: monobase-spring-boot-starter (Spring Boot 4, Java 25)
 framework/client/                TypeScript client (@monobase-dev/client), browser + Node
 projects/demo/                   Example project built with Monobase
   ├── db/                        SQL: migrations, functions, policies, seeds

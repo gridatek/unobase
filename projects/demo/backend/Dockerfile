@@ -4,7 +4,7 @@ FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-COPY framework/spring-boot-starter framework/spring-boot-starter
+COPY framework/backend-java framework/backend-java
 COPY projects/demo/backend projects/demo/backend
 RUN sh ./mvnw -B -q -pl projects/demo/backend -am package -DskipTests
 
