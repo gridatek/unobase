@@ -4,10 +4,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
+import javax.sql.DataSource;
+
 import dev.monobase.starter.auth.AuthController;
 import dev.monobase.starter.auth.AuthService;
 import dev.monobase.starter.auth.SessionAuthenticationFilter;
-import dev.monobase.starter.db.DatabaseBootstrapCallback;
+import dev.monobase.starter.db.MigrationCheck;
 import dev.monobase.starter.db.MonobaseDb;
 import dev.monobase.starter.rpc.FunctionRegistry;
 import dev.monobase.starter.rpc.RpcController;
@@ -18,11 +20,10 @@ import dev.monobase.starter.storage.StorageController;
 import dev.monobase.starter.web.ApiExceptionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -41,7 +42,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Monobase auto-configuration: Flyway layout and database bootstrap, auto-exposed SQL functions,
+ * Monobase auto-configuration: database startup check, auto-exposed SQL functions,
  * email + password authentication, private file storage.
  */
 @AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
@@ -51,36 +52,19 @@ public class MonobaseAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(MonobaseAutoConfiguration.class);
 
-    /** Schema for project tables, and Flyway's default schema (unprefixed objects land here, never in public). */
-    public static final String PRIVATE_SCHEMA = "private";
-
-    // ---- Database & Flyway -------------------------------------------------------------------
+    // ---- Database ----------------------------------------------------------------------------
 
     /**
-     * Applies the project's {@code db/} folder layout: versioned migrations first, then repeatable
-     * functions, policies, shared seeds and the seeds of the active environment.
+     * The app never migrates: Flyway runs before it starts (docs/migrations.md). At startup it only checks,
+     * read-only, that the database matches the project's {@code db/} folder, and refuses to start otherwise.
      */
     @Bean
-    FlywayConfigurationCustomizer monobaseFlywayCustomizer(MonobaseProperties properties) {
-        return configuration -> {
-            Path db = Path.of(properties.getDb().getLocation()).toAbsolutePath().normalize();
-            String[] locations = Stream.of("migrations", "functions", "policies", "seeds/shared",
-                            "seeds/" + properties.getEnvironment())
-                    .map(folder -> "filesystem:" + db.resolve(folder))
-                    .toArray(String[]::new);
-            configuration.locations(locations)
-                    .defaultSchema(PRIVATE_SCHEMA)
-                    .schemas(PRIVATE_SCHEMA)
-                    .createSchemas(true);
+    SmartInitializingSingleton monobaseMigrationCheck(DataSource dataSource, MonobaseProperties properties) {
+        return () -> {
+            int applied = MigrationCheck.verify(dataSource, Path.of(properties.getDb().getLocation()),
+                    properties.getEnvironment());
+            log.info("Monobase: database is up to date ({} migrations applied)", applied);
         };
-    }
-
-    @Bean
-    DatabaseBootstrapCallback monobaseDatabaseBootstrap(
-            @Value("${spring.datasource.username:}") String appUser,
-            @Value("${spring.datasource.password:}") String appPassword,
-            @Value("${spring.flyway.table:flyway_schema_history}") String historyTable) {
-        return new DatabaseBootstrapCallback(appUser, appPassword, PRIVATE_SCHEMA, historyTable);
     }
 
     @Bean

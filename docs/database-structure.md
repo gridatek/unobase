@@ -98,7 +98,7 @@ database
 - Exposes **only** functions in `public` at `/rpc/*`. Every other schema is unreachable from outside — the framework only looks at `public`, so new schemas need no configuration.
 - Sets `private` as Flyway's **default schema**: anything created without a schema prefix lands in `private`, so nothing is exposed by accident. Exposing a function always requires writing `public.` explicitly.
 - Never exposes functions that belong to a Postgres extension, even if the extension was installed in `public`.
-- **Rejects tables in `public`** — a table there is almost always a mistake. The migration fails with an error naming the table(s), so the app never starts on such a database (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)).
+- **Rejects tables in `public`** — a table there is almost always a mistake. The migration fails with an error naming the table(s) (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app also refuses to start on such a database.
 
 ### What the developer writes
 
@@ -113,7 +113,7 @@ RLS policies have no schema of their own: a policy is attached to its table, so 
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it, for every backend: a `migrate` service in Docker Compose (local, CI) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are Flyway SQL callbacks in `db/callbacks/`. The app only checks at startup that nothing is pending. See [migrations.md](migrations.md). *(Decided, not built yet: today the Java backend still runs Flyway at startup.)*
+Flyway runs **before** the app starts, never inside it, for every backend: a `migrate` service in Docker Compose (local, CI) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are Flyway SQL callbacks in `db/callbacks/`. The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
 
 ## Execution order
 

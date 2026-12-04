@@ -30,10 +30,12 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 ```bash
 npm ci
 cp projects/demo/.env.example projects/demo/.env
-npx nx run demo:up                 # PostgreSQL in Docker
+npx nx run demo:up                 # PostgreSQL + RustFS in Docker, then migrations (Flyway)
 npx nx run demo-backend:serve      # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
+
+After changing SQL files: `npx nx run demo:migrate`.
 
 Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100.
 
@@ -41,7 +43,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
 - [Backend](docs/backend.md) — Spring Boot 4, Java 25, Maven; auto-exposed SQL functions + custom endpoints
-- [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks (decided, not built)
+- [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks; startup check
 - [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment (decided, not built)
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)

@@ -1,4 +1,4 @@
-# Dev mode:         docker compose up -d                          (PostgreSQL + RustFS; run backend/frontend locally)
+# Dev mode:         docker compose up -d                          (PostgreSQL + migrate + RustFS; run backend/frontend locally)
 # Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
 # See docs/development-and-testing.md and docs/configuration.md.
 
@@ -20,6 +20,28 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # Applies db/ with Flyway, then exits. The app never migrates (docs/migrations.md).
+  # Run again after changing SQL: nx run demo:migrate
+  migrate:
+    image: flyway/flyway:13.13.0-alpine
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-demo}
+      FLYWAY_USER: ${DB_OWNER_USER:-demo_owner}
+      FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
+      FLYWAY_LOCATIONS: filesystem:/db/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/${MONOBASE_ENV:-local}
+      FLYWAY_DEFAULT_SCHEMA: private
+      FLYWAY_SCHEMAS: private
+      FLYWAY_CREATE_SCHEMAS: "true"
+      FLYWAY_PLACEHOLDERS_APP_USER: ${DB_APP_USER:-demo_app}
+      FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
+      REDGATE_DISABLE_TELEMETRY: "true"
+    volumes:
+      - ./db:/db:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # S3-compatible storage (RustFS), used when STORAGE_TYPE=s3. Console: http://localhost:${S3_CONSOLE_PORT}
   rustfs:
@@ -48,8 +70,6 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: ${DB_NAME:-demo}
-      DB_OWNER_USER: ${DB_OWNER_USER:-demo_owner}
-      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
       DB_APP_USER: ${DB_APP_USER:-demo_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
       MONOBASE_ENV: ${MONOBASE_ENV:-local}
@@ -65,8 +85,8 @@ services:
     volumes:
       - storage-data:/app/data/storage
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       rustfs:
         condition: service_healthy
 

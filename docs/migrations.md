@@ -1,6 +1,6 @@
 # Migrations
 
-> Status: decided, not built yet. Today the Java backend still runs Flyway itself at startup, and its bootstrap steps are Java code (`DatabaseBootstrapCallback`). This page describes the target, for **every** backend (Java, Node and any later one).
+> Status: built for local development, CI and tests (Java backend, `demo` project). The production step (Flyway in GitHub Actions before a deploy) comes with [deployment](architecture.md#later-not-in-the-poc). The rule applies to **every** backend (Java, Node and any later one).
 
 See also: [database-structure.md](database-structure.md) (what the `db/` files contain) · [backend-node.md](backend-node.md) · [configuration.md](configuration.md)
 
@@ -28,7 +28,7 @@ Every backend works this way, so there's one migration path. A database migrated
 
 | Environment | Who runs Flyway | Image |
 |---|---|---|
-| **Local development** | The `migrate` service in Docker Compose, before the backend starts | `flyway/flyway` |
+| **Local development** | The `migrate` service in Docker Compose, before the backend starts | `flyway/flyway:13.13.0-alpine` |
 | **CI tests** | The same `migrate` service (E2E), or a Flyway container in Testcontainers (backend integration tests) | `flyway/flyway` |
 | **Production** | A GitHub Actions step, **before** the deploy | `flyway/flyway` |
 
@@ -38,7 +38,8 @@ The same image, `db/` folder and configuration are used everywhere, so what runs
 
 - `compose.yaml` has a `migrate` service: the `flyway/flyway` image, the project's `db/` folder mounted read-only, and the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`.
 - It runs `migrate` and exits. The backend starts only after it succeeds (`depends_on: condition: service_completed_successfully`).
-- `docker compose up` (dev mode) starts PostgreSQL and then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes.
+- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes.
+- In full Docker mode (`--profile full`), the backend waits for `migrate` to finish successfully.
 
 ### Production: migrate in CI, then deploy
 
@@ -59,7 +60,7 @@ The same settings in every environment:
 | Locations | `db/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `MONOBASE_ENV`) |
 | Default schema | `private` (created if missing) |
 | History table | `private.flyway_schema_history` |
-| Placeholders | Only `appUser` and `appPassword`, used **only** in the callbacks. Project SQL files must not contain `${…}`. |
+| Placeholders | Only `app_user` and `app_password` (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks. Project SQL files must not contain `${…}`. |
 | Account | The owner (`DB_OWNER_USER` / `DB_OWNER_PASSWORD`) |
 
 ## Bootstrap: shared SQL callbacks
@@ -68,10 +69,10 @@ Flyway runs these files automatically around every `migrate`, even when nothing 
 
 | Callback | Does |
 |---|---|
-| `db/callbacks/beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${appUser}` / `${appPassword}`), and grants it `anon` and `authenticated` |
+| `db/callbacks/beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS). |
 | `db/callbacks/afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except `auth` and `storage`, which only the app login reaches). Gives the app login read-only access (`SELECT`) to the history table for the startup check, with no access for `anon` and `authenticated`. **Fails if a table exists in `public`**: a `DO` block raises an error naming the tables, so the migration fails and the app never starts. |
 
-Like the auth starter migrations, these are framework files copied into each project's `db/` folder when the project is created. They replace the Java-only `DatabaseBootstrapCallback`.
+Like the auth starter migrations, these are framework files copied into each project's `db/` folder when the project is created. They replaced the Java-only bootstrap code. Example: `projects/demo/db/callbacks/`.
 
 ## Startup check
 
@@ -84,7 +85,7 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 | An entry with `success = false` | Failed migration |
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
-- **Java:** uses Flyway's library **only** for this check (`validate`, read-only). It never calls `migrate`.
+- **Java:** uses Flyway's library **only** for this check (`validate`, read-only, `dev.monobase.starter.db.MigrationCheck`). It never calls `migrate`. It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
 - **Node:** compares its `db/` files with the history table, using Flyway's checksum (CRC32), computed read-only.
 - The check catches a deploy that skipped the migrate step, or a developer who forgot `nx run <project>:migrate`.
 
@@ -95,7 +96,7 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 | **Owner** (`DB_OWNER_USER`) | The migrate step only: `migrate` service, CI step | `.env` locally, a GitHub secret in CI. **Never given to the app.** |
 | **App login** (`DB_APP_USER`) | The running app (connection pool and startup check) | `.env` locally, the server's environment in production |
 
-The app login's password is set by `beforeMigrate.sql` from the `appPassword` placeholder, so the migrate step also needs `DB_APP_PASSWORD`.
+The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `DB_APP_PASSWORD`. The password must not contain a single quote (`'`).
 
 ## Tests
 

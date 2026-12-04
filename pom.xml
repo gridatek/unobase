@@ -22,6 +22,8 @@
     <properties>
         <java.version>25</java.version>
         <awssdk.version>2.59.16</awssdk.version>
+        <!-- Same version as the flyway/flyway image that runs migrations (projects/*/compose.yaml, tests). -->
+        <flyway.version>13.13.0</flyway.version>
     </properties>
 
     <modules>

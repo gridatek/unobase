@@ -1,0 +1,42 @@
+-- Flyway callback: runs after every migrate (even when nothing was pending), with the owner account.
+-- See docs/migrations.md.
+--   1. Grants rights on schemas and tables (RLS still filters rows).
+--   2. History table: read-only for the application (startup check), nothing for request roles.
+--   3. Fails if a table exists in public: public holds only exposed functions.
+DO $$
+DECLARE
+    schema_name text;
+    public_tables text;
+BEGIN
+    FOR schema_name IN
+        SELECT nspname FROM pg_namespace
+        WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN ('information_schema', 'public')
+        ORDER BY nspname
+    LOOP
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO anon, authenticated, %I', schema_name, '${app_user}');
+        IF schema_name IN ('auth', 'storage') THEN
+            -- Reserved to the application itself, never to request roles.
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I',
+                           schema_name, '${app_user}');
+            EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', schema_name, '${app_user}');
+        ELSE
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO anon, authenticated, %I',
+                           schema_name, '${app_user}');
+            EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO anon, authenticated, %I',
+                           schema_name, '${app_user}');
+        END IF;
+    END LOOP;
+
+    EXECUTE format('REVOKE ALL ON %I.%I FROM anon, authenticated, %I',
+                   '${flyway:defaultSchema}', '${flyway:table}', '${app_user}');
+    EXECUTE format('GRANT SELECT ON %I.%I TO %I', '${flyway:defaultSchema}', '${flyway:table}', '${app_user}');
+
+    SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO public_tables
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
+    IF public_tables IS NOT NULL THEN
+        RAISE EXCEPTION 'Tables are not allowed in the public schema (only exposed functions go there). Move these tables to private or another schema: %', public_tables;
+    END IF;
+END
+$$;

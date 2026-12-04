@@ -1,7 +1,6 @@
 package dev.monobase.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.URI;
@@ -9,43 +8,41 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import dev.monobase.starter.db.PublicSchemaGuard;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.Network;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Starts the real backend against a real PostgreSQL (Testcontainers) and calls it over HTTP.
+ * Starts the real backend against a real PostgreSQL (Testcontainers), migrated by Flyway beforehand,
+ * and calls it over HTTP.
  * Each test creates its own users and data, and reads only that data.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DemoBackendIntegrationTest {
 
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final Network NETWORK = Network.newNetwork();
+    static final PostgreSQLContainer POSTGRES = FlywayMigration.postgres(NETWORK);
 
     static {
+        // Like production: Flyway migrates first (owner account), then the app starts with the app account.
         POSTGRES.start();
+        FlywayMigration.migrate(NETWORK, POSTGRES);
     }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) throws IOException {
-        // Owner (container superuser) runs migrations; the app account is created by Monobase.
-        registry.add("spring.flyway.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.flyway.user", POSTGRES::getUsername);
-        registry.add("spring.flyway.password", POSTGRES::getPassword);
+        // The app account was created by the beforeMigrate.sql callback; the app never gets the owner account.
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", () -> "demo_app");
-        registry.add("spring.datasource.password", () -> "demo_app_test");
+        registry.add("spring.datasource.username", () -> FlywayMigration.APP_USER);
+        registry.add("spring.datasource.password", () -> FlywayMigration.APP_PASSWORD);
         registry.add("monobase.storage.local.path",
                 () -> createTempDirectory().toString());
     }
@@ -124,24 +121,6 @@ class DemoBackendIntegrationTest {
         assertThat(stats.body()).isEqualTo("{\"projectCount\":2}");
 
         assertThat(get("/custom/project-stats", null).statusCode()).isEqualTo(401);
-    }
-
-    @Test
-    void tablesInThePublicSchemaAreDetected() throws Exception {
-        String table = "oops_" + UUID.randomUUID().toString().replace("-", "");
-        try (Connection owner = DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-             Statement st = owner.createStatement()) {
-            st.execute("CREATE TABLE public." + table + " (id int)");
-            try {
-                assertThat(PublicSchemaGuard.findTables(owner)).contains(table);
-                assertThatThrownBy(() -> PublicSchemaGuard.check(owner))
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining(table);
-            } finally {
-                st.execute("DROP TABLE public." + table);
-            }
-        }
     }
 
     // ---- helpers -----------------------------------------------------------------------------

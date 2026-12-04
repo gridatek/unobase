@@ -7,7 +7,18 @@
     "up": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker compose up -d --wait",
+        "commands": [
+          "docker compose up -d --wait postgres rustfs",
+          "docker compose run --rm migrate"
+        ],
+        "parallel": false,
+        "cwd": "projects/demo"
+      }
+    },
+    "migrate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker compose run --rm migrate",
         "cwd": "projects/demo"
       }
     },

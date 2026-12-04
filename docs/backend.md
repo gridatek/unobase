@@ -34,7 +34,7 @@ Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / 
 
 Why:
 
-- **Flyway is a Java library:** the startup check uses Flyway's own read-only `validate`. Migrations themselves run before the app starts, never inside it (see [migrations.md](migrations.md); today the app still migrates at startup, until this is built).
+- **Flyway is a Java library:** the startup check uses Flyway's own read-only `validate`. Migrations themselves run before the app starts, never inside it (see [migrations.md](migrations.md)). The Flyway library version matches the `flyway/flyway` image.
 - **Mature security** (Spring Security) for authentication.
 - **Excellent real-database testing** (Testcontainers), matching [development-and-testing.md](development-and-testing.md).
 - **Batteries included:** HTTP, database access, configuration, health checks.

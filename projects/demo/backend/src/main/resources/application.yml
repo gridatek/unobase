@@ -2,16 +2,12 @@
 spring:
   application:
     name: demo
+  # The app never migrates and never gets the owner account: Flyway runs before it starts (docs/migrations.md).
   datasource:
     # Application account: used by the connection pool, can only switch to the anon / authenticated roles.
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:10102}/${DB_NAME:demo}
     username: ${DB_APP_USER:demo_app}
     password: ${DB_APP_PASSWORD:demo_app_local}
-  flyway:
-    # Owner account: used for migrations only.
-    url: ${spring.datasource.url}
-    user: ${DB_OWNER_USER:demo_owner}
-    password: ${DB_OWNER_PASSWORD:demo_owner_local}
   servlet:
     multipart:
       max-file-size: 10MB
