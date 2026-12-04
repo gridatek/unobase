@@ -38,7 +38,10 @@ export function rpcRoutes(app: Hono<MonobaseEnv>, registry: FunctionRegistry, db
       if (problem) {
         throw ApiError.badRequest(problem.code, problem.message);
       }
-      const rows = (await sql.unsafe(querySql(fn, provided), [json]).values()) as unknown as unknown[][];
+      // The body ($1) appears in the SQL only when arguments are passed: PostgreSQL refuses an unused parameter
+      // whose type it cannot infer.
+      const params = provided.size > 0 ? [json] : [];
+      const rows = (await sql.unsafe(querySql(fn, provided), params).values()) as unknown as unknown[][];
       return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
     });
 
