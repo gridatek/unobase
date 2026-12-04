@@ -8,7 +8,7 @@ A framework to **build apps faster** and **share code between projects**: one ba
 
 ```text
 framework/spring-boot-starter/   Monobase backend library (Spring Boot 4, Java 25)
-framework/client/                TypeScript client (@monobase/client), browser + Node
+framework/client/                TypeScript client (@monobase-dev/client), browser + Node
 projects/demo/                   Example project built with Monobase
   ├── db/                        SQL: migrations, functions, policies, seeds
   ├── backend/                   Spring Boot app using the starter
@@ -44,7 +44,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
 - [Storage](docs/storage.md) — private files, local disk or S3-compatible
-- [TypeScript client](docs/client.md) — `@monobase/client`: auth, typed SQL functions, storage
+- [TypeScript client](docs/client.md) — `@monobase-dev/client`: auth, typed SQL functions, storage
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables
 - [Email](docs/email.md) — not in the POC

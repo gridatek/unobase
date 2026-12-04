@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createClient, MonobaseClient, MonobaseError } from '@monobase/client';
+import { createClient, MonobaseClient, MonobaseError } from '@monobase-dev/client';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**

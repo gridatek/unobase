@@ -1,9 +1,9 @@
 name: Publish client
 
-# Publishes framework/client to npm as @monobase/client.
+# Publishes framework/client to npm as @monobase-dev/client.
 # Trigger: push a tag client-v<version> matching framework/client/package.json, e.g.
 #   git tag client-v0.1.0 && git push origin client-v0.1.0
-# Needs the repository secret NPM_TOKEN (an npm granular token with publish rights on @monobase).
+# Needs the repository secret NPM_TOKEN (an npm granular token with publish rights on @monobase-dev).
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish @monobase/client
+    name: Publish @monobase-dev/client
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -51,7 +51,7 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE/framework/client/$tarball"
           node --input-type=module -e "
-            import { createClient, MonobaseError } from '@monobase/client';
+            import { createClient, MonobaseError } from '@monobase-dev/client';
             const client = createClient({ baseUrl: 'http://localhost:1' });
             if (client.mode !== 'token' || typeof client.rpc !== 'function' || typeof MonobaseError !== 'function') process.exit(1);
             console.log('import ok');

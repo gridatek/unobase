@@ -4,7 +4,7 @@
 
 See also: [backend.md](backend.md) · [authentication.md](authentication.md) · [storage.md](storage.md)
 
-`framework/client` (`@monobase/client`) is a small TypeScript client for the Monobase HTTP API. Frontends use it instead of writing `fetch` calls by hand. It's optional: the API is plain HTTP, so any language or tool can call it directly.
+`framework/client` (`@monobase-dev/client`) is a small TypeScript client for the Monobase HTTP API. Frontends use it instead of writing `fetch` calls by hand. It's optional: the API is plain HTTP, so any language or tool can call it directly.
 
 - **No dependencies.** It uses the standard `fetch`, `FormData` and `Blob`.
 - **Runs anywhere `fetch` exists:** the browser (Angular, React, anything) and Node (scripts, tests, a server-side app).
@@ -14,7 +14,7 @@ See also: [backend.md](backend.md) · [authentication.md](authentication.md) · 
 ## Usage
 
 ```ts
-import { createClient, MonobaseError } from '@monobase/client';
+import { createClient, MonobaseError } from '@monobase-dev/client';
 
 const client = createClient(); // same origin; or createClient({ baseUrl: 'https://api.example.com' })
 
@@ -76,18 +76,18 @@ For now the map is written by hand. Later, the CLI can generate it from the data
 
 ## In the workspace
 
-- Projects import `@monobase/client`. A tsconfig `paths` entry points the import at `framework/client/src`, so there's no build step or npm link during development.
+- Projects import `@monobase-dev/client`. A tsconfig `paths` entry points the import at `framework/client/src`, so there's no build step or npm link during development.
 - `nx run client:build` compiles it to `framework/client/dist`.
 
 ## Publishing to npm
 
-Published as **`@monobase/client`** (MIT) by GitHub Actions (`.github/workflows/publish-client.yml`), with npm provenance.
+Published as **`@monobase-dev/client`** (MIT) by GitHub Actions (`.github/workflows/publish-client.yml`), with npm provenance.
 
 1. Bump `version` in `framework/client/package.json` (0.x while the API is unstable).
 2. Push a matching tag: `git tag client-v0.1.0 && git push origin client-v0.1.0`.
 3. The workflow checks that the tag matches the version, builds, typechecks, installs the packed tarball in a clean folder and imports it, then runs `npm publish`.
 
-One-time setup: the `monobase` npm org, and an npm token stored as the repository secret `NPM_TOKEN`.
+One-time setup: the `monobase-dev` npm org, and an npm token stored as the repository secret `NPM_TOKEN`.
 
 ## Tests
 

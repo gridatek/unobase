@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { createClient, MonobaseClient } from '@monobase/client';
+import { createClient, MonobaseClient } from '@monobase-dev/client';
 
-export type { StoredFile, User } from '@monobase/client';
+export type { StoredFile, User } from '@monobase-dev/client';
 
 export interface Project {
   id: string;

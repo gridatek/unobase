@@ -6,7 +6,7 @@ See also: [backend.md](backend.md) · [database-structure.md](database-structure
 
 ## Vision
 
-> **Name:** "Monobase" is a working name. As of 2026-12-03, the `monobase` npm package, GitHub name and main domains (`.com`, `.dev`, `.io`, `.app`, `.org`) are taken; the `@monobase` npm scope appears free. To revisit before any public release.
+> **Name:** "Monobase" is a working name. As of 2026-12-03, the `monobase` npm package, GitHub name and main domains (`.com`, `.dev`, `.io`, `.app`, `.org`) are taken; the `monobase` npm org name is taken too, so npm packages use the `@monobase-dev` scope (e.g. `@monobase-dev/client`). To revisit before any public release.
 
 Monobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
 
@@ -36,7 +36,7 @@ monobase/                           (Nx workspace)
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see Multi-language backends)
 │   ├── spring-boot-starter/        (Maven library: auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
-│   ├── client/                     (TypeScript client: @monobase/client — see client.md)
+│   ├── client/                     (TypeScript client: @monobase-dev/client — see client.md)
 │   └── admin-ui/                   (Angular admin library, included by each project — later)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
@@ -128,7 +128,7 @@ projects/
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
 - **CLI — as an Nx plugin**, not a separate tool (Nx is already the workspace CLI):
-  - **Generators** (create files): `nx g @monobase/nx:project <name>` — folders, starter migrations, `compose.yaml`, `.env` with the next free port block · `nx g @monobase/nx:migration <project> <name>` — correct `V<timestamp>__<name>.sql` · `nx g @monobase/nx:function <project> <name>` (and `policy`) — correct `R__<group>_<order>_<name>.sql` with the next order number.
+  - **Generators** (create files): `nx g @monobase-dev/nx:project <name>` — folders, starter migrations, `compose.yaml`, `.env` with the next free port block · `nx g @monobase-dev/nx:migration <project> <name>` — correct `V<timestamp>__<name>.sql` · `nx g @monobase-dev/nx:function <project> <name>` (and `policy`) — correct `R__<group>_<order>_<name>.sql` with the next order number.
   - **Targets** (run tasks): `nx run <project>:up`, `nx run <project>:db-reset`, `nx run <project>:codegen` (generate the TypeScript client).
   - **Priority after the POC:** first "create project" (ports + starter files), then "new function / policy" (naming rule).
   - **During the POC:** no CLI — only `demo` exists; files are created by hand, and a few commands live as plain Nx targets or in the README.

@@ -7,7 +7,7 @@
     "module": "preserve",
     "lib": ["es2022", "dom", "dom.iterable"],
     "paths": {
-      "@monobase/client": ["../../../framework/client/src/index.ts"]
+      "@monobase-dev/client": ["../../../framework/client/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

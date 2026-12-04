@@ -1,15 +1,15 @@
-# @monobase/client
+# @monobase-dev/client
 
 TypeScript client for a [Monobase](https://github.com/klagrida/monobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
 
 > Status: early POC (0.x) — the API may change.
 
 ```bash
-npm install @monobase/client
+npm install @monobase-dev/client
 ```
 
 ```ts
-import { createClient, MonobaseError } from '@monobase/client';
+import { createClient, MonobaseError } from '@monobase-dev/client';
 
 const client = createClient(); // same origin, or createClient({ baseUrl: 'https://api.example.com' })
 

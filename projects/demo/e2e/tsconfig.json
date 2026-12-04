@@ -10,7 +10,7 @@
     "moduleResolution": "bundler",
     "types": ["node"],
     "paths": {
-      "@monobase/client": ["../../../framework/client/src/index.ts"]
+      "@monobase-dev/client": ["../../../framework/client/src/index.ts"]
     }
   },
   "include": ["**/*.ts"]
