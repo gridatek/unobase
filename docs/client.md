@@ -77,7 +77,17 @@ For now the map is written by hand. Later, the CLI can generate it from the data
 ## In the workspace
 
 - Projects import `@monobase/client`. A tsconfig `paths` entry points the import at `framework/client/src`, so there's no build step or npm link during development.
-- `nx run client:build` compiles it to `framework/client/dist`, ready to publish to npm later.
+- `nx run client:build` compiles it to `framework/client/dist`.
+
+## Publishing to npm
+
+Published as **`@monobase/client`** (MIT) by GitHub Actions (`.github/workflows/publish-client.yml`), with npm provenance.
+
+1. Bump `version` in `framework/client/package.json` (0.x while the API is unstable).
+2. Push a matching tag: `git tag client-v0.1.0 && git push origin client-v0.1.0`.
+3. The workflow checks that the tag matches the version, builds, typechecks, installs the packed tarball in a clean folder and imports it, then runs `npm publish`.
+
+One-time setup: the `monobase` npm org, and an npm token stored as the repository secret `NPM_TOKEN`.
 
 ## Tests
 

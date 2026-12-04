@@ -2,6 +2,15 @@
   "name": "@monobase/client",
   "version": "0.1.0",
   "description": "TypeScript client for a Monobase backend: auth, SQL functions (RPC), storage and custom endpoints.",
+  "license": "MIT",
+  "keywords": ["monobase", "postgres", "rpc", "client", "fetch"],
+  "homepage": "https://github.com/klagrida/monobase/blob/main/docs/client.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/klagrida/monobase.git",
+    "directory": "framework/client"
+  },
+  "bugs": "https://github.com/klagrida/monobase/issues",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -14,9 +23,10 @@
       "default": "./dist/index.js"
     }
   },
-  "files": [
-    "dist",
-    "!**/*.tsbuildinfo"
-  ],
-  "sideEffects": false
+  "files": ["dist", "src", "!**/*.tsbuildinfo"],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

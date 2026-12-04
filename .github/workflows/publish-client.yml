@@ -1,0 +1,65 @@
+name: Publish client
+
+# Publishes framework/client to npm as @monobase/client.
+# Trigger: push a tag client-v<version> matching framework/client/package.json, e.g.
+#   git tag client-v0.1.0 && git push origin client-v0.1.0
+# Needs the repository secret NPM_TOKEN (an npm granular token with publish rights on @monobase).
+
+on:
+  push:
+    tags: ['client-v*']
+
+permissions:
+  contents: read
+  id-token: write # npm provenance: links the published package to this workflow run
+
+jobs:
+  publish:
+    name: Publish @monobase/client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the tag matches the package version
+        run: |
+          version=$(node -p "require('./framework/client/package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "client-v${version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package version ${version} (expected client-v${version})"
+            exit 1
+          fi
+
+      - name: Build and typecheck
+        run: npx nx run-many -t build typecheck -p client --skip-nx-cache
+        env:
+          NX_DAEMON: 'false'
+
+      - name: Smoke test the packed package
+        working-directory: framework/client
+        run: |
+          tarball=$(npm pack --silent)
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$GITHUB_WORKSPACE/framework/client/$tarball"
+          node --input-type=module -e "
+            import { createClient, MonobaseError } from '@monobase/client';
+            const client = createClient({ baseUrl: 'http://localhost:1' });
+            if (client.mode !== 'token' || typeof client.rpc !== 'function' || typeof MonobaseError !== 'function') process.exit(1);
+            console.log('import ok');
+          "
+          rm "$GITHUB_WORKSPACE/framework/client/$tarball"
+
+      - name: Publish to npm
+        working-directory: framework/client
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
