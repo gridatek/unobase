@@ -12,7 +12,7 @@ test('upload, list, download and delete a private file', async () => {
   expect(upload.status()).toBe(201);
   const stored = await upload.json();
   expect(stored.name).toBe('hello.txt');
-  expect(stored.size).toBe(14);
+  expect(stored.size).toBe(13);
 
   const list = await (await user.api.get('/storage/files')).json();
   expect(list.map((f: { id: string }) => f.id)).toEqual([stored.id]);

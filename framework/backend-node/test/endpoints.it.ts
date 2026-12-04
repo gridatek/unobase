@@ -308,7 +308,7 @@ describe('storage (local disk)', () => {
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.name, 'hello.txt');
-    assert.equal(stored.size, 14);
+    assert.equal(stored.size, 13);
     assert.equal(stored.contentType, 'text/plain');
     assert.match(stored.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/);
 
@@ -318,7 +318,7 @@ describe('storage (local disk)', () => {
     const download = await user.api.get(`/storage/files/${stored.id}`);
     assert.equal(download.status, 200);
     assert.equal(download.headers.get('content-type'), 'text/plain');
-    assert.equal(download.headers.get('content-length'), '14');
+    assert.equal(download.headers.get('content-length'), '13');
     assert.equal(download.headers.get('content-disposition'), 'attachment; filename="hello.txt"');
     assert.equal(await download.text(), 'hello unobase');
 
