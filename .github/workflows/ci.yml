@@ -33,6 +33,26 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+  backend-node:
+    name: Node backend (typecheck + tests, PostgreSQL + Flyway via Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck, unit tests, integration tests
+        run: npx nx run-many -t typecheck test integration-test -p backend-node --output-style=static
+        env:
+          NX_DAEMON: 'false'
+
   backend:
     name: Backend (Maven + Testcontainers)
     runs-on: ubuntu-latest

@@ -86,7 +86,7 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
 - **Java:** uses Flyway's library **only** for this check (`validate`, read-only, `dev.monobase.starter.db.MigrationCheck`). It never calls `migrate`. It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
-- **Node:** compares its `db/` files with the history table, using Flyway's checksum (CRC32), computed read-only.
+- **Node:** compares its `db/` files with the history table, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend-node.md](backend-node.md#startup-check-rules)). It also refuses to start if a table exists in `public`.
 - The check catches a deploy that skipped the migrate step, or a developer who forgot `nx run <project>:migrate`.
 
 ## Accounts and credentials

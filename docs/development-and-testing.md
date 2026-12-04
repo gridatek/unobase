@@ -84,6 +84,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 | Job | What it does |
 |---|---|
 | **TypeScript** | Builds the client (`framework/client`) and typechecks it and the tests |
+| **Node backend** | Typechecks `framework/backend-node`, runs its unit tests, then its integration tests: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `db/` folder, checking that Node computes the same checksums as Flyway and accepts and refuses the same databases |
 | **Backend** | `./mvnw verify` — builds the framework and the demo backend, then runs integration tests against a real PostgreSQL and a real RustFS S3 server (Testcontainers) |
 | **E2E** (×2) | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral), **client** tests (the TypeScript client in Node) and **browser** tests — once with **local** storage, once with **S3** storage (RustFS). The S3 run also lists the bucket through the S3 API to check files really landed there. |
 

@@ -1,6 +1,6 @@
 # Node Backend
 
-> Status: decided, not built yet. These decisions guide the implementation in `framework/backend-node` (npm package `@monobase-dev/server`).
+> Status: step 1 of the [implementation order](#implementation-order) is built (foundations: configuration, database pool, startup check, health endpoint). Steps 2–4 are not built yet. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
 
 See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
 
@@ -44,7 +44,9 @@ The Node backend needs nothing Node-specific for migrations, apart from that sta
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
 | Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
 
-Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this.
+Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
+
+**Publishing to npm (later):** Node does not run TypeScript files inside `node_modules`, so a published `@monobase-dev/server` will need a compile step at publish time (to `dist/`, like the client). The app itself still runs its `.ts` files directly. Until then the package is `private` and used only through npm workspaces.
 
 ## Layout
 
@@ -56,7 +58,7 @@ projects/demo/backend-node/      the demo app: a few lines that start the server
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** `serve` (Node `--watch`), `typecheck`, `docker-build`.
+- **Nx targets:** `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL and the real Flyway image, needs Docker): built. `serve` (Node `--watch`) and `docker-build` come with step 3.
 - **Docker Compose:** a `backend-node` service next to `backend`, with the same environment variables, also waiting for `migrate`. A Compose profile chooses which backend runs.
 
 ## Compatibility with the Java backend
@@ -67,13 +69,30 @@ The same database must work with both backends: a user created through Java can 
 |---|---|
 | **Password hashes** | Spring stores `{bcrypt}$2a$10$…`. Node removes the `{bcrypt}` prefix to check a hash, and adds it when writing one. |
 | **Session tokens** | 32 random bytes, base64url without padding. Only the SHA-256 hash (hex) is stored. Read from `Authorization: Bearer` first, then the session cookie. |
-| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon|authenticated` and `set_config('app.user_id', …, true)`, like `MonobaseDb.java`. |
-| **Migration check** | Flyway's checksum: CRC32 line by line, without line endings, BOM removed. A test compares Node's checksums with those Flyway stored, for every file in `db/`. Also refuses to start if a table exists in `public`. |
+| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`, like `MonobaseDb.java`. |
+| **Migration check** | Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed. That equals the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer. Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file in `db/`. Also refuses to start if a table exists in `public`. |
 | **HTTP API** | Same endpoints, status codes and error body (`{error, message}`), checked by the shared Playwright tests. |
+
+## Startup check rules
+
+The Node check applies the rules of Flyway's `validate` with its default settings, so both backends accept and refuse the same databases (`src/migrations/check.ts`):
+
+| Found | Result |
+|---|---|
+| A `V` script not in the history (even below the latest applied version) | Pending migration |
+| A `V` script whose checksum or description differs from the applied one | Edited migration |
+| An `R` script never applied, or whose last successful run has another checksum | Pending change |
+| An applied script (`V` or `R`) with no local file | Not found locally. Applied `V` versions above every local one are ignored ("future" migrations of a newer release). |
+| A row with `success = false` | Failed migration |
+| Two `V` scripts with the same version (`1.0` equals `1`) | Duplicate |
+| No history table | Never migrated |
+| `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
+
+Callbacks (`db/callbacks`) are not migrations and are not checked.
 
 ## Implementation order
 
-1. **Foundations:** framework skeleton, configuration from environment variables, database pool, migration check (with the checksum test), public-schema guard.
+1. **Foundations** *(built)*: framework skeleton, configuration from environment variables, database pool, migration check (with the checksum test), public-schema guard, `/actuator/health`.
 2. **Endpoints:** RPC (find the exposed functions, call them), then auth (signup, login, logout, me), then storage (local and S3).
 3. **Running it:** the demo app, a Dockerfile and the Compose service.
 4. **CI:** E2E grows from 2 to 4 jobs (Java or Node × local or S3), plus the test where both backends start on the same database.
