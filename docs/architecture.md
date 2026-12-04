@@ -70,7 +70,7 @@ Adding a language = writing **another `backend` runtime** that follows the same 
 
 1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON, the Postgres conventions (roles, settings, schemas) and the folder layout. The Java backend is the first implementation of this spec.
 2. **A shared test suite:** API and E2E tests are black-box HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they work for any language. A new backend is complete when it passes the same tests.
-3. **Migrations without Java:** other backends run Flyway through its command-line tool or Docker image, with the same `db/` files. The migration format never changes.
+3. **Migrations outside the app:** every backend uses Flyway, run **before** the app starts: a `migrate` service in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in shared Flyway SQL callbacks. The app only checks that nothing is pending. See [migrations.md](migrations.md).
 4. **No Java-only behavior:** anything the Java backend does must be described in the spec, never only in code.
 
 ### Future workspace

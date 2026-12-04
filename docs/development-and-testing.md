@@ -17,6 +17,7 @@ See also: [architecture.md](architecture.md)
 | Component | Real or replaced | Development | Tests (local) | CI |
 |---|---|---|---|---|
 | **PostgreSQL** | Real — same version as production | Docker | Docker | Docker |
+| **Migrations** | Real Flyway (`flyway/flyway` image), run before the backend — see [migrations.md](migrations.md) | Docker (`migrate` service) | Docker | Docker |
 | **`backend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **`frontend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **Storage** | Local disk, or **RustFS** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (RustFS) | Docker (RustFS) — both are tested |
@@ -24,23 +25,23 @@ See also: [architecture.md](architecture.md)
 | **Browser for E2E** | Real browser — *(to decide, e.g. Playwright)* | — | Local | Docker / CI runner |
 | **External services** *(later, e.g. payments)* | Mocked — the only exception | Mock | Mock | Mock |
 
-**Docker is required.** Infrastructure (PostgreSQL, RustFS, Mailpit) always runs in Docker, so every developer and CI gets exactly the same versions.
+**Docker is required.** Infrastructure (PostgreSQL, Flyway, RustFS, Mailpit) always runs in Docker, so every developer and CI gets exactly the same versions.
 
 ## Two ways to run
 
 ### 1. Dev mode — infrastructure in Docker, apps local
 
 ```text
-Docker:  PostgreSQL · RustFS · (Mailpit)
+Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · (Mailpit)
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE.
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. After changing a SQL file, run `nx run <project>:migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending.
 
 ### 2. Full Docker mode — everything in Docker
 
 ```text
-Docker:  PostgreSQL · RustFS · (Mailpit) · backend · frontend
+Docker:  PostgreSQL · migrate · RustFS · (Mailpit) · backend · frontend
 ```
 
 For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly.
@@ -69,7 +70,7 @@ projects/
 
 | Command | Starts | Mode |
 |---|---|---|
-| `docker compose up` | PostgreSQL, RustFS, (Mailpit) | Dev mode |
+| `docker compose up` | PostgreSQL, then `migrate`, RustFS, (Mailpit) | Dev mode |
 | `docker compose --profile full up` | The above + `backend` + `frontend` | Full Docker mode (CI, E2E) |
 
 One file means the two modes can never drift apart.
@@ -98,7 +99,8 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 ## Test data
 
-- The database is migrated once and **reused across runs** — no reset by default.
+- The database is migrated by the `migrate` step (see [migrations.md](migrations.md)) and **reused across runs** — no reset by default.
+- **Backend integration tests** (Testcontainers) start PostgreSQL, then a Flyway container with the project's `db/` folder, then the app: the same image and settings as Compose.
 - **Reset is optional**, via a command, if the developer wants a clean database.
 - Each test **creates its own data** (e.g. a unique user `test-<random>@example.com`) and reads only that data.
 - Tests never assume global state: ❌ "there are exactly 3 projects" — ✅ "*my* user has the 3 projects *I* created".

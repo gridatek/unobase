@@ -56,7 +56,7 @@ projects/
 | `staging/` | staging | QA / test data |
 | `production/` | production | Essential production defaults |
 
-- On startup, `shared/` is loaded, then the folder matching the active environment.
+- Each migration run loads `shared/`, then the folder matching the active environment (`MONOBASE_ENV`).
 - Seeds are repeatable, so they re-run when changed and must be safe to run more than once.
 
 ## Postgres schemas
@@ -94,11 +94,11 @@ database
 
 ### Handled by the framework
 
-- Creates the `private` schema on first startup, before the project's migrations run (`public` exists in every database).
+- Creates the `private` schema before the project's first migration runs (`public` exists in every database).
 - Exposes **only** functions in `public` at `/rpc/*`. Every other schema is unreachable from outside — the framework only looks at `public`, so new schemas need no configuration.
 - Sets `private` as Flyway's **default schema**: anything created without a schema prefix lands in `private`, so nothing is exposed by accident. Exposing a function always requires writing `public.` explicitly.
 - Never exposes functions that belong to a Postgres extension, even if the extension was installed in `public`.
-- **Refuses to start if a table exists in `public`** — a table there is almost always a mistake. The error message names the table(s) found.
+- **Rejects tables in `public`** — a table there is almost always a mistake. The migration fails with an error naming the table(s), so the app never starts on such a database (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)).
 
 ### What the developer writes
 
@@ -110,6 +110,10 @@ policies/    →  CREATE POLICY ... ON private.projects ...
 ```
 
 RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`private`). The `policies/` folder is only how the files are organized in Git.
+
+## Where Flyway runs
+
+Flyway runs **before** the app starts, never inside it, for every backend: a `migrate` service in Docker Compose (local, CI) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are Flyway SQL callbacks in `db/callbacks/`. The app only checks at startup that nothing is pending. See [migrations.md](migrations.md). *(Decided, not built yet: today the Java backend still runs Flyway at startup.)*
 
 ## Execution order
 

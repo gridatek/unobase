@@ -104,7 +104,7 @@ CREATE POLICY own_projects ON private.projects
 
 | Account | Used for | RLS |
 |---|---|---|
-| **Owner** (e.g. `<project>_owner`) | Flyway migrations only | Bypassed |
+| **Owner** (e.g. `<project>_owner`) | Flyway migrations only (the migrate step, never the app; see [migrations.md](migrations.md#accounts-and-credentials)) | Bypassed |
 | **App login** (e.g. `<project>_app`) | `backend`'s connection pool; can only switch to the roles below | — |
 | **`authenticated`** | Logged-in users | Applies |
 | **`anon`** | Not logged in | Applies |

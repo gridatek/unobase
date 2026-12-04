@@ -34,7 +34,7 @@ Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / 
 
 Why:
 
-- **Flyway is built in:** migrations run automatically when `backend` starts — central to the [database design](database-structure.md).
+- **Flyway is a Java library:** the startup check uses Flyway's own read-only `validate`. Migrations themselves run before the app starts, never inside it (see [migrations.md](migrations.md); today the app still migrates at startup, until this is built).
 - **Mature security** (Spring Security) for authentication.
 - **Excellent real-database testing** (Testcontainers), matching [development-and-testing.md](development-and-testing.md).
 - **Batteries included:** HTTP, database access, configuration, health checks.
@@ -45,3 +45,5 @@ Custom endpoints written by the developer are therefore written in **Java**.
 ### Other languages (future)
 
 Java is the **first** implementation, not the only one. Other `backend` languages (TypeScript/Node first) can be added later by implementing the same **specification** and passing the same **HTTP test suite**. The `db/` folder, the database and the frontend do not change. See [Multi-language backends](architecture.md#multi-language-backends-future).
+
+The **Node backend** is decided: its purpose is cheaper, simpler deployment. See [backend-node.md](backend-node.md).
