@@ -25,7 +25,7 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 - **TypeScript:** builds and typechecks the client and the tests.
 - **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests (once with local storage, once with S3).
 
-## Running locally (requires Docker, Java 25, Node)
+## Running locally (requires Docker, Java 25, Node 26+)
 
 ```bash
 npm ci
