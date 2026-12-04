@@ -3,7 +3,8 @@ name: Publish client
 # Publishes framework/client to npm as @monobase-dev/client.
 # Trigger: push a tag client-v<version> matching framework/client/package.json, e.g.
 #   git tag client-v0.1.0 && git push origin client-v0.1.0
-# Needs the repository secret NPM_TOKEN (an npm granular token with publish rights on @monobase-dev).
+# Auth: npm trusted publishing (OIDC). npm trusts this workflow file in klagrida/monobase, so no npm token
+# or secret is needed. Configured on npmjs.com: package settings > Trusted publishing.
 
 on:
   push:
@@ -11,7 +12,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance: links the published package to this workflow run
+  id-token: write # OIDC: trusted publishing to npm, and provenance
 
 jobs:
   publish:
@@ -25,7 +26,11 @@ jobs:
         with:
           node-version: '26'
           cache: npm
-          registry-url: https://registry.npmjs.org
+
+      - name: Check npm supports trusted publishing (11.5.1+)
+        run: |
+          npm -v
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm -v)"
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -60,6 +65,4 @@ jobs:
 
       - name: Publish to npm
         working-directory: framework/client
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public

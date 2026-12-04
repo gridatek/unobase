@@ -87,7 +87,7 @@ Published as **`@monobase-dev/client`** (MIT) by GitHub Actions (`.github/workfl
 2. Push a matching tag: `git tag client-v0.1.0 && git push origin client-v0.1.0`.
 3. The workflow checks that the tag matches the version, builds, typechecks, installs the packed tarball in a clean folder and imports it, then runs `npm publish`.
 
-One-time setup: the `monobase-dev` npm org, and an npm token stored as the repository secret `NPM_TOKEN`.
+**Authentication: trusted publishing (OIDC).** No npm token or GitHub secret is needed. npm trusts the workflow `publish-client.yml` in `klagrida/monobase` (set in the package settings on npmjs.com → Trusted publishing) and attaches provenance automatically. The first version (0.1.0) was published with a temporary token, which is no longer used.
 
 ## Tests
 
