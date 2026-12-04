@@ -19,19 +19,19 @@ See also: [architecture.md](architecture.md)
 | **PostgreSQL** | Real — same version as production | Docker | Docker | Docker |
 | **`backend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **`frontend`** | Real | Local (hot reload) | Local or Docker | Docker |
-| **Storage** | Local disk, or **MinIO** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (MinIO) | Docker (MinIO) |
+| **Storage** | Local disk, or **RustFS** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (RustFS) | Docker (RustFS) — both are tested |
 | **Email** *(later)* | **Mailpit** (catches emails) | Docker | Docker | Docker |
 | **Browser for E2E** | Real browser — *(to decide, e.g. Playwright)* | — | Local | Docker / CI runner |
 | **External services** *(later, e.g. payments)* | Mocked — the only exception | Mock | Mock | Mock |
 
-**Docker is required.** Infrastructure (PostgreSQL, MinIO, Mailpit) always runs in Docker, so every developer and CI gets exactly the same versions.
+**Docker is required.** Infrastructure (PostgreSQL, RustFS, Mailpit) always runs in Docker, so every developer and CI gets exactly the same versions.
 
 ## Two ways to run
 
 ### 1. Dev mode — infrastructure in Docker, apps local
 
 ```text
-Docker:  PostgreSQL · MinIO · (Mailpit)
+Docker:  PostgreSQL · RustFS · (Mailpit)
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
@@ -40,7 +40,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 ### 2. Full Docker mode — everything in Docker
 
 ```text
-Docker:  PostgreSQL · MinIO · (Mailpit) · backend · frontend
+Docker:  PostgreSQL · RustFS · (Mailpit) · backend · frontend
 ```
 
 For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly.
@@ -69,7 +69,7 @@ projects/
 
 | Command | Starts | Mode |
 |---|---|---|
-| `docker compose up` | PostgreSQL, MinIO, (Mailpit) | Dev mode |
+| `docker compose up` | PostgreSQL, RustFS, (Mailpit) | Dev mode |
 | `docker compose --profile full up` | The above + `backend` + `frontend` | Full Docker mode (CI, E2E) |
 
 One file means the two modes can never drift apart.
@@ -82,10 +82,10 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 | Job | What it does |
 |---|---|
-| **Backend** | `./mvnw verify` — builds the framework and the demo backend, then runs integration tests against a real PostgreSQL (Testcontainers) |
-| **E2E** | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral) and **browser** tests |
+| **Backend** | `./mvnw verify` — builds the framework and the demo backend, then runs integration tests against a real PostgreSQL and a real RustFS S3 server (Testcontainers) |
+| **E2E** (×2) | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral) and **browser** tests — once with **local** storage, once with **S3** storage (RustFS). The S3 run also lists the bucket through the S3 API to check files really landed there. |
 
-> POC note: MinIO is not in the Compose setup yet, so the S3 storage path is not covered by CI; storage tests use local disk.
+> **Why RustFS, not MinIO:** MinIO's GitHub repository is archived and its Docker image is no longer published. RustFS is an actively maintained, Apache-2.0, S3-compatible server designed as a MinIO drop-in.
 
 ## Test levels
 

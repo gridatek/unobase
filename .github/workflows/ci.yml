@@ -30,9 +30,13 @@ jobs:
         run: ./mvnw -B verify
 
   e2e:
-    name: E2E (Docker Compose + Playwright)
+    name: E2E (Docker Compose + Playwright, ${{ matrix.storage }} storage)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        storage: [local, s3]
     steps:
       - uses: actions/checkout@v7
 
@@ -44,11 +48,13 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo stack (PostgreSQL + backend + frontend)
+      - name: Start the demo stack (PostgreSQL + RustFS + backend + frontend)
         working-directory: projects/demo
         run: |
           cp .env.example .env
+          sed -i "s/^STORAGE_TYPE=.*/STORAGE_TYPE=${{ matrix.storage }}/" .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
+          docker compose logs backend | grep "Monobase: storage = ${{ matrix.storage }}"
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
@@ -60,6 +66,18 @@ jobs:
           NX_DAEMON: 'false'
           E2E_BASE_URL: http://localhost:10100
 
+      - name: Check that files were stored in S3 (RustFS)
+        if: matrix.storage == 's3'
+        run: |
+          # List the bucket through the real S3 API (SigV4-signed request).
+          objects=$(curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" \
+            --user "demo_s3_local:demo_s3_local_secret" \
+            "http://localhost:10103/demo?list-type=2")
+          echo "$objects"
+          count=$(echo "$objects" | grep -o "<Key>" | wc -l)
+          echo "Objects in bucket: $count"
+          test "$count" -gt 0
+
       - name: Show container logs
         if: failure()
         working-directory: projects/demo
@@ -69,7 +87,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.storage }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7

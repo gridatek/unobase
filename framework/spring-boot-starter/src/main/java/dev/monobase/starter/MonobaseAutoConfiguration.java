@@ -16,6 +16,8 @@ import dev.monobase.starter.storage.LocalFileStore;
 import dev.monobase.starter.storage.S3FileStore;
 import dev.monobase.starter.storage.StorageController;
 import dev.monobase.starter.web.ApiExceptionHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -46,6 +48,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnableConfigurationProperties(MonobaseProperties.class)
 @Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class})
 public class MonobaseAutoConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(MonobaseAutoConfiguration.class);
 
     /** Schema for project tables, and Flyway's default schema (unprefixed objects land here, never in public). */
     public static final String PRIVATE_SCHEMA = "private";
@@ -155,8 +159,17 @@ public class MonobaseAutoConfiguration {
     FileStore monobaseFileStore(MonobaseProperties properties) {
         MonobaseProperties.Storage storage = properties.getStorage();
         return switch (storage.getType()) {
-            case "local" -> new LocalFileStore(Path.of(storage.getLocal().getPath()));
-            case "s3" -> new S3FileStore(storage.getS3());
+            case "local" -> {
+                Path path = Path.of(storage.getLocal().getPath()).toAbsolutePath().normalize();
+                log.info("Monobase: storage = local disk ({})", path);
+                yield new LocalFileStore(path);
+            }
+            case "s3" -> {
+                MonobaseProperties.Storage.S3 s3 = storage.getS3();
+                log.info("Monobase: storage = s3 (bucket '{}' at {})", s3.getBucket(),
+                        s3.getEndpoint() == null || s3.getEndpoint().isBlank() ? "AWS" : s3.getEndpoint());
+                yield new S3FileStore(s3);
+            }
             default -> throw new IllegalStateException(
                     "monobase.storage.type must be 'local' or 's3', got: " + storage.getType());
         };

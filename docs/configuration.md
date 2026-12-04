@@ -19,8 +19,8 @@ base = 10000 + project number × 100
 | `frontend` | base + 0 | 10100 | 10200 |
 | `backend` | base + 1 | 10101 | 10201 |
 | PostgreSQL | base + 2 | 10102 | 10202 |
-| MinIO (S3 API) | base + 3 | 10103 | 10203 |
-| MinIO (console) | base + 4 | 10104 | 10204 |
+| RustFS (S3 API) | base + 3 | 10103 | 10203 |
+| RustFS (console) | base + 4 | 10104 | 10204 |
 | Mailpit web *(later)* | base + 5 | 10105 | 10205 |
 | Mailpit SMTP *(later)* | base + 6 | 10106 | 10206 |
 
@@ -65,7 +65,9 @@ name: <project>
 | `DB_APP_USER` / `DB_APP_PASSWORD` | Application account — used by `backend`, created by Monobase on startup | `demo_app` |
 | `MONOBASE_ENV` | Environment — selects `db/seeds/<env>` | `local` |
 | `STORAGE_TYPE` | `local` or `s3` | `local` |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3-compatible storage, when `STORAGE_TYPE=s3` | — |
+| `S3_PORT` / `S3_CONSOLE_PORT` | Host ports of RustFS (S3 API / web console) | `10103` / `10104` |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3-compatible storage, when `STORAGE_TYPE=s3` | bucket `demo` |
+| `S3_CREATE_BUCKET` | Create the bucket on first use (development, CI) | `true` in Compose |
 | `AUTH_COOKIE_SECURE` | Session cookie only over HTTPS (enable in production) | `false` |
 
 See `projects/demo/.env.example` for a complete example.

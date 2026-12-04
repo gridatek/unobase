@@ -13,7 +13,7 @@ projects/demo/                   Example project built with Monobase
   ├── backend/                   Spring Boot app using the starter
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API + browser tests
-  └── compose.yaml               PostgreSQL (+ backend + frontend with --profile full)
+  └── compose.yaml               PostgreSQL + RustFS (S3) (+ backend + frontend with --profile full)
 ```
 
 ## Tests

@@ -117,14 +117,24 @@ public class MonobaseProperties {
         }
 
         public static class S3 {
-            /** Endpoint of the S3-compatible service (e.g. Cloudflare R2, MinIO). Empty = AWS S3. */
+            /** Endpoint of the S3-compatible service (e.g. Cloudflare R2, RustFS). Empty = AWS S3. */
             private String endpoint;
             private String region = "auto";
             private String bucket;
             private String accessKey;
             private String secretKey;
-            /** Use path-style URLs (needed by MinIO and most self-hosted S3 servers). */
+            /** Use path-style URLs (needed by most self-hosted S3 servers, e.g. RustFS). */
             private boolean pathStyle = true;
+            /** Create the bucket on first use if it does not exist (development and CI). */
+            private boolean createBucket = false;
+
+            public boolean isCreateBucket() {
+                return createBucket;
+            }
+
+            public void setCreateBucket(boolean createBucket) {
+                this.createBucket = createBucket;
+            }
 
             public String getEndpoint() {
                 return endpoint;

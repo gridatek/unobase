@@ -13,7 +13,7 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [aut
 | Option | Use |
 |---|---|
 | **Local disk** (default) | Local development, single server |
-| **S3-compatible** (Cloudflare R2, AWS S3, MinIO…) | Production |
+| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | Production |
 
 Switching between them changes only configuration, not code.
 
@@ -37,7 +37,7 @@ frontend  →  backend  →  checks the user owns the file  →  local disk or S
 
 Another user's file answers `404`, so its existence is not revealed.
 
-> POC note: the S3 code path is implemented but not yet covered by CI tests (no S3 server in the Docker Compose setup yet).
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `STORAGE_TYPE=s3` in `.env` to use it; the bucket is created automatically (`S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 
 ## Storage table
 

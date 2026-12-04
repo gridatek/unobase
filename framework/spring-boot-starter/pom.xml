@@ -41,7 +41,7 @@
             <artifactId>postgresql</artifactId>
         </dependency>
 
-        <!-- S3-compatible storage (Cloudflare R2, AWS S3, MinIO...) -->
+        <!-- S3-compatible storage (Cloudflare R2, AWS S3, RustFS...) -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>s3</artifactId>
