@@ -79,7 +79,7 @@ Adding a language = writing **another `backend` runtime** that follows the same 
 framework/
 ├── spec/                    (the contract)
 ├── backend-java/            (Java, Spring Boot starter — POC)
-├── backend-node/            (TypeScript — later)
+├── backend-node/            (TypeScript, Hono — @monobase-dev/server, decided)
 ├── backend-python/          (later, maybe)
 └── client/
 ```

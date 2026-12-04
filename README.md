@@ -44,7 +44,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
 - [Backend](docs/backend.md) — Spring Boot 4, Java 25, Maven; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks; startup check
-- [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment (decided, not built)
+- [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment: Hono, TypeScript run by Node, postgres.js (decided, not built)
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
 - [Storage](docs/storage.md) — private files, local disk or S3-compatible

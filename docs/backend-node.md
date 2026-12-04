@@ -1,6 +1,6 @@
 # Node Backend
 
-> Status: decided, not built yet. These decisions guide the implementation in `framework/backend-node`.
+> Status: decided, not built yet. These decisions guide the implementation in `framework/backend-node` (npm package `@monobase-dev/server`).
 
 See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
 
@@ -33,7 +33,51 @@ The Node backend needs nothing Node-specific for migrations, apart from that sta
 - **Shared black-box tests:** Playwright `api`, `client` and `ui` run against each backend. CI grows from 2 to 4 E2E jobs: Java or Node × local or S3 storage.
 - **Same database, both backends:** migrate once, then start either backend on that database. Both must start (nothing pending) and pass the same tests.
 
+## Technology
+
+| Need | Choice | Why |
+|---|---|---|
+| HTTP | **Hono** (on Node with `@hono/node-server`) | Very small, almost no dependencies, web-standard `Request`/`Response`, cookies and uploads built in. Also runs on Bun, Deno and serverless platforms, which keeps cheaper hosting options open. The backend is a thin HTTP layer (the logic is in SQL), so Fastify's extra features would add little. |
+| TypeScript | **Run directly by Node 26** (type stripping), no build | No build step and no `dist/`. The image is `node:26-alpine` + source + `node_modules`. Types are checked with `tsc --noEmit` in CI. |
+| PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
+| Passwords | **`bcryptjs`** | Reads and writes the same hashes as Spring (see below) |
+| S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
+| Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
+
+Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this.
+
+## Layout
+
+The same split as Java: a framework package, and a small app in each project.
+
+```text
+framework/backend-node/          @monobase-dev/server: the framework (like the Spring Boot starter)
+projects/demo/backend-node/      the demo app: a few lines that start the server, plus custom routes
+```
+
+- **npm workspaces**, like the client: the demo uses the local framework code.
+- **Nx targets:** `serve` (Node `--watch`), `typecheck`, `docker-build`.
+- **Docker Compose:** a `backend-node` service next to `backend`, with the same environment variables, also waiting for `migrate`. A Compose profile chooses which backend runs.
+
+## Compatibility with the Java backend
+
+The same database must work with both backends: a user created through Java can log in through Node, and the other way round. These details must match exactly:
+
+| What | Rule |
+|---|---|
+| **Password hashes** | Spring stores `{bcrypt}$2a$10$…`. Node removes the `{bcrypt}` prefix to check a hash, and adds it when writing one. |
+| **Session tokens** | 32 random bytes, base64url without padding. Only the SHA-256 hash (hex) is stored. Read from `Authorization: Bearer` first, then the session cookie. |
+| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon|authenticated` and `set_config('app.user_id', …, true)`, like `MonobaseDb.java`. |
+| **Migration check** | Flyway's checksum: CRC32 line by line, without line endings, BOM removed. A test compares Node's checksums with those Flyway stored, for every file in `db/`. Also refuses to start if a table exists in `public`. |
+| **HTTP API** | Same endpoints, status codes and error body (`{error, message}`), checked by the shared Playwright tests. |
+
+## Implementation order
+
+1. **Foundations:** framework skeleton, configuration from environment variables, database pool, migration check (with the checksum test), public-schema guard.
+2. **Endpoints:** RPC (find the exposed functions, call them), then auth (signup, login, logout, me), then storage (local and S3).
+3. **Running it:** the demo app, a Dockerfile and the Compose service.
+4. **CI:** E2E grows from 2 to 4 jobs (Java or Node × local or S3), plus the test where both backends start on the same database.
+
 ## Still open
 
-- HTTP framework (Fastify or Hono), running TypeScript natively on Node 26 or compiling it, and the project layout (`projects/demo/backend-node` next to `backend`).
 - Where the production database lives (managed Postgres or the same VPS): part of the deployment discussion.
