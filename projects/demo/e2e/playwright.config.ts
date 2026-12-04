@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Black-box tests against a running stack (frontend + backend + PostgreSQL), e.g. started with
  * `docker compose --profile full up` in projects/demo.
  *
- * - api: HTTP tests of the backend contract. They do not depend on Java: any backend implementation
+ * - api: HTTP tests of the backend contract. They do not depend on Java: every backend implementation
  *   must pass them (see docs/architecture.md, "Multi-language backends").
  * - client: the TypeScript client (framework/client) in Node, token mode, against the same backend.
  * - ui: real browser tests through the Angular app (which uses the client in cookie mode).
@@ -30,5 +30,7 @@ export default defineConfig({
     { name: 'api', testDir: './tests/api' },
     { name: 'client', testDir: './tests/client' },
     { name: 'ui', testDir: './tests/ui', use: { ...devices['Desktop Chrome'] } },
+    // Both backends on one database: CI only, one phase per backend switch (tests/switch).
+    ...(process.env['E2E_SWITCH_PHASE'] ? [{ name: 'switch', testDir: './tests/switch' }] : []),
   ],
 });

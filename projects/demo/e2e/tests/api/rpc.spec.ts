@@ -70,7 +70,7 @@ test('a new user starts with no projects', async () => {
   expect(list).toEqual([]);
 });
 
-test('custom Java endpoints require login and run as the current user', async () => {
+test('custom project endpoints require login and run as the current user', async () => {
   const anon = await anonymousClient();
   expect((await anon.get('/custom/project-stats')).status()).toBe(401);
   await anon.dispose();

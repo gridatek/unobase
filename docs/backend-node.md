@@ -1,6 +1,6 @@
 # Node Backend
 
-> Status: steps 1 to 3 of the [implementation order](#implementation-order) are built (foundations, the endpoints, and the demo app in Docker Compose). Step 4 (the shared E2E tests in CI against both backends) is not built yet. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
+> Status: built (all four steps of the [implementation order](#implementation-order)). CI runs the same E2E tests against both backends, and both on one database. Not yet: publishing `@monobase-dev/server` to npm, and production deployment. Code: `framework/backend-node` (npm package `@monobase-dev/server`).
 
 See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
 
@@ -30,8 +30,13 @@ The Node backend needs nothing Node-specific for migrations, apart from that sta
 
 ## Proving the two backends match
 
-- **Shared black-box tests:** Playwright `api`, `client` and `ui` run against each backend. CI grows from 2 to 4 E2E jobs: Java or Node × local or S3 storage.
-- **Same database, both backends:** migrate once, then start either backend on that database. Both must start (nothing pending) and pass the same tests.
+- **Shared black-box tests:** Playwright `api`, `client` and `ui` run against each backend. CI has 4 E2E jobs: Java or Node × local or S3 storage. Each job also checks, in the backend's log, that the expected backend is the one running.
+- **Same database, both backends** (CI job `shared-database`): one stack, one database, one storage volume, and the backend is switched in between (`tests/switch/shared-database.spec.ts`):
+  1. **Java** creates user A, with a project and a file.
+  2. **Node** checks A: its session token, its password, its project (RLS), `/custom/project-stats`, its file. Then it creates user B.
+  3. **Java** checks B the same way, and A again.
+
+  So each backend reads the sessions, password hashes, rows and files the other one wrote. Both images run as the same user id (10001), so they can write to the shared storage volume.
 
 ## Technology
 
@@ -60,7 +65,7 @@ projects/demo/backend-node/      the demo app: a few lines that start the server
 - **npm workspaces**, like the client: the demo uses the local framework code.
 - **Nx targets:** `backend-node` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend-node` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
 - **The app** (`projects/demo/backend-node/src/main.ts`) calls `start()` with the project's local defaults (the same as the Java backend's `application.yml`) and adds its own routes, like `/custom/project-stats`.
-- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (7 packages, about 3 MB). No build step. Same paths, port (8080), health check and storage folder as the Java image.
+- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (7 packages, about 3 MB). No build step. Same paths, port (8080), health check, storage folder and user id (10001) as the Java image.
 - **Docker Compose:** the same `backend` service builds either image: `BACKEND_APP=backend` (Java, default) or `BACKEND_APP=backend-node` in `.env`. The service name, port, variables and `migrate` dependency don't change, so the frontend's proxy and the tests work with either backend. (This replaces the idea of a second service chosen by a profile: one variable is simpler, and nothing else has to know which backend runs.)
 
 ## Compatibility with the Java backend
@@ -114,7 +119,7 @@ The same endpoints as the Java backend ([backend.md](backend.md#endpoints-provid
 1. **Foundations** *(built)*: framework skeleton, configuration from environment variables, database pool, migration check (with the checksum test), public-schema guard, `/actuator/health`.
 2. **Endpoints** *(built)*: RPC (find the exposed functions, call them), then auth (signup, login, logout, me), then storage (local and S3).
 3. **Running it** *(built)*: the demo app, a Dockerfile and the Compose service.
-4. **CI:** E2E grows from 2 to 4 jobs (Java or Node × local or S3), plus the test where both backends start on the same database.
+4. **CI** *(built)*: 4 E2E jobs (Java or Node × local or S3), plus the job where both backends take turns on the same database.
 
 ## Still open
 

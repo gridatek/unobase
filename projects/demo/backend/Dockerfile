@@ -9,10 +9,11 @@ COPY projects/demo/backend projects/demo/backend
 RUN sh ./mvnw -B -q -pl projects/demo/backend -am package -DskipTests
 
 FROM eclipse-temurin:25-jre
+# User id 10001, the same as the Node image: both can share the storage volume (docs/backend-node.md).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && apt-get clean \
-    && useradd --system --create-home app
+    && useradd --system --uid 10001 --create-home app
 WORKDIR /app
 COPY --from=build /workspace/projects/demo/backend/target/demo-backend.jar app.jar
 COPY projects/demo/db db

@@ -8,7 +8,7 @@ A framework to **build apps faster** and **share code between projects**: one ba
 
 ```text
 framework/backend-java/          Java backend library: monobase-spring-boot-starter (Spring Boot 4, Java 25)
-framework/backend-node/          Node backend library: @monobase-dev/server (Hono, TypeScript) — in progress
+framework/backend-node/          Node backend library: @monobase-dev/server (Hono, TypeScript)
 framework/client/                TypeScript client (@monobase-dev/client), browser + Node
 projects/demo/                   Example project built with Monobase
   ├── db/                        SQL: migrations, functions, policies, seeds
@@ -26,7 +26,8 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 - **Backend:** `./mvnw verify` — integration tests against a real PostgreSQL (Testcontainers).
 - **TypeScript:** builds and typechecks the client and the tests.
 - **Node backend:** typecheck, unit tests, and integration tests (startup check, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
-- **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests (once with local storage, once with S3).
+- **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests: with the Java or the Node backend, each with local storage and with S3 (4 jobs).
+- **Shared database:** Java, then Node, then Java again on the same database and storage, each checking the users, data and files the other created.
 
 ## Running locally (requires Docker, Java 25, Node 26+)
 
@@ -48,7 +49,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
 - [Backend](docs/backend.md) — Spring Boot 4, Java 25, Maven; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks; startup check
-- [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment: Hono, TypeScript run by Node, postgres.js (in progress: foundations and endpoints built)
+- [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment: Hono, TypeScript run by Node, postgres.js (built; CI tests it against the same E2E tests as Java)
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
 - [Storage](docs/storage.md) — private files, local disk or S3-compatible

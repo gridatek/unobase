@@ -73,13 +73,19 @@ jobs:
         run: ./mvnw -B verify
 
   e2e:
-    name: E2E (Docker Compose + Playwright, ${{ matrix.storage }} storage)
+    name: E2E (Docker Compose + Playwright, ${{ matrix.backend }} backend, ${{ matrix.storage }} storage)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        # The same black-box tests against both backends (docs/backend-node.md).
+        backend: [java, node]
         storage: [local, s3]
+    env:
+      BACKEND_APP: "${{ matrix.backend == 'node' && 'backend-node' || 'backend' }}"
+      # A line only that backend logs at startup.
+      BACKEND_STARTED: "${{ matrix.backend == 'node' && 'Monobase: listening on port 8080' || 'Started DemoApplication' }}"
     steps:
       - uses: actions/checkout@v7
 
@@ -96,7 +102,10 @@ jobs:
         run: |
           cp .env.example .env
           sed -i "s/^STORAGE_TYPE=.*/STORAGE_TYPE=${{ matrix.storage }}/" .env
+          sed -i "s/^BACKEND_APP=.*/BACKEND_APP=$BACKEND_APP/" .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
+          # The expected backend runs, with the expected storage.
+          docker compose logs backend | grep "$BACKEND_STARTED"
           docker compose logs backend | grep "Monobase: storage = ${{ matrix.storage }}"
 
       - name: Install Playwright browser
@@ -130,10 +139,74 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.storage }}
+          name: playwright-report-${{ matrix.backend }}-${{ matrix.storage }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Stop the demo stack
+        if: always()
+        working-directory: projects/demo
+        run: docker compose --profile full down -v
+
+  shared-database:
+    name: Both backends on one database and storage (Java, then Node, then Java)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      # Straight to the backend (port 10101): the switch recreates its container, and only the API is tested.
+      E2E_BASE_URL: http://localhost:10101
+      E2E_SWITCH_STATE: ${{ github.workspace }}/switch-state.json
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Start the stack with the Java backend
+        working-directory: projects/demo
+        run: |
+          cp .env.example .env
+          docker compose --profile full up -d --build --wait --wait-timeout 300 backend
+          docker compose logs backend | grep "Started DemoApplication"
+
+      - name: 'Phase 1 (Java): create user A, a project and a file'
+        run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
+        env:
+          E2E_SWITCH_PHASE: '1'
+
+      - name: Switch to the Node backend (same database, same storage volume)
+        working-directory: projects/demo
+        run: |
+          BACKEND_APP=backend-node docker compose --profile full up -d --build --wait --wait-timeout 300 backend
+          docker compose logs backend | grep "Monobase: listening on port 8080"
+
+      - name: 'Phase 2 (Node): check user A, create user B'
+        run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
+        env:
+          E2E_SWITCH_PHASE: '2'
+
+      - name: Switch back to the Java backend
+        working-directory: projects/demo
+        run: |
+          docker compose --profile full up -d --build --wait --wait-timeout 300 backend
+          docker compose logs backend | grep "Started DemoApplication"
+
+      - name: 'Phase 3 (Java): check user B, and A again'
+        run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
+        env:
+          E2E_SWITCH_PHASE: '3'
+
+      - name: Show container logs
+        if: failure()
+        working-directory: projects/demo
+        run: docker compose --profile full logs --no-color
 
       - name: Stop the demo stack
         if: always()

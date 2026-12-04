@@ -20,12 +20,14 @@ COPY framework/backend-node/src framework/backend-node/src
 COPY projects/demo/backend-node/package.json projects/demo/backend-node/package.json
 COPY projects/demo/backend-node/src projects/demo/backend-node/src
 COPY projects/demo/db db
-RUN mkdir -p /app/data/storage && chown -R node /app/data
+# Same user id as the Java image (10001): both can share the storage volume (docs/backend-node.md).
+RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
+    && mkdir -p /app/data/storage && chown -R app:app /app/data
 ENV MONOBASE_MODE=prod \
     BACKEND_PORT=8080 \
     MONOBASE_DB_LOCATION=/app/db \
     STORAGE_LOCAL_PATH=/app/data/storage
-USER node
+USER app
 EXPOSE 8080
 HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \
     CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
