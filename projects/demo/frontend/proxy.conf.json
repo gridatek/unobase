@@ -1,0 +1,5 @@
+{
+  "/auth": { "target": "http://localhost:10101", "secure": false },
+  "/rpc": { "target": "http://localhost:10101", "secure": false },
+  "/storage": { "target": "http://localhost:10101", "secure": false }
+}

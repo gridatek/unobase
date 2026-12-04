@@ -1,0 +1,71 @@
+<main>
+  <h1>Monobase demo</h1>
+
+  @if (error(); as message) {
+    <p class="error" data-testid="error">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else if (!user()) {
+    <section class="card">
+      <h2>Sign up or log in</h2>
+      <form (submit)="$event.preventDefault()">
+        <label>
+          Email
+          <input type="email" data-testid="email" autocomplete="email"
+                 [value]="email()" (input)="email.set(value($event))" />
+        </label>
+        <label>
+          Password
+          <input type="password" data-testid="password" autocomplete="current-password"
+                 [value]="password()" (input)="password.set(value($event))" />
+        </label>
+        <div class="row">
+          <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
+          <button type="button" data-testid="login" (click)="login()">Log in</button>
+        </div>
+      </form>
+    </section>
+  } @else {
+    <section class="card row spread">
+      <span data-testid="current-user">Signed in as <strong>{{ user()?.email }}</strong></span>
+      <button type="button" data-testid="logout" (click)="logout()">Log out</button>
+    </section>
+
+    <section class="card">
+      <h2>My projects</h2>
+      <form class="row" (submit)="$event.preventDefault(); createProject()">
+        <input data-testid="project-name" placeholder="Project name"
+               [value]="newProject()" (input)="newProject.set(value($event))" />
+        <button type="submit" data-testid="create-project">Create</button>
+      </form>
+      <ul data-testid="projects">
+        @for (project of projects(); track project.id) {
+          <li class="row spread">
+            <span>{{ project.name }}</span>
+            <button type="button" (click)="deleteProject(project)">Delete</button>
+          </li>
+        } @empty {
+          <li class="muted">No projects yet.</li>
+        }
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>My files</h2>
+      <input #fileInput type="file" data-testid="file-input" (change)="uploadFile(fileInput)" />
+      <ul data-testid="files">
+        @for (file of files(); track file.id) {
+          <li class="row spread">
+            <a [href]="'/storage/files/' + file.id">{{ file.name }}</a>
+            <span class="muted">{{ file.size }} bytes</span>
+            <button type="button" (click)="deleteFile(file)">Delete</button>
+          </li>
+        } @empty {
+          <li class="muted">No files yet.</li>
+        }
+      </ul>
+    </section>
+  }
+</main>

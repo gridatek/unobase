@@ -4,6 +4,37 @@ A framework to **build apps faster** and **share code between projects**: one ba
 
 > Status: design phase (POC). "Monobase" is a working name.
 
+## What's in the repository
+
+```text
+framework/spring-boot-starter/   Monobase backend library (Spring Boot 4, Java 25)
+projects/demo/                   Example project built with Monobase
+  ├── db/                        SQL: migrations, functions, policies, seeds
+  ├── backend/                   Spring Boot app using the starter
+  ├── frontend/                  Angular app
+  ├── e2e/                       Playwright API + browser tests
+  └── compose.yaml               PostgreSQL (+ backend + frontend with --profile full)
+```
+
+## Tests
+
+Tests run in **GitHub Actions** on every push and pull request (`.github/workflows/ci.yml`):
+
+- **Backend:** `./mvnw verify` — integration tests against a real PostgreSQL (Testcontainers).
+- **E2E:** the full stack in Docker Compose, then Playwright API and browser tests.
+
+## Running locally (requires Docker, Java 25, Node)
+
+```bash
+npm ci
+cp projects/demo/.env.example projects/demo/.env
+npx nx run demo:up                 # PostgreSQL in Docker
+npx nx run demo-backend:serve      # backend on http://localhost:10101
+npx nx run demo-frontend:serve     # frontend on http://localhost:10100
+```
+
+Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100.
+
 ## Docs
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure

@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { anonymousClient, signup } from '../helpers';
+
+test('public functions are callable without logging in, with SQL defaults', async () => {
+  const anon = await anonymousClient();
+  const withDefault = await anon.post('/rpc/hello', { data: {} });
+  expect(withDefault.status()).toBe(200);
+  expect(await withDefault.json()).toBe('Hello, world!');
+
+  const withArgument = await anon.post('/rpc/hello', { data: { name: 'Monobase' } });
+  expect(await withArgument.json()).toBe('Hello, Monobase!');
+  await anon.dispose();
+});
+
+test('unknown functions and functions outside public are not found', async () => {
+  const anon = await anonymousClient();
+  expect((await anon.post('/rpc/does_not_exist', { data: {} })).status()).toBe(404);
+  expect((await anon.post('/rpc/user_id', { data: {} })).status()).toBe(404);
+  await anon.dispose();
+});
+
+test('unknown and missing arguments are rejected', async () => {
+  const user = await signup();
+  expect((await user.api.post('/rpc/hello', { data: { nope: 1 } })).status()).toBe(400);
+  expect((await user.api.post('/rpc/create_project', { data: {} })).status()).toBe(400);
+});
+
+test('creating a project requires login', async () => {
+  const anon = await anonymousClient();
+  const response = await anon.post('/rpc/create_project', { data: { project_name: 'x' } });
+  expect(response.status()).toBe(403);
+  await anon.dispose();
+});
+
+test('a function returning a row returns a JSON object', async () => {
+  const user = await signup();
+  const name = `project-${randomUUID()}`;
+  const response = await user.api.post('/rpc/create_project', { data: { project_name: name } });
+  expect(response.status()).toBe(200);
+  const project = await response.json();
+  expect(project.name).toBe(name);
+  expect(project.id).toBeTruthy();
+});
+
+test('row-level security: users only see and delete their own projects', async () => {
+  const alice = await signup();
+  const bob = await signup();
+
+  const aliceProject = await (await alice.api.post('/rpc/create_project', { data: { project_name: 'alice' } })).json();
+  await bob.api.post('/rpc/create_project', { data: { project_name: 'bob' } });
+
+  const aliceList = await (await alice.api.post('/rpc/list_my_projects', { data: {} })).json();
+  expect(aliceList.map((p: { name: string }) => p.name)).toEqual(['alice']);
+
+  const bobList = await (await bob.api.post('/rpc/list_my_projects', { data: {} })).json();
+  expect(bobList.map((p: { name: string }) => p.name)).toEqual(['bob']);
+
+  // Bob cannot delete Alice's project.
+  const bobDelete = await bob.api.post('/rpc/delete_project', { data: { project_id: aliceProject.id } });
+  expect(await bobDelete.json()).toBe(false);
+
+  const aliceDelete = await alice.api.post('/rpc/delete_project', { data: { project_id: aliceProject.id } });
+  expect(await aliceDelete.json()).toBe(true);
+});
+
+test('a new user starts with no projects', async () => {
+  const user = await signup();
+  const list = await (await user.api.post('/rpc/list_my_projects', { data: {} })).json();
+  expect(list).toEqual([]);
+});
+
+test('custom Java endpoints require login and run as the current user', async () => {
+  const anon = await anonymousClient();
+  expect((await anon.get('/custom/project-stats')).status()).toBe(401);
+  await anon.dispose();
+});

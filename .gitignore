@@ -1,12 +1,48 @@
-# IDE
+# Compiled output
+dist
+tmp
+out-tsc
+target/
+
+# Dependencies
+node_modules
+
+# Nx
+.nx/cache
+.nx/workspace-data
+.nx/polygraph
+.nx/self-healing
+.nx/migrate-runs
+
+# IDEs and editors
 .idea/
-.vscode/
 *.iml
+.project
+.classpath
+.settings/
+*.launch
+.vscode/*
+!.vscode/extensions.json
 
 # Environment variables (secrets) — .env.example is committed
 .env
 !.env.example
 
+# Local runtime data (e.g. local file storage)
+data/
+
+# Test output
+/coverage
+test-results/
+playwright-report/
+blob-report/
+
+# Logs
+npm-debug.log
+*.log
+
 # OS
 .DS_Store
 Thumbs.db
+
+.angular

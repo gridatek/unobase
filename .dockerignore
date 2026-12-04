@@ -1,0 +1,14 @@
+.git
+.github
+.idea
+.vscode
+.nx
+.angular
+node_modules
+dist
+**/target
+**/node_modules
+**/data
+**/test-results
+**/playwright-report
+**/.env

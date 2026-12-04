@@ -115,6 +115,19 @@ CREATE POLICY own_projects ON private.projects
 - **Custom Java endpoints** use the same mechanism through a framework helper: database work runs **as the current user** by default. Running **as system** (e.g. a webhook with no user) is an explicit opt-in, never the default.
 - **Testing:** database tests set the same role and user id to check policies (e.g. "user A cannot see user B's projects") — no mocks.
 
+## Endpoints and sessions
+
+| Endpoint | Action |
+|---|---|
+| `POST /auth/signup` `{email, password}` | Create an account and log in |
+| `POST /auth/login` `{email, password}` | Log in |
+| `POST /auth/logout` | Log out (deletes the session) |
+| `GET /auth/me` | Current user |
+
+- Signup and login set an **`HttpOnly`, `SameSite=Strict` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
+- Session tokens are random; only their **SHA-256 hash** is stored in `auth.sessions`. Passwords are hashed with **bcrypt**.
+- Default rules: signup/login/logout, `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**. A project can replace these rules with its own Spring Security configuration.
+
 ## Later (not in the POC)
 
 Email verification, password reset, custom roles (e.g. `admin`), other login methods.

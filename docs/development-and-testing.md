@@ -76,6 +76,17 @@ One file means the two modes can never drift apart.
 
 *Optional later:* a `tools/docker/` folder at the monorepo root for scripts or base images shared by several projects — not needed for the POC.
 
+## Where tests run
+
+Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `main` and every pull request:
+
+| Job | What it does |
+|---|---|
+| **Backend** | `./mvnw verify` — builds the framework and the demo backend, then runs integration tests against a real PostgreSQL (Testcontainers) |
+| **E2E** | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral) and **browser** tests |
+
+> POC note: MinIO is not in the Compose setup yet, so the S3 storage path is not covered by CI; storage tests use local disk.
+
 ## Test levels
 
 | Level | What it tests | Runs against |

@@ -1,0 +1,23 @@
+{
+  "name": "monobase-spring-boot-starter",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "framework/spring-boot-starter/src/main/java",
+  "tags": ["type:framework"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/mvnw.mjs -B -pl framework/spring-boot-starter -am install -DskipTests",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/mvnw.mjs -B -pl framework/spring-boot-starter -am verify",
+        "cwd": "{workspaceRoot}"
+      }
+    }
+  }
+}

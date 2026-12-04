@@ -54,20 +54,21 @@ name: <project>
 └── db/
 ```
 
-### Example — project 2
+### Variables
 
-```text
-PROJECT_NAME=billing
-FRONTEND_PORT=10200
-BACKEND_PORT=10201
-DB_PORT=10202
-DB_NAME=billing
-DB_USER=billing
-DB_PASSWORD=local-only-password
-STORAGE_TYPE=local
-```
+| Variable | Purpose | `demo` (project 1) |
+|---|---|---|
+| `PROJECT_NAME` | Project name | `demo` |
+| `FRONTEND_PORT` / `BACKEND_PORT` / `DB_PORT` | Host ports (port block) | `10100` / `10101` / `10102` |
+| `DB_NAME` | Database name | `demo` |
+| `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | Owner account — runs migrations only | `demo_owner` |
+| `DB_APP_USER` / `DB_APP_PASSWORD` | Application account — used by `backend`, created by Monobase on startup | `demo_app` |
+| `MONOBASE_ENV` | Environment — selects `db/seeds/<env>` | `local` |
+| `STORAGE_TYPE` | `local` or `s3` | `local` |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3-compatible storage, when `STORAGE_TYPE=s3` | — |
+| `AUTH_COOKIE_SECURE` | Session cookie only over HTTPS (enable in production) | `false` |
 
-The full list of variables will be defined as components are designed.
+See `projects/demo/.env.example` for a complete example.
 
 ## To decide later
 

@@ -1,0 +1,60 @@
+# Dev mode:         docker compose up -d                          (PostgreSQL only; run backend/frontend locally)
+# Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
+# See docs/development-and-testing.md and docs/configuration.md.
+
+name: demo
+
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: ${DB_NAME:-demo}
+      POSTGRES_USER: ${DB_OWNER_USER:-demo_owner}
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
+    ports:
+      - "${DB_PORT:-10102}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    profiles: [full]
+    build:
+      context: ../..
+      dockerfile: projects/demo/backend/Dockerfile
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-demo}
+      DB_OWNER_USER: ${DB_OWNER_USER:-demo_owner}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
+      DB_APP_USER: ${DB_APP_USER:-demo_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
+      MONOBASE_ENV: ${MONOBASE_ENV:-local}
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+    ports:
+      - "${BACKEND_PORT:-10101}:8080"
+    volumes:
+      - storage-data:/app/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    profiles: [full]
+    build:
+      context: ../..
+      dockerfile: projects/demo/frontend/Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-10100}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  storage-data:

@@ -26,6 +26,19 @@ frontend  →  backend  →  checks the user owns the file  →  local disk or S
 - **Upload:** `backend` checks the user is logged in, saves the file, and records it in `storage.files`.
 - **Download / delete:** `backend` checks in `storage.files` that the user is the owner, then serves or deletes the file.
 
+### Endpoints
+
+| Endpoint | Action |
+|---|---|
+| `POST /storage/files` (multipart, field `file`) | Upload |
+| `GET /storage/files` | List my files |
+| `GET /storage/files/{id}` | Download |
+| `DELETE /storage/files/{id}` | Delete |
+
+Another user's file answers `404`, so its existence is not revealed.
+
+> POC note: the S3 code path is implemented but not yet covered by CI tests (no S3 server in the Docker Compose setup yet).
+
 ## Storage table
 
 File records live in their own `storage` schema. Like the auth tables, the table comes as a starter migration in the project's `db/migrations/`, and the developer can change it.
@@ -34,6 +47,7 @@ File records live in their own `storage` schema. Like the auth tables, the table
 |---|---|
 | `id` | File identifier |
 | `owner_id` | → `auth.users.id` |
+| `name` | Original file name |
 | `path` | Where the file is stored (disk path or S3 key) |
 | `size` | Size in bytes |
 | `content_type` | e.g. `image/png` |

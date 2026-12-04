@@ -13,6 +13,21 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](database-structure.md#postgres-schemas)).
 2. **Custom endpoints (optional).** The developer can add their own endpoints in `backend` for anything a SQL function is not suited to (e.g. webhooks, emails, payments).
 
+### Endpoints provided by the framework
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}` |
+| `/auth/*` | Signup, login, logout, current user (see [authentication.md](authentication.md)) |
+| `/storage/files` | Private files (see [storage.md](storage.md)) |
+| `/actuator/health` | Health check |
+
+**`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, `SETOF` → array, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
+
+Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types.
+
+**Custom endpoints** use the `MonobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. Example: `projects/demo/backend/.../ProjectStatsController.java`.
+
 ## Technology
 
 **Spring Boot 4 + Java 25**, built with **Maven**.
