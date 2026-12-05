@@ -35,6 +35,10 @@ unobase:
   realtime:
     # How long events are kept for clients to resume (docs/realtime.md).
     retention-hours: ${UB_REALTIME_RETENTION_HOURS:24}
+  jobs:
+    # Background jobs (docs/jobs.md): how many at once on this instance (0: none), and how long finished ones are kept.
+    concurrency: ${UB_JOBS_CONCURRENCY:2}
+    retention-days: ${UB_JOBS_RETENTION_DAYS:7}
   storage:
     type: ${UB_STORAGE_TYPE:local}
     local:

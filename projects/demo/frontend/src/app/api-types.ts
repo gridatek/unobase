@@ -12,6 +12,8 @@ export interface Project {
   /** From 1 to 200 characters. */
   name: string;
   created_at: string;
+  /** Filled in the background shortly after the project is created (a job). Null until then. */
+  summary: string | null;
 }
 
 export interface ProjectStats {

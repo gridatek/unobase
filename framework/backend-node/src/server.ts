@@ -8,6 +8,7 @@ import { createApp } from './app.ts';
 import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import type { UnobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
+import { JobWorker } from './jobs/worker.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import type { RealtimeHub } from './realtime/hub.ts';
 import { compareRoutes, loadProjectSpec } from './openapi/project.ts';
@@ -20,8 +21,11 @@ export interface StartOptions {
   env?: Env;
   /** The project's local defaults, used when a variable is unset (see {@link loadConfig}). */
   defaults?: Env;
-  /** Adds the project's own routes. */
-  configure?: (app: Hono<UnobaseEnv>, context: { config: UnobaseConfig; db: Db; store: FileStore }) => void;
+  /** Adds the project's own routes, and its job handlers (`jobs.handle`, docs/jobs.md). */
+  configure?: (
+    app: Hono<UnobaseEnv>,
+    context: { config: UnobaseConfig; db: Db; store: FileStore; jobs: JobWorker },
+  ) => void;
   /** Stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
 }
@@ -35,6 +39,8 @@ export interface RunningServer {
   realtime: RealtimeHub;
   /** Live channels of this instance (docs/realtime.md). */
   live: LiveHub;
+  /** Background jobs run by this instance (docs/jobs.md). */
+  jobs: JobWorker;
   /** The port actually listened on (useful with `UB_BACKEND_PORT=0`). */
   port: number;
   /** Stops accepting requests, then closes the database pool. */
@@ -61,7 +67,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   const store = createFileStore(config.storage);
   log(`storage = ${store.description}`);
   const { app, realtime, live } = createApp({ config, db, store });
-  options.configure?.(app, { config, db, store });
+  const jobs = new JobWorker(db, config.jobs);
+  options.configure?.(app, { config, db, store, jobs });
   if (config.devMode) {
     // The project's routes and its spec in step (docs/openapi.md): only warnings.
     for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), app.routes)) {
@@ -76,13 +83,15 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   });
   live.attach(server as unknown as HttpServer);
   await live.start();
+  await jobs.start();
   const port = (server.address() as AddressInfo).port;
   log(`listening on port ${port}`);
 
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> =>
     (closing ??= (async () => {
-      // Open streams would keep the server from closing: end them first.
+      // Running jobs finish first (or are left to their lease); open streams would keep the server from closing.
+      await jobs.stop();
       await realtime.stop();
       await live.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -104,7 +113,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     process.once('SIGTERM', stop);
   }
 
-  return { config, db, app, store, realtime, live, port, close };
+  return { config, db, app, store, realtime, live, jobs, port, close };
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

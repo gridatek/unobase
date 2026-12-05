@@ -63,6 +63,25 @@ test('only true or false for dev mode, and known environments, are accepted', ()
   );
 });
 
+test('background jobs: concurrency and retention, with their limits', () => {
+  assert.deepEqual(loadConfig(REQUIRED).jobs, { concurrency: 2, retentionDays: 7 });
+  assert.deepEqual(loadConfig({ ...REQUIRED, UB_JOBS_CONCURRENCY: '0', UB_JOBS_RETENTION_DAYS: '30' }).jobs, {
+    concurrency: 0,
+    retentionDays: 30,
+  });
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_JOBS_CONCURRENCY: '-1', UB_JOBS_RETENTION_DAYS: '0' }),
+    (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [
+        'UB_JOBS_CONCURRENCY must be a number of jobs (0 to 100), got: -1',
+        'UB_JOBS_RETENTION_DAYS must be a number of days (1 to 3650), got: 0',
+      ]);
+      return true;
+    },
+  );
+});
+
 test('every problem is listed at once', () => {
   assert.throws(
     () => loadConfig({ UB_DB_PORT: 'abc', UB_AUTH_COOKIE_SECURE: 'yes', UB_STORAGE_TYPE: 'ftp' }),

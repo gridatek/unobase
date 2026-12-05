@@ -24,7 +24,15 @@ await start({
 
   // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), like the Java
   // backend's ProjectStatsController.java.
-  configure: (app, { db }) => {
+  configure: (app, { db, jobs }) => {
+    // A code handler (docs/jobs.md), like the Java backend's ProjectJobs.java: enqueued when a project is created
+    // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
+    jobs.handle('announce_project', async (job) => {
+      const { id } = job.payload as { id: string };
+      const [project] = await job.db((sql) => sql`SELECT name FROM private.projects WHERE id = ${id}`);
+      if (project) console.log(`Demo: project "${project.name}" created`);
+    });
+
     // Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.
     app.get('/custom/project-stats', async (c) => {
       const user = requireUser(c);

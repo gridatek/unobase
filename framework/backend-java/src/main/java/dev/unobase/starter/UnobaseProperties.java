@@ -45,6 +45,7 @@ public class UnobaseProperties {
     private final Cors cors = new Cors();
     private final Storage storage = new Storage();
     private final Realtime realtime = new Realtime();
+    private final Jobs jobs = new Jobs();
 
     public String getEnvironment() {
         return environment;
@@ -80,6 +81,42 @@ public class UnobaseProperties {
 
     public Realtime getRealtime() {
         return realtime;
+    }
+
+    public Jobs getJobs() {
+        return jobs;
+    }
+
+    /** Background jobs (docs/jobs.md). */
+    public static class Jobs {
+        /** {@code UB_JOBS_CONCURRENCY}: jobs this instance runs at the same time; 0: none, and no schedules. */
+        private int concurrency = 2;
+        /** {@code UB_JOBS_RETENTION_DAYS}: done and failed jobs are deleted after this many days. */
+        private int retentionDays = 7;
+
+        public int getConcurrency() {
+            return concurrency;
+        }
+
+        public void setConcurrency(int concurrency) {
+            if (concurrency < 0 || concurrency > 100) {
+                throw new IllegalArgumentException(
+                        "UB_JOBS_CONCURRENCY must be a number of jobs (0 to 100), got: " + concurrency);
+            }
+            this.concurrency = concurrency;
+        }
+
+        public int getRetentionDays() {
+            return retentionDays;
+        }
+
+        public void setRetentionDays(int retentionDays) {
+            if (retentionDays < 1 || retentionDays > 3650) {
+                throw new IllegalArgumentException(
+                        "UB_JOBS_RETENTION_DAYS must be a number of days (1 to 3650), got: " + retentionDays);
+            }
+            this.retentionDays = retentionDays;
+        }
     }
 
     /** Realtime events (docs/realtime.md). */

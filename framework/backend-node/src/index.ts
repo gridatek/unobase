@@ -7,6 +7,7 @@ export { type CurrentUser, type UnobaseEnv, requireUser } from './context.ts';
 export { cors, isOrigin } from './cors.ts';
 export { createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, createErrorHandler } from './errors.ts';
+export { type Job, type JobHandler, JobWorker, type JobWorkerOptions, JOBS_CHANNEL } from './jobs/worker.ts';
 export { flywayChecksum } from './migrations/checksum.ts';
 export {
   type AppliedMigration,

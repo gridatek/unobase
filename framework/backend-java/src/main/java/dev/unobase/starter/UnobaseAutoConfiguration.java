@@ -16,6 +16,8 @@ import dev.unobase.starter.auth.AuthService;
 import dev.unobase.starter.auth.SessionAuthenticationFilter;
 import dev.unobase.starter.db.MigrationCheck;
 import dev.unobase.starter.db.UnobaseDb;
+import dev.unobase.starter.jobs.JobHandler;
+import dev.unobase.starter.jobs.JobWorker;
 import dev.unobase.starter.openapi.OpenApiController;
 import dev.unobase.starter.openapi.ProjectSpec;
 import dev.unobase.starter.realtime.RealtimeController;
@@ -33,6 +35,7 @@ import dev.unobase.starter.web.ProjectApiExceptionHandler;
 import dev.unobase.starter.web.RequestErrorHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -230,6 +233,17 @@ public class UnobaseAutoConfiguration {
         RealtimeHub hub = new RealtimeHub(db, dataSource, properties.getRealtime().getRetentionHours());
         authService.onLogout(hub::closeSession);
         return hub;
+    }
+
+    // ---- Jobs --------------------------------------------------------------------------------
+
+    /** Background jobs (docs/jobs.md), with the project's {@link JobHandler} beans: started and stopped with the app. */
+    @Bean
+    @ConditionalOnMissingBean
+    JobWorker unobaseJobWorker(UnobaseDb db, DataSource dataSource, ObjectProvider<JobHandler> handlers,
+                               UnobaseProperties properties) {
+        return new JobWorker(db, dataSource, properties.getJobs().getConcurrency(),
+                properties.getJobs().getRetentionDays(), handlers.orderedStream().toList());
     }
 
     /** Live channels over WebSocket (docs/realtime.md); broadcasts from other instances arrive through the hub. */

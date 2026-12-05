@@ -56,6 +56,12 @@ export interface UnobaseConfig {
     /** `UB_REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/realtime.md). Default 24. */
     retentionHours: number;
   };
+  jobs: {
+    /** `UB_JOBS_CONCURRENCY`: jobs this instance runs at the same time; 0: none, and no schedules (docs/jobs.md). Default 2. */
+    concurrency: number;
+    /** `UB_JOBS_RETENTION_DAYS`: done and failed jobs are deleted after this many days (docs/jobs.md). Default 7. */
+    retentionDays: number;
+  };
   storage: {
     type: 'local' | 's3';
     local: { path: string };
@@ -120,6 +126,14 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     }
     return value;
   };
+  const range = (name: string, fallback: string, min: number, max: number, what: string): number => {
+    const raw = get(name, fallback);
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < min || value > max) {
+      problems.push(`${name} must be ${what} (${min} to ${max}), got: ${raw}`);
+    }
+    return value;
+  };
   const bool = (name: string, fallback: string): boolean => {
     const raw = get(name, fallback).toLowerCase();
     if (raw !== 'true' && raw !== 'false') {
@@ -173,6 +187,10 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     cors: { origins: corsOrigins },
     realtime: {
       retentionHours: hours('UB_REALTIME_RETENTION_HOURS', '24'),
+    },
+    jobs: {
+      concurrency: range('UB_JOBS_CONCURRENCY', '2', 0, 100, 'a number of jobs'),
+      retentionDays: range('UB_JOBS_RETENTION_DAYS', '7', 1, 3650, 'a number of days'),
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',

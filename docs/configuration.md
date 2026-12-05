@@ -75,6 +75,8 @@ name: <project>
 | `UB_CORS_ORIGINS` | Frontends on another origin allowed to call the backend with the session cookie, comma-separated `scheme://host[:port]` ([deployment.md](deployment.md#b-the-api-on-its-own-origin)). Empty: none | empty (same origin) |
 | `UB_BACKEND_URL` | Frontend image only: the backend's URL, written to the frontend's `config.json` when the container starts ([deployment.md](deployment.md#the-frontend)). Empty: same origin | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
+| `UB_JOBS_CONCURRENCY` | Background jobs one instance runs at the same time; `0`: none, and no schedules ([jobs.md](jobs.md)) | `2` |
+| `UB_JOBS_RETENTION_DAYS` | Done and failed jobs are deleted after this many days ([jobs.md](jobs.md)) | `7` |
 
 See `projects/demo/.env.example` for a complete example.
 

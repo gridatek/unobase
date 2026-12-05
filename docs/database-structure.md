@@ -74,6 +74,8 @@ projects/
 | `auth` | `users`, `sessions`, helper `auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
 | `storage` | `files` (see [storage.md](storage.md)) | Starter migration | **Never** directly |
 | `realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `realtime.publish()`) |
+| `jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | Starter migration | **Never** directly (SQL enqueues through `jobs.enqueue()`) |
+| `jobs_handlers` | Only SQL job handlers, `jobs_handlers.<kind>(payload jsonb)` (see [jobs.md](jobs.md)) | Starter migration | **Never**: run by the backends |
 | *any other* | The developer may create more schemas (e.g. `billing`, `catalog`) to organize a bigger project | The developer | **Never** directly |
 
 Signup, login and file upload are `backend` endpoints, not SQL functions — so `auth` and `storage` never need to be exposed.
@@ -91,9 +93,14 @@ database
 │     └── auth.user_id()             (helper)
 ├── storage
 │     └── storage.files              (table)
-└── realtime
-      ├── realtime.events, realtime.presence  (tables)
-      └── realtime.publish(), realtime.notify_user(), realtime.authorize()
+├── realtime
+│     ├── realtime.events, realtime.presence  (tables)
+│     └── realtime.publish(), realtime.notify_user(), realtime.authorize()
+├── jobs
+│     ├── jobs.jobs, jobs.schedules  (tables)
+│     └── jobs.enqueue(), jobs.schedule(), jobs.unschedule()
+└── jobs_handlers
+      └── jobs_handlers.summarize_project()  (a SQL job handler)
 ```
 
 ### Handled by the framework
