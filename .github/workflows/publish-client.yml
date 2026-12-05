@@ -6,6 +6,9 @@ name: Publish client
 # Auth: npm trusted publishing (OIDC). npm trusts this workflow file in klagrida/unobase, so no npm token
 # or secret is needed. Configured on npmjs.com: package settings > Trusted publishing (see docs/client.md: the first
 # release of a new package name needs a temporary token).
+# TEMPORARY, first release of @unobase/client: npm can only set up trusted publishing on a package that exists, so
+# this release also passes the repository secret NPM_TOKEN (granular token, publish rights on @unobase). npm tries
+# OIDC first and falls back to the token. Remove registry-url and NODE_AUTH_TOKEN once trusted publishing is on.
 
 on:
   push:
@@ -27,6 +30,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          registry-url: https://registry.npmjs.org # TEMPORARY (first release), see above
 
       - name: Check npm supports trusted publishing (11.5.1+)
         run: |
@@ -67,3 +71,5 @@ jobs:
       - name: Publish to npm
         working-directory: framework/client
         run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # TEMPORARY (first release), see above
