@@ -145,7 +145,8 @@ jobs:
       - name: The demo's code job handler ran (docs/jobs.md)
         working-directory: projects/demo
         # announce_project, enqueued by each project the tests created, logs this line in both backends.
-        run: docker compose logs backend | grep -F 'Demo: project "Background job" created'
+        run: |
+          docker compose logs backend | grep -F 'Demo: project "Background job" created'
 
       - name: Check that files were stored in S3 (RustFS)
         if: matrix.storage == 's3'
