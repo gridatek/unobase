@@ -74,7 +74,8 @@ class DemoBackendIntegrationTest {
         for (String path : new String[] {"/openapi.json", "/docs"}) {
             HttpResponse<String> response = get(path, null);
             assertThat(response.statusCode()).isEqualTo(404);
-            assertThat(response.body()).isEqualTo("{\"error\":\"not_found\",\"message\":\"Not found\"}");
+            // Field order is not fixed (the error body is a Map): check the fields, not the text.
+            assertThat(response.body()).contains("\"error\":\"not_found\"").contains("\"message\":\"Not found\"");
         }
     }
 
