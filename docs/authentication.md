@@ -130,6 +130,6 @@ CREATE POLICY own_projects ON private.projects
 
 ## Later
 
-- **Next: email verification and password reset**, built on [email](email.md).
+- **Next: email verification and password reset**, built on [email](email.md) (built).
 - **Then roles** beyond `anon` and `authenticated` (e.g. `admin`): giving them to users, and using them in RLS policies and functions.
 - Other login methods (e.g. Google), maybe.

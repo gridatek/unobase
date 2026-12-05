@@ -5,6 +5,7 @@ export { hashToken, newToken, readToken } from './auth/tokens.ts';
 export { ConfigError, type Env, type Environment, ENVIRONMENTS, loadConfig, type UnobaseConfig } from './config.ts';
 export { type CurrentUser, type UnobaseEnv, requireUser } from './context.ts';
 export { cors, isOrigin } from './cors.ts';
+export { createMailer, type EmailMessage, emailMessage, type Mailer, SEND_EMAIL } from './email/mailer.ts';
 export { createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, createErrorHandler } from './errors.ts';
 export { type Job, type JobHandler, JobWorker, type JobWorkerOptions, JOBS_CHANNEL } from './jobs/worker.ts';

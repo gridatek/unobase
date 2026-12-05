@@ -17,6 +17,10 @@ import dev.unobase.starter.auth.AuthService;
 import dev.unobase.starter.auth.SessionAuthenticationFilter;
 import dev.unobase.starter.db.MigrationCheck;
 import dev.unobase.starter.db.UnobaseDb;
+import dev.unobase.starter.email.EmailMessage;
+import dev.unobase.starter.email.LogMailer;
+import dev.unobase.starter.email.Mailer;
+import dev.unobase.starter.email.SmtpMailer;
 import dev.unobase.starter.jobs.JobHandler;
 import dev.unobase.starter.jobs.JobWorker;
 import dev.unobase.starter.openapi.OpenApiController;
@@ -250,6 +254,28 @@ public class UnobaseAutoConfiguration {
         RealtimeHub hub = new RealtimeHub(db, dataSource, properties.getRealtime().getRetentionHours());
         authService.onLogout(hub::closeSession);
         return hub;
+    }
+
+    // ---- Email -------------------------------------------------------------------------------
+
+    /** Sends the send_email jobs (docs/email.md): over SMTP, or to the log without UB_SMTP_HOST. */
+    @Bean
+    @ConditionalOnMissingBean
+    Mailer unobaseMailer(UnobaseProperties properties) {
+        UnobaseProperties.Email email = properties.getEmail();
+        email.check();
+        Mailer mailer = email.getSmtp().getHost().isEmpty() ? new LogMailer() : new SmtpMailer(email);
+        log.info("Unobase: email = {}", mailer.description());
+        if (email.getSmtp().getHost().isEmpty() && !properties.getEnvironment().equals("local")) {
+            log.warn("Unobase: no UB_SMTP_HOST in {}: emails are only written to the log", properties.getEnvironment());
+        }
+        return mailer;
+    }
+
+    /** Emails enqueued by email.send() in SQL (docs/email.md). */
+    @Bean
+    JobHandler unobaseSendEmail(Mailer mailer) {
+        return JobHandler.of(Mailer.SEND_EMAIL, job -> mailer.send(EmailMessage.of(job.payload())));
     }
 
     // ---- Jobs --------------------------------------------------------------------------------

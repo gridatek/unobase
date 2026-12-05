@@ -1,9 +1,9 @@
 -- Demo background jobs (docs/jobs.md, "In the demo").
 --
--- Creating a project enqueues two jobs, run after the request as the project's owner:
+-- Creating a project enqueues three jobs, run after the request as the project's owner:
 --   - summarize_project: a SQL handler (below), fills the project's summary;
---   - announce_project: a code handler in both demo backends (ProjectJobs.java, main.ts), logs a line; in a real
---     project it would send an email.
+--   - announce_project: a code handler in both demo backends (ProjectJobs.java, main.ts), logs a line;
+--   - an email to the owner (docs/email.md): email.send_to_user, a send_email job sent by the backend.
 
 CREATE OR REPLACE FUNCTION private.projects_jobs()
 RETURNS trigger
@@ -12,6 +12,10 @@ AS $$
 BEGIN
     PERFORM jobs.enqueue('summarize_project', jsonb_build_object('id', NEW.id));
     PERFORM jobs.enqueue('announce_project', jsonb_build_object('id', NEW.id));
+    PERFORM email.send_to_user(
+        NEW.owner_id,
+        format('Your project "%s" is ready', NEW.name),
+        format(E'Hello,\n\nYour project "%s" was created.\n\n- The Unobase demo', NEW.name));
     RETURN NEW;
 END
 $$;

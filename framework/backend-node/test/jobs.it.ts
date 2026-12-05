@@ -102,6 +102,8 @@ test("the demo's SQL handler fills a new project's summary, as its owner", async
     [
       ['summarize_project', 'done'],
       ['announce_project', 'done'],
+      // The email to the owner (docs/email.md) waits: this worker has no send_email handler.
+      ['send_email', 'pending'],
     ],
   );
 });

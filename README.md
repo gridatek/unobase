@@ -2,7 +2,7 @@
 
 A framework to **build apps faster** and **share code between projects**: one backend app and one PostgreSQL database per project, with business logic in SQL functions exposed automatically as an API.
 
-> Status: not released yet, but the base features are built, each in both backends (Java and Node) and tested end to end in CI: authentication, SQL functions as an API (or moved to code), migrations, storage (private and public files), realtime, background jobs, OpenAPI with typed client calls. Next: email, with email verification and password reset, then roles. The client is on npm (`@unobase/client`).
+> Status: not released yet, but the base features are built, each in both backends (Java and Node) and tested end to end in CI: authentication, SQL functions as an API (or moved to code), migrations, storage (private and public files), realtime, background jobs, email, OpenAPI with typed client calls. Next: email verification and password reset, then roles. The client is on npm (`@unobase/client`).
 
 ## What's in the repository
 
@@ -17,7 +17,7 @@ projects/demo/                   Example project built with Unobase
   ├── backend-node/              The same backend on Node, using @unobase/server
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
-  └── compose.yaml               PostgreSQL + RustFS (S3) (+ backend + frontend with --profile full)
+  └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)
 ```
 
 ## Tests
@@ -35,7 +35,7 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 ```bash
 npm ci
 cp projects/demo/.env.example projects/demo/.env
-npx nx run demo:up                 # PostgreSQL + RustFS in Docker, then migrations (Flyway)
+npx nx run demo:up                 # PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
 npx nx run demo-backend:serve      # backend on http://localhost:10101 (Java)
 # or: npx nx run demo-backend-node:serve   (the same backend on Node)
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
@@ -61,4 +61,4 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables
 - [Deployment](docs/deployment.md) — the frontend: one build for every environment (`config.json`), any static host, the API on the same origin or its own (CORS); backend and database to be discussed
-- [Email](docs/email.md) — design draft: SMTP, Mailpit locally (next to build)
+- [Email](docs/email.md) — from SQL or code, as background jobs, over SMTP; Mailpit catches them locally (built)

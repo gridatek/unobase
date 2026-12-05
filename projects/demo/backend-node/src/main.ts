@@ -20,6 +20,11 @@ await start({
     UB_ENV: 'local',
     UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
     UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
+    // Mailpit from Docker Compose (docs/email.md).
+    UB_SMTP_HOST: 'localhost',
+    UB_SMTP_PORT: '10106',
+    UB_SMTP_SECURITY: 'none',
+    UB_EMAIL_FROM: 'Unobase Demo <no-reply@demo.localhost>',
   },
 
   // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), like the Java

@@ -35,6 +35,17 @@ unobase:
     # Background jobs (docs/jobs.md): how many at once on this instance (0: none), and how long finished ones are kept.
     concurrency: ${UB_JOBS_CONCURRENCY:2}
     retention-days: ${UB_JOBS_RETENTION_DAYS:7}
+  email:
+    # The sender (required with an SMTP server), e.g. My App <no-reply@example.com> (docs/email.md).
+    from: ${UB_EMAIL_FROM:Unobase Demo <no-reply@demo.localhost>}
+    smtp:
+      # Locally: Mailpit from Docker Compose (nx run demo:up). Empty host: no server, emails are written to the log.
+      host: ${UB_SMTP_HOST:localhost}
+      port: ${UB_SMTP_PORT:10106}
+      username: ${UB_SMTP_USERNAME:}
+      password: ${UB_SMTP_PASSWORD:}
+      # starttls (port 587), tls (port 465) or none (e.g. Mailpit).
+      security: ${UB_SMTP_SECURITY:none}
   storage:
     type: ${UB_STORAGE_TYPE:local}
     # Uploads (docs/storage.md): the largest file in MB, and the content types accepted (comma-separated; empty: any).

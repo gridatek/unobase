@@ -38,6 +38,8 @@ class OpenApiIntegrationTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        // No Mailpit here: emails go to the log (docs/email.md).
+        registry.add("unobase.email.smtp.host", () -> "");
         registry.add("spring.datasource.username", () -> FlywayMigration.APP_USER);
         registry.add("spring.datasource.password", () -> FlywayMigration.APP_PASSWORD);
     }

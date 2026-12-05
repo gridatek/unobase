@@ -105,7 +105,7 @@ test('enqueued with the change: nothing if it rolls back, and a NOTIFY after the
   }
 });
 
-test("creating a demo project enqueues its two jobs, as the project's owner", async () => {
+test("creating a demo project enqueues its three jobs, as the project's owner", async () => {
   const user = await newUser();
   const [project] = await db.asUser(user, (sql) => sql<{ id: string }[]>`SELECT * FROM public.create_project('Jobs')`);
   assert.deepEqual(
@@ -113,6 +113,16 @@ test("creating a demo project enqueues its two jobs, as the project's owner", as
     [
       ['summarize_project', 'user', user, { id: project!.id }],
       ['announce_project', 'user', user, { id: project!.id }],
+      [
+        'send_email',
+        'user',
+        user,
+        {
+          to: `${user}@example.com`,
+          subject: 'Your project "Jobs" is ready',
+          text: 'Hello,\n\nYour project "Jobs" was created.\n\n- The Unobase demo',
+        },
+      ],
     ],
   );
 });

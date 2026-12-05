@@ -62,6 +62,20 @@ export interface UnobaseConfig {
     /** `UB_JOBS_RETENTION_DAYS`: done and failed jobs are deleted after this many days (docs/jobs.md). Default 7. */
     retentionDays: number;
   };
+  email: {
+    /** `UB_EMAIL_FROM`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
+    from: string;
+    /** `UB_SMTP_*` (docs/email.md). No host: emails are written to the log instead of being sent. */
+    smtp: {
+      host: string;
+      /** `UB_SMTP_PORT`. Default 587. */
+      port: number;
+      username: string;
+      password: string;
+      /** `UB_SMTP_SECURITY`: `starttls` (default, port 587), `tls` (port 465) or `none` (e.g. Mailpit). */
+      security: SmtpSecurity;
+    };
+  };
   storage: {
     type: 'local' | 's3';
     /** `UB_STORAGE_MAX_FILE_SIZE_MB`: the largest file accepted, from 1 to 1024 MB (docs/storage.md). Default 10. */
@@ -87,6 +101,9 @@ export interface UnobaseConfig {
     };
   };
 }
+
+export const SMTP_SECURITY = ['starttls', 'tls', 'none'] as const;
+export type SmtpSecurity = (typeof SMTP_SECURITY)[number];
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -186,6 +203,14 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
   }
   const bucket = s3 ? get('UB_S3_BUCKET') : optional('UB_S3_BUCKET');
 
+  const smtpHost = optional('UB_SMTP_HOST');
+  const smtpSecurity = get('UB_SMTP_SECURITY', 'starttls');
+  if (!(SMTP_SECURITY as readonly string[]).includes(smtpSecurity)) {
+    problems.push(`UB_SMTP_SECURITY must be one of ${SMTP_SECURITY.join(', ')}, got: ${smtpSecurity}`);
+  }
+  // Without a server, emails only go to the log: any sender will do.
+  const emailFrom = smtpHost ? get('UB_EMAIL_FROM') : optional('UB_EMAIL_FROM') || 'Unobase <no-reply@localhost>';
+
   const config: UnobaseConfig = {
     devMode,
     environment: environment as Environment,
@@ -214,6 +239,16 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     jobs: {
       concurrency: range('UB_JOBS_CONCURRENCY', '2', 0, 100, 'a number of jobs'),
       retentionDays: range('UB_JOBS_RETENTION_DAYS', '7', 1, 3650, 'a number of days'),
+    },
+    email: {
+      from: emailFrom,
+      smtp: {
+        host: smtpHost,
+        port: int('UB_SMTP_PORT', '587'),
+        username: optional('UB_SMTP_USERNAME'),
+        password: optional('UB_SMTP_PASSWORD'),
+        security: smtpSecurity as SmtpSecurity,
+      },
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',

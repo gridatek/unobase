@@ -82,6 +82,37 @@ test('background jobs: concurrency and retention, with their limits', () => {
   );
 });
 
+test('email: logged without an SMTP server; with one, a sender is required', () => {
+  assert.deepEqual(loadConfig(REQUIRED).email, {
+    from: 'Unobase <no-reply@localhost>',
+    smtp: { host: '', port: 587, username: '', password: '', security: 'starttls' },
+  });
+  const smtp = {
+    ...REQUIRED,
+    UB_SMTP_HOST: 'smtp.example.com',
+    UB_SMTP_PORT: '465',
+    UB_SMTP_USERNAME: 'me',
+    UB_SMTP_PASSWORD: 'pw',
+    UB_SMTP_SECURITY: 'tls',
+    UB_EMAIL_FROM: 'App <no-reply@example.com>',
+  };
+  assert.deepEqual(loadConfig(smtp).email, {
+    from: 'App <no-reply@example.com>',
+    smtp: { host: 'smtp.example.com', port: 465, username: 'me', password: 'pw', security: 'tls' },
+  });
+  assert.throws(
+    () => loadConfig({ ...smtp, UB_EMAIL_FROM: '', UB_SMTP_SECURITY: 'ssl' }),
+    (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [
+        'UB_SMTP_SECURITY must be one of starttls, tls, none, got: ssl',
+        'UB_EMAIL_FROM is required',
+      ]);
+      return true;
+    },
+  );
+});
+
 test('storage: upload limits, and the public bucket', () => {
   const defaults = loadConfig(REQUIRED).storage;
   assert.equal(defaults.maxFileSizeMb, 10);

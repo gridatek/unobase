@@ -41,6 +41,8 @@ class DemoBackendIntegrationTest {
     static void properties(DynamicPropertyRegistry registry) throws IOException {
         // The app account was created by the beforeMigrate.sql callback; the app never gets the owner account.
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        // No Mailpit here: emails go to the log (docs/email.md).
+        registry.add("unobase.email.smtp.host", () -> "");
         registry.add("spring.datasource.username", () -> FlywayMigration.APP_USER);
         registry.add("spring.datasource.password", () -> FlywayMigration.APP_PASSWORD);
         registry.add("unobase.storage.local.path",

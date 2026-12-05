@@ -10,7 +10,7 @@
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          "docker compose up -d --wait postgres rustfs",
+          "docker compose up -d --wait postgres rustfs mailpit",
           "docker compose run --rm migrate"
         ],
         "parallel": false,

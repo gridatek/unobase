@@ -21,8 +21,8 @@ base = 10000 + project number × 100
 | PostgreSQL | base + 2 | 10102 | 10202 |
 | RustFS (S3 API) | base + 3 | 10103 | 10203 |
 | RustFS (console) | base + 4 | 10104 | 10204 |
-| Mailpit web *(with [email](email.md), next)* | base + 5 | 10105 | 10205 |
-| Mailpit SMTP *(with [email](email.md), next)* | base + 6 | 10106 | 10206 |
+| Mailpit web ([email](email.md)) | base + 5 | 10105 | 10205 |
+| Mailpit SMTP | base + 6 | 10106 | 10206 |
 
 - **Predictable:** project 2's backend is always on `10201`.
 - **No clashes:** all projects can run at the same time.
@@ -81,6 +81,9 @@ name: <project>
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
 | `UB_JOBS_CONCURRENCY` | Background jobs one instance runs at the same time; `0`: none, and no schedules ([jobs.md](jobs.md)) | `2` |
 | `UB_JOBS_RETENTION_DAYS` | Done and failed jobs are deleted after this many days ([jobs.md](jobs.md)) | `7` |
+| `UB_SMTP_HOST`, `UB_SMTP_PORT`, `UB_SMTP_USERNAME`, `UB_SMTP_PASSWORD`, `UB_SMTP_SECURITY` | The mail server ([email.md](email.md#the-mail-server)). No host: emails go to the log | Mailpit: `localhost`, `10106`, security `none` |
+| `UB_EMAIL_FROM` | The sender of emails; required with an SMTP server | `Unobase Demo <no-reply@demo.localhost>` |
+| `UB_MAIL_PORT` | Host port of Mailpit's web page (the SMTP port is `UB_SMTP_PORT`) | `10105` |
 
 See `projects/demo/.env.example` for a complete example.
 

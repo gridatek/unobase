@@ -48,6 +48,7 @@ public class UnobaseProperties {
     private final Storage storage = new Storage();
     private final Realtime realtime = new Realtime();
     private final Jobs jobs = new Jobs();
+    private final Email email = new Email();
 
     public String getEnvironment() {
         return environment;
@@ -87,6 +88,99 @@ public class UnobaseProperties {
 
     public Jobs getJobs() {
         return jobs;
+    }
+
+    public Email getEmail() {
+        return email;
+    }
+
+    /** Email (docs/email.md): {@code UB_EMAIL_FROM} and {@code UB_SMTP_*}. No SMTP host: emails go to the log. */
+    public static class Email {
+        /** {@code UB_EMAIL_FROM}: the sender, e.g. {@code My App <no-reply@example.com>}. Required with an SMTP host. */
+        private String from = "";
+        private final Smtp smtp = new Smtp();
+
+        public String getFrom() {
+            return from;
+        }
+
+        public void setFrom(String from) {
+            this.from = from == null ? "" : from.trim();
+        }
+
+        public Smtp getSmtp() {
+            return smtp;
+        }
+
+        /** Checked once every value is bound: the sender is required with an SMTP host. Like the Node backend. */
+        public void check() {
+            if (!smtp.getHost().isEmpty() && from.isEmpty()) {
+                throw new IllegalArgumentException("UB_EMAIL_FROM is required with UB_SMTP_HOST");
+            }
+            if (from.isEmpty()) {
+                from = "Unobase <no-reply@localhost>";
+            }
+        }
+
+        public static class Smtp {
+            private static final List<String> SECURITY = List.of("starttls", "tls", "none");
+
+            /** {@code UB_SMTP_HOST}. Empty: no server, emails are written to the log. */
+            private String host = "";
+            /** {@code UB_SMTP_PORT}. */
+            private int port = 587;
+            private String username = "";
+            private String password = "";
+            /** {@code UB_SMTP_SECURITY}: starttls (port 587), tls (port 465) or none (e.g. Mailpit). */
+            private String security = "starttls";
+
+            public String getHost() {
+                return host;
+            }
+
+            public void setHost(String host) {
+                this.host = host == null ? "" : host.trim();
+            }
+
+            public int getPort() {
+                return port;
+            }
+
+            public void setPort(int port) {
+                if (port < 1 || port > 65535) {
+                    throw new IllegalArgumentException("UB_SMTP_PORT must be a port number, got: " + port);
+                }
+                this.port = port;
+            }
+
+            public String getUsername() {
+                return username;
+            }
+
+            public void setUsername(String username) {
+                this.username = username == null ? "" : username;
+            }
+
+            public String getPassword() {
+                return password;
+            }
+
+            public void setPassword(String password) {
+                this.password = password == null ? "" : password;
+            }
+
+            public String getSecurity() {
+                return security;
+            }
+
+            public void setSecurity(String security) {
+                if (!SECURITY.contains(security)) {
+                    throw new IllegalArgumentException(
+                            "UB_SMTP_SECURITY must be one of " + String.join(", ", SECURITY) + ", got: " + security);
+                }
+                this.security = security;
+            }
+        }
     }
 
     /** Background jobs (docs/jobs.md). */

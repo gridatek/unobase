@@ -134,11 +134,16 @@ SELECT jobs.unschedule('report_refresh'); -- removing the line doesn't remove th
 - **Waking:** `jobs.enqueue` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
 
+## Kinds reserved by the framework
+
+- `send_email`: the emails of `email.send()` ([email.md](email.md)), sent by a handler built into both backends. Don't register another handler for it.
+
 ## In the demo
 
-- Creating a project enqueues two jobs (`R__1_080_project_jobs.sql`):
+- Creating a project enqueues three jobs (`R__1_080_project_jobs.sql`):
   - `summarize_project`, a **SQL handler**: fills the project's `summary`, as its owner.
-  - `announce_project`, a **code handler** in both demo backends: reads the project as its owner and logs `Demo: project "<name>" created`. In a real project, it would send an email.
+  - `announce_project`, a **code handler** in both demo backends: reads the project as its owner and logs `Demo: project "<name>" created`.
+  - `send_email`: an email to the owner, from `email.send_to_user` ([email.md](email.md)).
 - A schedule, `demo_nightly`, runs `count_users` at 03:00 UTC, as system (logs how many users exist).
 
 ## Tests

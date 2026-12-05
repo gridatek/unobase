@@ -1,6 +1,6 @@
 # Development & Testing
 
-> Status: built: everything below runs locally and in CI, except email (Mailpit), which comes with [email](email.md).
+> Status: built: everything below runs locally and in CI.
 
 See also: [architecture.md](architecture.md)
 
@@ -21,7 +21,7 @@ See also: [architecture.md](architecture.md)
 | **`backend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **`frontend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **Storage** | Local disk, or **RustFS** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (RustFS) | Docker (RustFS) — both are tested |
-| **Email** *(next, with [email](email.md))* | **Mailpit** (catches emails) | Docker | Docker | Docker |
+| **Email** | **Mailpit** (catches emails, [email.md](email.md)) | Docker | Docker | Docker |
 | **Browser for E2E** | Real browser, driven by **Playwright** | — | Local | CI runner |
 | **External services** *(later, e.g. payments)* | Mocked — the only exception | Mock | Mock | Mock |
 
@@ -32,7 +32,7 @@ See also: [architecture.md](architecture.md)
 ### 1. Dev mode — infrastructure in Docker, apps local
 
 ```text
-Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · (Mailpit)
+Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · Mailpit
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
@@ -41,7 +41,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 ### 2. Full Docker mode — everything in Docker
 
 ```text
-Docker:  PostgreSQL · migrate · RustFS · (Mailpit) · backend · frontend
+Docker:  PostgreSQL · migrate · RustFS · Mailpit · backend · frontend
 ```
 
 For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly. `UB_BACKEND_APP` in `.env` chooses the backend image: `backend` (Java, default) or `backend-node` (Node); the service name, port and API stay the same.
@@ -70,7 +70,7 @@ projects/
 
 | Command | Starts | Mode |
 |---|---|---|
-| `docker compose up` | PostgreSQL, then `migrate`, RustFS, (Mailpit) | Dev mode |
+| `docker compose up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
 | `docker compose --profile full up` | The above + `backend` + `frontend` | Full Docker mode (CI, E2E) |
 
 One file means the two modes can never drift apart.

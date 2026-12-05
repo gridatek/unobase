@@ -8,6 +8,7 @@ import { createApp } from './app.ts';
 import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import type { UnobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
+import { createMailer, type Mailer, SEND_EMAIL, sendEmailHandler } from './email/mailer.ts';
 import { JobWorker } from './jobs/worker.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import type { RealtimeHub } from './realtime/hub.ts';
@@ -24,7 +25,7 @@ export interface StartOptions {
   /** Adds the project's own routes, and its job handlers (`jobs.handle`, docs/jobs.md). */
   configure?: (
     app: Hono<UnobaseEnv>,
-    context: { config: UnobaseConfig; db: Db; store: FileStore; jobs: JobWorker },
+    context: { config: UnobaseConfig; db: Db; store: FileStore; jobs: JobWorker; mailer: Mailer },
   ) => void;
   /** Stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
@@ -41,6 +42,8 @@ export interface RunningServer {
   live: LiveHub;
   /** Background jobs run by this instance (docs/jobs.md). */
   jobs: JobWorker;
+  /** Sends the `send_email` jobs (docs/email.md). */
+  mailer: Mailer;
   /** The port actually listened on (useful with `UB_BACKEND_PORT=0`). */
   port: number;
   /** Stops accepting requests, then closes the database pool. */
@@ -68,8 +71,15 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   const publicStore = createPublicFileStore(config.storage);
   log(`storage = ${store.description}, public files: ${publicStore.description}`);
   const { app, realtime, live } = createApp({ config, db, store, publicStore });
+  const mailer = createMailer(config.email);
+  log(`email = ${mailer.description}`);
+  if (!config.email.smtp.host && config.environment !== 'local') {
+    log(`warning: no UB_SMTP_HOST in ${config.environment}: emails are only written to the log`);
+  }
   const jobs = new JobWorker(db, config.jobs);
-  options.configure?.(app, { config, db, store, jobs });
+  // Emails enqueued by email.send() in SQL (docs/email.md).
+  jobs.handle(SEND_EMAIL, sendEmailHandler(mailer));
+  options.configure?.(app, { config, db, store, jobs, mailer });
   if (config.devMode) {
     // The project's routes and its spec in step (docs/openapi.md): only warnings.
     for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), app.routes)) {
@@ -114,7 +124,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     process.once('SIGTERM', stop);
   }
 
-  return { config, db, app, store, realtime, live, jobs, port, close };
+  return { config, db, app, store, realtime, live, jobs, mailer, port, close };
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

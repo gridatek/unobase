@@ -75,6 +75,7 @@ projects/
 | `storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | Starter migration | **Never** directly |
 | `realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `realtime.publish()`) |
 | `jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | Starter migration | **Never** directly (SQL enqueues through `jobs.enqueue()`) |
+| `email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | Starter migration | **Never** directly (SQL sends through `email.send()`) |
 | `jobs_handlers` | Only SQL job handlers, `jobs_handlers.<kind>(payload jsonb)` (see [jobs.md](jobs.md)) | Starter migration | **Never**: run by the backends |
 | *any other* | The developer may create more schemas (e.g. `billing`, `catalog`) to organize a bigger project | The developer | **Never** directly |
 

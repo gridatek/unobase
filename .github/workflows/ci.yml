@@ -101,6 +101,8 @@ jobs:
       # Public files (profile pictures, docs/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
       E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
+      # Mailpit catches the emails the backend sends (docs/email.md); the tests read them through its API.
+      E2E_MAILPIT_URL: http://localhost:10105
     steps:
       - uses: actions/checkout@v7
 
@@ -112,7 +114,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo stack (PostgreSQL + RustFS + backend + frontend)
+      - name: Start the demo stack (PostgreSQL + RustFS + Mailpit + backend + frontend)
         working-directory: projects/demo
         run: |
           cp .env.example .env
@@ -127,6 +129,7 @@ jobs:
           # The expected backend runs, with the expected storage.
           docker compose logs backend | grep "$BACKEND_STARTED"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
+          docker compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
 
       - name: The generated TypeScript types match the database's functions
         # Once is enough: the types come from the database, not from the backend (docs/openapi.md).
