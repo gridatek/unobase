@@ -1,13 +1,15 @@
 # Build context: repository root (see projects/demo/compose.yaml).
 
-FROM eclipse-temurin:25-jdk AS build
+# Maven comes with the image, at the version of .mvn/wrapper/maven-wrapper.properties: the build doesn't download
+# Maven itself from Maven Central, which can refuse it (HTTP 429, too many requests). Dependencies still come from
+# Maven Central, with retries; the cache mount keeps them between local builds.
+FROM maven:3.9.16-eclipse-temurin-25 AS build
 WORKDIR /workspace
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
+COPY pom.xml ./
 COPY framework/backend-java framework/backend-java
 COPY framework/spec framework/spec
 COPY projects/demo/backend projects/demo/backend
-RUN sh ./mvnw -B -q -pl projects/demo/backend -am package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl projects/demo/backend -am package -DskipTests
 
 FROM eclipse-temurin:25-jre
 # User id 10001, the same as the Node image: both can share the storage volume (docs/backend-node.md).

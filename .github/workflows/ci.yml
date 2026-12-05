@@ -69,6 +69,14 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Cache the Maven distribution of the wrapper
+        # setup-java caches the dependencies (~/.m2/repository), not Maven itself (~/.m2/wrapper): without this, each
+        # run downloads it from Maven Central, which can refuse it (HTTP 429, too many requests).
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Build and test (real PostgreSQL via Testcontainers)
         run: ./mvnw -B verify
 
