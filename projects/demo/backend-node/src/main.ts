@@ -20,6 +20,8 @@ await start({
     UB_ENV: 'local',
     UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
     UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
+    // The frontend, for the links in emails (docs/authentication.md).
+    UB_APP_URL: 'http://localhost:10100',
     // Mailpit from Docker Compose (docs/email.md).
     UB_SMTP_HOST: 'localhost',
     UB_SMTP_PORT: '10106',

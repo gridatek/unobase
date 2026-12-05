@@ -23,6 +23,10 @@ export class App implements OnInit {
   protected readonly user = signal<User | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  /** A message for the user that isn't an error ("we sent you an email"). */
+  protected readonly notice = signal<string | null>(null);
+  /** The token of the password reset email's link, while its page (/reset-password) is open. */
+  protected readonly resetToken = signal<string | null>(null);
 
   protected readonly email = signal('');
   protected readonly password = signal('');
@@ -52,16 +56,74 @@ export class App implements OnInit {
         await this.loadData();
       }
     });
+    // After the user: confirming the address updates the banner of a logged-in user.
+    await this.run(() => this.openEmailLink());
     this.loading.set(false);
   }
 
   protected signup(): Promise<void> {
     return this.run(async () => {
-      this.user.set(
-        (await this.client.auth.signup(this.email(), this.password())).user,
+      const signup = await this.client.auth.signup(
+        this.email(),
+        this.password(),
       );
+      if (signup.token === undefined) {
+        // The backend requires a confirmed address before the first login (UB_AUTH_REQUIRE_VERIFIED_EMAIL).
+        this.notice.set(
+          'Account created: open the link we sent you by email, then log in.',
+        );
+        return;
+      }
+      this.user.set(signup.user);
       await this.afterLogin();
     });
+  }
+
+  protected forgotPassword(): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.forgotPassword(this.email());
+      this.notice.set(
+        'If an account has this address, we sent it a link to choose a new password.',
+      );
+    });
+  }
+
+  protected resetPassword(): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.resetPassword(this.resetToken()!, this.password());
+      this.resetToken.set(null);
+      this.password.set('');
+      this.notice.set('Your password is changed: log in with it.');
+    });
+  }
+
+  protected resendVerification(): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.resendVerification();
+      this.notice.set('We sent you a new link.');
+    });
+  }
+
+  /**
+   * The pages the links in emails open (docs/authentication.md): /verify-email?token=… confirms the address at
+   * once; /reset-password?token=… shows the new password form. The address bar goes back to / after.
+   */
+  private async openEmailLink(): Promise<void> {
+    const token = new URLSearchParams(location.search).get('token');
+    const page = location.pathname;
+    if (!token || (page !== '/verify-email' && page !== '/reset-password')) {
+      return;
+    }
+    history.replaceState(null, '', '/');
+    if (page === '/reset-password') {
+      this.resetToken.set(token);
+      return;
+    }
+    const verified = await this.client.auth.verifyEmail(token);
+    if (this.user()?.id === verified.id) {
+      this.user.set(verified);
+    }
+    this.notice.set('Your email address is confirmed.');
   }
 
   protected login(): Promise<void> {
@@ -222,6 +284,7 @@ export class App implements OnInit {
 
   private async run(action: () => Promise<void>): Promise<void> {
     this.error.set(null);
+    this.notice.set(null);
     try {
       await action();
     } catch (e) {

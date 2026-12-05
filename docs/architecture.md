@@ -163,7 +163,7 @@ The demo has both backends (`backend/` in Java, `backend-node/` in Node) to test
 
 ## Later
 
-Next, in this order: **email verification and password reset** (built on [email](email.md)), then **roles** (e.g. `admin`, see [authentication.md](authentication.md#later)).
+Next: **roles** (e.g. `admin`, see [authentication.md](authentication.md#later)).
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
 - **A `unobase` CLI, with Nx optional** (decided 2026-12-05; after the base features): the commands move into an npm CLI (`npx unobase …`), and Nx targets just call it, so a project doesn't have to use Nx. Both layouts: several projects in a monorepo (like this repository), or one project per repository (`npx unobase create my-app`).

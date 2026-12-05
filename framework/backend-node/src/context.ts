@@ -6,6 +6,8 @@ import { ApiError } from './errors.ts';
 export interface CurrentUser {
   id: string;
   email: string;
+  /** The user confirmed their email address (docs/authentication.md). */
+  emailVerified: boolean;
 }
 
 /** Hono environment of a Unobase app: `c.get('user')` is the logged-in user, or null. */

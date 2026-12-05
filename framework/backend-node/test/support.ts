@@ -106,6 +106,7 @@ export async function startDatabase(): Promise<Database> {
       UB_DB_APP_USER: APP_USER,
       UB_DB_APP_PASSWORD: APP_PASSWORD,
       UB_DB_LOCATION: DEMO_DB,
+      UB_APP_URL: 'http://localhost:10100',
     }),
     copyDb: () => {
       const dir = mkdtempSync(join(tmpdir(), 'unobase-db-'));

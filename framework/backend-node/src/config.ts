@@ -20,6 +20,11 @@ export interface UnobaseConfig {
   environment: Environment;
   /** `UB_BACKEND_PORT`: HTTP port. */
   port: number;
+  /**
+   * `UB_APP_URL`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
+   * `/reset-password`, docs/authentication.md). Required.
+   */
+  appUrl: string;
   db: {
     host: string;
     port: number;
@@ -44,6 +49,11 @@ export interface UnobaseConfig {
     sessionDays: number;
     /** `UB_AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: false in dev mode, true otherwise. */
     cookieSecure: boolean;
+    /**
+     * `UB_AUTH_REQUIRE_VERIFIED_EMAIL`: no session before the email address is confirmed (signup gives none, login
+     * answers 403 `email_not_verified`). Default false.
+     */
+    requireVerifiedEmail: boolean;
   };
   cors: {
     /**
@@ -117,6 +127,9 @@ export class ConfigError extends Error {
     this.problems = problems;
   }
 }
+
+/** An http(s) URL without a trailing slash, query or fragment, as in UB_APP_URL. */
+const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;
 
 /** `type/subtype` or `type/*`, as in UB_STORAGE_ALLOWED_TYPES. */
 const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/;
@@ -203,6 +216,13 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
   }
   const bucket = s3 ? get('UB_S3_BUCKET') : optional('UB_S3_BUCKET');
 
+  const appUrl = get('UB_APP_URL');
+  if (appUrl && !APP_URL.test(appUrl)) {
+    problems.push(
+      `UB_APP_URL must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${appUrl}`,
+    );
+  }
+
   const smtpHost = optional('UB_SMTP_HOST');
   const smtpSecurity = get('UB_SMTP_SECURITY', 'starttls');
   if (!(SMTP_SECURITY as readonly string[]).includes(smtpSecurity)) {
@@ -215,6 +235,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     devMode,
     environment: environment as Environment,
     port: int('UB_BACKEND_PORT', '8080'),
+    appUrl,
     db: {
       host: get('UB_DB_HOST', 'localhost'),
       port: int('UB_DB_PORT', '5432'),
@@ -231,6 +252,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       cookieName: 'unobase_session',
       sessionDays: 30,
       cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
+      requireVerifiedEmail: bool('UB_AUTH_REQUIRE_VERIFIED_EMAIL', 'false'),
     },
     cors: { origins: corsOrigins },
     realtime: {

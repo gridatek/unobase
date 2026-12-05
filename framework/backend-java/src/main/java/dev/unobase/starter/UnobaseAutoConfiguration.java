@@ -215,6 +215,9 @@ public class UnobaseAutoConfiguration {
                         // The end of an SSE stream (async dispatch): the request was authorized when it started.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/signup", "/auth/login", "/auth/logout").permitAll()
+                        // Opened from the links in emails, maybe on another device (docs/authentication.md).
+                        .requestMatchers("/auth/verify-email", "/auth/forgot-password", "/auth/reset-password")
+                        .permitAll()
                         .requestMatchers("/rpc/**").permitAll()
                         // Public files (docs/storage.md), when local storage has no web address of its own.
                         .requestMatchers("/storage/public/**").permitAll()

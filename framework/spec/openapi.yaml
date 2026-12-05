@@ -63,6 +63,9 @@ paths:
       tags: [auth]
       operationId: signup
       summary: Create an account and log in
+      description: |
+        Also sends the verification email (`/verify-email` page of `UB_APP_URL`). With
+        `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, no session is started: the answer has no `token` and sets no cookie.
       security: []
       requestBody:
         required: true
@@ -76,7 +79,7 @@ paths:
             Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Session' }
+              schema: { $ref: '#/components/schemas/Signup' }
         '400':
           description: '`invalid_body`, `invalid_email`, `weak_password` (under 8 characters) or `password_too_long` (over 72 bytes)'
           content:
@@ -117,6 +120,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: '`email_not_verified`: the right password, but the address is not confirmed yet (only with `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /auth/logout:
     post:
@@ -140,6 +148,107 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/verify-email:
+    post:
+      tags: [auth]
+      operationId: verifyEmail
+      summary: Confirm the email address, with the token of the verification email's link
+      description: Works once, without logging in (the link may be opened on another device). Links last 24 hours.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+              required: [token]
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400':
+          description: '`invalid_body`, or `invalid_token`: unknown, already used or expired (or the address changed since)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/resend-verification:
+    post:
+      tags: [auth]
+      operationId: resendVerification
+      summary: Send the verification email again, to the logged-in user
+      responses:
+        '204':
+          description: Sent
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: '`already_verified`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: '`too_many_requests`: one was sent less than a minute ago'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/forgot-password:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Send a password reset link by email
+      description: |
+        Always 204, whether an account has this address or not, so the answer reveals nothing. At most one email a
+        minute per account. The link opens the `/reset-password` page of `UB_APP_URL` and lasts 1 hour.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string, format: email }
+              required: [email]
+      responses:
+        '204':
+          description: Sent, if an account has this address
+        '400':
+          description: '`invalid_body` or `invalid_email`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/reset-password:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Choose a new password, with the token of the reset email's link
+      description: Works once. Logs out every session of the account, and confirms its email address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 8 }
+              required: [token, password]
+      responses:
+        '204':
+          description: The password is changed; log in with it
+        '400':
+          description: '`invalid_body`, `invalid_token` (unknown, already used or expired), `weak_password` or `password_too_long`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /rpc/{function}:
     post:
@@ -483,7 +592,19 @@ components:
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
-      required: [id, email]
+        emailVerified: { type: boolean, description: 'The user confirmed their email address' }
+      required: [id, email, emailVerified]
+      additionalProperties: false
+
+    Signup:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token:
+          type: string
+          minLength: 1
+          description: The session token, also set as the cookie. Absent with `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`
+      required: [user]
       additionalProperties: false
 
     Session:

@@ -48,3 +48,12 @@ export async function inbox(address: string, count = 1): Promise<Email[]> {
     }),
   );
 }
+
+/** The token of the link in the newest email to an address with this subject, once it has arrived. */
+export async function linkToken(address: string, subject: string, count = 1): Promise<string> {
+  const email = (await inbox(address, count)).find((e) => e.subject === subject);
+  expect(email, `an email "${subject}" to ${address}`).toBeTruthy();
+  const match = /\?token=([A-Za-z0-9_-]+)/.exec(email!.text);
+  expect(match, 'a link with a token').toBeTruthy();
+  return match![1]!;
+}

@@ -13,11 +13,19 @@
 export interface User {
   id: string;
   email: string;
+  /** The user confirmed their email address (the link of the verification email). */
+  emailVerified: boolean;
 }
 
 export interface Session {
   user: User;
   token: string;
+}
+
+/** A signup: no `token`, and no session, when the backend requires a confirmed address first. */
+export interface Signup {
+  user: User;
+  token?: string;
 }
 
 export interface StoredFile {
@@ -372,14 +380,19 @@ export class UnobaseClient<
 export class AuthApi {
   constructor(private readonly client: Transport) {}
 
-  /** Creates an account and logs in. */
-  async signup(email: string, password: string): Promise<Session> {
-    const session = await this.client.request<Session>('POST', '/auth/signup', {
+  /**
+   * Creates an account and logs in, and sends the verification email. When the backend requires a confirmed address
+   * (`UB_AUTH_REQUIRE_VERIFIED_EMAIL`), there is no session yet: no `token` in the answer.
+   */
+  async signup(email: string, password: string): Promise<Signup> {
+    const signup = await this.client.request<Signup>('POST', '/auth/signup', {
       email,
       password,
     });
-    this.client.setSession(session);
-    return session;
+    if (signup.token !== undefined) {
+      this.client.setSession({ user: signup.user, token: signup.token });
+    }
+    return signup;
   }
 
   async login(email: string, password: string): Promise<Session> {
@@ -408,6 +421,37 @@ export class AuthApi {
       if (e instanceof UnobaseError && e.status === 401) return null;
       throw e;
     }
+  }
+
+  /**
+   * Confirms the email address, with the token of the verification email's link (the `token` query parameter of the
+   * app's `/verify-email` page). No login needed. Throws `invalid_token` for a used or expired link.
+   */
+  verifyEmail(token: string): Promise<User> {
+    return this.client.request<User>('POST', '/auth/verify-email', { token });
+  }
+
+  /** Sends the verification email again to the logged-in user (`too_many_requests` within a minute). */
+  resendVerification(): Promise<void> {
+    return this.client.request<void>('POST', '/auth/resend-verification');
+  }
+
+  /** Emails a password reset link, if an account has this address (it never says whether one does). */
+  forgotPassword(email: string): Promise<void> {
+    return this.client.request<void>('POST', '/auth/forgot-password', {
+      email,
+    });
+  }
+
+  /**
+   * Sets a new password, with the token of the reset email's link (the `token` query parameter of the app's
+   * `/reset-password` page). Every session of the account ends: log in again.
+   */
+  resetPassword(token: string, password: string): Promise<void> {
+    return this.client.request<void>('POST', '/auth/reset-password', {
+      token,
+      password,
+    });
   }
 }
 

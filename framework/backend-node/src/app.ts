@@ -47,6 +47,10 @@ export function isOpenPath(path: string): boolean {
     path === '/auth/signup' ||
     path === '/auth/login' ||
     path === '/auth/logout' ||
+    // Opened from the links in emails, maybe on another device (docs/authentication.md).
+    path === '/auth/verify-email' ||
+    path === '/auth/forgot-password' ||
+    path === '/auth/reset-password' ||
     path === '/rpc' ||
     path.startsWith('/rpc/') ||
     path === '/actuator/health' ||
@@ -65,7 +69,7 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   // The project's own spec (docs/openapi.md): refuse to start when it breaks a rule, in both modes.
   loadProjectSpec(config.api.location, fixedSpec());
   const app = new Hono<UnobaseEnv>();
-  const auth = new AuthService(db, config.auth);
+  const auth = new AuthService(db, config.auth, config.appUrl);
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
   const functions = new FunctionRegistry(db, { checkIntervalMs: config.devMode ? 1000 : null });
   const realtime = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });

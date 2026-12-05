@@ -9,9 +9,25 @@
   @if (error(); as message) {
     <p class="error" data-testid="error">{{ message }}</p>
   }
+  @if (notice(); as message) {
+    <p class="notice" data-testid="notice">{{ message }}</p>
+  }
 
   @if (loading()) {
     <p>Loading…</p>
+  } @else if (resetToken()) {
+    <!-- The page of the password reset email's link: /reset-password?token=… (docs/authentication.md). -->
+    <section class="card">
+      <h2>Choose a new password</h2>
+      <form (submit)="$event.preventDefault(); resetPassword()">
+        <label>
+          New password
+          <input type="password" data-testid="new-password" autocomplete="new-password"
+                 [value]="password()" (input)="password.set(value($event))" />
+        </label>
+        <button type="submit" data-testid="reset-password">Save the new password</button>
+      </form>
+    </section>
   } @else if (!user()) {
     <section class="card">
       <h2>Sign up or log in</h2>
@@ -29,10 +45,19 @@
         <div class="row">
           <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
           <button type="button" data-testid="login" (click)="login()">Log in</button>
+          <button type="button" class="link" data-testid="forgot-password" (click)="forgotPassword()">
+            Forgot password?
+          </button>
         </div>
       </form>
     </section>
   } @else {
+    @if (!user()?.emailVerified) {
+      <p class="card row spread warning" data-testid="unverified">
+        <span>Confirm your email address: open the link we sent to {{ user()?.email }}.</span>
+        <button type="button" data-testid="resend-verification" (click)="resendVerification()">Resend</button>
+      </p>
+    }
     <section class="card row spread">
       <span class="row">
         @if (avatarUrl(); as url) {

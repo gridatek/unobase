@@ -90,8 +90,8 @@ database
 │     ├── private.projects           (table)
 │     └── private.some_helper()      (internal helper)
 ├── auth
-│     ├── auth.users, auth.sessions  (tables)
-│     └── auth.user_id()             (helper)
+│     ├── auth.users, auth.sessions, auth.tokens  (tables)
+│     └── auth.user_id(), auth.email_verified()  (helpers)
 ├── storage
 │     └── storage.files              (table)
 ├── realtime

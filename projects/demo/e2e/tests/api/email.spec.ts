@@ -13,7 +13,8 @@ test('creating a project emails its owner, from SQL through a background job', a
   const created = await user.api.post('/rpc/create_project', { data: { project_name: 'Mailed' } });
   expect(created.status()).toBe(200);
 
-  const [email] = await inbox(user.email);
+  // The signup sent the verification email too.
+  const email = (await inbox(user.email, 2)).find((e) => e.subject.startsWith('Your project'));
   expect(email!.subject).toBe('Your project "Mailed" is ready');
   expect(email!.from).toBe('Unobase Demo <no-reply@demo.localhost>');
   expect(email!.text).toContain('Your project "Mailed" was created.');

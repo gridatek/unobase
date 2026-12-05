@@ -7,9 +7,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * The logged-in user of the current request.
+ * The logged-in user of the current request; {@code emailVerified}: they confirmed their address (docs/authentication.md).
  */
-public record CurrentUser(UUID id, String email) {
+public record CurrentUser(UUID id, String email, boolean emailVerified) {
 
     /** The user of the current request, or empty if not logged in. */
     public static Optional<CurrentUser> get() {

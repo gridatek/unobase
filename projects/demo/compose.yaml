@@ -96,6 +96,9 @@ services:
       # The image runs outside dev mode, which makes the session cookie HTTPS-only by default; locally the stack is
       # served over plain HTTP (http://localhost:10100), so the cookie must not be Secure.
       UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
+      # The frontend, for the links in emails (docs/authentication.md); and no session before the address is confirmed.
+      UB_APP_URL: ${UB_APP_URL:-http://localhost:10100}
+      UB_AUTH_REQUIRE_VERIFIED_EMAIL: ${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
       UB_STORAGE_TYPE: ${UB_STORAGE_TYPE:-local}
       # Upload limits (docs/storage.md): the largest file in MB, and the content types accepted (empty: any).
       UB_STORAGE_MAX_FILE_SIZE_MB: ${UB_STORAGE_MAX_FILE_SIZE_MB:-10}

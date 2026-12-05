@@ -1,6 +1,6 @@
 # Email
 
-> Status: built, in both backends: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. Next: email verification and password reset ([authentication.md](authentication.md#later)).
+> Status: built, in both backends: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](authentication.md#email-verification-and-password-reset)).
 
 See also: [jobs.md](jobs.md) · [authentication.md](authentication.md) · [configuration.md](configuration.md)
 

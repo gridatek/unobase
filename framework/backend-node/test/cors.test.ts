@@ -74,7 +74,7 @@ test('origins: scheme://host[:port], as browsers send them', () => {
 });
 
 test('UB_CORS_ORIGINS: comma-separated, none by default, every bad entry reported', () => {
-  const base = { UB_DB_NAME: 'demo', UB_DB_APP_USER: 'demo_app', UB_DB_APP_PASSWORD: 'x' };
+  const base = { UB_DB_NAME: 'demo', UB_DB_APP_USER: 'demo_app', UB_DB_APP_PASSWORD: 'x', UB_APP_URL: 'http://a.com' };
   assert.deepEqual(loadConfig(base).cors.origins, []);
   assert.deepEqual(loadConfig({ ...base, UB_CORS_ORIGINS: ' https://a.com , http://localhost:10100,' }).cors.origins, [
     'https://a.com',

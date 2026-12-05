@@ -16,6 +16,8 @@ unobase:
   # Decided by UB_ENV and UB_DEV_MODE: this file may repeat them, as here, but the backend refuses to start if it
   # contradicts them (docs/configuration.md#dev-mode-and-environment). Unset: local, and dev mode off.
   environment: ${UB_ENV:local}
+  # The frontend's URL, for the links in emails (docs/authentication.md).
+  app-url: ${UB_APP_URL:http://localhost:10100}
   dev-mode: ${UB_DEV_MODE:false}
   db:
     location: ${UB_DB_LOCATION:../db}
@@ -28,6 +30,8 @@ unobase:
   auth:
     # Unset: secure (HTTPS-only) outside dev mode, not in dev mode.
     cookie-secure: ${UB_AUTH_COOKIE_SECURE:}
+    # No session before the email address is confirmed (docs/authentication.md).
+    require-verified-email: ${UB_AUTH_REQUIRE_VERIFIED_EMAIL:false}
   realtime:
     # How long events are kept for clients to resume (docs/realtime.md).
     retention-hours: ${UB_REALTIME_RETENTION_HOURS:24}

@@ -40,9 +40,13 @@ try {
 
 | API | Endpoint |
 |---|---|
-| `auth.signup(email, password)` / `auth.login(...)` → `{ user, token }` | `POST /auth/signup` / `POST /auth/login` |
+| `auth.signup(email, password)` / `auth.login(...)` → `{ user, token }` (signup: no `token` when the backend requires a confirmed address) | `POST /auth/signup` / `POST /auth/login` |
 | `auth.logout()` | `POST /auth/logout` |
-| `auth.me()` → user or `null` | `GET /auth/me` |
+| `auth.me()` → user (`{ id, email, emailVerified }`) or `null` | `GET /auth/me` |
+| `auth.verifyEmail(token)` → user | `POST /auth/verify-email` |
+| `auth.resendVerification()` | `POST /auth/resend-verification` |
+| `auth.forgotPassword(email)` | `POST /auth/forgot-password` |
+| `auth.resetPassword(token, password)` | `POST /auth/reset-password` |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
 | `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |

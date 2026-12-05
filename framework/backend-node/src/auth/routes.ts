@@ -8,13 +8,17 @@ import type { AuthService, Session } from './service.ts';
 import { readToken } from './tokens.ts';
 
 /**
- * `/auth/signup`, `/auth/login`, `/auth/logout`, `/auth/me` (AuthController.java).
+ * `/auth/*` (AuthController.java): signup, login, logout, the current user, email verification and password reset.
  *
  * Signup and login set an HttpOnly, SameSite=Strict session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
 export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: UnobaseConfig['auth']): void {
   const withCookie = (c: Context, session: Session, status: 200 | 201) => {
+    if (session.token === null) {
+      // UB_AUTH_REQUIRE_VERIFIED_EMAIL: the account exists, the session comes after the email is confirmed.
+      return c.json({ user: session.user }, status);
+    }
     const maxAge = config.sessionDays * 24 * 60 * 60;
     setCookie(c, config.cookieName, session.token, {
       httpOnly: true,
@@ -28,12 +32,12 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
   };
 
   app.post('/auth/signup', async (c) => {
-    const { email, password } = await credentials(c);
+    const { email, password } = await body(c, 'email and password');
     return withCookie(c, await auth.signup(email, password), 201);
   });
 
   app.post('/auth/login', async (c) => {
-    const { email, password } = await credentials(c);
+    const { email, password } = await body(c, 'email and password');
     return withCookie(c, await auth.login(email, password), 200);
   });
 
@@ -49,18 +53,39 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
   });
 
   app.get('/auth/me', (c) => c.json(requireUser(c)));
+
+  app.post('/auth/verify-email', async (c) => {
+    const { token } = await body(c, 'token');
+    return c.json(await auth.verifyEmail(token));
+  });
+
+  app.post('/auth/resend-verification', async (c) => {
+    await auth.resendVerification(requireUser(c));
+    return c.body(null, 204);
+  });
+
+  app.post('/auth/forgot-password', async (c) => {
+    const { email } = await body(c, 'email');
+    await auth.forgotPassword(email);
+    return c.body(null, 204);
+  });
+
+  app.post('/auth/reset-password', async (c) => {
+    const { token, password } = await body(c, 'token and password');
+    await auth.resetPassword(token, password);
+    return c.body(null, 204);
+  });
 }
 
-async function credentials(c: Context): Promise<{ email: unknown; password: unknown }> {
-  let body: unknown;
+async function body(c: Context, fields: string): Promise<Record<string, unknown>> {
+  let value: unknown;
   try {
-    body = await c.req.json();
+    value = await c.req.json();
   } catch {
-    body = undefined;
+    value = undefined;
   }
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object with email and password');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw ApiError.badRequest('invalid_body', `The request body must be a JSON object with ${fields}`);
   }
-  const { email, password } = body as Record<string, unknown>;
-  return { email, password };
+  return value as Record<string, unknown>;
 }

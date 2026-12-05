@@ -28,6 +28,37 @@ public class UnobaseProperties {
     /** {@code UB_ENV}: which deployment (local, staging or production); selects {@code db/seeds/<environment>}. */
     private String environment = "local";
 
+    /** An http(s) URL without a trailing slash, query or fragment, as in UB_APP_URL. Like the Node backend. */
+    private static final Pattern APP_URL = Pattern.compile("^https?://[^\\s/?#]+(/[^\\s?#]*[^\\s?#/])?$");
+
+    /**
+     * {@code UB_APP_URL}: the frontend's URL, e.g. {@code https://app.example.com}, for the links in emails
+     * ({@code /verify-email}, {@code /reset-password}, docs/authentication.md). Required: checked by {@link #checkAppUrl()}.
+     */
+    private String appUrl = "";
+
+    public String getAppUrl() {
+        return appUrl;
+    }
+
+    public void setAppUrl(String appUrl) {
+        String value = appUrl == null ? "" : appUrl.trim();
+        if (!value.isEmpty() && !APP_URL.matcher(value).matches()) {
+            throw new IllegalArgumentException(
+                    "UB_APP_URL must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: "
+                            + value);
+        }
+        this.appUrl = value;
+    }
+
+    /** UB_APP_URL is required: the links in the verification and password reset emails point to the frontend. */
+    public String checkAppUrl() {
+        if (appUrl.isEmpty()) {
+            throw new IllegalStateException("UB_APP_URL is required (the frontend's URL, for the links in emails)");
+        }
+        return appUrl;
+    }
+
     public boolean isDevMode() {
         return devMode;
     }
@@ -315,6 +346,20 @@ public class UnobaseProperties {
 
         public void setCookieSecure(Boolean cookieSecure) {
             this.cookieSecure = cookieSecure;
+        }
+
+        /**
+         * {@code UB_AUTH_REQUIRE_VERIFIED_EMAIL}: no session before the email address is confirmed (signup gives none,
+         * login answers 403 {@code email_not_verified}). Default false.
+         */
+        private boolean requireVerifiedEmail;
+
+        public boolean isRequireVerifiedEmail() {
+            return requireVerifiedEmail;
+        }
+
+        public void setRequireVerifiedEmail(boolean requireVerifiedEmail) {
+            this.requireVerifiedEmail = requireVerifiedEmail;
         }
     }
 

@@ -4,7 +4,12 @@ import { test } from 'node:test';
 
 import { ConfigError, loadConfig } from '../src/config.ts';
 
-const REQUIRED = { UB_DB_NAME: 'demo', UB_DB_APP_USER: 'demo_app', UB_DB_APP_PASSWORD: 'secret' };
+const REQUIRED = {
+  UB_DB_NAME: 'demo',
+  UB_DB_APP_USER: 'demo_app',
+  UB_DB_APP_PASSWORD: 'secret',
+  UB_APP_URL: 'https://app.example.com',
+};
 
 test('defaults, like the Java backend', () => {
   const config = loadConfig(REQUIRED);
@@ -20,7 +25,13 @@ test('defaults, like the Java backend', () => {
     location: resolve('db'),
     poolMax: 10,
   });
-  assert.deepEqual(config.auth, { cookieName: 'unobase_session', sessionDays: 30, cookieSecure: true });
+  assert.deepEqual(config.auth, {
+    cookieName: 'unobase_session',
+    sessionDays: 30,
+    cookieSecure: true,
+    requireVerifiedEmail: false,
+  });
+  assert.equal(config.appUrl, 'https://app.example.com');
   assert.equal(config.storage.type, 'local');
   assert.equal(config.storage.local.path, resolve('data/storage'));
   assert.equal(config.storage.s3.region, 'auto');
@@ -168,6 +179,7 @@ test('every problem is listed at once', () => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         "UB_STORAGE_TYPE must be 'local' or 's3', got: ftp",
+        'UB_APP_URL is required',
         'UB_DB_PORT must be a port number, got: abc',
         'UB_DB_NAME is required',
         'UB_DB_APP_USER is required',
@@ -204,4 +216,23 @@ test('s3 storage requires its bucket and keys', () => {
   assert.equal(config.storage.type, 's3');
   assert.equal(config.storage.s3.endpoint, 'http://rustfs:9000');
   assert.equal(config.storage.s3.createBucket, true);
+});
+
+test('the app URL, for the links in emails: http(s), no trailing slash; verified emails optional', () => {
+  for (const url of ['http://localhost:10100', 'https://app.example.com', 'https://example.com/app']) {
+    assert.equal(loadConfig({ ...REQUIRED, UB_APP_URL: url }).appUrl, url);
+  }
+  for (const url of ['https://app.example.com/', 'app.example.com', 'ftp://x.com', 'https://x.com?a=1']) {
+    assert.throws(
+      () => loadConfig({ ...REQUIRED, UB_APP_URL: url }),
+      (e: unknown) => {
+        assert.ok(e instanceof ConfigError);
+        assert.deepEqual(e.problems, [
+          `UB_APP_URL must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
+        ]);
+        return true;
+      },
+    );
+  }
+  assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_REQUIRE_VERIFIED_EMAIL: 'true' }).auth.requireVerifiedEmail, true);
 });

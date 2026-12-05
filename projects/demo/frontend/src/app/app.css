@@ -46,6 +46,22 @@ li {
   color: #b00020;
 }
 
+.notice {
+  color: #1b5e20;
+}
+
+.warning {
+  background: #fff8e1;
+}
+
+button.link {
+  border: none;
+  background: none;
+  color: #1a5fb4;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .muted {
   color: #777;
 }
