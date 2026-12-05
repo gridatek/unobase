@@ -71,6 +71,7 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
   assert.ok(doc.paths['/auth/login'], 'fixed spec');
   const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
   assert.deepEqual(functions.sort(), [
+    '/rpc/admin_overview',
     '/rpc/create_project',
     '/rpc/delete_project',
     '/rpc/hello',
