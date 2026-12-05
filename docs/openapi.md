@@ -143,6 +143,8 @@ export interface DemoFunctions {
 
 ## Custom endpoints: the project's own spec
 
+> An RPC function moved to code is described here too, at `/rpc/<name>`: see [architecture.md](architecture.md#moving-an-rpc-function-to-code).
+
 A project's own routes (written in Java or in Node, like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code of each backend follows it, like the framework's own `framework/spec/openapi.yaml`. One description for both backends, for the document, the client types and the contract tests.
 
 ```yaml

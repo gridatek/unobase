@@ -37,6 +37,11 @@ public final class ProjectSpec {
     private static final List<String> METHODS = List.of("get", "put", "post", "delete", "options", "head", "patch",
             "trace");
     private static final List<String> PATH_FIELDS = List.of("parameters", "summary", "description");
+    /**
+     * {@code /rpc/<name>}: an RPC function moved to the backend's code (docs/architecture.md, "Where the logic lives").
+     * The only framework path a project's spec can describe: its route replaces the SQL function of that name.
+     */
+    private static final Pattern RPC_OVERRIDE = Pattern.compile("^/rpc/([a-z_][a-z0-9_]*)$");
 
     /** A route of the app: an HTTP method and a path pattern ({@code /custom/projects/{id}}). */
     public record Route(String method, String path) {
@@ -106,6 +111,8 @@ public final class ProjectSpec {
             String path = String.valueOf(entry.getKey());
             if (!path.startsWith("/")) {
                 problems.add("path \"" + path + "\" must start with /");
+            } else if (RPC_OVERRIDE.matcher(path).matches()) {
+                rpcOverrideProblems(path, entry.getValue(), problems);
             } else if (isReserved(path) || frameworkPaths.containsKey(path)) {
                 problems.add("path \"" + path + "\" is the framework's ("
                         + String.join(", ", Stream.concat(RESERVED_PREFIXES.stream(), RESERVED_PATHS.stream())
@@ -169,6 +176,29 @@ public final class ProjectSpec {
         return spec;
     }
 
+    /** An {@code /rpc/<name>} path describes one function, like the generated ones: only post, its operationId, tag. */
+    private static void rpcOverrideProblems(String path, Object value, List<String> problems) {
+        if (!(value instanceof Map<?, ?> item)) {
+            return;
+        }
+        String name = path.substring("/rpc/".length());
+        List<String> others = item.keySet().stream().map(String::valueOf)
+                .filter(key -> METHODS.contains(key) && !key.equals("post")).toList();
+        if (!others.isEmpty()) {
+            problems.add("path \"" + path + "\" is an RPC function: only post, got " + String.join(", ", others));
+        }
+        if (!(item.get("post") instanceof Map<?, ?> post)) {
+            problems.add("path \"" + path + "\" is an RPC function: it needs post");
+            return;
+        }
+        if (!name.equals(post.get("operationId"))) {
+            problems.add("path \"" + path + "\": operationId must be \"" + name + "\"");
+        }
+        if (!(post.get("tags") instanceof List<?> tags) || !tags.contains("functions")) {
+            problems.add("path \"" + path + "\": tags must include \"functions\"");
+        }
+    }
+
     /** Adds the project's paths, components and tags to the document (after the fixed spec and the functions). */
     @SuppressWarnings("unchecked")
     public static void merge(Map<String, Object> document, Map<String, Object> project) {
@@ -204,7 +234,8 @@ public final class ProjectSpec {
         }
         Map<String, String> actual = new LinkedHashMap<>();
         for (Route route : routes) {
-            if (route.path().contains("*") || isReserved(route.path())) {
+            if (route.path().contains("*")
+                    || (isReserved(route.path()) && !RPC_OVERRIDE.matcher(route.path()).matches())) {
                 continue;
             }
             actual.put(route.method() + " " + shape(route.path()), route.method() + " " + route.path());

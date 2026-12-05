@@ -66,7 +66,7 @@ test('framework paths, names and unknown refs are refused, all problems at once'
 info: { title: nope }
 paths:
   /auth/me: { get: { responses: {} } }
-  /rpc/hello: { post: { responses: {} } }
+  /rpc/hello/more: { post: { responses: {} } }
   /docs: { get: { responses: {} } }
   custom: { get: { responses: {} } }
   /custom/x: { fetch: {} }
@@ -81,7 +81,7 @@ components:
   for (const expected of [
     'unknown key "info"',
     'path "/auth/me" is the framework\'s',
-    'path "/rpc/hello" is the framework\'s',
+    'path "/rpc/hello/more" is the framework\'s',
     'path "/docs" is the framework\'s',
     'path "custom" must start with /',
     'path "/custom/x": unknown method "fetch"',
@@ -92,6 +92,49 @@ components:
   ]) {
     assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
   }
+});
+
+test('/rpc/<name>: an RPC function moved to code, described like the generated ones', () => {
+  const spec = loadProjectSpec(
+    project(`
+paths:
+  /rpc/hello:
+    post:
+      tags: [functions]
+      operationId: hello
+      responses: { '200': { description: A greeting, content: { application/json: { schema: { type: string } } } } }
+`),
+    fixedSpec(),
+  )!;
+  const document = fixedSpec();
+  mergeProjectSpec(document, spec);
+  assert.ok(document.paths!['/rpc/hello'], 'it replaces the generated path of the SQL function');
+
+  const message = problems(`
+paths:
+  /rpc/one: { get: { responses: {} } }
+  /rpc/two: { post: { operationId: other, responses: {} } }
+  /rpc/three: { post: { operationId: three, tags: [custom], responses: {} } }
+`);
+  for (const expected of [
+    'path "/rpc/one" is an RPC function: only post, got get',
+    'path "/rpc/one" is an RPC function: it needs post',
+    'path "/rpc/two": operationId must be "two"',
+    'path "/rpc/two": tags must include "functions"',
+    'path "/rpc/three": tags must include "functions"',
+  ]) {
+    assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
+  }
+
+  // Dev mode: its route is compared with the spec, unlike the framework's generic /rpc/:name.
+  assert.deepEqual(
+    compareRoutes(spec, [
+      { method: 'POST', path: '/rpc/:name' },
+      { method: 'POST', path: '/rpc/hello' },
+      { method: 'POST', path: '/rpc/goodbye' },
+    ]),
+    ['route POST /rpc/goodbye is not described in the project spec (api/openapi.yaml)'],
+  );
 });
 
 test('not YAML, or not an object', () => {

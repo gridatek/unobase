@@ -69,6 +69,15 @@ class DemoBackendIntegrationTest {
     }
 
     @Test
+    void helloIsAnsweredByTheJavaCodeInsteadOfTheSqlFunction() throws Exception {
+        // HelloFunction.java replaces public.hello (docs/architecture.md, "Where the logic lives").
+        HttpResponse<String> hello = post("/rpc/hello", "{}", null);
+        assertThat(hello.headers().firstValue("X-Demo-Implementation")).hasValue("java");
+        assertThat(hello.body()).isEqualTo("\"Hello, world!\"");
+        assertThat(post("/rpc/list_my_projects", "{}", null).headers().firstValue("X-Demo-Implementation")).isEmpty();
+    }
+
+    @Test
     void prodModeServesNoApiDocument() throws Exception {
         // Dev mode only (docs/openapi.md, OpenApiIntegrationTest): 404 for everyone outside dev mode.
         for (String path : new String[] {"/openapi.json", "/docs"}) {

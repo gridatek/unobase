@@ -11,7 +11,9 @@ function fn(name: string, args: object, result: object | null, description?: str
         operationId: name,
         tags: ['functions'],
         ...(description ? { summary: description.split('\n')[0], description } : {}),
-        requestBody: { content: { 'application/json': { schema: { type: 'object', additionalProperties: false, ...args } } } },
+        requestBody: {
+          content: { 'application/json': { schema: { type: 'object', additionalProperties: false, ...args } } },
+        },
         responses: result
           ? { '200': { content: { 'application/json': { schema: result } } } }
           : { '204': { description: 'Done' } },
@@ -53,7 +55,11 @@ const document = {
         required: ['id', 'tags', 'odd name', 'location', 'status'],
       },
       'private.points': { type: 'object', properties: { x: nullable({ type: 'number' }) }, required: ['x'] },
-      'private.statuses': { type: 'object', properties: { code: { type: 'string', description: 'Short code.' } }, required: ['code'] },
+      'private.statuses': {
+        type: 'object',
+        properties: { code: { type: 'string', description: 'Short code.' } },
+        required: ['code'],
+      },
       'other.statuses': { type: 'object', properties: {}, required: [] },
     },
   },
@@ -171,8 +177,17 @@ test('the endpoint map and the schemas of a project spec', () => {
       },
       post: {
         operationId: 'createNote',
-        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } } } },
-        responses: { '201': { $ref: '#/components/responses/Created' }, '401': { $ref: '#/components/responses/Unauthorized' } },
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+            },
+          },
+        },
+        responses: {
+          '201': { $ref: '#/components/responses/Created' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+        },
       },
     },
     '/custom/notes/{id}': {
@@ -193,7 +208,11 @@ test('the endpoint map and the schemas of a project spec', () => {
         ...document.components!.schemas,
         ...projectSchemas,
         User: { type: 'object' },
-        Error: { type: 'object', properties: { error: { type: 'string' }, message: { type: 'string' } }, required: ['error', 'message'] },
+        Error: {
+          type: 'object',
+          properties: { error: { type: 'string' }, message: { type: 'string' } },
+          required: ['error', 'message'],
+        },
       },
       responses: { Created: { content: { 'application/json': { schema: ref('Note') } } } },
     },
@@ -230,6 +249,18 @@ export type NoteOrError = Note | { error: string; message: string };
 `),
     source,
   );
+});
+
+test('an RPC function moved to code is typed with the functions, not the endpoints', () => {
+  // The project spec describes /rpc/ping (docs/architecture.md, "Where the logic lives"); merged, it replaces the
+  // generated path of the SQL function.
+  const paths = fn('ping', { properties: { loud: { type: 'boolean' } } }, { type: 'string' });
+  const merged = { ...document, paths: { ...document.paths, ...paths } } as unknown as ApiDocument;
+  const spec = { paths, components: { schemas: {}, responses: {} }, tags: [] } as never;
+  const source = generateApiTypes(merged, { name: 'Fns', command: 'x', endpoints: { name: 'Api', spec } });
+
+  assert.ok(source.includes(`  ping: { args: { loud?: boolean }; returns: string };`), source);
+  assert.ok(source.includes(`export interface Api {\n}`), source);
 });
 
 test('a project schema with the TypeScript name of a row type is refused', () => {

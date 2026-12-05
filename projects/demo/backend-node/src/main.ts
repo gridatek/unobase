@@ -25,6 +25,29 @@ await start({
   // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), like the Java
   // backend's ProjectStatsController.java.
   configure: (app, { db, jobs }) => {
+    // An RPC function moved to code (docs/architecture.md, "Where the logic lives"), like HelloFunction.java: it
+    // replaces the SQL function public.hello, with the same request and response (api/openapi.yaml). Open like every
+    // /rpc function: the route decides who may call it.
+    app.post('/rpc/hello', async (c) => {
+      const text = await c.req.text();
+      let args: unknown = null;
+      try {
+        args = text.trim() === '' ? {} : JSON.parse(text);
+      } catch {
+        // invalid JSON: refused below
+      }
+      if (typeof args !== 'object' || args === null || Array.isArray(args)) {
+        throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
+      }
+      const unknown = Object.keys(args).filter((key) => key !== 'name');
+      if (unknown.length > 0)
+        throw ApiError.badRequest('unknown_argument', `Unknown argument(s): ${unknown.join(', ')}`);
+      const { name = 'world' } = args as { name?: unknown };
+      if (typeof name !== 'string') throw ApiError.badRequest('invalid_input', 'name must be a string');
+      c.header('X-Demo-Implementation', 'node');
+      return c.json(`Hello, ${name}!`);
+    });
+
     // A code handler (docs/jobs.md), like the Java backend's ProjectJobs.java: enqueued when a project is created
     // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
     jobs.handle('announce_project', async (job) => {

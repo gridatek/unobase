@@ -12,10 +12,17 @@ import type { FunctionRegistry } from './registry.ts';
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`. The call runs as the current user
  * (`authenticated`) or `anon`, so RLS applies. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
+ *
+ * A project route on `POST /rpc/<name>` replaces the function of that name (docs/architecture.md, "Where the logic
+ * lives"): this route then lets it answer, as Spring picks the more specific route in the Java backend.
  */
 export function rpcRoutes(app: Hono<UnobaseEnv>, registry: FunctionRegistry, db: Db): void {
-  app.post('/rpc/:name', async (c) => {
+  app.post('/rpc/:name', async (c, next) => {
     const name = c.req.param('name');
+    if (app.routes.some((r) => r.method === 'POST' && r.path === `/rpc/${name}`)) {
+      await next();
+      return undefined;
+    }
     const fn = await registry.find(name);
     if (!fn) {
       throw ApiError.notFound(`Function not found: ${name}`);

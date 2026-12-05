@@ -13,6 +13,21 @@ test('public functions are callable without logging in, with SQL defaults', asyn
   await anon.dispose();
 });
 
+test('hello moved to code: the backend route answers instead of the SQL function, the same way', async () => {
+  // docs/architecture.md, "Where the logic lives": api/openapi.yaml, HelloFunction.java, backend-node/src/main.ts.
+  const anon = await anonymousClient();
+  const hello = await anon.post('/rpc/hello', { data: {} });
+  expect(hello.headers()['x-demo-implementation']).toMatch(/^(java|node)$/);
+  expect(await hello.json()).toBe('Hello, world!');
+
+  const notAString = await anon.post('/rpc/hello', { data: { name: 42 } });
+  expect(notAString.status()).toBe(400);
+  expect(await notAString.json()).toEqual({ error: 'invalid_input', message: 'name must be a string' });
+  // The other functions still answer from SQL.
+  expect((await anon.post('/rpc/list_my_projects', { data: {} })).headers()['x-demo-implementation']).toBeUndefined();
+  await anon.dispose();
+});
+
 test('unknown functions and functions outside public are not found', async () => {
   const anon = await anonymousClient();
   expect((await anon.post('/rpc/does_not_exist', { data: {} })).status()).toBe(404);

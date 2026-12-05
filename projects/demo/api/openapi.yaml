@@ -6,6 +6,35 @@ tags:
     description: The demo's own endpoints, written in Java or Node
 
 paths:
+  # An RPC function moved to code (docs/architecture.md, "Where the logic lives"): this route replaces the SQL function
+  # public.hello (kept in db/functions to show that the code wins). The same request and response as the function, so
+  # client.rpc('hello') and the generated DemoFunctions don't change. Written in Java (HelloFunction.java) and Node
+  # (main.ts); each adds X-Demo-Implementation, so the E2E tests can tell the code answered.
+  /rpc/hello:
+    post:
+      tags: [functions]
+      operationId: hello
+      summary: Says hello. Callable without logging in.
+      description: Says hello. Callable without logging in.
+      security: [{}, { session: [] }, { bearer: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+              additionalProperties: false
+      responses:
+        '200':
+          description: The greeting
+          content:
+            application/json:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /custom/project-stats:
     get:
       tags: [custom]

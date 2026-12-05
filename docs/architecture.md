@@ -33,7 +33,7 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 
 | Piece | In SQL | Moved to code |
 |---|---|---|
-| An endpoint | `public.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (to build, see below) or a custom endpoint |
+| An endpoint | `public.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (see below), or a custom endpoint |
 | A background job | `jobs_handlers.<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](jobs.md)) |
 | A realtime event | `realtime.publish()` in a function or trigger | The backend calls `realtime.publish()` itself, in the **same transaction** as its change ([realtime.md](realtime.md)) |
 | A job | `jobs.enqueue()` in a function or trigger | The backend calls `jobs.enqueue()` in the same transaction as its change |
@@ -43,14 +43,17 @@ What stays in the database whichever language the logic is in:
 - **The data, and its protection:** the backend runs SQL as the user (`db.asUser()`), so RLS keeps every user to their own rows, in code as in SQL.
 - **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
 
-### To build: code overrides an RPC function
+### Moving an RPC function to code
 
-Today, moving `/rpc/create_project` to code means a new path (`/custom/...`), so the frontend changes. Instead:
+A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
-- A backend route registered on `/rpc/<name>` **replaces** the SQL function of that name. The SQL function can then be dropped, or kept and called by the route.
-- The route is described in the project's `api/openapi.yaml` with the same request and response, so the API document and the generated TypeScript types don't change.
-- The same checks as custom endpoints: login required by default, and in dev mode a warning when the route and the spec differ.
-- Both backends, the same behavior, tested by the same E2E tests.
+1. Write the route: a Spring `@PostMapping("/rpc/<name>")` (Spring prefers it to the framework's `/rpc/{name}`), or `app.post('/rpc/<name>', …)` in the Node backend's `configure` (the framework's route then lets it answer).
+2. Describe it in the project's `api/openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `nx run demo:api-types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
+3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
+
+- **Open like every `/rpc` function:** the framework doesn't require a login; the route decides (`requireUser` / `CurrentUser`), and runs its SQL as the caller (`db.asUser`) so RLS still applies.
+- **Dev mode:** a warning when such a route and the spec differ, as for custom endpoints.
+- **In the demo:** `hello` is answered by code in both backends (`HelloFunction.java`, `backend-node/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. Each adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
 
 ## Workspace structure
 

@@ -20,6 +20,7 @@ export { findScripts, locations, type Script } from './migrations/scripts.ts';
 export { checkPublicSchema, findPublicTables } from './public-schema-guard.ts';
 export {
   compareRoutes,
+  rpcOverrideName,
   loadProjectSpec,
   mergeProjectSpec,
   type ProjectSpec,

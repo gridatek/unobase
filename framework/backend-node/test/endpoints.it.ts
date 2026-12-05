@@ -26,10 +26,15 @@ let storageDir: string;
 before(async () => {
   db = await startDatabase();
   storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
+  // A SQL function a project route replaces (docs/architecture.md, "Where the logic lives").
+  await db.owner`CREATE FUNCTION public.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
   server = await start({
     env: { ...db.env(), UB_STORAGE_LOCAL_PATH: storageDir },
     handleSignals: false,
     configure: (app, { db: database }) => {
+      // RPC functions in code: one replaces a SQL function, one has none. Open like /rpc, the route decides.
+      app.post('/rpc/moved_to_code', (c) => c.json('from code'));
+      app.post('/rpc/only_in_code', async (c) => c.json({ user: c.get('user')?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
         const user = requireUser(c);
@@ -143,7 +148,10 @@ describe('auth', () => {
     await new Client().post('/auth/signup', { email, password: PASSWORD });
     const again = await new Client().post('/auth/signup', { email: email.toUpperCase(), password: PASSWORD });
     assert.equal(again.status, 409);
-    assert.deepEqual(await again.json(), { error: 'email_taken', message: 'An account with this email already exists' });
+    assert.deepEqual(await again.json(), {
+      error: 'email_taken',
+      message: 'An account with this email already exists',
+    });
   });
 
   test('weak passwords, too long passwords, invalid emails and bad bodies are rejected', async () => {
@@ -170,7 +178,10 @@ describe('auth', () => {
     const unknown = await new Client().post('/auth/login', { email: uniqueEmail(), password: PASSWORD });
     assert.equal(unknown.status, 401);
 
-    const right = await new Client().post('/auth/login', { email: `  ${user.email.toUpperCase()} `, password: PASSWORD });
+    const right = await new Client().post('/auth/login', {
+      email: `  ${user.email.toUpperCase()} `,
+      password: PASSWORD,
+    });
     assert.equal(right.status, 200);
     assert.equal((await right.json()).user.email, user.email);
   });
@@ -194,6 +205,23 @@ describe('auth', () => {
 });
 
 describe('rpc', () => {
+  test('a project route on /rpc/<name> replaces the SQL function, open like every function', async () => {
+    const moved = await new Client().post('/rpc/moved_to_code', {});
+    assert.equal(moved.status, 200);
+    assert.equal(await moved.json(), 'from code');
+
+    assert.deepEqual(await (await new Client().post('/rpc/only_in_code', { a: 1 })).json(), {
+      user: null,
+      body: { a: 1 },
+    });
+    const user = await signup();
+    const asUser = await (await user.api.post('/rpc/only_in_code', {})).json();
+    assert.equal(typeof asUser.user, 'string');
+
+    // The other functions still answer from SQL.
+    assert.equal(await (await new Client().post('/rpc/hello', {})).json(), 'Hello, world!');
+  });
+
   test('public functions are callable without logging in, with SQL defaults', async () => {
     const withDefault = await new Client().post('/rpc/hello', {});
     assert.equal(withDefault.status, 200);
@@ -252,9 +280,15 @@ describe('rpc', () => {
     await bob.api.post('/rpc/create_project', { project_name: 'bob' });
 
     const aliceList = await (await alice.api.post('/rpc/list_my_projects', {})).json();
-    assert.deepEqual(aliceList.map((p: { name: string }) => p.name), ['alice']);
+    assert.deepEqual(
+      aliceList.map((p: { name: string }) => p.name),
+      ['alice'],
+    );
     const bobList = await (await bob.api.post('/rpc/list_my_projects', {})).json();
-    assert.deepEqual(bobList.map((p: { name: string }) => p.name), ['bob']);
+    assert.deepEqual(
+      bobList.map((p: { name: string }) => p.name),
+      ['bob'],
+    );
 
     assert.equal(await (await bob.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), false);
     assert.equal(await (await alice.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), true);

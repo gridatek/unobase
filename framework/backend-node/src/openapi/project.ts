@@ -11,7 +11,18 @@ import { parse } from 'yaml';
 
 export const PROJECT_SPEC_FILE = 'openapi.yaml';
 
-/** Paths of the framework: a project's spec can't describe them. */
+/**
+ * `/rpc/<name>`: an RPC function moved to the backend's code (docs/architecture.md, "Where the logic lives"). The only
+ * framework path a project's spec can describe: its route replaces the SQL function of that name.
+ */
+const RPC_OVERRIDE = /^\/rpc\/([a-z_][a-z0-9_]*)$/;
+
+/** The function name of an `/rpc/<name>` path a project's route may take over, or null. */
+export function rpcOverrideName(path: string): string | null {
+  return RPC_OVERRIDE.exec(path)?.[1] ?? null;
+}
+
+/** Paths of the framework: a project's spec can't describe them (except `/rpc/<name>`, see above). */
 const RESERVED_PREFIXES = ['/auth', '/rpc', '/storage', '/realtime', '/actuator'];
 const RESERVED_PATHS = ['/openapi.json', '/docs'];
 const ALLOWED_KEYS = ['paths', 'components', 'tags'];
@@ -96,7 +107,9 @@ export function loadProjectSpec(location: string, framework: Document): ProjectS
 
   for (const [path, item] of Object.entries(spec.paths)) {
     if (!path.startsWith('/')) problems.push(`path "${path}" must start with /`);
-    else if (isReserved(path) || framework.paths?.[path] !== undefined) {
+    else if (rpcOverrideName(path)) {
+      problems.push(...rpcOverrideProblems(path, rpcOverrideName(path)!, item));
+    } else if (isReserved(path) || framework.paths?.[path] !== undefined) {
       problems.push(`path "${path}" is the framework's (${[...RESERVED_PREFIXES, ...RESERVED_PATHS].join(', ')})`);
     }
     if (!isObject(item)) problems.push(`path "${path}" must be an object`);
@@ -140,6 +153,21 @@ export function loadProjectSpec(location: string, framework: Document): ProjectS
   return spec;
 }
 
+/** An `/rpc/<name>` path describes one function, like the generated ones: only post, its operationId and tag. */
+function rpcOverrideProblems(path: string, name: string, item: unknown): string[] {
+  if (!isObject(item)) return [];
+  const problems: string[] = [];
+  const others = Object.keys(item).filter((key) => METHODS.includes(key) && key !== 'post');
+  if (others.length > 0) problems.push(`path "${path}" is an RPC function: only post, got ${others.join(', ')}`);
+  const post = item['post'];
+  if (!isObject(post)) return [...problems, `path "${path}" is an RPC function: it needs post`];
+  if (post['operationId'] !== name) problems.push(`path "${path}": operationId must be "${name}"`);
+  if (!Array.isArray(post['tags']) || !post['tags'].includes('functions')) {
+    problems.push(`path "${path}": tags must include "functions"`);
+  }
+  return problems;
+}
+
 /** Adds the project's paths, components and tags to the document (after the fixed spec and the functions). */
 export function mergeProjectSpec(document: Document, project: ProjectSpec): void {
   document.paths = { ...document.paths, ...project.paths };
@@ -167,7 +195,8 @@ export function compareRoutes(project: ProjectSpec | null, routes: { method: str
   }
   const actual = new Map<string, string>();
   for (const route of routes) {
-    if (route.method === 'ALL' || route.path.includes('*') || isReserved(route.path)) continue;
+    if (route.method === 'ALL' || route.path.includes('*')) continue;
+    if (isReserved(route.path) && !rpcOverrideName(route.path)) continue;
     actual.set(`${route.method.toUpperCase()} ${shape(route.path)}`, `${route.method.toUpperCase()} ${route.path}`);
   }
   const warnings: string[] = [];
