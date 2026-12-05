@@ -20,6 +20,7 @@ export interface Session {
 export class AuthService {
   readonly #db: Db;
   readonly #sessionDays: number;
+  readonly #logoutListeners: ((tokenHash: string) => void)[] = [];
   #dummyHash: Promise<string> | undefined;
 
   constructor(db: Db, auth: UnobaseConfig['auth']) {
@@ -75,7 +76,16 @@ export class AuthService {
     if (!token || token.trim() === '') {
       return;
     }
-    await this.#db.sql`DELETE FROM auth.sessions WHERE token_hash = ${hashToken(token)}`;
+    const tokenHash = hashToken(token);
+    await this.#db.sql`DELETE FROM auth.sessions WHERE token_hash = ${tokenHash}`;
+    for (const listener of this.#logoutListeners) {
+      listener(tokenHash);
+    }
+  }
+
+  /** Called after a logout with the SHA-256 of the session token (the realtime streams of that session close). */
+  onLogout(listener: (tokenHash: string) => void): void {
+    this.#logoutListeners.push(listener);
   }
 
   async #createSession(userId: string): Promise<string> {

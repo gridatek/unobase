@@ -48,6 +48,7 @@ public class UnobaseProperties {
     private final Db db = new Db();
     private final Auth auth = new Auth();
     private final Storage storage = new Storage();
+    private final Realtime realtime = new Realtime();
 
     public String getEnvironment() {
         return environment;
@@ -71,6 +72,28 @@ public class UnobaseProperties {
 
     public Storage getStorage() {
         return storage;
+    }
+
+    public Realtime getRealtime() {
+        return realtime;
+    }
+
+    /** Realtime events (docs/realtime.md). */
+    public static class Realtime {
+        /** {@code REALTIME_RETENTION_HOURS}: how long events are kept for clients to resume. */
+        private int retentionHours = 24;
+
+        public int getRetentionHours() {
+            return retentionHours;
+        }
+
+        public void setRetentionHours(int retentionHours) {
+            if (retentionHours < 1 || retentionHours > 24 * 365) {
+                throw new IllegalArgumentException(
+                        "REALTIME_RETENTION_HOURS must be a number of hours (1 or more), got: " + retentionHours);
+            }
+            this.retentionHours = retentionHours;
+        }
     }
 
     public static class Db {

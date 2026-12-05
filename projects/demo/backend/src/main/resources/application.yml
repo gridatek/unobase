@@ -25,6 +25,9 @@ unobase:
   auth:
     # Unset: secure (HTTPS-only) in prod mode, not in dev mode.
     cookie-secure: ${AUTH_COOKIE_SECURE:}
+  realtime:
+    # How long events are kept for clients to resume (docs/realtime.md).
+    retention-hours: ${REALTIME_RETENTION_HOURS:24}
   storage:
     type: ${STORAGE_TYPE:local}
     local:

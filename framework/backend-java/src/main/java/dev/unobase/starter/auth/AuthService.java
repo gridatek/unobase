@@ -6,9 +6,12 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import dev.unobase.starter.UnobaseProperties;
@@ -33,6 +36,7 @@ public class AuthService {
     private final UnobaseProperties properties;
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash;
+    private final List<Consumer<String>> logoutListeners = new CopyOnWriteArrayList<>();
 
     public AuthService(UnobaseDb db, PasswordEncoder passwordEncoder, UnobaseProperties properties) {
         this.db = db;
@@ -104,9 +108,23 @@ public class AuthService {
         if (token == null || token.isBlank()) {
             return;
         }
+        String tokenHash = hash(token);
         db.asSystem(jdbc -> jdbc.sql("DELETE FROM auth.sessions WHERE token_hash = :hash")
-                .param("hash", hash(token))
+                .param("hash", tokenHash)
                 .update());
+        for (Consumer<String> listener : logoutListeners) {
+            listener.accept(tokenHash);
+        }
+    }
+
+    /** Called after a logout with the SHA-256 of the session token (the realtime streams of that session close). */
+    public void onLogout(Consumer<String> listener) {
+        logoutListeners.add(listener);
+    }
+
+    /** What is stored in {@code auth.sessions.token_hash}: the SHA-256 of the token, lowercase hex ("" for none). */
+    public static String hashToken(String token) {
+        return token == null ? "" : hash(token);
     }
 
     private String createSession(UUID userId) {

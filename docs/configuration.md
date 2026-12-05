@@ -71,6 +71,7 @@ name: <project>
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3-compatible storage, when `STORAGE_TYPE=s3` | bucket `demo` |
 | `S3_CREATE_BUCKET` | Create the bucket on first use (development, CI) | `true` in Compose |
 | `AUTH_COOKIE_SECURE` | Session cookie only over HTTPS. Unset: `true` in prod mode, `false` in dev mode | `false` (local stack is plain HTTP) |
+| `REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
 
 See `projects/demo/.env.example` for a complete example.
 

@@ -23,11 +23,16 @@ export class App implements OnInit {
   protected readonly newProject = signal('');
   protected readonly files = signal<StoredFile[]>([]);
 
+  private listening = false;
+
   async ngOnInit(): Promise<void> {
     await this.run(async () => {
       const user = await this.client.auth.me();
       this.user.set(user);
-      if (user) await this.loadData();
+      if (user) {
+        this.listen();
+        await this.loadData();
+      }
     });
     this.loading.set(false);
   }
@@ -99,7 +104,26 @@ export class App implements OnInit {
 
   private async afterLogin(): Promise<void> {
     this.password.set('');
+    this.listen();
     await this.loadData();
+  }
+
+  /**
+   * Realtime (docs/realtime.md): my projects created or deleted elsewhere (another tab, another device) appear here
+   * without reloading. Registered once: the client closes the stream on logout and reopens it on the next login.
+   */
+  private listen(): void {
+    if (this.listening) return;
+    this.listening = true;
+    const reload = () => {
+      if (this.user()) void this.run(() => this.loadProjects());
+    };
+    this.client.realtime.on('user', 'project_created', reload);
+    this.client.realtime.on('user', 'project_deleted', reload);
+    // Events were possibly missed (away too long): reload everything.
+    this.client.realtime.onResync(() => {
+      if (this.user()) void this.run(() => this.loadData());
+    });
   }
 
   private async loadData(): Promise<void> {

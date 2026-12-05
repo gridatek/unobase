@@ -74,6 +74,17 @@ client.rpc('create_project'); // ✗ compile error: project_name is required
 
 In a Unobase project the map is **generated from the database**, with the row types: `nx run <project>:api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
 
+## Realtime
+
+`client.realtime` receives the events published from SQL, as they happen, over one Server-Sent Events stream (see [realtime.md](realtime.md)):
+
+```ts
+const stop = client.realtime.on('user', 'project_created', ({ payload }) => reload());
+client.realtime.onResync(() => reloadEverything()); // events may be missing: reload
+```
+
+It reconnects and resumes by itself, closes on logout and reopens on login.
+
 ## In the workspace
 
 Projects in the monorepo use the **local** client, so a change in `framework/client` is tested by the demo in the same commit, before any release.

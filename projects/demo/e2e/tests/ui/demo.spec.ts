@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { PASSWORD, uniqueEmail } from '../helpers';
+import { createClient } from '@unobase/client';
+import type { DemoFunctions } from '../../../frontend/src/app/api-types';
+import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
-test('sign up, create a project, upload a file, log out and log back in', async ({ page }) => {
+test('sign up, create a project, upload a file, log out and log back in', async ({
+  page,
+}) => {
   const email = uniqueEmail();
   await page.goto('/');
 
@@ -36,12 +40,38 @@ test('a wrong password shows an error', async ({ page }) => {
   await page.getByTestId('email').fill(uniqueEmail());
   await page.getByTestId('password').fill('wrong-password');
   await page.getByTestId('login').click();
-  await expect(page.getByTestId('error')).toContainText('Invalid email or password');
+  await expect(page.getByTestId('error')).toContainText(
+    'Invalid email or password',
+  );
 });
 
-test('the API documentation link is only in development builds', async ({ page }) => {
+test('the API documentation link is only in development builds', async ({
+  page,
+}) => {
   // The stack under test runs the production build (nginx) and the backend in prod mode, which serves no /docs.
   await page.goto('/');
   await expect(page.getByTestId('email')).toBeVisible();
   await expect(page.getByTestId('api-docs')).toHaveCount(0);
+});
+
+test('the project list updates live when a project is created elsewhere', async ({
+  page,
+}) => {
+  const email = uniqueEmail();
+  await page.goto('/');
+  await page.getByTestId('email').fill(email);
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  await expect(page.getByTestId('current-user')).toContainText(email);
+  await expect(page.getByTestId('projects')).toContainText('No projects yet');
+
+  // The same user on another device (the TypeScript client in Node, token mode).
+  const elsewhere = createClient<DemoFunctions>({ baseUrl: baseURL() });
+  await elsewhere.auth.login(email, PASSWORD);
+  await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
+
+  // No reload: the realtime event (docs/realtime.md) refreshes the list.
+  await expect(page.getByTestId('projects')).toContainText('Made elsewhere', {
+    timeout: 10_000,
+  });
 });

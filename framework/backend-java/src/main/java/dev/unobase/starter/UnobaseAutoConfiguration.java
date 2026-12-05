@@ -7,12 +7,16 @@ import java.util.stream.Stream;
 
 import javax.sql.DataSource;
 
+import jakarta.servlet.DispatcherType;
+
 import dev.unobase.starter.auth.AuthController;
 import dev.unobase.starter.auth.AuthService;
 import dev.unobase.starter.auth.SessionAuthenticationFilter;
 import dev.unobase.starter.db.MigrationCheck;
 import dev.unobase.starter.db.UnobaseDb;
 import dev.unobase.starter.openapi.OpenApiController;
+import dev.unobase.starter.realtime.RealtimeController;
+import dev.unobase.starter.realtime.RealtimeHub;
 import dev.unobase.starter.rpc.FunctionRegistry;
 import dev.unobase.starter.rpc.RpcController;
 import dev.unobase.starter.storage.FileStore;
@@ -46,12 +50,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Unobase auto-configuration: database startup check, auto-exposed SQL functions,
- * email + password authentication, private file storage.
+ * email + password authentication, private file storage, realtime events.
  */
 @AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
 @EnableConfigurationProperties(UnobaseProperties.class)
 @Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class,
-        RequestErrorHandler.class, OpenApiController.class})
+        RequestErrorHandler.class, OpenApiController.class, RealtimeController.class})
 public class UnobaseAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(UnobaseAutoConfiguration.class);
@@ -133,6 +137,8 @@ public class UnobaseAutoConfiguration {
                             "{\"error\":\"unauthorized\",\"message\":\"Not logged in\"}".getBytes(StandardCharsets.UTF_8));
                 }))
                 .authorizeHttpRequests(auth -> auth
+                        // The end of an SSE stream (async dispatch): the request was authorized when it started.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/signup", "/auth/login", "/auth/logout").permitAll()
                         .requestMatchers("/rpc/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
@@ -143,6 +149,18 @@ public class UnobaseAutoConfiguration {
                 .addFilterBefore(new SessionAuthenticationFilter(authService, properties.getAuth().getCookieName()),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    // ---- Realtime ----------------------------------------------------------------------------
+
+    /** Realtime events over SSE (docs/realtime.md): started and stopped with the application. */
+    @Bean
+    @ConditionalOnMissingBean
+    RealtimeHub unobaseRealtimeHub(UnobaseDb db, DataSource dataSource, AuthService authService,
+                                   UnobaseProperties properties) {
+        RealtimeHub hub = new RealtimeHub(db, dataSource, properties.getRealtime().getRetentionHours());
+        authService.onLogout(hub::closeSession);
+        return hub;
     }
 
     // ---- Storage -----------------------------------------------------------------------------

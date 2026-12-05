@@ -1,6 +1,6 @@
 # Realtime
 
-> Status: step 1 (SQL foundation) is built; the backends don't deliver events yet. See [Implementation order](#implementation-order).
+> Status: events over SSE are built (steps 1 and 2); live channels over WebSocket are not yet. See [Implementation order](#implementation-order).
 
 Clients receive changes as they happen, without polling. Two transports, each for what it does best:
 
@@ -70,26 +70,50 @@ PERFORM realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_ob
 
 ### Delivery
 
-- `NOTIFY` only **wakes** the backends; it carries no data. Each backend reads the new rows from `realtime.events` (as the application account) and sends each one to its connected subscribers of that channel. A safety check also runs every few seconds, in case a wake-up was missed.
-- **No event skipped:** rows are read in the order of their transaction id, and only from transactions that are finished (below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in order, instead of being passed over.
-- **Resume after a disconnect:** each event has an id, sent as the SSE `id:`. On reconnect, the client sends `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance.
-- **Retention:** events are kept 24 hours (`REALTIME_RETENTION`), then deleted by the backends. A client resuming from further back receives a `resync` event: reload your data.
-- **Heartbeat:** a comment line every 25 seconds keeps proxies from closing an idle stream.
+- `NOTIFY` only **wakes** the backends; it carries no data. Each backend instance reads the new rows from `realtime.events` (as the application account, through its pool) and sends each one to its connected subscribers of that channel. It also checks every second, in case a wake-up was missed or a slow transaction held events back.
+- **No event skipped, in order:** rows are read in `(tx, id)` order, and only from transactions that are finished (`tx` below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in its place, instead of being passed over. The cost: while a writing transaction runs, events of later transactions wait for it (usually milliseconds; keep long transactions out of the app's database).
+- **Resume after a disconnect:** each event's SSE `id:` is a position. On reconnect, the client sends it back as `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance (any instance can resume any position).
+- **Retention:** events are kept `REALTIME_RETENTION_HOURS` (default 24), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
+- **Heartbeat:** a comment line every 25 seconds keeps proxies from closing an idle stream, and finds closed connections.
 
 ### The stream
 
 ```
 GET /realtime/events?channels=user,project:42
-Last-Event-ID: 7f3a…            (on reconnect)
-
-id: 7f3b…
-event: project_created
-data: {"channel":"user","payload":{"id":"5f0c…"}}
+Last-Event-ID: 7301-118-1764930000            (on reconnect)
 ```
 
-- One stream per tab, for all its channels. Subscribing to a new channel reconnects the stream with the new list (resuming from the last id, so nothing is lost meanwhile).
+| Answer | When |
+|---|---|
+| `401 unauthorized` | Not logged in (the session cookie or `Authorization: Bearer`) |
+| `400 invalid_channel` | A channel name is malformed (same rule as `realtime.publish`), or more than 20 channels |
+| `403 channel_forbidden` | `realtime.authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
+| `200 text/event-stream` | The stream, below |
+
+`channels` is a comma-separated list; default `user`. The stream sends:
+
+```
+retry: 2000
+
+event: event                                   ← replayed events first (on resume), then live ones
+id: 7301-118-1764930000
+data: {"channel":"user","event":"project_created","payload":{"id":"5f0c…"}}
+
+event: ready                                   ← caught up: what follows is live
+id: 7301-118-1764930000
+data: {"channels":["user","project:42"]}
+
+event: resync                                  ← instead of the replay, when Last-Event-ID is too old or invalid
+data: {}
+
+: ping                                         ← every 25 seconds
+```
+
+- **Positions** (`id:`) are opaque to clients: `<tx>-<id>-<unix seconds when sent>`. The time tells the backend whether the events after it may have been deleted (older than the retention: `resync`). A position of `<xmin>-0-…` means "everything not finished at that moment".
+- **One stream per tab**, for all its channels. Subscribing to another channel reconnects the stream with the new list, from the last position, so nothing is lost meanwhile.
 - **Login:** the session cookie or `Authorization: Bearer`. The browser's `EventSource` can't send headers, so the client reads the stream with `fetch` (both modes, one implementation) and handles reconnect and `Last-Event-ID` itself.
-- **Logout or expired session:** the stream is closed (the backend re-checks the session regularly and on logout).
+- **Logout, expired session, lost access:** the backend closes the stream: right away on logout through the same instance, otherwise at its check every 30 seconds (session still valid, every channel still authorized). The client's reconnect then gets `401` or `403` and stops.
+- **Slow clients:** a client that falls more than 1000 events behind is disconnected; it reconnects and resumes from its last position.
 
 ## Live channels (WebSocket)
 
@@ -120,8 +144,10 @@ server → client:  joined {channel, presence: [...]}
 
 ```ts
 // Events (SSE): opens the stream on first use, shares it, resumes after a disconnect.
-const stop = client.realtime.on('user', 'project_created', ({ payload }) => reload());
-client.realtime.onResync(() => reloadEverything());
+const stop = client.realtime.on('user', 'project_created', ({ payload }) => reload());   // '*' for every event
+client.realtime.onResync(() => reloadEverything());   // away too long: events may be missing
+client.realtime.onError((e) => console.warn(e.code)); // 401, 403 or 400: stopped, won't retry by itself
+stop();                                                // the stream closes with the last handler
 
 // Live channels (WebSocket): opens the socket on first use, shares it.
 const room = client.realtime.channel('room:general');
@@ -131,6 +157,10 @@ room.track({ name: 'Ada' });                  // presence
 room.onPresence((members) => showOnline(members));
 room.leave();
 ```
+
+- **One stream** for all the channels with a handler; adding or removing a channel reconnects it with the new list, from the last position.
+- **Reconnects** after a network error or when the backend ends the stream (1 s, then doubling up to 30 s), with `Last-Event-ID`: missed events are replayed.
+- **Sessions:** logging out closes the stream; logging in reopens it for the handlers still registered (from now, not from the old position). Cookie mode and token mode work the same (the stream is read with `fetch`).
 
 ## Database
 
@@ -149,18 +179,21 @@ In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__
 
 ## Infrastructure
 
-- **nginx** (Docker): `/realtime` is forwarded with buffering off (SSE) and the WebSocket upgrade headers, with long read timeouts.
-- **Angular dev server:** `/realtime` in `proxy.conf.json`, with WebSocket support.
-- **OpenAPI:** both endpoints are in the fixed spec (`text/event-stream`, and the WebSocket upgrade); the messages are described here.
+- **nginx** (Docker, `projects/demo/frontend/nginx.conf`): `/realtime/events` is forwarded with buffering off and a one-hour read timeout (the backend sends a comment every 25 seconds). The WebSocket upgrade headers come with step 3.
+- **Angular dev server:** `/realtime` in `proxy.conf.json`.
+- **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. The WebSocket endpoint comes with step 3.
+- **Java:** each stream has a virtual thread that writes to the client, so a slow client never holds up the others. The `LISTEN` connection is taken from the pool for the life of the backend. Async dispatches are allowed by the security rules (the end of a stream).
+- **A database without the realtime migration:** the backends log a warning at startup and answer `404` on `/realtime/events`.
 
 ## Implementation order
 
 1. ✅ **SQL foundation:** the `realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `realtime.authorize` for `project:<id>`.
-2. **Events (SSE), both backends:** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests (unit, integration, E2E on both backends, and a change made through Java delivered by Node). The demo's project list updates live.
+2. ✅ **Events (SSE), both backends:** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
+   - Code: `framework/backend-node/src/realtime/` (hub, route, positions) and `framework/backend-java/src/main/java/dev/unobase/starter/realtime/` (the same three).
+   - Tests: `framework/backend-node/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E on both backends in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
 3. **Live channels (WebSocket), both backends:** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests.
 4. **Presence:** `track`, presence table and expiry; a small demo (who's online in a project).
 
 ## To decide
 
-- **Retention:** 24 hours by default?
-- **Limits:** channels per connection, connections per user, payload size.
+- **Limits:** set for now: 20 channels per stream, payloads of 4 KB, 1000 events of backlog per client. Connections per user are not limited yet.

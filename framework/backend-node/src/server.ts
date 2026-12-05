@@ -8,6 +8,7 @@ import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import type { UnobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
 import { verifyDatabase } from './migrations/check.ts';
+import type { RealtimeHub } from './realtime/hub.ts';
 import { createFileStore, type FileStore } from './storage/store.ts';
 
 export interface StartOptions {
@@ -26,6 +27,8 @@ export interface RunningServer {
   db: Db;
   app: Hono<UnobaseEnv>;
   store: FileStore;
+  /** Realtime events of this instance (docs/realtime.md). */
+  realtime: RealtimeHub;
   /** The port actually listened on (useful with `BACKEND_PORT=0`). */
   port: number;
   /** Stops accepting requests, then closes the database pool. */
@@ -51,8 +54,9 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
 
   const store = createFileStore(config.storage);
   log(`storage = ${store.description}`);
-  const { app } = createApp({ config, db, store });
+  const { app, realtime } = createApp({ config, db, store });
   options.configure?.(app, { config, db, store });
+  await realtime.start();
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
     const s = serve({ fetch: app.fetch, port: config.port }, () => resolve(s));
@@ -63,7 +67,12 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
 
   let closing: Promise<void> | undefined;
   const close = (): Promise<void> =>
-    (closing ??= new Promise<void>((resolve) => server.close(() => resolve())).then(() => db.close()));
+    (closing ??= (async () => {
+      // Open streams would keep the server from closing: end them first.
+      await realtime.stop();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await db.close();
+    })());
 
   if (options.handleSignals ?? true) {
     const stop = (signal: string) => {
@@ -80,7 +89,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     process.once('SIGTERM', stop);
   }
 
-  return { config, db, app, store, port, close };
+  return { config, db, app, store, realtime, port, close };
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

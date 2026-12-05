@@ -38,6 +38,10 @@ export interface UnobaseConfig {
     /** `AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: true in prod mode, false in dev mode. */
     cookieSecure: boolean;
   };
+  realtime: {
+    /** `REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/realtime.md). Default 24. */
+    retentionHours: number;
+  };
   storage: {
     type: 'local' | 's3';
     local: { path: string };
@@ -94,6 +98,14 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     }
     return value;
   };
+  const hours = (name: string, fallback: string): number => {
+    const raw = get(name, fallback);
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1 || value > 24 * 365) {
+      problems.push(`${name} must be a number of hours (1 or more), got: ${raw}`);
+    }
+    return value;
+  };
   const bool = (name: string, fallback: string): boolean => {
     const raw = get(name, fallback).toLowerCase();
     if (raw !== 'true' && raw !== 'false') {
@@ -134,6 +146,9 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       cookieName: 'unobase_session',
       sessionDays: 30,
       cookieSecure: bool('AUTH_COOKIE_SECURE', mode === 'dev' ? 'false' : 'true'),
+    },
+    realtime: {
+      retentionHours: hours('REALTIME_RETENTION_HOURS', '24'),
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',

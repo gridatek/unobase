@@ -1,0 +1,381 @@
+/**
+ * Realtime events over SSE (docs/realtime.md, step 2) on a real server, PostgreSQL migrated by Flyway with the demo's
+ * db/ folder: delivery, channels and their authorization, resume, resync, order with a slow transaction, logout,
+ * retention, and two servers on one database. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+
+import { type RunningServer, start } from '../src/server.ts';
+import { type Database, startDatabase } from './support.ts';
+
+const PASSWORD = 'correct-horse-battery';
+
+let database: Database;
+let server: RunningServer;
+let other: RunningServer;
+
+before(async () => {
+  database = await startDatabase();
+  server = await start({ env: database.env(), handleSignals: false });
+  // A second instance on the same database: any instance delivers any event.
+  other = await start({ env: database.env(), handleSignals: false });
+});
+
+after(async () => {
+  await server?.close();
+  await other?.close();
+  await database?.stop();
+});
+
+interface Message {
+  event: string;
+  id?: string;
+  data: any;
+}
+
+/** A minimal SSE reader over fetch (the client in framework/client has the full one). */
+class Stream {
+  readonly #reader: ReadableStreamDefaultReader<Uint8Array>;
+  readonly #decoder = new TextDecoder();
+  readonly #abort: AbortController;
+  #buffer = '';
+  /** A read that outlived a timeout: the next call waits for it, so no chunk is lost. */
+  #pending: ReturnType<ReadableStreamDefaultReader<Uint8Array>['read']> | undefined;
+  closed = false;
+
+  constructor(body: ReadableStream<Uint8Array>, abort: AbortController) {
+    this.#reader = body.getReader();
+    this.#abort = abort;
+  }
+
+  /** The next message (comments and `retry:` skipped); rejects after `timeoutMs`, null when the stream ends. */
+  async next(timeoutMs = 5000): Promise<Message | null> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const end = this.#buffer.indexOf('\n\n');
+      if (end >= 0) {
+        const block = this.#buffer.slice(0, end);
+        this.#buffer = this.#buffer.slice(end + 2);
+        const fields: Record<string, string> = {};
+        for (const line of block.split('\n')) {
+          if (line.startsWith(':')) continue;
+          const colon = line.indexOf(':');
+          const name = line.slice(0, colon);
+          const value = line.slice(colon + 1).replace(/^ /, '');
+          fields[name] = fields[name] === undefined ? value : `${fields[name]}\n${value}`;
+        }
+        if (fields['data'] === undefined) continue; // comment or retry only
+        return {
+          event: fields['event'] ?? 'message',
+          id: fields['id'],
+          data: JSON.parse(fields['data']),
+        };
+      }
+      const left = deadline - Date.now();
+      if (left <= 0) throw new Error('timeout waiting for an SSE message');
+      let timer!: NodeJS.Timeout;
+      const read = (this.#pending ??= this.#reader.read());
+      const chunk = await Promise.race([
+        read,
+        new Promise<never>(
+          (_, reject) => (timer = setTimeout(() => reject(new Error('timeout waiting for an SSE message')), left)),
+        ),
+      ]).finally(() => clearTimeout(timer));
+      this.#pending = undefined;
+      if (chunk.done) {
+        this.closed = true;
+        return null;
+      }
+      this.#buffer += this.#decoder.decode(chunk.value, { stream: true });
+    }
+  }
+
+  /** Asserts that nothing arrives for `ms`. */
+  async quiet(ms = 700): Promise<void> {
+    const message = await this.next(ms).catch((e: Error) => {
+      if (e.message.startsWith('timeout')) return 'quiet' as const;
+      throw e;
+    });
+    assert.equal(message, 'quiet', `unexpected message: ${JSON.stringify(message)}`);
+  }
+
+  close(): void {
+    this.#abort.abort();
+  }
+}
+
+class User {
+  readonly id: string;
+  readonly token: string;
+
+  constructor(id: string, token: string) {
+    this.id = id;
+    this.token = token;
+  }
+
+  static async signup(on: RunningServer = server): Promise<User> {
+    const response = await fetch(`http://localhost:${on.port}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: `user-${randomUUID()}@example.com`,
+        password: PASSWORD,
+      }),
+    });
+    assert.equal(response.status, 201);
+    const body = (await response.json()) as {
+      user: { id: string };
+      token: string;
+    };
+    return new User(body.user.id, body.token);
+  }
+
+  async rpc(name: string, args: object, on: RunningServer = server): Promise<any> {
+    const response = await fetch(`http://localhost:${on.port}/rpc/${name}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.token}`,
+      },
+      body: JSON.stringify(args),
+    });
+    assert.ok(response.ok, `${name}: ${response.status}`);
+    const text = await response.text();
+    return text ? JSON.parse(text) : undefined;
+  }
+
+  /** Opens `/realtime/events`; returns the response for a status other than 200. */
+  async stream(
+    options: {
+      channels?: string;
+      lastEventId?: string;
+      on?: RunningServer;
+    } = {},
+  ): Promise<Stream | Response> {
+    const abort = new AbortController();
+    const query = options.channels === undefined ? '' : `?channels=${encodeURIComponent(options.channels)}`;
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.token}`,
+      Accept: 'text/event-stream',
+    };
+    if (options.lastEventId !== undefined) headers['Last-Event-ID'] = options.lastEventId;
+    const response = await fetch(`http://localhost:${(options.on ?? server).port}/realtime/events${query}`, {
+      headers,
+      signal: abort.signal,
+    });
+    if (response.status !== 200) return response;
+    assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/);
+    return new Stream(response.body!, abort);
+  }
+
+  /** A stream that answered 200, after its `ready` message. */
+  async ready(
+    options: {
+      channels?: string;
+      lastEventId?: string;
+      on?: RunningServer;
+    } = {},
+  ) {
+    const stream = await this.stream(options);
+    assert.ok(stream instanceof Stream, `status ${(stream as Response).status}`);
+    const messages: Message[] = [];
+    for (;;) {
+      const message = await stream.next();
+      assert.ok(message, 'stream ended before ready');
+      if (message.event === 'ready') return { stream, ready: message, before: messages };
+      messages.push(message);
+    }
+  }
+}
+
+const streams: Stream[] = [];
+const track = <T extends { stream: Stream }>(result: T): T => {
+  streams.push(result.stream);
+  return result;
+};
+after(() => streams.forEach((s) => s.close()));
+
+test('a project created by its owner arrives on their user channel', async () => {
+  const alice = await User.signup();
+  const { stream, ready } = track(await alice.ready());
+  assert.deepEqual(ready.data, { channels: ['user'] });
+  assert.match(ready.id!, /^\d+-0-\d+$/, 'a fresh stream starts at (xmin, 0)');
+
+  const project = await alice.rpc('create_project', { project_name: 'Live' });
+  const message = await stream.next();
+  assert.equal(message?.event, 'event');
+  assert.deepEqual(message?.data, {
+    channel: 'user',
+    event: 'project_created',
+    payload: { id: project.id },
+  });
+  assert.match(message!.id!, /^\d+-\d+-\d+$/);
+});
+
+test("other users' events never arrive", async () => {
+  const alice = await User.signup();
+  const bob = await User.signup();
+  const { stream } = track(await bob.ready());
+  await alice.rpc('create_project', { project_name: 'Not for Bob' });
+  await stream.quiet();
+});
+
+test('project channels: allowed by realtime.authorize, refused otherwise', async () => {
+  const alice = await User.signup();
+  const bob = await User.signup();
+  const project = await alice.rpc('create_project', {
+    project_name: 'Shared?',
+  });
+
+  const { stream, ready } = track(await alice.ready({ channels: `user,project:${project.id}` }));
+  assert.deepEqual(ready.data, { channels: ['user', `project:${project.id}`] });
+
+  for (const channels of [`project:${project.id}`, `user:${alice.id}`, 'room:general']) {
+    const refused = (await bob.stream({ channels })) as Response;
+    assert.equal(refused.status, 403, channels);
+    assert.deepEqual(await refused.json(), {
+      error: 'channel_forbidden',
+      message: 'Not allowed to subscribe to one of these channels',
+    });
+  }
+  const invalid = (await alice.stream({ channels: 'bad channel' })) as Response;
+  assert.equal(invalid.status, 400);
+  assert.equal(((await invalid.json()) as { error: string }).error, 'invalid_channel');
+
+  // Deleting: one event per channel, in order, with the channel names the client used.
+  await alice.rpc('delete_project', { project_id: project.id });
+  const first = await stream.next();
+  const second = await stream.next();
+  assert.deepEqual(
+    [first?.data, second?.data],
+    [
+      {
+        channel: 'user',
+        event: 'project_deleted',
+        payload: { id: project.id },
+      },
+      {
+        channel: `project:${project.id}`,
+        event: 'project_deleted',
+        payload: { id: project.id },
+      },
+    ],
+  );
+});
+
+test('not logged in: 401', async () => {
+  const response = await fetch(`http://localhost:${server.port}/realtime/events`);
+  assert.equal(response.status, 401);
+});
+
+test('Last-Event-ID resumes: missed events are replayed, then ready, then live', async () => {
+  const alice = await User.signup();
+  const { stream, ready } = await alice.ready();
+  stream.close();
+
+  const missed = [];
+  for (const name of ['One', 'Two', 'Three']) {
+    missed.push((await alice.rpc('create_project', { project_name: name })).id);
+  }
+  // Resumed on the other instance: positions are the database's, not an instance's.
+  const resumed = track(await alice.ready({ lastEventId: ready.id!, on: other }));
+  assert.deepEqual(
+    resumed.before.map((m) => m.data.payload.id),
+    missed,
+  );
+  assert.equal(
+    resumed.ready.id!.split('-').slice(0, 2).join('-'),
+    resumed.before[2]!.id!.split('-').slice(0, 2).join('-'),
+  );
+
+  const live = await alice.rpc('create_project', { project_name: 'Four' });
+  const last = await resumed.stream.next();
+  assert.equal(last?.data.payload.id, live.id);
+
+  // Resuming from the last event received: nothing is sent twice.
+  const again = track(await alice.ready({ lastEventId: last!.id! }));
+  assert.deepEqual(again.before, []);
+});
+
+test('an invalid or too old Last-Event-ID: resync, then live from now', async () => {
+  const alice = await User.signup();
+  for (const lastEventId of ['garbage', `1-1-${Math.floor(Date.now() / 1000) - 25 * 3600}`]) {
+    const { before, ready } = track(await alice.ready({ lastEventId }));
+    assert.deepEqual(
+      before.map((m) => m.event),
+      ['resync'],
+      lastEventId,
+    );
+    assert.match(ready.id!, /^\d+-0-\d+$/);
+  }
+});
+
+test('a slow transaction holds later events back, then both arrive in transaction order', async () => {
+  const alice = await User.signup();
+  const { stream } = track(await alice.ready());
+
+  // A publishes first (so it has the older transaction id), then waits; B publishes and commits meanwhile.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let published!: () => void;
+  const aPublished = new Promise<void>((resolve) => (published = resolve));
+  const a = database.owner.begin(async (sql) => {
+    await sql`SELECT realtime.notify_user(${alice.id}, 'first')`;
+    published();
+    await released;
+  });
+  await aPublished;
+  await database.owner`SELECT realtime.notify_user(${alice.id}, 'second')`;
+
+  await stream.quiet(1500); // B is committed, but A (older) is still running: nothing may pass it
+  release();
+  await a;
+  assert.equal((await stream.next())?.data.event, 'first');
+  assert.equal((await stream.next())?.data.event, 'second');
+});
+
+test('a rolled-back transaction delivers nothing', async () => {
+  const alice = await User.signup();
+  const { stream } = track(await alice.ready());
+  await assert.rejects(
+    database.owner.begin(async (sql) => {
+      await sql`SELECT realtime.notify_user(${alice.id}, 'never')`;
+      throw new Error('rollback');
+    }),
+  );
+  await stream.quiet();
+});
+
+test('an event committed through one instance is delivered by the other', async () => {
+  const alice = await User.signup();
+  const { stream } = track(await alice.ready({ on: other }));
+  const project = await alice.rpc('create_project', { project_name: 'Across' }, server);
+  assert.equal((await stream.next())?.data.payload.id, project.id);
+});
+
+test('logout closes the streams of that session', async () => {
+  const alice = await User.signup();
+  const { stream } = await alice.ready();
+  const response = await fetch(`http://localhost:${server.port}/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${alice.token}` },
+  });
+  assert.equal(response.status, 204);
+  assert.equal(await stream.next(), null, 'the stream ends');
+  const reconnect = (await alice.stream()) as Response;
+  assert.equal(reconnect.status, 401);
+});
+
+test('retention: events older than the retention (plus one hour) are deleted', async () => {
+  await database.owner`
+    INSERT INTO realtime.events (channel, event, created_at)
+    VALUES ('room:old', 'old', now() - interval '26 hours'), ('room:old', 'recent', now() - interval '24 hours')`;
+  assert.ok((await server.realtime.cleanup()) >= 1);
+  const left = await database.owner<{ event: string }[]>`SELECT event FROM realtime.events WHERE channel = 'room:old'`;
+  assert.deepEqual(
+    left.map((r) => r.event),
+    ['recent'],
+  );
+});

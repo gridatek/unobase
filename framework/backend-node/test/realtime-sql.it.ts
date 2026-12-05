@@ -36,14 +36,15 @@ async function newUser(): Promise<string> {
   return id;
 }
 
-/** The events of some channels, as the application account reads them (delivery). */
+/** The events of some channels, as the application account reads them (delivery), as a plain array. */
 async function events(...channels: string[]): Promise<EventRow[]> {
-  return db.asSystem(
+  const rows = await db.asSystem(
     (sql) =>
       sql<
         EventRow[]
       >`SELECT id, tx, channel, event, payload FROM realtime.events WHERE channel IN ${sql(channels)} ORDER BY id`,
   );
+  return [...rows];
 }
 
 const createProject = (user: string, name: string) =>

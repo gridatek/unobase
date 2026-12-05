@@ -7,12 +7,12 @@ import jakarta.servlet.http.HttpServletRequest;
  * Reads the session token from a request: {@code Authorization: Bearer <token>} (mobile and other clients)
  * or the HttpOnly session cookie (web apps).
  */
-final class SessionTokens {
+public final class SessionTokens {
 
     private SessionTokens() {
     }
 
-    static String read(HttpServletRequest request, String cookieName) {
+    public static String read(HttpServletRequest request, String cookieName) {
         String header = request.getHeader("Authorization");
         if (header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return header.substring(7).trim();

@@ -8,6 +8,8 @@ import type { UnobaseEnv } from './context.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { openApiRoutes } from './openapi/routes.ts';
+import { RealtimeHub } from './realtime/hub.ts';
+import { realtimeRoutes } from './realtime/routes.ts';
 import { FunctionRegistry } from './rpc/registry.ts';
 import { rpcRoutes } from './rpc/routes.ts';
 import { storageRoutes } from './storage/routes.ts';
@@ -23,6 +25,8 @@ export interface UnobaseApp {
   app: Hono<UnobaseEnv>;
   auth: AuthService;
   functions: FunctionRegistry;
+  /** Realtime events (docs/realtime.md); `start()` starts and stops it with the server. */
+  realtime: RealtimeHub;
 }
 
 /**
@@ -45,7 +49,7 @@ export function isOpenPath(path: string): boolean {
 }
 
 /**
- * The HTTP app: health, auth, RPC and storage, with the same paths, status codes and JSON as the Java backend.
+ * The HTTP app: health, auth, RPC, storage and realtime, with the same paths, status codes and JSON as the Java backend.
  * Add the project's own routes to `app` afterwards; they require login unless their path is open.
  */
 export function createApp({ config, db, store }: AppOptions): UnobaseApp {
@@ -53,6 +57,8 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   const auth = new AuthService(db, config.auth);
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
   const functions = new FunctionRegistry(db, { checkIntervalMs: config.mode === 'dev' ? 1000 : null });
+  const realtime = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
+  auth.onLogout((tokenHash) => realtime.closeSession(tokenHash));
 
   app.onError(createErrorHandler(config.mode));
   app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
@@ -84,9 +90,10 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   authRoutes(app, auth, config.auth);
   rpcRoutes(app, functions, db);
   storageRoutes(app, db, store);
+  realtimeRoutes(app, { db, auth, hub: realtime, config });
   if (config.mode === 'dev') {
     openApiRoutes(app, db, functions);
   }
 
-  return { app, auth, functions };
+  return { app, auth, functions, realtime };
 }

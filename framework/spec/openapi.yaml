@@ -30,6 +30,8 @@ tags:
     description: The project's exposed SQL functions, one path each. Generated from PostgreSQL, in dev mode only.
   - name: storage
     description: Private files, each visible only to the user who uploaded it (docs/storage.md)
+  - name: realtime
+    description: Events published from SQL, delivered as they happen (docs/realtime.md)
   - name: docs
     description: This document and Swagger UI, in dev mode only (docs/openapi.md)
 
@@ -176,6 +178,53 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /realtime/events:
+    get:
+      tags: [realtime]
+      operationId: realtimeEvents
+      summary: Stream of realtime events (Server-Sent Events)
+      description: |
+        Stays open and sends the events of the requested channels as they are committed: replayed ones first when
+        resuming with `Last-Event-ID`, then `ready`, then live ones. Messages (see docs/realtime.md):
+
+        - `event: event`, `id: <position>`, `data: {"channel", "event", "payload"}`
+        - `event: ready`, `id: <position>`, `data: {"channels": [...]}`: caught up, what follows is live
+        - `event: resync`, `data: {}`: `Last-Event-ID` was too old or invalid, reload your data
+        - `: ping` comments every 25 seconds
+      parameters:
+        - name: channels
+          in: query
+          description: >-
+            Comma-separated channels, at most 20. `user` is the logged-in user's own channel; others are allowed by
+            the project's `realtime.authorize(channel)` SQL function.
+          schema: { type: string, default: user }
+          example: user,project:5f0c3e9e-0000-4000-8000-000000000000
+        - name: Last-Event-ID
+          in: header
+          description: The last position received, to resume without missing events.
+          schema: { type: string }
+      responses:
+        '200':
+          description: The event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400':
+          description: '`invalid_channel`: a malformed channel name, or more than 20 channels'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: "`channel_forbidden`: `realtime.authorize()` didn't allow one of the channels"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: '`not_found`: realtime is not set up (the database has no realtime schema)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /openapi.json:
     get:
       tags: [docs]
