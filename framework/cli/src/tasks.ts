@@ -3,6 +3,7 @@
  * TypeScript types of its API, and its backend in dev mode.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 
@@ -81,7 +82,10 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
         'or set them in unobase.json: { "apiTypes": { "out": "...", "name": "...", "endpoints": "..." } }',
     );
   }
-  const script = join(serverPackage(), 'src', 'cli', 'api-types.ts');
+  // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
+  const server = serverPackage();
+  const source = join(server, 'src', 'cli', 'api-types.ts');
+  const script = existsSync(source) ? source : join(server, 'dist', 'cli', 'api-types.js');
   const args = [script, '--out', out, '--name', name, '--command', 'unobase api-types'];
   if (endpoints) args.push('--endpoints', endpoints);
   if (options.check) args.push('--check');

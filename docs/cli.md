@@ -1,6 +1,6 @@
 # The `unobase` command
 
-> Status: built — creating a project (`create`, inside this repository), running it (`up`, `migrate`, `dev`, `api-types`, `down`, `db-reset`) and creating SQL files (`new …`). Next: publishing the packages, so a project can live in its own repository.
+> Status: built — creating a project (`create`: in its own repository, or inside this one), running it (`up`, `migrate`, `dev`, `api-types`, `down`, `db-reset`) and creating SQL files (`new …`). `@unobase/cli` and `@unobase/server` are ready to publish to npm ([Publishing](#publishing)); not yet: the Spring starter on Maven Central, so a project in its own repository has a Node backend for now.
 
 See also: [development-and-testing.md](development-and-testing.md) · [migrations.md](migrations.md) · [database-structure.md](database-structure.md)
 
@@ -13,6 +13,21 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 ## Creating a project
 
+**Backend only**: the frontend is the developer's, calling the API with the [client](client.md). Where it runs decides the layout.
+
+**In its own repository** (anywhere but this repository):
+
+```bash
+npx @unobase/cli create my-app
+cd my-app
+npm install                                 # @unobase/server and the unobase command, from npm
+npx unobase dev
+```
+
+`my-app/` gets a `package.json` (the backend is an npm workspace, `@unobase/cli` a dev dependency), a `.gitignore`, and a Dockerfile built from the project folder. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them. Node backend only, until the Spring starter is on Maven Central.
+
+**Inside this repository** (`projects/<name>`):
+
 ```bash
 npx unobase create my-shop                  # Node backend
 npx unobase create my-shop --backend java   # Java backend (--package com.example.shop for its Java package)
@@ -20,7 +35,7 @@ npm install                                 # Node: links the new backend to @un
 cd projects/my-shop && npx unobase dev
 ```
 
-It creates `projects/<name>`, **backend only**: the frontend is the developer's, calling the API with the [client](client.md).
+What a project gets:
 
 | What | Contents |
 |---|---|
@@ -29,9 +44,10 @@ It creates `projects/<name>`, **backend only**: the frontend is the developer's,
 | `compose.yaml` | PostgreSQL, Flyway, RustFS, Mailpit, and the backend's image (the `full` profile) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
-| `unobase.json`, `project.json`, `README.md` | The backend for `dev`, the Nx targets (`nx run my-shop:dev`, …), how to run and grow it |
+| `unobase.json`, `README.md` | The backend for `dev`; how to run and grow it |
+| `project.json` | Inside this repository: the Nx targets (`nx run my-shop:dev`, …) |
 
-The repository is changed so the backend builds: the Node backend joins the npm workspaces (`package.json`), the Java backend the Maven modules (`pom.xml`). The Java image builds its backend alone, not through those modules (only its own folder is in the image).
+Inside this repository, the repository is changed so the backend builds: the Node backend joins the npm workspaces (`package.json`), the Java backend the Maven modules (`pom.xml`). The Java image builds its backend alone, not through those modules (only its own folder is in the image).
 
 ## Running a project
 
@@ -82,6 +98,29 @@ Optional, next to `compose.yaml`. The demo's:
 | `apiTypes.out`, `apiTypes.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
 | `apiTypes.endpoints` | `api-types`: the name of the endpoint map, from `api/openapi.yaml` (flag `--endpoints`) |
 
+## Publishing
+
+`@unobase/server` and `@unobase/cli` are **released together, with one version** (the CLI depends on exactly the server released with it, and its templates on `^` that version). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`:
+
+| Package | Contents |
+|---|---|
+| `@unobase/server` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's spec (`framework/spec`, in `spec/`) |
+| `@unobase/cli` | The compiled JavaScript (the `unobase` command), and the starter SQL, copied from the demo and renamed (`starter/db`) |
+
+```bash
+node tools/stage-packages.ts --pack    # dist-packages/server, dist-packages/cli and their .tgz files
+```
+
+- **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
+- **Releasing:** set the version in `framework/backend-node/package.json` and `framework/cli/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes both, with provenance.
+- **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub. npm only offers it on a package that exists, so the **first version** of each is published from a developer's machine with a temporary token, then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com:
+
+```bash
+node tools/stage-packages.ts
+npm publish --access public dist-packages/server    # first: the CLI depends on it
+npm publish --access public dist-packages/cli
+```
+
 ## Later
 
-- **Publishing** `@unobase/cli`, `@unobase/server` and the Spring starter, so a project can live in its own repository (`npx @unobase/cli create my-app`).
+- **The Spring starter on Maven Central** (`dev.unobase:unobase-spring-boot-starter`), so a project in its own repository can have the Java backend. Needs a Sonatype Central account, the `dev.unobase` namespace (verified through unobase.dev) and a GPG key.

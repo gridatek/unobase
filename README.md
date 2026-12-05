@@ -31,6 +31,7 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 - **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests: with the Java or the Node backend, each with local storage and with S3 (4 jobs).
 - **Shared database:** Java, then Node, then Java again on the same database and storage, each checking the users, data and files the other created.
 - **New project:** `unobase create` with each backend, started in Docker; signup, login, and a migration and function added with `unobase new`.
+- **Standalone project:** the npm packages as published, from a local registry: `npx @unobase/cli create` outside the repository, its image built and started, then used.
 
 ## Running locally (requires Docker, Java 25, Node 26+)
 
@@ -50,7 +51,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 ## Docs
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
-- [The unobase command](docs/cli.md) — create a project (`unobase create my-app`), run it (up, migrate, dev, api-types) and create SQL files with the next number
+- [The unobase command](docs/cli.md) — create a project (`npx @unobase/cli create my-app`), run it (up, migrate, dev, api-types) and create SQL files with the next number
 - [Backend](docs/backend.md) — Spring Boot 4, Java 25, Maven; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks; startup check
 - [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment: Hono, TypeScript run by Node, postgres.js (built; CI tests it against the same E2E tests as Java)

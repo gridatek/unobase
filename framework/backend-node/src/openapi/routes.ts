@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import type { Hono } from 'hono';
 import { parse } from 'yaml';
@@ -8,8 +8,13 @@ import type { Db } from '../db.ts';
 import type { FunctionRegistry } from '../rpc/registry.ts';
 import { loadProjectSpec, mergeProjectSpec } from './project.ts';
 
-/** framework/spec: the same files as the Java backend (docs/openapi.md). */
-const SPEC_DIR = new URL('../../../spec/', import.meta.url);
+/**
+ * framework/spec: the same files as the Java backend (docs/openapi.md). The npm package has a copy in its own spec/
+ * folder (tools/stage-packages.ts), next to src/ and dist/.
+ */
+const SPEC_DIR = [new URL('../../spec/', import.meta.url), new URL('../../../spec/', import.meta.url)].find((dir) =>
+  existsSync(new URL('openapi.yaml', dir)),
+)!;
 
 function read(name: string): string {
   return readFileSync(new URL(name, SPEC_DIR), 'utf8');

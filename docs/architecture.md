@@ -164,6 +164,6 @@ The demo has both backends (`backend/` in Java, `backend-node/` in Node) to test
 ## Later
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
-- **Publishing the `unobase` CLI and the framework** ([cli.md](cli.md): creating, running and growing a project are built, inside this repository): `@unobase/cli` and `@unobase/server` on npm, the Spring starter on Maven Central, so a project can live in its own repository.
+- **The Spring starter on Maven Central** ([cli.md](cli.md#later)): `@unobase/server` and `@unobase/cli` are ready for npm (a project in its own repository, Node backend); the starter would give such a project the Java backend too.
 - **Prefix the framework's schemas** (`ub_auth`, `ub_jobs`, …) so every plain schema name is free for projects: leaning towards it, to decide before the first release after looking at other frameworks ([database-structure.md](database-structure.md#names-reserved-by-the-framework-to-decide-prefix-our-schemas)).
 - **Deployment** — the frontend is decided ([deployment.md](deployment.md): one build, `config.json`, any static host, the API on the same origin or its own); the backend and the database are to be discussed.

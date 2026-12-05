@@ -4,17 +4,18 @@
  */
 import { parseArgs } from 'node:util';
 
-import { type Backend, createProject } from './create.ts';
+import { type Backend, createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
 import { apiTypes, dbReset, dev, down, migrate, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
-Create a project (inside the Unobase repository for now):
+Create a project:
   create <name> [--backend node|java] [--package com.example.name]
-                        projects/<name>: the database (starter SQL), the backend, compose.yaml and .env with the
-                        next free ports. Backend only: the frontend is yours (default backend: node)
+                        <name>/: the database (starter SQL), the backend, compose.yaml and .env. Backend only: the
+                        frontend is yours. Inside the Unobase repository: projects/<name> with the next free ports,
+                        and a Node or Java backend; elsewhere: its own repository, Node backend (the default)
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
@@ -79,15 +80,22 @@ async function main(argv: string[]): Promise<number> {
     case 'create': {
       const [name, ...extra] = rest;
       if (!name || extra.length > 0) throw new CliError('Usage: unobase create <name> [--backend node|java]');
+      const backend = (values.backend ?? 'node') as Backend;
       const root = workspaceRoot(process.cwd());
-      if (!root) throw new CliError('unobase create runs inside the Unobase repository for now (projects/<name>).');
-      const created = createProject(root, name, (values.backend ?? 'node') as Backend, values.package);
-      const n = created.project.number;
-      console.log(`Created projects/${name} (project number ${n}, ports ${10000 + n * 100}-${10099 + n * 100}).`);
-      console.log(`Changed ${created.changed.join(', ')} so its backend builds in this repository.`);
-      console.log('Next:');
-      if (created.project.backend === 'node') console.log('  npm install');
-      console.log(`  cd projects/${name} && npx unobase dev`);
+      if (root) {
+        const created = createProject(root, name, backend, values.package);
+        const n = created.project.number;
+        console.log(`Created projects/${name} (project number ${n}, ports ${10000 + n * 100}-${10099 + n * 100}).`);
+        console.log(`Changed ${created.changed.join(', ')} so its backend builds in this repository.`);
+        console.log('Next:');
+        if (backend === 'node') console.log('  npm install');
+        console.log(`  cd projects/${name} && npx unobase dev`);
+      } else {
+        createStandalone(process.cwd(), name, backend);
+        console.log(`Created ${name}/ (ports 10100-10199, in its .env).`);
+        console.log('Next:');
+        console.log(`  cd ${name} && npm install && npx unobase dev`);
+      }
       return 0;
     }
     case 'new': {

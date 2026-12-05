@@ -329,3 +329,91 @@ jobs:
         if: always()
         working-directory: projects/ci-app
         run: docker compose --profile full down -v || true
+
+  standalone-project:
+    name: A standalone project from the npm packages (local registry)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The staged @unobase packages, nothing from npmjs.org for them: a local registry (Verdaccio) proxies the rest.
+      npm_config_registry: http://localhost:4873
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --registry https://registry.npmjs.org
+
+      - name: Build the packages as they are published (tools/stage-packages.ts)
+        run: node tools/stage-packages.ts --pack
+
+      - name: Start a local registry and publish them to it
+        run: |
+          mkdir -p "$RUNNER_TEMP/verdaccio"
+          cat > "$RUNNER_TEMP/verdaccio/config.yaml" <<'YAML'
+          storage: ./storage
+          uplinks:
+            npmjs:
+              url: https://registry.npmjs.org/
+          packages:
+            '@unobase/server':
+              access: $all
+              publish: $anonymous
+            '@unobase/cli':
+              access: $all
+              publish: $anonymous
+            '**':
+              access: $all
+              proxy: npmjs
+          log: { type: stdout, format: pretty, level: warn }
+          YAML
+          (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 4873 > verdaccio.log 2>&1 &)
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:4873/-/ping && break; sleep 2; done
+          for package in server cli; do
+            npm publish "dist-packages/unobase-$package-$(node -p "require('./framework/cli/package.json').version").tgz" \
+              --//localhost:4873/:_authToken=local
+          done
+
+      - name: Create a project outside the repository (npx @unobase/cli create), install it
+        working-directory: ${{ runner.temp }}
+        run: |
+          npx --yes @unobase/cli create my-app
+          cd my-app
+          npm install --no-audit --no-fund
+          npm run typecheck
+          # The image's npm ci reads the local registry: the build needs the host's network (CI only).
+          printf 'services:\n  backend:\n    build:\n      network: host\n' > compose.override.yaml
+
+      - name: Start it in Docker, the backend from its image
+        working-directory: ${{ runner.temp }}/my-app
+        run: npx unobase up --full
+
+      - name: Sign up, log in, add a function, generate the API types
+        working-directory: ${{ runner.temp }}/my-app
+        run: |
+          set -euo pipefail
+          base=http://localhost:10101
+          token=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -r .token)
+          curl -fsS $base/auth/me -H "Authorization: Bearer $token" | jq -e '.email == "first@example.com"'
+          curl -fsS $base/openapi.json | jq -e '.paths["/auth/login"] != null'
+          npx unobase new function hello
+          npx unobase migrate
+          npx unobase up --full
+          curl -fsS -X POST $base/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+          npx unobase api-types --out api-types.ts --name AppFunctions
+          grep -q '  hello: { args' api-types.ts
+
+      - name: Show container logs
+        if: failure()
+        working-directory: ${{ runner.temp }}/my-app
+        run: docker compose --profile full logs --no-color
+
+      - name: Stop it
+        if: always()
+        working-directory: ${{ runner.temp }}/my-app
+        run: docker compose --profile full down -v || true

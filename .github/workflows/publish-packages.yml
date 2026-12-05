@@ -1,0 +1,75 @@
+name: Publish server and CLI
+
+# Publishes @unobase/server and @unobase/cli to npm, released together with one version (docs/cli.md, "Publishing").
+# Trigger: push a tag v<version> matching both framework/backend-node/package.json and framework/cli/package.json:
+#   git tag v0.1.0 && git push origin v0.1.0
+# The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
+# Auth: npm trusted publishing (OIDC), set up in each package's settings on npmjs.com. The first version of a new
+# package name is published with a temporary token instead (docs/cli.md).
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # OIDC: trusted publishing to npm, and provenance
+
+jobs:
+  publish:
+    name: Publish @unobase/server and @unobase/cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Check npm supports trusted publishing (11.5.1+)
+        run: |
+          npm -v
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm -v)"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the tag matches both package versions
+        run: |
+          for dir in framework/backend-node framework/cli; do
+            version=$(node -p "require('./$dir/package.json').version")
+            if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+              echo "Tag ${GITHUB_REF_NAME} does not match $dir/package.json's version ${version} (expected v${version})"
+              exit 1
+            fi
+          done
+
+      - name: Typecheck and unit tests
+        run: npx nx run-many -t typecheck test -p backend-node cli --skip-nx-cache
+        env:
+          NX_DAEMON: 'false'
+
+      - name: Build the packages (tools/stage-packages.ts)
+        run: node tools/stage-packages.ts --pack
+
+      - name: Smoke test the packed packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/dist-packages/unobase-*.tgz
+          node --input-type=module -e "
+            import { start, requireUser } from '@unobase/server';
+            if (typeof start !== 'function' || typeof requireUser !== 'function') process.exit(1);
+            console.log('import ok');
+          "
+          npx unobase create my-app
+          test -f my-app/db/migrations/V8__create_user_roles.sql
+          grep -q '"@unobase/server": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/backend-node/package.json
+
+      # The server first: the CLI depends on exactly this version of it.
+      - name: Publish to npm
+        run: |
+          npm publish --provenance --access public dist-packages/server
+          npm publish --provenance --access public dist-packages/cli

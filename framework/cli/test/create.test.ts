@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { createProject, newProject, nextProjectNumber, STARTER_SQL } from '../src/create.ts';
+import { createProject, createStandalone, newProject, nextProjectNumber, STARTER_SQL, VERSION } from '../src/create.ts';
 import { CliError, parseEnv } from '../src/project.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
@@ -32,12 +32,14 @@ test('names, backends and Java packages are checked', () => {
     number: 2,
     backend: 'node',
     javaPackage: 'com.example.myshop',
+    layout: 'repository',
   });
   for (const bad of ['Shop', 'x', '1shop', 'my_shop', 'shop-', 'my--shop', 'a'.repeat(33)]) {
     assert.throws(() => newProject(bad, 2, 'node'), CliError, bad);
   }
   assert.throws(() => newProject('shop', 2, 'go' as 'node'), /--backend/);
   assert.throws(() => newProject('shop', 2, 'java', 'Shop'), /--package/);
+  assert.throws(() => newProject('shop', 1, 'java', undefined, 'standalone'), /Maven Central/);
 });
 
 test('a Node project: the starter SQL, the next port block, the backend in the npm workspaces', () => {
@@ -86,4 +88,27 @@ test('a Java project: the next block again, its module in the root pom', () => {
   // The image builds this backend alone, not through the root pom's modules.
   assert.match(read('projects/my-books/backend/Dockerfile'), /mvn -B -q -N install \\\n/);
   assert.equal(parseEnv(read('projects/my-books/.env'))['UB_DB_MIGRATION_USER'], 'my_books_owner');
+});
+
+test('a standalone project: its own repository, @unobase/server from npm', () => {
+  const parent = join(root, 'elsewhere');
+  mkdirSync(parent);
+  const created = createStandalone(parent, 'my-app', 'node');
+  assert.deepEqual([created.project.number, created.project.layout, created.changed], [1, 'standalone', []]);
+  const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
+
+  // The starter SQL comes from this repository's demo when the CLI runs from it (from starter/ in the npm package).
+  for (const [from, to] of STARTER_SQL) assert.equal(file(`db/${to}`), read(`projects/demo/db/${from}`), to);
+
+  const pkg = JSON.parse(file('package.json'));
+  assert.deepEqual(pkg.workspaces, ['backend-node']);
+  assert.equal(pkg.devDependencies['@unobase/cli'], `^${VERSION}`);
+  assert.equal(JSON.parse(file('backend-node/package.json')).dependencies['@unobase/server'], `^${VERSION}`);
+  assert.match(file('compose.yaml'), /context: \.\n\s+dockerfile: backend-node\/Dockerfile/);
+  assert.doesNotMatch(file('backend-node/Dockerfile'), /framework\//);
+  assert.equal(parseEnv(file('.env'))['UB_BACKEND_PORT'], '10101');
+  assert.match(file('.gitignore'), /^\.env$/m);
+  assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
+  assert.ok(!existsSync(join(parent, 'my-app', 'backend-node', 'project.json')), 'no Nx files');
+  assert.throws(() => createStandalone(parent, 'my-app', 'node'), /already exists/);
 });
