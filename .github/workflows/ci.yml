@@ -49,7 +49,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Typecheck, unit tests, integration tests
-        run: npx nx run-many -t typecheck test integration-test -p backend-node demo-backend-node --output-style=static
+        run: npx nx run-many -t typecheck test integration-test -p backend-node demo-backend-node cli --output-style=static
         env:
           NX_DAEMON: 'false'
 
@@ -130,6 +130,13 @@ jobs:
           docker compose logs backend | grep "$BACKEND_STARTED"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
           docker compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
+
+      - name: The unobase command runs the project's services (docs/cli.md)
+        if: matrix.backend == 'node' && matrix.storage == 'local'
+        working-directory: projects/demo
+        run: |
+          npx unobase up
+          npx unobase migrate
 
       - name: The generated TypeScript types match the database's functions
         # Once is enough: the types come from the database, not from the backend (docs/openapi.md).

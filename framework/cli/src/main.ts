@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+/**
+ * The unobase command (docs/cli.md). Run it in a project folder, or pass --project <folder>.
+ */
+import { parseArgs } from 'node:util';
+
+import { createFile, type FileKind } from './files.ts';
+import { CliError, findProject } from './project.ts';
+import { apiTypes, dbReset, dev, down, migrate, up } from './tasks.ts';
+
+const USAGE = `Usage: unobase <command> [options]
+
+Run a project (in its folder, or with --project <folder>):
+  up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
+  migrate               Apply db/ to the database (after changing a SQL file)
+  dev [--backend node|java]
+                        up, then run the backend with dev mode on
+  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.json's apiTypes,
+                        or --out <file.ts> --name <Type> [--endpoints <Type>])
+  down                  Stop everything; the data stays
+  db-reset              Stop everything and delete the data
+
+Create a SQL file with the next number:
+  new migration <name>  db/migrations/V<next>__<name>.sql
+  new function <name>   db/functions/R__1_<next>_<name>.sql
+  new policy <name>     db/policies/R__2_<next>_<name>.sql
+  new seed <name> [--env shared|local|staging|production]
+                        db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
+`;
+
+async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      project: { type: 'string', short: 'C' },
+      full: { type: 'boolean', default: false },
+      backend: { type: 'string' },
+      out: { type: 'string' },
+      name: { type: 'string' },
+      endpoints: { type: 'string' },
+      check: { type: 'boolean', default: false },
+      env: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+  const [command, ...rest] = positionals;
+  if (values.help || command === undefined || command === 'help') {
+    console.log(USAGE);
+    return 0;
+  }
+  const project = () => findProject(values.project ?? process.cwd());
+
+  switch (command) {
+    case 'up':
+      up(project(), values.full);
+      return 0;
+    case 'migrate':
+      migrate(project());
+      return 0;
+    case 'down':
+      down(project());
+      return 0;
+    case 'db-reset':
+      dbReset(project());
+      return 0;
+    case 'api-types':
+      apiTypes(project(), values);
+      return 0;
+    case 'dev':
+      return dev(project(), values.backend);
+    case 'new': {
+      const [kind, ...words] = rest;
+      if (!['migration', 'function', 'policy', 'seed'].includes(kind ?? '') || words.length === 0) {
+        throw new CliError('Usage: unobase new migration|function|policy|seed <name>');
+      }
+      const path = createFile(project(), kind as FileKind, words.join(' '), values.env);
+      console.log(`Created ${path}`);
+      return 0;
+    }
+    default:
+      throw new CliError(`Unknown command: ${command}. Run unobase help.`);
+  }
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (e) {
+  if (e instanceof CliError || (e as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS')) {
+    console.error(`unobase: ${(e as Error).message}`);
+    process.exitCode = 1;
+  } else {
+    throw e;
+  }
+}

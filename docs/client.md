@@ -94,7 +94,7 @@ const projects = await client.rpc('list_my_projects'); // Project[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
 ```
 
-In a Unobase project the map is **generated from the database**, with the row types: `nx run <project>:api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
+In a Unobase project the map is **generated from the database**, with the row types: `unobase api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
 
 ## Typed custom endpoints
 

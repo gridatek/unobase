@@ -36,7 +36,7 @@ Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · Mailpit
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`), like nginx does in Docker. After changing a SQL file, run `nx run <project>:migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend with **dev mode** on; the Docker images run with it off (see [Dev mode and environment](configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. When a function changes, also run `nx run demo:api-types` to update the frontend's TypeScript types (CI checks they are up to date).
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`), like nginx does in Docker. After changing a SQL file, run `unobase migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend with **dev mode** on; the Docker images run with it off (see [Dev mode and environment](configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. When a function changes, also run `unobase api-types` to update the frontend's TypeScript types (CI checks they are up to date).
 
 ### 2. Full Docker mode — everything in Docker
 
@@ -103,7 +103,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 - The database is migrated by the `migrate` step (see [migrations.md](migrations.md)) and **reused across runs** — no reset by default.
 - **Backend integration tests** (Testcontainers) start PostgreSQL, then a Flyway container with the project's `db/` folder, then the app: the same image and settings as Compose.
-- **Reset is optional**, if the developer wants a clean database: `npx nx run demo:db-reset` (deletes the Docker volumes), then `npx nx run demo:up`.
+- **Reset is optional**, if the developer wants a clean database: `unobase db-reset` (deletes the Docker volumes), then `unobase up`.
 - Each test **creates its own data** (e.g. a unique user `test-<random>@example.com`) and reads only that data.
 - Tests never assume global state: ❌ "there are exactly 3 projects" — ✅ "*my* user has the 3 projects *I* created".
 - Because each user only sees their own rows (RLS), a test logged in as its own fresh user is naturally isolated — tests can also run **in parallel**.

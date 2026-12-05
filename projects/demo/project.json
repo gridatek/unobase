@@ -9,70 +9,58 @@
     "up": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "docker compose up -d --wait postgres rustfs mailpit",
-          "docker compose run --rm migrate"
-        ],
-        "parallel": false,
+        "command": "npx unobase up",
         "cwd": "projects/demo"
       }
     },
     "migrate": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker compose run --rm migrate",
+        "command": "npx unobase migrate",
         "cwd": "projects/demo"
       }
     },
     "up-full": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker compose --profile full up -d --build --wait",
+        "command": "npx unobase up --full",
         "cwd": "projects/demo"
       }
     },
     "down": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker compose --profile full down",
+        "command": "npx unobase down",
         "cwd": "projects/demo"
       }
     },
     "db-reset": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker compose --profile full down -v",
+        "command": "npx unobase db-reset",
         "cwd": "projects/demo"
       }
     },
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node framework/backend-node/src/cli/api-types.ts --out projects/demo/frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --command \"nx run demo:api-types\"",
-        "cwd": "{workspaceRoot}",
-        "env": {
-          "UB_DB_HOST": "localhost",
-          "UB_DB_PORT": "10102",
-          "UB_DB_NAME": "demo",
-          "UB_DB_APP_USER": "demo_app",
-          "UB_DB_APP_PASSWORD": "demo_app_local",
-          "UB_API_LOCATION": "projects/demo/api"
-        }
+        "command": "npx unobase api-types",
+        "cwd": "projects/demo"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node framework/backend-node/src/cli/api-types.ts --out projects/demo/frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --command \"nx run demo:api-types\" --check",
-        "cwd": "{workspaceRoot}",
-        "env": {
-          "UB_DB_HOST": "localhost",
-          "UB_DB_PORT": "10102",
-          "UB_DB_NAME": "demo",
-          "UB_DB_APP_USER": "demo_app",
-          "UB_DB_APP_PASSWORD": "demo_app_local",
-          "UB_API_LOCATION": "projects/demo/api"
-        }
+        "command": "npx unobase api-types --check",
+        "cwd": "projects/demo"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "npx unobase dev",
+        "cwd": "projects/demo"
       }
     }
   }

@@ -185,6 +185,8 @@ seeds/shared/R__3_010_countries.sql
 seeds/local/R__4_010_demo_users.sql
 ```
 
+`unobase new migration|function|policy|seed <name>` creates the file with the next number ([cli.md](cli.md)).
+
 Notes:
 
 - Versioned scripts (`V__`) in `migrations/` always run **before** all repeatable scripts, so functions and policies can rely on the tables existing.

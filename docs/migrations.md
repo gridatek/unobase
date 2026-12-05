@@ -38,7 +38,7 @@ The same image, `db/` folder and configuration are used everywhere, so what runs
 
 - `compose.yaml` has a `migrate` service: the `flyway/flyway` image, the project's `db/` folder mounted read-only, and the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`.
 - It runs `migrate` and exits. The backend starts only after it succeeds (`depends_on: condition: service_completed_successfully`).
-- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
+- `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for `migrate` to finish successfully.
 
 ### Production: migrate in CI, then deploy
@@ -87,7 +87,7 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 
 - **Java:** uses Flyway's library **only** for this check (`validate`, read-only, `dev.unobase.starter.db.MigrationCheck`). It never calls `migrate`. It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
 - **Node:** compares its `db/` files with the history table, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend-node.md](backend-node.md#startup-check-rules)). It also refuses to start if a table exists in `public`.
-- The check catches a deploy that skipped the migrate step, or a developer who forgot `nx run <project>:migrate`.
+- The check catches a deploy that skipped the migrate step, or a developer who forgot `unobase migrate`.
 
 ## Accounts and credentials
 

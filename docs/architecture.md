@@ -48,7 +48,7 @@ What stays in the database whichever language the logic is in:
 A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
 1. Write the route: a Spring `@PostMapping("/rpc/<name>")` (Spring prefers it to the framework's `/rpc/{name}`), or `app.post('/rpc/<name>', …)` in the Node backend's `configure` (the framework's route then lets it answer).
-2. Describe it in the project's `api/openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `nx run demo:api-types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
+2. Describe it in the project's `api/openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase api-types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
 - **Open like every `/rpc` function:** the framework doesn't require a login; the route decides (`requireUser` / `CurrentUser`), and runs its SQL as the caller (`db.asUser`) so RLS still applies.
@@ -164,9 +164,6 @@ The demo has both backends (`backend/` in Java, `backend-node/` in Node) to test
 ## Later
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
-- **A `unobase` CLI, with Nx optional** (decided 2026-12-05; after the base features): the commands move into an npm CLI (`npx unobase …`), and Nx targets just call it, so a project doesn't have to use Nx. Both layouts: several projects in a monorepo (like this repository), or one project per repository (`npx unobase create my-app`).
-  - **Create files:** a project (folders, starter migrations, `compose.yaml`, `.env` with the next free port block), a migration (`V<n>__<name>.sql`), a function or policy (`R__<group>_<order>_<name>.sql` with the next order number).
-  - **Run tasks:** `up`, `migrate`, `db-reset`, `api-types`, `dev`. Today they are plain Nx targets of the demo (`nx run demo:up`, `nx run demo:api-types`, …).
-  - With it, publish `@unobase/server` to npm and the Spring starter to Maven Central.
+- **The `unobase` CLI, next steps** ([cli.md](cli.md); running a project and creating SQL files are built, and the demo's Nx targets call it): `unobase create <name>` (backend only, first inside this repository), then publishing `@unobase/cli`, `@unobase/server` and the Spring starter so a project can live in its own repository.
 - **Prefix the framework's schemas** (`ub_auth`, `ub_jobs`, …) so every plain schema name is free for projects: leaning towards it, to decide before the first release after looking at other frameworks ([database-structure.md](database-structure.md#names-reserved-by-the-framework-to-decide-prefix-our-schemas)).
 - **Deployment** — the frontend is decided ([deployment.md](deployment.md): one build, `config.json`, any static host, the API on the same origin or its own); the backend and the database are to be discussed.

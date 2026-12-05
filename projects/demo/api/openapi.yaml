@@ -1,6 +1,6 @@
 # The demo's own endpoints (docs/openapi.md, "Custom endpoints"): written by hand, API first. Both backends
 # implement them (backend/ ProjectStatsController.java, backend-node/ src/main.ts), the contract tests check them,
-# and `nx run demo:api-types` turns them into DemoEndpoints for the client.
+# and `unobase api-types` turns them into DemoEndpoints for the client.
 tags:
   - name: custom
     description: The demo's own endpoints, written in Java or Node

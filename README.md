@@ -35,19 +35,20 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 ```bash
 npm ci
 cp projects/demo/.env.example projects/demo/.env
-npx nx run demo:up                 # PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
+npx nx run demo:up                 # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
 npx nx run demo-backend:serve      # backend on http://localhost:10101 (Java)
 # or: npx nx run demo-backend-node:serve   (the same backend on Node)
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
-After changing SQL files: `npx nx run demo:migrate`.
+After changing SQL files: `npx nx run demo:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
 
 Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100. Set `UB_BACKEND_APP=backend-node` in `projects/demo/.env` to run the Node backend there.
 
 ## Docs
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
+- [The unobase command](docs/cli.md) — run a project (up, migrate, dev, api-types) and create SQL files with the next number
 - [Backend](docs/backend.md) — Spring Boot 4, Java 25, Maven; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks; startup check
 - [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment: Hono, TypeScript run by Node, postgres.js (built; CI tests it against the same E2E tests as Java)

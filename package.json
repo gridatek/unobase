@@ -13,6 +13,7 @@
   "workspaces": [
     "framework/client",
     "framework/backend-node",
+    "framework/cli",
     "projects/demo/backend-node"
   ],
   "devDependencies": {

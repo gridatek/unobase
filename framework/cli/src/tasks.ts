@@ -1,0 +1,166 @@
+/**
+ * The commands that run things for a project (docs/cli.md): its Docker Compose services, the migrations, the
+ * TypeScript types of its API, and its backend in dev mode.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, relative } from 'node:path';
+
+import { chooseBackend, CliError, type Project } from './project.ts';
+
+/** Runs a command in the project folder, showing its output; throws when it fails. */
+function run(project: Project, command: string, args: string[], options: { cwd?: string } = {}): void {
+  const result = spawnSync(command, args, { cwd: options.cwd ?? project.dir, stdio: 'inherit' });
+  if (result.error) {
+    throw new CliError(
+      (result.error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? `${command} is not installed, or not on the PATH`
+        : `${command}: ${result.error.message}`,
+    );
+  }
+  if (result.status !== 0) {
+    throw new CliError(`${[command, ...args].join(' ')} failed (exit code ${result.status ?? result.signal})`);
+  }
+}
+
+const compose = (project: Project, ...args: string[]) => run(project, 'docker', ['compose', ...args]);
+
+/**
+ * `unobase up`: the services for development (every service of compose.yaml without a profile: PostgreSQL, storage,
+ * Mailpit), then the migrations. `--full`: everything in Docker, the backend too, as in CI.
+ */
+export function up(project: Project, full = false): void {
+  if (full) {
+    compose(project, '--profile', 'full', 'up', '-d', '--build', '--wait');
+    return;
+  }
+  const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.dir, encoding: 'utf8' });
+  if ((listed.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+    throw new CliError(
+      'docker is not installed, or not on the PATH (unobase up runs the services with Docker Compose)',
+    );
+  }
+  if (listed.error || listed.status !== 0) {
+    throw new CliError(`docker compose config failed: ${listed.error?.message ?? listed.stderr.trim()}`);
+  }
+  const services = listed.stdout.split(/\r?\n/).filter((s) => s !== '' && s !== 'migrate');
+  compose(project, 'up', '-d', '--wait', ...services);
+  if (listed.stdout.split(/\r?\n/).includes('migrate')) {
+    migrate(project);
+  }
+}
+
+/** `unobase migrate`: applies db/ with Flyway (docs/migrations.md). */
+export const migrate = (project: Project) => compose(project, 'run', '--rm', 'migrate');
+
+/** `unobase down`: stops every service; the data stays. */
+export const down = (project: Project) => compose(project, '--profile', 'full', 'down');
+
+/** `unobase db-reset`: stops every service and deletes the data (database and storage volumes). */
+export const dbReset = (project: Project) => compose(project, '--profile', 'full', 'down', '-v');
+
+export interface ApiTypesOptions {
+  out?: string;
+  name?: string;
+  endpoints?: string;
+  check?: boolean;
+}
+
+/**
+ * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
+ * endpoints (api/openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase.json's apiTypes.
+ */
+export function apiTypes(project: Project, options: ApiTypesOptions): void {
+  const settings = project.settings.apiTypes ?? {};
+  const out = options.out ?? settings.out;
+  const name = options.name ?? settings.name;
+  const endpoints = options.endpoints ?? settings.endpoints;
+  if (!out || !name) {
+    throw new CliError(
+      'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for api/openapi.yaml), ' +
+        'or set them in unobase.json: { "apiTypes": { "out": "...", "name": "...", "endpoints": "..." } }',
+    );
+  }
+  const script = join(serverPackage(), 'src', 'cli', 'api-types.ts');
+  const args = [script, '--out', out, '--name', name, '--command', 'unobase api-types'];
+  if (endpoints) args.push('--endpoints', endpoints);
+  if (options.check) args.push('--check');
+  const result = spawnSync(process.execPath, args, {
+    cwd: project.dir,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      UB_DB_HOST: process.env['UB_DB_HOST'] ?? 'localhost',
+      UB_DB_PORT: setting(project, 'UB_DB_PORT'),
+      UB_DB_NAME: setting(project, 'UB_DB_NAME'),
+      UB_DB_APP_USER: setting(project, 'UB_DB_APP_USER'),
+      UB_DB_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
+      UB_API_LOCATION: join(project.dir, 'api'),
+    },
+  });
+  if (result.status !== 0) {
+    throw new CliError(`unobase api-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
+  }
+}
+
+/**
+ * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (Node) or run by Maven (Java).
+ * The backend gets the project's .env (the environment wins); empty values are left out, so the defaults apply.
+ */
+export async function dev(project: Project, requested?: string): Promise<number> {
+  const backend = chooseBackend(project, requested);
+  up(project);
+  const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true' };
+  for (const [key, value] of Object.entries(project.env)) {
+    if (value !== '') env[key] = value;
+  }
+  Object.assign(env, process.env);
+  if (backend === 'node') {
+    return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, 'backend-node'), env);
+  }
+  // Java: in this repository, through its Maven wrapper (tools/mvnw.mjs), after installing the framework's starter.
+  const root = workspaceRoot(project.dir);
+  if (!root) {
+    throw new CliError('unobase dev --backend java runs inside the Unobase repository for now (tools/mvnw.mjs).');
+  }
+  const mvnw = join(root, 'tools', 'mvnw.mjs');
+  const backendDir = relative(root, join(project.dir, 'backend')).replaceAll('\\', '/');
+  run(project, process.execPath, [mvnw, '-q', '-B', '-pl', 'framework/backend-java', '-am', 'install', '-DskipTests'], {
+    cwd: root,
+  });
+  return wait(process.execPath, [mvnw, '-B', '-pl', backendDir, 'spring-boot:run'], root, env);
+}
+
+/** Runs a long-lived command until it exits (Ctrl+C stops it); its exit code. */
+function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(command, args, { cwd, env, stdio: 'inherit' });
+    child.on('error', reject);
+    child.on('exit', (code, signal) => resolvePromise(code ?? (signal ? 1 : 0)));
+  });
+}
+
+/** A database setting: the environment, else .env (or .env.example). */
+function setting(project: Project, key: string): string {
+  const value = process.env[key] || project.env[key];
+  if (value) return value;
+  throw new CliError(`${key} is not set in ${join(project.dir, '.env')} (or .env.example)`);
+}
+
+/** The folder of the installed @unobase/server package. */
+function serverPackage(): string {
+  try {
+    return dirname(createRequire(import.meta.url).resolve('@unobase/server/package.json'));
+  } catch {
+    throw new CliError('@unobase/server is not installed: npm install @unobase/server');
+  }
+}
+
+/** This repository's root (it has tools/mvnw.mjs), above the project; null elsewhere. */
+function workspaceRoot(dir: string): string | null {
+  for (let current = dir; ; current = dirname(current)) {
+    if (existsSync(join(current, 'tools', 'mvnw.mjs'))) return current;
+    if (dirname(current) === current) return null;
+  }
+}

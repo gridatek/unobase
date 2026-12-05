@@ -2,7 +2,7 @@
  * The demo backend on Node: the Unobase server (auth, RPC, storage) plus the project's own routes.
  * Same configuration and behavior as the Java backend in ../backend (see docs/backend-node.md).
  *
- * Run: nx run demo-backend-node:serve (after nx run demo:up)
+ * Run: nx run demo-backend-node:serve (after unobase up)
  */
 import { resolve } from 'node:path';
 

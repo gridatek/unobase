@@ -1,0 +1,139 @@
+/**
+ * `unobase new …`: a new SQL file with the next number (docs/database-structure.md, "Naming"), and a starting
+ * content to fill in.
+ */
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+import { CliError, type Project } from './project.ts';
+
+export type FileKind = 'migration' | 'function' | 'policy' | 'seed';
+
+export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
+
+/** A file name part: lowercase snake_case, from any words ("Add invoices" → add_invoices). */
+export function slug(name: string): string {
+  const value = name
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!/^[a-z]/.test(value)) {
+    throw new CliError(`The name must start with a letter: ${JSON.stringify(name)}`);
+  }
+  return value;
+}
+
+/** The next migration version: one more than the highest V<n>__ in the folder (1 when there is none). */
+export function nextVersion(files: string[]): number {
+  let max = 0;
+  for (const file of files) {
+    const match = /^V(\d+)__/.exec(file);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return max + 1;
+}
+
+/** The next order of a repeatable group: the next multiple of 10 above the highest R__<group>_<order>_ (010 first). */
+export function nextOrder(files: string[], group: number): string {
+  let max = 0;
+  for (const file of files) {
+    const match = new RegExp(`^R__${group}_(\\d{3})_`).exec(file);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  const next = (Math.floor(max / 10) + 1) * 10;
+  if (next > 999) {
+    throw new CliError(`No order number left after ${max} in group ${group}: renumber the files of this folder.`);
+  }
+  return String(next).padStart(3, '0');
+}
+
+export interface NewFile {
+  /** The folder, relative to db/. */
+  folder: string;
+  fileName: string;
+  content: string;
+}
+
+/** The file `unobase new <kind> <name>` creates, given the files already in its folder. */
+export function plan(kind: FileKind, name: string, existing: string[], env = 'shared'): NewFile {
+  const id = slug(name);
+  switch (kind) {
+    case 'migration':
+      return {
+        folder: 'migrations',
+        fileName: `V${nextVersion(existing)}__${id}.sql`,
+        content: `-- ${words(id)}.
+-- Runs once, in version order. Once applied anywhere, never edit it: add another migration (docs/migrations.md).
+
+`,
+      };
+    case 'function':
+      return {
+        folder: 'functions',
+        fileName: `R__1_${nextOrder(existing, 1)}_${id}.sql`,
+        content: `-- Exposed at POST /rpc/${id}: functions in the public schema are the API (docs/architecture.md).
+-- Runs with the caller's rights, so RLS applies; auth.user_id() is the logged-in user (null when anonymous).
+CREATE OR REPLACE FUNCTION public.${id}()
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT 'TODO'
+$$;
+
+COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API documentation).';
+`,
+      };
+    case 'policy':
+      return {
+        folder: 'policies',
+        fileName: `R__2_${nextOrder(existing, 2)}_${id}.sql`,
+        content: `-- Row-level security for ${words(id).toLowerCase()} (docs/authentication.md). Repeatable: drop, then create.
+-- ALTER TABLE private.${id} ENABLE ROW LEVEL SECURITY;
+-- DROP POLICY IF EXISTS ${id}_owner ON private.${id};
+-- CREATE POLICY ${id}_owner ON private.${id}
+--     USING (owner_id = auth.user_id())
+--     WITH CHECK (owner_id = auth.user_id());
+`,
+      };
+    case 'seed': {
+      const shared = env === 'shared';
+      if (!shared && !(ENVIRONMENTS as readonly string[]).includes(env)) {
+        throw new CliError(`--env must be shared, ${ENVIRONMENTS.join(', ')}; got: ${env}`);
+      }
+      const group = shared ? 3 : 4;
+      return {
+        folder: `seeds/${env}`,
+        fileName: `R__${group}_${nextOrder(existing, group)}_${id}.sql`,
+        content: `-- ${words(id)}: data for ${shared ? 'every environment' : `the ${env} environment only (UB_ENV=${env})`}.
+-- Repeatable: runs again when this file changes, so it must be safe to run more than once (ON CONFLICT DO NOTHING).
+
+`,
+      };
+    }
+  }
+}
+
+/** Creates the file; returns its path relative to the project. */
+export function createFile(project: Project, kind: FileKind, name: string, env?: string): string {
+  const dryRun = plan(kind, name, [], env); // the folder, before reading it
+  const folder = join(project.dir, 'db', dryRun.folder);
+  const existing = existsSync(folder) ? readdirSync(folder) : [];
+  const file = plan(kind, name, existing, env);
+  const id = slug(name);
+  const sameName = existing.find((f) => f.replace(/^(V\d+__|R__\d_\d{3}_)/, '') === `${id}.sql`);
+  if (sameName) {
+    throw new CliError(`db/${file.folder}/${sameName} already exists: pick another name.`);
+  }
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, file.fileName);
+  writeFileSync(path, file.content, { flag: 'wx' });
+  return relative(project.dir, path).replaceAll('\\', '/');
+}
+
+const words = (id: string): string => {
+  const text = id.replaceAll('_', ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};

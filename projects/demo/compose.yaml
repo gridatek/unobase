@@ -23,7 +23,7 @@ services:
       retries: 30
 
   # Applies db/ with Flyway, then exits. The app never migrates (docs/migrations.md).
-  # Run again after changing SQL: nx run demo:migrate
+  # Run again after changing SQL: unobase migrate
   migrate:
     image: flyway/flyway:13.13.0-alpine
     command: migrate

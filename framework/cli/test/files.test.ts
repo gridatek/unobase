@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { createFile, nextOrder, nextVersion, plan, slug } from '../src/files.ts';
+import { CliError, loadProject } from '../src/project.ts';
+
+test('names become snake_case', () => {
+  assert.equal(slug('Add invoices'), 'add_invoices');
+  assert.equal(slug('createInvoice'), 'create_invoice');
+  assert.equal(slug('  list-my  projects!'), 'list_my_projects');
+  assert.throws(() => slug('42 things'), CliError);
+  assert.throws(() => slug('---'), CliError);
+});
+
+test('migrations: one more than the highest version', () => {
+  assert.equal(nextVersion([]), 1);
+  assert.equal(nextVersion(['V1__a.sql', 'V12__b.sql', 'V9__c.sql', 'README.md']), 13);
+});
+
+test('repeatables: the next multiple of 10 in their group', () => {
+  assert.equal(nextOrder([], 1), '010');
+  assert.equal(nextOrder(['R__1_010_a.sql', 'R__1_025_b.sql', 'R__2_090_other_group.sql'], 1), '030');
+  assert.equal(nextOrder(['R__1_100_a.sql'], 1), '110');
+  assert.throws(() => nextOrder(['R__1_995_a.sql'], 1), /No order number left/);
+});
+
+test('each kind: its folder, its group and a starting content', () => {
+  assert.equal(plan('migration', 'add invoices', ['V3__x.sql']).fileName, 'V4__add_invoices.sql');
+  const fn = plan('function', 'list invoices', ['R__1_020_x.sql']);
+  assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__1_030_list_invoices.sql']);
+  assert.match(fn.content, /CREATE OR REPLACE FUNCTION public\.list_invoices\(\)/);
+  assert.equal(plan('policy', 'invoices', []).fileName, 'R__2_010_invoices.sql');
+  const shared = plan('seed', 'countries', []);
+  assert.deepEqual([shared.folder, shared.fileName], ['seeds/shared', 'R__3_010_countries.sql']);
+  const local = plan('seed', 'demo users', [], 'local');
+  assert.deepEqual([local.folder, local.fileName], ['seeds/local', 'R__4_010_demo_users.sql']);
+  assert.throws(() => plan('seed', 'x', [], 'prod'), /--env must be/);
+});
+
+test('creates the file in the project, once per name', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
+  try {
+    writeFileSync(join(dir, 'compose.yaml'), 'services: {}\n');
+    mkdirSync(join(dir, 'db', 'migrations'), { recursive: true });
+    writeFileSync(join(dir, 'db', 'migrations', 'V1__create_auth.sql'), '');
+    const project = loadProject(dir);
+
+    assert.equal(createFile(project, 'migration', 'add invoices'), 'db/migrations/V2__add_invoices.sql');
+    assert.match(readFileSync(join(dir, 'db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- Add invoices\./);
+    assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
+    // A missing folder is created.
+    assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'db/seeds/staging/R__4_010_admins.sql');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
