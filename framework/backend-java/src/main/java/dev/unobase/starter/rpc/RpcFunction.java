@@ -58,9 +58,8 @@ public record RpcFunction(String name, boolean returnsSet, String returnKind, St
         if (returnsSet) {
             return "SELECT CAST(coalesce(jsonb_agg(to_jsonb(r)), CAST('[]' AS jsonb)) AS text) FROM " + call + " AS r";
         }
-        if (returnKind.equals("c")) {
-            return "SELECT CAST(to_jsonb(r) AS text) FROM " + call + " AS r";
-        }
+        // One value, a row included: called as a value, so a function that returns no row gives SQL NULL, JSON null.
+        // (In FROM, it would give one row of NULL columns: an object whose fields are all null.) Like the Node backend.
         return "SELECT CAST(to_jsonb(" + call + ") AS text)";
     }
 

@@ -116,14 +116,14 @@ test('the SQL call passes only provided arguments, cast from the JSON body', () 
   const body = 'CAST(CAST($1 AS text) AS jsonb)';
   assert.equal(
     querySql(create, new Set(['project_name', 'tags', 'meta'])),
-    'SELECT CAST(to_jsonb(r) AS text) FROM public."create_project"(' +
+    'SELECT CAST(to_jsonb(public."create_project"(' +
       `"project_name" => CAST((${body} ->> 'project_name') AS text), ` +
       `"tags" => CAST(ARRAY(SELECT jsonb_array_elements_text(${body} -> 'tags')) AS text[]), ` +
-      `"meta" => CAST((${body} -> 'meta') AS jsonb)) AS r`,
+      `"meta" => CAST((${body} -> 'meta') AS jsonb))) AS text)`,
   );
   assert.equal(
     querySql(create, new Set(['project_name'])),
-    `SELECT CAST(to_jsonb(r) AS text) FROM public."create_project"("project_name" => CAST((${body} ->> 'project_name') AS text)) AS r`,
+    `SELECT CAST(to_jsonb(public."create_project"("project_name" => CAST((${body} ->> 'project_name') AS text))) AS text)`,
   );
 });
 

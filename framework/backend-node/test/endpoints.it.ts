@@ -28,6 +28,9 @@ before(async () => {
   storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
   // A SQL function a project route replaces (docs/architecture.md, "Where the logic lives").
   await db.owner`CREATE FUNCTION public.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
+  // A function returning one row, or none (a project id that doesn't exist).
+  await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS private.projects LANGUAGE sql
+    AS $$ SELECT * FROM private.projects WHERE id = project_id $$`;
   server = await start({
     env: { ...db.env(), UB_STORAGE_LOCAL_PATH: storageDir },
     handleSignals: false,
@@ -260,6 +263,17 @@ describe('rpc', () => {
     const response = await new Client().post('/rpc/create_project', { project_name: 'x' });
     assert.equal(response.status, 403);
     assert.equal((await response.json()).error, 'forbidden');
+  });
+
+  test('a function returning no row returns null, not an object of nulls', async () => {
+    const user = await signup();
+    const none = await user.api.post('/rpc/project_or_none', { project_id: randomUUID() });
+    assert.equal(none.status, 200);
+    assert.equal(await none.text(), 'null');
+
+    const created = await (await user.api.post('/rpc/create_project', { project_name: 'found' })).json();
+    const found = await (await user.api.post('/rpc/project_or_none', { project_id: created.id })).json();
+    assert.equal(found.name, 'found');
   });
 
   test('a function returning a row returns a JSON object', async () => {

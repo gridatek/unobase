@@ -68,14 +68,16 @@ export function querySql(fn: RpcFunction, provided: ReadonlySet<string>): string
   if (fn.returnsSet) {
     return `SELECT CAST(coalesce(jsonb_agg(to_jsonb(r)), CAST('[]' AS jsonb)) AS text) FROM ${call} AS r`;
   }
-  if (fn.returnKind === 'c') {
-    return `SELECT CAST(to_jsonb(r) AS text) FROM ${call} AS r`;
-  }
+  // One value, a row included: called as a value, so a function that returns no row gives SQL NULL, JSON null. (In
+  // FROM, it would give one row of NULL columns: an object whose fields are all null.)
   return `SELECT CAST(to_jsonb(${call}) AS text)`;
 }
 
 /** The problem with the provided arguments (unknown or missing ones), like RpcController.java, or null. */
-export function argumentProblem(fn: RpcFunction, provided: ReadonlySet<string>): { code: string; message: string } | null {
+export function argumentProblem(
+  fn: RpcFunction,
+  provided: ReadonlySet<string>,
+): { code: string; message: string } | null {
   const names = new Set(fn.args.map((arg) => arg.name));
   const unknown = [...provided].filter((name) => !names.has(name)).sort();
   if (unknown.length > 0) {
