@@ -2,6 +2,8 @@ package dev.unobase.starter;
 
 import java.util.List;
 
+import dev.unobase.starter.web.CorsFilter;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -40,6 +42,7 @@ public class UnobaseProperties {
     private final Db db = new Db();
     private final Api api = new Api();
     private final Auth auth = new Auth();
+    private final Cors cors = new Cors();
     private final Storage storage = new Storage();
     private final Realtime realtime = new Realtime();
 
@@ -61,6 +64,10 @@ public class UnobaseProperties {
 
     public Api getApi() {
         return api;
+    }
+
+    public Cors getCors() {
+        return cors;
     }
 
     public Auth getAuth() {
@@ -117,6 +124,30 @@ public class UnobaseProperties {
 
         public void setLocation(String location) {
             this.location = location;
+        }
+    }
+
+    public static class Cors {
+        /**
+         * {@code UB_CORS_ORIGINS}: frontends on another origin allowed to call the API with the session cookie,
+         * comma-separated (docs/deployment.md). Default: none, the frontend is on the same origin.
+         */
+        private List<String> origins = List.of();
+
+        public List<String> getOrigins() {
+            return origins;
+        }
+
+        /** Each one {@code scheme://host[:port]}; anything else stops the app at startup. */
+        public void setOrigins(List<String> origins) {
+            List<String> cleaned = origins.stream().map(String::trim).filter(o -> !o.isEmpty()).toList();
+            List<String> invalid = cleaned.stream().filter(o -> !CorsFilter.isOrigin(o)).toList();
+            if (!invalid.isEmpty()) {
+                throw new IllegalArgumentException("UB_CORS_ORIGINS: " + String.join(", ", invalid.stream()
+                        .map(o -> "\"" + o + "\"").toList())
+                        + " not an origin (scheme://host[:port], no path or trailing slash)");
+            }
+            this.origins = cleaned;
         }
     }
 

@@ -108,6 +108,7 @@ export class LiveHub {
   readonly #byChannel = new Map<string, Set<Connection>>();
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
+  #allowedOrigins = new Set<string>();
 
   constructor(db: Db, auth: AuthService, cookieName: string, timing: LiveTiming = {}) {
     this.#db = db;
@@ -117,6 +118,14 @@ export class LiveHub {
     this.#idleMs = timing.idleMs ?? 60_000;
     this.#checkMs = timing.checkMs ?? 30_000;
     this.#presenceMs = timing.presenceMs ?? 20_000;
+  }
+
+  /**
+   * Frontends on another origin (`UB_CORS_ORIGINS`, docs/deployment.md) whose sockets may log in with the session
+   * cookie, besides the backend's own origin.
+   */
+  allowOrigins(origins: readonly string[]): void {
+    this.#allowedOrigins = new Set(origins);
   }
 
   /** Accepts WebSocket upgrades on `/realtime/socket`; other upgrade requests are refused. */
@@ -175,9 +184,11 @@ export class LiveHub {
         });
     });
 
-    // Logged in when it opens: Authorization header (non-browser clients), or the session cookie from the same origin.
+    // Logged in when it opens: Authorization header (non-browser clients), or the session cookie from the same origin
+    // or an allowed frontend.
     connection.queue = connection.queue.then(async () => {
-      const token = bearer(request) ?? (sameOrigin(request) ? cookie(request, this.#cookieName) : null);
+      const token =
+        bearer(request) ?? (cookieOrigin(request, this.#allowedOrigins) ? cookie(request, this.#cookieName) : null);
       if (token && (await this.#login(connection, token))) return;
       setTimeout(() => {
         if (!connection.user) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
@@ -519,10 +530,14 @@ function cookie(request: IncomingMessage, name: string): string | null {
   return null;
 }
 
-/** A browser sends the cookie from any site that opens a socket: accept it only from the backend's own origin. */
-function sameOrigin(request: IncomingMessage): boolean {
+/**
+ * A browser sends the cookie from any site that opens a socket: accept it only from the backend's own origin and the
+ * allowed frontends.
+ */
+function cookieOrigin(request: IncomingMessage, allowed: ReadonlySet<string>): boolean {
   const origin = request.headers.origin;
   if (!origin) return true; // not a browser
+  if (allowed.has(origin)) return true;
   try {
     return new URL(origin).host === request.headers.host;
   } catch {

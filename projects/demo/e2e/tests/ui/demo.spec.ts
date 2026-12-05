@@ -3,6 +3,18 @@ import { createClient } from '@unobase/client';
 import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
+test('the app calls the backend of its config.json (docs/deployment.md)', async ({
+  page,
+}) => {
+  // E2E_BACKEND_URL: the backend on another origin (CI's S3 jobs); unset, the page's own origin.
+  const expected = process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin;
+  const request = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === '/auth/me',
+  );
+  await page.goto('/');
+  expect(new URL((await request).url()).origin).toBe(expected);
+});
+
 test('sign up, create a project, upload a file, log out and log back in', async ({
   page,
 }) => {

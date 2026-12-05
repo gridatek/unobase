@@ -1088,6 +1088,42 @@ class LiveSocket {
   }
 }
 
+/** A frontend's runtime configuration (`config.json`, docs/deployment.md): one build serves every environment. */
+export interface FrontendConfig {
+  /** The backend's URL, e.g. `https://api.example.com`. Empty: the page's own origin. */
+  backendUrl: string;
+}
+
+/**
+ * Reads the frontend's `config.json` before the app starts, relative to the page's base URL:
+ * `createClient({ baseUrl: (await loadConfig()).backendUrl })`. Each deployment writes its own file (a CI step, the
+ * Docker image at startup, or by hand), so the same build works everywhere. No file (404, or the HTML page a static
+ * host returns instead) means the defaults: the backend on the same origin.
+ */
+export async function loadConfig(
+  url = 'config.json',
+  fetchFn: typeof fetch = globalThis.fetch.bind(globalThis),
+): Promise<FrontendConfig> {
+  const target =
+    typeof document === 'undefined'
+      ? url
+      : new URL(url, document.baseURI).toString();
+  const response = await fetchFn(target, { cache: 'no-store' });
+  const type = response.headers.get('Content-Type') ?? '';
+  if (response.status === 404 || (response.ok && type.includes('text/html'))) {
+    return { backendUrl: '' };
+  }
+  if (!response.ok) {
+    throw new Error(`Unobase client: ${url}: HTTP ${response.status}`);
+  }
+  const body = (await response.json()) as { backendUrl?: unknown };
+  const backendUrl = body.backendUrl ?? '';
+  if (typeof backendUrl !== 'string') {
+    throw new Error(`Unobase client: ${url}: backendUrl must be a string`);
+  }
+  return { backendUrl };
+}
+
 /** Creates a client. See {@link ClientOptions}; the type parameters type `rpc` and the custom endpoints. */
 export function createClient<
   F extends RpcFunctions<F> = AnyRpcFunctions,

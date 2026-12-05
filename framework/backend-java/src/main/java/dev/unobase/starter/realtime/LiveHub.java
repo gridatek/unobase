@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     private final UnobaseDb db;
     private final AuthService authService;
     private final String cookieName;
+    private volatile Set<String> allowedOrigins = Set.of();
     private final long authMillis;
     private final long idleMillis;
     private final long checkMillis;
@@ -201,7 +203,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
         // origin.
         HttpHeaders headers = (HttpHeaders) session.getAttributes().get(HEADERS);
         String token = headers == null ? null
-                : Optional.ofNullable(bearer(headers)).orElseGet(() -> sameOrigin(headers) ? cookie(headers) : null);
+                : Optional.ofNullable(bearer(headers)).orElseGet(() -> cookieOrigin(headers) ? cookie(headers) : null);
         if (token != null && login(connection, token)) {
             return;
         }
@@ -681,11 +683,25 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
         return null;
     }
 
-    /** A browser sends the cookie from any site that opens a socket: accept it only from the backend's own origin. */
-    private static boolean sameOrigin(HttpHeaders headers) {
+    /**
+     * Frontends on another origin ({@code UB_CORS_ORIGINS}, docs/deployment.md) whose sockets may log in with the
+     * session cookie, besides the backend's own origin.
+     */
+    public void allowOrigins(Collection<String> origins) {
+        this.allowedOrigins = Set.copyOf(origins);
+    }
+
+    /**
+     * A browser sends the cookie from any site that opens a socket: accept it only from the backend's own origin and
+     * the allowed frontends.
+     */
+    private boolean cookieOrigin(HttpHeaders headers) {
         String origin = headers.getOrigin();
         if (origin == null) {
             return true; // not a browser
+        }
+        if (allowedOrigins.contains(origin)) {
+            return true;
         }
         try {
             URI uri = URI.create(origin);

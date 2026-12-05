@@ -58,4 +58,5 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [TypeScript client](docs/client.md) — `@unobase/client`: auth, typed SQL functions, storage
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables
+- [Deployment](docs/deployment.md) — the frontend: one build for every environment (`config.json`), any static host, the API on the same origin or its own (CORS); backend and database to be discussed
 - [Email](docs/email.md) — not in the POC

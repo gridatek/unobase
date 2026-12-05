@@ -2,15 +2,9 @@ export { createApp, isOpenPath, type AppOptions, type UnobaseApp } from './app.t
 export { AuthService, type Session } from './auth/service.ts';
 export { hashPassword, verifyPassword } from './auth/passwords.ts';
 export { hashToken, newToken, readToken } from './auth/tokens.ts';
-export {
-  ConfigError,
-  type Env,
-  type Environment,
-  ENVIRONMENTS,
-  loadConfig,
-  type UnobaseConfig,
-} from './config.ts';
+export { ConfigError, type Env, type Environment, ENVIRONMENTS, loadConfig, type UnobaseConfig } from './config.ts';
 export { type CurrentUser, type UnobaseEnv, requireUser } from './context.ts';
+export { cors, isOrigin } from './cors.ts';
 export { createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, createErrorHandler } from './errors.ts';
 export { flywayChecksum } from './migrations/checksum.ts';

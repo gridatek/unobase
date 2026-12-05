@@ -28,12 +28,15 @@ import dev.unobase.starter.storage.LocalFileStore;
 import dev.unobase.starter.storage.S3FileStore;
 import dev.unobase.starter.storage.StorageController;
 import dev.unobase.starter.web.ApiExceptionHandler;
+import dev.unobase.starter.web.CorsFilter;
 import dev.unobase.starter.web.ProjectApiExceptionHandler;
 import dev.unobase.starter.web.RequestErrorHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
@@ -203,6 +206,20 @@ public class UnobaseAutoConfiguration {
         return http.build();
     }
 
+    /**
+     * Frontends on another origin ({@code UB_CORS_ORIGINS}, docs/deployment.md): before the security filters, which
+     * preflight requests can't pass. Not registered without origins.
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "unobaseCorsFilter")
+    FilterRegistrationBean<CorsFilter> unobaseCorsFilter(UnobaseProperties properties) {
+        FilterRegistrationBean<CorsFilter> registration =
+                new FilterRegistrationBean<>(new CorsFilter(properties.getCors().getOrigins()));
+        registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 1);
+        registration.setEnabled(!properties.getCors().getOrigins().isEmpty());
+        return registration;
+    }
+
     // ---- Realtime ----------------------------------------------------------------------------
 
     /** Realtime events over SSE (docs/realtime.md): started and stopped with the application. */
@@ -220,6 +237,7 @@ public class UnobaseAutoConfiguration {
     @ConditionalOnMissingBean
     LiveHub unobaseLiveHub(UnobaseDb db, AuthService authService, RealtimeHub hub, UnobaseProperties properties) {
         LiveHub live = new LiveHub(db, authService, properties.getAuth().getCookieName());
+        live.allowOrigins(properties.getCors().getOrigins());
         hub.onLive(live::relayed);
         authService.onLogout(live::closeSession);
         return live;

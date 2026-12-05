@@ -26,6 +26,9 @@ unobase:
   api:
     # The project's own OpenAPI file for its custom endpoints: <location>/openapi.yaml (docs/openapi.md).
     location: ${UB_API_LOCATION:../api}
+  cors:
+    # Frontends on another origin, comma-separated (docs/deployment.md). Empty: the frontend is on the same origin.
+    origins: ${UB_CORS_ORIGINS:}
   auth:
     # Unset: secure (HTTPS-only) outside dev mode, not in dev mode.
     cookie-secure: ${UB_AUTH_COOKIE_SECURE:}

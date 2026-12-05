@@ -72,6 +72,8 @@ name: <project>
 | `UB_S3_CREATE_BUCKET` | Create the bucket on first use (development, CI) | `true` in Compose |
 | `UB_AUTH_COOKIE_SECURE` | Session cookie only over HTTPS. Unset: `false` in dev mode, `true` otherwise | `false` (local stack is plain HTTP) |
 | `UB_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)). Java: `unobase.api.location` | `projects/demo/api` (`/app/api` in Docker) |
+| `UB_CORS_ORIGINS` | Frontends on another origin allowed to call the backend with the session cookie, comma-separated `scheme://host[:port]` ([deployment.md](deployment.md#b-the-api-on-its-own-origin)). Empty: none | empty (same origin) |
+| `UB_BACKEND_URL` | Frontend image only: the backend's URL, written to the frontend's `config.json` when the container starts ([deployment.md](deployment.md#the-frontend)). Empty: same origin | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
 
 See `projects/demo/.env.example` for a complete example.

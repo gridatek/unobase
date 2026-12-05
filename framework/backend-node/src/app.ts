@@ -5,6 +5,7 @@ import { AuthService } from './auth/service.ts';
 import { readToken } from './auth/tokens.ts';
 import type { UnobaseConfig } from './config.ts';
 import type { UnobaseEnv } from './context.ts';
+import { cors } from './cors.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { loadProjectSpec } from './openapi/project.ts';
@@ -70,8 +71,15 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
     live.closeSession(tokenHash);
   });
 
+  live.allowOrigins(config.cors.origins);
+
   app.onError(createErrorHandler(config.devMode));
   app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
+
+  // Frontends on another origin (docs/deployment.md): before the login check, which preflight requests can't pass.
+  if (config.cors.origins.length > 0) {
+    app.use('*', cors(config.cors.origins));
+  }
 
   // Who is calling: the user of the session token (header or cookie), or null.
   app.use('*', async (c, next) => {

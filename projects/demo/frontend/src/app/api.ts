@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createClient, UnobaseClient } from '@unobase/client';
 
 import type { DemoEndpoints, DemoFunctions } from './api-types';
@@ -14,13 +14,21 @@ export type {
 } from './api-types';
 
 /**
- * The Unobase client for this app, on the same origin (nginx or the dev server proxies to the backend).
- * Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is handled here.
+ * The backend's URL, from `config.json` (read in main.ts, docs/deployment.md). Empty: the same origin, where nginx,
+ * the dev server or the CDN forwards the API paths to the backend.
+ */
+export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
+  factory: () => '',
+});
+
+/**
+ * The Unobase client for this app. Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is
+ * handled here (a backend on another origin must be on the same site, e.g. api.example.com for app.example.com).
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
   readonly client: UnobaseClient<DemoFunctions, DemoEndpoints> = createClient<
     DemoFunctions,
     DemoEndpoints
-  >({ auth: 'cookie' });
+  >({ auth: 'cookie', baseUrl: inject(BACKEND_URL) });
 }

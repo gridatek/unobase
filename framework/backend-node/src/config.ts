@@ -1,5 +1,7 @@
 import { resolve } from 'node:path';
 
+import { isOrigin } from './cors.ts';
+
 /**
  * Unobase settings, read from environment variables. The names are the same as for the Java backend
  * (docs/configuration.md), so one `.env` file works with either backend.
@@ -42,6 +44,13 @@ export interface UnobaseConfig {
     sessionDays: number;
     /** `UB_AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: false in dev mode, true otherwise. */
     cookieSecure: boolean;
+  };
+  cors: {
+    /**
+     * `UB_CORS_ORIGINS`: frontends on another origin allowed to call the API with the session cookie, comma-separated
+     * (docs/deployment.md). Default: none, the frontend is on the same origin.
+     */
+    origins: string[];
   };
   realtime: {
     /** `UB_REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/realtime.md). Default 24. */
@@ -120,6 +129,15 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
   };
 
   const devMode = bool('UB_DEV_MODE', 'false');
+  const corsOrigins = optional('UB_CORS_ORIGINS')
+    .split(',')
+    .map((o) => o.trim())
+    .filter((o) => o !== '');
+  for (const origin of corsOrigins) {
+    if (!isOrigin(origin)) {
+      problems.push(`UB_CORS_ORIGINS: "${origin}" is not an origin (scheme://host[:port], no path or trailing slash)`);
+    }
+  }
   const environment = get('UB_ENV', 'local');
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     problems.push(`UB_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
@@ -152,6 +170,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       sessionDays: 30,
       cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
     },
+    cors: { origins: corsOrigins },
     realtime: {
       retentionHours: hours('UB_REALTIME_RETENTION_HOURS', '24'),
     },

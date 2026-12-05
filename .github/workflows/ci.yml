@@ -73,7 +73,7 @@ jobs:
         run: ./mvnw -B verify
 
   e2e:
-    name: E2E (Docker Compose + Playwright, ${{ matrix.backend }} backend, ${{ matrix.storage }} storage)
+    name: E2E (Docker Compose + Playwright, ${{ matrix.backend }} backend, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -86,6 +86,10 @@ jobs:
       UB_BACKEND_APP: "${{ matrix.backend == 'node' && 'backend-node' || 'backend' }}"
       # A line only that backend logs at startup.
       BACKEND_STARTED: "${{ matrix.backend == 'node' && 'Unobase: listening on port 8080' || 'Started DemoApplication' }}"
+      # The frontend on another origin than the backend in the S3 jobs (docs/deployment.md): the browser calls
+      # http://localhost:10101 directly, with CORS and the session cookie (same site: only the port differs).
+      # Elsewhere the same origin, through nginx.
+      E2E_BACKEND_URL: "${{ matrix.storage == 's3' && 'http://localhost:10101' || '' }}"
     steps:
       - uses: actions/checkout@v7
 
@@ -103,7 +107,11 @@ jobs:
           cp .env.example .env
           sed -i "s/^UB_STORAGE_TYPE=.*/UB_STORAGE_TYPE=${{ matrix.storage }}/" .env
           sed -i "s/^UB_BACKEND_APP=.*/UB_BACKEND_APP=$UB_BACKEND_APP/" .env
+          sed -i "s#^UB_BACKEND_URL=.*#UB_BACKEND_URL=$E2E_BACKEND_URL#" .env
+          sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
+          # The frontend serves the deployment's config.json.
+          curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\""
           # The expected backend runs, with the expected storage.
           docker compose logs backend | grep "$BACKEND_STARTED"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
@@ -124,6 +132,7 @@ jobs:
           CI: 'true'
           NX_DAEMON: 'false'
           E2E_BASE_URL: http://localhost:10100
+          E2E_CORS_ORIGIN: http://localhost:10100
 
       - name: Check that files were stored in S3 (RustFS)
         if: matrix.storage == 's3'

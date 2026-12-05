@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * A frontend on another origin (docs/deployment.md): the backend's CORS answers for the origins of UB_CORS_ORIGINS.
+ * Runs when E2E_CORS_ORIGIN names one of them (CI sets it); the browser tests then run on a separate origin in the
+ * S3 jobs.
+ */
+
+const ALLOWED = process.env['E2E_CORS_ORIGIN'];
+const OTHER = 'https://not-allowed.example.com';
+
+test.skip(!ALLOWED, 'E2E_CORS_ORIGIN is not set');
+
+test('preflight: 204 with methods and headers for an allowed origin, 403 otherwise', async ({ request }) => {
+  const preflight = (origin: string) =>
+    request.fetch('/rpc/hello', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type',
+      },
+    });
+
+  const ok = await preflight(ALLOWED!);
+  expect(ok.status()).toBe(204);
+  expect(ok.headers()['access-control-allow-origin']).toBe(ALLOWED);
+  expect(ok.headers()['access-control-allow-credentials']).toBe('true');
+  expect(ok.headers()['access-control-allow-methods']).toBe('GET, POST, PUT, PATCH, DELETE');
+  expect(ok.headers()['access-control-allow-headers']).toBe('Accept, Authorization, Content-Type, Last-Event-ID');
+
+  const refused = await preflight(OTHER);
+  expect(refused.status()).toBe(403);
+  expect(await refused.json()).toEqual({ error: 'forbidden', message: 'Origin not allowed' });
+});
+
+test('answers carry the CORS headers for an allowed origin, errors included', async ({ request }) => {
+  const me = await request.get('/auth/me', { headers: { Origin: ALLOWED! } });
+  expect(me.status()).toBe(401);
+  expect(me.headers()['access-control-allow-origin']).toBe(ALLOWED);
+  expect(me.headers()['access-control-allow-credentials']).toBe('true');
+
+  const hello = await request.post('/rpc/hello', { headers: { Origin: ALLOWED! }, data: { name: 'cors' } });
+  expect(hello.status()).toBe(200);
+  expect(hello.headers()['access-control-allow-origin']).toBe(ALLOWED);
+});
+
+test('another origin gets no CORS headers, and the request itself is unchanged', async ({ request }) => {
+  const hello = await request.post('/rpc/hello', { headers: { Origin: OTHER }, data: { name: 'cors' } });
+  expect(hello.status()).toBe(200);
+  expect(hello.headers()['access-control-allow-origin']).toBeUndefined();
+});

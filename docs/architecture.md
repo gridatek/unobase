@@ -134,4 +134,4 @@ projects/
   - **Targets** (run tasks): `nx run <project>:up`, `nx run <project>:db-reset`, `nx run <project>:api-types` (generate the TypeScript types of the SQL functions; built, see [openapi.md](openapi.md#typescript-types-for-the-client)).
   - **Priority after the POC:** first "create project" (ports + starter files), then "new function / policy" (naming rule).
   - **During the POC:** no CLI — only `demo` exists; files are created by hand, and a few commands live as plain Nx targets or in the README.
-- **Deployment** — to be discussed.
+- **Deployment** — the frontend is decided ([deployment.md](deployment.md): one build, `config.json`, any static host, the API on the same origin or its own); the backend and the database are to be discussed.

@@ -14,5 +14,7 @@ RUN npx nx build demo-frontend --skip-nx-cache
 FROM nginx:1.30-alpine
 COPY projects/demo/frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /workspace/dist/projects/demo/frontend/browser /usr/share/nginx/html
+# config.json from UB_BACKEND_URL, written when the container starts (docs/deployment.md).
+COPY --chmod=755 projects/demo/frontend/write-config.sh /docker-entrypoint.d/40-unobase-config.sh
 EXPOSE 80
 HEALTHCHECK --interval=3s --timeout=3s --retries=20 CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

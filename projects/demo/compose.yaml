@@ -78,6 +78,8 @@ services:
       UB_ENV: ${UB_ENV:-local}
       # The images run with dev mode off; CI turns it on (UB_DEV_MODE=true) to compare the backends' API documents.
       UB_DEV_MODE: ${UB_DEV_MODE:-false}
+      # Frontends on another origin, comma-separated (docs/deployment.md). Empty: none.
+      UB_CORS_ORIGINS: ${UB_CORS_ORIGINS:-}
       # The image runs outside dev mode, which makes the session cookie HTTPS-only by default; locally the stack is
       # served over plain HTTP (http://localhost:10100), so the cookie must not be Secure.
       UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
@@ -105,6 +107,9 @@ services:
       dockerfile: projects/demo/frontend/Dockerfile
     ports:
       - "${UB_FRONTEND_PORT:-10100}:80"
+    environment:
+      # The backend on another origin (docs/deployment.md). Empty: the same origin, through nginx.
+      UB_BACKEND_URL: ${UB_BACKEND_URL:-}
     depends_on:
       backend:
         condition: service_healthy
