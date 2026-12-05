@@ -46,3 +46,6 @@ npm-debug.log
 Thumbs.db
 
 .angular
+
+# Screenshots pasted into the working folder (e.g. for Claude Code)
+/img.png
