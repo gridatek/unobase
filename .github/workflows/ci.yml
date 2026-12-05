@@ -184,7 +184,7 @@ jobs:
           cp .env.example .env
           docker compose --profile full up -d --build --wait --wait-timeout 300 backend
           docker compose logs backend | grep "Started DemoApplication"
-          docker compose logs backend | grep "Unobase: mode = dev"
+          docker compose logs backend | grep "Unobase: dev mode = on"
 
       - name: 'Phase 1 (Java): create user A, a project and a file'
         run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
