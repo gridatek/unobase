@@ -1,12 +1,12 @@
 -- Recurring jobs (docs/jobs.md): cron in UTC, declared in SQL, run by whichever backend instance takes them.
 --
---   SELECT jobs.schedule('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');
---   SELECT jobs.unschedule('nightly_cleanup');
+--   SELECT ub_jobs.schedule('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');
+--   SELECT ub_jobs.unschedule('nightly_cleanup');
 --
 -- These functions run with the caller's rights: the owner (migrations) and the application account.
 
 -- The values of one cron field: *, n, a-b, with an optional /step, comma-separated.
-CREATE OR REPLACE FUNCTION jobs.cron_values(field text, low integer, high integer)
+CREATE OR REPLACE FUNCTION ub_jobs.cron_values(field text, low integer, high integer)
 RETURNS integer[]
 LANGUAGE plpgsql
 IMMUTABLE
@@ -46,7 +46,7 @@ $$;
 -- The first time after `after` (excluded) matching a cron expression, in UTC: minute hour day-of-month month
 -- day-of-week (0 or 7 = Sunday), or @hourly, @daily, @weekly, @monthly, @yearly. As in cron, when both day fields
 -- are restricted, a day matching either matches.
-CREATE OR REPLACE FUNCTION jobs.next_run(cron text, after timestamptz)
+CREATE OR REPLACE FUNCTION ub_jobs.next_run(cron text, after timestamptz)
 RETURNS timestamptz
 LANGUAGE plpgsql
 STABLE
@@ -80,11 +80,11 @@ BEGIN
         RAISE EXCEPTION 'Invalid cron expression "%": 5 fields expected (minute hour day-of-month month day-of-week, UTC)',
             cron USING ERRCODE = '22023';
     END IF;
-    minutes := jobs.cron_values(f[1], 0, 59);
-    hours := jobs.cron_values(f[2], 0, 23);
-    doms := jobs.cron_values(f[3], 1, 31);
-    months := jobs.cron_values(f[4], 1, 12);
-    dows := ARRAY(SELECT DISTINCT CASE WHEN d = 7 THEN 0 ELSE d END FROM unnest(jobs.cron_values(f[5], 0, 7)) d);
+    minutes := ub_jobs.cron_values(f[1], 0, 59);
+    hours := ub_jobs.cron_values(f[2], 0, 23);
+    doms := ub_jobs.cron_values(f[3], 1, 31);
+    months := ub_jobs.cron_values(f[4], 1, 12);
+    dows := ARRAY(SELECT DISTINCT CASE WHEN d = 7 THEN 0 ELSE d END FROM unnest(ub_jobs.cron_values(f[5], 0, 7)) d);
     dom_any := f[3] LIKE '*%';
     dow_any := f[5] LIKE '*%';
 
@@ -121,16 +121,16 @@ $$;
 
 -- Declares (or changes) a recurring job. The same cron again keeps the next run time; a new cron starts from now.
 -- Returns the next run time.
-CREATE OR REPLACE FUNCTION jobs.schedule(name text, cron text, kind text, payload jsonb DEFAULT '{}')
+CREATE OR REPLACE FUNCTION ub_jobs.schedule(name text, cron text, kind text, payload jsonb DEFAULT '{}')
 RETURNS timestamptz
 LANGUAGE plpgsql
 SET search_path = pg_catalog
 AS $$
 #variable_conflict use_column
 DECLARE
-    next_at timestamptz := jobs.next_run(schedule.cron, now());
+    next_at timestamptz := ub_jobs.next_run(schedule.cron, now());
 BEGIN
-    INSERT INTO jobs.schedules AS s (name, cron, kind, payload, next_run_at)
+    INSERT INTO ub_jobs.schedules AS s (name, cron, kind, payload, next_run_at)
     VALUES (schedule.name, schedule.cron, schedule.kind, coalesce(schedule.payload, '{}'), next_at)
     ON CONFLICT (name) DO UPDATE
         SET cron = EXCLUDED.cron,
@@ -143,19 +143,19 @@ END
 $$;
 
 -- Removes a recurring job. False if there was none of that name.
-CREATE OR REPLACE FUNCTION jobs.unschedule(name text)
+CREATE OR REPLACE FUNCTION ub_jobs.unschedule(name text)
 RETURNS boolean
 LANGUAGE sql
 SET search_path = pg_catalog
 AS $$
-    WITH deleted AS (DELETE FROM jobs.schedules s WHERE s.name = unschedule.name RETURNING 1)
+    WITH deleted AS (DELETE FROM ub_jobs.schedules s WHERE s.name = unschedule.name RETURNING 1)
     SELECT count(*) > 0 FROM deleted
 $$;
 
 -- Called by the backends every few seconds: one job per due schedule (run as system), then its next run time.
 -- Instances never create the same run twice (SKIP LOCKED); while the previous run is pending or running, the next is
 -- skipped (its unique key). Returns how many jobs were created.
-CREATE OR REPLACE FUNCTION jobs.enqueue_due()
+CREATE OR REPLACE FUNCTION ub_jobs.enqueue_due()
 RETURNS integer
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -166,14 +166,14 @@ DECLARE
     n       integer;
 BEGIN
     FOR due IN
-        SELECT * FROM jobs.schedules WHERE next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED
+        SELECT * FROM ub_jobs.schedules WHERE next_run_at <= now() ORDER BY next_run_at FOR UPDATE SKIP LOCKED
     LOOP
-        INSERT INTO jobs.jobs (kind, payload, run_as, unique_key)
+        INSERT INTO ub_jobs.jobs (kind, payload, run_as, unique_key)
         VALUES (due.kind, due.payload, 'system', 'schedule:' || due.name)
         ON CONFLICT DO NOTHING;
         GET DIAGNOSTICS n = ROW_COUNT;
         created := created + n;
-        UPDATE jobs.schedules SET last_run_at = now(), next_run_at = jobs.next_run(due.cron, now())
+        UPDATE ub_jobs.schedules SET last_run_at = now(), next_run_at = ub_jobs.next_run(due.cron, now())
         WHERE schedules.name = due.name;
     END LOOP;
     IF created > 0 THEN

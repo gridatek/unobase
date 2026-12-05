@@ -8,16 +8,16 @@ See also: [jobs.md](jobs.md) · [authentication.md](authentication.md) · [confi
 
 ```sql
 -- In a function or trigger: sent after the transaction commits, never if it rolls back.
-PERFORM email.send('ana@example.com', 'Your export is ready', 'Hello Ana, ...');
-PERFORM email.send('ana@example.com', 'Your export is ready', 'Hello Ana, ...', '<p>Hello <b>Ana</b>, ...</p>');
+PERFORM ub_email.send('ana@example.com', 'Your export is ready', 'Hello Ana, ...');
+PERFORM ub_email.send('ana@example.com', 'Your export is ready', 'Hello Ana, ...', '<p>Hello <b>Ana</b>, ...</p>');
 
--- To a user, by id (request roles can't read auth.users: this looks the address up).
-PERFORM email.send_to_user(project.owner_id, 'Your project is ready', 'Hello, ...');
+-- To a user, by id (request roles can't read ub_auth.users: this looks the address up).
+PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello, ...');
 ```
 
 | Argument | Meaning |
 |---|---|
-| `recipient` (`email.send`) / `user_id` (`email.send_to_user`) | One address, or one user |
+| `recipient` (`ub_email.send`) / `user_id` (`ub_email.send_to_user`) | One address, or one user |
 | `subject` | One line, not empty |
 | `body` | The plain text, always required: every client can read it |
 | `html` | Optional: the HTML version, shown by clients that can |
@@ -26,9 +26,9 @@ PERFORM email.send_to_user(project.owner_id, 'Your project is ready', 'Hello, ..
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… up to 5 attempts), then kept as `failed` with the error.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
 - **No template engine:** the function or code that sends the email writes its text (`format()` in SQL).
-- **From code:** the backend's code sends the same way, by calling `email.send` in its own transaction (`db.asCurrentUser(jdbc -> jdbc.sql("SELECT email.send(...)")...)` in Java, ``sql`SELECT email.send(...)` `` in Node). The job kind `send_email` is the framework's: don't register a handler for it.
+- **From code:** the backend's code sends the same way, by calling `ub_email.send` in its own transaction (`db.asCurrentUser(jdbc -> jdbc.sql("SELECT ub_email.send(...)")...)` in Java, ``sql`SELECT ub_email.send(...)` `` in Node). The job kind `send_email` is the framework's: don't register a handler for it.
 
-**In the demo**, creating a project emails its owner (`email.send_to_user` in the trigger of `db/functions/R__1_080_project_jobs.sql`).
+**In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `db/functions/R__1_080_project_jobs.sql`).
 
 ## The mail server
 
@@ -74,7 +74,7 @@ To keep emails out of spam, the sending domain needs three DNS records, given by
 
 ## How it works
 
-- **SQL:** the `email` schema (starter migration `V11__create_email.sql`) holds only functions, `email.send` and `email.send_to_user` (`db/functions/R__1_019_email.sql`): they check their input, then call `jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `auth.users`; the job still runs as the caller.
+- **SQL:** the `ub_email` schema (starter migration `V11__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`db/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
 - **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `SmtpMailer` (Spring's `JavaMailSender`) or `LogMailer` in Java, `nodemailer` or the log in Node (`framework/backend-node/src/email/mailer.ts`).
 
 ## Tests

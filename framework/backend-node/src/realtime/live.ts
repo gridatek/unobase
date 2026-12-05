@@ -334,13 +334,13 @@ export class LiveHub {
           return;
         }
         await this.#db.sql`
-          INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+          INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state)
           VALUES (${stored}, ${connection.id}, ${user.id}, CAST(${JSON.stringify(state)} AS text)::jsonb)
           ON CONFLICT (channel, connection_id) DO UPDATE SET state = EXCLUDED.state, seen_at = now()`;
         if (!this.#connections.has(connection) || !connection.channels.has(stored)) {
           // Left or closed while writing: remove what was just written.
           await this.#db
-            .sql`DELETE FROM realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
+            .sql`DELETE FROM ub_realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
           return;
         }
         connection.tracked.set(stored, state);
@@ -378,7 +378,7 @@ export class LiveHub {
   /** The members of a channel, on every instance. */
   async #members(stored: string): Promise<Member[]> {
     const rows = await this.#db.sql<Member[]>`
-      SELECT connection_id::text AS key, user_id::text AS user, state FROM realtime.presence
+      SELECT connection_id::text AS key, user_id::text AS user, state FROM ub_realtime.presence
       WHERE channel = ${stored} AND seen_at > now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
       ORDER BY seen_at`;
     return rows.map((r) => ({ key: r.key, user: r.user, state: r.state }));
@@ -417,7 +417,8 @@ export class LiveHub {
 
   async #announceUntrack(connection: Connection, stored: string): Promise<void> {
     try {
-      await this.#db.sql`DELETE FROM realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
+      await this.#db
+        .sql`DELETE FROM ub_realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
     } finally {
       // Even when the database is unreachable: the row then expires (and is announced again, which is harmless).
       await this.#presence(stored, [], [{ key: connection.id, user: connection.user!.id }]);
@@ -435,12 +436,12 @@ export class LiveHub {
       );
       if (mine.length > 0) {
         const added = await this.#db.sql<(Member & { channel: string })[]>`
-          INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+          INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state)
           SELECT t.channel, t.connection_id, t.user_id, t.state::jsonb
           FROM unnest(${mine.map((m) => m.stored)}::text[], ${mine.map((m) => m.key)}::uuid[],
                       ${mine.map((m) => m.user)}::uuid[], ${mine.map((m) => JSON.stringify(m.state))}::text[])
                AS t(channel, connection_id, user_id, state)
-          WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = t.user_id)
+          WHERE EXISTS (SELECT 1 FROM ub_auth.users u WHERE u.id = t.user_id)
           ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
           RETURNING channel, connection_id::text AS key, user_id::text AS user, state, (xmax = 0) AS inserted`;
         for (const row of added.filter((r) => (r as unknown as { inserted: boolean }).inserted)) {
@@ -448,7 +449,7 @@ export class LiveHub {
         }
       }
       const expired = await this.#db.sql<(Leave & { channel: string })[]>`
-        DELETE FROM realtime.presence
+        DELETE FROM ub_realtime.presence
         WHERE seen_at < now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
         RETURNING channel, connection_id::text AS key, user_id::text AS user`;
       const byChannel = new Map<string, Leave[]>();

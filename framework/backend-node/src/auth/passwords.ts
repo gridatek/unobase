@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 
 /**
  * Password hashes in the Spring Security format (DelegatingPasswordEncoder), so both backends read the same
- * `auth.users.password_hash`: `{bcrypt}` followed by a bcrypt hash, cost 10. Spring accepts the `$2b$` hashes written
+ * `ub_auth.users.password_hash`: `{bcrypt}` followed by a bcrypt hash, cost 10. Spring accepts the `$2b$` hashes written
  * here, and these functions accept Spring's `$2a$` hashes.
  */
 const PREFIX = '{bcrypt}';

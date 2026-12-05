@@ -6,7 +6,7 @@ package dev.unobase.starter.email;
  */
 public interface Mailer {
 
-    /** The job kind of an email: enqueued by {@code email.send()} in SQL. */
+    /** The job kind of an email: enqueued by {@code ub_email.send()} in SQL. */
     String SEND_EMAIL = "send_email";
 
     /** For the startup log, e.g. {@code smtp (smtp.example.com:587, starttls)}. */

@@ -77,7 +77,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     log(`warning: no UB_SMTP_HOST in ${config.environment}: emails are only written to the log`);
   }
   const jobs = new JobWorker(db, config.jobs);
-  // Emails enqueued by email.send() in SQL (docs/email.md).
+  // Emails enqueued by ub_email.send() in SQL (docs/email.md).
   jobs.handle(SEND_EMAIL, sendEmailHandler(mailer));
   options.configure?.(app, { config, db, store, jobs, mailer });
   if (config.devMode) {

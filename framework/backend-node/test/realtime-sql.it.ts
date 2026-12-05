@@ -1,7 +1,7 @@
 /**
  * The realtime SQL foundation (docs/realtime.md, step 1), on PostgreSQL migrated by Flyway with the demo's db/ folder:
  * events published from SQL with the change, the user and project channels, rollback, NOTIFY, permissions, and
- * realtime.authorize. The backends' delivery (SSE, WebSocket) comes in the next steps. Needs Docker.
+ * ub_realtime.authorize. The backends' delivery (SSE, WebSocket) comes in the next steps. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -32,7 +32,7 @@ interface EventRow {
 
 async function newUser(): Promise<string> {
   const id = randomUUID();
-  await database.owner`INSERT INTO auth.users (id, email, password_hash) VALUES (${id}, ${`${id}@example.com`}, 'x')`;
+  await database.owner`INSERT INTO ub_auth.users (id, email, password_hash) VALUES (${id}, ${`${id}@example.com`}, 'x')`;
   return id;
 }
 
@@ -42,7 +42,7 @@ async function events(...channels: string[]): Promise<EventRow[]> {
     (sql) =>
       sql<
         EventRow[]
-      >`SELECT id, tx, channel, event, payload FROM realtime.events WHERE channel IN ${sql(channels)} ORDER BY id`,
+      >`SELECT id, tx, channel, event, payload FROM ub_realtime.events WHERE channel IN ${sql(channels)} ORDER BY id`,
   );
   return [...rows];
 }
@@ -114,7 +114,7 @@ test("deleting a project notifies its owner and the project's channel, in one tr
   );
 });
 
-test('realtime.authorize decides who may subscribe, as the user (RLS)', async () => {
+test('ub_realtime.authorize decides who may subscribe, as the user (RLS)', async () => {
   const alice = await newUser();
   const bob = await newUser();
   const project = await createProject(alice, 'Private');
@@ -125,7 +125,7 @@ test('realtime.authorize decides who may subscribe, as the user (RLS)', async ()
         (
           await sql<
             { ok: boolean }[]
-          >`SELECT realtime.authorize(${channel}) AS ok`
+          >`SELECT ub_realtime.authorize(${channel}) AS ok`
         )[0]!.ok,
     );
 
@@ -148,8 +148,8 @@ test('realtime.authorize decides who may subscribe, as the user (RLS)', async ()
 test('request roles publish only through the functions, and never read events', async () => {
   const user = await newUser();
   for (const statement of [
-    'SELECT * FROM realtime.events',
-    "INSERT INTO realtime.events (channel, event) VALUES ('x', 'y')",
+    'SELECT * FROM ub_realtime.events',
+    "INSERT INTO ub_realtime.events (channel, event) VALUES ('x', 'y')",
   ]) {
     await assert.rejects(
       db.asUser(user, (sql) => sql.unsafe(statement)),
@@ -158,14 +158,14 @@ test('request roles publish only through the functions, and never read events', 
   }
   await db.asUser(
     user,
-    (sql) => sql`SELECT realtime.publish('room:general', 'hello', '{"x": 1}')`,
+    (sql) => sql`SELECT ub_realtime.publish('room:general', 'hello', '{"x": 1}')`,
   );
   const [stored] = await events('room:general');
   assert.equal(stored?.event, 'hello');
 
   // The application account can delete (retention).
   const deleted = await db.asSystem(
-    (sql) => sql`DELETE FROM realtime.events WHERE channel = 'room:general'`,
+    (sql) => sql`DELETE FROM ub_realtime.events WHERE channel = 'room:general'`,
   );
   assert.equal(deleted.count, 1);
 });
@@ -173,9 +173,9 @@ test('request roles publish only through the functions, and never read events', 
 test('channels, event names and payloads are checked (22023: invalid input)', async () => {
   const user = await newUser();
   for (const statement of [
-    "SELECT realtime.publish('bad channel!', 'e')",
-    "SELECT realtime.publish('room:a', '1bad')",
-    "SELECT realtime.publish('room:a', 'e', jsonb_build_object('big', repeat('x', 5000)))",
+    "SELECT ub_realtime.publish('bad channel!', 'e')",
+    "SELECT ub_realtime.publish('room:a', '1bad')",
+    "SELECT ub_realtime.publish('room:a', 'e', jsonb_build_object('big', repeat('x', 5000)))",
   ]) {
     await assert.rejects(
       db.asUser(user, (sql) => sql.unsafe(statement)),
@@ -186,6 +186,6 @@ test('channels, event names and payloads are checked (22023: invalid input)', as
   // No user: nothing to do, and the change it belongs to is not failed.
   await db.asUser(
     user,
-    (sql) => sql`SELECT realtime.notify_user(NULL, 'ignored')`,
+    (sql) => sql`SELECT ub_realtime.notify_user(NULL, 'ignored')`,
   );
 });

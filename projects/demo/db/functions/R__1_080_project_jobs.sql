@@ -3,16 +3,16 @@
 -- Creating a project enqueues three jobs, run after the request as the project's owner:
 --   - summarize_project: a SQL handler (below), fills the project's summary;
 --   - announce_project: a code handler in both demo backends (ProjectJobs.java, main.ts), logs a line;
---   - an email to the owner (docs/email.md): email.send_to_user, a send_email job sent by the backend.
+--   - an email to the owner (docs/email.md): ub_email.send_to_user, a send_email job sent by the backend.
 
 CREATE OR REPLACE FUNCTION private.projects_jobs()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    PERFORM jobs.enqueue('summarize_project', jsonb_build_object('id', NEW.id));
-    PERFORM jobs.enqueue('announce_project', jsonb_build_object('id', NEW.id));
-    PERFORM email.send_to_user(
+    PERFORM ub_jobs.enqueue('summarize_project', jsonb_build_object('id', NEW.id));
+    PERFORM ub_jobs.enqueue('announce_project', jsonb_build_object('id', NEW.id));
+    PERFORM ub_email.send_to_user(
         NEW.owner_id,
         format('Your project "%s" is ready', NEW.name),
         format(E'Hello,\n\nYour project "%s" was created.\n\n- The Unobase demo', NEW.name));
@@ -25,7 +25,7 @@ CREATE OR REPLACE TRIGGER projects_jobs
     FOR EACH ROW EXECUTE FUNCTION private.projects_jobs();
 
 -- Runs as the owner (RLS applies): another user's project would be invisible here.
-CREATE OR REPLACE FUNCTION jobs_handlers.summarize_project(payload jsonb)
+CREATE OR REPLACE FUNCTION ub_jobs_handlers.summarize_project(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
@@ -44,14 +44,14 @@ END
 $$;
 
 -- A recurring job: every night at 03:00 UTC, run as system (the application account, without a user: RLS would
--- hide every project, but it can read auth.users).
-CREATE OR REPLACE FUNCTION jobs_handlers.count_users(payload jsonb)
+-- hide every project, but it can read ub_auth.users).
+CREATE OR REPLACE FUNCTION ub_jobs_handlers.count_users(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    RAISE LOG 'Demo: % users', (SELECT count(*) FROM auth.users);
+    RAISE LOG 'Demo: % users', (SELECT count(*) FROM ub_auth.users);
 END
 $$;
 
-SELECT jobs.schedule('demo_nightly', '0 3 * * *', 'count_users');
+SELECT ub_jobs.schedule('demo_nightly', '0 3 * * *', 'count_users');

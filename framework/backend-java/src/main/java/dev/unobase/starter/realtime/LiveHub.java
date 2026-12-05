@@ -39,7 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Live channels over WebSocket (live.ts), docs/realtime.md: join, leave and broadcast, not stored, and presence (kept
- * in realtime.presence). Broadcasts and presence changes are delivered right away to this instance's connections and
+ * in ub_realtime.presence). Broadcasts and presence changes are delivered right away to this instance's connections and
  * relayed to the other instances through NOTIFY (received by {@link RealtimeHub}'s listener).
  */
 public class LiveHub extends TextWebSocketHandler implements HandshakeInterceptor, SmartLifecycle {
@@ -388,7 +388,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
                     return;
                 }
                 db.asSystem(jdbc -> jdbc.sql("""
-                        INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+                        INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state)
                         VALUES (?, CAST(? AS uuid), ?, CAST(? AS jsonb))
                         ON CONFLICT (channel, connection_id) DO UPDATE SET state = EXCLUDED.state, seen_at = now()""")
                         .param(stored).param(connection.id).param(user.id()).param(stateJson).update());
@@ -463,7 +463,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     private List<ObjectNode> members(String stored) {
         return db.asSystem(jdbc -> jdbc.sql("""
                 SELECT connection_id::text AS key, user_id::text AS user_id, state::text AS state
-                FROM realtime.presence
+                FROM ub_realtime.presence
                 WHERE channel = ? AND seen_at > now() - make_interval(secs => CAST(? AS double precision))
                 ORDER BY seen_at""")
                 .param(stored).param(expiry())
@@ -521,7 +521,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
 
     private void deleteMember(String stored, String key) {
         db.asSystem(jdbc -> jdbc.sql(
-                        "DELETE FROM realtime.presence WHERE channel = ? AND connection_id = CAST(? AS uuid)")
+                        "DELETE FROM ub_realtime.presence WHERE channel = ? AND connection_id = CAST(? AS uuid)")
                 .param(stored).param(key).update());
     }
 
@@ -561,11 +561,11 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
             if (!mine.isEmpty()) {
                 String rows = JSON.writeValueAsString(mine);
                 List<Map.Entry<String, ObjectNode>> added = db.asSystem(jdbc -> jdbc.sql("""
-                        INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+                        INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state)
                         SELECT t.channel, t.connection_id, t.user_id, t.state
                         FROM jsonb_to_recordset(CAST(? AS jsonb))
                              AS t(channel text, connection_id uuid, user_id uuid, state jsonb)
-                        WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = t.user_id)
+                        WHERE EXISTS (SELECT 1 FROM ub_auth.users u WHERE u.id = t.user_id)
                         ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
                         RETURNING channel, connection_id::text AS key, user_id::text AS user_id, state::text AS state,
                                   (xmax = 0) AS inserted""")
@@ -583,7 +583,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
             }
             Map<String, List<ObjectNode>> expired = new LinkedHashMap<>();
             db.asSystem(jdbc -> jdbc.sql("""
-                    DELETE FROM realtime.presence
+                    DELETE FROM ub_realtime.presence
                     WHERE seen_at < now() - make_interval(secs => CAST(? AS double precision))
                     RETURNING channel, connection_id::text AS key, user_id::text AS user_id""")
                     .param(expiry())

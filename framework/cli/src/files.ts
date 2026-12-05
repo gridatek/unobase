@@ -74,7 +74,7 @@ export function plan(kind: FileKind, name: string, existing: string[], env = 'sh
         folder: 'functions',
         fileName: `R__1_${nextOrder(existing, 1)}_${id}.sql`,
         content: `-- Exposed at POST /rpc/${id}: functions in the public schema are the API (docs/architecture.md).
--- Runs with the caller's rights, so RLS applies; auth.user_id() is the logged-in user (null when anonymous).
+-- Runs with the caller's rights, so RLS applies; ub_auth.user_id() is the logged-in user (null when anonymous).
 CREATE OR REPLACE FUNCTION public.${id}()
 RETURNS text
 LANGUAGE sql
@@ -94,8 +94,8 @@ COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API docu
 -- ALTER TABLE private.${id} ENABLE ROW LEVEL SECURITY;
 -- DROP POLICY IF EXISTS ${id}_owner ON private.${id};
 -- CREATE POLICY ${id}_owner ON private.${id}
---     USING (owner_id = auth.user_id())
---     WITH CHECK (owner_id = auth.user_id());
+--     USING (owner_id = ub_auth.user_id())
+--     WITH CHECK (owner_id = ub_auth.user_id());
 `,
       };
     case 'seed': {

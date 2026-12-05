@@ -458,8 +458,8 @@ paths: {}
 const REALTIME_AUTHORIZE = `-- Who may subscribe to which realtime channel (docs/realtime.md, "Channels"). Run by the backend as the user, so RLS
 -- applies. The \`user\` channel (the user's own events) is handled by the backend and always allowed; anything this
 -- function doesn't accept is refused. Add your channels, e.g.
---   WHEN channel ~ '^room:[a-z0-9-]+$' THEN auth.user_id() IS NOT NULL
-CREATE OR REPLACE FUNCTION realtime.authorize(channel text)
+--   WHEN channel ~ '^room:[a-z0-9-]+$' THEN ub_auth.user_id() IS NOT NULL
+CREATE OR REPLACE FUNCTION ub_realtime.authorize(channel text)
 RETURNS boolean
 LANGUAGE sql
 STABLE

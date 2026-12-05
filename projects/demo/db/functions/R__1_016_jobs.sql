@@ -1,17 +1,17 @@
 -- Background jobs (docs/jobs.md): enqueue from SQL; claim, finish and retry, called by the backends.
 --
---   PERFORM jobs.enqueue('send_welcome_email', jsonb_build_object('user_id', NEW.id));
---   PERFORM jobs.enqueue('rebuild_report', jsonb_build_object('id', p_id), run_at => now() + interval '10 minutes',
+--   PERFORM ub_jobs.enqueue('send_welcome_email', jsonb_build_object('user_id', NEW.id));
+--   PERFORM ub_jobs.enqueue('rebuild_report', jsonb_build_object('id', p_id), run_at => now() + interval '10 minutes',
 --                        unique_key => 'report:' || p_id);
 --
--- jobs.enqueue is SECURITY DEFINER: request roles (anon, authenticated) can enqueue, but can't read or change
--- jobs.jobs. The other functions run with the caller's rights: only the application account (the backends) and the
+-- ub_jobs.enqueue is SECURITY DEFINER: request roles (anon, authenticated) can enqueue, but can't read or change
+-- ub_jobs.jobs. The other functions run with the caller's rights: only the application account (the backends) and the
 -- owner can use them.
 
 -- Enqueues a job, run after the transaction commits (never if it rolls back), as whoever enqueued it: the logged-in
 -- user, anon, or the application account (system). Returns the job's id; with a unique_key, while a job with that key
 -- is pending or running, returns that job's id and enqueues nothing.
-CREATE OR REPLACE FUNCTION jobs.enqueue(
+CREATE OR REPLACE FUNCTION ub_jobs.enqueue(
     kind         text,
     payload      jsonb       DEFAULT '{}',
     run_at       timestamptz DEFAULT now(),
@@ -44,20 +44,20 @@ BEGIN
 
     IF caller_role = 'authenticated' THEN
         job_run_as := 'user';
-        job_user := auth.user_id();
+        job_user := ub_auth.user_id();
         IF job_user IS NULL THEN
-            RAISE EXCEPTION 'jobs.enqueue: role authenticated without app.user_id' USING ERRCODE = '42501';
+            RAISE EXCEPTION 'ub_jobs.enqueue: role authenticated without app.user_id' USING ERRCODE = '42501';
         END IF;
     ELSIF caller_role = 'anon' THEN
         job_run_as := 'anon';
     ELSIF caller_role = 'none' THEN
         job_run_as := 'system';
     ELSE
-        RAISE EXCEPTION 'jobs.enqueue: unknown role %', caller_role USING ERRCODE = '42501';
+        RAISE EXCEPTION 'ub_jobs.enqueue: unknown role %', caller_role USING ERRCODE = '42501';
     END IF;
 
     FOR attempt IN 1..3 LOOP
-        INSERT INTO jobs.jobs (kind, payload, run_as, user_id, run_at, unique_key, max_attempts)
+        INSERT INTO ub_jobs.jobs (kind, payload, run_as, user_id, run_at, unique_key, max_attempts)
         VALUES (enqueue.kind, enqueue.payload, job_run_as, job_user, coalesce(enqueue.run_at, now()),
                 enqueue.unique_key, enqueue.max_attempts)
         ON CONFLICT DO NOTHING
@@ -67,36 +67,36 @@ BEGIN
             PERFORM pg_notify('unobase_jobs', '');
             RETURN job_id;
         END IF;
-        SELECT j.id INTO job_id FROM jobs.jobs j
+        SELECT j.id INTO job_id FROM ub_jobs.jobs j
         WHERE j.unique_key = enqueue.unique_key AND j.status IN ('pending', 'running');
         IF job_id IS NOT NULL THEN
             RETURN job_id;
         END IF;
         -- That job just finished: try again.
     END LOOP;
-    RAISE EXCEPTION 'jobs.enqueue: could not enqueue % (unique key %)', kind, unique_key;
+    RAISE EXCEPTION 'ub_jobs.enqueue: could not enqueue % (unique key %)', kind, unique_key;
 END
 $$;
 
 -- Called by the backends: takes up to how_many due jobs of the kinds this instance can run (its code handlers, plus
--- any kind with a SQL handler jobs_handlers.<kind>(jsonb)), and leases them. Jobs whose lease ended (their instance
+-- any kind with a SQL handler ub_jobs_handlers.<kind>(jsonb)), and leases them. Jobs whose lease ended (their instance
 -- stopped) are taken again, or failed when no attempt is left. Instances never take the same job (SKIP LOCKED).
-CREATE OR REPLACE FUNCTION jobs.claim(kinds text[], how_many integer, lease_seconds integer DEFAULT 300)
-RETURNS SETOF jobs.jobs
+CREATE OR REPLACE FUNCTION ub_jobs.claim(kinds text[], how_many integer, lease_seconds integer DEFAULT 300)
+RETURNS SETOF ub_jobs.jobs
 LANGUAGE sql
 SET search_path = pg_catalog
 AS $$
-    UPDATE jobs.jobs
+    UPDATE ub_jobs.jobs
     SET status = 'failed', finished_at = now(), locked_until = NULL,
         last_error = 'Not finished before its lease ended (its instance stopped, or it ran too long)'
     WHERE status = 'running' AND locked_until < now() AND attempts >= max_attempts;
 
-    UPDATE jobs.jobs j
+    UPDATE ub_jobs.jobs j
     SET status = 'running', attempts = j.attempts + 1, locked_until = now() + make_interval(secs => lease_seconds)
     FROM (
-        SELECT c.id FROM jobs.jobs c
+        SELECT c.id FROM ub_jobs.jobs c
         WHERE ((c.status = 'pending' AND c.run_at <= now()) OR (c.status = 'running' AND c.locked_until < now()))
-          AND (c.kind = ANY (kinds) OR to_regprocedure('jobs_handlers.' || c.kind || '(jsonb)') IS NOT NULL)
+          AND (c.kind = ANY (kinds) OR to_regprocedure('ub_jobs_handlers.' || c.kind || '(jsonb)') IS NOT NULL)
         ORDER BY c.run_at, c.id
         LIMIT how_many
         FOR UPDATE OF c SKIP LOCKED
@@ -107,13 +107,13 @@ $$;
 
 -- Called by the backends: the attempt succeeded. False if the job isn't this attempt's anymore (its lease ended and
 -- another instance took it): a SQL handler's transaction is then rolled back.
-CREATE OR REPLACE FUNCTION jobs.finish(job_id bigint, attempt integer)
+CREATE OR REPLACE FUNCTION ub_jobs.finish(job_id bigint, attempt integer)
 RETURNS boolean
 LANGUAGE sql
 SET search_path = pg_catalog
 AS $$
     WITH done AS (
-        UPDATE jobs.jobs SET status = 'done', finished_at = now(), locked_until = NULL
+        UPDATE ub_jobs.jobs SET status = 'done', finished_at = now(), locked_until = NULL
         WHERE id = job_id AND attempts = attempt AND status = 'running'
         RETURNING 1
     )
@@ -122,12 +122,12 @@ $$;
 
 -- Called by the backends: the attempt failed. Retried after 5 s, 10 s, 20 s... (at most 1 hour), or failed for good
 -- after max_attempts. Returns the new status (pending or failed), or null if the job isn't this attempt's anymore.
-CREATE OR REPLACE FUNCTION jobs.fail(job_id bigint, attempt integer, error text)
+CREATE OR REPLACE FUNCTION ub_jobs.fail(job_id bigint, attempt integer, error text)
 RETURNS text
 LANGUAGE sql
 SET search_path = pg_catalog
 AS $$
-    UPDATE jobs.jobs
+    UPDATE ub_jobs.jobs
     SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
         run_at = CASE WHEN attempts >= max_attempts THEN run_at
                       ELSE now() + make_interval(secs => least(5 * power(2, attempts - 1), 3600)) END,
@@ -139,13 +139,13 @@ AS $$
 $$;
 
 -- Called by the backends every hour: deletes done and failed jobs finished more than retention_days ago.
-CREATE OR REPLACE FUNCTION jobs.cleanup(retention_days integer)
+CREATE OR REPLACE FUNCTION ub_jobs.cleanup(retention_days integer)
 RETURNS integer
 LANGUAGE sql
 SET search_path = pg_catalog
 AS $$
     WITH deleted AS (
-        DELETE FROM jobs.jobs
+        DELETE FROM ub_jobs.jobs
         WHERE status IN ('done', 'failed') AND finished_at < now() - make_interval(days => retention_days)
         RETURNING 1
     )

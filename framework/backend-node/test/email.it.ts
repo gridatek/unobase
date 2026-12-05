@@ -1,5 +1,5 @@
 /**
- * Email (docs/email.md): email.send() and email.send_to_user() in SQL enqueue send_email jobs, which the worker sends
+ * Email (docs/email.md): ub_email.send() and ub_email.send_to_user() in SQL enqueue send_email jobs, which the worker sends
  * over SMTP to a real Mailpit (the same image as Docker Compose). On PostgreSQL migrated by Flyway with the demo's
  * db/ folder. Needs Docker.
  */
@@ -91,14 +91,14 @@ const address = () => `user-${randomUUID()}@example.com`;
 
 async function newUser(): Promise<{ id: string; email: string }> {
   const user = { id: randomUUID(), email: address() };
-  await database.owner`INSERT INTO auth.users (id, email, password_hash) VALUES (${user.id}, ${user.email}, 'x')`;
+  await database.owner`INSERT INTO ub_auth.users (id, email, password_hash) VALUES (${user.id}, ${user.email}, 'x')`;
   return user;
 }
 
-test('email.send: text and HTML, from UB_EMAIL_FROM, sent after the transaction commits', async () => {
+test('ub_email.send: text and HTML, from UB_EMAIL_FROM, sent after the transaction commits', async () => {
   await startWorker();
   const to = address();
-  await db.asSystem((sql) => sql`SELECT email.send(${to}, 'Hello', 'Hi there', '<p>Hi <b>there</b></p>')`);
+  await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Hello', 'Hi there', '<p>Hi <b>there</b></p>')`);
 
   const [mail] = await inbox(to);
   assert.equal(mail!.Subject, 'Hello');
@@ -111,22 +111,23 @@ test('nothing is sent when the transaction rolls back', async () => {
   const to = address();
   await assert.rejects(
     db.asSystem(async (sql) => {
-      await sql`SELECT email.send(${to}, 'Never', 'Never sent')`;
+      await sql`SELECT ub_email.send(${to}, 'Never', 'Never sent')`;
       throw new Error('roll back');
     }),
     /roll back/,
   );
-  const [{ count }] = await database.owner`SELECT count(*)::int AS count FROM jobs.jobs WHERE payload ->> 'to' = ${to}`;
+  const [{ count }] =
+    await database.owner`SELECT count(*)::int AS count FROM ub_jobs.jobs WHERE payload ->> 'to' = ${to}`;
   assert.equal(count, 0);
 });
 
-test('email.send_to_user: by user id, from a request (the job runs as the user)', async () => {
+test('ub_email.send_to_user: by user id, from a request (the job runs as the user)', async () => {
   await startWorker();
   const user = await newUser();
-  await db.asUser(user.id, (sql) => sql`SELECT email.send_to_user(${user.id}, 'For you', 'Personal')`);
+  await db.asUser(user.id, (sql) => sql`SELECT ub_email.send_to_user(${user.id}, 'For you', 'Personal')`);
   const [mail] = await inbox(user.email);
   assert.equal(mail!.Subject, 'For you');
-  const [job] = await database.owner`SELECT run_as, user_id FROM jobs.jobs WHERE payload ->> 'to' = ${user.email}`;
+  const [job] = await database.owner`SELECT run_as, user_id FROM ub_jobs.jobs WHERE payload ->> 'to' = ${user.email}`;
   assert.deepEqual({ ...job }, { run_as: 'user', user_id: user.id });
 });
 
@@ -141,14 +142,14 @@ test('the demo emails a project to its owner when it is created', async () => {
 
 test('invalid addresses, subjects and bodies are refused', async () => {
   const send = (to: string | null, subject: string | null, body: string | null) =>
-    db.asSystem((sql) => sql`SELECT email.send(${to}, ${subject}, ${body})`);
+    db.asSystem((sql) => sql`SELECT ub_email.send(${to}, ${subject}, ${body})`);
   await assert.rejects(send('not an address', 'S', 'B'), /Invalid email address/);
   await assert.rejects(send(null, 'S', 'B'), /Invalid email address/);
   await assert.rejects(send('a@b.c', 'Two\nlines', 'B'), /subject must be one line/);
   await assert.rejects(send('a@b.c', ' ', 'B'), /subject must be one line/);
   await assert.rejects(send('a@b.c', 'S', null), /needs a text body/);
   await assert.rejects(
-    db.asSystem((sql) => sql`SELECT email.send_to_user(${randomUUID()}, 'S', 'B')`),
+    db.asSystem((sql) => sql`SELECT ub_email.send_to_user(${randomUUID()}, 'S', 'B')`),
     /No such user/,
   );
 });
@@ -157,11 +158,11 @@ test('when the mail server fails, the job fails and is retried', async () => {
   // Nothing listens on this port.
   await startWorker(smtp(1));
   const to = address();
-  await db.asSystem((sql) => sql`SELECT email.send(${to}, 'Retried', 'Later')`);
+  await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Retried', 'Later')`);
   const end = Date.now() + 10_000;
   for (;;) {
     const [job] = await database.owner`
-      SELECT status, attempts, last_error FROM jobs.jobs WHERE payload ->> 'to' = ${to}`;
+      SELECT status, attempts, last_error FROM ub_jobs.jobs WHERE payload ->> 'to' = ${to}`;
     if (job && job.attempts >= 1 && job.status === 'pending') {
       assert.ok(job.last_error, 'the SMTP error is kept');
       break;

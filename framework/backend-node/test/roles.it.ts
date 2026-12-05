@@ -59,7 +59,7 @@ async function signup(): Promise<{ id: string; email: string; token: string }> {
   return { id: body.user.id, email, token: body.token };
 }
 
-const grant = (userId: string, role: string) => db.owner`SELECT auth.grant_role(${userId}, ${role})`;
+const grant = (userId: string, role: string) => db.owner`SELECT ub_auth.grant_role(${userId}, ${role})`;
 
 describe('roles', () => {
   test('/auth/me lists the roles, given from SQL; a session sees a new role at once', async () => {
@@ -73,22 +73,22 @@ describe('roles', () => {
     const login = await call('POST', '/auth/login', undefined, { email: user.email, password: PASSWORD });
     assert.deepEqual((await login.json()).user.roles, ['editor', 'moderator']);
 
-    await db.owner`SELECT auth.revoke_role(${user.id}, 'editor')`;
+    await db.owner`SELECT ub_auth.revoke_role(${user.id}, 'editor')`;
     assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, ['moderator']);
   });
 
-  test('auth.has_role() and auth.roles() in SQL, for the current user', async () => {
+  test('ub_auth.has_role() and ub_auth.roles() in SQL, for the current user', async () => {
     const user = await signup();
     await grant(user.id, 'moderator');
     const [row] = await server.db.asUser(
       user.id,
       (sql) =>
-        sql`SELECT auth.has_role('moderator') AS moderator, auth.has_role('admin') AS admin, auth.roles() AS roles`,
+        sql`SELECT ub_auth.has_role('moderator') AS moderator, ub_auth.has_role('admin') AS admin, ub_auth.roles() AS roles`,
     );
     assert.deepEqual({ ...row }, { moderator: true, admin: false, roles: ['moderator'] });
     const [anonymous] = await server.db.asUser(
       null,
-      (sql) => sql`SELECT auth.has_role('moderator') AS moderator, auth.roles() AS roles`,
+      (sql) => sql`SELECT ub_auth.has_role('moderator') AS moderator, ub_auth.roles() AS roles`,
     );
     assert.deepEqual({ ...anonymous }, { moderator: false, roles: [] });
   });
@@ -96,11 +96,11 @@ describe('roles', () => {
   test('request roles cannot give themselves a role', async () => {
     const user = await signup();
     await assert.rejects(
-      server.db.asUser(user.id, (sql) => sql`SELECT auth.grant_role(${user.id}, 'admin')`),
+      server.db.asUser(user.id, (sql) => sql`SELECT ub_auth.grant_role(${user.id}, 'admin')`),
       /permission denied/,
     );
     await assert.rejects(
-      server.db.asUser(user.id, (sql) => sql`INSERT INTO auth.user_roles VALUES (${user.id}, 'admin')`),
+      server.db.asUser(user.id, (sql) => sql`INSERT INTO ub_auth.user_roles VALUES (${user.id}, 'admin')`),
       /permission denied/,
     );
     // Not exposed at /rpc either: only the public schema is.
@@ -140,7 +140,7 @@ describe('roles', () => {
     const overview = await call('POST', '/rpc/admin_overview', admin, {});
     assert.equal(overview.status, 200);
     const figures = await overview.json();
-    const [counts] = await db.owner`SELECT (SELECT count(*) FROM auth.users)::int AS users,
+    const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub_auth.users)::int AS users,
       (SELECT count(*) FROM private.projects)::int AS projects`;
     assert.deepEqual(figures, { users: counts!.users, projects: counts!.projects });
   });
@@ -148,7 +148,7 @@ describe('roles', () => {
   test('deleting a user deletes their roles', async () => {
     const user = await signup();
     await grant(user.id, 'moderator');
-    await db.owner`DELETE FROM auth.users WHERE id = ${user.id}`;
-    assert.deepEqual([...(await db.owner`SELECT 1 FROM auth.user_roles WHERE user_id = ${user.id}`)], []);
+    await db.owner`DELETE FROM ub_auth.users WHERE id = ${user.id}`;
+    assert.deepEqual([...(await db.owner`SELECT 1 FROM ub_auth.user_roles WHERE user_id = ${user.id}`)], []);
   });
 });

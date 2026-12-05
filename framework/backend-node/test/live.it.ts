@@ -177,7 +177,7 @@ test("the user channel: all of a user's connections, and only theirs", async () 
   await bobs.quiet();
 });
 
-test('joining runs realtime.authorize; refused channels are errors, the socket stays open', async () => {
+test('joining runs ub_realtime.authorize; refused channels are errors, the socket stays open', async () => {
   const alice = await signup();
   const bob = await signup();
   const project = (await (
@@ -290,13 +290,13 @@ function room(): string {
 
 let roomsAllowed = false;
 
-/** The demo allows room:lobby only: room:test-* too for these tests (added to its realtime.authorize). */
+/** The demo allows room:lobby only: room:test-* too for these tests (added to its ub_realtime.authorize). */
 async function allowRooms(): Promise<void> {
   if (roomsAllowed) return;
-  const [{ def }] = await database.owner`SELECT pg_get_functiondef('realtime.authorize(text)'::regprocedure) AS def`;
+  const [{ def }] = await database.owner`SELECT pg_get_functiondef('ub_realtime.authorize(text)'::regprocedure) AS def`;
   const changed = (def as string).replace(
     /SELECT CASE/i,
-    "SELECT CASE WHEN channel LIKE 'room:test-%' THEN auth.user_id() IS NOT NULL",
+    "SELECT CASE WHEN channel LIKE 'room:test-%' THEN ub_auth.user_id() IS NOT NULL",
   );
   assert.notEqual(changed, def);
   await database.owner.unsafe(changed);
@@ -340,7 +340,7 @@ test('presence: track is announced to everyone in the channel (the tracker inclu
   b.close();
   assert.deepEqual((await a.next()).leaves, [{ key: b.key, user: bob.id }]);
 
-  const rows = await database.owner`SELECT count(*)::int AS n FROM realtime.presence WHERE channel = ${channel}`;
+  const rows = await database.owner`SELECT count(*)::int AS n FROM ub_realtime.presence WHERE channel = ${channel}`;
   assert.equal(rows[0]!.n, 0);
 });
 
@@ -377,7 +377,7 @@ test('presence: members not refreshed for a while are removed and announced; liv
   // A ghost: a member of a backend that crashed (not refreshed for a minute).
   const ghost = randomUUID();
   await database.owner`
-    INSERT INTO realtime.presence (channel, connection_id, user_id, state, seen_at)
+    INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state, seen_at)
     VALUES (${channel}, ${ghost}, ${bob.id}, '{}', now() - interval '5 minutes')`;
   const b = await connect(bob, [channel], other);
   assert.deepEqual(
@@ -390,7 +390,7 @@ test('presence: members not refreshed for a while are removed and announced; liv
   assert.deepEqual((await b.next()).leaves, [{ key: ghost, user: bob.id }]);
 
   // Alice's row removed by mistake (say her backend lost the database for a minute): her instance adds it back.
-  await database.owner`DELETE FROM realtime.presence WHERE connection_id = ${a.key}`;
+  await database.owner`DELETE FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
   await server.live.refreshPresence();
   assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });

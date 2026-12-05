@@ -94,7 +94,7 @@ public class StorageController {
         }
         try {
             FileRow stored = db.asSystem(jdbc -> jdbc.sql("""
-                            INSERT INTO storage.files (id, owner_id, name, path, size, content_type, public)
+                            INSERT INTO ub_storage.files (id, owner_id, name, path, size, content_type, public)
                             VALUES (:id, :owner, :name, :path, :size, :contentType, :public)
                             RETURNING\s""" + COLUMNS)
                     .param("id", id)
@@ -117,7 +117,7 @@ public class StorageController {
     public List<StoredFile> list() {
         UUID owner = currentUserId();
         return db.asSystem(jdbc -> jdbc.sql("SELECT " + COLUMNS
-                        + " FROM storage.files WHERE owner_id = :owner ORDER BY created_at DESC")
+                        + " FROM ub_storage.files WHERE owner_id = :owner ORDER BY created_at DESC")
                 .param("owner", owner)
                 .query((rs, i) -> fileRow(rs).view())
                 .list());
@@ -142,7 +142,7 @@ public class StorageController {
      */
     @GetMapping("/storage/public/{path}")
     public ResponseEntity<InputStreamResource> publicFile(@PathVariable String path) throws IOException {
-        FileRow row = db.asSystem(jdbc -> jdbc.sql("SELECT " + COLUMNS + " FROM storage.files WHERE path = :path AND public")
+        FileRow row = db.asSystem(jdbc -> jdbc.sql("SELECT " + COLUMNS + " FROM ub_storage.files WHERE path = :path AND public")
                         .param("path", path)
                         .query((rs, i) -> fileRow(rs))
                         .optional())
@@ -159,7 +159,7 @@ public class StorageController {
     @DeleteMapping("/storage/files/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) throws IOException {
         FileRow row = findOwned(id).orElseThrow(() -> ApiException.notFound("File not found"));
-        db.asSystem(jdbc -> jdbc.sql("DELETE FROM storage.files WHERE id = :id").param("id", id).update());
+        db.asSystem(jdbc -> jdbc.sql("DELETE FROM ub_storage.files WHERE id = :id").param("id", id).update());
         storeOf(row).delete(row.path());
         return ResponseEntity.noContent().build();
     }
@@ -171,7 +171,7 @@ public class StorageController {
     private Optional<FileRow> findOwned(UUID id) {
         UUID owner = currentUserId();
         return db.asSystem(jdbc -> jdbc.sql("SELECT " + COLUMNS
-                        + " FROM storage.files WHERE id = :id AND owner_id = :owner")
+                        + " FROM ub_storage.files WHERE id = :id AND owner_id = :owner")
                 .param("id", id)
                 .param("owner", owner)
                 .query((rs, i) -> fileRow(rs))

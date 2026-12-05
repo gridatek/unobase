@@ -275,7 +275,7 @@ public class UnobaseAutoConfiguration {
         return mailer;
     }
 
-    /** Emails enqueued by email.send() in SQL (docs/email.md). */
+    /** Emails enqueued by ub_email.send() in SQL (docs/email.md). */
     @Bean
     JobHandler unobaseSendEmail(Mailer mailer) {
         return JobHandler.of(Mailer.SEND_EMAIL, job -> mailer.send(EmailMessage.of(job.payload())));

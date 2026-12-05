@@ -30,7 +30,7 @@ Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / 
 
 A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Moving an RPC function to code](architecture.md#moving-an-rpc-function-to-code)).
 
-Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md)), and so do emails: SQL calls `email.send()`, the backend sends over SMTP (see [email.md](email.md)).
+Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](email.md)).
 
 **Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. `CurrentUser.require()` gives the logged-in user (401 otherwise), `CurrentUser.requireRole("admin")` also checks an app role (403 otherwise, [roles](authentication.md#roles)). Throw `ApiException` (e.g. `new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such project")`) for the usual `{"error", "message"}` answer. Example: `projects/demo/backend/.../ProjectStatsController.java`.
 

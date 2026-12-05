@@ -71,15 +71,15 @@ projects/
 |---|---|---|---|
 | `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
 | `private` | Project tables, plus internal helper functions — the **default** schema | The framework | **Never** directly |
-| `auth` | `users`, `sessions`, helper `auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
-| `storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | Starter migration | **Never** directly |
-| `realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `realtime.publish()`) |
-| `jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | Starter migration | **Never** directly (SQL enqueues through `jobs.enqueue()`) |
-| `email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | Starter migration | **Never** directly (SQL sends through `email.send()`) |
-| `jobs_handlers` | Only SQL job handlers, `jobs_handlers.<kind>(payload jsonb)` (see [jobs.md](jobs.md)) | Starter migration | **Never**: run by the backends |
-| *any other* | The developer may create more schemas (e.g. `billing`, `catalog`) to organize a bigger project | The developer | **Never** directly |
+| `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
+| `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | Starter migration | **Never** directly |
+| `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
+| `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | Starter migration | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
+| `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | Starter migration | **Never** directly (SQL sends through `ub_email.send()`) |
+| `ub_jobs_handlers` | Only SQL job handlers, `ub_jobs_handlers.<kind>(payload jsonb)` (see [jobs.md](jobs.md)) | Starter migration | **Never**: run by the backends |
+| *any other* | The developer may create more schemas (e.g. `billing`, `catalog`, even `jobs`) to organize a bigger project: every name without the `ub_` prefix is the project's | The developer | **Never** directly |
 
-Signup, login and file upload are `backend` endpoints, not SQL functions — so `auth` and `storage` never need to be exposed.
+Signup, login and file upload are `backend` endpoints, not SQL functions — so `ub_auth` and `ub_storage` never need to be exposed.
 
 ```text
 database
@@ -90,18 +90,18 @@ database
 │     ├── private.projects           (table)
 │     └── private.some_helper()      (internal helper)
 ├── auth
-│     ├── auth.users, auth.sessions, auth.tokens, auth.user_roles  (tables)
-│     └── auth.user_id(), auth.email_verified(), auth.has_role()  (helpers)
+│     ├── ub_auth.users, ub_auth.sessions, ub_auth.tokens, ub_auth.user_roles  (tables)
+│     └── ub_auth.user_id(), ub_auth.email_verified(), ub_auth.has_role()  (helpers)
 ├── storage
-│     └── storage.files              (table)
+│     └── ub_storage.files              (table)
 ├── realtime
-│     ├── realtime.events, realtime.presence  (tables)
-│     └── realtime.publish(), realtime.notify_user(), realtime.authorize()
+│     ├── ub_realtime.events, ub_realtime.presence  (tables)
+│     └── ub_realtime.publish(), ub_realtime.notify_user(), ub_realtime.authorize()
 ├── jobs
-│     ├── jobs.jobs, jobs.schedules  (tables)
-│     └── jobs.enqueue(), jobs.schedule(), jobs.unschedule()
+│     ├── ub_jobs.jobs, ub_jobs.schedules  (tables)
+│     └── ub_jobs.enqueue(), ub_jobs.schedule(), ub_jobs.unschedule()
 └── jobs_handlers
-      └── jobs_handlers.summarize_project()  (a SQL job handler)
+      └── ub_jobs_handlers.summarize_project()  (a SQL job handler)
 ```
 
 ### Handled by the framework
@@ -123,22 +123,18 @@ policies/    →  CREATE POLICY ... ON private.projects ...
 
 RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`private`). The `policies/` folder is only how the files are organized in Git.
 
-### Names reserved by the framework (to decide: prefix our schemas)
+### Names reserved by the framework: the `ub_` prefix
 
-Any **table** name is free for the project: its tables live in `private` or its own schemas, so `private.users` doesn't clash with the framework's `auth.users`. Table prefixes (`ub_users`) aren't needed: the schema is the namespace.
+Any **table** name is free for the project: its tables live in `private` or its own schemas, so `private.users` doesn't clash with the framework's `ub_auth.users`. Table prefixes aren't needed: the schema is the namespace.
 
-The **schema** names are another matter. Today the framework takes `auth`, `storage`, `realtime`, `jobs` and `jobs_handlers` (plus `private` and `public`, which have fixed roles), so a project can't have its own `jobs` schema, for example (a job-offers app would want one).
+The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_jobs_handlers`, `ub_email`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `private` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
 
-**Leaning towards:** prefixing the framework's schemas (`ub_auth.users`, `ub_storage.files`, `ub_realtime.events`, `ub_jobs.jobs`), so every unprefixed name belongs to the project. The cost is longer names in the project's SQL (`ub_auth.user_id()` in every policy), and the docs, starter migrations, both backends and their tests change together.
+- **Clear ownership:** the framework changes the `ub_` schemas, the project never has to; its own SQL lives everywhere else. That line matters once framework updates bring SQL changes to existing projects.
+- **No silent clash:** with plain names, a project's `CREATE SCHEMA IF NOT EXISTS jobs` would quietly put its tables into the framework's schema.
+- **Small cost:** three characters where the project's SQL calls the framework (`ub_auth.user_id()` in policies).
+- **Rejected:** plain reserved names, as Supabase does (`auth`, `storage`: shortest SQL, but the two problems above); one `unobase` schema for everything (mixes the modules and their grants); configurable names (placeholders in every SQL file and both backends).
 
-**Before deciding**, look at what other frameworks do, for example:
-
-- Supabase: plain schemas (`auth`, `storage`, `realtime`), reserved.
-- PostgREST, Hasura, PostGraphile: their own catalog or schema names (`hdb_catalog`, `graphile_worker`), out of the project's way.
-- Job queues on PostgreSQL (graphile-worker, pg-boss, River): a schema or table name of their own, often configurable.
-- Rails, Django: a table prefix per app (`django_session`, `auth_user`), because everything shares one schema.
-
-**When:** before the first release. Renaming is cheap now (only the demo uses these names) and expensive once projects depend on them.
+The grants callback treats every `ub_` schema as reserved to the application ([migrations.md](migrations.md)).
 
 ## Where Flyway runs
 

@@ -1,14 +1,14 @@
 -- Publishing realtime events from SQL (docs/realtime.md). Call them from triggers or functions: the event is stored
 -- in the same transaction as the change, and sent to subscribers after it commits (never if it rolls back).
 --
---   PERFORM realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
---   PERFORM realtime.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
+--   PERFORM ub_realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
+--   PERFORM ub_realtime.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
 --
 -- SECURITY DEFINER: request roles (anon, authenticated) can publish through these functions, but can't read or
--- write realtime.events themselves. The payload goes to every subscriber of the channel: keep it small (an id is
+-- write ub_realtime.events themselves. The payload goes to every subscriber of the channel: keep it small (an id is
 -- usually enough; the client re-reads through its own rpc call, where RLS applies).
 
-CREATE OR REPLACE FUNCTION realtime.publish(channel text, event text, payload jsonb DEFAULT '{}')
+CREATE OR REPLACE FUNCTION ub_realtime.publish(channel text, event text, payload jsonb DEFAULT '{}')
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -25,7 +25,7 @@ BEGIN
         RAISE EXCEPTION 'Realtime payloads must be JSON of at most 4096 bytes' USING ERRCODE = '22023';
     END IF;
 
-    INSERT INTO realtime.events (channel, event, payload) VALUES (channel, event, payload);
+    INSERT INTO ub_realtime.events (channel, event, payload) VALUES (channel, event, payload);
     -- Wakes the backends, which then read the new rows. Sent at commit; identical notifications of one
     -- transaction are merged into one.
     PERFORM pg_notify('unobase_realtime', '');
@@ -34,7 +34,7 @@ $$;
 
 -- The user's own channel: `user` for the client, stored as `user:<id>`. Does nothing when user_id is NULL, so a
 -- trigger never fails a change because of it.
-CREATE OR REPLACE FUNCTION realtime.notify_user(user_id uuid, event text, payload jsonb DEFAULT '{}')
+CREATE OR REPLACE FUNCTION ub_realtime.notify_user(user_id uuid, event text, payload jsonb DEFAULT '{}')
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -42,7 +42,7 @@ SET search_path = pg_catalog
 AS $$
 BEGIN
     IF user_id IS NOT NULL THEN
-        PERFORM realtime.publish('user:' || user_id, event, payload);
+        PERFORM ub_realtime.publish('user:' || user_id, event, payload);
     END IF;
 END
 $$;

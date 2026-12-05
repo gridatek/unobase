@@ -25,7 +25,7 @@ test('positions are <tx>-<id>-<unix seconds>, ordered by (tx, id)', () => {
   assert.equal(comparePositions({ tx: 2n, id: 1n }, { tx: 2n, id: 1n }), 0);
 });
 
-test('channels: default user, no duplicates, same rule as realtime.publish', () => {
+test('channels: default user, no duplicates, same rule as ub_realtime.publish', () => {
   assert.deepEqual(parseChannels(undefined), ['user']);
   assert.deepEqual(parseChannels(''), ['user']);
   assert.deepEqual(parseChannels('user, project:42,user'), ['user', 'project:42']);

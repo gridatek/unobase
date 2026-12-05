@@ -1,11 +1,11 @@
 import type { Db } from '../db.ts';
 import { comparePositions, type Position } from './position.ts';
 
-/** The notification `realtime.publish()` sends at commit to wake the backends (it carries no data). */
+/** The notification `ub_realtime.publish()` sends at commit to wake the backends (it carries no data). */
 export const WAKE_CHANNEL = 'unobase_realtime';
 const BATCH = 500;
 
-/** A stored event, as read from `realtime.events`. */
+/** A stored event, as read from `ub_realtime.events`. */
 export interface RealtimeEvent extends Position {
   /** The stored channel, e.g. `user:<id>` or `project:42`. */
   channel: string;
@@ -44,7 +44,7 @@ interface Row {
 /**
  * Delivers stored events to the SSE streams of this backend instance (RealtimeHub.java), docs/realtime.md:
  *
- * - one dedicated `LISTEN` connection, woken by `realtime.publish()` at commit, plus a check every second;
+ * - one dedicated `LISTEN` connection, woken by `ub_realtime.publish()` at commit, plus a check every second;
  * - events read in `(tx, id)` order from finished transactions only (`tx` below the snapshot's `xmin`), so none is
  *   skipped, even one committed late by a slow transaction;
  * - each subscriber first replays from its own position (resume), with live events buffered meanwhile, then gets
@@ -71,16 +71,16 @@ export class RealtimeHub {
     this.#pollMs = options.pollMs ?? 1000;
   }
 
-  /** False when the database has no `realtime.events` table (no realtime migration): `/realtime/events` answers 404. */
+  /** False when the database has no `ub_realtime.events` table (no realtime migration): `/realtime/events` answers 404. */
   get enabled(): boolean {
     return this.#enabled;
   }
 
   /** Starts listening. Events published from now on are delivered. */
   async start(): Promise<void> {
-    const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('realtime.events') IS NOT NULL AS ok`;
+    const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub_realtime.events') IS NOT NULL AS ok`;
     if (!found?.ok) {
-      console.warn('Unobase: realtime is off: no realtime.events table (see docs/realtime.md)');
+      console.warn('Unobase: realtime is off: no ub_realtime.events table (see docs/realtime.md)');
       return;
     }
     this.#enabled = true;
@@ -214,7 +214,7 @@ export class RealtimeHub {
   async cleanup(): Promise<number> {
     const result = await this.#db.asSystem(
       (sql) =>
-        sql`DELETE FROM realtime.events WHERE created_at < now() - make_interval(hours => ${this.#retentionHours + 1})`,
+        sql`DELETE FROM ub_realtime.events WHERE created_at < now() - make_interval(hours => ${this.#retentionHours + 1})`,
     );
     return result.count;
   }
@@ -266,7 +266,7 @@ export class RealtimeHub {
     const rows = await this.#db.asSystem(
       (sql) => sql<Row[]>`
         SELECT CAST(tx AS text) AS tx, CAST(id AS text) AS id, channel, event, payload
-        FROM realtime.events
+        FROM ub_realtime.events
         WHERE (tx, id) > (CAST(${after.tx.toString()} AS xid8), CAST(${after.id.toString()} AS bigint))
           AND tx < pg_snapshot_xmin(pg_current_snapshot())
           ${channels ? sql`AND channel = ANY(${channels})` : sql``}

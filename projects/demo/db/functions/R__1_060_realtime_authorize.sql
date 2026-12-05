@@ -4,13 +4,13 @@
 --
 -- Demo: `project:<id>`, for the projects I can see (RLS: my own), and `room:lobby`, a chat room for every logged-in
 -- user (live channel, docs/realtime.md).
-CREATE OR REPLACE FUNCTION realtime.authorize(channel text)
+CREATE OR REPLACE FUNCTION ub_realtime.authorize(channel text)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 AS $$
     SELECT CASE
-        WHEN channel = 'room:lobby' THEN auth.user_id() IS NOT NULL
+        WHEN channel = 'room:lobby' THEN ub_auth.user_id() IS NOT NULL
         WHEN channel ~ '^project:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN EXISTS (
             SELECT 1 FROM private.projects WHERE id = CAST(split_part(channel, ':', 2) AS uuid))
         ELSE false

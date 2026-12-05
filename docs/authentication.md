@@ -8,7 +8,7 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [dat
 
 - **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login. No external auth service.
 - **Email + password only** for now.
-- **Auth tables live in their own `auth` schema**, separate from the project's other tables.
+- **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
 - **The developer owns the auth tables:** they are normal migrations in the project and can be changed freely.
 
 ## Auth tables
@@ -17,22 +17,22 @@ When a project is created, the framework adds a starting migration for the auth 
 
 ```text
 <project>/db/migrations/
-└── V1__create_auth.sql     (creates the auth schema and its tables)
+└── V1__create_auth.sql     (creates the ub_auth schema and its tables)
 ```
 
 From then on it is a regular project migration: the developer can add columns, add tables, or change it through new migrations, like any other table.
 
 | Table | Purpose |
 |---|---|
-| `auth.users` | Email, password hash, created date, `email_verified_at` (when the address was confirmed) |
-| `auth.sessions` | Logged-in sessions — allows logout |
-| `auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V13__create_user_roles.sql`) |
-| `auth.tokens` | The tokens of the links sent by email (verification, password reset): hashed, single use, with an expiry (`V12__auth_email_verification.sql`) |
+| `ub_auth.users` | Email, password hash, created date, `email_verified_at` (when the address was confirmed) |
+| `ub_auth.sessions` | Logged-in sessions — allows logout |
+| `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V13__create_user_roles.sql`) |
+| `ub_auth.tokens` | The tokens of the links sent by email (verification, password reset): hashed, single use, with an expiry (`V12__auth_email_verification.sql`) |
 
 Project tables can reference users:
 
 ```text
-private.projects.owner_id  →  auth.users.id
+private.projects.owner_id  →  ub_auth.users.id
 ```
 
 ## Passing the user to PostgreSQL
@@ -54,7 +54,7 @@ SQL functions are **exposed automatically** (like Supabase): the developer only 
    SQL functions and policies read it with a helper provided by the framework:
 
    ```sql
-   auth.user_id()   -- current user's id, or NULL if not logged in
+   ub_auth.user_id()   -- current user's id, or NULL if not logged in
    ```
 
 2. **Database role** — limits what the request may do:
@@ -99,7 +99,7 @@ $$;
 ALTER TABLE private.projects ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY own_projects ON private.projects
-  USING (owner_id = auth.user_id());
+  USING (owner_id = ub_auth.user_id());
 ```
 
 ### Database accounts
@@ -131,39 +131,39 @@ CREATE POLICY own_projects ON private.projects
 | `POST /auth/reset-password` `{token, password}` | Choose a new password (the link of the reset email) |
 
 - Signup and login set an **`HttpOnly`, `SameSite=Strict` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
-- Session tokens are random; only their **SHA-256 hash** is stored in `auth.sessions`. Passwords are hashed with **bcrypt**.
+- Session tokens are random; only their **SHA-256 hash** is stored in `ub_auth.sessions`. Passwords are hashed with **bcrypt**.
 - Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**. A project can replace these rules with its own Spring Security configuration.
 
 ## Email verification and password reset
 
 Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](email.md).
 
-- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`auth.email_verified()`** in SQL (policies, functions). With `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
+- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
-- **Tokens:** random, only their SHA-256 is stored (`auth.tokens`), single use. Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
-- **The emails' text** is in SQL, in the project: `auth.send_verification_email` and `auth.send_password_reset_email` (`db/functions/R__1_025_auth_emails.sql`). Change the wording, add HTML or translate them there.
+- **Tokens:** random, only their SHA-256 is stored (`ub_auth.tokens`), single use. Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
+- **The emails' text** is in SQL, in the project: `ub_auth.send_verification_email` and `ub_auth.send_password_reset_email` (`db/functions/R__1_025_auth_emails.sql`). Change the wording, add HTML or translate them there.
 
 ## Roles
 
-App roles, such as `admin` or `moderator`: a user has any number of them, in `auth.user_roles`. They are **not PostgreSQL roles**: requests still run as `anon` or `authenticated`, and the functions and policies check the app role.
+App roles, such as `admin` or `moderator`: a user has any number of them, in `ub_auth.user_roles`. They are **not PostgreSQL roles**: requests still run as `anon` or `authenticated`, and the functions and policies check the app role.
 
-- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Request roles can't write `auth.user_roles`.
+- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Request roles can't write `ub_auth.user_roles`.
 
   ```sql
-  SELECT auth.grant_role(id, 'admin') FROM auth.users WHERE email = 'me@example.com';
-  SELECT auth.revoke_role(id, 'admin') FROM auth.users WHERE email = 'me@example.com';
+  SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';
+  SELECT ub_auth.revoke_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';
   ```
 
-- **Checked in SQL** with `auth.has_role('admin')` (and `auth.roles()`, the list), in functions and RLS policies:
+- **Checked in SQL** with `ub_auth.has_role('admin')` (and `ub_auth.roles()`, the list), in functions and RLS policies:
 
   ```sql
-  IF NOT auth.has_role('admin') THEN
+  IF NOT ub_auth.has_role('admin') THEN
       RAISE EXCEPTION 'Only admins can see the overview' USING ERRCODE = '42501';  -- 403 forbidden
   END IF;
   ```
 
   ```sql
-  CREATE POLICY moderators_see_all ON private.posts FOR SELECT USING (auth.has_role('moderator'));
+  CREATE POLICY moderators_see_all ON private.posts FOR SELECT USING (ub_auth.has_role('moderator'));
   ```
 
 - **Checked in code** for custom endpoints: `CurrentUser.requireRole("admin")` in Java, `requireRole(c, 'admin')` in Node; both answer 401 when not logged in and 403 `forbidden` without the role.

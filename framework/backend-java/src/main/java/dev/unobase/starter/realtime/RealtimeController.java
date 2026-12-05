@@ -67,7 +67,7 @@ public class RealtimeController {
         CurrentUser user = CurrentUser.get()
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Not logged in"));
         if (!hub.isEnabled()) {
-            throw ApiException.notFound("Realtime is not set up: the database has no realtime schema");
+            throw ApiException.notFound("Realtime is not set up: the database has no ub_realtime schema");
         }
         String token = SessionTokens.read(request, properties.getAuth().getCookieName());
         List<String> names = parseChannels(channels);

@@ -41,7 +41,7 @@ public final class Job {
         return kind;
     }
 
-    /** The JSON given to {@code jobs.enqueue()}. */
+    /** The JSON given to {@code ub_jobs.enqueue()}. */
     public JsonNode payload() {
         return payload;
     }

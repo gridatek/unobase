@@ -39,7 +39,7 @@ What a project gets:
 
 | What | Contents |
 |---|---|
-| `db/` | The framework's SQL, copied from the demo (where CI tests it) and renumbered: callbacks, the auth, storage, realtime, jobs and email migrations (`V1`–`V8`) and their functions; a `realtime.authorize` that refuses every channel but the user's; empty `policies/` and `seeds/` folders. The project owns these files from then on |
+| `db/` | The framework's SQL, copied from the demo (where CI tests it) and renumbered: callbacks, the auth, storage, realtime, jobs and email migrations (`V1`–`V8`) and their functions; a `ub_realtime.authorize` that refuses every channel but the user's; empty `policies/` and `seeds/` folders. The project owns these files from then on |
 | `backend-node/` or `backend/` | The backend: the Unobase server with the project's settings, ready for its own routes |
 | `compose.yaml` | PostgreSQL, Flyway, RustFS, Mailpit, and the backend's image (the `full` profile) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |

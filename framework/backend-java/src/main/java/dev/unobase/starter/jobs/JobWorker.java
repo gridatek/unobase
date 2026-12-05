@@ -29,19 +29,19 @@ import tools.jackson.databind.json.JsonMapper;
  * Runs background jobs on this backend instance (jobs/worker.ts in the Node backend), docs/jobs.md:
  *
  * <ul>
- *   <li>claims due jobs with {@code jobs.claim()} (SKIP LOCKED: instances never take the same job), up to the
+ *   <li>claims due jobs with {@code ub_jobs.claim()} (SKIP LOCKED: instances never take the same job), up to the
  *       concurrency, each run on a virtual thread;</li>
- *   <li>woken by {@code jobs.enqueue()} at commit (LISTEN on a dedicated connection), and checks every second for
+ *   <li>woken by {@code ub_jobs.enqueue()} at commit (LISTEN on a dedicated connection), and checks every second for
  *       later and retried jobs;</li>
  *   <li>runs a job with its code handler ({@link JobHandler} beans), or else its SQL handler
- *       {@code jobs_handlers.<kind>(jsonb)}, as the job's identity; a SQL handler's changes are kept in one
+ *       {@code ub_jobs_handlers.<kind>(jsonb)}, as the job's identity; a SQL handler's changes are kept in one
  *       transaction with marking the job done;</li>
  *   <li>creates the jobs of due schedules every 5 seconds, and deletes old finished jobs every hour.</li>
  * </ul>
  */
 public class JobWorker implements SmartLifecycle {
 
-    /** The notification {@code jobs.enqueue()} sends at commit (it carries no data). */
+    /** The notification {@code ub_jobs.enqueue()} sends at commit (it carries no data). */
     public static final String CHANNEL = "unobase_jobs";
     private static final Pattern KIND = Pattern.compile("^[a-z][a-z0-9_]{0,62}$");
     private static final long CLEANUP_MILLIS = 60 * 60 * 1000;
@@ -99,7 +99,7 @@ public class JobWorker implements SmartLifecycle {
         this.kinds = String.join(",", this.handlers.keySet());
     }
 
-    /** False when the database has no {@code jobs.jobs} table (no jobs migration). */
+    /** False when the database has no {@code ub_jobs.jobs} table (no jobs migration). */
     public boolean isEnabled() {
         return enabled;
     }
@@ -111,11 +111,11 @@ public class JobWorker implements SmartLifecycle {
 
     @Override
     public void start() {
-        Boolean found = db.asSystem(jdbc -> jdbc.sql("SELECT to_regclass('jobs.jobs') IS NOT NULL")
+        Boolean found = db.asSystem(jdbc -> jdbc.sql("SELECT to_regclass('ub_jobs.jobs') IS NOT NULL")
                 .query(Boolean.class).single());
         running = true;
         if (!Boolean.TRUE.equals(found)) {
-            log.warn("Unobase: jobs are off: no jobs.jobs table (see docs/jobs.md)");
+            log.warn("Unobase: jobs are off: no ub_jobs.jobs table (see docs/jobs.md)");
             return;
         }
         enabled = true;
@@ -154,12 +154,12 @@ public class JobWorker implements SmartLifecycle {
 
     /** Creates the jobs of due schedules. Returns how many. */
     public int enqueueDue() {
-        return db.asSystem(jdbc -> jdbc.sql("SELECT jobs.enqueue_due()").query(Integer.class).single());
+        return db.asSystem(jdbc -> jdbc.sql("SELECT ub_jobs.enqueue_due()").query(Integer.class).single());
     }
 
     /** Deletes finished jobs older than the retention. Returns how many. */
     public int cleanup() {
-        return db.asSystem(jdbc -> jdbc.sql("SELECT jobs.cleanup(?)").param(retentionDays)
+        return db.asSystem(jdbc -> jdbc.sql("SELECT ub_jobs.cleanup(?)").param(retentionDays)
                 .query(Integer.class).single());
     }
 
@@ -213,7 +213,7 @@ public class JobWorker implements SmartLifecycle {
             List<Job> jobs = db.asSystem(jdbc -> jdbc.sql("""
                             SELECT id, kind, CAST(payload AS text) AS payload, run_as, CAST(user_id AS text) AS user_id,
                                    attempts, max_attempts
-                            FROM jobs.claim(string_to_array(?, ','), ?, ?) ORDER BY run_at, id""")
+                            FROM ub_jobs.claim(string_to_array(?, ','), ?, ?) ORDER BY run_at, id""")
                     .param(kinds).param(free).param(timing.leaseSeconds())
                     .query((rs, i) -> new Job(
                             rs.getLong("id"),
@@ -254,7 +254,7 @@ public class JobWorker implements SmartLifecycle {
         try {
             if (handler != null) {
                 handler.run(job);
-                Boolean done = db.asSystem(jdbc -> jdbc.sql("SELECT jobs.finish(?, ?)")
+                Boolean done = db.asSystem(jdbc -> jdbc.sql("SELECT ub_jobs.finish(?, ?)")
                         .param(job.id()).param(job.attempt()).query(Boolean.class).single());
                 if (!Boolean.TRUE.equals(done)) {
                     throw new LeaseLost();
@@ -270,7 +270,7 @@ public class JobWorker implements SmartLifecycle {
             String status = null;
             try {
                 // Null when the job isn't this attempt's anymore.
-                List<String> result = db.asSystem(jdbc -> jdbc.sql("SELECT jobs.fail(?, ?, ?)")
+                List<String> result = db.asSystem(jdbc -> jdbc.sql("SELECT ub_jobs.fail(?, ?, ?)")
                         .param(job.id()).param(job.attempt()).param(message)
                         .query(String.class).list());
                 status = result.isEmpty() ? null : result.get(0);
@@ -286,11 +286,11 @@ public class JobWorker implements SmartLifecycle {
     private void runSql(Job job) {
         job.db(jdbc -> {
             // The kind matches KIND (checked by the table): a safe identifier.
-            jdbc.sql("SELECT jobs_handlers." + job.kind() + "(CAST(? AS jsonb))")
+            jdbc.sql("SELECT ub_jobs_handlers." + job.kind() + "(CAST(? AS jsonb))")
                     .param(job.payload().toString())
                     .query(rs -> { });
             jdbc.sql("RESET ROLE").update();
-            Boolean done = jdbc.sql("SELECT jobs.finish(?, ?)")
+            Boolean done = jdbc.sql("SELECT ub_jobs.finish(?, ?)")
                     .param(job.id()).param(job.attempt()).query(Boolean.class).single();
             if (!Boolean.TRUE.equals(done)) {
                 throw new LeaseLost(); // rolls the handler's changes back

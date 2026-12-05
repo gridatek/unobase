@@ -26,7 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
- * Email + password authentication with server-side sessions stored in {@code auth.sessions}, email verification and
+ * Email + password authentication with server-side sessions stored in {@code ub_auth.sessions}, email verification and
  * password reset (docs/authentication.md). Session tokens and the tokens of the links sent by email are random; only
  * their SHA-256 hash is stored. Like the Node backend's auth/service.ts.
  */
@@ -73,7 +73,7 @@ public class AuthService {
 
         CurrentUser user = db.asSystem(jdbc -> {
             CurrentUser created = jdbc.sql("""
-                            INSERT INTO auth.users (email, password_hash)
+                            INSERT INTO ub_auth.users (email, password_hash)
                             VALUES (:email, :hash)
                             ON CONFLICT (email) DO NOTHING
                             RETURNING id, email, email_verified_at, '{}'::text[] AS roles
@@ -94,8 +94,9 @@ public class AuthService {
     public Session login(String email, String password) {
         String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         Optional<StoredUser> found = db.asSystem(jdbc -> jdbc.sql(
-                        "SELECT u.id, u.email, u.email_verified_at, u.password_hash, array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles "
-                                + "FROM auth.users u WHERE u.email = :email")
+                        "SELECT u.id, u.email, u.email_verified_at, u.password_hash, "
+                                + "array(SELECT r.role FROM ub_auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles "
+                                + "FROM ub_auth.users u WHERE u.email = :email")
                 .param("email", normalized)
                 .query((rs, i) -> new StoredUser(user(rs), rs.getString("password_hash")))
                 .optional());
@@ -120,9 +121,10 @@ public class AuthService {
         }
         return db.asSystem(jdbc -> jdbc.sql("""
                         SELECT u.id, u.email, u.email_verified_at,
-                               array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
-                        FROM auth.sessions s
-                        JOIN auth.users u ON u.id = s.user_id
+                               array(SELECT r.role FROM ub_auth.user_roles r WHERE r.user_id = u.id
+                                     ORDER BY r.role) AS roles
+                        FROM ub_auth.sessions s
+                        JOIN ub_auth.users u ON u.id = s.user_id
                         WHERE s.token_hash = :hash AND s.expires_at > now()
                         """)
                 .param("hash", hash(token))
@@ -135,7 +137,7 @@ public class AuthService {
             return;
         }
         String tokenHash = hash(token);
-        db.asSystem(jdbc -> jdbc.sql("DELETE FROM auth.sessions WHERE token_hash = :hash")
+        db.asSystem(jdbc -> jdbc.sql("DELETE FROM ub_auth.sessions WHERE token_hash = :hash")
                 .param("hash", tokenHash)
                 .update());
         loggedOut(List.of(tokenHash));
@@ -146,10 +148,11 @@ public class AuthService {
         return db.asSystem(jdbc -> {
             Link link = useLink(jdbc, token, VERIFY_EMAIL);
             return jdbc.sql("""
-                            UPDATE auth.users u SET email_verified_at = coalesce(u.email_verified_at, now())
+                            UPDATE ub_auth.users u SET email_verified_at = coalesce(u.email_verified_at, now())
                             WHERE u.id = :id AND u.email = :email
                             RETURNING u.id, u.email, u.email_verified_at,
-                                      array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
+                                      array(SELECT r.role FROM ub_auth.user_roles r WHERE r.user_id = u.id
+                                            ORDER BY r.role) AS roles
                             """)
                     .param("id", link.userId())
                     .param("email", link.email())
@@ -162,7 +165,7 @@ public class AuthService {
     /** {@code POST /auth/resend-verification}: another verification email for the logged-in user. */
     public void resendVerification(CurrentUser current) {
         db.asSystem(jdbc -> {
-            CurrentUser user = jdbc.sql("SELECT id, email, email_verified_at FROM auth.users WHERE id = :id")
+            CurrentUser user = jdbc.sql("SELECT id, email, email_verified_at FROM ub_auth.users WHERE id = :id")
                     .param("id", current.id())
                     .query((rs, i) -> user(rs))
                     .optional()
@@ -185,7 +188,7 @@ public class AuthService {
     public void forgotPassword(String email) {
         String normalized = normalizeEmail(email);
         db.asSystem(jdbc -> {
-            jdbc.sql("SELECT id, email, email_verified_at FROM auth.users WHERE email = :email")
+            jdbc.sql("SELECT id, email, email_verified_at FROM ub_auth.users WHERE email = :email")
                     .param("email", normalized)
                     .query((rs, i) -> user(rs))
                     .optional()
@@ -204,7 +207,7 @@ public class AuthService {
         List<String> sessions = db.asSystem(jdbc -> {
             Link link = useLink(jdbc, token, RESET_PASSWORD);
             jdbc.sql("""
-                            UPDATE auth.users
+                            UPDATE ub_auth.users
                             SET password_hash = :hash,
                                 email_verified_at = coalesce(email_verified_at, CASE WHEN email = :email THEN now() END)
                             WHERE id = :id
@@ -213,10 +216,10 @@ public class AuthService {
                     .param("email", link.email())
                     .param("id", link.userId())
                     .update();
-            jdbc.sql("DELETE FROM auth.tokens WHERE user_id = :id AND purpose = 'reset_password'")
+            jdbc.sql("DELETE FROM ub_auth.tokens WHERE user_id = :id AND purpose = 'reset_password'")
                     .param("id", link.userId())
                     .update();
-            return jdbc.sql("DELETE FROM auth.sessions WHERE user_id = :id RETURNING token_hash")
+            return jdbc.sql("DELETE FROM ub_auth.sessions WHERE user_id = :id RETURNING token_hash")
                     .param("id", link.userId())
                     .query(String.class)
                     .list();
@@ -229,21 +232,25 @@ public class AuthService {
         logoutListeners.add(listener);
     }
 
-    /** What is stored in {@code auth.sessions.token_hash}: the SHA-256 of the token, lowercase hex ("" for none). */
+    /** What is stored in {@code ub_auth.sessions.token_hash}: the SHA-256 of the token, lowercase hex ("" for none). */
     public static String hashToken(String token) {
         return token == null ? "" : hash(token);
     }
 
     /**
-     * Creates a link token and sends its email (SQL: auth.send_verification_email / auth.send_password_reset_email), in
+     * Creates a link token and sends its email (SQL: ub_auth.send_verification_email /
+     * ub_auth.send_password_reset_email), in
      * the caller's transaction. False, sending nothing, when one was sent less than a minute ago.
      */
     private boolean sendLink(JdbcClient jdbc, UUID userId, String email, String purpose) {
         // One link request at a time per user: two at once can't both pass the check below.
-        jdbc.sql("SELECT 1 FROM auth.users WHERE id = :id FOR UPDATE").param("id", userId).query(Integer.class).list();
-        jdbc.sql("DELETE FROM auth.tokens WHERE user_id = :id AND expires_at <= now()").param("id", userId).update();
+        jdbc.sql("SELECT 1 FROM ub_auth.users WHERE id = :id FOR UPDATE")
+                .param("id", userId)
+                .query(Integer.class)
+                .list();
+        jdbc.sql("DELETE FROM ub_auth.tokens WHERE user_id = :id AND expires_at <= now()").param("id", userId).update();
         boolean recent = !jdbc.sql("""
-                        SELECT 1 FROM auth.tokens
+                        SELECT 1 FROM ub_auth.tokens
                         WHERE user_id = :id AND purpose = :purpose
                           AND created_at > now() - make_interval(secs => :seconds)
                         """)
@@ -259,7 +266,7 @@ public class AuthService {
         String token = newToken();
         boolean verify = purpose.equals(VERIFY_EMAIL);
         jdbc.sql("""
-                        INSERT INTO auth.tokens (token_hash, user_id, purpose, email, expires_at)
+                        INSERT INTO ub_auth.tokens (token_hash, user_id, purpose, email, expires_at)
                         VALUES (:hash, :id, :purpose, :email, now() + make_interval(hours => :hours))
                         """)
                 .param("hash", hash(token))
@@ -269,7 +276,7 @@ public class AuthService {
                 .param("hours", verify ? VERIFY_EMAIL_HOURS : RESET_PASSWORD_HOURS)
                 .update();
         String link = appUrl + (verify ? "/verify-email?token=" : "/reset-password?token=") + token;
-        String function = verify ? "auth.send_verification_email" : "auth.send_password_reset_email";
+        String function = verify ? "ub_auth.send_verification_email" : "ub_auth.send_password_reset_email";
         jdbc.sql("SELECT " + function + "(:id, :email, :link)")
                 .param("id", userId)
                 .param("email", email)
@@ -285,7 +292,7 @@ public class AuthService {
             throw invalidLink();
         }
         return jdbc.sql("""
-                        DELETE FROM auth.tokens WHERE token_hash = :hash AND purpose = :purpose
+                        DELETE FROM ub_auth.tokens WHERE token_hash = :hash AND purpose = :purpose
                         RETURNING user_id, email, expires_at > now() AS valid
                         """)
                 .param("hash", hash(token))
@@ -300,7 +307,7 @@ public class AuthService {
     private String createSession(UUID userId) {
         String token = newToken();
         db.asSystem(jdbc -> jdbc.sql("""
-                        INSERT INTO auth.sessions (user_id, token_hash, expires_at)
+                        INSERT INTO ub_auth.sessions (user_id, token_hash, expires_at)
                         VALUES (:userId, :hash, now() + make_interval(days => :days))
                         """)
                 .param("userId", userId)

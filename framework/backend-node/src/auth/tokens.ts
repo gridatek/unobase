@@ -8,7 +8,7 @@ export function newToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-/** What is stored in `auth.sessions.token_hash`: the SHA-256 of the token, in lowercase hex. */
+/** What is stored in `ub_auth.sessions.token_hash`: the SHA-256 of the token, in lowercase hex. */
 export function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }

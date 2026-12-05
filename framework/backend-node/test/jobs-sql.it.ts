@@ -24,8 +24,8 @@ after(async () => {
 
 beforeEach(async () => {
   // Each test starts with an empty queue: claims see only its own jobs.
-  await database.owner`DELETE FROM jobs.jobs`;
-  await database.owner`DELETE FROM jobs.schedules`;
+  await database.owner`DELETE FROM ub_jobs.jobs`;
+  await database.owner`DELETE FROM ub_jobs.schedules`;
 });
 
 interface JobRow {
@@ -43,34 +43,36 @@ interface JobRow {
 
 async function newUser(): Promise<string> {
   const id = randomUUID();
-  await database.owner`INSERT INTO auth.users (id, email, password_hash) VALUES (${id}, ${`${id}@example.com`}, 'x')`;
+  await database.owner`INSERT INTO ub_auth.users (id, email, password_hash) VALUES (${id}, ${`${id}@example.com`}, 'x')`;
   return id;
 }
 
 async function jobs(): Promise<JobRow[]> {
-  return [...(await database.owner<JobRow[]>`SELECT * FROM jobs.jobs ORDER BY id`)];
+  return [...(await database.owner<JobRow[]>`SELECT * FROM ub_jobs.jobs ORDER BY id`)];
 }
 
 const enqueueAs = (user: string | null, kind: string, payload: object = {}) =>
   db.asUser(
     user,
     async (sql) =>
-      (await sql<{ id: string }[]>`SELECT jobs.enqueue(${kind}, ${sql.json(payload as never)}) AS id`)[0]!.id,
+      (await sql<{ id: string }[]>`SELECT ub_jobs.enqueue(${kind}, ${sql.json(payload as never)}) AS id`)[0]!.id,
   );
 
 const claim = (kinds: string[], howMany = 10, lease = 300) =>
   db.asSystem(async (sql) => [
-    ...(await sql<JobRow[]>`SELECT * FROM jobs.claim(${kinds}, ${howMany}, ${lease}) ORDER BY id`),
+    ...(await sql<JobRow[]>`SELECT * FROM ub_jobs.claim(${kinds}, ${howMany}, ${lease}) ORDER BY id`),
   ]);
 
 const nextRun = async (cron: string, after: string) =>
-  (await database.owner<{ t: Date }[]>`SELECT jobs.next_run(${cron}, ${after}::timestamptz) AS t`)[0]!.t.toISOString();
+  (
+    await database.owner<{ t: Date }[]>`SELECT ub_jobs.next_run(${cron}, ${after}::timestamptz) AS t`
+  )[0]!.t.toISOString();
 
 test('a job runs as whoever enqueued it: the user, anon, or system', async () => {
   const user = await newUser();
   await enqueueAs(user, 'a_user_job', { n: 1 });
   await enqueueAs(null, 'an_anon_job');
-  await db.asSystem((sql) => sql`SELECT jobs.enqueue('a_system_job')`);
+  await db.asSystem((sql) => sql`SELECT ub_jobs.enqueue('a_system_job')`);
 
   const rows = await jobs();
   assert.deepEqual(
@@ -90,14 +92,14 @@ test('enqueued with the change: nothing if it rolls back, and a NOTIFY after the
   try {
     await assert.rejects(
       db.asSystem(async (sql) => {
-        await sql`SELECT jobs.enqueue('rolled_back')`;
+        await sql`SELECT ub_jobs.enqueue('rolled_back')`;
         throw new Error('rollback');
       }),
       /rollback/,
     );
     assert.deepEqual(await jobs(), []);
 
-    await db.asSystem((sql) => sql`SELECT jobs.enqueue('committed')`);
+    await db.asSystem((sql) => sql`SELECT ub_jobs.enqueue('committed')`);
     for (let i = 0; i < 50 && woken.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
     assert.deepEqual(woken, ['']);
   } finally {
@@ -131,13 +133,13 @@ test('a unique key enqueues once while the job is pending or running, then again
   const enqueue = () =>
     db.asSystem(
       async (sql) =>
-        (await sql<{ id: string }[]>`SELECT jobs.enqueue('report', unique_key => 'report:1') AS id`)[0]!.id,
+        (await sql<{ id: string }[]>`SELECT ub_jobs.enqueue('report', unique_key => 'report:1') AS id`)[0]!.id,
     );
   const first = await enqueue();
   assert.equal(await enqueue(), first);
   await claim(['report']);
   assert.equal(await enqueue(), first, 'running: still the same job');
-  await db.asSystem((sql) => sql`SELECT jobs.finish(${first}, 1)`);
+  await db.asSystem((sql) => sql`SELECT ub_jobs.finish(${first}, 1)`);
   assert.notEqual(await enqueue(), first, 'done: a new job');
 });
 
@@ -147,9 +149,9 @@ test('enqueue refuses invalid kinds, payloads and max_attempts', async () => {
       db.asSystem((sql) => sql.unsafe(`SELECT ${call}`)),
       message,
     );
-  await refuse(`jobs.enqueue('Bad-Kind')`, /Invalid job kind/);
-  await refuse(`jobs.enqueue('x', jsonb_build_object('a', repeat('x', 70000)))`, /at most 64 KB/);
-  await refuse(`jobs.enqueue('x', max_attempts => 0)`, /max_attempts must be from 1 to 100/);
+  await refuse(`ub_jobs.enqueue('Bad-Kind')`, /Invalid job kind/);
+  await refuse(`ub_jobs.enqueue('x', jsonb_build_object('a', repeat('x', 70000)))`, /at most 64 KB/);
+  await refuse(`ub_jobs.enqueue('x', max_attempts => 0)`, /max_attempts must be from 1 to 100/);
   assert.deepEqual(await jobs(), []);
 });
 
@@ -157,15 +159,15 @@ test('request roles can enqueue, but not read the queue, claim, or schedule', as
   const user = await newUser();
   for (const who of [user, null]) {
     await assert.rejects(
-      db.asUser(who, (sql) => sql`SELECT * FROM jobs.jobs`),
+      db.asUser(who, (sql) => sql`SELECT * FROM ub_jobs.jobs`),
       /permission denied/,
     );
     await assert.rejects(
-      db.asUser(who, (sql) => sql`SELECT * FROM jobs.claim('{x}', 1)`),
+      db.asUser(who, (sql) => sql`SELECT * FROM ub_jobs.claim('{x}', 1)`),
       /permission denied/,
     );
     await assert.rejects(
-      db.asUser(who, (sql) => sql`SELECT jobs.schedule('evil', '* * * * *', 'x')`),
+      db.asUser(who, (sql) => sql`SELECT ub_jobs.schedule('evil', '* * * * *', 'x')`),
       /permission denied/,
     );
   }
@@ -173,11 +175,11 @@ test('request roles can enqueue, but not read the queue, claim, or schedule', as
 
 test('claim takes due jobs of the given kinds or with a SQL handler, oldest first, each once', async () => {
   await db.asSystem(async (sql) => {
-    await sql`SELECT jobs.enqueue('mine', '{"n": 1}')`;
-    await sql`SELECT jobs.enqueue('not_mine')`; // no code handler here, no SQL handler: waits
-    await sql`SELECT jobs.enqueue('summarize_project', '{}')`; // jobs_handlers.summarize_project exists
-    await sql`SELECT jobs.enqueue('mine', '{"n": 2}', run_at => now() + interval '1 hour')`; // not due
-    await sql`SELECT jobs.enqueue('mine', '{"n": 3}')`;
+    await sql`SELECT ub_jobs.enqueue('mine', '{"n": 1}')`;
+    await sql`SELECT ub_jobs.enqueue('not_mine')`; // no code handler here, no SQL handler: waits
+    await sql`SELECT ub_jobs.enqueue('summarize_project', '{}')`; // ub_jobs_handlers.summarize_project exists
+    await sql`SELECT ub_jobs.enqueue('mine', '{"n": 2}', run_at => now() + interval '1 hour')`; // not due
+    await sql`SELECT ub_jobs.enqueue('mine', '{"n": 3}')`;
   });
 
   const claimed = await claim(['mine'], 2);
@@ -197,7 +199,7 @@ test('claim takes due jobs of the given kinds or with a SQL handler, oldest firs
 
 test('two instances claiming at once never take the same job', async () => {
   await db.asSystem(
-    (sql) => sql`SELECT jobs.enqueue('mine', jsonb_build_object('n', n)) FROM generate_series(1, 20) n`,
+    (sql) => sql`SELECT ub_jobs.enqueue('mine', jsonb_build_object('n', n)) FROM generate_series(1, 20) n`,
   );
   const results = await Promise.all(Array.from({ length: 4 }, () => claim(['mine'], 3)));
   const ids = results.flat().map((j) => j.id);
@@ -207,12 +209,12 @@ test('two instances claiming at once never take the same job', async () => {
 
 test('a failed attempt is retried later with backoff, then fails for good after max_attempts', async () => {
   const id = await db.asSystem(
-    async (sql) => (await sql<{ id: string }[]>`SELECT jobs.enqueue('flaky', max_attempts => 2) AS id`)[0]!.id,
+    async (sql) => (await sql<{ id: string }[]>`SELECT ub_jobs.enqueue('flaky', max_attempts => 2) AS id`)[0]!.id,
   );
   await claim(['flaky']);
   const fail = (attempt: number) =>
     db.asSystem(
-      async (sql) => (await sql<{ s: string | null }[]>`SELECT jobs.fail(${id}, ${attempt}, 'boom') AS s`)[0]!.s,
+      async (sql) => (await sql<{ s: string | null }[]>`SELECT ub_jobs.fail(${id}, ${attempt}, 'boom') AS s`)[0]!.s,
     );
 
   assert.equal(await fail(1), 'pending');
@@ -222,7 +224,7 @@ test('a failed attempt is retried later with backoff, then fails for good after 
   assert.equal(job!.last_error, 'boom');
   assert.deepEqual(await claim(['flaky']), [], 'not before its retry time');
 
-  await database.owner`UPDATE jobs.jobs SET run_at = now()`;
+  await database.owner`UPDATE ub_jobs.jobs SET run_at = now()`;
   assert.equal((await claim(['flaky']))[0]!.attempts, 2);
   assert.equal(await fail(1), null, 'an older attempt changes nothing');
   assert.equal(await fail(2), 'failed');
@@ -233,11 +235,11 @@ test('a failed attempt is retried later with backoff, then fails for good after 
 
 test('a job whose lease ended is taken again, or failed when no attempt is left', async () => {
   await db.asSystem(async (sql) => {
-    await sql`SELECT jobs.enqueue('lost', '{"n": 1}')`;
-    await sql`SELECT jobs.enqueue('lost', '{"n": 2}', max_attempts => 1)`;
+    await sql`SELECT ub_jobs.enqueue('lost', '{"n": 1}')`;
+    await sql`SELECT ub_jobs.enqueue('lost', '{"n": 2}', max_attempts => 1)`;
   });
   assert.equal((await claim(['lost'])).length, 2);
-  await database.owner`UPDATE jobs.jobs SET locked_until = now() - interval '1 second'`;
+  await database.owner`UPDATE ub_jobs.jobs SET locked_until = now() - interval '1 second'`;
 
   const again = await claim(['lost']);
   assert.deepEqual(
@@ -251,7 +253,7 @@ test('a job whose lease ended is taken again, or failed when no attempt is left'
   // The first attempt's instance comes back: too late.
   const [first] = await jobs();
   assert.equal(
-    (await db.asSystem((sql) => sql<{ ok: boolean }[]>`SELECT jobs.finish(${first!.id}, 1) AS ok`))[0]!.ok,
+    (await db.asSystem((sql) => sql<{ ok: boolean }[]>`SELECT ub_jobs.finish(${first!.id}, 1) AS ok`))[0]!.ok,
     false,
   );
 });
@@ -279,30 +281,30 @@ test('cron: the next run time, in UTC', async () => {
 
 test('schedules: one job per due run, as system, no overlap, then the next run time', async () => {
   const next = (
-    await database.owner<{ t: Date }[]>`SELECT jobs.schedule('every_minute', '* * * * *', 'tick', '{"a": 1}') AS t`
+    await database.owner<{ t: Date }[]>`SELECT ub_jobs.schedule('every_minute', '* * * * *', 'tick', '{"a": 1}') AS t`
   )[0]!.t;
   assert.ok(next.getTime() > Date.now() && next.getTime() <= Date.now() + 60_000);
   const enqueueDue = () =>
-    db.asSystem(async (sql) => (await sql<{ n: number }[]>`SELECT jobs.enqueue_due() AS n`)[0]!.n);
+    db.asSystem(async (sql) => (await sql<{ n: number }[]>`SELECT ub_jobs.enqueue_due() AS n`)[0]!.n);
 
   assert.equal(await enqueueDue(), 0, 'not due yet');
-  await database.owner`UPDATE jobs.schedules SET next_run_at = now() - interval '1 second'`;
+  await database.owner`UPDATE ub_jobs.schedules SET next_run_at = now() - interval '1 second'`;
   assert.equal(await enqueueDue(), 1);
   assert.deepEqual(
     (await jobs()).map((j) => [j.kind, j.run_as, j.payload]),
     [['tick', 'system', { a: 1 }]],
   );
-  const [schedule] = await database.owner<{ next_run_at: Date; last_run_at: Date }[]>`SELECT * FROM jobs.schedules`;
+  const [schedule] = await database.owner<{ next_run_at: Date; last_run_at: Date }[]>`SELECT * FROM ub_jobs.schedules`;
   assert.ok(schedule!.next_run_at.getTime() > Date.now());
   assert.ok(schedule!.last_run_at);
 
   // Due again while the previous run is still pending: skipped.
-  await database.owner`UPDATE jobs.schedules SET next_run_at = now() - interval '1 second'`;
+  await database.owner`UPDATE ub_jobs.schedules SET next_run_at = now() - interval '1 second'`;
   assert.equal(await enqueueDue(), 0);
   assert.equal((await jobs()).length, 1);
   // Several instances at once: one run.
-  await database.owner`DELETE FROM jobs.jobs`;
-  await database.owner`UPDATE jobs.schedules SET next_run_at = now() - interval '1 second'`;
+  await database.owner`DELETE FROM ub_jobs.jobs`;
+  await database.owner`UPDATE ub_jobs.schedules SET next_run_at = now() - interval '1 second'`;
   const created = await Promise.all([enqueueDue(), enqueueDue(), enqueueDue()]);
   assert.equal(
     created.reduce((a, b) => a + b, 0),
@@ -312,35 +314,35 @@ test('schedules: one job per due run, as system, no overlap, then the next run t
 
 test('declaring a schedule again keeps its next run time, unless its cron changed', async () => {
   const schedule = (cron: string) =>
-    database.owner<{ t: Date }[]>`SELECT jobs.schedule('daily', ${cron}, 'tick') AS t`.then((r) => r[0]!.t);
+    database.owner<{ t: Date }[]>`SELECT ub_jobs.schedule('daily', ${cron}, 'tick') AS t`.then((r) => r[0]!.t);
   await schedule('0 3 * * *');
-  await database.owner`UPDATE jobs.schedules SET next_run_at = '2030-01-01T03:00:00Z'`;
+  await database.owner`UPDATE ub_jobs.schedules SET next_run_at = '2030-01-01T03:00:00Z'`;
   assert.equal((await schedule('0 3 * * *')).toISOString(), '2030-01-01T03:00:00.000Z');
   assert.notEqual((await schedule('0 4 * * *')).toISOString(), '2030-01-01T03:00:00.000Z');
   await assert.rejects(schedule('nope'), /Invalid cron/);
 
   const unschedule = () =>
-    database.owner<{ ok: boolean }[]>`SELECT jobs.unschedule('daily') AS ok`.then((r) => r[0]!.ok);
+    database.owner<{ ok: boolean }[]>`SELECT ub_jobs.unschedule('daily') AS ok`.then((r) => r[0]!.ok);
   assert.equal(await unschedule(), true);
   assert.equal(await unschedule(), false);
 });
 
 test('the demo declares its nightly schedule', async () => {
   // beforeEach emptied the table: run the declaration again, as a migration would.
-  await database.owner`SELECT jobs.schedule('demo_nightly', '0 3 * * *', 'count_users')`;
-  const [row] = await database.owner<{ kind: string; next_run_at: Date }[]>`SELECT * FROM jobs.schedules`;
+  await database.owner`SELECT ub_jobs.schedule('demo_nightly', '0 3 * * *', 'count_users')`;
+  const [row] = await database.owner<{ kind: string; next_run_at: Date }[]>`SELECT * FROM ub_jobs.schedules`;
   assert.equal(row!.kind, 'count_users');
   assert.equal(row!.next_run_at.getUTCHours(), 3);
 });
 
 test('cleanup deletes finished jobs older than the retention, and only those', async () => {
   await db.asSystem(async (sql) => {
-    for (const kind of ['old_done', 'old_failed', 'new_done', 'pending']) await sql`SELECT jobs.enqueue(${kind})`;
+    for (const kind of ['old_done', 'old_failed', 'new_done', 'pending']) await sql`SELECT ub_jobs.enqueue(${kind})`;
   });
-  await database.owner`UPDATE jobs.jobs SET status = 'done', finished_at = now() - interval '8 days' WHERE kind = 'old_done'`;
-  await database.owner`UPDATE jobs.jobs SET status = 'failed', finished_at = now() - interval '8 days' WHERE kind = 'old_failed'`;
-  await database.owner`UPDATE jobs.jobs SET status = 'done', finished_at = now() - interval '6 days' WHERE kind = 'new_done'`;
-  const [{ n }] = (await db.asSystem((sql) => sql<{ n: number }[]>`SELECT jobs.cleanup(7) AS n`)) as unknown as [
+  await database.owner`UPDATE ub_jobs.jobs SET status = 'done', finished_at = now() - interval '8 days' WHERE kind = 'old_done'`;
+  await database.owner`UPDATE ub_jobs.jobs SET status = 'failed', finished_at = now() - interval '8 days' WHERE kind = 'old_failed'`;
+  await database.owner`UPDATE ub_jobs.jobs SET status = 'done', finished_at = now() - interval '6 days' WHERE kind = 'new_done'`;
+  const [{ n }] = (await db.asSystem((sql) => sql<{ n: number }[]>`SELECT ub_jobs.cleanup(7) AS n`)) as unknown as [
     { n: number },
   ];
   assert.equal(n, 2);

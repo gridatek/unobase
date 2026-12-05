@@ -97,7 +97,7 @@ class DemoBackendIntegrationTest {
 
     @Test
     void privateHelperFunctionIsNotExposed() throws Exception {
-        // auth.user_id() lives outside the public schema
+        // ub_auth.user_id() lives outside the public schema
         assertThat(post("/rpc/user_id", "{}", null).statusCode()).isEqualTo(404);
     }
 

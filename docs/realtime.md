@@ -41,7 +41,7 @@ Every event and live message belongs to a **channel**, a string:
 
 ```sql
 -- db/functions/R__…_realtime_authorize.sql
-CREATE OR REPLACE FUNCTION realtime.authorize(channel text) RETURNS boolean
+CREATE OR REPLACE FUNCTION ub_realtime.authorize(channel text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT CASE
         WHEN channel LIKE 'project:%' THEN EXISTS (
@@ -51,7 +51,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It lives in the `realtime` schema, so it is never exposed at `/rpc`. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It lives in the `ub_realtime` schema, so it is never exposed at `/rpc`. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
@@ -59,18 +59,18 @@ Without this function, only `user` is allowed. It lives in the `realtime` schema
 
 ```sql
 -- In a trigger or a function: stored with the change, sent after it commits.
-PERFORM realtime.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
-PERFORM realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
+PERFORM ub_realtime.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
+PERFORM ub_realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
 ```
 
-- `realtime.publish(channel, event, payload)` inserts a row into `realtime.events` and calls `pg_notify` to wake the backends. `realtime.notify_user(user_id, event, payload)` is `publish('user:' || user_id, …)`.
+- `ub_realtime.publish(channel, event, payload)` inserts a row into `ub_realtime.events` and calls `pg_notify` to wake the backends. `ub_realtime.notify_user(user_id, event, payload)` is `publish('user:' || user_id, …)`.
 - **Same transaction as the change** (the "outbox" pattern): the change and its event are saved together or not at all, and a rolled-back change notifies nobody.
 - Both functions are `SECURITY DEFINER`, so triggers fired by `anon` / `authenticated` can publish; nothing else can write the table.
 - **Payload: small and safe for every subscriber of the channel.** Usually an id: the client re-reads through its own `rpc` call, where RLS applies. (Payloads over a few KB are refused.)
 
 ### Delivery
 
-- `NOTIFY` only **wakes** the backends; it carries no data. Each backend instance reads the new rows from `realtime.events` (as the application account, through its pool) and sends each one to its connected subscribers of that channel. It also checks every second, in case a wake-up was missed or a slow transaction held events back.
+- `NOTIFY` only **wakes** the backends; it carries no data. Each backend instance reads the new rows from `ub_realtime.events` (as the application account, through its pool) and sends each one to its connected subscribers of that channel. It also checks every second, in case a wake-up was missed or a slow transaction held events back.
 - **No event skipped, in order:** rows are read in `(tx, id)` order, and only from transactions that are finished (`tx` below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in its place, instead of being passed over. The cost: while a writing transaction runs, events of later transactions wait for it (usually milliseconds; keep long transactions out of the app's database).
 - **Resume after a disconnect:** each event's SSE `id:` is a position. On reconnect, the client sends it back as `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance (any instance can resume any position).
 - **Retention:** events are kept `UB_REALTIME_RETENTION_HOURS` (default 24), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
@@ -86,8 +86,8 @@ Last-Event-ID: 7301-118-1764930000            (on reconnect)
 | Answer | When |
 |---|---|
 | `401 unauthorized` | Not logged in (the session cookie or `Authorization: Bearer`) |
-| `400 invalid_channel` | A channel name is malformed (same rule as `realtime.publish`), or more than 20 channels |
-| `403 channel_forbidden` | `realtime.authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
+| `400 invalid_channel` | A channel name is malformed (same rule as `ub_realtime.publish`), or more than 20 channels |
+| `403 channel_forbidden` | `ub_realtime.authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
 | `200 text/event-stream` | The stream, below |
 
 `channels` is a comma-separated list; default `user`. The stream sends:
@@ -120,7 +120,7 @@ data: {}
 For messages that only matter now (typing, cursors, a chat message in flight): not stored, delivered to whoever is in the channel at that moment. A client that is disconnected misses them; for anything that must not be lost, use events.
 
 - **One WebSocket per tab** (`GET /realtime/socket`), for all its channels, opened on first use.
-- **Same channels, same rule:** joining runs `realtime.authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
+- **Same channels, same rule:** joining runs `ub_realtime.authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
 - **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
 - **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin or a frontend of `UB_CORS_ORIGINS`, [deployment.md](deployment.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
 
@@ -161,7 +161,7 @@ Who is in a channel right now ("online", "viewing this document"), with a small 
 - **Members are connections that tracked:** `track` (in a joined channel) adds the connection, or replaces its state; `untrack`, `leave` and closing remove it. The key of a member is its connection id (`ready.connection`): a user with two tabs is two members, grouped by `user` if needed.
 - **`joined` carries the members** at that moment; then each change comes as a `presence` message to every connection in the channel, on every instance, the one that tracked included (that's the confirmation: `track` has no other answer). A client applies `leaves` then `joins` by key; the same key in `joins` replaces the state.
 - **State:** any JSON of at most 4 KB, like a broadcast payload. Tracking counts in the rate limit.
-- **Stored in `realtime.presence`** (channel, connection, user, state, last seen), so a joining connection gets the members of every instance, and SQL can read who is online.
+- **Stored in `ub_realtime.presence`** (channel, connection, user, state, last seen), so a joining connection gets the members of every instance, and SQL can read who is online.
 - **No ghosts:** each instance refreshes the last seen of its members every 20 seconds; any instance removes members not seen for 60 seconds (a backend that crashed, or lost the database) and announces them as leaves. A member removed that way while its connection is still alive is added back (and announced) at its instance's next refresh. A backend that stops removes its members first.
 - **Rechecks:** a connection that loses a channel (authorization, session) leaves its presence there too.
 
@@ -201,16 +201,16 @@ Live channels:
 
 ## Database
 
-Realtime adds a `realtime` schema to each project's database (a migration of the project, like the auth tables):
+Realtime adds a `ub_realtime` schema to each project's database (a migration of the project, like the auth tables):
 
 | Object | Purpose |
 |---|---|
-| `realtime.events` | Stored events: id, transaction id, channel, event, payload, created at |
-| `realtime.presence` | Live channel presence: channel, connection id, user, state, last seen |
-| `realtime.publish()`, `realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
-| `realtime.authorize()` | Written by the project: who may subscribe to which channel |
+| `ub_realtime.events` | Stored events: id, transaction id, channel, event, payload, created at |
+| `ub_realtime.presence` | Live channel presence: channel, connection id, user, state, last seen |
+| `ub_realtime.publish()`, `ub_realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
+| `ub_realtime.authorize()` | Written by the project: who may subscribe to which channel |
 
-In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__1_015_realtime_publish.sql` (publishing), `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `auth` and `storage`. Tests: `framework/backend-node/test/realtime-sql.it.ts`.
+In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__1_015_realtime_publish.sql` (publishing), `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/backend-node/test/realtime-sql.it.ts`.
 
 **Order:** each event records its transaction (`tx`, a `xid8`); the backends read events in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 
@@ -226,7 +226,7 @@ In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__
 
 ## Implementation order
 
-1. ✅ **SQL foundation:** the `realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `realtime.authorize` for `project:<id>`.
+1. ✅ **SQL foundation:** the `ub_realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `ub_realtime.authorize` for `project:<id>`.
 2. ✅ **Events (SSE), both backends:** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
    - Code: `framework/backend-node/src/realtime/` (hub, route, positions) and `framework/backend-java/src/main/java/dev/unobase/starter/realtime/` (the same three).
    - Tests: `framework/backend-node/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E on both backends in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).

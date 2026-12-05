@@ -129,9 +129,9 @@ describe('auth', () => {
 
   test('passwords and tokens are stored like the Java backend does', async () => {
     const { email, token } = await signup();
-    const [user] = await db.owner`SELECT id, password_hash FROM auth.users WHERE email = ${email}`;
+    const [user] = await db.owner`SELECT id, password_hash FROM ub_auth.users WHERE email = ${email}`;
     assert.match(user!.password_hash, /^\{bcrypt\}\$2b\$10\$/);
-    const sessions = await db.owner`SELECT token_hash FROM auth.sessions WHERE user_id = ${user!.id}`;
+    const sessions = await db.owner`SELECT token_hash FROM ub_auth.sessions WHERE user_id = ${user!.id}`;
     assert.deepEqual(
       sessions.map((s) => s.token_hash),
       [createHash('sha256').update(token).digest('hex')],
@@ -140,7 +140,7 @@ describe('auth', () => {
 
   test('a user created by the Java backend can log in', async () => {
     const email = uniqueEmail();
-    await db.owner`INSERT INTO auth.users (email, password_hash) VALUES (${email}, ${SPRING_HASH})`;
+    await db.owner`INSERT INTO ub_auth.users (email, password_hash) VALUES (${email}, ${SPRING_HASH})`;
     const response = await new Client().post('/auth/login', { email, password: PASSWORD });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).user.email, email);

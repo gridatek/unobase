@@ -502,7 +502,7 @@ export class StorageApi {
   }
 }
 
-/** A realtime event (docs/realtime.md), as published from SQL with `realtime.publish()` or `realtime.notify_user()`. */
+/** A realtime event (docs/realtime.md), as published from SQL with `ub_realtime.publish()` or `ub_realtime.notify_user()`. */
 export interface RealtimeEvent<P = unknown> {
   /** The channel as subscribed, e.g. `user` or `project:42`. */
   channel: string;

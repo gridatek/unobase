@@ -11,11 +11,11 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    IF NOT auth.has_role('admin') THEN
+    IF NOT ub_auth.has_role('admin') THEN
         RAISE EXCEPTION 'Only admins can see the overview' USING ERRCODE = '42501';
     END IF;
     RETURN jsonb_build_object(
-        'users', (SELECT count(*) FROM auth.users),
+        'users', (SELECT count(*) FROM ub_auth.users),
         'projects', (SELECT count(*) FROM private.projects));
 END;
 $$;

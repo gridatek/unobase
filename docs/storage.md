@@ -55,7 +55,7 @@ const picture = await client.storage.upload(input.files[0], { public: true });
 const profile = await client.rpc('set_avatar', { file_id: picture.id });
 ```
 
-`set_avatar` checks the file is a public file of the caller (`storage.is_my_public_file(id)`: request roles can't read `storage.files` themselves), then saves its **id** in `private.profiles.avatar_file_id`. The column references `storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `storage.public_path(id)`), as does `my_profile`.
+`set_avatar` checks the file is a public file of the caller (`ub_storage.is_my_public_file(id)`: request roles can't read `ub_storage.files` themselves), then saves its **id** in `private.profiles.avatar_file_id`. The column references `ub_storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `ub_storage.public_path(id)`), as does `my_profile`.
 
 **3. The page shows it**, the browser reading it straight from the storage:
 
@@ -101,12 +101,12 @@ Set per deployment, the same in both backends:
 
 ## Storage table
 
-File records live in their own `storage` schema. Like the auth tables, the table comes as starter migrations in the project's `db/migrations/` (`V2__create_storage.sql`, `V8__storage_public_files.sql`), and the developer can change it.
+File records live in their own `ub_storage` schema. Like the auth tables, the table comes as starter migrations in the project's `db/migrations/` (`V2__create_storage.sql`, `V8__storage_public_files.sql`), and the developer can change it.
 
-| `storage.files` | |
+| `ub_storage.files` | |
 |---|---|
 | `id` | File identifier |
-| `owner_id` | → `auth.users.id` |
+| `owner_id` | → `ub_auth.users.id` |
 | `name` | Original file name |
 | `path` | Where the file is stored: its key in the bucket, or its file name in the folder. Today its id. A public file's URL is `<storageUrl>/<path>` |
 | `size` | Size in bytes |

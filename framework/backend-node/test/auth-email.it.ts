@@ -75,7 +75,7 @@ interface QueuedEmail {
 /** The emails queued for an address, oldest first. */
 async function emailsTo(address: string): Promise<QueuedEmail[]> {
   const rows = await db.owner<{ payload: QueuedEmail }[]>`
-    SELECT payload FROM jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
+    SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
   return rows.map((r) => r.payload);
 }
 
@@ -89,7 +89,7 @@ async function lastLink(address: string): Promise<{ page: string; token: string 
 
 /** Lets the next email of a kind go out now (at most one a minute per user). */
 const allowNextEmail = (userId: string) =>
-  db.owner`UPDATE auth.tokens SET created_at = now() - interval '2 minutes' WHERE user_id = ${userId}`;
+  db.owner`UPDATE ub_auth.tokens SET created_at = now() - interval '2 minutes' WHERE user_id = ${userId}`;
 
 describe('email verification', () => {
   test('signup queues a verification email; the link confirms the address, once', async () => {
@@ -111,15 +111,18 @@ describe('email verification', () => {
     assert.deepEqual(await again.json(), { error: 'invalid_token', message: 'This link is invalid or has expired' });
   });
 
-  test('auth.email_verified() in SQL, for policies and functions', async () => {
+  test('ub_auth.email_verified() in SQL, for policies and functions', async () => {
     const user = await signup();
     const verified = () =>
-      server.db.asUser(user.id, async (sql) => (await sql<{ v: boolean }[]>`SELECT auth.email_verified() AS v`)[0]!.v);
+      server.db.asUser(
+        user.id,
+        async (sql) => (await sql<{ v: boolean }[]>`SELECT ub_auth.email_verified() AS v`)[0]!.v,
+      );
     assert.equal(await verified(), false);
     await new Client(server).post('/auth/verify-email', { token: (await lastLink(user.email)).token });
     assert.equal(await verified(), true);
     assert.equal(
-      (await server.db.asUser(null, (sql) => sql<{ v: boolean }[]>`SELECT auth.email_verified() AS v`))[0]!.v,
+      (await server.db.asUser(null, (sql) => sql<{ v: boolean }[]>`SELECT ub_auth.email_verified() AS v`))[0]!.v,
       false,
     );
   });
@@ -134,12 +137,12 @@ describe('email verification', () => {
     assert.equal((await (await anon.post('/auth/verify-email', '"x"')).json()).error, 'invalid_body');
 
     const expired = await signup();
-    await db.owner`UPDATE auth.tokens SET expires_at = now() - interval '1 second' WHERE user_id = ${expired.id}`;
+    await db.owner`UPDATE ub_auth.tokens SET expires_at = now() - interval '1 second' WHERE user_id = ${expired.id}`;
     const late = await anon.post('/auth/verify-email', { token: (await lastLink(expired.email)).token });
     assert.equal((await late.json()).error, 'invalid_token');
 
     const moved = await signup();
-    await db.owner`UPDATE auth.users SET email = ${uniqueEmail()} WHERE id = ${moved.id}`;
+    await db.owner`UPDATE ub_auth.users SET email = ${uniqueEmail()} WHERE id = ${moved.id}`;
     const elsewhere = await anon.post('/auth/verify-email', { token: (await lastLink(moved.email)).token });
     assert.equal((await elsewhere.json()).error, 'invalid_token');
   });

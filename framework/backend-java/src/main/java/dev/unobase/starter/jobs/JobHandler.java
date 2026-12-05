@@ -2,7 +2,7 @@ package dev.unobase.starter.jobs;
 
 /**
  * The code handler of one kind of background job (docs/jobs.md): declare it as a bean. It wins over a SQL handler
- * {@code jobs_handlers.<kind>(jsonb)} of the same name.
+ * {@code ub_jobs_handlers.<kind>(jsonb)} of the same name.
  *
  * <pre>{@code
  * @Bean
@@ -15,7 +15,7 @@ package dev.unobase.starter.jobs;
  */
 public interface JobHandler {
 
-    /** The kind of job it runs, as given to {@code jobs.enqueue()}. */
+    /** The kind of job it runs, as given to {@code ub_jobs.enqueue()}. */
     String kind();
 
     /** Runs one job. Throw to fail the attempt (it is retried). */

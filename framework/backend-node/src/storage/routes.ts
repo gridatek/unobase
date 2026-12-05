@@ -85,7 +85,7 @@ export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, { store, publicStor
     await target.put(id, new Uint8Array(await file.arrayBuffer()), contentType);
     try {
       const [row] = await db.sql.unsafe<FileRow[]>(
-        `INSERT INTO storage.files (id, owner_id, name, path, size, content_type, public)
+        `INSERT INTO ub_storage.files (id, owner_id, name, path, size, content_type, public)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${COLUMNS}`,
         [id, owner, name, id, file.size, contentType, isPublic],
@@ -100,7 +100,7 @@ export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, { store, publicStor
   app.get('/storage/files', async (c) => {
     const owner = requireUser(c).id;
     const rows = await db.sql.unsafe<FileRow[]>(
-      `SELECT ${COLUMNS} FROM storage.files WHERE owner_id = $1 ORDER BY storage.files.created_at DESC`,
+      `SELECT ${COLUMNS} FROM ub_storage.files WHERE owner_id = $1 ORDER BY ub_storage.files.created_at DESC`,
       [owner],
     );
     return c.json(rows.map(view));
@@ -121,7 +121,7 @@ export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, { store, publicStor
   // Open (isOpenPath). Shown in pages (<img src>), from the backend's origin: the file can't run scripts there.
   // By path, like the public store's own addresses (<storage URL>/<path>, client.storage.publicUrl).
   app.get('/storage/public/:path', async (c) => {
-    const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM storage.files WHERE path = $1 AND public`, [
+    const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub_storage.files WHERE path = $1 AND public`, [
       c.req.param('path'),
     ]);
     if (!row) {
@@ -135,7 +135,7 @@ export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, { store, publicStor
 
   app.delete('/storage/files/:id', async (c) => {
     const row = await findOwned(db, requireUser(c).id, c.req.param('id'));
-    await db.sql`DELETE FROM storage.files WHERE id = ${row.id}`;
+    await db.sql`DELETE FROM ub_storage.files WHERE id = ${row.id}`;
     await storeOf(row).delete(row.path);
     return c.body(null, 204);
   });
@@ -189,10 +189,10 @@ async function findOwned(db: Db, owner: string, id: string): Promise<FileRow> {
   if (!UUID.test(id)) {
     throw ApiError.badRequest('invalid_input', `Invalid file id: ${id}`);
   }
-  const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM storage.files WHERE id = $1 AND owner_id = $2`, [
-    id,
-    owner,
-  ]);
+  const [row] = await db.sql.unsafe<FileRow[]>(
+    `SELECT ${COLUMNS} FROM ub_storage.files WHERE id = $1 AND owner_id = $2`,
+    [id, owner],
+  );
   if (!row) {
     throw ApiError.notFound('File not found');
   }

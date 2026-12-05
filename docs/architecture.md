@@ -34,9 +34,9 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 | Piece | In SQL | Moved to code |
 |---|---|---|
 | An endpoint | `public.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (see below), or a custom endpoint |
-| A background job | `jobs_handlers.<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](jobs.md)) |
-| A realtime event | `realtime.publish()` in a function or trigger | The backend calls `realtime.publish()` itself, in the **same transaction** as its change ([realtime.md](realtime.md)) |
-| A job | `jobs.enqueue()` in a function or trigger | The backend calls `jobs.enqueue()` in the same transaction as its change |
+| A background job | `ub_jobs_handlers.<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](jobs.md)) |
+| A realtime event | `ub_realtime.publish()` in a function or trigger | The backend calls `ub_realtime.publish()` itself, in the **same transaction** as its change ([realtime.md](realtime.md)) |
+| A job | `ub_jobs.enqueue()` in a function or trigger | The backend calls `ub_jobs.enqueue()` in the same transaction as its change |
 
 What stays in the database whichever language the logic is in:
 
@@ -88,7 +88,7 @@ A project picks its `backend` language: **Java** or **Node** (TypeScript), both 
 |---|---|---|
 | `db/` (migrations, functions, policies, seeds) | SQL | No |
 | Schema rule (only `public` exposed) | PostgreSQL | No |
-| Passing the user (`SET LOCAL ROLE`, `app.user_id`, `auth.user_id()`) | PostgreSQL | No |
+| Passing the user (`SET LOCAL ROLE`, `app.user_id`, `ub_auth.user_id()`) | PostgreSQL | No |
 | Auth and storage tables | SQL | No |
 | HTTP API (`POST /rpc/<name>`, login, upload…) | HTTP | No |
 | `frontend` + TypeScript client | TypeScript | No |
@@ -165,5 +165,4 @@ The demo has both backends (`backend/` in Java, `backend-node/` in Node) to test
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
 - **The Spring starter on Maven Central** ([cli.md](cli.md#later)): `@unobase/server` and `@unobase/cli` are ready for npm (a project in its own repository, Node backend); the starter would give such a project the Java backend too.
-- **Prefix the framework's schemas** (`ub_auth`, `ub_jobs`, …) so every plain schema name is free for projects: leaning towards it, to decide before the first release after looking at other frameworks ([database-structure.md](database-structure.md#names-reserved-by-the-framework-to-decide-prefix-our-schemas)).
 - **Deployment** — the frontend is decided ([deployment.md](deployment.md): one build, `config.json`, any static host, the API on the same origin or its own); the backend and the database are to be discussed.

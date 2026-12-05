@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * Delivers stored events to the SSE streams of this backend instance (hub.ts), docs/realtime.md:
  *
  * <ul>
- *   <li>one dedicated {@code LISTEN} connection, woken by {@code realtime.publish()} at commit, plus a check every
+ *   <li>one dedicated {@code LISTEN} connection, woken by {@code ub_realtime.publish()} at commit, plus a check every
  *       second;</li>
  *   <li>events read in {@code (tx, id)} order from finished transactions only ({@code tx} below the snapshot's
  *       {@code xmin}), so none is skipped, even one committed late by a slow transaction;</li>
@@ -35,7 +35,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public class RealtimeHub implements SmartLifecycle {
 
-    /** The notification {@code realtime.publish()} sends at commit to wake the backends (it carries no data). */
+    /** The notification {@code ub_realtime.publish()} sends at commit to wake the backends (it carries no data). */
     public static final String WAKE_CHANNEL = "unobase_realtime";
     /** The notification that relays live channel broadcasts between instances (it carries the message). */
     public static final String LIVE_CHANNEL = "unobase_realtime_live";
@@ -45,7 +45,7 @@ public class RealtimeHub implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(RealtimeHub.class);
 
-    /** A stored event, as read from {@code realtime.events}; {@code payload} is JSON text. */
+    /** A stored event, as read from {@code ub_realtime.events}; {@code payload} is JSON text. */
     public record Event(Position position, String channel, String event, String payload) {
     }
 
@@ -122,21 +122,21 @@ public class RealtimeHub implements SmartLifecycle {
         this.liveListener = listener;
     }
 
-    /** False when the database has no {@code realtime.events} table (no realtime migration): 404 on the route. */
+    /** False when the database has no {@code ub_realtime.events} table (no realtime migration): 404 on the route. */
     public boolean isEnabled() {
         return enabled;
     }
 
     @Override
     public void start() {
-        Boolean found = db.asSystem(jdbc -> jdbc.sql("SELECT to_regclass('realtime.events') IS NOT NULL")
+        Boolean found = db.asSystem(jdbc -> jdbc.sql("SELECT to_regclass('ub_realtime.events') IS NOT NULL")
                 .query(Boolean.class).single());
         running = true;
         if (Boolean.TRUE.equals(found)) {
             position = new Position(xmin(), 0);
             enabled = true;
         } else {
-            log.warn("Unobase: realtime events are off: no realtime.events table (see docs/realtime.md)");
+            log.warn("Unobase: realtime events are off: no ub_realtime.events table (see docs/realtime.md)");
         }
         // Also without events: it relays live channel broadcasts between instances.
         listener = Thread.ofPlatform().name("unobase-realtime").daemon().start(this::listen);
@@ -225,7 +225,7 @@ public class RealtimeHub implements SmartLifecycle {
     /** Deletes events older than the retention (plus one hour of margin, docs/realtime.md). Returns how many. */
     public int cleanup() {
         return db.asSystem(jdbc -> jdbc.sql(
-                        "DELETE FROM realtime.events WHERE created_at < now() - make_interval(hours => :hours)")
+                        "DELETE FROM ub_realtime.events WHERE created_at < now() - make_interval(hours => :hours)")
                 .param("hours", retentionHours + 1)
                 .update());
     }
@@ -326,7 +326,7 @@ public class RealtimeHub implements SmartLifecycle {
         return db.asSystem(jdbc -> {
             JdbcClient.StatementSpec spec = jdbc.sql("""
                             SELECT CAST(tx AS text) AS tx, id, channel, event, CAST(payload AS text) AS payload
-                            FROM realtime.events
+                            FROM ub_realtime.events
                             WHERE (tx, id) > (CAST(:tx AS xid8), CAST(:id AS bigint))
                               AND tx < pg_snapshot_xmin(pg_current_snapshot())
                             """ + (channels == null ? "" : "  AND channel = ANY(string_to_array(:channels, ','))\n") + """
