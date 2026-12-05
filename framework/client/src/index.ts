@@ -25,6 +25,8 @@ export interface StoredFile {
   name: string;
   size: number;
   contentType: string;
+  /** Where it is in the storage: a public file is at `publicUrl(path)`. Save the id or the path, never a URL. */
+  path: string;
   /** Anyone can read it, without logging in, at {@link StorageApi.publicUrl}. */
   public: boolean;
   createdAt: string;
@@ -124,7 +126,7 @@ export interface ClientOptions {
   baseUrl?: string;
   /**
    * Where public files are read from, e.g. `https://files.example.com` (the public bucket, or a CDN in front of it):
-   * `publicUrl(id)` is `<storageUrl>/<id>`. Default: the backend, `<baseUrl>/storage/public`.
+   * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<baseUrl>/storage/public`.
    */
   storageUrl?: string;
   /** Default: `cookie` in a browser, `token` elsewhere. */
@@ -430,8 +432,8 @@ export class StorageApi {
    * The URL of a public file, for an `<img src>` or a link: read straight from the storage when `storageUrl` is
    * set (no backend, no login), otherwise from the backend.
    */
-  publicUrl(id: string): string {
-    return `${this.client.storageUrl}/${encodeURIComponent(id)}`;
+  publicUrl(path: string): string {
+    return `${this.client.storageUrl}/${path.split('/').map(encodeURIComponent).join('/')}`;
   }
 
   /** My files, newest first. */

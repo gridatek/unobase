@@ -27,7 +27,7 @@ await client.rpc('create_project', { project_name: 'Hello' });
 const file = await client.storage.upload(input.files[0]); // POST /storage/files
 const blob = await client.storage.download(file.id);
 const avatar = await client.storage.upload(photo, { public: true }); // public: read straight from the storage
-const src = client.storage.publicUrl(avatar.id); // <storageUrl>/<id>, for an <img src>
+const src = client.storage.publicUrl(avatar.path); // <storageUrl>/<path>, for an <img src>
 
 const stats = await client.get('/custom/project-stats'); // custom endpoint, typed by the project spec
 
@@ -45,7 +45,7 @@ try {
 | `auth.me()` → user or `null` | `GET /auth/me` |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
-| `storage.publicUrl(id)`: a public file's URL ([storage.md](storage.md#example-a-profile-picture)) | `<storageUrl>/<id>`, or the backend's `/storage/public/<id>` |
+| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/custom/...` (typed when the project spec describes it, see below) |
 
 Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. See the SQLSTATE mapping in [backend.md](backend.md).

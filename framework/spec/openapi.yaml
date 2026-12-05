@@ -297,7 +297,7 @@ paths:
       description: |
         At most `UB_STORAGE_MAX_FILE_SIZE_MB` (10 MB by default), of a type `UB_STORAGE_ALLOWED_TYPES` lists (any by
         default). With `public=true`, the file goes to the public store: anyone can read it, straight from the storage
-        (`<storage URL>/<id>`) or at `GET /storage/public/{id}`.
+        (`<storage URL>/<path>`) or at `GET /storage/public/{path}`.
       requestBody:
         required: true
         content:
@@ -336,11 +336,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /storage/public/{id}:
+  /storage/public/{path}:
     parameters:
-      - name: id
+      - name: path
         in: path
         required: true
+        description: The file's `path` (StoredFile)
         schema: { type: string }
     get:
       tags: [storage]
@@ -503,7 +504,10 @@ components:
         name: { type: string, description: The uploaded file name }
         size: { type: integer, minimum: 1, description: In bytes }
         contentType: { type: string }
+        path:
+          type: string
+          description: 'Where it is in the storage. A public file is at `<storage URL>/<path>` (client.storage.publicUrl)'
         public: { type: boolean, description: 'Anyone can read it, without logging in' }
         createdAt: { type: string, format: date-time }
-      required: [id, name, size, contentType, public, createdAt]
+      required: [id, name, size, contentType, path, public, createdAt]
       additionalProperties: false

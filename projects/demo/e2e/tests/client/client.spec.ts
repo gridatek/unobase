@@ -197,15 +197,22 @@ test('storage: a public file, read from its public URL without logging in', asyn
     { name: 'me.png', public: true },
   );
   expect(picture.public).toBe(true);
+  expect(picture.path).toBe(picture.id);
   // No storageUrl given: from the backend.
-  const url = client.storage.publicUrl(picture.id);
-  expect(url).toBe(`${baseURL()}/storage/public/${picture.id}`);
+  const url = client.storage.publicUrl(picture.path);
+  expect(url).toBe(`${baseURL()}/storage/public/${picture.path}`);
   expect(await (await fetch(url)).text()).toBe('a picture');
   expect(
     createClient({
       storageUrl: 'https://files.example.com/',
     }).storage.publicUrl('x'),
   ).toBe('https://files.example.com/x');
+  // A path in a folder keeps its slashes; each part is encoded.
+  expect(
+    createClient({ storageUrl: 'https://files.example.com' }).storage.publicUrl(
+      'avatars/my picture.png',
+    ),
+  ).toBe('https://files.example.com/avatars/my%20picture.png');
   await client.storage.delete(picture.id);
 });
 

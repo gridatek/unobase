@@ -358,6 +358,9 @@ describe('storage (local disk)', () => {
     assert.equal(stored.name, 'hello.txt');
     assert.equal(stored.size, 13);
     assert.equal(stored.contentType, 'text/plain');
+    // Where it is in the storage: its id (no folders yet).
+    assert.equal(stored.path, stored.id);
+    assert.equal(stored.public, false);
     assert.match(stored.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/);
 
     const list = await (await user.api.get('/storage/files')).json();
@@ -413,7 +416,7 @@ describe('storage (local disk)', () => {
     });
   });
 
-  test('a public file: stored apart, readable by anyone at /storage/public/<id>, sandboxed', async () => {
+  test('a public file: stored apart, readable by anyone at /storage/public/<path>, sandboxed', async () => {
     const alice = await signup();
     const bob = await signup();
     const anon = new Client();
@@ -427,7 +430,7 @@ describe('storage (local disk)', () => {
     assert.ok(existsSync(join(storageDir, 'public', stored.id)));
     assert.ok(!existsSync(join(storageDir, stored.id)));
 
-    const read = await anon.get(`/storage/public/${stored.id}`);
+    const read = await anon.get(`/storage/public/${stored.path}`);
     assert.equal(read.status, 200);
     assert.equal(read.headers.get('content-type'), 'image/svg+xml');
     assert.equal(read.headers.get('cache-control'), 'public, max-age=86400');

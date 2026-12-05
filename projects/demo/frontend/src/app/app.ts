@@ -88,7 +88,7 @@ export class App implements OnInit {
 
   /**
    * A profile picture, from upload to the page (docs/storage.md, "Example: a profile picture"): upload it as a public
-   * file, save its id on my profile (SQL), then show it from its public URL. The previous picture is deleted.
+   * file, save its id on my profile (SQL), then show it from its path's public URL. The previous picture is deleted.
    */
   protected changeAvatar(input: HTMLInputElement): Promise<void> {
     const file = input.files?.[0];
@@ -208,8 +208,8 @@ export class App implements OnInit {
   }
 
   private showAvatar(profile: Profile): void {
-    const id = profile.avatar_file_id;
-    this.avatarUrl.set(id ? this.client.storage.publicUrl(id) : null);
+    const path = profile.avatar_path;
+    this.avatarUrl.set(path ? this.client.storage.publicUrl(path) : null);
   }
 
   private async loadProjects(): Promise<void> {

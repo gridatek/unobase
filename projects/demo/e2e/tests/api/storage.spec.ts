@@ -47,14 +47,15 @@ test('a public file is readable by anyone; a private one is not public', async (
     })
   ).json();
   expect(stored.public).toBe(true);
-  const read = await anon.get(`/storage/public/${stored.id}`);
+  expect(stored.path).toBe(stored.id);
+  const read = await anon.get(`/storage/public/${stored.path}`);
   expect(read.status()).toBe(200);
   expect(read.headers()['x-content-type-options']).toBe('nosniff');
   expect(await read.text()).toBe('a logo');
 
   const secret = await (await user.api.post('/storage/files', { multipart: file('secret') })).json();
   expect(secret.public).toBe(false);
-  expect((await anon.get(`/storage/public/${secret.id}`)).status()).toBe(404);
+  expect((await anon.get(`/storage/public/${secret.path}`)).status()).toBe(404);
   await anon.dispose();
 });
 

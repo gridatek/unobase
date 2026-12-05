@@ -45,7 +45,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
  * - `GET /storage/files`: list my files
  * - `GET /storage/files/:id`: download one of my files
  * - `DELETE /storage/files/:id`: delete one of my files
- * - `GET /storage/public/:id`: a public file, for anyone (open): for local storage, which has no web address
+ * - `GET /storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
@@ -119,11 +119,11 @@ export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, { store, publicStor
   });
 
   // Open (isOpenPath). Shown in pages (<img src>), from the backend's origin: the file can't run scripts there.
-  app.get('/storage/public/:id', async (c) => {
-    const id = c.req.param('id');
-    const [row] = UUID.test(id)
-      ? await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM storage.files WHERE id = $1 AND public`, [id])
-      : [];
+  // By path, like the public store's own addresses (<storage URL>/<path>, client.storage.publicUrl).
+  app.get('/storage/public/:path', async (c) => {
+    const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM storage.files WHERE path = $1 AND public`, [
+      c.req.param('path'),
+    ]);
     if (!row) {
       throw ApiError.notFound('File not found');
     }
@@ -206,6 +206,7 @@ function view(row: FileRow) {
     name: row.name,
     size: Number(row.size),
     contentType: row.content_type,
+    path: row.path,
     public: row.public,
     createdAt: isoTimestamp(row.created_at),
   };

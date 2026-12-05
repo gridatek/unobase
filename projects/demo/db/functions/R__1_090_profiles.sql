@@ -1,23 +1,29 @@
 -- The demo's profile picture (docs/storage.md, "Example: a profile picture"): the frontend uploads a public file,
--- saves its id here, and shows it with client.storage.publicUrl(id), straight from the storage.
+-- saves its id here, and shows it with client.storage.publicUrl(avatar_path), straight from the storage.
+
+-- They returned private.profiles before (V10__profile_avatar_path.sql): a new return type needs a new function.
+DROP FUNCTION IF EXISTS public.my_profile();
+DROP FUNCTION IF EXISTS public.set_avatar(uuid);
 
 -- Exposed at POST /rpc/my_profile
-CREATE OR REPLACE FUNCTION public.my_profile()
-RETURNS private.profiles
+CREATE FUNCTION public.my_profile()
+RETURNS private.profile
 LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-    profile private.profiles;
+    profile private.profile;
 BEGIN
     IF auth.user_id() IS NULL THEN
         RAISE EXCEPTION 'You must be logged in to see your profile' USING ERRCODE = '42501';
     END IF;
     -- RLS: only the current user's row.
-    SELECT * INTO profile FROM private.profiles;
+    SELECT p.user_id, p.avatar_file_id, storage.public_path(p.avatar_file_id), p.updated_at
+    INTO profile
+    FROM private.profiles p;
     IF NOT FOUND THEN
         -- Not saved yet: a profile without a picture.
-        profile := ROW(auth.user_id(), NULL, now());
+        profile := ROW(auth.user_id(), NULL, NULL, now());
     END IF;
     RETURN profile;
 END;
@@ -26,8 +32,8 @@ $$;
 COMMENT ON FUNCTION public.my_profile() IS 'The logged-in user''s profile (no picture until they set one).';
 
 -- Exposed at POST /rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
-CREATE OR REPLACE FUNCTION public.set_avatar(file_id uuid)
-RETURNS private.profiles
+CREATE FUNCTION public.set_avatar(file_id uuid)
+RETURNS private.profile
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -45,7 +51,7 @@ BEGIN
     ON CONFLICT (user_id) DO UPDATE SET avatar_file_id = EXCLUDED.avatar_file_id, updated_at = now()
     RETURNING * INTO saved;
 
-    RETURN saved;
+    RETURN ROW(saved.user_id, saved.avatar_file_id, storage.public_path(saved.avatar_file_id), saved.updated_at);
 END;
 $$;
 

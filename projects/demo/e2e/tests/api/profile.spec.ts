@@ -21,6 +21,7 @@ test('a profile picture: upload it as a public file, save it on the profile, any
   // No picture yet.
   const profile = await (await user.api.post('/rpc/my_profile', { data: {} })).json();
   expect(profile.avatar_file_id).toBeNull();
+  expect(profile.avatar_path).toBeNull();
 
   const file = await (await user.api.post('/storage/files', picture(true))).json();
   expect(file.public).toBe(true);
@@ -28,18 +29,20 @@ test('a profile picture: upload it as a public file, save it on the profile, any
     data: { file_id: file.id },
   });
   expect(saved.status()).toBe(200);
-  expect((await saved.json()).avatar_file_id).toBe(file.id);
-  expect((await (await user.api.post('/rpc/my_profile', { data: {} })).json()).avatar_file_id).toBe(file.id);
+  expect(await saved.json()).toMatchObject({ avatar_file_id: file.id, avatar_path: file.path });
+  const mine = await (await user.api.post('/rpc/my_profile', { data: {} })).json();
+  expect(mine).toMatchObject({ avatar_file_id: file.id, avatar_path: file.path });
 
-  // Anyone, without logging in: from the backend, and straight from the storage when it has a web address.
+  // Anyone, without logging in, at the path: from the backend, and straight from the storage when it has a web
+  // address.
   const anon = await anonymousClient();
-  const read = await anon.get(`/storage/public/${file.id}`);
+  const read = await anon.get(`/storage/public/${mine.avatar_path}`);
   expect(read.status()).toBe(200);
   expect(read.headers()['content-type']).toBe('image/png');
   expect(await read.text()).toBe('a picture');
   const storageUrl = process.env['E2E_STORAGE_URL'];
   if (storageUrl) {
-    const direct = await fetch(`${storageUrl}/${file.id}`);
+    const direct = await fetch(`${storageUrl}/${mine.avatar_path}`);
     expect(direct.status).toBe(200);
     expect(direct.headers.get('content-type')).toBe('image/png');
     expect(await direct.text()).toBe('a picture');
@@ -48,8 +51,11 @@ test('a profile picture: upload it as a public file, save it on the profile, any
 
   // Deleting the file removes the picture from the profile.
   expect((await user.api.delete(`/storage/files/${file.id}`)).status()).toBe(204);
-  expect((await (await user.api.post('/rpc/my_profile', { data: {} })).json()).avatar_file_id).toBeNull();
-  expect((await (await anonymousClient()).get(`/storage/public/${file.id}`)).status()).toBe(404);
+  expect(await (await user.api.post('/rpc/my_profile', { data: {} })).json()).toMatchObject({
+    avatar_file_id: null,
+    avatar_path: null,
+  });
+  expect((await (await anonymousClient()).get(`/storage/public/${file.path}`)).status()).toBe(404);
 });
 
 test('the picture must be a public file of mine; null removes it; login required', async () => {
@@ -74,7 +80,7 @@ test('the picture must be a public file of mine; null removes it; login required
   const removed = await alice.api.post('/rpc/set_avatar', {
     data: { file_id: null },
   });
-  expect((await removed.json()).avatar_file_id).toBeNull();
+  expect(await removed.json()).toMatchObject({ avatar_file_id: null, avatar_path: null });
   // Bob's profile is his own.
   const bobs = await (await bob.api.post('/rpc/my_profile', { data: {} })).json();
   expect(bobs.avatar_file_id).toBeNull();

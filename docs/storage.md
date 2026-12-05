@@ -14,7 +14,7 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [aut
 
 | Option | Private files | Public files | Use |
 |---|---|---|---|
-| **Local disk** (default) | `UB_STORAGE_LOCAL_PATH` | its `public` folder, served by the backend at `/storage/public/<id>` | Local development, single server |
+| **Local disk** (default) | `UB_STORAGE_LOCAL_PATH` | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
 | **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `UB_S3_BUCKET` | `UB_S3_PUBLIC_BUCKET` (default `<bucket>-public`), read by browsers directly | Production |
 
 Switching between them changes only configuration, not code.
@@ -35,7 +35,7 @@ public file:       browser   →  public bucket / CDN                (no backend
 | `GET /storage/files` | List my files (each with `public`) |
 | `GET /storage/files/{id}` | Download one of my files |
 | `DELETE /storage/files/{id}` | Delete one of my files |
-| `GET /storage/public/{id}` | A public file, for anyone: for local storage, which has no web address of its own |
+| `GET /storage/public/{path}` | A public file, for anyone: for local storage, which has no web address of its own |
 
 Another user's file answers `404`, so its existence is not revealed.
 
@@ -55,20 +55,21 @@ const picture = await client.storage.upload(input.files[0], { public: true });
 const profile = await client.rpc('set_avatar', { file_id: picture.id });
 ```
 
-`set_avatar` checks the file is a public file of the caller (`storage.is_my_public_file(id)`: request roles can't read `storage.files` themselves), then saves its **id** in `private.profiles.avatar_file_id`. The column references `storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture.
+`set_avatar` checks the file is a public file of the caller (`storage.is_my_public_file(id)`: request roles can't read `storage.files` themselves), then saves its **id** in `private.profiles.avatar_file_id`. The column references `storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `storage.public_path(id)`), as does `my_profile`.
 
 **3. The page shows it**, the browser reading it straight from the storage:
 
 ```ts
-const url = client.storage.publicUrl(profile.avatar_file_id); // https://files.example.com/<id>
+const url = client.storage.publicUrl(profile.avatar_path); // https://files.example.com/<path>
 ```
 ```html
 <img [src]="url" alt="Profile picture" />
 ```
 
-- **Store the id, not the URL:** the URL is `<storageUrl>/<id>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](deployment.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data.
+- **Store the id (or the path), never the URL:** the URL is `<storageUrl>/<path>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](deployment.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data. Every uploaded file has its `path` (`StoredFile.path`); today it is the file's id, and folders later (`avatars/<id>`) won't change the apps, which use the path.
+- **No cache to clear:** a new picture is a new file, with a new path, so a new URL: browsers and CDNs never show the old one. The old file's URL stops being used (a browser that already loaded it may keep it for up to a day).
 - **Changing the picture:** upload the new one, `set_avatar`, then delete the previous file (the demo's `changeAvatar`).
-- **Without `storageUrl`** (local disk, or S3 without a public address yet): `publicUrl` points to the backend's `/storage/public/<id>`, which works everywhere, just not as cheaply.
+- **Without `storageUrl`** (local disk, or S3 without a public address yet): `publicUrl` points to the backend's `/storage/public/<path>`, which works everywhere, just not as cheaply.
 
 ### Setting up the public bucket
 
@@ -79,7 +80,7 @@ const url = client.storage.publicUrl(profile.avatar_file_id); // https://files.e
 | RustFS (local Docker) | Nothing: with `UB_S3_CREATE_BUCKET=true` the backend creates it with that policy | `http://localhost:10103/demo-public` |
 
 - **Read-only for everyone:** the policy allows reading files, not listing or writing them. Writes still go through the backend.
-- **When served by the backend** (`/storage/public/<id>`): cached for a day, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
+- **When served by the backend** (`/storage/public/<path>`): cached for a day, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
 - **A deleted file** disappears from the bucket at once; a CDN or a browser may keep a cached copy for a while.
 
 ## Limits
@@ -104,10 +105,10 @@ File records live in their own `storage` schema. Like the auth tables, the table
 
 | `storage.files` | |
 |---|---|
-| `id` | File identifier, and its key in the storage |
+| `id` | File identifier |
 | `owner_id` | → `auth.users.id` |
 | `name` | Original file name |
-| `path` | Where the file is stored (disk path or S3 key) |
+| `path` | Where the file is stored: its key in the bucket, or its file name in the folder. Today its id. A public file's URL is `<storageUrl>/<path>` |
 | `size` | Size in bytes |
 | `content_type` | e.g. `image/png` |
 | `public` | In the public store: anyone can read it (default `false`) |

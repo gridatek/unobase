@@ -39,7 +39,7 @@ import org.springframework.web.multipart.MultipartFile;
  *   <li>{@code GET /storage/files}: list my files</li>
  *   <li>{@code GET /storage/files/{id}}: download one of my files</li>
  *   <li>{@code DELETE /storage/files/{id}}: delete one of my files</li>
- *   <li>{@code GET /storage/public/{id}}: a public file, for anyone (open): for local storage, which has no web
+ *   <li>{@code GET /storage/public/{path}}: a public file, for anyone (open): for local storage, which has no web
  *       address</li>
  * </ul>
  * Another user's file answers 404, so its existence is not revealed.
@@ -63,7 +63,7 @@ public class StorageController {
         this.limits = properties.getStorage();
     }
 
-    public record StoredFile(UUID id, String name, long size, String contentType,
+    public record StoredFile(UUID id, String name, long size, String contentType, String path,
                              @JsonProperty("public") boolean isPublic, OffsetDateTime createdAt) {
     }
 
@@ -137,18 +137,13 @@ public class StorageController {
     /**
      * Open (UnobaseAutoConfiguration's security rules). Shown in pages ({@code <img src>}), from the backend's
      * origin: cached for a day (a file never changes; a deleted one may still be seen until then), never sniffed as
-     * another type, and sandboxed, so an uploaded HTML or SVG file can't run scripts there. Like the Node backend's.
+     * another type, and sandboxed, so an uploaded HTML or SVG file can't run scripts there. By path, like the public
+     * store's own addresses ({@code <storage URL>/<path>}, client.storage.publicUrl). Like the Node backend's.
      */
-    @GetMapping("/storage/public/{id}")
-    public ResponseEntity<InputStreamResource> publicFile(@PathVariable String id) throws IOException {
-        UUID uuid;
-        try {
-            uuid = UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw ApiException.notFound("File not found");
-        }
-        FileRow row = db.asSystem(jdbc -> jdbc.sql("SELECT " + COLUMNS + " FROM storage.files WHERE id = :id AND public")
-                        .param("id", uuid)
+    @GetMapping("/storage/public/{path}")
+    public ResponseEntity<InputStreamResource> publicFile(@PathVariable String path) throws IOException {
+        FileRow row = db.asSystem(jdbc -> jdbc.sql("SELECT " + COLUMNS + " FROM storage.files WHERE path = :path AND public")
+                        .param("path", path)
                         .query((rs, i) -> fileRow(rs))
                         .optional())
                 .orElseThrow(() -> ApiException.notFound("File not found"));
@@ -236,7 +231,7 @@ public class StorageController {
     private record FileRow(UUID id, String name, String path, long size, String contentType, boolean isPublic,
                            OffsetDateTime createdAt) {
         StoredFile view() {
-            return new StoredFile(id, name, size, contentType, isPublic, createdAt);
+            return new StoredFile(id, name, size, contentType, path, isPublic, createdAt);
         }
     }
 }

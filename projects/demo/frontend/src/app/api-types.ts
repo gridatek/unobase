@@ -4,12 +4,13 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
-/** A user's profile. */
 export interface Profile {
-  user_id: string;
-  /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
+  user_id: string | null;
+  /** The profile picture: a public file. Null: none. */
   avatar_file_id: string | null;
-  updated_at: string;
+  /** The picture's path in the storage: shown with client.storage.publicUrl(path). Null: none. */
+  avatar_path: string | null;
+  updated_at: string | null;
 }
 
 /** A project, owned by one user. */
