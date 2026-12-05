@@ -99,13 +99,13 @@ export async function startDatabase(): Promise<Database> {
     migrate,
     pool,
     env: () => ({
-      BACKEND_PORT: '0',
-      DB_HOST: container.getHost(),
-      DB_PORT: String(container.getPort()),
-      DB_NAME: container.getDatabase(),
-      DB_APP_USER: APP_USER,
-      DB_APP_PASSWORD: APP_PASSWORD,
-      UNOBASE_DB_LOCATION: DEMO_DB,
+      UB_BACKEND_PORT: '0',
+      UB_DB_HOST: container.getHost(),
+      UB_DB_PORT: String(container.getPort()),
+      UB_DB_NAME: container.getDatabase(),
+      UB_DB_APP_USER: APP_USER,
+      UB_DB_APP_PASSWORD: APP_PASSWORD,
+      UB_DB_LOCATION: DEMO_DB,
     }),
     copyDb: () => {
       const dir = mkdtempSync(join(tmpdir(), 'unobase-db-'));

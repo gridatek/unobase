@@ -253,7 +253,7 @@ paths:
             application/json:
               schema: { type: object }
         '404':
-          description: '`not_found`: prod mode'
+          description: '`not_found`: dev mode off'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -271,7 +271,7 @@ paths:
             text/html:
               schema: { type: string }
         '404':
-          description: '`not_found`: prod mode'
+          description: '`not_found`: dev mode off'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -377,7 +377,7 @@ components:
 
   headers:
     SessionCookie:
-      description: '`unobase_session=<token>; Path=/; Max-Age=<seconds>; HttpOnly; SameSite=Strict`, plus `Secure` in prod mode'
+      description: '`unobase_session=<token>; Path=/; Max-Age=<seconds>; HttpOnly; SameSite=Strict`, plus `Secure` outside dev mode'
       schema: { type: string }
 
   responses:
@@ -404,7 +404,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     InternalError:
-      description: '`internal_error`: the message is the real error in dev mode, `Internal error` in prod mode'
+      description: '`internal_error`: the message is the real error in dev mode, `Internal error` outside dev mode'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

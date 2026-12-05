@@ -65,7 +65,7 @@ export class S3FileStore implements FileStore {
 
   constructor(config: UnobaseConfig['storage']['s3']) {
     if (!config.bucket) {
-      throw new Error('S3_BUCKET is required when STORAGE_TYPE=s3');
+      throw new Error('UB_S3_BUCKET is required when UB_STORAGE_TYPE=s3');
     }
     const endpoint = (config.endpoint || `https://s3.${config.region}.amazonaws.com`).replace(/\/+$/, '');
     this.#client = new AwsClient({
@@ -133,7 +133,7 @@ async function expectOk(response: Response, what: string): Promise<void> {
   }
 }
 
-/** The store chosen by the configuration (`STORAGE_TYPE`). */
+/** The store chosen by the configuration (`UB_STORAGE_TYPE`). */
 export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
   return storage.type === 's3' ? new S3FileStore(storage.s3) : new LocalFileStore(storage.local.path);
 }

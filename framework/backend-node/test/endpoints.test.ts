@@ -43,7 +43,14 @@ test('session tokens: 32 random bytes in base64url, stored as SHA-256 hex', () =
 });
 
 test('open paths, like the Java security rules', () => {
-  for (const path of ['/auth/signup', '/auth/login', '/auth/logout', '/rpc/hello', '/actuator/health', '/actuator/health/db']) {
+  for (const path of [
+    '/auth/signup',
+    '/auth/login',
+    '/auth/logout',
+    '/rpc/hello',
+    '/actuator/health',
+    '/actuator/health/db',
+  ]) {
     assert.equal(isOpenPath(path), true, path);
   }
   for (const path of ['/auth/me', '/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
@@ -52,9 +59,9 @@ test('open paths, like the Java security rules', () => {
 });
 
 test('unexpected errors show their cause only in dev mode', async () => {
-  const response = async (mode: 'dev' | 'prod') => {
+  const response = async (devMode: boolean) => {
     const app = new Hono();
-    app.onError(createErrorHandler(mode));
+    app.onError(createErrorHandler(devMode));
     app.get('/boom', () => {
       throw new Error('connection lost');
     });
@@ -64,8 +71,14 @@ test('unexpected errors show their cause only in dev mode', async () => {
   const errors = console.error;
   console.error = () => {};
   try {
-    assert.deepEqual(await response('prod'), { status: 500, body: { error: 'internal_error', message: 'Internal error' } });
-    assert.deepEqual(await response('dev'), { status: 500, body: { error: 'internal_error', message: 'connection lost' } });
+    assert.deepEqual(await response(false), {
+      status: 500,
+      body: { error: 'internal_error', message: 'Internal error' },
+    });
+    assert.deepEqual(await response(true), {
+      status: 500,
+      body: { error: 'internal_error', message: 'connection lost' },
+    });
   } finally {
     console.error = errors;
   }

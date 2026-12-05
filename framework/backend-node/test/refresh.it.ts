@@ -46,7 +46,7 @@ test('new and changed functions are exposed after migrating', async () => {
   assert.deepEqual((await registry.find('added_later'))?.args.map((arg) => arg.name), ['amount']);
 });
 
-test('prod mode (no check interval): the list is read once; refresh() reloads it', async () => {
+test('dev mode off (no check interval): the list is read once; refresh() reloads it', async () => {
   const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
   const first = await registry.all();
 

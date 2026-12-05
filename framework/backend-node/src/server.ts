@@ -35,7 +35,7 @@ export interface RunningServer {
   realtime: RealtimeHub;
   /** Live channels of this instance (docs/realtime.md). */
   live: LiveHub;
-  /** The port actually listened on (useful with `BACKEND_PORT=0`). */
+  /** The port actually listened on (useful with `UB_BACKEND_PORT=0`). */
   port: number;
   /** Stops accepting requests, then closes the database pool. */
   close(): Promise<void>;
@@ -48,7 +48,7 @@ export interface RunningServer {
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
   const config = loadConfig(options.env ?? process.env, options.defaults);
   const db = createDb(config.db);
-  log(`mode = ${config.mode}, environment = ${config.environment}`);
+  log(`dev mode = ${config.devMode ? 'on' : 'off'}, environment = ${config.environment}`);
 
   try {
     const applied = await verifyDatabase(db.sql, config.db.location, config.environment);
@@ -62,7 +62,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   log(`storage = ${store.description}`);
   const { app, realtime, live } = createApp({ config, db, store });
   options.configure?.(app, { config, db, store });
-  if (config.mode === 'dev') {
+  if (config.devMode) {
     // The project's routes and its spec in step (docs/openapi.md): only warnings.
     for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), app.routes)) {
       log(`warning: ${warning}`);

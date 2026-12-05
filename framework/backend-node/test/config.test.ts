@@ -4,11 +4,11 @@ import { test } from 'node:test';
 
 import { ConfigError, loadConfig } from '../src/config.ts';
 
-const REQUIRED = { DB_NAME: 'demo', DB_APP_USER: 'demo_app', DB_APP_PASSWORD: 'secret' };
+const REQUIRED = { UB_DB_NAME: 'demo', UB_DB_APP_USER: 'demo_app', UB_DB_APP_PASSWORD: 'secret' };
 
 test('defaults, like the Java backend', () => {
   const config = loadConfig(REQUIRED);
-  assert.equal(config.mode, 'prod');
+  assert.equal(config.devMode, false);
   assert.equal(config.environment, 'local');
   assert.equal(config.port, 8080);
   assert.deepEqual(config.db, {
@@ -28,8 +28,8 @@ test('defaults, like the Java backend', () => {
 
 test('environment variables win over the project defaults; empty counts as unset', () => {
   const config = loadConfig(
-    { ...REQUIRED, BACKEND_PORT: '10101', DB_PORT: '', UNOBASE_ENV: 'staging' },
-    { BACKEND_PORT: '9999', DB_PORT: '10102', UNOBASE_DB_LOCATION: '../db' },
+    { ...REQUIRED, UB_BACKEND_PORT: '10101', UB_DB_PORT: '', UB_ENV: 'staging' },
+    { UB_BACKEND_PORT: '9999', UB_DB_PORT: '10102', UB_DB_LOCATION: '../db' },
   );
   assert.equal(config.port, 10101);
   assert.equal(config.db.port, 10102);
@@ -37,25 +37,26 @@ test('environment variables win over the project defaults; empty counts as unset
   assert.equal(config.db.location, resolve('../db'));
 });
 
-test('mode: dev or prod; the session cookie is HTTPS-only in prod unless configured', () => {
-  assert.equal(loadConfig({ ...REQUIRED, UNOBASE_MODE: 'dev' }).mode, 'dev');
-  assert.equal(loadConfig({ ...REQUIRED, UNOBASE_MODE: 'PROD' }).mode, 'prod');
-  assert.equal(loadConfig({ ...REQUIRED, UNOBASE_MODE: 'dev' }).auth.cookieSecure, false);
-  assert.equal(loadConfig({ ...REQUIRED, UNOBASE_MODE: 'dev', AUTH_COOKIE_SECURE: 'true' }).auth.cookieSecure, true);
-  assert.equal(loadConfig({ ...REQUIRED, AUTH_COOKIE_SECURE: 'false' }).auth.cookieSecure, false);
+test('dev mode: true or false; the session cookie is HTTPS-only outside dev mode unless configured', () => {
+  assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' }).devMode, true);
+  assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'false' }).devMode, false);
+  assert.equal(loadConfig({ ...REQUIRED }).auth.cookieSecure, true);
+  assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' }).auth.cookieSecure, false);
+  assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true', UB_AUTH_COOKIE_SECURE: 'true' }).auth.cookieSecure, true);
+  assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_COOKIE_SECURE: 'false' }).auth.cookieSecure, false);
 });
 
-test('only known modes and environments are accepted', () => {
+test('only true or false for dev mode, and known environments, are accepted', () => {
   for (const environment of ['local', 'staging', 'production']) {
-    assert.equal(loadConfig({ ...REQUIRED, UNOBASE_ENV: environment }).environment, environment);
+    assert.equal(loadConfig({ ...REQUIRED, UB_ENV: environment }).environment, environment);
   }
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UNOBASE_MODE: 'debug', UNOBASE_ENV: 'prod' }),
+    () => loadConfig({ ...REQUIRED, UB_DEV_MODE: 'dev', UB_ENV: 'prod' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        "UNOBASE_MODE must be 'dev' or 'prod', got: debug",
-        'UNOBASE_ENV must be one of local, staging, production, got: prod',
+        'UB_DEV_MODE must be true or false, got: dev',
+        'UB_ENV must be one of local, staging, production, got: prod',
       ]);
       return true;
     },
@@ -64,16 +65,16 @@ test('only known modes and environments are accepted', () => {
 
 test('every problem is listed at once', () => {
   assert.throws(
-    () => loadConfig({ DB_PORT: 'abc', AUTH_COOKIE_SECURE: 'yes', STORAGE_TYPE: 'ftp' }),
+    () => loadConfig({ UB_DB_PORT: 'abc', UB_AUTH_COOKIE_SECURE: 'yes', UB_STORAGE_TYPE: 'ftp' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        "STORAGE_TYPE must be 'local' or 's3', got: ftp",
-        'DB_PORT must be a port number, got: abc',
-        'DB_NAME is required',
-        'DB_APP_USER is required',
-        'DB_APP_PASSWORD is required',
-        'AUTH_COOKIE_SECURE must be true or false, got: yes',
+        "UB_STORAGE_TYPE must be 'local' or 's3', got: ftp",
+        'UB_DB_PORT must be a port number, got: abc',
+        'UB_DB_NAME is required',
+        'UB_DB_APP_USER is required',
+        'UB_DB_APP_PASSWORD is required',
+        'UB_AUTH_COOKIE_SECURE must be true or false, got: yes',
       ]);
       return true;
     },
@@ -81,19 +82,26 @@ test('every problem is listed at once', () => {
 });
 
 test('s3 storage requires its bucket and keys', () => {
-  assert.throws(() => loadConfig({ ...REQUIRED, STORAGE_TYPE: 's3' }), (e: unknown) => {
-    assert.ok(e instanceof ConfigError);
-    assert.deepEqual(e.problems, ['S3_BUCKET is required', 'S3_ACCESS_KEY is required', 'S3_SECRET_KEY is required']);
-    return true;
-  });
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_STORAGE_TYPE: 's3' }),
+    (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [
+        'UB_S3_BUCKET is required',
+        'UB_S3_ACCESS_KEY is required',
+        'UB_S3_SECRET_KEY is required',
+      ]);
+      return true;
+    },
+  );
   const config = loadConfig({
     ...REQUIRED,
-    STORAGE_TYPE: 's3',
-    S3_ENDPOINT: 'http://rustfs:9000',
-    S3_BUCKET: 'demo',
-    S3_ACCESS_KEY: 'key',
-    S3_SECRET_KEY: 'secret',
-    S3_CREATE_BUCKET: 'true',
+    UB_STORAGE_TYPE: 's3',
+    UB_S3_ENDPOINT: 'http://rustfs:9000',
+    UB_S3_BUCKET: 'demo',
+    UB_S3_ACCESS_KEY: 'key',
+    UB_S3_SECRET_KEY: 'secret',
+    UB_S3_CREATE_BUCKET: 'true',
   });
   assert.equal(config.storage.type, 's3');
   assert.equal(config.storage.s3.endpoint, 'http://rustfs:9000');

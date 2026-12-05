@@ -38,7 +38,7 @@ The same image, `db/` folder and configuration are used everywhere, so what runs
 
 - `compose.yaml` has a `migrate` service: the `flyway/flyway` image, the project's `db/` folder mounted read-only, and the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`.
 - It runs `migrate` and exits. The backend starts only after it succeeds (`depends_on: condition: service_completed_successfully`).
-- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. In prod mode the list is read once at startup (see [configuration.md](configuration.md#mode-and-environment)).
+- `nx run <project>:up` (dev mode) starts PostgreSQL and RustFS, then runs `migrate`. To migrate again, for example after editing a SQL function, run **`nx run <project>:migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for `migrate` to finish successfully.
 
 ### Production: migrate in CI, then deploy
@@ -48,7 +48,7 @@ push to main → build + tests → flyway migrate (production DB) → deploy the
 ```
 
 - **A failed migration stops the deploy**, so the previous version keeps running.
-- The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release. The same goes for exposed functions: the running version keeps its list of functions (prod mode reads it once), so add a new function or new optional arguments rather than renaming a function or its arguments.
+- The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release. The same goes for exposed functions: the running version keeps its list of functions (with dev mode off it is read once), so add a new function or new optional arguments rather than renaming a function or its arguments.
 - CI must reach the production database: directly for a managed Postgres, or through an SSH tunnel for a database on a VPS. That's decided with [deployment](architecture.md#later-not-in-the-poc).
 
 ## Flyway configuration
@@ -57,11 +57,11 @@ The same settings in every environment:
 
 | Setting | Value |
 |---|---|
-| Locations | `db/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UNOBASE_ENV`) |
+| Locations | `db/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `private` (created if missing) |
 | History table | `private.flyway_schema_history` |
 | Placeholders | Only `app_user` and `app_password` (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks. Project SQL files must not contain `${…}`. |
-| Account | The owner (`DB_OWNER_USER` / `DB_OWNER_PASSWORD`) |
+| Account | The migration account, owner of the tables (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`) |
 
 ## Bootstrap: shared SQL callbacks
 
@@ -93,10 +93,10 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 
 | Account | Used by | Credentials live in |
 |---|---|---|
-| **Owner** (`DB_OWNER_USER`) | The migrate step only: `migrate` service, CI step | `.env` locally, a GitHub secret in CI. **Never given to the app.** |
-| **App login** (`DB_APP_USER`) | The running app (connection pool and startup check) | `.env` locally, the server's environment in production |
+| **Migration** (`UB_DB_MIGRATION_USER`) | The migrate step only: `migrate` service, CI step | `.env` locally, a GitHub secret in CI. **Never given to the app.** |
+| **App login** (`UB_DB_APP_USER`) | The running app (connection pool and startup check) | `.env` locally, the server's environment in production |
 
-The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `DB_APP_PASSWORD`. The password must not contain a single quote (`'`).
+The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `UB_DB_APP_PASSWORD`. The password must not contain a single quote (`'`).
 
 ## Tests
 

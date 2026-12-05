@@ -27,7 +27,7 @@ before(async () => {
   db = await startDatabase();
   storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
   server = await start({
-    env: { ...db.env(), STORAGE_LOCAL_PATH: storageDir },
+    env: { ...db.env(), UB_STORAGE_LOCAL_PATH: storageDir },
     handleSignals: false,
     configure: (app, { db: database }) => {
       // A project route: requires login (not an open path) and runs as the current user.
@@ -110,7 +110,7 @@ describe('auth', () => {
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Path=\//);
     assert.match(cookie, /Max-Age=2592000/);
-    // Prod mode (the default): HTTPS-only.
+    // Dev mode off (the default): HTTPS-only.
     assert.match(cookie, /Secure/);
 
     // The cookie alone authenticates the next request.

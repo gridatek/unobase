@@ -25,8 +25,8 @@ const DEMO_API = fileURLToPath(new URL('../../../projects/demo/api', import.meta
 
 before(async () => {
   db = await startDatabase();
-  dev = await start({ env: { ...db.env(), UNOBASE_MODE: 'dev', UNOBASE_API_LOCATION: DEMO_API }, handleSignals: false });
-  prod = await start({ env: { ...db.env(), UNOBASE_MODE: 'prod' }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_API_LOCATION: DEMO_API }, handleSignals: false });
+  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
 
 after(async () => {
@@ -48,7 +48,7 @@ async function document(): Promise<any> {
   return response.json();
 }
 
-test('prod mode: no document and no Swagger UI (404, logged in or not)', async () => {
+test('dev mode off: no document and no Swagger UI (404, logged in or not)', async () => {
   for (const path of ['/openapi.json', '/docs']) {
     const response = await fetch(url(prod, path));
     assert.equal(response.status, 404);
@@ -185,7 +185,7 @@ test('a project spec that breaks a rule stops the backend from starting', async 
   try {
     writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /auth/me: { get: { responses: {} } }', ''].join('\n'));
     await assert.rejects(
-      start({ env: { ...db.env(), UNOBASE_MODE: 'prod', UNOBASE_API_LOCATION: folder }, handleSignals: false }),
+      start({ env: { ...db.env(), UB_DEV_MODE: 'false', UB_API_LOCATION: folder }, handleSignals: false }),
       /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
     );
   } finally {

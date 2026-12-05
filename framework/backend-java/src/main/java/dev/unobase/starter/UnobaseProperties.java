@@ -10,39 +10,31 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("unobase")
 public class UnobaseProperties {
 
-    /** How the code runs (docs/configuration.md#mode-and-environment). */
-    public enum Mode {
-        /** Local development (the Nx serve targets): functions re-checked after migrations, error details. */
-        DEV,
-        /** Everything else, including Docker images in the local environment: the safe default. */
-        PROD
-    }
 
     /** The deployments, matching the {@code db/seeds/<environment>} folders. */
     public static final List<String> ENVIRONMENTS = List.of("local", "staging", "production");
 
-    /** {@code UNOBASE_MODE}: dev or prod. Default prod. */
-    private Mode mode = Mode.PROD;
+    /**
+     * {@code UB_DEV_MODE}: true for local development (the Nx serve targets): functions re-checked after migrations,
+     * error details, API documentation. False (default) everywhere else, including Docker images in the local
+     * environment (docs/configuration.md#dev-mode-and-environment).
+     */
+    private boolean devMode;
 
-    /** {@code UNOBASE_ENV}: which deployment (local, staging or production); selects {@code db/seeds/<environment>}. */
+    /** {@code UB_ENV}: which deployment (local, staging or production); selects {@code db/seeds/<environment>}. */
     private String environment = "local";
 
-    public Mode getMode() {
-        return mode;
+    public boolean isDevMode() {
+        return devMode;
     }
 
-    /** Bound from {@code dev} or {@code prod} (any case); any other value stops the app at startup. */
-    public void setMode(Mode mode) {
-        this.mode = mode;
+    public void setDevMode(boolean devMode) {
+        this.devMode = devMode;
     }
 
-    public boolean isDev() {
-        return mode == Mode.DEV;
-    }
-
-    /** The session cookie is HTTPS-only: {@code AUTH_COOKIE_SECURE} if set, otherwise true in prod mode. */
+    /** The session cookie is HTTPS-only: {@code UB_AUTH_COOKIE_SECURE} if set, otherwise true outside dev mode. */
     public boolean isCookieSecure() {
-        return auth.getCookieSecure() != null ? auth.getCookieSecure() : mode == Mode.PROD;
+        return auth.getCookieSecure() != null ? auth.getCookieSecure() : !devMode;
     }
 
     private final Db db = new Db();
@@ -58,7 +50,7 @@ public class UnobaseProperties {
     public void setEnvironment(String environment) {
         if (!ENVIRONMENTS.contains(environment)) {
             throw new IllegalArgumentException(
-                    "UNOBASE_ENV must be one of " + String.join(", ", ENVIRONMENTS) + ", got: " + environment);
+                    "UB_ENV must be one of " + String.join(", ", ENVIRONMENTS) + ", got: " + environment);
         }
         this.environment = environment;
     }
@@ -85,7 +77,7 @@ public class UnobaseProperties {
 
     /** Realtime events (docs/realtime.md). */
     public static class Realtime {
-        /** {@code REALTIME_RETENTION_HOURS}: how long events are kept for clients to resume. */
+        /** {@code UB_REALTIME_RETENTION_HOURS}: how long events are kept for clients to resume. */
         private int retentionHours = 24;
 
         public int getRetentionHours() {
@@ -95,7 +87,7 @@ public class UnobaseProperties {
         public void setRetentionHours(int retentionHours) {
             if (retentionHours < 1 || retentionHours > 24 * 365) {
                 throw new IllegalArgumentException(
-                        "REALTIME_RETENTION_HOURS must be a number of hours (1 or more), got: " + retentionHours);
+                        "UB_REALTIME_RETENTION_HOURS must be a number of hours (1 or more), got: " + retentionHours);
             }
             this.retentionHours = retentionHours;
         }
@@ -133,7 +125,7 @@ public class UnobaseProperties {
         private String cookieName = "unobase_session";
         /** Session lifetime in days. */
         private int sessionDays = 30;
-        /** Send the session cookie only over HTTPS. Unset (null): true in prod mode, false in dev mode. */
+        /** Send the session cookie only over HTTPS. Unset (null): false in dev mode, true otherwise. */
         private Boolean cookieSecure;
 
         public String getCookieName() {

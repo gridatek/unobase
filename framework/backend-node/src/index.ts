@@ -8,7 +8,6 @@ export {
   type Environment,
   ENVIRONMENTS,
   loadConfig,
-  type Mode,
   type UnobaseConfig,
 } from './config.ts';
 export { type CurrentUser, type UnobaseEnv, requireUser } from './context.ts';

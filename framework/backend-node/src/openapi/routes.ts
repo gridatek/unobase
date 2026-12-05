@@ -48,7 +48,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLo
 }
 
 /**
- * `GET /openapi.json` and `GET /docs` (Swagger UI). Registered in dev mode only, so prod mode answers 404.
+ * `GET /openapi.json` and `GET /docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
  * Built on every request: it always matches the current functions.
  */
 export function openApiRoutes(app: Hono<UnobaseEnv>, db: Db, functions: FunctionRegistry, apiLocation: string): void {

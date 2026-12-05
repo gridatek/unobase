@@ -11,15 +11,15 @@ import { ApiError, requireUser, start } from '@unobase/server';
 await start({
   // Local defaults, the same as ../backend/src/main/resources/application.yml. Environment variables win.
   defaults: {
-    BACKEND_PORT: '10101',
-    DB_HOST: 'localhost',
-    DB_PORT: '10102',
-    DB_NAME: 'demo',
-    DB_APP_USER: 'demo_app',
-    DB_APP_PASSWORD: 'demo_app_local',
-    UNOBASE_ENV: 'local',
-    UNOBASE_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
-    UNOBASE_API_LOCATION: resolve(import.meta.dirname, '../../api'),
+    UB_BACKEND_PORT: '10101',
+    UB_DB_HOST: 'localhost',
+    UB_DB_PORT: '10102',
+    UB_DB_NAME: 'demo',
+    UB_DB_APP_USER: 'demo_app',
+    UB_DB_APP_PASSWORD: 'demo_app_local',
+    UB_ENV: 'local',
+    UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
+    UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
   },
 
   // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), like the Java

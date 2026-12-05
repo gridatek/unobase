@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -82,7 +81,7 @@ public class UnobaseAutoConfiguration {
     @Bean
     SmartInitializingSingleton unobaseMigrationCheck(DataSource dataSource, UnobaseProperties properties) {
         return () -> {
-            log.info("Unobase: mode = {}, environment = {}", properties.getMode().name().toLowerCase(Locale.ROOT),
+            log.info("Unobase: dev mode = {}, environment = {}", properties.isDevMode() ? "on" : "off",
                     properties.getEnvironment());
             int applied = MigrationCheck.verify(dataSource, Path.of(properties.getDb().getLocation()),
                     properties.getEnvironment());
@@ -103,7 +102,7 @@ public class UnobaseAutoConfiguration {
     @Bean
     ApplicationListener<ApplicationReadyEvent> unobaseProjectRoutesCheck(UnobaseProperties properties) {
         return event -> {
-            if (!properties.isDev()) {
+            if (!properties.isDevMode()) {
                 return;
             }
             RequestMappingHandlerMapping mapping = event.getApplicationContext()
@@ -138,7 +137,7 @@ public class UnobaseAutoConfiguration {
     @ConditionalOnMissingBean
     FunctionRegistry unobaseFunctionRegistry(UnobaseDb db, UnobaseProperties properties) {
         // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
-        return new FunctionRegistry(db, properties.isDev() ? FunctionRegistry.DEFAULT_CHECK_INTERVAL : null);
+        return new FunctionRegistry(db, properties.isDevMode() ? FunctionRegistry.DEFAULT_CHECK_INTERVAL : null);
     }
 
     // ---- Authentication ----------------------------------------------------------------------
@@ -195,7 +194,7 @@ public class UnobaseAutoConfiguration {
                         // Live channels: the socket logs in itself (cookie or auth message), docs/realtime.md
                         .requestMatchers("/realtime/socket").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                        // Dev mode only; 404 in prod mode, for everyone (docs/openapi.md)
+                        // Dev mode only; 404 otherwise, for everyone (docs/openapi.md)
                         .requestMatchers("/openapi.json", "/docs").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

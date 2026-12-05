@@ -58,52 +58,52 @@ name: <project>
 
 | Variable | Purpose | `demo` (project 1) |
 |---|---|---|
-| `PROJECT_NAME` | Project name | `demo` |
-| `FRONTEND_PORT` / `BACKEND_PORT` / `DB_PORT` | Host ports (port block) | `10100` / `10101` / `10102` |
-| `DB_NAME` | Database name | `demo` |
-| `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | Owner account — used only by the migrate step (`migrate` service, CI), never given to the app | `demo_owner` |
-| `DB_APP_USER` / `DB_APP_PASSWORD` | Application account — used by `backend`; created and updated by the `beforeMigrate.sql` callback | `demo_app` |
-| `UNOBASE_MODE` | Mode — how the code runs: `dev` or `prod` (default `prod`). See [Mode and environment](#mode-and-environment) | `dev` with Nx serve, `prod` in Docker |
-| `UNOBASE_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
-| `BACKEND_APP` | Which backend runs in full Docker mode: `backend` (Java) or `backend-node` (Node) | `backend` |
-| `STORAGE_TYPE` | `local` or `s3` | `local` |
-| `S3_PORT` / `S3_CONSOLE_PORT` | Host ports of RustFS (S3 API / web console) | `10103` / `10104` |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | S3-compatible storage, when `STORAGE_TYPE=s3` | bucket `demo` |
-| `S3_CREATE_BUCKET` | Create the bucket on first use (development, CI) | `true` in Compose |
-| `AUTH_COOKIE_SECURE` | Session cookie only over HTTPS. Unset: `true` in prod mode, `false` in dev mode | `false` (local stack is plain HTTP) |
-| `UNOBASE_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)). Java: `unobase.api.location` | `projects/demo/api` (`/app/api` in Docker) |
-| `REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
+| `UB_PROJECT_NAME` | Project name | `demo` |
+| `UB_FRONTEND_PORT` / `UB_BACKEND_PORT` / `UB_DB_PORT` | Host ports (port block) | `10100` / `10101` / `10102` |
+| `UB_DB_NAME` | Database name | `demo` |
+| `UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD` | Migration account, the owner of the tables — used only by the migrate step (`migrate` service, CI), never given to the app | `demo_owner` |
+| `UB_DB_APP_USER` / `UB_DB_APP_PASSWORD` | Application account — used by `backend`; created and updated by the `beforeMigrate.sql` callback | `demo_app` |
+| `UB_DEV_MODE` | Dev mode: `true` or `false` (default `false`). See [Dev mode and environment](#dev-mode-and-environment) | `true` with Nx serve, `false` in Docker |
+| `UB_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
+| `UB_BACKEND_APP` | Which backend runs in full Docker mode: `backend` (Java) or `backend-node` (Node) | `backend` |
+| `UB_STORAGE_TYPE` | `local` or `s3` | `local` |
+| `UB_S3_PORT` / `UB_S3_CONSOLE_PORT` | Host ports of RustFS (S3 API / web console) | `10103` / `10104` |
+| `UB_S3_ENDPOINT`, `UB_S3_REGION`, `UB_S3_BUCKET`, `UB_S3_ACCESS_KEY`, `UB_S3_SECRET_KEY` | S3-compatible storage, when `UB_STORAGE_TYPE=s3` | bucket `demo` |
+| `UB_S3_CREATE_BUCKET` | Create the bucket on first use (development, CI) | `true` in Compose |
+| `UB_AUTH_COOKIE_SECURE` | Session cookie only over HTTPS. Unset: `false` in dev mode, `true` otherwise | `false` (local stack is plain HTTP) |
+| `UB_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)). Java: `unobase.api.location` | `projects/demo/api` (`/app/api` in Docker) |
+| `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
 
 See `projects/demo/.env.example` for a complete example.
 
-## Mode and environment
+## Dev mode and environment
 
 Two separate settings, because they answer different questions:
 
 | Setting | Question | Values |
 |---|---|---|
-| **Mode** (`UNOBASE_MODE`) | How does the code run? | `dev`, `prod` |
-| **Environment** (`UNOBASE_ENV`) | Which deployment, with which data? | `local`, `staging`, `production` |
+| **Dev mode** (`UB_DEV_MODE`) | Is a developer running this on their machine, with the dev tools? | `true`, `false` (default) |
+| **Environment** (`UB_ENV`) | Which deployment, with which data? | `local`, `staging`, `production` |
 
-They combine freely. The local environment runs both modes, which is why they're separate:
+There is no "dev" environment, by design: dev mode is a switch, not a place. The local environment runs with dev mode on or off, which is why they're separate:
 
-| How it runs | Mode | Environment |
+| How it runs | Dev mode | Environment |
 |---|---|---|
-| `nx run demo-backend:serve` or `demo-backend-node:serve` (dev mode) | `dev` (set by the serve target) | `local` |
-| Full Docker mode, CI and E2E (the production images) | `prod` (set in the image) | `local` |
-| Staging server | `prod` | `staging` |
-| Production server | `prod` | `production` |
+| `nx run demo-backend:serve` or `demo-backend-node:serve` | on (set by the serve target) | `local` |
+| Full Docker mode, CI and E2E (the production images) | off (set in the image) | `local` |
+| Staging server | off | `staging` |
+| Production server | off | `production` |
 
-**Mode** changes behavior, the same in both backends:
+**Dev mode** changes behavior, the same in both backends:
 
-| | `dev` | `prod` (default) |
+| | On | Off (default) |
 |---|---|---|
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
-| Session cookie (`AUTH_COOKIE_SECURE` unset) | Not `Secure` (plain HTTP) | `Secure` (HTTPS only) |
+| Session cookie (`UB_AUTH_COOKIE_SECURE` unset) | Not `Secure` (plain HTTP) | `Secure` (HTTPS only) |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
 | API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](openapi.md)) | 404 |
 
-`prod` is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) set `dev`.
+Off is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on.
 
 **Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets). Only the three names are accepted, so a typo can't silently skip the seeds.
 

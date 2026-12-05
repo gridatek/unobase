@@ -4,21 +4,19 @@ import { resolve } from 'node:path';
  * Unobase settings, read from environment variables. The names are the same as for the Java backend
  * (docs/configuration.md), so one `.env` file works with either backend.
  */
-/** How the code runs (docs/configuration.md#mode-and-environment). */
-export type Mode = 'dev' | 'prod';
 /** The deployments, matching the `db/seeds/<environment>` folders. */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
 export interface UnobaseConfig {
   /**
-   * `UNOBASE_MODE`: `dev` for local development (the Nx serve targets), `prod` for everything else, including
-   * Docker images in the local environment. Default `prod`.
+   * `UB_DEV_MODE`: `true` for local development (the Nx serve targets); `false` (default) for everything else,
+   * including Docker images in the local environment (docs/configuration.md#dev-mode-and-environment).
    */
-  mode: Mode;
-  /** `UNOBASE_ENV`: which deployment (local, staging or production); selects `db/seeds/<environment>`. */
+  devMode: boolean;
+  /** `UB_ENV`: which deployment (local, staging or production); selects `db/seeds/<environment>`. */
   environment: Environment;
-  /** `BACKEND_PORT`: HTTP port. */
+  /** `UB_BACKEND_PORT`: HTTP port. */
   port: number;
   db: {
     host: string;
@@ -27,14 +25,14 @@ export interface UnobaseConfig {
     /** The application account (never the owner account). */
     user: string;
     password: string;
-    /** Absolute path of the project's `db/` folder (`UNOBASE_DB_LOCATION`). */
+    /** Absolute path of the project's `db/` folder (`UB_DB_LOCATION`). */
     location: string;
     /** Connections in the pool. */
     poolMax: number;
   };
   api: {
     /**
-     * Absolute path of the project's `api/` folder (`UNOBASE_API_LOCATION`), with its own OpenAPI file for its custom
+     * Absolute path of the project's `api/` folder (`UB_API_LOCATION`), with its own OpenAPI file for its custom
      * endpoints (docs/openapi.md). Optional: the folder or the file may not exist.
      */
     location: string;
@@ -42,11 +40,11 @@ export interface UnobaseConfig {
   auth: {
     cookieName: string;
     sessionDays: number;
-    /** `AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: true in prod mode, false in dev mode. */
+    /** `UB_AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: false in dev mode, true otherwise. */
     cookieSecure: boolean;
   };
   realtime: {
-    /** `REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/realtime.md). Default 24. */
+    /** `UB_REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/realtime.md). Default 24. */
     retentionHours: number;
   };
   storage: {
@@ -121,56 +119,53 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     return raw === 'true';
   };
 
-  const mode = get('UNOBASE_MODE', 'prod').toLowerCase();
-  if (mode !== 'dev' && mode !== 'prod') {
-    problems.push(`UNOBASE_MODE must be 'dev' or 'prod', got: ${mode}`);
-  }
-  const environment = get('UNOBASE_ENV', 'local');
+  const devMode = bool('UB_DEV_MODE', 'false');
+  const environment = get('UB_ENV', 'local');
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
-    problems.push(`UNOBASE_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
+    problems.push(`UB_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
   }
 
-  const storageType = get('STORAGE_TYPE', 'local');
+  const storageType = get('UB_STORAGE_TYPE', 'local');
   if (storageType !== 'local' && storageType !== 's3') {
-    problems.push(`STORAGE_TYPE must be 'local' or 's3', got: ${storageType}`);
+    problems.push(`UB_STORAGE_TYPE must be 'local' or 's3', got: ${storageType}`);
   }
   const s3 = storageType === 's3';
 
   const config: UnobaseConfig = {
-    mode: mode === 'dev' ? 'dev' : 'prod',
+    devMode,
     environment: environment as Environment,
-    port: int('BACKEND_PORT', '8080'),
+    port: int('UB_BACKEND_PORT', '8080'),
     db: {
-      host: get('DB_HOST', 'localhost'),
-      port: int('DB_PORT', '5432'),
-      name: get('DB_NAME'),
-      user: get('DB_APP_USER'),
-      password: get('DB_APP_PASSWORD'),
-      location: resolve(get('UNOBASE_DB_LOCATION', 'db')),
+      host: get('UB_DB_HOST', 'localhost'),
+      port: int('UB_DB_PORT', '5432'),
+      name: get('UB_DB_NAME'),
+      user: get('UB_DB_APP_USER'),
+      password: get('UB_DB_APP_PASSWORD'),
+      location: resolve(get('UB_DB_LOCATION', 'db')),
       poolMax: 10,
     },
     api: {
-      location: resolve(optional('UNOBASE_API_LOCATION') || 'api'),
+      location: resolve(optional('UB_API_LOCATION') || 'api'),
     },
     auth: {
       cookieName: 'unobase_session',
       sessionDays: 30,
-      cookieSecure: bool('AUTH_COOKIE_SECURE', mode === 'dev' ? 'false' : 'true'),
+      cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
     },
     realtime: {
-      retentionHours: hours('REALTIME_RETENTION_HOURS', '24'),
+      retentionHours: hours('UB_REALTIME_RETENTION_HOURS', '24'),
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',
-      local: { path: resolve(get('STORAGE_LOCAL_PATH', 'data/storage')) },
+      local: { path: resolve(get('UB_STORAGE_LOCAL_PATH', 'data/storage')) },
       s3: {
-        endpoint: optional('S3_ENDPOINT'),
-        region: optional('S3_REGION') || 'auto',
-        bucket: s3 ? get('S3_BUCKET') : optional('S3_BUCKET'),
-        accessKey: s3 ? get('S3_ACCESS_KEY') : optional('S3_ACCESS_KEY'),
-        secretKey: s3 ? get('S3_SECRET_KEY') : optional('S3_SECRET_KEY'),
+        endpoint: optional('UB_S3_ENDPOINT'),
+        region: optional('UB_S3_REGION') || 'auto',
+        bucket: s3 ? get('UB_S3_BUCKET') : optional('UB_S3_BUCKET'),
+        accessKey: s3 ? get('UB_S3_ACCESS_KEY') : optional('UB_S3_ACCESS_KEY'),
+        secretKey: s3 ? get('UB_S3_SECRET_KEY') : optional('UB_S3_SECRET_KEY'),
         pathStyle: true,
-        createBucket: bool('S3_CREATE_BUCKET', 'false'),
+        createBucket: bool('UB_S3_CREATE_BUCKET', 'false'),
       },
     },
   };

@@ -27,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * <p>The list is cached. In dev mode, at most once per check interval (1 second), the registry reads the latest
  * entry of Flyway's history table; when a migration ran since the last load, it reloads the list. So after
  * {@code nx run <project>:migrate}, new and changed functions are exposed without restarting the backend.
- * In prod mode the list is read once (no check interval): a deploy restarts the backend.
+ * Outside dev mode the list is read once (no check interval): a deploy restarts the backend.
  */
 public class FunctionRegistry {
 

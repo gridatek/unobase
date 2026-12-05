@@ -42,7 +42,7 @@ npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 
 After changing SQL files: `npx nx run demo:migrate`.
 
-Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100. Set `BACKEND_APP=backend-node` in `projects/demo/.env` to run the Node backend there.
+Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100. Set `UB_BACKEND_APP=backend-node` in `projects/demo/.env` to run the Node backend there.
 
 ## Docs
 

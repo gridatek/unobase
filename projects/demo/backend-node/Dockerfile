@@ -25,11 +25,11 @@ COPY projects/demo/api api
 # Same user id as the Java image (10001): both can share the storage volume (docs/backend-node.md).
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
     && mkdir -p /app/data/storage && chown -R app:app /app/data
-ENV UNOBASE_MODE=prod \
-    BACKEND_PORT=8080 \
-    UNOBASE_DB_LOCATION=/app/db \
-    UNOBASE_API_LOCATION=/app/api \
-    STORAGE_LOCAL_PATH=/app/data/storage
+ENV UB_DEV_MODE=false \
+    UB_BACKEND_PORT=8080 \
+    UB_DB_LOCATION=/app/db \
+    UB_API_LOCATION=/app/api \
+    UB_STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \

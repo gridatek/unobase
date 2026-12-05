@@ -51,12 +51,12 @@
         "command": "node framework/backend-node/src/cli/api-types.ts --out projects/demo/frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --command \"nx run demo:api-types\"",
         "cwd": "{workspaceRoot}",
         "env": {
-          "DB_HOST": "localhost",
-          "DB_PORT": "10102",
-          "DB_NAME": "demo",
-          "DB_APP_USER": "demo_app",
-          "DB_APP_PASSWORD": "demo_app_local",
-          "UNOBASE_API_LOCATION": "projects/demo/api"
+          "UB_DB_HOST": "localhost",
+          "UB_DB_PORT": "10102",
+          "UB_DB_NAME": "demo",
+          "UB_DB_APP_USER": "demo_app",
+          "UB_DB_APP_PASSWORD": "demo_app_local",
+          "UB_API_LOCATION": "projects/demo/api"
         }
       }
     },
@@ -66,12 +66,12 @@
         "command": "node framework/backend-node/src/cli/api-types.ts --out projects/demo/frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --command \"nx run demo:api-types\" --check",
         "cwd": "{workspaceRoot}",
         "env": {
-          "DB_HOST": "localhost",
-          "DB_PORT": "10102",
-          "DB_NAME": "demo",
-          "DB_APP_USER": "demo_app",
-          "DB_APP_PASSWORD": "demo_app_local",
-          "UNOBASE_API_LOCATION": "projects/demo/api"
+          "UB_DB_HOST": "localhost",
+          "UB_DB_PORT": "10102",
+          "UB_DB_NAME": "demo",
+          "UB_DB_APP_USER": "demo_app",
+          "UB_DB_APP_PASSWORD": "demo_app_local",
+          "UB_API_LOCATION": "projects/demo/api"
         }
       }
     }

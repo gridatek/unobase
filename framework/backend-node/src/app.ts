@@ -45,7 +45,7 @@ export function isOpenPath(path: string): boolean {
     path === '/rpc' ||
     path.startsWith('/rpc/') ||
     path === '/actuator/health' ||
-    // Dev mode only (docs/openapi.md); open so that prod mode answers 404 to everyone, like the Java backend.
+    // Dev mode only (docs/openapi.md); open so that outside dev mode it answers 404 to everyone, like the Java backend.
     path === '/openapi.json' ||
     path === '/docs' ||
     path.startsWith('/actuator/health/')
@@ -62,7 +62,7 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   const app = new Hono<UnobaseEnv>();
   const auth = new AuthService(db, config.auth);
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
-  const functions = new FunctionRegistry(db, { checkIntervalMs: config.mode === 'dev' ? 1000 : null });
+  const functions = new FunctionRegistry(db, { checkIntervalMs: config.devMode ? 1000 : null });
   const realtime = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
   const live = new LiveHub(db, auth, config.auth.cookieName);
   auth.onLogout((tokenHash) => {
@@ -70,7 +70,7 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
     live.closeSession(tokenHash);
   });
 
-  app.onError(createErrorHandler(config.mode));
+  app.onError(createErrorHandler(config.devMode));
   app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
 
   // Who is calling: the user of the session token (header or cookie), or null.
@@ -101,7 +101,7 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   rpcRoutes(app, functions, db);
   storageRoutes(app, db, store);
   realtimeRoutes(app, { db, auth, hub: realtime, config });
-  if (config.mode === 'dev') {
+  if (config.devMode) {
     openApiRoutes(app, db, functions, config.api.location);
   }
 

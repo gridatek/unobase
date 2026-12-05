@@ -20,11 +20,11 @@ COPY --from=build /workspace/projects/demo/backend/target/demo-backend.jar app.j
 COPY projects/demo/db db
 COPY projects/demo/api api
 RUN mkdir -p /app/data/storage && chown -R app /app/data
-ENV UNOBASE_MODE=prod \
+ENV UB_DEV_MODE=false \
     SERVER_PORT=8080 \
-    UNOBASE_DB_LOCATION=/app/db \
-    UNOBASE_API_LOCATION=/app/api \
-    STORAGE_LOCAL_PATH=/app/data/storage
+    UB_DB_LOCATION=/app/db \
+    UB_API_LOCATION=/app/api \
+    UB_STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=3s --timeout=3s --start-period=20s --retries=40 \

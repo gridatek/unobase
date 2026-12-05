@@ -21,10 +21,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * GET /openapi.json and GET /docs in dev mode (docs/openapi.md): the fixed spec plus the demo's functions, generated
- * from PostgreSQL. Prod mode (404) is covered by the Playwright API tests. The Node backend has the same tests
+ * from PostgreSQL. Dev mode off (404) is covered by the Playwright API tests. The Node backend has the same tests
  * (framework/backend-node/test/openapi.it.ts), and CI checks that both serve the same document.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "unobase.mode=dev")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "unobase.dev-mode=true")
 class OpenApiIntegrationTest {
 
     static final Network NETWORK = Network.newNetwork();

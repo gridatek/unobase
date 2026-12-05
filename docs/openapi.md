@@ -4,7 +4,7 @@
 
 **Try it:** `nx run demo:up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
-Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Mode and environment](configuration.md#mode-and-environment)).
+Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](configuration.md#dev-mode-and-environment)).
 
 See also: [architecture.md](architecture.md) (rule 1: a written specification) · [backend.md](backend.md) · [backend-node.md](backend-node.md) · [client.md](client.md)
 
@@ -96,14 +96,14 @@ A column is required in the result when it is `NOT NULL`; otherwise its schema a
 
 ## Served in dev mode only
 
-| | Dev mode | Prod mode |
+| | Dev mode on | Dev mode off |
 |---|---|---|
 | `GET /openapi.json` | The fixed spec plus the function spec | 404 `not_found`, logged in or not |
 | `GET /docs` | Swagger UI | 404 `not_found`, logged in or not |
 
 - **Why not in prod:** the list of functions and their arguments tells an attacker what to try. The API is still documented: in the repository (the fixed spec, the SQL files) and in dev.
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `nx run <project>:migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
-- **Open paths:** both paths need no login, so prod mode answers 404 to everyone, rather than 401 to anonymous callers.
+- **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /auth/login` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
 - **Swagger UI files:** loaded from a CDN, at a pinned version, by a small HTML page. No dependency in either backend, and only in dev mode. (The page needs internet access.)
 
@@ -169,7 +169,7 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** `<project>/api/openapi.yaml`, found through `UNOBASE_API_LOCATION` (a folder, like `UNOBASE_DB_LOCATION`; `unobase.api.location` in Spring). Optional: without the file, a project simply has no documented custom endpoints. The Docker images copy the folder.
+- **Where:** `<project>/api/openapi.yaml`, found through `UB_API_LOCATION` (a folder, like `UB_DB_LOCATION`; `unobase.api.location` in Spring). Optional: without the file, a project simply has no documented custom endpoints. The Docker images copy the folder.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions, the same way by both backends, so the CI check that Java and Node serve the same document covers it. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
@@ -214,7 +214,7 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 
 ## Both backends serve the same document
 
-The CI job that runs both backends on one database (`shared-database`) runs in dev mode (`UNOBASE_MODE=dev`, passed through by `compose.yaml`), fetches `/openapi.json` from Java and then from Node, and compares them with `diff` after sorting the keys (`jq -S`): they must be identical. Each backend also has its own tests of the document (`OpenApiIntegrationTest.java`, `framework/backend-node/test/openapi.it.ts`), and the Node tests check real results of the demo functions against the generated schemas.
+The CI job that runs both backends on one database (`shared-database`) runs with dev mode on (`UB_DEV_MODE=true`, passed through by `compose.yaml`), fetches `/openapi.json` from Java and then from Node, and compares them with `diff` after sorting the keys (`jq -S`): they must be identical. Each backend also has its own tests of the document (`OpenApiIntegrationTest.java`, `framework/backend-node/test/openapi.it.ts`), and the Node tests check real results of the demo functions against the generated schemas.
 
 ## Implementation order
 

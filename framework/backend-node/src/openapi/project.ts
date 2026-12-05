@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 /**
- * The project's own spec (docs/openapi.md, "Custom endpoints"): `<UNOBASE_API_LOCATION>/openapi.yaml`, written by
+ * The project's own spec (docs/openapi.md, "Custom endpoints"): `<UB_API_LOCATION>/openapi.yaml`, written by
  * hand, describing the project's routes. Checked when the backend starts and merged into `/openapi.json`, with the
  * same rules as ProjectSpec.java.
  */

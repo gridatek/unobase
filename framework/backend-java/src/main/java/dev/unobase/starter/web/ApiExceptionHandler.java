@@ -83,7 +83,7 @@ public class ApiExceptionHandler {
         }
         log.error("Database error", e);
         // Dev mode shows the cause to help debugging; prod never sends internals to the client.
-        String detail = properties.isDev() ? (message != null ? message : e.getMessage()) : "Internal error";
+        String detail = properties.isDevMode() ? (message != null ? message : e.getMessage()) : "Internal error";
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", detail);
     }
 

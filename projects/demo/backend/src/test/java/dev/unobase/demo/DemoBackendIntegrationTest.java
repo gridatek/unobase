@@ -70,7 +70,7 @@ class DemoBackendIntegrationTest {
 
     @Test
     void prodModeServesNoApiDocument() throws Exception {
-        // Dev mode only (docs/openapi.md, OpenApiIntegrationTest): 404 for everyone in prod mode.
+        // Dev mode only (docs/openapi.md, OpenApiIntegrationTest): 404 for everyone outside dev mode.
         for (String path : new String[] {"/openapi.json", "/docs"}) {
             HttpResponse<String> response = get(path, null);
             assertThat(response.statusCode()).isEqualTo(404);

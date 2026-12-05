@@ -83,7 +83,7 @@ jobs:
         backend: [java, node]
         storage: [local, s3]
     env:
-      BACKEND_APP: "${{ matrix.backend == 'node' && 'backend-node' || 'backend' }}"
+      UB_BACKEND_APP: "${{ matrix.backend == 'node' && 'backend-node' || 'backend' }}"
       # A line only that backend logs at startup.
       BACKEND_STARTED: "${{ matrix.backend == 'node' && 'Unobase: listening on port 8080' || 'Started DemoApplication' }}"
     steps:
@@ -101,8 +101,8 @@ jobs:
         working-directory: projects/demo
         run: |
           cp .env.example .env
-          sed -i "s/^STORAGE_TYPE=.*/STORAGE_TYPE=${{ matrix.storage }}/" .env
-          sed -i "s/^BACKEND_APP=.*/BACKEND_APP=$BACKEND_APP/" .env
+          sed -i "s/^UB_STORAGE_TYPE=.*/UB_STORAGE_TYPE=${{ matrix.storage }}/" .env
+          sed -i "s/^UB_BACKEND_APP=.*/UB_BACKEND_APP=$UB_BACKEND_APP/" .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
           # The expected backend runs, with the expected storage.
           docker compose logs backend | grep "$BACKEND_STARTED"
@@ -163,7 +163,7 @@ jobs:
     env:
       CI: 'true'
       # Dev mode, to compare the API documents the two backends serve (GET /openapi.json, docs/openapi.md).
-      UNOBASE_MODE: dev
+      UB_DEV_MODE: "true"
       # Straight to the backend (port 10101): the switch recreates its container, and only the API is tested.
       E2E_BASE_URL: http://localhost:10101
       E2E_SWITCH_STATE: ${{ github.workspace }}/switch-state.json
@@ -197,7 +197,7 @@ jobs:
       - name: Switch to the Node backend (same database, same storage volume)
         working-directory: projects/demo
         run: |
-          BACKEND_APP=backend-node docker compose --profile full up -d --build --wait --wait-timeout 300 backend
+          UB_BACKEND_APP=backend-node docker compose --profile full up -d --build --wait --wait-timeout 300 backend
           docker compose logs backend | grep "Unobase: listening on port 8080"
 
       - name: 'Phase 2 (Node): check user A, create user B'

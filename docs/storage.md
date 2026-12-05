@@ -37,7 +37,7 @@ frontend  →  backend  →  checks the user owns the file  →  local disk or S
 
 Another user's file answers `404`, so its existence is not revealed.
 
-> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `STORAGE_TYPE=s3` in `.env` to use it; the bucket is created automatically (`S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `UB_STORAGE_TYPE=s3` in `.env` to use it; the bucket is created automatically (`UB_S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 
 ## Storage table
 

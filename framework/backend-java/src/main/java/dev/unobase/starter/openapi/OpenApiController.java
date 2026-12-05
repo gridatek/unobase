@@ -24,7 +24,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * {@code GET /openapi.json} and {@code GET /docs} (Swagger UI), in dev mode only: 404 in prod mode (docs/openapi.md).
+ * {@code GET /openapi.json} and {@code GET /docs} (Swagger UI), in dev mode only: 404 otherwise (docs/openapi.md).
  *
  * <p>The document is the framework's fixed spec (framework/spec/openapi.yaml), one path per exposed SQL function, built
  * by framework/spec/openapi-functions.sql, and the project's own spec ({@code <unobase.api.location>/openapi.yaml},
@@ -77,7 +77,7 @@ public class OpenApiController {
     }
 
     private void requireDev() {
-        if (!properties.isDev()) {
+        if (!properties.isDevMode()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "not_found", "Not found");
         }
     }

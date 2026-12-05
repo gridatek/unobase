@@ -12,15 +12,14 @@ import org.springframework.http.ResponseEntity;
 
 /**
  * Mode (dev or prod: how the code runs) and environment (local, staging, production: which deployment).
- * See docs/configuration.md#mode-and-environment. In this package to reach the error handler.
+ * See docs/configuration.md#dev-mode-and-environment. In this package to reach the error handler.
  */
 class ModeAndEnvironmentTest {
 
     @Test
-    void prodIsTheDefaultMode() {
+    void devModeIsOffByDefault() {
         UnobaseProperties properties = new UnobaseProperties();
-        assertThat(properties.getMode()).isEqualTo(UnobaseProperties.Mode.PROD);
-        assertThat(properties.isDev()).isFalse();
+        assertThat(properties.isDevMode()).isFalse();
     }
 
     @Test
@@ -31,21 +30,21 @@ class ModeAndEnvironmentTest {
             assertThat(properties.getEnvironment()).isEqualTo(environment);
         }
         assertThatThrownBy(() -> properties.setEnvironment("prod"))
-                .hasMessageContaining("UNOBASE_ENV must be one of local, staging, production, got: prod");
+                .hasMessageContaining("UB_ENV must be one of local, staging, production, got: prod");
     }
 
     @Test
-    void theSessionCookieIsSecureInProdUnlessConfigured() {
+    void theSessionCookieIsSecureOutsideDevModeUnlessConfigured() {
         UnobaseProperties properties = new UnobaseProperties();
         assertThat(properties.isCookieSecure()).isTrue();
 
-        properties.setMode(UnobaseProperties.Mode.DEV);
+        properties.setDevMode(true);
         assertThat(properties.isCookieSecure()).isFalse();
 
         properties.getAuth().setCookieSecure(true);
         assertThat(properties.isCookieSecure()).isTrue();
 
-        properties.setMode(UnobaseProperties.Mode.PROD);
+        properties.setDevMode(false);
         properties.getAuth().setCookieSecure(false);
         assertThat(properties.isCookieSecure()).isFalse();
     }
@@ -60,7 +59,7 @@ class ModeAndEnvironmentTest {
         assertThat(prod.getStatusCode().value()).isEqualTo(500);
         assertThat(prod.getBody()).containsEntry("error", "internal_error").containsEntry("message", "Internal error");
 
-        properties.setMode(UnobaseProperties.Mode.DEV);
+        properties.setDevMode(true);
         ResponseEntity<Map<String, String>> dev = handler.handleDatabase(error);
         assertThat(dev.getStatusCode().value()).isEqualTo(500);
         assertThat(dev.getBody()).containsEntry("message", "connection lost");

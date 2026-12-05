@@ -1,6 +1,6 @@
 # Dev mode:         docker compose up -d                          (PostgreSQL + migrate + RustFS; run backend/frontend locally)
 # Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
-#                   BACKEND_APP=backend-node in .env runs the Node backend instead of the Java one.
+#                   UB_BACKEND_APP=backend-node in .env runs the Node backend instead of the Java one.
 # See docs/development-and-testing.md and docs/configuration.md.
 
 name: demo
@@ -9,11 +9,11 @@ services:
   postgres:
     image: postgres:19
     environment:
-      POSTGRES_DB: ${DB_NAME:-demo}
-      POSTGRES_USER: ${DB_OWNER_USER:-demo_owner}
-      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
+      POSTGRES_DB: ${UB_DB_NAME:-demo}
+      POSTGRES_USER: ${UB_DB_MIGRATION_USER:-demo_owner}
+      POSTGRES_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-demo_owner_local}
     ports:
-      - "${DB_PORT:-10102}:5432"
+      - "${UB_DB_PORT:-10102}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -28,15 +28,15 @@ services:
     image: flyway/flyway:13.13.0-alpine
     command: migrate
     environment:
-      FLYWAY_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-demo}
-      FLYWAY_USER: ${DB_OWNER_USER:-demo_owner}
-      FLYWAY_PASSWORD: ${DB_OWNER_PASSWORD:-demo_owner_local}
-      FLYWAY_LOCATIONS: filesystem:/db/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/${UNOBASE_ENV:-local}
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/${UB_DB_NAME:-demo}
+      FLYWAY_USER: ${UB_DB_MIGRATION_USER:-demo_owner}
+      FLYWAY_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-demo_owner_local}
+      FLYWAY_LOCATIONS: filesystem:/db/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/${UB_ENV:-local}
       FLYWAY_DEFAULT_SCHEMA: private
       FLYWAY_SCHEMAS: private
       FLYWAY_CREATE_SCHEMAS: "true"
-      FLYWAY_PLACEHOLDERS_APP_USER: ${DB_APP_USER:-demo_app}
-      FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
+      FLYWAY_PLACEHOLDERS_APP_USER: ${UB_DB_APP_USER:-demo_app}
+      FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-demo_app_local}
       REDGATE_DISABLE_TELEMETRY: "true"
     volumes:
       - ./db:/db:ro
@@ -44,16 +44,16 @@ services:
       postgres:
         condition: service_healthy
 
-  # S3-compatible storage (RustFS), used when STORAGE_TYPE=s3. Console: http://localhost:${S3_CONSOLE_PORT}
+  # S3-compatible storage (RustFS), used when UB_STORAGE_TYPE=s3. Console: http://localhost:${UB_S3_CONSOLE_PORT}
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-demo_s3_local}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-demo_s3_local_secret}
+      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-demo_s3_local}
+      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY:-demo_s3_local_secret}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "${S3_PORT:-10103}:9000"
-      - "${S3_CONSOLE_PORT:-10104}:9001"
+      - "${UB_S3_PORT:-10103}:9000"
+      - "${UB_S3_CONSOLE_PORT:-10104}:9001"
     volumes:
       - s3-data:/data
     healthcheck:
@@ -62,34 +62,34 @@ services:
       timeout: 3s
       retries: 30
 
-  # The Java backend (backend/) or the Node backend (backend-node/), chosen by BACKEND_APP. Same API, same
+  # The Java backend (backend/) or the Node backend (backend-node/), chosen by UB_BACKEND_APP. Same API, same
   # variables, same port: the frontend and the tests don't change (docs/backend-node.md).
   backend:
     profiles: [full]
     build:
       context: ../..
-      dockerfile: projects/demo/${BACKEND_APP:-backend}/Dockerfile
+      dockerfile: projects/demo/${UB_BACKEND_APP:-backend}/Dockerfile
     environment:
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: ${DB_NAME:-demo}
-      DB_APP_USER: ${DB_APP_USER:-demo_app}
-      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
-      UNOBASE_ENV: ${UNOBASE_ENV:-local}
-      # The images run in prod mode; UNOBASE_MODE=dev is used by CI to compare the backends' API documents.
-      UNOBASE_MODE: ${UNOBASE_MODE:-prod}
-      # The image runs in prod mode, which makes the session cookie HTTPS-only by default; locally the stack is
+      UB_DB_HOST: postgres
+      UB_DB_PORT: "5432"
+      UB_DB_NAME: ${UB_DB_NAME:-demo}
+      UB_DB_APP_USER: ${UB_DB_APP_USER:-demo_app}
+      UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-demo_app_local}
+      UB_ENV: ${UB_ENV:-local}
+      # The images run with dev mode off; CI turns it on (UB_DEV_MODE=true) to compare the backends' API documents.
+      UB_DEV_MODE: ${UB_DEV_MODE:-false}
+      # The image runs outside dev mode, which makes the session cookie HTTPS-only by default; locally the stack is
       # served over plain HTTP (http://localhost:10100), so the cookie must not be Secure.
-      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
-      STORAGE_TYPE: ${STORAGE_TYPE:-local}
-      S3_ENDPOINT: http://rustfs:9000
-      S3_REGION: us-east-1
-      S3_BUCKET: ${S3_BUCKET:-demo}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-demo_s3_local}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-demo_s3_local_secret}
-      S3_CREATE_BUCKET: "true"
+      UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
+      UB_STORAGE_TYPE: ${UB_STORAGE_TYPE:-local}
+      UB_S3_ENDPOINT: http://rustfs:9000
+      UB_S3_REGION: us-east-1
+      UB_S3_BUCKET: ${UB_S3_BUCKET:-demo}
+      UB_S3_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-demo_s3_local}
+      UB_S3_SECRET_KEY: ${UB_S3_SECRET_KEY:-demo_s3_local_secret}
+      UB_S3_CREATE_BUCKET: "true"
     ports:
-      - "${BACKEND_PORT:-10101}:8080"
+      - "${UB_BACKEND_PORT:-10101}:8080"
     volumes:
       - storage-data:/app/data/storage
     depends_on:
@@ -104,7 +104,7 @@ services:
       context: ../..
       dockerfile: projects/demo/frontend/Dockerfile
     ports:
-      - "${FRONTEND_PORT:-10100}:80"
+      - "${UB_FRONTEND_PORT:-10100}:80"
     depends_on:
       backend:
         condition: service_healthy

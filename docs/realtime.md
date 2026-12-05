@@ -73,7 +73,7 @@ PERFORM realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_ob
 - `NOTIFY` only **wakes** the backends; it carries no data. Each backend instance reads the new rows from `realtime.events` (as the application account, through its pool) and sends each one to its connected subscribers of that channel. It also checks every second, in case a wake-up was missed or a slow transaction held events back.
 - **No event skipped, in order:** rows are read in `(tx, id)` order, and only from transactions that are finished (`tx` below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in its place, instead of being passed over. The cost: while a writing transaction runs, events of later transactions wait for it (usually milliseconds; keep long transactions out of the app's database).
 - **Resume after a disconnect:** each event's SSE `id:` is a position. On reconnect, the client sends it back as `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance (any instance can resume any position).
-- **Retention:** events are kept `REALTIME_RETENTION_HOURS` (default 24), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
+- **Retention:** events are kept `UB_REALTIME_RETENTION_HOURS` (default 24), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
 - **Heartbeat:** a comment line every 25 seconds keeps proxies from closing an idle stream, and finds closed connections.
 
 ### The stream
