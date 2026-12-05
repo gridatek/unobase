@@ -1,6 +1,6 @@
 {
   "name": "@unobase/server",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Unobase backend for Node: auto-exposed SQL functions, authentication and storage over PostgreSQL (Hono).",
   "license": "MIT",
