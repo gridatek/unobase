@@ -92,17 +92,28 @@ test('lobby messages reach the other users who are there, live', async ({
   browser,
 }) => {
   // Two users, each in their own browser context (own cookie).
-  const pages = [];
-  for (let i = 0; i < 2; i++) {
+  const emails = [uniqueEmail(), uniqueEmail()];
+  const pages: Page[] = [];
+  for (const email of emails) {
     const page = await (await browser.newContext()).newPage();
     await page.goto('/');
-    await page.getByTestId('email').fill(uniqueEmail());
+    await page.getByTestId('email').fill(email);
     await page.getByTestId('password').fill(PASSWORD);
     await page.getByTestId('signup').click();
     await expect(page.getByTestId('current-user')).toBeVisible();
     pages.push(page);
   }
   const [alice, bob] = pages as [Page, Page];
+
+  // Messages reach only who is there when they are sent: wait until both have joined (each sees both in the
+  // presence list), or Bob could join just after Alice's message and miss it.
+  for (const page of pages) {
+    for (const email of emails) {
+      await expect(page.getByTestId('lobby-here')).toContainText(email, {
+        timeout: 10_000,
+      });
+    }
+  }
 
   // Joining takes a moment after login: send until it is accepted.
   await expect(async () => {
