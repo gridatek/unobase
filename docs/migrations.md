@@ -70,7 +70,7 @@ Flyway runs these files automatically around every `migrate`, even when nothing 
 | Callback | Does |
 |---|---|
 | `db/callbacks/beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS). |
-| `db/callbacks/afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except `auth` and `storage`, which only the app login reaches). Gives the app login read-only access (`SELECT`) to the history table for the startup check, with no access for `anon` and `authenticated`. **Fails if a table exists in `public`**: a `DO` block raises an error naming the tables, so the migration fails and the app never starts. |
+| `db/callbacks/afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except `auth`, `storage` and `realtime`, which only the app login reaches). Gives the app login read-only access (`SELECT`) to the history table for the startup check, with no access for `anon` and `authenticated`. **Fails if a table exists in `public`**: a `DO` block raises an error naming the tables, so the migration fails and the app never starts. |
 
 Like the auth starter migrations, these are framework files copied into each project's `db/` folder when the project is created. They replaced the Java-only bootstrap code. Example: `projects/demo/db/callbacks/`.
 

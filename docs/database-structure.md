@@ -73,6 +73,7 @@ projects/
 | `private` | Project tables, plus internal helper functions — the **default** schema | The framework | **Never** directly |
 | `auth` | `users`, `sessions`, helper `auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
 | `storage` | `files` (see [storage.md](storage.md)) | Starter migration | **Never** directly |
+| `realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `realtime.publish()`) |
 | *any other* | The developer may create more schemas (e.g. `billing`, `catalog`) to organize a bigger project | The developer | **Never** directly |
 
 Signup, login and file upload are `backend` endpoints, not SQL functions — so `auth` and `storage` never need to be exposed.
@@ -88,8 +89,11 @@ database
 ├── auth
 │     ├── auth.users, auth.sessions  (tables)
 │     └── auth.user_id()             (helper)
-└── storage
-      └── storage.files              (table)
+├── storage
+│     └── storage.files              (table)
+└── realtime
+      ├── realtime.events, realtime.presence  (tables)
+      └── realtime.publish(), realtime.notify_user(), realtime.authorize()
 ```
 
 ### Handled by the framework

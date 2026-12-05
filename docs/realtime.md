@@ -1,6 +1,6 @@
 # Realtime
 
-> Status: design, not built yet. See [Implementation order](#implementation-order).
+> Status: step 1 (SQL foundation) is built; the backends don't deliver events yet. See [Implementation order](#implementation-order).
 
 Clients receive changes as they happen, without polling. Two transports, each for what it does best:
 
@@ -143,6 +143,10 @@ Realtime adds a `realtime` schema to each project's database (a migration of the
 | `realtime.publish()`, `realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
 | `realtime.authorize()` | Written by the project: who may subscribe to which channel |
 
+In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__1_015_realtime_publish.sql` (publishing), `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `auth` and `storage`. Tests: `framework/backend-node/test/realtime-sql.it.ts`.
+
+**Order:** each event records its transaction (`tx`, a `xid8`); the backends read events in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
+
 ## Infrastructure
 
 - **nginx** (Docker): `/realtime` is forwarded with buffering off (SSE) and the WebSocket upgrade headers, with long read timeouts.
@@ -151,7 +155,7 @@ Realtime adds a `realtime` schema to each project's database (a migration of the
 
 ## Implementation order
 
-1. **SQL foundation:** the `realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `realtime.authorize` for `project:<id>`.
+1. ✅ **SQL foundation:** the `realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `realtime.authorize` for `project:<id>`.
 2. **Events (SSE), both backends:** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests (unit, integration, E2E on both backends, and a change made through Java delivered by Node). The demo's project list updates live.
 3. **Live channels (WebSocket), both backends:** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests.
 4. **Presence:** `track`, presence table and expiry; a small demo (who's online in a project).

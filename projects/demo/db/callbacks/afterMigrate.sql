@@ -14,8 +14,9 @@ BEGIN
         ORDER BY nspname
     LOOP
         EXECUTE format('GRANT USAGE ON SCHEMA %I TO anon, authenticated, %I', schema_name, '${app_user}');
-        IF schema_name IN ('auth', 'storage') THEN
-            -- Reserved to the application itself, never to request roles.
+        IF schema_name IN ('auth', 'storage', 'realtime') THEN
+            -- Reserved to the application itself, never to request roles (realtime: through its SECURITY DEFINER
+            -- functions only, docs/realtime.md).
             EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I',
                            schema_name, '${app_user}');
             EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', schema_name, '${app_user}');
