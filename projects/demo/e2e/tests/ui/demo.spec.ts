@@ -38,3 +38,10 @@ test('a wrong password shows an error', async ({ page }) => {
   await page.getByTestId('login').click();
   await expect(page.getByTestId('error')).toContainText('Invalid email or password');
 });
+
+test('the API documentation link is only in development builds', async ({ page }) => {
+  // The stack under test runs the production build (nginx) and the backend in prod mode, which serves no /docs.
+  await page.goto('/');
+  await expect(page.getByTestId('email')).toBeVisible();
+  await expect(page.getByTestId('api-docs')).toHaveCount(0);
+});

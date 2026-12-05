@@ -2,7 +2,7 @@
 
 > Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode in both backends, and generated TypeScript types for the client.
 
-**Try it:** `nx run demo:up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs**. Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
+**Try it:** `nx run demo:up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
 Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Mode and environment](configuration.md#mode-and-environment)).
 

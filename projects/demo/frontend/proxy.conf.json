@@ -1,5 +1,8 @@
 {
   "/auth": { "target": "http://localhost:10101", "secure": false },
   "/rpc": { "target": "http://localhost:10101", "secure": false },
-  "/storage": { "target": "http://localhost:10101", "secure": false }
+  "/storage": { "target": "http://localhost:10101", "secure": false },
+  "/custom": { "target": "http://localhost:10101", "secure": false },
+  "/openapi.json": { "target": "http://localhost:10101", "secure": false },
+  "/docs": { "target": "http://localhost:10101", "secure": false }
 }

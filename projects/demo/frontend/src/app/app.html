@@ -1,6 +1,11 @@
 <main>
   <h1>Unobase demo</h1>
 
+  @if (devMode) {
+    <!-- Dev builds only (nx run demo-frontend:serve): the backend serves its API docs in dev mode. -->
+    <p class="muted" data-testid="api-docs"><a href="/docs" target="_blank" rel="noopener">API documentation (Swagger UI)</a></p>
+  }
+
   @if (error(); as message) {
     <p class="error" data-testid="error">{{ message }}</p>
   }

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
 import { Api, Project, StoredFile, User } from './api';
 
 @Component({
@@ -8,6 +8,9 @@ import { Api, Project, StoredFile, User } from './api';
 })
 export class App implements OnInit {
   private readonly client = inject(Api).client;
+
+  /** A development build (nx run demo-frontend:serve), where the backend runs in dev mode and serves /docs. */
+  protected readonly devMode = isDevMode();
 
   protected readonly user = signal<User | null>(null);
   protected readonly loading = signal(true);
