@@ -33,6 +33,8 @@ export class App implements OnInit {
 
   protected readonly lobby = signal<LobbyMessage[]>([]);
   protected readonly lobbyMessage = signal('');
+  /** Who is in the lobby now (presence), by email. */
+  protected readonly lobbyHere = signal<string[]>([]);
 
   private listening = false;
   private lobbyChannel: LiveChannel | null = null;
@@ -43,6 +45,7 @@ export class App implements OnInit {
       this.user.set(user);
       if (user) {
         this.listen();
+        this.lobbyChannel?.track({ name: user.email });
         await this.loadData();
       }
     });
@@ -69,6 +72,8 @@ export class App implements OnInit {
 
   protected logout(): Promise<void> {
     return this.run(async () => {
+      // Out of the lobby's members (the next login may be someone else).
+      this.lobbyChannel?.untrack();
       await this.client.auth.logout();
       this.user.set(null);
       this.lobby.set([]);
@@ -118,6 +123,8 @@ export class App implements OnInit {
   private async afterLogin(): Promise<void> {
     this.password.set('');
     this.listen();
+    const user = this.user();
+    if (user) this.lobbyChannel?.track({ name: user.email });
     await this.loadData();
   }
 
@@ -143,6 +150,10 @@ export class App implements OnInit {
     this.lobbyChannel = this.client.realtime.channel('room:lobby');
     this.lobbyChannel.on<LobbyMessage>('message', ({ payload }) => {
       this.lobby.update((messages) => [...messages, payload].slice(-50));
+    });
+    // Presence: each tab tracks its user's email; a user with two tabs is shown once.
+    this.lobbyChannel.onPresence<{ name: string }>((members) => {
+      this.lobbyHere.set([...new Set(members.map((m) => m.state.name))].sort());
     });
   }
 

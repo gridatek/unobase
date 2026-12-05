@@ -106,3 +106,34 @@ test('lobby messages reach the other users who are there, live', async ({
   });
   await expect(alice.getByTestId('lobby')).toContainText('Hello from Alice');
 });
+
+test('the lobby shows who is there (presence), and who left', async ({
+  browser,
+}) => {
+  const emails = [uniqueEmail(), uniqueEmail()];
+  const pages: Page[] = [];
+  for (const email of emails) {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto('/');
+    await page.getByTestId('email').fill(email);
+    await page.getByTestId('password').fill(PASSWORD);
+    await page.getByTestId('signup').click();
+    await expect(page.getByTestId('current-user')).toBeVisible();
+    pages.push(page);
+  }
+  const [alice, bob] = pages as [Page, Page];
+  for (const page of pages) {
+    await expect(page.getByTestId('lobby-here')).toContainText(emails[0]!, {
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId('lobby-here')).toContainText(emails[1]!, {
+      timeout: 10_000,
+    });
+  }
+
+  await bob.getByTestId('logout').click();
+  await expect(alice.getByTestId('lobby-here')).not.toContainText(emails[1]!, {
+    timeout: 10_000,
+  });
+  await expect(alice.getByTestId('lobby-here')).toContainText(emails[0]!);
+});

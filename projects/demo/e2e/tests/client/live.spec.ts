@@ -159,3 +159,70 @@ test('leaving the last channel closes the socket', async () => {
   channel.leave();
   expect(client.realtime.socketConnected).toBe(false);
 });
+
+test('presence: members tracked in a channel, with their state; leaving removes them', async () => {
+  // room:lobby is shared with tests running in parallel: look only at this test's members.
+  const alice = await loggedIn();
+  const bob = await loggedIn();
+  const a = await join(alice, 'room:lobby');
+  a.channel.track({ name: 'Alice' });
+  const aliceKey = alice.realtime.connectionId!;
+  await expect
+    .poll(() => a.channel.presence.some((m) => m.key === aliceKey))
+    .toBe(true);
+
+  // Joining later: the members come with the join.
+  const b = await join(bob, 'room:lobby');
+  const bobKey = bob.realtime.connectionId!;
+  expect(b.channel.presence.find((m) => m.key === aliceKey)).toEqual({
+    key: aliceKey,
+    user: (await alice.auth.me())!.id,
+    state: { name: 'Alice' },
+  });
+
+  const seen: string[][] = [];
+  a.channel.onPresence((members) => seen.push(members.map((m) => m.key)));
+  b.channel.track({ name: 'Bob' });
+  await expect
+    .poll(() => a.channel.presence.find((m) => m.key === bobKey)?.state)
+    .toEqual({ name: 'Bob' });
+  expect(seen.length).toBeGreaterThan(0);
+
+  b.channel.leave();
+  await expect
+    .poll(() => a.channel.presence.some((m) => m.key === bobKey))
+    .toBe(false);
+  expect(b.channel.presence).toEqual([]);
+});
+
+test('presence: tracking is sent again after a reconnect', async () => {
+  const sockets: WebSocket[] = [];
+  class Tracked extends WebSocket {
+    constructor(url: string) {
+      super(url);
+      sockets.push(this);
+    }
+  }
+  const alice = await loggedIn({
+    WebSocket: Tracked as unknown as WebSocketFactory,
+  });
+  const bob = await loggedIn();
+  const a = await join(alice, 'room:lobby');
+  a.channel.track({ name: 'Alice' });
+  const b = await join(bob, 'room:lobby');
+  const userId = (await alice.auth.me())!.id;
+  const alicePresent = () =>
+    b.channel.presence.filter((m) => m.user === userId).length;
+  await expect.poll(alicePresent).toBe(1);
+
+  sockets.at(-1)!.close(4000, 'test: dropped');
+  // Gone with the old connection, back with the new one (a new key).
+  await expect
+    .poll(() => alice.realtime.connectionId !== null && a.channel.joined, {
+      timeout: 8000,
+    })
+    .toBe(true);
+  await expect
+    .poll(() => b.channel.presence.filter((m) => m.user === userId).map((m) => m.key))
+    .toEqual([alice.realtime.connectionId]);
+});

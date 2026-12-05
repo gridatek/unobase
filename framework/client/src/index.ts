@@ -374,6 +374,11 @@ export class RealtimeApi {
     return this.socket.connected;
   }
 
+  /** This client's presence key while the socket is open (`PresenceMember.key` of its own entries), else null. */
+  get connectionId(): string | null {
+    return this.socket.connectionId;
+  }
+
   /**
    * Calls `handler` for each event named `event` (or `'*'` for all) on `channel`. Returns a function that removes
    * the handler; the stream closes when no handler is left.
@@ -567,6 +572,26 @@ export interface LiveMessage<P = unknown> {
 
 export type LiveHandler<P = unknown> = (message: LiveMessage<P>) => void;
 
+/** A presence member (docs/realtime.md, "Presence"): a connection that tracked, with its state. */
+export interface PresenceMember<S = unknown> {
+  /** The connection id: a user with two tabs is two members. */
+  key: string;
+  /** The user id. */
+  user: string;
+  state: S;
+}
+
+/** What changed: `leaves` are applied, then `joins` (a join with a known key is a new state). */
+export interface PresenceChange<S = unknown> {
+  joins: PresenceMember<S>[];
+  leaves: Omit<PresenceMember<S>, 'state'>[];
+}
+
+export type PresenceHandler<S = unknown> = (
+  members: PresenceMember<S>[],
+  change: PresenceChange<S>,
+) => void;
+
 /** The minimal WebSocket the client needs: the browser's, Node's global one, or any compatible implementation. */
 export interface WebSocketLike {
   readonly readyState: number;
@@ -609,6 +634,10 @@ export class LiveChannel {
   }>();
   private readonly errorHandlers = new Set<(error: UnobaseError) => void>();
   private readonly joinedHandlers = new Set<() => void>();
+  private readonly presenceHandlers = new Set<PresenceHandler<any>>();
+  private readonly members = new Map<string, PresenceMember>();
+  /** The state given to track(), sent again after each join; undefined when not tracking. */
+  private tracked: unknown = undefined;
   /** Joined on the current socket. */
   joined = false;
   /** Refused (`channel_forbidden`): not joined again until `channel()` is called again. */
@@ -656,7 +685,61 @@ export class LiveChannel {
 
   /** Leaves the channel; the socket closes with the last channel. */
   leave(): void {
+    this.tracked = undefined;
     this.socket.leave(this);
+  }
+
+  /**
+   * Presence: adds this connection to the channel's members with `state` (or replaces its state). Kept: sent again
+   * after a reconnect, until `untrack()` or `leave()`.
+   */
+  track(state: unknown = {}): void {
+    this.tracked = state;
+    if (this.joined)
+      this.socket.send({ type: 'track', channel: this.name, state });
+  }
+
+  /** Removes this connection from the channel's members. */
+  untrack(): void {
+    if (this.tracked === undefined) return;
+    this.tracked = undefined;
+    if (this.joined) this.socket.send({ type: 'untrack', channel: this.name });
+  }
+
+  /** The members right now (empty while not joined). */
+  get presence(): PresenceMember[] {
+    return [...this.members.values()];
+  }
+
+  /** Calls `handler` with all the members after each change (joined, track, untrack, leave, disconnect). */
+  onPresence<S = unknown>(handler: PresenceHandler<S>): () => void {
+    this.presenceHandlers.add(handler);
+    return () => this.presenceHandlers.delete(handler);
+  }
+
+  private emitPresence(change: PresenceChange): void {
+    const members = this.presence;
+    for (const handler of [...this.presenceHandlers]) handler(members, change);
+  }
+
+  /** @internal */
+  applyPresence(
+    joins: PresenceMember[],
+    leaves: Omit<PresenceMember, 'state'>[],
+  ): void {
+    if (!this.joined) return; // the members come with joined
+    for (const leave of leaves) this.members.delete(leave.key);
+    for (const join of joins) this.members.set(join.key, join);
+    this.emitPresence({ joins, leaves });
+  }
+
+  /** @internal Not joined anymore (left, disconnected, refused): no members. */
+  reset(): void {
+    this.joined = false;
+    if (this.members.size === 0) return;
+    const leaves = this.presence.map(({ key, user }) => ({ key, user }));
+    this.members.clear();
+    this.emitPresence({ joins: [], leaves });
   }
 
   /** @internal */
@@ -668,15 +751,25 @@ export class LiveChannel {
   }
 
   /** @internal */
-  setJoined(): void {
+  setJoined(presence: PresenceMember[] = []): void {
     this.joined = true;
+    const leaves = this.presence.map(({ key, user }) => ({ key, user }));
+    this.members.clear();
+    for (const member of presence) this.members.set(member.key, member);
+    this.emitPresence({ joins: presence, leaves });
+    if (this.tracked !== undefined)
+      this.socket.send({
+        type: 'track',
+        channel: this.name,
+        state: this.tracked,
+      });
     for (const handler of [...this.joinedHandlers]) handler();
   }
 
   /** @internal */
   fail(error: UnobaseError): void {
     if (error.code === 'channel_forbidden') {
-      this.joined = false;
+      this.reset();
       this.refused = true;
     }
     for (const handler of [...this.errorHandlers]) handler(error);
@@ -693,6 +786,8 @@ class LiveSocket {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pongTimer: ReturnType<typeof setTimeout> | null = null;
   private loggedOut = false;
+  /** `ready.connection`: this socket's presence key. */
+  connectionId: string | null = null;
 
   constructor(
     private readonly transport: SocketTransport,
@@ -723,7 +818,7 @@ class LiveSocket {
   leave(channel: LiveChannel): void {
     if (this.channels.get(channel.name) !== channel) return;
     this.channels.delete(channel.name);
-    channel.joined = false;
+    channel.reset();
     if (this.channels.size === 0) this.disconnect();
     else if (this.ready) this.send({ type: 'leave', channel: channel.name });
   }
@@ -735,7 +830,7 @@ class LiveSocket {
   }
 
   close(): void {
-    for (const channel of this.channels.values()) channel.joined = false;
+    for (const channel of this.channels.values()) channel.reset();
     this.channels.clear();
     this.disconnect();
   }
@@ -788,6 +883,7 @@ class LiveSocket {
     switch (message['type']) {
       case 'ready':
         this.ready = true;
+        this.connectionId = message['connection'] ?? null;
         this.retryMs = 1000;
         for (const channel of this.channels.values()) {
           if (!channel.refused)
@@ -795,7 +891,14 @@ class LiveSocket {
         }
         break;
       case 'joined':
-        this.channels.get(message['channel'])?.setJoined();
+        this.channels
+          .get(message['channel'])
+          ?.setJoined(message['presence'] ?? []);
+        break;
+      case 'presence':
+        this.channels
+          .get(message['channel'])
+          ?.applyPresence(message['joins'] ?? [], message['leaves'] ?? []);
         break;
       case 'broadcast':
         this.channels.get(message['channel'])?.receive({
@@ -841,7 +944,8 @@ class LiveSocket {
   private dropped(): void {
     this.ws = null;
     this.ready = false;
-    for (const channel of this.channels.values()) channel.joined = false;
+    this.connectionId = null;
+    for (const channel of this.channels.values()) channel.reset();
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.pongTimer) clearTimeout(this.pongTimer);
     this.pingTimer = null;

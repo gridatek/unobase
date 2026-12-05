@@ -1,6 +1,6 @@
 # Realtime
 
-> Status: events over SSE and live channels over WebSocket are built (steps 1 to 3); presence is next. See [Implementation order](#implementation-order).
+> Status: built (steps 1 to 4): events over SSE, live channels and presence over WebSocket. See [Implementation order](#implementation-order).
 
 Clients receive changes as they happen, without polling. Two transports, each for what it does best:
 
@@ -134,11 +134,14 @@ client → server
   {"type": "join", "channel": "room:lobby"}
   {"type": "leave", "channel": "room:lobby"}
   {"type": "broadcast", "channel": "room:lobby", "event": "typing", "payload": {"on": true}}
+  {"type": "track", "channel": "room:lobby", "state": {"name": "Ada"}}   presence: I'm here, with this state
+  {"type": "untrack", "channel": "room:lobby"}
   {"type": "ping"}                                                 every 25 seconds
 
 server → client
-  {"type": "ready", "user": {"id": "…", "email": "…"}}             logged in: joins can start
-  {"type": "joined", "channel": "room:lobby"}
+  {"type": "ready", "user": {"id": "…", "email": "…"}, "connection": "<uuid>"}   logged in: joins can start
+  {"type": "joined", "channel": "room:lobby", "presence": [{"key": "<connection>", "user": "<user id>", "state": {…}}]}
+  {"type": "presence", "channel": "room:lobby", "joins": [{"key", "user", "state"}], "leaves": [{"key", "user"}]}
   {"type": "left", "channel": "room:lobby"}
   {"type": "broadcast", "channel": "room:lobby", "event": "typing", "payload": {"on": true}, "from": "<user id>"}
   {"type": "error", "code": "…", "message": "…", "channel": "…"}   channel when it is about one
@@ -151,9 +154,16 @@ server → client
 - **Checks every 30 seconds:** the session is still valid (otherwise `4401`), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
 - **Slow clients:** a connection that can't keep up (messages pile up) is closed; it reconnects.
 
-### Presence (step 4)
+### Presence
 
-Each connection's state will be kept in `realtime.presence` (channel, connection, user, state, last seen), updated by heartbeats; entries not seen for a while are removed, so a backend that crashes doesn't leave ghosts. Messages: `track {channel, state}` from the client, `presence {channel, joins, leaves}` from the server, and the current members in `joined`.
+Who is in a channel right now ("online", "viewing this document"), with a small state each (a name, a color, a cursor).
+
+- **Members are connections that tracked:** `track` (in a joined channel) adds the connection, or replaces its state; `untrack`, `leave` and closing remove it. The key of a member is its connection id (`ready.connection`): a user with two tabs is two members, grouped by `user` if needed.
+- **`joined` carries the members** at that moment; then each change comes as a `presence` message to every connection in the channel, on every instance, the one that tracked included (that's the confirmation: `track` has no other answer). A client applies `leaves` then `joins` by key; the same key in `joins` replaces the state.
+- **State:** any JSON of at most 4 KB, like a broadcast payload. Tracking counts in the rate limit.
+- **Stored in `realtime.presence`** (channel, connection, user, state, last seen), so a joining connection gets the members of every instance, and SQL can read who is online.
+- **No ghosts:** each instance refreshes the last seen of its members every 20 seconds; any instance removes members not seen for 60 seconds (a backend that crashed, or lost the database) and announces them as leaves. A member removed that way while its connection is still alive is added back (and announced) at its instance's next refresh. A backend that stops removes its members first.
+- **Rechecks:** a connection that loses a channel (authorization, session) leaves its presence there too.
 
 ## Client
 
@@ -170,7 +180,9 @@ room.on('typing', ({ payload, from }) => showTyping(from));   // from: the sende
 room.broadcast('typing', { on: true });   // false when not joined yet (or disconnected): not queued
 room.onError((e) => console.warn(e.code)); // channel_forbidden (403), payload_too_large (413), rate_limited (429)
 room.leave();                              // the socket closes with the last channel
-// Step 4: room.track({ name: 'Ada' }) and room.onPresence((members) => …)
+room.track({ name: 'Ada' });               // presence: kept, sent again after a reconnect; room.untrack() to stop
+room.onPresence((members) => showOnline(members));   // [{ key, user, state }], after each change
+room.presence;                             // the members now; client.realtime.connectionId is my own key
 ```
 
 Events:
@@ -184,6 +196,7 @@ Live channels:
 - **One socket** for all the channels; joined once the backend answers `ready`, and joined again after a reconnect (1 s, then doubling up to 30 s). A refused channel isn't joined again until `channel()` is called again.
 - **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. A `4401` close stops it and reaches `client.realtime.onError`.
 - **Heartbeat:** a `ping` every 25 seconds; no `pong` within 10 seconds means the connection is dead: it reconnects.
+- **Presence:** the members are replaced at each join and cleared while disconnected (`onPresence` is called with the empty list), so they are never stale.
 - **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `baseUrl` is required there.
 
 ## Database
@@ -220,7 +233,8 @@ In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__
 3. ✅ **Live channels (WebSocket), both backends:** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).
    - Code: `framework/backend-node/src/realtime/live.ts` and `channels.ts` (shared with SSE); `LiveHub.java` and `Channels.java`.
    - Tests: `framework/backend-node/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E on both backends in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).
-4. **Presence:** `track`, presence table and expiry; a small demo (who's online in a project).
+4. ✅ **Presence:** `track`, presence table and expiry; the demo shows who is in the lobby.
+   - Tests: `framework/backend-node/test/live.it.ts` (members with joined, changes on both instances, untrack, leave and close, errors, ghost expiry, members added back); E2E on both backends in `tests/client/live.spec.ts` (members, state, leave, tracking again after a reconnect) and `tests/ui/demo.spec.ts` (two users in the lobby, one logs out).
 
 ## To decide
 

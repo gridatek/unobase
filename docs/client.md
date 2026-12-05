@@ -91,6 +91,10 @@ Live channels (WebSocket) carry messages that only matter now, to whoever is in 
 const lobby = client.realtime.channel('room:lobby');
 lobby.on('message', ({ payload, from }) => show(payload, from));
 lobby.broadcast('message', { text: 'Hello' });
+
+// Presence: who is here, with a small state each.
+lobby.track({ name: 'Ada' });
+lobby.onPresence((members) => showOnline(members.map((m) => m.state)));
 ```
 
 ## In the workspace

@@ -119,7 +119,8 @@ public class RealtimeController {
             names.add(part.trim());
         }
         if (names.size() > Channels.MAX_CHANNELS) {
-            throw ApiException.badRequest("invalid_channel", "At most " + Channels.MAX_CHANNELS + " channels per stream");
+            throw ApiException.badRequest("invalid_channel",
+                    "At most " + Channels.MAX_CHANNELS + " channels per stream");
         }
         for (String name : names) {
             if (!Channels.isValidChannel(name)) {

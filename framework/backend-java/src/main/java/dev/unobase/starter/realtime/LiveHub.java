@@ -3,6 +3,7 @@ package dev.unobase.starter.realtime;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,12 +33,13 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Live channels over WebSocket (live.ts), docs/realtime.md: join, leave and broadcast, not stored. Broadcasts are
- * delivered right away to this instance's connections and relayed to the other instances through NOTIFY (received by
- * {@link RealtimeHub}'s listener).
+ * Live channels over WebSocket (live.ts), docs/realtime.md: join, leave and broadcast, not stored, and presence (kept
+ * in realtime.presence). Broadcasts and presence changes are delivered right away to this instance's connections and
+ * relayed to the other instances through NOTIFY (received by {@link RealtimeHub}'s listener).
  */
 public class LiveHub extends TextWebSocketHandler implements HandshakeInterceptor, SmartLifecycle {
 
@@ -50,6 +52,8 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     private static final int MAX_MESSAGES_PER_SECOND = 30;
     /** A connection with this much unsent data is too slow: closed (it reconnects). */
     private static final int MAX_BUFFERED_BYTES = 1024 * 1024;
+    /** Below PostgreSQL's 8000 bytes, with room for the rest of the relay. */
+    private static final int MAX_RELAY_BYTES = 7000;
 
     private static final String HEADERS = "unobase.headers";
     private static final Logger log = LoggerFactory.getLogger(LiveHub.class);
@@ -61,6 +65,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     private final long authMillis;
     private final long idleMillis;
     private final long checkMillis;
+    private final long presenceMillis;
     private final String instance = UUID.randomUUID().toString();
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
     private final Map<String, Set<Connection>> byChannel = new ConcurrentHashMap<>();
@@ -68,12 +73,16 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     private volatile boolean running;
 
     private final class Connection {
+        /** The presence key. */
+        final String id = UUID.randomUUID().toString();
         final WebSocketSession session;
         volatile CurrentUser user;
         volatile String token;
         volatile String tokenHash;
         /** Stored channel name → the name the client used. */
         final Map<String, String> channels = new ConcurrentHashMap<>();
+        /** Stored channel name → presence state, for the channels it tracked. */
+        final Map<String, JsonNode> tracked = new ConcurrentHashMap<>();
         volatile long lastSeen = System.currentTimeMillis();
         long windowStart;
         int windowCount;
@@ -106,17 +115,22 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     }
 
     public LiveHub(UnobaseDb db, AuthService authService, String cookieName) {
-        this(db, authService, cookieName, 10_000, 60_000, 30_000);
+        this(db, authService, cookieName, 10_000, 60_000, 30_000, 20_000);
     }
 
+    /**
+     * @param presenceMillis how often this instance refreshes its presence members; members not seen for 3 times this
+     *                       are removed
+     */
     public LiveHub(UnobaseDb db, AuthService authService, String cookieName, long authMillis, long idleMillis,
-                   long checkMillis) {
+                   long checkMillis, long presenceMillis) {
         this.db = db;
         this.authService = authService;
         this.cookieName = cookieName;
         this.authMillis = authMillis;
         this.idleMillis = idleMillis;
         this.checkMillis = checkMillis;
+        this.presenceMillis = presenceMillis;
     }
 
     // ---- Lifecycle -------------------------------------------------------------------------------
@@ -127,12 +141,20 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
         long idleEvery = Math.min(10_000, idleMillis / 2);
         scheduler.scheduleWithFixedDelay(this::closeIdle, idleEvery, idleEvery, TimeUnit.MILLISECONDS);
         scheduler.scheduleWithFixedDelay(this::checkAll, checkMillis, checkMillis, TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(this::refreshPresence, presenceMillis, presenceMillis,
+                TimeUnit.MILLISECONDS);
         running = true;
     }
 
+    /** Removes this instance's presence members, then closes every connection (1001: the backend is stopping). */
     @Override
     public void stop() {
         running = false;
+        for (Connection connection : List.copyOf(connections.values())) {
+            for (String stored : List.copyOf(connection.tracked.keySet())) {
+                untrack(connection, stored);
+            }
+        }
         for (Connection connection : List.copyOf(connections.values())) {
             connection.close(CloseStatus.GOING_AWAY);
         }
@@ -194,6 +216,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         Connection connection = connections.remove(session.getId());
         if (connection != null) {
+            connection.channels.keySet().forEach(stored -> untrack(connection, stored));
             for (String stored : List.copyOf(connection.channels.keySet())) {
                 leave(connection, stored);
             }
@@ -232,7 +255,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
         connection.token = token;
         connection.tokenHash = AuthService.hashToken(token);
         connection.send(message("type", "ready", "user", Map.of("id", user.get().id().toString(),
-                "email", user.get().email())));
+                "email", user.get().email()), "connection", connection.id));
         return true;
     }
 
@@ -286,7 +309,7 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
 
         JsonNode channelNode = message.path("channel");
         String channel = channelNode.isString() ? channelNode.asString() : null;
-        if ((type.equals("join") || type.equals("leave") || type.equals("broadcast"))
+        if (Set.of("join", "leave", "broadcast", "track", "untrack").contains(type)
                 && !Channels.isValidChannel(channel)) {
             connection.send(error(ref, "invalid_channel", "Invalid channel name", null));
             return;
@@ -310,7 +333,10 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
                     connection.channels.put(stored, channel);
                     byChannel.computeIfAbsent(stored, c -> ConcurrentHashMap.newKeySet()).add(connection);
                 }
-                connection.send(withRef(message("type", "joined", "channel", channel), ref));
+                // Read after joining: a change made meanwhile is in the members or arrives after (the client applies
+                // by key).
+                connection.send(withRef(message("type", "joined", "channel", channel, "presence", members(stored)),
+                        ref));
             }
             case "leave" -> {
                 leave(connection, Channels.stored(channel, user.id()));
@@ -343,10 +369,36 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
                 relay.set("p", payload);
                 relay.put("f", user.id().toString());
                 String relayJson = JSON.writeValueAsString(relay);
-                db.asSystem(jdbc -> jdbc.sql("SELECT pg_notify(?, ?)")
-                        .param(RealtimeHub.LIVE_CHANNEL).param(relayJson)
-                        .query((rs, i) -> 1).list());
+                notify(relayJson);
             }
+            case "track" -> {
+                String stored = Channels.stored(channel, user.id());
+                if (!connection.channels.containsKey(stored)) {
+                    connection.send(error(ref, "not_joined", "Join the channel before tracking presence in it",
+                            channel));
+                    return;
+                }
+                JsonNode state = message.has("state") ? message.get("state") : JSON.createObjectNode();
+                String stateJson = JSON.writeValueAsString(state);
+                if (stateJson.getBytes(StandardCharsets.UTF_8).length > Channels.MAX_PAYLOAD_BYTES) {
+                    connection.send(error(ref, "payload_too_large",
+                            "Presence states are at most " + Channels.MAX_PAYLOAD_BYTES + " bytes of JSON", channel));
+                    return;
+                }
+                db.asSystem(jdbc -> jdbc.sql("""
+                        INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+                        VALUES (?, CAST(? AS uuid), ?, CAST(? AS jsonb))
+                        ON CONFLICT (channel, connection_id) DO UPDATE SET state = EXCLUDED.state, seen_at = now()""")
+                        .param(stored).param(connection.id).param(user.id()).param(stateJson).update());
+                if (!connections.containsKey(connection.session.getId()) || !connection.channels.containsKey(stored)) {
+                    // Left or closed while writing: remove what was just written.
+                    deleteMember(stored, connection.id);
+                    return;
+                }
+                connection.tracked.put(stored, state);
+                presence(stored, List.of(member(connection.id, user.id().toString(), state)), List.of());
+            }
+            case "untrack" -> untrack(connection, Channels.stored(channel, user.id()));
             default -> connection.send(error(ref, "invalid_message",
                     "Unknown message type: " + type.substring(0, Math.min(type.length(), 50)), null));
         }
@@ -366,11 +418,16 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
         }
     }
 
-    /** A broadcast relayed by another instance (called by RealtimeHub's listener thread). */
+    /** A broadcast or presence change relayed by another instance (called by RealtimeHub's listener thread). */
     public void relayed(String text) {
         try {
             JsonNode relay = JSON.readTree(text);
-            if (!instance.equals(relay.path("i").asString())) {
+            if (instance.equals(relay.path("i").asString())) {
+                return;
+            }
+            if ("p".equals(relay.path("t").asString(null))) {
+                deliverPresence(relay.path("c").asString(), relay.path("j"), relay.path("l"));
+            } else {
                 deliver(relay.path("c").asString(), relay.path("e").asString(), relay.path("p"),
                         relay.path("f").asString(), null);
             }
@@ -379,7 +436,166 @@ public class LiveHub extends TextWebSocketHandler implements HandshakeIntercepto
         }
     }
 
+    private void notify(String json) {
+        db.asSystem(jdbc -> jdbc.sql("SELECT pg_notify(?, ?)").param(RealtimeHub.LIVE_CHANNEL).param(json)
+                .query((rs, i) -> 1).list());
+    }
+
+    // ---- Presence --------------------------------------------------------------------------------
+
+    private static ObjectNode member(String key, String user, JsonNode state) {
+        ObjectNode member = JSON.createObjectNode();
+        member.put("key", key);
+        member.put("user", user);
+        if (state != null) {
+            member.set("state", state);
+        }
+        return member;
+    }
+
+    private String expiry() {
+        return String.valueOf(presenceMillis * 3 / 1000.0);
+    }
+
+    /** The members of a channel, on every instance. */
+    private List<ObjectNode> members(String stored) {
+        return db.asSystem(jdbc -> jdbc.sql("""
+                SELECT connection_id::text AS key, user_id::text AS user_id, state::text AS state
+                FROM realtime.presence
+                WHERE channel = ? AND seen_at > now() - make_interval(secs => CAST(? AS double precision))
+                ORDER BY seen_at""")
+                .param(stored).param(expiry())
+                .query((rs, i) -> member(rs.getString("key"), rs.getString("user_id"),
+                        JSON.readTree(rs.getString("state"))))
+                .list());
+    }
+
+    /** To every connection of this instance in the channel (the one that tracked included), then to the others. */
+    private void presence(String stored, List<ObjectNode> joins, List<ObjectNode> leaves) {
+        ArrayNode joinsNode = JSON.createArrayNode().addAll(joins);
+        ArrayNode leavesNode = JSON.createArrayNode().addAll(leaves);
+        deliverPresence(stored, joinsNode, leavesNode);
+        // In several notifications when it doesn't fit in one (many leaves at once, or large states).
+        List<ObjectNode> relays = new ArrayList<>();
+        ObjectNode chunk = presenceRelay(stored);
+        relays.add(chunk);
+        for (String list : List.of("j", "l")) {
+            for (ObjectNode item : list.equals("j") ? joins : leaves) {
+                int size = utf8Length(chunk) + utf8Length(item);
+                if (size > MAX_RELAY_BYTES && (chunk.withArray("j").size() + chunk.withArray("l").size()) > 0) {
+                    chunk = presenceRelay(stored);
+                    relays.add(chunk);
+                }
+                chunk.withArray(list).add(item);
+            }
+        }
+        for (ObjectNode relay : relays) {
+            notify(JSON.writeValueAsString(relay));
+        }
+    }
+
+    private ObjectNode presenceRelay(String stored) {
+        ObjectNode relay = JSON.createObjectNode();
+        relay.put("i", instance);
+        relay.put("t", "p");
+        relay.put("c", stored);
+        relay.putArray("j");
+        relay.putArray("l");
+        return relay;
+    }
+
+    private static int utf8Length(JsonNode node) {
+        return JSON.writeValueAsString(node).getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private void deliverPresence(String stored, JsonNode joins, JsonNode leaves) {
+        for (Connection connection : byChannel.getOrDefault(stored, Set.of())) {
+            String name = connection.channels.get(stored);
+            if (name != null) {
+                connection.send(message("type", "presence", "channel", name, "joins", joins, "leaves", leaves));
+            }
+        }
+    }
+
+    private void deleteMember(String stored, String key) {
+        db.asSystem(jdbc -> jdbc.sql(
+                        "DELETE FROM realtime.presence WHERE channel = ? AND connection_id = CAST(? AS uuid)")
+                .param(stored).param(key).update());
+    }
+
+    /** Removes the connection's presence in a channel, if it tracked there; announced once removed. */
+    private void untrack(Connection connection, String stored) {
+        if (connection.tracked.remove(stored) == null) {
+            return;
+        }
+        try {
+            try {
+                deleteMember(stored, connection.id);
+            } finally {
+                // Even when the database is unreachable: the row then expires (and is announced again, harmless).
+                presence(stored, List.of(), List.of(member(connection.id, connection.user.id().toString(), null)));
+            }
+        } catch (RuntimeException e) {
+            log.error("Unobase: realtime presence", e);
+        }
+    }
+
+    /**
+     * Refreshes the last seen of this instance's members (adding back, and announcing, any removed meanwhile), then
+     * removes the members of every instance not seen for 3 refresh periods, and announces them. Runs on a timer.
+     */
+    public void refreshPresence() {
+        try {
+            ArrayNode mine = JSON.createArrayNode();
+            for (Connection connection : List.copyOf(connections.values())) {
+                for (Map.Entry<String, JsonNode> entry : List.copyOf(connection.tracked.entrySet())) {
+                    ObjectNode row = mine.addObject();
+                    row.put("channel", entry.getKey());
+                    row.put("connection_id", connection.id);
+                    row.put("user_id", connection.user.id().toString());
+                    row.set("state", entry.getValue());
+                }
+            }
+            if (!mine.isEmpty()) {
+                String rows = JSON.writeValueAsString(mine);
+                List<Map.Entry<String, ObjectNode>> added = db.asSystem(jdbc -> jdbc.sql("""
+                        INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+                        SELECT t.channel, t.connection_id, t.user_id, t.state
+                        FROM jsonb_to_recordset(CAST(? AS jsonb))
+                             AS t(channel text, connection_id uuid, user_id uuid, state jsonb)
+                        WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = t.user_id)
+                        ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
+                        RETURNING channel, connection_id::text AS key, user_id::text AS user_id, state::text AS state,
+                                  (xmax = 0) AS inserted""")
+                        .param(rows)
+                        .query((rs, i) -> rs.getBoolean("inserted")
+                                ? Map.entry(rs.getString("channel"), member(rs.getString("key"),
+                                        rs.getString("user_id"), JSON.readTree(rs.getString("state"))))
+                                : null)
+                        .list());
+                for (Map.Entry<String, ObjectNode> entry : added) {
+                    if (entry != null) {
+                        presence(entry.getKey(), List.of(entry.getValue()), List.of());
+                    }
+                }
+            }
+            Map<String, List<ObjectNode>> expired = new LinkedHashMap<>();
+            db.asSystem(jdbc -> jdbc.sql("""
+                    DELETE FROM realtime.presence
+                    WHERE seen_at < now() - make_interval(secs => CAST(? AS double precision))
+                    RETURNING channel, connection_id::text AS key, user_id::text AS user_id""")
+                    .param(expiry())
+                    .query((rs, i) -> expired.computeIfAbsent(rs.getString("channel"), c -> new ArrayList<>())
+                            .add(member(rs.getString("key"), rs.getString("user_id"), null)))
+                    .list());
+            expired.forEach((stored, leaves) -> presence(stored, List.of(), leaves));
+        } catch (RuntimeException e) {
+            log.error("Unobase: realtime presence refresh", e);
+        }
+    }
+
     private void leave(Connection connection, String stored) {
+        untrack(connection, stored);
         connection.channels.remove(stored);
         byChannel.computeIfPresent(stored, (c, set) -> {
             set.remove(connection);

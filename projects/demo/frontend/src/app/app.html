@@ -76,6 +76,7 @@
     <section class="card">
       <h2>Lobby</h2>
       <p class="muted">Live messages to everyone here now: not stored (WebSocket, docs/realtime.md).</p>
+      <p data-testid="lobby-here">Here now: {{ lobbyHere().join(', ') || 'nobody' }}</p>
       <ul data-testid="lobby">
         @for (message of lobby(); track $index) {
           <li><strong>{{ message.name }}:</strong> {{ message.text }}</li>

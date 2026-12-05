@@ -30,17 +30,29 @@ export interface LiveTiming {
   idleMs?: number;
   /** How often sessions and channels are checked again. */
   checkMs?: number;
+  /** How often this instance refreshes its presence members; members not seen for 3 times this are removed. */
+  presenceMs?: number;
 }
 
-/** A relayed broadcast, as sent through NOTIFY (short keys: the payload limit is 8000 bytes). */
-interface Relay {
-  /** The sending instance, which already delivered it to its own connections. */
-  i: string;
-  c: string;
-  e: string;
-  p: unknown;
-  f: string;
+/** A presence member (docs/realtime.md, "Presence"): a connection that tracked, with its state. */
+interface Member {
+  key: string;
+  user: string;
+  state: unknown;
 }
+
+type Leave = Omit<Member, 'state'>;
+
+/**
+ * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a broadcast, or a
+ * presence change (`t: 'p'`). `i` is the sending instance, which already delivered it to its own connections.
+ */
+type Relay =
+  | { i: string; t?: undefined; c: string; e: string; p: unknown; f: string }
+  | { i: string; t: 'p'; c: string; j: Member[]; l: Leave[] };
+
+/** Below PostgreSQL's 8000 bytes, with room for the rest of the relay. */
+const MAX_RELAY_BYTES = 7000;
 
 class Connection {
   readonly id = randomUUID();
@@ -49,6 +61,8 @@ class Connection {
   tokenHash: string | null = null;
   /** Stored channel name → the name the client used. */
   readonly channels = new Map<string, string>();
+  /** Stored channel name → presence state, for the channels it tracked. */
+  readonly tracked = new Map<string, unknown>();
   lastSeen = Date.now();
   windowStart = 0;
   windowCount = 0;
@@ -87,6 +101,7 @@ export class LiveHub {
   readonly #authMs: number;
   readonly #idleMs: number;
   readonly #checkMs: number;
+  readonly #presenceMs: number;
   readonly #instance = randomUUID();
   readonly #wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   readonly #connections = new Set<Connection>();
@@ -101,6 +116,7 @@ export class LiveHub {
     this.#authMs = timing.authMs ?? 10_000;
     this.#idleMs = timing.idleMs ?? 60_000;
     this.#checkMs = timing.checkMs ?? 30_000;
+    this.#presenceMs = timing.presenceMs ?? 20_000;
   }
 
   /** Accepts WebSocket upgrades on `/realtime/socket`; other upgrade requests are refused. */
@@ -120,13 +136,17 @@ export class LiveHub {
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.#closeIdle(), Math.min(10_000, this.#idleMs / 2)));
     this.#timers.push(setInterval(() => void this.#checkAll(), this.#checkMs));
+    this.#timers.push(setInterval(() => void this.refreshPresence(), this.#presenceMs));
     for (const timer of this.#timers) timer.unref();
   }
 
-  /** Closes every connection (1001: the backend is stopping) and stops listening. */
+  /** Removes this instance's presence members, closes every connection (1001: the backend is stopping) and stops. */
   async stop(): Promise<void> {
     for (const timer of this.#timers) clearInterval(timer);
     this.#timers = [];
+    const tracked = [...this.#connections].flatMap((c) => [...c.tracked.keys()].map((stored) => ({ c, stored })));
+    for (const { c, stored } of tracked) c.tracked.delete(stored);
+    await Promise.all(tracked.map(({ c, stored }) => this.#announceUntrack(c, stored))).catch(() => undefined);
     for (const connection of this.#connections) connection.close(1001, 'The backend is stopping');
     await this.#unlisten?.().catch(() => undefined);
     this.#unlisten = undefined;
@@ -171,7 +191,7 @@ export class LiveHub {
     connection.user = user;
     connection.token = token;
     connection.tokenHash = hashToken(token);
-    connection.send({ type: 'ready', user });
+    connection.send({ type: 'ready', user, connection: connection.id });
     return true;
   }
 
@@ -234,7 +254,7 @@ export class LiveHub {
     }
 
     const channel = message['channel'];
-    if (type === 'join' || type === 'leave' || type === 'broadcast') {
+    if (['join', 'leave', 'broadcast', 'track', 'untrack'].includes(type as string)) {
       if (!isValidChannel(channel)) {
         error('invalid_channel', 'Invalid channel name');
         return;
@@ -259,7 +279,8 @@ export class LiveHub {
           if (!set) this.#byChannel.set(stored, (set = new Set()));
           set.add(connection);
         }
-        reply({ type: 'joined', channel: name });
+        // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
+        reply({ type: 'joined', channel: name, presence: await this.#members(stored) });
         return;
       }
       case 'leave': {
@@ -289,6 +310,36 @@ export class LiveHub {
         await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify(relay));
         return;
       }
+      case 'track': {
+        const name = channel as string;
+        const stored = storedChannel(name, user.id);
+        if (!connection.channels.has(stored)) {
+          error('not_joined', 'Join the channel before tracking presence in it', name);
+          return;
+        }
+        const state = message['state'] === undefined ? {} : message['state'];
+        if (Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_PAYLOAD_BYTES) {
+          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          return;
+        }
+        await this.#db.sql`
+          INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+          VALUES (${stored}, ${connection.id}, ${user.id}, CAST(${JSON.stringify(state)} AS text)::jsonb)
+          ON CONFLICT (channel, connection_id) DO UPDATE SET state = EXCLUDED.state, seen_at = now()`;
+        if (!this.#connections.has(connection) || !connection.channels.has(stored)) {
+          // Left or closed while writing: remove what was just written.
+          await this.#db
+            .sql`DELETE FROM realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
+          return;
+        }
+        connection.tracked.set(stored, state);
+        await this.#presence(stored, [{ key: connection.id, user: user.id, state }], []);
+        return;
+      }
+      case 'untrack': {
+        this.#untrack(connection, storedChannel(channel as string, user.id));
+        return;
+      }
       default:
         error('invalid_message', `Unknown message type: ${String(type).slice(0, 50)}`);
     }
@@ -305,13 +356,103 @@ export class LiveHub {
   #relayed(text: string): void {
     try {
       const relay = JSON.parse(text) as Relay;
-      if (relay.i !== this.#instance) this.#deliver(relay.c, relay.e, relay.p, relay.f, null);
+      if (relay.i === this.#instance) return;
+      if (relay.t === 'p') this.#deliverPresence(relay.c, relay.j, relay.l);
+      else this.#deliver(relay.c, relay.e, relay.p, relay.f, null);
     } catch (e) {
       console.error('Unobase: realtime relay:', e);
     }
   }
 
+  /** The members of a channel, on every instance. */
+  async #members(stored: string): Promise<Member[]> {
+    const rows = await this.#db.sql<Member[]>`
+      SELECT connection_id::text AS key, user_id::text AS user, state FROM realtime.presence
+      WHERE channel = ${stored} AND seen_at > now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
+      ORDER BY seen_at`;
+    return rows.map((r) => ({ key: r.key, user: r.user, state: r.state }));
+  }
+
+  /** To every connection of this instance in the channel (the one that tracked included), then to the others. */
+  async #presence(stored: string, joins: Member[], leaves: Leave[]): Promise<void> {
+    this.#deliverPresence(stored, joins, leaves);
+    // In several notifications when it doesn't fit in one (many leaves at once, or large states).
+    let chunk: Relay & { t: 'p' } = { i: this.#instance, t: 'p', c: stored, j: [], l: [] };
+    const relays = [chunk];
+    for (const [list, items] of [['j', joins] as const, ['l', leaves] as const]) {
+      for (const item of items) {
+        const size = Buffer.byteLength(JSON.stringify(chunk), 'utf8') + Buffer.byteLength(JSON.stringify(item), 'utf8');
+        if (size > MAX_RELAY_BYTES && chunk.j.length + chunk.l.length > 0) {
+          chunk = { i: this.#instance, t: 'p', c: stored, j: [], l: [] };
+          relays.push(chunk);
+        }
+        (chunk[list] as unknown[]).push(item);
+      }
+    }
+    for (const relay of relays) await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify(relay));
+  }
+
+  #deliverPresence(stored: string, joins: Member[], leaves: Leave[]): void {
+    for (const connection of this.#byChannel.get(stored) ?? []) {
+      connection.send({ type: 'presence', channel: connection.channels.get(stored), joins, leaves });
+    }
+  }
+
+  /** Removes the connection's presence in a channel, if it tracked there; announced once removed. */
+  #untrack(connection: Connection, stored: string): void {
+    if (!connection.tracked.delete(stored)) return;
+    this.#announceUntrack(connection, stored).catch((e: unknown) => console.error('Unobase: realtime presence:', e));
+  }
+
+  async #announceUntrack(connection: Connection, stored: string): Promise<void> {
+    try {
+      await this.#db.sql`DELETE FROM realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
+    } finally {
+      // Even when the database is unreachable: the row then expires (and is announced again, which is harmless).
+      await this.#presence(stored, [], [{ key: connection.id, user: connection.user!.id }]);
+    }
+  }
+
+  /**
+   * Refreshes the last seen of this instance's members (adding back, and announcing, any removed meanwhile), then
+   * removes the members of every instance not seen for 3 refresh periods, and announces them. Runs on a timer.
+   */
+  async refreshPresence(): Promise<void> {
+    try {
+      const mine = [...this.#connections].flatMap((c) =>
+        [...c.tracked].map(([stored, state]) => ({ stored, key: c.id, user: c.user!.id, state })),
+      );
+      if (mine.length > 0) {
+        const added = await this.#db.sql<(Member & { channel: string })[]>`
+          INSERT INTO realtime.presence (channel, connection_id, user_id, state)
+          SELECT t.channel, t.connection_id, t.user_id, t.state::jsonb
+          FROM unnest(${mine.map((m) => m.stored)}::text[], ${mine.map((m) => m.key)}::uuid[],
+                      ${mine.map((m) => m.user)}::uuid[], ${mine.map((m) => JSON.stringify(m.state))}::text[])
+               AS t(channel, connection_id, user_id, state)
+          WHERE EXISTS (SELECT 1 FROM auth.users u WHERE u.id = t.user_id)
+          ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
+          RETURNING channel, connection_id::text AS key, user_id::text AS user, state, (xmax = 0) AS inserted`;
+        for (const row of added.filter((r) => (r as unknown as { inserted: boolean }).inserted)) {
+          await this.#presence(row.channel, [{ key: row.key, user: row.user, state: row.state }], []);
+        }
+      }
+      const expired = await this.#db.sql<(Leave & { channel: string })[]>`
+        DELETE FROM realtime.presence
+        WHERE seen_at < now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
+        RETURNING channel, connection_id::text AS key, user_id::text AS user`;
+      const byChannel = new Map<string, Leave[]>();
+      for (const row of expired) {
+        if (!byChannel.has(row.channel)) byChannel.set(row.channel, []);
+        byChannel.get(row.channel)!.push({ key: row.key, user: row.user });
+      }
+      for (const [stored, leaves] of byChannel) await this.#presence(stored, [], leaves);
+    } catch (e) {
+      console.error('Unobase: realtime presence refresh:', e);
+    }
+  }
+
   #leave(connection: Connection, stored: string): void {
+    this.#untrack(connection, stored);
     connection.channels.delete(stored);
     const set = this.#byChannel.get(stored);
     set?.delete(connection);

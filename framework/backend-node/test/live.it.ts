@@ -1,7 +1,7 @@
 /**
  * Live channels over WebSocket (docs/realtime.md, step 3) on real servers, PostgreSQL migrated by Flyway with the
  * demo's db/ folder: login (token message, cookie from the same origin), join and its authorization, broadcast to the
- * others in the channel (not the sender), relay between two instances, errors, logout. Needs Docker.
+ * others in the channel (not the sender), relay between two instances, errors, logout, presence. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -55,6 +55,10 @@ class Socket {
   readonly #messages: any[] = [];
   readonly #waiting: ((message: any) => void)[] = [];
   closed: Promise<{ code: number; reason: string }>;
+  /** `ready.connection`: the presence key. */
+  key = '';
+  /** The presence members of the last channel joined. */
+  members: any[] = [];
 
   constructor(on: RunningServer, headers: Record<string, string> = {}) {
     this.ws = new WebSocket(`ws://localhost:${on.port}/realtime/socket`, { headers });
@@ -116,9 +120,13 @@ async function connect(user: User, channels: string[] = [], on: RunningServer = 
   const ready = await socket.next();
   assert.equal(ready.type, 'ready');
   assert.equal(ready.user.id, user.id);
+  socket.key = ready.connection;
   for (const channel of channels) {
     socket.send({ type: 'join', channel });
-    assert.deepEqual(await socket.next(), { type: 'joined', channel });
+    const joined = await socket.next();
+    assert.equal(joined.type, 'joined');
+    assert.equal(joined.channel, channel);
+    socket.members = joined.presence;
   }
   return socket;
 }
@@ -273,4 +281,116 @@ test('other upgrade paths are refused', async () => {
   const ws = new WebSocket(`ws://localhost:${server.port}/rpc/hello`);
   const error = await new Promise<Error>((resolve) => ws.once('error', resolve));
   assert.match(error.message, /404/);
+});
+
+/** A channel of its own for a test: presence members of other tests don't mix in. */
+function room(): string {
+  return `room:test-${randomUUID()}`;
+}
+
+let roomsAllowed = false;
+
+/** The demo allows room:lobby only: room:test-* too for these tests (added to its realtime.authorize). */
+async function allowRooms(): Promise<void> {
+  if (roomsAllowed) return;
+  const [{ def }] = await database.owner`SELECT pg_get_functiondef('realtime.authorize(text)'::regprocedure) AS def`;
+  const changed = (def as string).replace(
+    /SELECT CASE/i,
+    "SELECT CASE WHEN channel LIKE 'room:test-%' THEN auth.user_id() IS NOT NULL",
+  );
+  assert.notEqual(changed, def);
+  await database.owner.unsafe(changed);
+  roomsAllowed = true;
+}
+
+test('presence: track is announced to everyone in the channel (the tracker included); joining gets the members', async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const bob = await signup();
+  const a = await connect(alice, [channel]);
+  assert.deepEqual(a.members, []);
+
+  a.send({ type: 'track', channel, state: { name: 'Alice' } });
+  const own = await a.next();
+  assert.deepEqual(own, {
+    type: 'presence',
+    channel,
+    joins: [{ key: a.key, user: alice.id, state: { name: 'Alice' } }],
+    leaves: [],
+  });
+
+  // Joining later, through the other instance: the members come with joined.
+  const b = await connect(bob, [channel], other);
+  assert.deepEqual(b.members, [{ key: a.key, user: alice.id, state: { name: 'Alice' } }]);
+
+  // A new state replaces the old one (same key), on both instances.
+  a.send({ type: 'track', channel, state: { name: 'Alice', typing: true } });
+  assert.deepEqual((await a.next()).joins, [{ key: a.key, user: alice.id, state: { name: 'Alice', typing: true } }]);
+  assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { name: 'Alice', typing: true } }]);
+
+  b.send({ type: 'track', channel });
+  assert.deepEqual((await a.next()).joins, [{ key: b.key, user: bob.id, state: {} }]);
+  assert.deepEqual((await b.next()).joins, [{ key: b.key, user: bob.id, state: {} }]);
+
+  // untrack, leave and closing are announced as leaves.
+  a.send({ type: 'untrack', channel });
+  assert.deepEqual(await b.next(), { type: 'presence', channel, joins: [], leaves: [{ key: a.key, user: alice.id }] });
+  assert.deepEqual((await a.next()).leaves, [{ key: a.key, user: alice.id }]);
+  b.close();
+  assert.deepEqual((await a.next()).leaves, [{ key: b.key, user: bob.id }]);
+
+  const rows = await database.owner`SELECT count(*)::int AS n FROM realtime.presence WHERE channel = ${channel}`;
+  assert.equal(rows[0]!.n, 0);
+});
+
+test('presence: errors (not joined, too large); leaving the channel removes the member', async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const bob = await signup();
+  const a = await connect(alice);
+  a.send({ type: 'track', channel, ref: 't1' });
+  assert.equal((await a.next()).code, 'not_joined');
+  a.send({ type: 'join', channel });
+  await a.next();
+  a.send({ type: 'track', channel, state: { big: 'x'.repeat(5000) } });
+  assert.equal((await a.next()).code, 'payload_too_large');
+
+  const b = await connect(bob, [channel]);
+  a.send({ type: 'track', channel, state: { n: 1 } });
+  await a.next();
+  await b.next();
+  a.send({ type: 'leave', channel });
+  assert.deepEqual((await b.next()).leaves, [{ key: a.key, user: alice.id }]);
+});
+
+test('presence: members not refreshed for a while are removed and announced; live ones come back', async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const bob = await signup();
+  const a = await connect(alice, [channel]);
+  a.send({ type: 'track', channel, state: { here: true } });
+  await a.next();
+
+  // A ghost: a member of a backend that crashed (not refreshed for a minute).
+  const ghost = randomUUID();
+  await database.owner`
+    INSERT INTO realtime.presence (channel, connection_id, user_id, state, seen_at)
+    VALUES (${channel}, ${ghost}, ${bob.id}, '{}', now() - interval '5 minutes')`;
+  const b = await connect(bob, [channel], other);
+  assert.deepEqual(
+    b.members.map((m: any) => m.key),
+    [a.key],
+  ); // already hidden from the members
+
+  await server.live.refreshPresence();
+  assert.deepEqual(await a.next(), { type: 'presence', channel, joins: [], leaves: [{ key: ghost, user: bob.id }] });
+  assert.deepEqual((await b.next()).leaves, [{ key: ghost, user: bob.id }]);
+
+  // Alice's row removed by mistake (say her backend lost the database for a minute): her instance adds it back.
+  await database.owner`DELETE FROM realtime.presence WHERE connection_id = ${a.key}`;
+  await server.live.refreshPresence();
+  assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });
