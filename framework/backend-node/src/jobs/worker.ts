@@ -243,7 +243,7 @@ export class JobWorker {
         );
         return;
       }
-      const message = e instanceof Error ? e.message : String(e);
+      const message = errorText(e);
       const [failed] = await this.#db
         .asSystem((sql) => sql<{ s: string | null }[]>`SELECT jobs.fail(${job.id}, ${job.attempt}, ${message}) AS s`)
         .catch((error: unknown) => {
@@ -284,6 +284,22 @@ export class JobWorker {
       db: (work) => (row.run_as === 'system' ? db.asSystem(work) : db.asUser(row.user_id, work)),
     };
   }
+}
+
+/**
+ * A failed job's error, never empty (like JobWorker.java): a connection refused on every address of a host is an
+ * AggregateError without a message, e.g. an SMTP server that is down.
+ */
+export function errorText(e: unknown): string {
+  if (e instanceof AggregateError && !e.message) {
+    const inner = e.errors.map(errorText).filter((text, i, all) => all.indexOf(text) === i);
+    if (inner.length > 0) return inner.join('; ');
+  }
+  if (e instanceof Error) {
+    const code = (e as { code?: unknown }).code;
+    return e.message || (typeof code === 'string' ? code : '') || e.name;
+  }
+  return String(e);
 }
 
 function logError(e: unknown): void {
