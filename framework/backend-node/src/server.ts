@@ -132,7 +132,7 @@ function connectionError(e: unknown, config: UnobaseConfig): Error | null {
   const code = (e as { code?: unknown }).code;
   const where = `PostgreSQL at ${config.db.host}:${config.db.port} (database '${config.db.name}', user '${config.db.user}')`;
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'EAI_AGAIN') {
-    return new Error(`Unobase: cannot reach ${where}. Is it running? Locally: nx run <project>:up`, { cause: e });
+    return new Error(`Unobase: cannot reach ${where}. Is it running? Locally: unobase up`, { cause: e });
   }
   if (code === '28P01' || code === '28000' || code === '3D000') {
     return new Error(`Unobase: ${where} refused the connection: ${(e as Error).message}`, { cause: e });

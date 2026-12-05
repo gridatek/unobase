@@ -86,7 +86,7 @@ public final class MigrationCheck {
 
     private static IllegalStateException notUpToDate(List<String> problems) {
         return new IllegalStateException("Unobase refuses to start: the database is not up to date. "
-                + "Run the migrate step first (locally: nx run <project>:migrate). Problems:\n  - "
+                + "Run the migrate step first (locally: unobase migrate). Problems:\n  - "
                 + String.join("\n  - ", problems));
     }
 }

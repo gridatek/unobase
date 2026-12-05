@@ -316,8 +316,8 @@ jobs:
           echo "CREATE TABLE private.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V9__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
-          docker compose --profile full restart backend
-          for i in $(seq 1 60); do curl -fsS -o /dev/null $base/actuator/health && break; sleep 2; done
+          # The image has db/ as it was built: a new image, with the new files (a restart would refuse to start).
+          npx unobase up --full
           curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
 
       - name: Show container logs
