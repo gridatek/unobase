@@ -1,6 +1,7 @@
 # Compiled output
 dist
 dist-packages
+*.tsbuildinfo
 tmp
 out-tsc
 target/

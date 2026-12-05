@@ -71,5 +71,5 @@ jobs:
       # The server first: the CLI depends on exactly this version of it.
       - name: Publish to npm
         run: |
-          npm publish --provenance --access public dist-packages/server
-          npm publish --provenance --access public dist-packages/cli
+          npm publish --provenance --access public ./dist-packages/server
+          npm publish --provenance --access public ./dist-packages/cli

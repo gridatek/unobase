@@ -117,8 +117,8 @@ node tools/stage-packages.ts --pack    # dist-packages/server, dist-packages/cli
 
 ```bash
 node tools/stage-packages.ts
-npm publish --access public dist-packages/server    # first: the CLI depends on it
-npm publish --access public dist-packages/cli
+npm publish --access public ./dist-packages/server    # first: the CLI depends on it
+npm publish --access public ./dist-packages/cli
 ```
 
 ## Later
