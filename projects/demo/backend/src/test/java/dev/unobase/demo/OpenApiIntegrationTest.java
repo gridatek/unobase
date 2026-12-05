@@ -95,7 +95,7 @@ class OpenApiIntegrationTest {
         assertThat(paths).containsKey("/auth/login");
         assertThat(paths.keySet().stream().filter(p -> p.startsWith("/rpc/") && !p.equals("/rpc/{function}")))
                 .containsExactlyInAnyOrder("/rpc/hello", "/rpc/create_project", "/rpc/list_my_projects",
-                        "/rpc/delete_project");
+                        "/rpc/delete_project", "/rpc/my_profile", "/rpc/set_avatar");
 
         Map<String, Object> remove = at(paths, "/rpc/delete_project", "post");
         assertThat(remove.get("summary")).isEqualTo("Deletes one of my projects.");

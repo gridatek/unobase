@@ -55,7 +55,8 @@ export class LocalFileStore implements FileStore {
 
 /**
  * Stores files in S3-compatible storage (Cloudflare R2, AWS S3, RustFS…), with SigV4-signed requests (aws4fetch).
- * Path-style URLs. With `createBucket` (development and CI), the bucket is created on first upload if missing.
+ * Path-style URLs. With `createBucket` (development and CI), the bucket is created on first upload if missing; with
+ * `publicRead` too, it gets a policy that lets anyone read its files (the public bucket, docs/storage.md).
  */
 export class S3FileStore implements FileStore {
   readonly #client: AwsClient;
@@ -63,10 +64,16 @@ export class S3FileStore implements FileStore {
   readonly description: string;
   #bucketReady: Promise<void> | undefined;
 
-  constructor(config: UnobaseConfig['storage']['s3']) {
-    if (!config.bucket) {
+  readonly #bucket: string;
+  readonly #publicRead: boolean;
+
+  constructor(config: UnobaseConfig['storage']['s3'], options: { bucket?: string; publicRead?: boolean } = {}) {
+    const bucket = options.bucket ?? config.bucket;
+    if (!bucket) {
       throw new Error('UB_S3_BUCKET is required when UB_STORAGE_TYPE=s3');
     }
+    this.#bucket = bucket;
+    this.#publicRead = options.publicRead ?? false;
     const endpoint = (config.endpoint || `https://s3.${config.region}.amazonaws.com`).replace(/\/+$/, '');
     this.#client = new AwsClient({
       accessKeyId: config.accessKey,
@@ -75,9 +82,9 @@ export class S3FileStore implements FileStore {
       region: config.region,
       retries: 2,
     });
-    this.#bucketUrl = `${endpoint}/${encodeURIComponent(config.bucket)}`;
+    this.#bucketUrl = `${endpoint}/${encodeURIComponent(bucket)}`;
     this.#bucketReady = config.createBucket ? undefined : Promise.resolve();
-    this.description = `s3 (bucket '${config.bucket}' at ${config.endpoint || 'AWS'})`;
+    this.description = `s3 (bucket '${bucket}' at ${config.endpoint || 'AWS'})`;
   }
 
   async put(key: string, content: Uint8Array, contentType: string): Promise<void> {
@@ -113,6 +120,17 @@ export class S3FileStore implements FileStore {
         const head = await this.#client.fetch(this.#bucketUrl, { method: 'HEAD' });
         if (head.status === 404) {
           await expectOk(await this.#client.fetch(this.#bucketUrl, { method: 'PUT' }), 'create bucket');
+          if (this.#publicRead) {
+            const policy = publicReadPolicy(this.#bucket);
+            await expectOk(
+              await this.#client.fetch(`${this.#bucketUrl}?policy`, {
+                method: 'PUT',
+                body: policy,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+              'PUT bucket policy',
+            );
+          }
         } else {
           await expectOk(head, 'HEAD bucket');
         }
@@ -133,7 +151,32 @@ async function expectOk(response: Response, what: string): Promise<void> {
   }
 }
 
-/** The store chosen by the configuration (`UB_STORAGE_TYPE`). */
+/** Anyone may read the bucket's files (GetObject), nothing else: what `createBucket` sets on the public bucket. */
+export function publicReadPolicy(bucket: string): string {
+  return JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Principal: { AWS: ['*'] },
+        Action: ['s3:GetObject'],
+        Resource: [`arn:aws:s3:::${bucket}/*`],
+      },
+    ],
+  });
+}
+
+/** The store chosen by the configuration (`UB_STORAGE_TYPE`): private files. */
 export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
   return storage.type === 's3' ? new S3FileStore(storage.s3) : new LocalFileStore(storage.local.path);
+}
+
+/**
+ * The store of public files (docs/storage.md): a bucket browsers read straight from (`UB_S3_PUBLIC_BUCKET`), or the
+ * `public` folder of local storage, which the backend serves at `/storage/public/<id>`.
+ */
+export function createPublicFileStore(storage: UnobaseConfig['storage']): FileStore {
+  return storage.type === 's3'
+    ? new S3FileStore(storage.s3, { bucket: storage.s3.publicBucket, publicRead: true })
+    : new LocalFileStore(join(storage.local.path, 'public'));
 }

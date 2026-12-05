@@ -190,6 +190,25 @@ test('storage: upload, list, download, delete', async () => {
   expect((error as UnobaseError).status).toBe(404);
 });
 
+test('storage: a public file, read from its public URL without logging in', async () => {
+  const client = await loggedIn();
+  const picture = await client.storage.upload(
+    new Blob(['a picture'], { type: 'image/png' }),
+    { name: 'me.png', public: true },
+  );
+  expect(picture.public).toBe(true);
+  // No storageUrl given: from the backend.
+  const url = client.storage.publicUrl(picture.id);
+  expect(url).toBe(`${baseURL()}/storage/public/${picture.id}`);
+  expect(await (await fetch(url)).text()).toBe('a picture');
+  expect(
+    createClient({
+      storageUrl: 'https://files.example.com/',
+    }).storage.publicUrl('x'),
+  ).toBe('https://files.example.com/x');
+  await client.storage.delete(picture.id);
+});
+
 test('storage: binary files keep their bytes; other users get 404', async () => {
   const alice = await loggedIn();
   const bob = await loggedIn();

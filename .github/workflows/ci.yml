@@ -98,6 +98,9 @@ jobs:
       # http://localhost:10101 directly, with CORS and the session cookie (same site: only the port differs).
       # Elsewhere the same origin, through nginx.
       E2E_BACKEND_URL: "${{ matrix.storage == 's3' && 'http://localhost:10101' || '' }}"
+      # Public files (profile pictures, docs/storage.md): in the S3 jobs the browser reads them straight from the public
+      # bucket, without the backend; elsewhere from the backend (local storage has no web address).
+      E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
     steps:
       - uses: actions/checkout@v7
 
@@ -116,10 +119,11 @@ jobs:
           sed -i "s/^UB_STORAGE_TYPE=.*/UB_STORAGE_TYPE=${{ matrix.storage }}/" .env
           sed -i "s/^UB_BACKEND_APP=.*/UB_BACKEND_APP=$UB_BACKEND_APP/" .env
           sed -i "s#^UB_BACKEND_URL=.*#UB_BACKEND_URL=$E2E_BACKEND_URL#" .env
+          sed -i "s#^UB_STORAGE_URL=.*#UB_STORAGE_URL=$E2E_STORAGE_URL#" .env
           sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
           # The frontend serves the deployment's config.json.
-          curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\""
+          curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\", \"storageUrl\": \"$E2E_STORAGE_URL\""
           # The expected backend runs, with the expected storage.
           docker compose logs backend | grep "$BACKEND_STARTED"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"

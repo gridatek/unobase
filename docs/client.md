@@ -26,6 +26,8 @@ await client.rpc('create_project', { project_name: 'Hello' });
 
 const file = await client.storage.upload(input.files[0]); // POST /storage/files
 const blob = await client.storage.download(file.id);
+const avatar = await client.storage.upload(photo, { public: true }); // public: read straight from the storage
+const src = client.storage.publicUrl(avatar.id); // <storageUrl>/<id>, for an <img src>
 
 const stats = await client.get('/custom/project-stats'); // custom endpoint, typed by the project spec
 
@@ -42,7 +44,8 @@ try {
 | `auth.logout()` | `POST /auth/logout` |
 | `auth.me()` → user or `null` | `GET /auth/me` |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
-| `storage.upload(blob, name?)` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
+| `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
+| `storage.publicUrl(id)`: a public file's URL ([storage.md](storage.md#example-a-profile-picture)) | `<storageUrl>/<id>`, or the backend's `/storage/public/<id>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/custom/...` (typed when the project spec describes it, see below) |
 
 Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. See the SQLSTATE mapping in [backend.md](backend.md).
@@ -54,11 +57,11 @@ A frontend shouldn't bake the backend's URL into its build: read it at startup, 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
 
-const { backendUrl } = await loadConfig(); // config.json next to index.html, e.g. { "backendUrl": "https://api.example.com" }
-const client = createClient({ baseUrl: backendUrl });
+const { backendUrl, storageUrl } = await loadConfig(); // config.json next to index.html
+const client = createClient({ baseUrl: backendUrl, storageUrl });
 ```
 
-- The file is read relative to the page's base URL, without caching. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` empty, the backend on the same origin.
+- The file is read relative to the page's base URL, without caching. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
 - Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and the backend's `UB_CORS_ORIGINS`; across sites, use token mode.
 

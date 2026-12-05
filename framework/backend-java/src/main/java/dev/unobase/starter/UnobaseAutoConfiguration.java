@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.MultipartConfigElement;
 
 import dev.unobase.starter.auth.AuthController;
 import dev.unobase.starter.auth.AuthService;
@@ -27,6 +28,7 @@ import dev.unobase.starter.rpc.FunctionRegistry;
 import dev.unobase.starter.rpc.RpcController;
 import dev.unobase.starter.storage.FileStore;
 import dev.unobase.starter.storage.LocalFileStore;
+import dev.unobase.starter.storage.PublicFileStore;
 import dev.unobase.starter.storage.S3FileStore;
 import dev.unobase.starter.storage.StorageController;
 import dev.unobase.starter.web.ApiExceptionHandler;
@@ -44,6 +46,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.boot.servlet.autoconfigure.MultipartAutoConfiguration;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
@@ -69,7 +72,8 @@ import org.springframework.web.socket.server.standard.ServletServerContainerFact
  * Unobase auto-configuration: database startup check, auto-exposed SQL functions,
  * email + password authentication, private file storage, realtime events.
  */
-@AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
+@AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class,
+        MultipartAutoConfiguration.class})
 @EnableConfigurationProperties(UnobaseProperties.class)
 @EnableWebSocket
 @Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class,
@@ -176,6 +180,17 @@ public class UnobaseAutoConfiguration {
      *
      * <p>CSRF tokens are not used: the session cookie is {@code SameSite=Strict}.
      */
+    /**
+     * Uploads: at most {@code UB_STORAGE_MAX_FILE_SIZE_MB} per file (docs/storage.md), and 1 MB more for the whole
+     * request (the multipart framing and the other fields).
+     */
+    @Bean
+    @ConditionalOnMissingBean(MultipartConfigElement.class)
+    MultipartConfigElement unobaseMultipartConfig(UnobaseProperties properties) {
+        long max = properties.getStorage().getMaxFileSizeMb() * 1024L * 1024L;
+        return new MultipartConfigElement("", max, max + 1024L * 1024L, 0);
+    }
+
     @Bean
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     SecurityFilterChain unobaseSecurityFilterChain(HttpSecurity http, AuthService authService,
@@ -197,6 +212,8 @@ public class UnobaseAutoConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/signup", "/auth/login", "/auth/logout").permitAll()
                         .requestMatchers("/rpc/**").permitAll()
+                        // Public files (docs/storage.md), when local storage has no web address of its own.
+                        .requestMatchers("/storage/public/**").permitAll()
                         // Live channels: the socket logs in itself (cookie or auth message), docs/realtime.md
                         .requestMatchers("/realtime/socket").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
@@ -296,5 +313,23 @@ public class UnobaseAutoConfiguration {
             default -> throw new IllegalStateException(
                     "unobase.storage.type must be 'local' or 's3', got: " + storage.getType());
         };
+    }
+
+    /**
+     * Public files (docs/storage.md): a bucket browsers read straight from ({@code UB_S3_PUBLIC_BUCKET}), or the
+     * {@code public} folder of local storage, which the backend serves at {@code /storage/public/<id>}.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    PublicFileStore unobasePublicFileStore(UnobaseProperties properties) {
+        UnobaseProperties.Storage storage = properties.getStorage();
+        if ("s3".equals(storage.getType())) {
+            String bucket = storage.getS3().getPublicBucket();
+            log.info("Unobase: public files = s3 (bucket '{}')", bucket);
+            return new PublicFileStore(new S3FileStore(storage.getS3(), bucket, true));
+        }
+        Path path = Path.of(storage.getLocal().getPath()).toAbsolutePath().normalize().resolve("public");
+        log.info("Unobase: public files = local disk ({})", path);
+        return new PublicFileStore(new LocalFileStore(path));
     }
 }

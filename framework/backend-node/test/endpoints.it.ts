@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -393,5 +393,104 @@ describe('storage (local disk)', () => {
     assert.equal((await missing.json()).error, 'missing_file');
     const big = await user.api.post('/storage/files', file('x'.repeat(10 * 1024 * 1024 + 1)));
     assert.equal(big.status, 413);
+    assert.deepEqual(await big.json(), {
+      error: 'payload_too_large',
+      message: 'The file is too large (at most 10 MB)',
+    });
+  });
+
+  test('a public file: stored apart, readable by anyone at /storage/public/<id>, sandboxed', async () => {
+    const alice = await signup();
+    const bob = await signup();
+    const anon = new Client();
+    const form = file('<svg xmlns="http://www.w3.org/2000/svg"/>', 'avatar.svg', 'image/svg+xml');
+    form.append('public', 'true');
+    const upload = await alice.api.post('/storage/files', form);
+    assert.equal(upload.status, 201);
+    const stored = await upload.json();
+    assert.equal(stored.public, true);
+    // In the public store (local storage: the public folder), not with the private files.
+    assert.ok(existsSync(join(storageDir, 'public', stored.id)));
+    assert.ok(!existsSync(join(storageDir, stored.id)));
+
+    const read = await anon.get(`/storage/public/${stored.id}`);
+    assert.equal(read.status, 200);
+    assert.equal(read.headers.get('content-type'), 'image/svg+xml');
+    assert.equal(read.headers.get('cache-control'), 'public, max-age=86400');
+    assert.equal(read.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(read.headers.get('content-security-policy') ?? '', /sandbox/);
+    assert.equal(read.headers.get('content-disposition'), null);
+    assert.equal(await read.text(), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+
+    // Still one of Alice's files: listed, downloaded and deleted by her only.
+    assert.deepEqual(await (await alice.api.get('/storage/files')).json(), [stored]);
+    assert.equal((await alice.api.get(`/storage/files/${stored.id}`)).status, 200);
+    assert.equal((await bob.api.get(`/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await bob.api.delete(`/storage/files/${stored.id}`)).status, 404);
+
+    // A private file is not public; nor an unknown id.
+    const secret = await (await alice.api.post('/storage/files', file('secret'))).json();
+    assert.equal(secret.public, false);
+    assert.equal((await anon.get(`/storage/public/${secret.id}`)).status, 404);
+    assert.equal((await anon.get('/storage/public/not-a-uuid')).status, 404);
+
+    assert.equal((await alice.api.delete(`/storage/files/${stored.id}`)).status, 204);
+    assert.ok(!existsSync(join(storageDir, 'public', stored.id)));
+    assert.equal((await anon.get(`/storage/public/${stored.id}`)).status, 404);
+
+    const bad = file('x');
+    bad.append('public', 'yes');
+    assert.equal((await (await alice.api.post('/storage/files', bad)).json()).error, 'invalid_input');
+  });
+});
+
+describe('storage limits (UB_STORAGE_MAX_FILE_SIZE_MB, UB_STORAGE_ALLOWED_TYPES)', () => {
+  test('a smaller size limit and only some content types', async () => {
+    const limited = await start({
+      env: {
+        ...db.env(),
+        UB_STORAGE_LOCAL_PATH: storageDir,
+        UB_STORAGE_MAX_FILE_SIZE_MB: '1',
+        UB_STORAGE_ALLOWED_TYPES: 'image/*, application/pdf',
+      },
+      handleSignals: false,
+    });
+    try {
+      const url = `http://localhost:${limited.port}`;
+      const response = await fetch(`${url}/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: uniqueEmail(), password: PASSWORD }),
+      });
+      const { token } = (await response.json()) as { token: string };
+      const upload = (size: number, type: string) => {
+        const form = new FormData();
+        form.append('file', new Blob(['x'.repeat(size)], { type }), 'file');
+        return fetch(`${url}/storage/files`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: form,
+        });
+      };
+      assert.equal((await upload(10, 'image/png')).status, 201);
+      assert.equal((await upload(10, 'image/svg+xml; charset=utf-8')).status, 201);
+      assert.equal((await upload(10, 'application/pdf')).status, 201);
+      assert.equal((await upload(1024 * 1024, 'image/png')).status, 201);
+
+      const text = await upload(10, 'text/plain');
+      assert.equal(text.status, 415);
+      assert.deepEqual(await text.json(), {
+        error: 'unsupported_type',
+        message: 'Files of type text/plain are not accepted (accepted: image/*, application/pdf)',
+      });
+      const big = await upload(1024 * 1024 + 1, 'image/png');
+      assert.equal(big.status, 413);
+      assert.deepEqual(await big.json(), {
+        error: 'payload_too_large',
+        message: 'The file is too large (at most 1 MB)',
+      });
+    } finally {
+      await limited.close();
+    }
   });
 });

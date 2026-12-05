@@ -8,6 +8,7 @@ export type { StoredFile, User } from '@unobase/client';
 export type {
   DemoEndpoints,
   DemoFunctions,
+  Profile,
   Project,
   ProjectStats,
   ProjectSummary,
@@ -22,6 +23,14 @@ export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
 });
 
 /**
+ * Where public files (profile pictures) are read from, from `config.json`: the public bucket or a CDN, so browsers
+ * load them without the backend (docs/storage.md). Empty: from the backend.
+ */
+export const STORAGE_URL = new InjectionToken<string>('STORAGE_URL', {
+  factory: () => '',
+});
+
+/**
  * The Unobase client for this app. Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is
  * handled here (a backend on another origin must be on the same site, e.g. api.example.com for app.example.com).
  */
@@ -30,5 +39,9 @@ export class Api {
   readonly client: UnobaseClient<DemoFunctions, DemoEndpoints> = createClient<
     DemoFunctions,
     DemoEndpoints
-  >({ auth: 'cookie', baseUrl: inject(BACKEND_URL) });
+  >({
+    auth: 'cookie',
+    baseUrl: inject(BACKEND_URL),
+    storageUrl: inject(STORAGE_URL),
+  });
 }

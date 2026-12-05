@@ -29,8 +29,18 @@ public class S3FileStore implements FileStore, AutoCloseable {
     private final boolean createBucket;
     private volatile boolean bucketReady;
 
+    private final boolean publicRead;
+
     public S3FileStore(UnobaseProperties.Storage.S3 config) {
-        if (config.getBucket() == null || config.getBucket().isBlank()) {
+        this(config, config.getBucket(), false);
+    }
+
+    /**
+     * A store on {@code bucket}. With {@code publicRead}, a bucket it creates ({@code createBucket}, development and
+     * CI) gets a policy that lets anyone read its files: the public bucket (docs/storage.md).
+     */
+    public S3FileStore(UnobaseProperties.Storage.S3 config, String bucket, boolean publicRead) {
+        if (bucket == null || bucket.isBlank()) {
             throw new IllegalStateException("unobase.storage.s3.bucket is required when unobase.storage.type=s3");
         }
         S3ClientBuilder builder = S3Client.builder()
@@ -48,7 +58,8 @@ public class S3FileStore implements FileStore, AutoCloseable {
                     AwsBasicCredentials.create(config.getAccessKey(), config.getSecretKey())));
         }
         this.s3 = builder.build();
-        this.bucket = config.getBucket();
+        this.bucket = bucket;
+        this.publicRead = publicRead;
         this.createBucket = config.isCreateBucket();
         this.bucketReady = !createBucket;
     }
@@ -73,6 +84,19 @@ public class S3FileStore implements FileStore, AutoCloseable {
         s3.deleteObject(b -> b.bucket(bucket).key(key));
     }
 
+    private void create() {
+        s3.createBucket(b -> b.bucket(bucket));
+        if (publicRead) {
+            s3.putBucketPolicy(b -> b.bucket(bucket).policy(publicReadPolicy(bucket)));
+        }
+    }
+
+    /** Anyone may read the bucket's files (GetObject), nothing else. */
+    public static String publicReadPolicy(String bucket) {
+        return "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},"
+                + "\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::" + bucket + "/*\"]}]}";
+    }
+
     @Override
     public void close() {
         s3.close();
@@ -89,12 +113,12 @@ public class S3FileStore implements FileStore, AutoCloseable {
             try {
                 s3.headBucket(b -> b.bucket(bucket));
             } catch (NoSuchBucketException e) {
-                s3.createBucket(b -> b.bucket(bucket));
+                create();
             } catch (S3Exception e) {
                 if (e.statusCode() != 404) {
                     throw e;
                 }
-                s3.createBucket(b -> b.bucket(bucket));
+                create();
             }
             bucketReady = true;
         }

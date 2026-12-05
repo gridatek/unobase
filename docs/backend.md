@@ -19,7 +19,7 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 |---|---|
 | `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}` |
 | `/auth/*` | Signup, login, logout, current user (see [authentication.md](authentication.md)) |
-| `/storage/files` | Private files (see [storage.md](storage.md)) |
+| `/storage/files`, `/storage/public` | Private and public files (see [storage.md](storage.md)) |
 | `/actuator/health` | Health check |
 
 **`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, `SETOF` → array, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.

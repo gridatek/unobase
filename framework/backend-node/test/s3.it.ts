@@ -28,16 +28,18 @@ after(async () => {
   await rustfs?.stop();
 });
 
-const store = (bucket: string, createBucket: boolean) =>
-  new S3FileStore({
-    endpoint,
-    region: 'us-east-1',
-    bucket,
-    accessKey: ACCESS_KEY,
-    secretKey: SECRET_KEY,
-    pathStyle: true,
-    createBucket,
-  });
+const config = (bucket: string, createBucket: boolean) => ({
+  endpoint,
+  region: 'us-east-1',
+  bucket,
+  publicBucket: `${bucket}-public`,
+  accessKey: ACCESS_KEY,
+  secretKey: SECRET_KEY,
+  pathStyle: true,
+  createBucket,
+});
+
+const store = (bucket: string, createBucket: boolean) => new S3FileStore(config(bucket, createBucket));
 
 test('put, get and delete, creating the bucket on first upload', async () => {
   const s3 = store(`unobase-${randomUUID().slice(0, 8)}`, true);
@@ -65,6 +67,25 @@ test('binary content round-trips byte for byte', async () => {
 test('without createBucket, a missing bucket is an error', async () => {
   const s3 = store(`missing-${randomUUID().slice(0, 8)}`, false);
   await assert.rejects(s3.put(randomUUID(), new Uint8Array([1]), 'application/octet-stream'), /S3 PUT .* failed: 404/);
+});
+
+test('the public bucket: anyone can read its files, without signing; the private one: no one', async () => {
+  const bucket = `unobase-${randomUUID().slice(0, 8)}`;
+  const privateStore = store(bucket, true);
+  const publicStore = new S3FileStore(config(bucket, true), { bucket: `${bucket}-public`, publicRead: true });
+  const key = randomUUID();
+  await publicStore.put(key, new TextEncoder().encode('<svg/>'), 'image/svg+xml');
+  await privateStore.put(key, new TextEncoder().encode('secret'), 'text/plain');
+
+  // What a browser does with <img src="…">: a plain GET.
+  const read = await fetch(`${endpoint}/${bucket}-public/${key}`);
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(await read.text(), '<svg/>');
+  assert.equal((await fetch(`${endpoint}/${bucket}/${key}`)).status, 403);
+  // Reading, not listing or writing.
+  assert.equal((await fetch(`${endpoint}/${bucket}-public`)).status, 403);
+  assert.equal((await fetch(`${endpoint}/${bucket}-public/${randomUUID()}`, { method: 'PUT', body: 'x' })).status, 403);
 });
 
 test('keys must be UUIDs', async () => {

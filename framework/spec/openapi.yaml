@@ -29,7 +29,7 @@ tags:
   - name: functions
     description: The project's exposed SQL functions, one path each. Generated from PostgreSQL, in dev mode only.
   - name: storage
-    description: Private files, each visible only to the user who uploaded it (docs/storage.md)
+    description: Files, private to the user who uploaded them, or public for anyone (docs/storage.md)
   - name: realtime
     description: Events published from SQL, delivered as they happen (docs/realtime.md)
   - name: docs
@@ -293,7 +293,11 @@ paths:
     post:
       tags: [storage]
       operationId: uploadFile
-      summary: Upload a file (at most 10 MB)
+      summary: Upload a file
+      description: |
+        At most `UB_STORAGE_MAX_FILE_SIZE_MB` (10 MB by default), of a type `UB_STORAGE_ALLOWED_TYPES` lists (any by
+        default). With `public=true`, the file goes to the public store: anyone can read it, straight from the storage
+        (`<storage URL>/<id>`) or at `GET /storage/public/{id}`.
       requestBody:
         required: true
         content:
@@ -304,6 +308,10 @@ paths:
                 file:
                   type: string
                   contentMediaType: application/octet-stream
+                public:
+                  type: string
+                  enum: ['true', 'false']
+                  description: '`true`: anyone can read it, without logging in (e.g. a profile picture). Default `false`.'
               required: [file]
       responses:
         '201':
@@ -312,13 +320,44 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/StoredFile' }
         '400':
-          description: '`missing_file` (no multipart field `file`) or `empty_file`'
+          description: '`missing_file` (no multipart field `file`), `empty_file` or `invalid_input` (`public` not true or false)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '413':
-          description: '`payload_too_large`: over 10 MB'
+          description: '`payload_too_large`: over `UB_STORAGE_MAX_FILE_SIZE_MB`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: '`unsupported_type`: a content type `UB_STORAGE_ALLOWED_TYPES` does not list'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /storage/public/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [storage]
+      operationId: publicFile
+      summary: A public file, for anyone
+      description: |
+        For local storage, which has no web address of its own; with S3, browsers read public files straight from the
+        public bucket instead. Shown inline, cached for a day, and sandboxed (`Content-Security-Policy`).
+      security: [{}]
+      responses:
+        '200':
+          description: The file, with its stored content type and `Content-Length`
+          content:
+            '*/*':
+              schema: {}
+        '404':
+          description: '`not_found`: no such public file'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -464,6 +503,7 @@ components:
         name: { type: string, description: The uploaded file name }
         size: { type: integer, minimum: 1, description: In bytes }
         contentType: { type: string }
+        public: { type: boolean, description: 'Anyone can read it, without logging in' }
         createdAt: { type: string, format: date-time }
-      required: [id, name, size, contentType, createdAt]
+      required: [id, name, size, contentType, public, createdAt]
       additionalProperties: false

@@ -1,6 +1,8 @@
 package dev.unobase.starter;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 import dev.unobase.starter.web.CorsFilter;
 
@@ -223,8 +225,18 @@ public class UnobaseProperties {
     }
 
     public static class Storage {
+        private static final Pattern MEDIA_RANGE =
+                Pattern.compile("[a-z0-9][a-z0-9!#$&^_.+-]*/(\\*|[a-z0-9][a-z0-9!#$&^_.+-]*)");
+
         /** {@code local} (default) or {@code s3}. */
         private String type = "local";
+        /** {@code UB_STORAGE_MAX_FILE_SIZE_MB}: the largest file accepted, from 1 to 1024 MB (docs/storage.md). */
+        private int maxFileSizeMb = 10;
+        /**
+         * {@code UB_STORAGE_ALLOWED_TYPES}: the content types accepted, {@code type/subtype} or {@code type/*}
+         * (e.g. {@code image/*,application/pdf}). Empty: any.
+         */
+        private List<String> allowedTypes = List.of();
         private final Local local = new Local();
         private final S3 s3 = new S3();
 
@@ -234,6 +246,34 @@ public class UnobaseProperties {
 
         public void setType(String type) {
             this.type = type;
+        }
+
+        public int getMaxFileSizeMb() {
+            return maxFileSizeMb;
+        }
+
+        public void setMaxFileSizeMb(int maxFileSizeMb) {
+            if (maxFileSizeMb < 1 || maxFileSizeMb > 1024) {
+                throw new IllegalArgumentException(
+                        "UB_STORAGE_MAX_FILE_SIZE_MB must be a number of MB (1 to 1024), got: " + maxFileSizeMb);
+            }
+            this.maxFileSizeMb = maxFileSizeMb;
+        }
+
+        public List<String> getAllowedTypes() {
+            return allowedTypes;
+        }
+
+        public void setAllowedTypes(List<String> allowedTypes) {
+            List<String> types = allowedTypes.stream().map(type -> type.trim().toLowerCase(Locale.ROOT))
+                    .filter(type -> !type.isEmpty()).toList();
+            for (String type : types) {
+                if (!MEDIA_RANGE.matcher(type).matches()) {
+                    throw new IllegalArgumentException("UB_STORAGE_ALLOWED_TYPES: \"" + type
+                            + "\" is not a content type (type/subtype or type/*)");
+                }
+            }
+            this.allowedTypes = types;
         }
 
         public Local getLocal() {
@@ -262,6 +302,11 @@ public class UnobaseProperties {
             private String endpoint;
             private String region = "auto";
             private String bucket;
+            /**
+             * {@code UB_S3_PUBLIC_BUCKET}: public files, read by browsers straight from the storage
+             * (docs/storage.md). Empty: {@code <bucket>-public}.
+             */
+            private String publicBucket;
             private String accessKey;
             private String secretKey;
             /** Use path-style URLs (needed by most self-hosted S3 servers, e.g. RustFS). */
@@ -295,6 +340,18 @@ public class UnobaseProperties {
 
             public String getBucket() {
                 return bucket;
+            }
+
+            /** {@code UB_S3_PUBLIC_BUCKET}, or {@code <bucket>-public}. */
+            public String getPublicBucket() {
+                if (publicBucket != null && !publicBucket.isBlank()) {
+                    return publicBucket;
+                }
+                return bucket == null || bucket.isBlank() ? null : bucket + "-public";
+            }
+
+            public void setPublicBucket(String publicBucket) {
+                this.publicBucket = publicBucket;
             }
 
             public void setBucket(String bucket) {

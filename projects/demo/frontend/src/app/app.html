@@ -34,8 +34,22 @@
     </section>
   } @else {
     <section class="card row spread">
-      <span data-testid="current-user">Signed in as <strong>{{ user()?.email }}</strong></span>
-      <button type="button" data-testid="logout" (click)="logout()">Log out</button>
+      <span class="row">
+        @if (avatarUrl(); as url) {
+          <img class="avatar" data-testid="avatar" [src]="url" alt="Profile picture" />
+        } @else {
+          <span class="avatar placeholder" data-testid="no-avatar">?</span>
+        }
+        <span data-testid="current-user">Signed in as <strong>{{ user()?.email }}</strong></span>
+      </span>
+      <span class="row">
+        <label class="button">
+          Change picture
+          <input #avatarInput type="file" accept="image/*" hidden data-testid="avatar-input"
+                 (change)="changeAvatar(avatarInput)" />
+        </label>
+        <button type="button" data-testid="logout" (click)="logout()">Log out</button>
+      </span>
     </section>
 
     <section class="card">

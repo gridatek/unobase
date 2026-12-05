@@ -49,3 +49,29 @@ li {
 .muted {
   color: #777;
 }
+
+/* The profile picture, read straight from the storage (docs/storage.md). */
+.avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar.placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #eee;
+  color: #777;
+}
+
+label.button {
+  display: inline-block;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #767676;
+  border-radius: 3px;
+  background: #efefef;
+  cursor: pointer;
+}

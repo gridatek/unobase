@@ -38,6 +38,37 @@ test("users cannot see, download or delete another user's file", async () => {
   expect((await alice.api.get(`/storage/files/${stored.id}`)).status()).toBe(200);
 });
 
+test('a public file is readable by anyone; a private one is not public', async () => {
+  const user = await signup();
+  const anon = await anonymousClient();
+  const stored = await (
+    await user.api.post('/storage/files', {
+      multipart: { file: { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('a logo') }, public: 'true' },
+    })
+  ).json();
+  expect(stored.public).toBe(true);
+  const read = await anon.get(`/storage/public/${stored.id}`);
+  expect(read.status()).toBe(200);
+  expect(read.headers()['x-content-type-options']).toBe('nosniff');
+  expect(await read.text()).toBe('a logo');
+
+  const secret = await (await user.api.post('/storage/files', { multipart: file('secret') })).json();
+  expect(secret.public).toBe(false);
+  expect((await anon.get(`/storage/public/${secret.id}`)).status()).toBe(404);
+  await anon.dispose();
+});
+
+test('a file over the size limit (10 MB by default) is refused with a JSON error', async () => {
+  const user = await signup();
+  const big = await user.api.post('/storage/files', {
+    multipart: {
+      file: { name: 'big.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) },
+    },
+  });
+  expect(big.status()).toBe(413);
+  expect(await big.json()).toEqual({ error: 'payload_too_large', message: 'The file is too large (at most 10 MB)' });
+});
+
 test('storage requires login', async () => {
   const anon = await anonymousClient();
   expect((await anon.get('/storage/files')).status()).toBe(401);

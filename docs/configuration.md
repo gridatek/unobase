@@ -67,6 +67,9 @@ name: <project>
 | `UB_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
 | `UB_BACKEND_APP` | Which backend runs in full Docker mode: `backend` (Java) or `backend-node` (Node) | `backend` |
 | `UB_STORAGE_TYPE` | `local` or `s3` | `local` |
+| `UB_STORAGE_MAX_FILE_SIZE_MB` | The largest file accepted, from 1 to 1024 MB ([storage.md](storage.md#limits)) | `10` |
+| `UB_STORAGE_ALLOWED_TYPES` | The content types accepted, comma-separated, `type/subtype` or `type/*` (e.g. `image/*,application/pdf`). Empty: any | empty |
+| `UB_S3_PUBLIC_BUCKET` | Public files, read by browsers straight from the storage ([storage.md](storage.md#setting-up-the-public-bucket)) | `<UB_S3_BUCKET>-public` |
 | `UB_S3_PORT` / `UB_S3_CONSOLE_PORT` | Host ports of RustFS (S3 API / web console) | `10103` / `10104` |
 | `UB_S3_ENDPOINT`, `UB_S3_REGION`, `UB_S3_BUCKET`, `UB_S3_ACCESS_KEY`, `UB_S3_SECRET_KEY` | S3-compatible storage, when `UB_STORAGE_TYPE=s3` | bucket `demo` |
 | `UB_S3_CREATE_BUCKET` | Create the bucket on first use (development, CI) | `true` in Compose |
@@ -74,6 +77,7 @@ name: <project>
 | `UB_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)). Java: `unobase.api.location` | `projects/demo/api` (`/app/api` in Docker) |
 | `UB_CORS_ORIGINS` | Frontends on another origin allowed to call the backend with the session cookie, comma-separated `scheme://host[:port]` ([deployment.md](deployment.md#b-the-api-on-its-own-origin)). Empty: none | empty (same origin) |
 | `UB_BACKEND_URL` | Frontend image only: the backend's URL, written to the frontend's `config.json` when the container starts ([deployment.md](deployment.md#the-frontend)). Empty: same origin | empty |
+| `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
 | `UB_JOBS_CONCURRENCY` | Background jobs one instance runs at the same time; `0`: none, and no schedules ([jobs.md](jobs.md)) | `2` |
 | `UB_JOBS_RETENTION_DAYS` | Done and failed jobs are deleted after this many days ([jobs.md](jobs.md)) | `7` |

@@ -1,7 +1,7 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
 import type { LiveChannel } from '@unobase/client';
 
-import { Api, Project, StoredFile, User } from './api';
+import { Api, Profile, Project, StoredFile, User } from './api';
 
 /** A lobby message: a live broadcast, not stored. */
 interface LobbyMessage {
@@ -26,6 +26,9 @@ export class App implements OnInit {
 
   protected readonly email = signal('');
   protected readonly password = signal('');
+
+  /** My profile picture's URL: read by the browser straight from the storage (docs/storage.md). */
+  protected readonly avatarUrl = signal<string | null>(null);
 
   protected readonly projects = signal<Project[]>([]);
   protected readonly newProject = signal('');
@@ -79,6 +82,27 @@ export class App implements OnInit {
       this.lobby.set([]);
       this.projects.set([]);
       this.files.set([]);
+      this.avatarUrl.set(null);
+    });
+  }
+
+  /**
+   * A profile picture, from upload to the page (docs/storage.md, "Example: a profile picture"): upload it as a public
+   * file, save its id on my profile (SQL), then show it from its public URL. The previous picture is deleted.
+   */
+  protected changeAvatar(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    if (!file) return Promise.resolve();
+    return this.run(async () => {
+      const previous = (await this.client.rpc('my_profile')).avatar_file_id;
+      const picture = await this.client.storage.upload(file, { public: true });
+      const profile = await this.client.rpc('set_avatar', {
+        file_id: picture.id,
+      });
+      input.value = '';
+      this.showAvatar(profile);
+      if (previous) await this.client.storage.delete(previous);
+      await this.loadFiles();
     });
   }
 
@@ -172,7 +196,20 @@ export class App implements OnInit {
   }
 
   private async loadData(): Promise<void> {
-    await Promise.all([this.loadProjects(), this.loadFiles()]);
+    await Promise.all([
+      this.loadProjects(),
+      this.loadFiles(),
+      this.loadProfile(),
+    ]);
+  }
+
+  private async loadProfile(): Promise<void> {
+    this.showAvatar(await this.client.rpc('my_profile'));
+  }
+
+  private showAvatar(profile: Profile): void {
+    const id = profile.avatar_file_id;
+    this.avatarUrl.set(id ? this.client.storage.publicUrl(id) : null);
   }
 
   private async loadProjects(): Promise<void> {

@@ -11,20 +11,21 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 **One build for every environment.** The build doesn't contain the backend's URL. The app reads it at startup from **`config.json`**, next to `index.html`:
 
 ```json
-{ "backendUrl": "https://api.example.com" }
+{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com" }
 ```
 
-- Empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
+- `backendUrl` empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
+- `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend.
 - Each deployment writes its own file, so staging and production use the same build:
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
-| The demo's Docker image (nginx) | The container when it starts, from `UB_BACKEND_URL` (`frontend/write-config.sh`) |
+| The demo's Docker image (nginx) | The container when it starts, from `UB_BACKEND_URL` and `UB_STORAGE_URL` (`frontend/write-config.sh`) |
 
 - **Not cached:** serve `config.json` with `Cache-Control: no-store` (the demo's nginx does), so a change applies on the next page load.
-- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ baseUrl: backendUrl })`. A missing file means the defaults. See [client.md](client.md#runtime-configuration-configjson).
+- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ baseUrl: backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](client.md#runtime-configuration-configjson).
 
 ## Where the API is: two ways
 
@@ -71,4 +72,4 @@ Spring's own CORS support isn't used: it refuses any request from an origin it d
 ## Tests
 
 - **Unit:** `framework/backend-node/test/cors.test.ts` and `CorsFilterTest.java`, with the same cases, including the startup check of `UB_CORS_ORIGINS`.
-- **E2E (CI):** every job allows the frontend's origin (`UB_CORS_ORIGINS=http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The two **S3 jobs run the frontend on its own origin** (`UB_BACKEND_URL=http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. The other two jobs keep the same origin, through nginx.
+- **E2E (CI):** every job allows the frontend's origin (`UB_CORS_ORIGINS=http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The two **S3 jobs run the frontend on its own origin** (`UB_BACKEND_URL=http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. They also read public files straight from RustFS (`UB_STORAGE_URL=http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The other two jobs keep the same origin, through nginx, and read public files from the backend.

@@ -84,9 +84,14 @@ services:
       # served over plain HTTP (http://localhost:10100), so the cookie must not be Secure.
       UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
       UB_STORAGE_TYPE: ${UB_STORAGE_TYPE:-local}
+      # Upload limits (docs/storage.md): the largest file in MB, and the content types accepted (empty: any).
+      UB_STORAGE_MAX_FILE_SIZE_MB: ${UB_STORAGE_MAX_FILE_SIZE_MB:-10}
+      UB_STORAGE_ALLOWED_TYPES: ${UB_STORAGE_ALLOWED_TYPES:-}
       UB_S3_ENDPOINT: http://rustfs:9000
       UB_S3_REGION: us-east-1
       UB_S3_BUCKET: ${UB_S3_BUCKET:-demo}
+      # Public files (profile pictures): read by browsers straight from RustFS, at UB_STORAGE_URL.
+      UB_S3_PUBLIC_BUCKET: ${UB_S3_BUCKET:-demo}-public
       UB_S3_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-demo_s3_local}
       UB_S3_SECRET_KEY: ${UB_S3_SECRET_KEY:-demo_s3_local_secret}
       UB_S3_CREATE_BUCKET: "true"
@@ -110,6 +115,9 @@ services:
     environment:
       # The backend on another origin (docs/deployment.md). Empty: the same origin, through nginx.
       UB_BACKEND_URL: ${UB_BACKEND_URL:-}
+      # Where browsers read public files (docs/storage.md): the public bucket, e.g. http://localhost:10103/demo-public
+      # with UB_STORAGE_TYPE=s3. Empty: from the backend.
+      UB_STORAGE_URL: ${UB_STORAGE_URL:-}
     depends_on:
       backend:
         condition: service_healthy

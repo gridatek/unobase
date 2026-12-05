@@ -64,12 +64,22 @@ export interface UnobaseConfig {
   };
   storage: {
     type: 'local' | 's3';
+    /** `UB_STORAGE_MAX_FILE_SIZE_MB`: the largest file accepted, from 1 to 1024 MB (docs/storage.md). Default 10. */
+    maxFileSizeMb: number;
+    /**
+     * `UB_STORAGE_ALLOWED_TYPES`: the content types accepted, comma-separated, `type/subtype` or `type/*` (e.g.
+     * `image/*,application/pdf`). Empty (default): any.
+     */
+    allowedTypes: string[];
+    /** Private files in `path`, public files in `path`/public. */
     local: { path: string };
     s3: {
       /** Empty means AWS S3. */
       endpoint: string;
       region: string;
       bucket: string;
+      /** `UB_S3_PUBLIC_BUCKET`: public files, read by browsers straight from the storage. Default `<bucket>-public`. */
+      publicBucket: string;
       accessKey: string;
       secretKey: string;
       pathStyle: boolean;
@@ -90,6 +100,9 @@ export class ConfigError extends Error {
     this.problems = problems;
   }
 }
+
+/** `type/subtype` or `type/*`, as in UB_STORAGE_ALLOWED_TYPES. */
+const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/;
 
 /**
  * Reads the configuration.
@@ -162,6 +175,16 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     problems.push(`UB_STORAGE_TYPE must be 'local' or 's3', got: ${storageType}`);
   }
   const s3 = storageType === 's3';
+  const allowedTypes = optional('UB_STORAGE_ALLOWED_TYPES')
+    .split(',')
+    .map((type) => type.trim().toLowerCase())
+    .filter((type) => type !== '');
+  for (const type of allowedTypes) {
+    if (!MEDIA_RANGE.test(type)) {
+      problems.push(`UB_STORAGE_ALLOWED_TYPES: "${type}" is not a content type (type/subtype or type/*)`);
+    }
+  }
+  const bucket = s3 ? get('UB_S3_BUCKET') : optional('UB_S3_BUCKET');
 
   const config: UnobaseConfig = {
     devMode,
@@ -194,11 +217,14 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     },
     storage: {
       type: storageType === 's3' ? 's3' : 'local',
+      maxFileSizeMb: range('UB_STORAGE_MAX_FILE_SIZE_MB', '10', 1, 1024, 'a number of MB'),
+      allowedTypes,
       local: { path: resolve(get('UB_STORAGE_LOCAL_PATH', 'data/storage')) },
       s3: {
         endpoint: optional('UB_S3_ENDPOINT'),
         region: optional('UB_S3_REGION') || 'auto',
-        bucket: s3 ? get('UB_S3_BUCKET') : optional('UB_S3_BUCKET'),
+        bucket,
+        publicBucket: optional('UB_S3_PUBLIC_BUCKET') || (bucket ? `${bucket}-public` : ''),
         accessKey: s3 ? get('UB_S3_ACCESS_KEY') : optional('UB_S3_ACCESS_KEY'),
         secretKey: s3 ? get('UB_S3_SECRET_KEY') : optional('UB_S3_SECRET_KEY'),
         pathStyle: true,

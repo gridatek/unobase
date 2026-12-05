@@ -4,6 +4,14 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
+/** A user's profile. */
+export interface Profile {
+  user_id: string;
+  /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
+  avatar_file_id: string | null;
+  updated_at: string;
+}
+
 /** A project, owned by one user. */
 export interface Project {
   id: string;
@@ -40,6 +48,10 @@ export interface DemoFunctions {
   hello: { args: { name?: string }; returns: string };
   /** The projects of the logged-in user, oldest first. */
   list_my_projects: { args: {}; returns: Project[] };
+  /** The logged-in user's profile (no picture until they set one). */
+  my_profile: { args: {}; returns: Profile };
+  /** Sets my profile picture: a public file I uploaded (file_id), or none (null). */
+  set_avatar: { args: { file_id: string }; returns: Profile };
 }
 
 /** The project's own endpoints (api/openapi.yaml), to type client.get/post/put/patch/delete. */

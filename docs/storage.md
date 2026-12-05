@@ -6,53 +6,113 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [aut
 
 ## Decisions
 
-- **Private files only:** a file can be accessed only by the user who uploaded it.
-- **Everything goes through `backend`:** upload, download and delete are `backend` endpoints. The frontend never talks to the storage directly (same rule as the database — see [Access rule](architecture.md#access-rule)).
+- **Two kinds of files:**
+  - **Private** (default): only the user who uploaded it can download it, through the backend.
+  - **Public** (`public=true` at upload): anyone can read it, without logging in, **straight from the storage**: a public bucket, or a CDN in front of it. For what pages show to everyone: profile pictures, product photos, logos.
+- **Uploads always go through `backend`:** it checks the login and the [limits](#limits), then writes to the storage. The frontend never writes to the storage directly (same rule as the database — see [Access rule](architecture.md#access-rule)).
 - **Storage location is a config setting**, with two options:
 
-| Option | Use |
-|---|---|
-| **Local disk** (default) | Local development, single server |
-| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | Production |
+| Option | Private files | Public files | Use |
+|---|---|---|---|
+| **Local disk** (default) | `UB_STORAGE_LOCAL_PATH` | its `public` folder, served by the backend at `/storage/public/<id>` | Local development, single server |
+| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `UB_S3_BUCKET` | `UB_S3_PUBLIC_BUCKET` (default `<bucket>-public`), read by browsers directly | Production |
 
 Switching between them changes only configuration, not code.
 
 ## How it works
 
 ```text
-frontend  →  backend  →  checks the user owns the file  →  local disk or S3
+upload:            frontend  →  backend (login, limits)  →  private or public store
+private download:  frontend  →  backend (is it mine?)    →  private store
+public file:       browser   →  public bucket / CDN                (no backend)
 ```
-
-- **Upload:** `backend` checks the user is logged in, saves the file, and records it in `storage.files`.
-- **Download / delete:** `backend` checks in `storage.files` that the user is the owner, then serves or deletes the file.
 
 ### Endpoints
 
 | Endpoint | Action |
 |---|---|
-| `POST /storage/files` (multipart, field `file`) | Upload |
-| `GET /storage/files` | List my files |
-| `GET /storage/files/{id}` | Download |
-| `DELETE /storage/files/{id}` | Delete |
+| `POST /storage/files` (multipart: field `file`, optional field `public=true`) | Upload |
+| `GET /storage/files` | List my files (each with `public`) |
+| `GET /storage/files/{id}` | Download one of my files |
+| `DELETE /storage/files/{id}` | Delete one of my files |
+| `GET /storage/public/{id}` | A public file, for anyone: for local storage, which has no web address of its own |
 
 Another user's file answers `404`, so its existence is not revealed.
+
+## Example: a profile picture
+
+From the upload to the page, as the demo does it (`projects/demo`).
+
+**1. The user picks a photo** (frontend). The backend checks the login and the limits, and puts it in the public store:
+
+```ts
+const picture = await client.storage.upload(input.files[0], { public: true });
+```
+
+**2. The app saves it on the profile** (SQL, `db/functions/R__1_090_profiles.sql`):
+
+```ts
+const profile = await client.rpc('set_avatar', { file_id: picture.id });
+```
+
+`set_avatar` checks the file is a public file of the caller (`storage.is_my_public_file(id)`: request roles can't read `storage.files` themselves), then saves its **id** in `private.profiles.avatar_file_id`. The column references `storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture.
+
+**3. The page shows it**, the browser reading it straight from the storage:
+
+```ts
+const url = client.storage.publicUrl(profile.avatar_file_id); // https://files.example.com/<id>
+```
+```html
+<img [src]="url" alt="Profile picture" />
+```
+
+- **Store the id, not the URL:** the URL is `<storageUrl>/<id>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](deployment.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data.
+- **Changing the picture:** upload the new one, `set_avatar`, then delete the previous file (the demo's `changeAvatar`).
+- **Without `storageUrl`** (local disk, or S3 without a public address yet): `publicUrl` points to the backend's `/storage/public/<id>`, which works everywhere, just not as cheaply.
+
+### Setting up the public bucket
+
+| Storage | What to do | `storageUrl` |
+|---|---|---|
+| Cloudflare R2 | A second bucket with public access (an `r2.dev` address or a custom domain): R2 makes a whole bucket public, not a folder | `https://files.example.com` |
+| AWS S3 | A second bucket with a policy allowing `s3:GetObject` to everyone, usually behind CloudFront | the CloudFront or bucket URL |
+| RustFS (local Docker) | Nothing: with `UB_S3_CREATE_BUCKET=true` the backend creates it with that policy | `http://localhost:10103/demo-public` |
+
+- **Read-only for everyone:** the policy allows reading files, not listing or writing them. Writes still go through the backend.
+- **When served by the backend** (`/storage/public/<id>`): cached for a day, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
+- **A deleted file** disappears from the bucket at once; a CDN or a browser may keep a cached copy for a while.
+
+## Limits
+
+Set per deployment, the same in both backends:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `UB_STORAGE_MAX_FILE_SIZE_MB` | The largest file accepted, from 1 to 1024 MB. Larger: `413 payload_too_large` | `10` |
+| `UB_STORAGE_ALLOWED_TYPES` | The content types accepted, comma-separated: `type/subtype` or `type/*`, e.g. `image/*,application/pdf`. Others: `415 unsupported_type` | empty: any |
+
+- The content type is the one the browser declares (from the file's extension), not read from the bytes: a guard against mistakes, not against a false type.
+- The limits apply to every upload. Limits per use (images only for avatars, PDFs for invoices) are for later.
+- A wrong value stops the backend at startup, with the reason.
+- A proxy in front of the backend must accept bodies at least that large: the demo's nginx accepts up to 1025 MB, so the backend decides and answers with its JSON error.
 
 > **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `UB_STORAGE_TYPE=s3` in `.env` to use it; the bucket is created automatically (`UB_S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 
 ## Storage table
 
-File records live in their own `storage` schema. Like the auth tables, the table comes as a starter migration in the project's `db/migrations/`, and the developer can change it.
+File records live in their own `storage` schema. Like the auth tables, the table comes as starter migrations in the project's `db/migrations/` (`V2__create_storage.sql`, `V8__storage_public_files.sql`), and the developer can change it.
 
 | `storage.files` | |
 |---|---|
-| `id` | File identifier |
+| `id` | File identifier, and its key in the storage |
 | `owner_id` | → `auth.users.id` |
 | `name` | Original file name |
 | `path` | Where the file is stored (disk path or S3 key) |
 | `size` | Size in bytes |
 | `content_type` | e.g. `image/png` |
+| `public` | In the public store: anyone can read it (default `false`) |
 | `created_at` | Upload date |
 
-## Later (not in the POC)
+## Later
 
-Public files, sharing files with other users, presigned URLs (direct upload to S3), file size and type limits, image resizing.
+Making an existing file public or private, sharing files with other users, presigned URLs (direct upload to S3, for large files), image resizing (thumbnails; a natural fit for [background jobs](jobs.md)), limits per use.

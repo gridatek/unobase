@@ -14,7 +14,7 @@ import type { RealtimeHub } from './realtime/hub.ts';
 import { compareRoutes, loadProjectSpec } from './openapi/project.ts';
 import { fixedSpec } from './openapi/routes.ts';
 import type { LiveHub } from './realtime/live.ts';
-import { createFileStore, type FileStore } from './storage/store.ts';
+import { createFileStore, createPublicFileStore, type FileStore } from './storage/store.ts';
 
 export interface StartOptions {
   /** Defaults to `process.env`. */
@@ -65,8 +65,9 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   }
 
   const store = createFileStore(config.storage);
-  log(`storage = ${store.description}`);
-  const { app, realtime, live } = createApp({ config, db, store });
+  const publicStore = createPublicFileStore(config.storage);
+  log(`storage = ${store.description}, public files: ${publicStore.description}`);
+  const { app, realtime, live } = createApp({ config, db, store, publicStore });
   const jobs = new JobWorker(db, config.jobs);
   options.configure?.(app, { config, db, store, jobs });
   if (config.devMode) {

@@ -15,6 +15,56 @@ test('the app calls the backend of its config.json (docs/deployment.md)', async 
   expect(new URL((await request).url()).origin).toBe(expected);
 });
 
+test('a profile picture, from upload to the page, read straight from the storage (docs/storage.md)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('email').fill(uniqueEmail());
+  await page.getByTestId('password').fill(PASSWORD);
+  await page.getByTestId('signup').click();
+  await expect(page.getByTestId('no-avatar')).toBeVisible();
+
+  // A 1×1 PNG.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await page
+    .getByTestId('avatar-input')
+    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
+  const avatar = page.getByTestId('avatar');
+  await expect(avatar).toBeVisible();
+  // Loaded by the browser, from the public bucket in CI's S3 jobs (E2E_STORAGE_URL), else from the backend.
+  const expected =
+    process.env['E2E_STORAGE_URL'] ||
+    `${process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin}/storage/public`;
+  const src = await avatar.evaluate((img: HTMLImageElement) => img.src);
+  expect(src.startsWith(`${expected}/`)).toBe(true);
+  await expect
+    .poll(() =>
+      avatar.evaluate(
+        (img: HTMLImageElement) => img.complete && img.naturalWidth,
+      ),
+    )
+    .toBe(1);
+
+  // Changing it replaces it, and deletes the previous file.
+  await page
+    .getByTestId('avatar-input')
+    .setInputFiles({ name: 'me2.png', mimeType: 'image/png', buffer: png });
+  await expect
+    .poll(() => avatar.evaluate((img: HTMLImageElement) => img.src))
+    .not.toBe(src);
+  await expect(
+    page.getByTestId('files').getByText('me.png', { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByTestId('files')).toContainText('me2.png');
+
+  // Still there after a reload.
+  await page.reload();
+  await expect(page.getByTestId('avatar')).toBeVisible();
+});
+
 test('sign up, create a project, upload a file, log out and log back in', async ({
   page,
 }) => {

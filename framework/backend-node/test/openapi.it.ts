@@ -70,7 +70,14 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
   assert.equal(doc.openapi, '3.1.1');
   assert.ok(doc.paths['/auth/login'], 'fixed spec');
   const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
-  assert.deepEqual(functions.sort(), ['/rpc/create_project', '/rpc/delete_project', '/rpc/hello', '/rpc/list_my_projects']);
+  assert.deepEqual(functions.sort(), [
+    '/rpc/create_project',
+    '/rpc/delete_project',
+    '/rpc/hello',
+    '/rpc/list_my_projects',
+    '/rpc/my_profile',
+    '/rpc/set_avatar',
+  ]);
 });
 
 test('arguments: types, defaults and comments from PostgreSQL', async () => {
@@ -91,7 +98,10 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
 
   const remove = doc.paths['/rpc/delete_project'].post;
   assert.equal(remove.summary, 'Deletes one of my projects.');
-  assert.equal(remove.description, 'Deletes one of my projects.\nReturns false if there is no such project, or it belongs to someone else.');
+  assert.equal(
+    remove.description,
+    'Deletes one of my projects.\nReturns false if there is no such project, or it belongs to someone else.',
+  );
   assert.equal(remove.requestBody.required, true);
   assert.deepEqual(remove.requestBody.content['application/json'].schema, {
     type: 'object',

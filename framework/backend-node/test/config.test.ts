@@ -82,6 +82,54 @@ test('background jobs: concurrency and retention, with their limits', () => {
   );
 });
 
+test('storage: upload limits, and the public bucket', () => {
+  const defaults = loadConfig(REQUIRED).storage;
+  assert.equal(defaults.maxFileSizeMb, 10);
+  assert.deepEqual(defaults.allowedTypes, []);
+  const set = loadConfig({
+    ...REQUIRED,
+    UB_STORAGE_MAX_FILE_SIZE_MB: '50',
+    UB_STORAGE_ALLOWED_TYPES: ' Image/* ,application/pdf,, ',
+  }).storage;
+  assert.equal(set.maxFileSizeMb, 50);
+  assert.deepEqual(set.allowedTypes, ['image/*', 'application/pdf']);
+
+  const s3 = {
+    ...REQUIRED,
+    UB_STORAGE_TYPE: 's3',
+    UB_S3_BUCKET: 'files',
+    UB_S3_ACCESS_KEY: 'a',
+    UB_S3_SECRET_KEY: 'b',
+  };
+  assert.equal(loadConfig(s3).storage.s3.publicBucket, 'files-public');
+  assert.equal(loadConfig({ ...s3, UB_S3_PUBLIC_BUCKET: 'avatars' }).storage.s3.publicBucket, 'avatars');
+
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_STORAGE_MAX_FILE_SIZE_MB: '0', UB_STORAGE_ALLOWED_TYPES: 'image,*/*,.pdf' }),
+    (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [
+        'UB_STORAGE_ALLOWED_TYPES: "image" is not a content type (type/subtype or type/*)',
+        'UB_STORAGE_ALLOWED_TYPES: "*/*" is not a content type (type/subtype or type/*)',
+        'UB_STORAGE_ALLOWED_TYPES: ".pdf" is not a content type (type/subtype or type/*)',
+        'UB_STORAGE_MAX_FILE_SIZE_MB must be a number of MB (1 to 1024), got: 0',
+      ]);
+      return true;
+    },
+  );
+});
+
+test('allowed content types: exact, type/*, parameters ignored, any when empty', async () => {
+  const { isAllowedType } = await import('../src/storage/routes.ts');
+  assert.equal(isAllowedType('text/plain', []), true);
+  assert.equal(isAllowedType('image/png', ['image/*']), true);
+  assert.equal(isAllowedType('IMAGE/PNG; q=1', ['image/png']), true);
+  assert.equal(isAllowedType('application/pdf', ['image/*', 'application/pdf']), true);
+  assert.equal(isAllowedType('imagex/png', ['image/*']), false);
+  assert.equal(isAllowedType('application/pdfx', ['application/pdf']), false);
+  assert.equal(isAllowedType('application/octet-stream', ['image/*']), false);
+});
+
 test('every problem is listed at once', () => {
   assert.throws(
     () => loadConfig({ UB_DB_PORT: 'abc', UB_AUTH_COOKIE_SECURE: 'yes', UB_STORAGE_TYPE: 'ftp' }),

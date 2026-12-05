@@ -22,6 +22,8 @@ export interface AppOptions {
   config: UnobaseConfig;
   db: Db;
   store: FileStore;
+  /** Public files (docs/storage.md). */
+  publicStore: FileStore;
 }
 
 export interface UnobaseApp {
@@ -40,6 +42,8 @@ export interface UnobaseApp {
  */
 export function isOpenPath(path: string): boolean {
   return (
+    // Public files (docs/storage.md), when local storage has no web address of its own.
+    path.startsWith('/storage/public/') ||
     path === '/auth/signup' ||
     path === '/auth/login' ||
     path === '/auth/logout' ||
@@ -57,7 +61,7 @@ export function isOpenPath(path: string): boolean {
  * The HTTP app: health, auth, RPC, storage and realtime, with the same paths, status codes and JSON as the Java backend.
  * Add the project's own routes to `app` afterwards; they require login unless their path is open.
  */
-export function createApp({ config, db, store }: AppOptions): UnobaseApp {
+export function createApp({ config, db, store, publicStore }: AppOptions): UnobaseApp {
   // The project's own spec (docs/openapi.md): refuse to start when it breaks a rule, in both modes.
   loadProjectSpec(config.api.location, fixedSpec());
   const app = new Hono<UnobaseEnv>();
@@ -107,7 +111,7 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
 
   authRoutes(app, auth, config.auth);
   rpcRoutes(app, functions, db);
-  storageRoutes(app, db, store);
+  storageRoutes(app, db, { store, publicStore, limits: config.storage });
   realtimeRoutes(app, { db, auth, hub: realtime, config });
   if (config.devMode) {
     openApiRoutes(app, db, functions, config.api.location);

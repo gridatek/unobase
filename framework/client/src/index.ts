@@ -25,7 +25,16 @@ export interface StoredFile {
   name: string;
   size: number;
   contentType: string;
+  /** Anyone can read it, without logging in, at {@link StorageApi.publicUrl}. */
+  public: boolean;
   createdAt: string;
+}
+
+export interface UploadOptions {
+  /** The file name; required for a Blob that is not a File. */
+  name?: string;
+  /** Anyone can read it, without logging in (e.g. a profile picture). Default `false`. */
+  public?: boolean;
 }
 
 /**
@@ -113,6 +122,11 @@ export type AuthMode = 'cookie' | 'token';
 export interface ClientOptions {
   /** Backend URL, e.g. `http://localhost:10101`. Default: same origin (`''`). */
   baseUrl?: string;
+  /**
+   * Where public files are read from, e.g. `https://files.example.com` (the public bucket, or a CDN in front of it):
+   * `publicUrl(id)` is `<storageUrl>/<id>`. Default: the backend, `<baseUrl>/storage/public`.
+   */
+  storageUrl?: string;
   /** Default: `cookie` in a browser, `token` elsewhere. */
   auth?: AuthMode;
   /** Initial session token (token mode), e.g. one saved from an earlier login. */
@@ -144,6 +158,8 @@ export type RequestBody = object | FormData | Blob | undefined;
 
 /** What AuthApi and StorageApi need from the client. */
 interface Transport {
+  /** Where public files are read from (ClientOptions.storageUrl). */
+  readonly storageUrl: string;
   request<T>(method: string, path: string, body?: RequestBody): Promise<T>;
   send(method: string, path: string, body?: RequestBody): Promise<Response>;
   setSession(session: Session | null): void;
@@ -159,12 +175,16 @@ export class UnobaseClient<
   readonly realtime: RealtimeApi;
 
   private readonly baseUrl: string;
+  readonly storageUrl: string;
   private readonly fetchFn: typeof fetch;
   readonly mode: AuthMode;
   private sessionToken: string | null;
 
   constructor(options: ClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
+    this.storageUrl = (
+      options.storageUrl || `${this.baseUrl}/storage/public`
+    ).replace(/\/+$/, '');
     this.mode =
       options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
     this.sessionToken = options.token ?? null;
@@ -392,12 +412,26 @@ export class AuthApi {
 export class StorageApi {
   constructor(private readonly client: Transport) {}
 
-  /** Uploads a private file. `name` is required for a Blob that is not a File. */
-  upload(file: Blob, name?: string): Promise<StoredFile> {
+  /**
+   * Uploads a file: private, or public with `{ public: true }` (then shown with {@link publicUrl}). The second
+   * argument may be the name alone (required for a Blob that is not a File).
+   */
+  upload(file: Blob, options?: string | UploadOptions): Promise<StoredFile> {
+    const { name, public: isPublic } =
+      typeof options === 'string' ? { name: options } : (options ?? {});
     const form = new FormData();
     const fileName = name ?? (isNamed(file) ? file.name : 'file');
     form.append('file', file, fileName);
+    if (isPublic) form.append('public', 'true');
     return this.client.request<StoredFile>('POST', '/storage/files', form);
+  }
+
+  /**
+   * The URL of a public file, for an `<img src>` or a link: read straight from the storage when `storageUrl` is
+   * set (no backend, no login), otherwise from the backend.
+   */
+  publicUrl(id: string): string {
+    return `${this.client.storageUrl}/${encodeURIComponent(id)}`;
   }
 
   /** My files, newest first. */
@@ -405,7 +439,7 @@ export class StorageApi {
     return this.client.request<StoredFile[]>('GET', '/storage/files');
   }
 
-  /** Downloads one of my files. */
+  /** Downloads one of my files (public or not). */
   async download(id: string): Promise<Blob> {
     return (
       await this.client.send('GET', `/storage/files/${encodeURIComponent(id)}`)
@@ -1092,6 +1126,8 @@ class LiveSocket {
 export interface FrontendConfig {
   /** The backend's URL, e.g. `https://api.example.com`. Empty: the page's own origin. */
   backendUrl: string;
+  /** Where public files are read from (ClientOptions.storageUrl). Empty: from the backend. */
+  storageUrl: string;
 }
 
 /**
@@ -1111,17 +1147,24 @@ export async function loadConfig(
   const response = await fetchFn(target, { cache: 'no-store' });
   const type = response.headers.get('Content-Type') ?? '';
   if (response.status === 404 || (response.ok && type.includes('text/html'))) {
-    return { backendUrl: '' };
+    return { backendUrl: '', storageUrl: '' };
   }
   if (!response.ok) {
     throw new Error(`Unobase client: ${url}: HTTP ${response.status}`);
   }
-  const body = (await response.json()) as { backendUrl?: unknown };
+  const body = (await response.json()) as {
+    backendUrl?: unknown;
+    storageUrl?: unknown;
+  };
   const backendUrl = body.backendUrl ?? '';
+  const storageUrl = body.storageUrl ?? '';
   if (typeof backendUrl !== 'string') {
     throw new Error(`Unobase client: ${url}: backendUrl must be a string`);
   }
-  return { backendUrl };
+  if (typeof storageUrl !== 'string') {
+    throw new Error(`Unobase client: ${url}: storageUrl must be a string`);
+  }
+  return { backendUrl, storageUrl };
 }
 
 /** Creates a client. See {@link ClientOptions}; the type parameters type `rpc` and the custom endpoints. */

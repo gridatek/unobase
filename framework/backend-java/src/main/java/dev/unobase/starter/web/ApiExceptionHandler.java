@@ -56,9 +56,15 @@ public class ApiExceptionHandler {
     @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
     ResponseEntity<Map<String, String>> handleMissingFile(Exception e) {
         if (e instanceof MaxUploadSizeExceededException) {
-            return body(HttpStatus.CONTENT_TOO_LARGE, "payload_too_large", "The file is too large");
+            return tooLarge(properties.getStorage().getMaxFileSizeMb());
         }
         return body(HttpStatus.BAD_REQUEST, "missing_file", "A file is required (multipart field \"file\")");
+    }
+
+    /** 413 {@code payload_too_large}, the same message as the Node backend's. */
+    public static ResponseEntity<Map<String, String>> tooLarge(int maxFileSizeMb) {
+        return body(HttpStatus.CONTENT_TOO_LARGE, "payload_too_large",
+                "The file is too large (at most " + maxFileSizeMb + " MB)");
     }
 
     @ExceptionHandler(DataAccessException.class)

@@ -2,6 +2,7 @@ package dev.unobase.starter.web;
 
 import java.util.Map;
 
+import dev.unobase.starter.UnobaseProperties;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -20,15 +21,21 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class RequestErrorHandler {
 
+    private final UnobaseProperties properties;
+
+    public RequestErrorHandler(UnobaseProperties properties) {
+        this.properties = properties;
+    }
+
     /** No endpoint for this path. */
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<Map<String, String>> handleNotFound(NoResourceFoundException e) {
         return ApiExceptionHandler.body(HttpStatus.NOT_FOUND, "not_found", "Not found");
     }
 
-    /** An upload over spring.servlet.multipart.max-file-size or max-request-size. */
+    /** An upload over UB_STORAGE_MAX_FILE_SIZE_MB (UnobaseAutoConfiguration#unobaseMultipartConfig). */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<Map<String, String>> handleTooLarge(MaxUploadSizeExceededException e) {
-        return ApiExceptionHandler.body(HttpStatus.CONTENT_TOO_LARGE, "payload_too_large", "The file is too large");
+        return ApiExceptionHandler.tooLarge(properties.getStorage().getMaxFileSizeMb());
     }
 }

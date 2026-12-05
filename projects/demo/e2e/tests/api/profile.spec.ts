@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+import { anonymousClient, signup } from '../helpers';
+
+/**
+ * The demo's profile picture (docs/storage.md, "Example: a profile picture"): a public file, its id saved on the
+ * profile by SQL (db/functions/R__1_090_profiles.sql), read by anyone without the backend.
+ */
+const picture = (isPublic: boolean) => ({
+  multipart: {
+    file: {
+      name: 'me.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('a picture'),
+    },
+    ...(isPublic ? { public: 'true' } : {}),
+  },
+});
+
+test('a profile picture: upload it as a public file, save it on the profile, anyone can read it', async () => {
+  const user = await signup();
+  // No picture yet.
+  const profile = await (await user.api.post('/rpc/my_profile', { data: {} })).json();
+  expect(profile.avatar_file_id).toBeNull();
+
+  const file = await (await user.api.post('/storage/files', picture(true))).json();
+  expect(file.public).toBe(true);
+  const saved = await user.api.post('/rpc/set_avatar', {
+    data: { file_id: file.id },
+  });
+  expect(saved.status()).toBe(200);
+  expect((await saved.json()).avatar_file_id).toBe(file.id);
+  expect((await (await user.api.post('/rpc/my_profile', { data: {} })).json()).avatar_file_id).toBe(file.id);
+
+  // Anyone, without logging in: from the backend, and straight from the storage when it has a web address.
+  const anon = await anonymousClient();
+  const read = await anon.get(`/storage/public/${file.id}`);
+  expect(read.status()).toBe(200);
+  expect(read.headers()['content-type']).toBe('image/png');
+  expect(await read.text()).toBe('a picture');
+  const storageUrl = process.env['E2E_STORAGE_URL'];
+  if (storageUrl) {
+    const direct = await fetch(`${storageUrl}/${file.id}`);
+    expect(direct.status).toBe(200);
+    expect(direct.headers.get('content-type')).toBe('image/png');
+    expect(await direct.text()).toBe('a picture');
+  }
+  await anon.dispose();
+
+  // Deleting the file removes the picture from the profile.
+  expect((await user.api.delete(`/storage/files/${file.id}`)).status()).toBe(204);
+  expect((await (await user.api.post('/rpc/my_profile', { data: {} })).json()).avatar_file_id).toBeNull();
+  expect((await (await anonymousClient()).get(`/storage/public/${file.id}`)).status()).toBe(404);
+});
+
+test('the picture must be a public file of mine; null removes it; login required', async () => {
+  const alice = await signup();
+  const bob = await signup();
+  const privateFile = await (await alice.api.post('/storage/files', picture(false))).json();
+  const bobsFile = await (await bob.api.post('/storage/files', picture(true))).json();
+
+  for (const fileId of [privateFile.id, bobsFile.id]) {
+    const refused = await alice.api.post('/rpc/set_avatar', {
+      data: { file_id: fileId },
+    });
+    expect(refused.status()).toBe(400);
+    expect(await refused.json()).toEqual({
+      error: 'function_error',
+      message: 'The profile picture must be a public file you uploaded',
+    });
+  }
+
+  const mine = await (await alice.api.post('/storage/files', picture(true))).json();
+  await alice.api.post('/rpc/set_avatar', { data: { file_id: mine.id } });
+  const removed = await alice.api.post('/rpc/set_avatar', {
+    data: { file_id: null },
+  });
+  expect((await removed.json()).avatar_file_id).toBeNull();
+  // Bob's profile is his own.
+  const bobs = await (await bob.api.post('/rpc/my_profile', { data: {} })).json();
+  expect(bobs.avatar_file_id).toBeNull();
+  expect(bobs.user_id).not.toBe((await removed.json()).user_id);
+
+  const anon = await anonymousClient();
+  expect((await anon.post('/rpc/set_avatar', { data: { file_id: mine.id } })).status()).toBe(403);
+  expect((await anon.post('/rpc/my_profile', { data: {} })).status()).toBe(403);
+  await anon.dispose();
+});

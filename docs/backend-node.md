@@ -110,7 +110,7 @@ The same endpoints as the Java backend ([backend.md](backend.md#endpoints-provid
 | `src/app.ts` (who is calling, access rules) | `UnobaseAutoConfiguration` security rules |
 
 - **Access rules:** signup, login, logout, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise). A project adds routes with `start({ configure: (app, { db }) => … })`, reads the user with `requireUser(c)` and runs SQL as that user with `db.asUser(user.id, …)`.
-- **Uploads:** at most 10 MB (413 above), like the Java backend.
+- **Uploads:** at most `UB_STORAGE_MAX_FILE_SIZE_MB` (10 MB by default; 413 above), of the types `UB_STORAGE_ALLOWED_TYPES` lists (415 otherwise), like the Java backend ([storage.md](storage.md#limits)).
 - **Small differences** that the Playwright tests don't depend on: an unknown path answers 404 `{"error":"not_found"}` (and a wrong method also 404) where Spring answers 405 or its own error body; a malformed auth body or a missing upload field gets an `invalid_body` / `missing_file` code where Spring gives a generic 400.
 - **Exposed functions** are read from the catalog and cached, as in the Java backend. In dev mode, at most once a second, both backends look at the latest entry of Flyway's history table and reload the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
 
