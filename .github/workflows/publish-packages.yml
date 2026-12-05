@@ -6,6 +6,8 @@ name: Publish server and CLI
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
 # Auth: npm trusted publishing (OIDC), set up in each package's settings on npmjs.com. The first version of a new
 # package name is published with a temporary token instead (docs/cli.md).
+# First release (0.1.0): this run also passes the repository secret NPM_TOKEN (publish rights on @unobase). npm tries
+# OIDC first and falls back to the token. Remove registry-url and NODE_AUTH_TOKEN once trusted publishing is on.
 
 on:
   push:
@@ -27,6 +29,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          registry-url: https://registry.npmjs.org # TEMPORARY (first release), see above
 
       - name: Check npm supports trusted publishing (11.5.1+)
         run: |
@@ -73,3 +76,5 @@ jobs:
         run: |
           npm publish --provenance --access public ./dist-packages/server
           npm publish --provenance --access public ./dist-packages/cli
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # TEMPORARY (first release), see above
