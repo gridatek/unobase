@@ -130,9 +130,9 @@ test('custom endpoints, typed by the project spec (api/openapi.yaml)', async () 
   expect((other as UnobaseError).status).toBe(404);
   expect((other as UnobaseError).code).toBe('not_found');
 
-  // Paths not in the map: untyped, as before.
-  const untyped = await client.get<{ status: string }>('/actuator/health');
-  expect(untyped.status).toBe('UP');
+  // Paths not in the map: untyped, as before (a path the frontend's proxy forwards, as the tests may go through it).
+  const untyped = await client.get<{ email: string }>('/auth/me');
+  expect(untyped.email).toBe((await client.auth.me())!.email);
 });
 
 test('typed endpoint calls are checked by the compiler', () => {
