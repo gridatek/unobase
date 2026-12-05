@@ -17,8 +17,10 @@ server:
   port: ${UB_BACKEND_PORT:10101}
 
 unobase:
-  # The environment and dev mode come only from UB_ENV and UB_DEV_MODE, never from this file: the starter reads
-  # them and refuses them here (docs/configuration.md#dev-mode-and-environment).
+  # Decided by UB_ENV and UB_DEV_MODE: this file may repeat them, as here, but the backend refuses to start if it
+  # contradicts them (docs/configuration.md#dev-mode-and-environment). Unset: local, and dev mode off.
+  environment: ${UB_ENV:local}
+  dev-mode: ${UB_DEV_MODE:false}
   db:
     location: ${UB_DB_LOCATION:../db}
   api:

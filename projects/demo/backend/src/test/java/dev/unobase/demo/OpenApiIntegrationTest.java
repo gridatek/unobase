@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * from PostgreSQL. Dev mode off (404) is covered by the Playwright API tests. The Node backend has the same tests
  * (framework/backend-node/test/openapi.it.ts), and CI checks that both serve the same document.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "unobase.dev-mode=true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "UB_DEV_MODE=true")
 class OpenApiIntegrationTest {
 
     static final Network NETWORK = Network.newNetwork();

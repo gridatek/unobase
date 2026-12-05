@@ -79,13 +79,6 @@ class UnobaseProfilesTest {
     }
 
     @Test
-    void theSpringPropertiesWorkToo() {
-        try (ConfigurableApplicationContext context = run("--unobase.environment=staging", "--unobase.dev-mode=on")) {
-            assertThat(context.getEnvironment().getActiveProfiles()).containsExactlyInAnyOrder("staging", "devMode");
-        }
-    }
-
-    @Test
     void devModeLoadsNoConfigFile() {
         // unobase-profiles/application-devMode.yml exists only to prove that it is never read.
         try (ConfigurableApplicationContext context = run("--UB_DEV_MODE=true")) {
@@ -95,15 +88,27 @@ class UnobaseProfilesTest {
     }
 
     @Test
-    void aConfigFileCantSetDevMode() {
-        assertThatThrownBy(() -> runFrom("unobase-profiles-in-yml").close())
-                .hasMessageContaining("Unobase: unobase.dev-mode is set in a config file")
-                .hasMessageContaining("Set UB_ENV and UB_DEV_MODE as environment variables");
+    void aConfigFileMayRepeatTheVariablesButNotContradictThem() {
+        try (ConfigurableApplicationContext context = runFrom("unobase-profiles-in-yml", "--UB_ENV=staging",
+                "--UB_DEV_MODE=yes")) {
+            assertThat(context.getEnvironment().getActiveProfiles()).containsExactlyInAnyOrder("staging", "devMode");
+        }
+        // dev-mode: true committed, UB_DEV_MODE unset (a production server): refused.
+        assertThatThrownBy(() -> runFrom("unobase-profiles-in-yml", "--UB_ENV=staging").close())
+                .hasMessageContaining("Unobase: unobase.dev-mode is true in class path resource "
+                        + "[unobase-profiles-in-yml/application.yml]")
+                .hasMessageContaining("but UB_DEV_MODE is false")
+                .hasMessageContaining("dev-mode: ${UB_DEV_MODE:false}");
+        assertThatThrownBy(() -> runFrom("unobase-profiles-in-yml", "--UB_ENV=production", "--UB_DEV_MODE=true")
+                .close())
+                .hasMessageContaining("Unobase: unobase.environment is staging in class path resource")
+                .hasMessageContaining("but UB_ENV is production");
     }
 
     @Test
     void devModeMustBeABoolean() {
-        assertThatThrownBy(() -> run("--UB_DEV_MODE=maybe").close()).hasMessageContaining("unobase.dev-mode");
+        assertThatThrownBy(() -> run("--UB_DEV_MODE=maybe").close())
+                .hasMessageContaining("Unobase: UB_DEV_MODE must be true or false, got: maybe");
     }
 
     @Test

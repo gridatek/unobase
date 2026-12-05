@@ -107,7 +107,7 @@ Off is the default, so a server that forgets the variable is safe. Only the dev 
 
 **Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets). Only the three names are accepted, so a typo can't silently skip the seeds.
 
-Both settings come **only from `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers), never from a project's config files: a `dev-mode: true` committed in `application.yml` would ship dev mode to production. The Java backend stops at startup if an `application*.yml` sets `unobase.environment` or `unobase.dev-mode`; the Node backend reads only environment variables.
+Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers). A Java project's `application*.yml` may repeat them (`dev-mode: ${UB_DEV_MODE:false}`, as the demo does) but not contradict them: a `dev-mode: true` committed while `UB_DEV_MODE` is unset, as on a production server, stops the backend at startup with a message naming the file and line. The Node backend reads only environment variables.
 
 ### Spring profiles (Java backend)
 

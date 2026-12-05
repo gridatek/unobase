@@ -1,3 +1,4 @@
-# Not allowed: dev mode comes from UB_DEV_MODE only.
+# Allowed only when UB_DEV_MODE is true and UB_ENV is staging.
 unobase:
+  environment: staging
   dev-mode: true

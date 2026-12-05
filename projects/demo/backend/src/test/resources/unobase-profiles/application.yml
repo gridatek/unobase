@@ -1,2 +1,6 @@
 probe:
   file: application.yml
+# As in a project (projects/demo/backend/src/main/resources/application.yml): repeats the variables, so always agrees.
+unobase:
+  environment: ${UB_ENV:local}
+  dev-mode: ${UB_DEV_MODE:false}
