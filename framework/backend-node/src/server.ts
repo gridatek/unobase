@@ -1,3 +1,4 @@
+import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { serve } from '@hono/node-server';
@@ -9,6 +10,7 @@ import type { UnobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import type { RealtimeHub } from './realtime/hub.ts';
+import type { LiveHub } from './realtime/live.ts';
 import { createFileStore, type FileStore } from './storage/store.ts';
 
 export interface StartOptions {
@@ -29,6 +31,8 @@ export interface RunningServer {
   store: FileStore;
   /** Realtime events of this instance (docs/realtime.md). */
   realtime: RealtimeHub;
+  /** Live channels of this instance (docs/realtime.md). */
+  live: LiveHub;
   /** The port actually listened on (useful with `BACKEND_PORT=0`). */
   port: number;
   /** Stops accepting requests, then closes the database pool. */
@@ -54,7 +58,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
 
   const store = createFileStore(config.storage);
   log(`storage = ${store.description}`);
-  const { app, realtime } = createApp({ config, db, store });
+  const { app, realtime, live } = createApp({ config, db, store });
   options.configure?.(app, { config, db, store });
   await realtime.start();
 
@@ -62,6 +66,8 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     const s = serve({ fetch: app.fetch, port: config.port }, () => resolve(s));
     s.once('error', reject);
   });
+  live.attach(server as unknown as HttpServer);
+  await live.start();
   const port = (server.address() as AddressInfo).port;
   log(`listening on port ${port}`);
 
@@ -70,6 +76,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     (closing ??= (async () => {
       // Open streams would keep the server from closing: end them first.
       await realtime.stop();
+      await live.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await db.close();
     })());
@@ -89,7 +96,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
     process.once('SIGTERM', stop);
   }
 
-  return { config, db, app, store, realtime, port, close };
+  return { config, db, app, store, realtime, live, port, close };
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

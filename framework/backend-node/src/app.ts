@@ -9,6 +9,7 @@ import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { openApiRoutes } from './openapi/routes.ts';
 import { RealtimeHub } from './realtime/hub.ts';
+import { LiveHub } from './realtime/live.ts';
 import { realtimeRoutes } from './realtime/routes.ts';
 import { FunctionRegistry } from './rpc/registry.ts';
 import { rpcRoutes } from './rpc/routes.ts';
@@ -27,6 +28,8 @@ export interface UnobaseApp {
   functions: FunctionRegistry;
   /** Realtime events (docs/realtime.md); `start()` starts and stops it with the server. */
   realtime: RealtimeHub;
+  /** Live channels over WebSocket (docs/realtime.md); `start()` attaches it to the HTTP server. */
+  live: LiveHub;
 }
 
 /**
@@ -58,7 +61,11 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
   const functions = new FunctionRegistry(db, { checkIntervalMs: config.mode === 'dev' ? 1000 : null });
   const realtime = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
-  auth.onLogout((tokenHash) => realtime.closeSession(tokenHash));
+  const live = new LiveHub(db, auth, config.auth.cookieName);
+  auth.onLogout((tokenHash) => {
+    realtime.closeSession(tokenHash);
+    live.closeSession(tokenHash);
+  });
 
   app.onError(createErrorHandler(config.mode));
   app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
@@ -95,5 +102,5 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
     openApiRoutes(app, db, functions);
   }
 
-  return { app, auth, functions, realtime };
+  return { app, auth, functions, realtime, live };
 }

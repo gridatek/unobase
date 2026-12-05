@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import javax.sql.DataSource;
 
@@ -36,6 +37,8 @@ public class RealtimeHub implements SmartLifecycle {
 
     /** The notification {@code realtime.publish()} sends at commit to wake the backends (it carries no data). */
     public static final String WAKE_CHANNEL = "unobase_realtime";
+    /** The notification that relays live channel broadcasts between instances (it carries the message). */
+    public static final String LIVE_CHANNEL = "unobase_realtime_live";
     static final int BATCH = 500;
     private static final long POLL_MILLIS = 1000;
     private static final long CLEANUP_MILLIS = 60 * 60 * 1000;
@@ -106,11 +109,17 @@ public class RealtimeHub implements SmartLifecycle {
     private volatile boolean running;
     private volatile boolean enabled;
     private Thread listener;
+    private volatile Consumer<String> liveListener = text -> { };
 
     public RealtimeHub(UnobaseDb db, DataSource dataSource, int retentionHours) {
         this.db = db;
         this.dataSource = dataSource;
         this.retentionHours = retentionHours;
+    }
+
+    /** Receives the live channel broadcasts relayed by other instances (NOTIFY {@link #LIVE_CHANNEL}). */
+    public void onLive(Consumer<String> listener) {
+        this.liveListener = listener;
     }
 
     /** False when the database has no {@code realtime.events} table (no realtime migration): 404 on the route. */
@@ -123,12 +132,13 @@ public class RealtimeHub implements SmartLifecycle {
         Boolean found = db.asSystem(jdbc -> jdbc.sql("SELECT to_regclass('realtime.events') IS NOT NULL")
                 .query(Boolean.class).single());
         running = true;
-        if (!Boolean.TRUE.equals(found)) {
-            log.warn("Unobase: realtime is off: no realtime.events table (see docs/realtime.md)");
-            return;
+        if (Boolean.TRUE.equals(found)) {
+            position = new Position(xmin(), 0);
+            enabled = true;
+        } else {
+            log.warn("Unobase: realtime events are off: no realtime.events table (see docs/realtime.md)");
         }
-        position = new Position(xmin(), 0);
-        enabled = true;
+        // Also without events: it relays live channel broadcasts between instances.
         listener = Thread.ofPlatform().name("unobase-realtime").daemon().start(this::listen);
     }
 
@@ -231,6 +241,8 @@ public class RealtimeHub implements SmartLifecycle {
     /** The listener thread: waits for a NOTIFY at most a second, then reads; reconnects when the connection drops. */
     private void listen() {
         long lastCleanup = System.currentTimeMillis();
+        long lastRead = 0;
+        boolean catchUp = true;
         Connection connection = null;
         while (running) {
             try {
@@ -239,16 +251,33 @@ public class RealtimeHub implements SmartLifecycle {
                     connection.setAutoCommit(true);
                     try (Statement statement = connection.createStatement()) {
                         statement.execute("LISTEN " + WAKE_CHANNEL);
+                        statement.execute("LISTEN " + LIVE_CHANNEL);
                     }
+                    catchUp = true;
                 }
                 PGNotification[] notifications = connection.unwrap(PGConnection.class)
                         .getNotifications((int) POLL_MILLIS);
                 if (!running) {
                     break;
                 }
-                // Woken or not: read (also catches up after a reconnect, and after a slow transaction ends).
-                readNew();
-                if (System.currentTimeMillis() - lastCleanup > CLEANUP_MILLIS) {
+                boolean woken = catchUp;
+                if (notifications != null) {
+                    for (PGNotification notification : notifications) {
+                        if (LIVE_CHANNEL.equals(notification.getName())) {
+                            liveListener.accept(notification.getParameter());
+                        } else {
+                            woken = true;
+                        }
+                    }
+                }
+                // Read when woken, and at least every second (catches up after a reconnect, and after a slow
+                // transaction ends); live broadcasts alone don't cause reads.
+                if (enabled && (woken || System.currentTimeMillis() - lastRead >= POLL_MILLIS)) {
+                    lastRead = System.currentTimeMillis();
+                    catchUp = false;
+                    readNew();
+                }
+                if (enabled && System.currentTimeMillis() - lastCleanup > CLEANUP_MILLIS) {
                     lastCleanup = System.currentTimeMillis();
                     cleanup();
                 }

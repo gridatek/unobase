@@ -16,6 +16,7 @@ import dev.unobase.starter.db.MigrationCheck;
 import dev.unobase.starter.db.UnobaseDb;
 import dev.unobase.starter.openapi.OpenApiController;
 import dev.unobase.starter.realtime.RealtimeController;
+import dev.unobase.starter.realtime.LiveHub;
 import dev.unobase.starter.realtime.RealtimeHub;
 import dev.unobase.starter.rpc.FunctionRegistry;
 import dev.unobase.starter.rpc.RpcController;
@@ -47,6 +48,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.socket.config.annotation.EnableWebSocket;
+import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
+import org.springframework.web.socket.server.standard.ServletServerContainerFactoryBean;
 
 /**
  * Unobase auto-configuration: database startup check, auto-exposed SQL functions,
@@ -54,6 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
 @EnableConfigurationProperties(UnobaseProperties.class)
+@EnableWebSocket
 @Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class,
         RequestErrorHandler.class, OpenApiController.class, RealtimeController.class})
 public class UnobaseAutoConfiguration {
@@ -141,6 +146,8 @@ public class UnobaseAutoConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/signup", "/auth/login", "/auth/logout").permitAll()
                         .requestMatchers("/rpc/**").permitAll()
+                        // Live channels: the socket logs in itself (cookie or auth message), docs/realtime.md
+                        .requestMatchers("/realtime/socket").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         // Dev mode only; 404 in prod mode, for everyone (docs/openapi.md)
                         .requestMatchers("/openapi.json", "/docs").permitAll()
@@ -161,6 +168,34 @@ public class UnobaseAutoConfiguration {
         RealtimeHub hub = new RealtimeHub(db, dataSource, properties.getRealtime().getRetentionHours());
         authService.onLogout(hub::closeSession);
         return hub;
+    }
+
+    /** Live channels over WebSocket (docs/realtime.md); broadcasts from other instances arrive through the hub. */
+    @Bean
+    @ConditionalOnMissingBean
+    LiveHub unobaseLiveHub(UnobaseDb db, AuthService authService, RealtimeHub hub, UnobaseProperties properties) {
+        LiveHub live = new LiveHub(db, authService, properties.getAuth().getCookieName());
+        hub.onLive(live::relayed);
+        authService.onLogout(live::closeSession);
+        return live;
+    }
+
+    /**
+     * {@code /realtime/socket}. Any origin may connect: a token logs in from anywhere, and the session cookie is only
+     * accepted from the backend's own origin (checked by {@link LiveHub}).
+     */
+    @Bean
+    WebSocketConfigurer unobaseLiveSocket(LiveHub live) {
+        return registry -> registry.addHandler(live, LiveHub.SOCKET_PATH).addInterceptors(live).setAllowedOrigins("*");
+    }
+
+    /** Messages of up to 16 KB, like the Node backend. */
+    @Bean
+    @ConditionalOnMissingBean
+    ServletServerContainerFactoryBean unobaseWebSocketContainer() {
+        ServletServerContainerFactoryBean container = new ServletServerContainerFactoryBean();
+        container.setMaxTextMessageBufferSize(16 * 1024);
+        return container;
     }
 
     // ---- Storage -----------------------------------------------------------------------------

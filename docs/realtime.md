@@ -1,6 +1,6 @@
 # Realtime
 
-> Status: events over SSE are built (steps 1 and 2); live channels over WebSocket are not yet. See [Implementation order](#implementation-order).
+> Status: events over SSE and live channels over WebSocket are built (steps 1 to 3); presence is next. See [Implementation order](#implementation-order).
 
 Clients receive changes as they happen, without polling. Two transports, each for what it does best:
 
@@ -117,28 +117,43 @@ data: {}
 
 ## Live channels (WebSocket)
 
-For messages that only matter now: not stored, delivered to whoever is in the channel.
+For messages that only matter now (typing, cursors, a chat message in flight): not stored, delivered to whoever is in the channel at that moment. A client that is disconnected misses them; for anything that must not be lost, use events.
 
-- **One WebSocket per tab** (`GET /realtime/socket`), for all its channels.
-- **Messages:** JSON, one format.
+- **One WebSocket per tab** (`GET /realtime/socket`), for all its channels, opened on first use.
+- **Same channels, same rule:** joining runs `realtime.authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
+- **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
+- **Login required.** Browsers: the session cookie, sent when the socket opens (only from the same origin as the backend: the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
+
+### Messages
+
+JSON text messages, one object each, with a `type`. Any client message may carry a `ref` (a string of up to 50 characters), echoed in the answer to it (`joined`, `left`, `error`), to match them.
 
 ```
-client → server:  join {channel}  leave {channel}
-                  broadcast {channel, event, payload}
-                  presence {channel, state}            (who I am / what I'm doing)
-                  ping
-server → client:  joined {channel, presence: [...]}
-                  broadcast {channel, event, payload, from}
-                  presence {channel, joins: [...], leaves: [...]}
-                  error {code, message, channel?}
-                  pong
+client → server
+  {"type": "auth", "token": "…"}                                  token clients, first
+  {"type": "join", "channel": "room:lobby"}
+  {"type": "leave", "channel": "room:lobby"}
+  {"type": "broadcast", "channel": "room:lobby", "event": "typing", "payload": {"on": true}}
+  {"type": "ping"}                                                 every 25 seconds
+
+server → client
+  {"type": "ready", "user": {"id": "…", "email": "…"}}             logged in: joins can start
+  {"type": "joined", "channel": "room:lobby"}
+  {"type": "left", "channel": "room:lobby"}
+  {"type": "broadcast", "channel": "room:lobby", "event": "typing", "payload": {"on": true}, "from": "<user id>"}
+  {"type": "error", "code": "…", "message": "…", "channel": "…"}   channel when it is about one
+  {"type": "pong"}
 ```
 
-- **Same channels, same rule:** joining runs `realtime.authorize(channel)`, like an event subscription.
-- **Across backend instances:** a broadcast is relayed through `NOTIFY`, so every instance delivers it to its own sockets in that channel. (Payload limit: a few KB, below PostgreSQL's 8 KB.)
-- **Presence that survives a crash:** each connection's state is kept in `realtime.presence` (channel, connection, user, state, last seen), updated by heartbeats; entries not seen for a while are removed, so a backend that crashes doesn't leave ghosts.
-- **Login:** the session cookie when the WebSocket opens (browsers), or a token in the first message (other clients); never in the URL, which ends up in logs.
-- **Robust connection:** heartbeats both ways, automatic reconnect with increasing delays, channels re-joined after a reconnect. Logout or an expired session closes the socket.
+- **Broadcasts** go to every other connection in the channel, on every instance, including the sender's other tabs and devices, but not back to the sending connection. Only a connection that joined the channel may broadcast to it. `event` follows the same rule as event names in SQL; `payload` is any JSON of at most 4 KB.
+- **Errors** (the socket stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels` (20 per socket), `payload_too_large`, `rate_limited` (more than 30 messages in a second: the message is dropped).
+- **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client reconnects after anything but `4401`.
+- **Checks every 30 seconds:** the session is still valid (otherwise `4401`), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
+- **Slow clients:** a connection that can't keep up (messages pile up) is closed; it reconnects.
+
+### Presence (step 4)
+
+Each connection's state will be kept in `realtime.presence` (channel, connection, user, state, last seen), updated by heartbeats; entries not seen for a while are removed, so a backend that crashes doesn't leave ghosts. Messages: `track {channel, state}` from the client, `presence {channel, joins, leaves}` from the server, and the current members in `joined`.
 
 ## Client
 
@@ -150,17 +165,26 @@ client.realtime.onError((e) => console.warn(e.code)); // 401, 403 or 400: stoppe
 stop();                                                // the stream closes with the last handler
 
 // Live channels (WebSocket): opens the socket on first use, shares it.
-const room = client.realtime.channel('room:general');
-room.on('typing', ({ payload, from }) => showTyping(from));
-room.broadcast('typing', { on: true });
-room.track({ name: 'Ada' });                  // presence
-room.onPresence((members) => showOnline(members));
-room.leave();
+const room = client.realtime.channel('room:lobby');
+room.on('typing', ({ payload, from }) => showTyping(from));   // from: the sender's user id
+room.broadcast('typing', { on: true });   // false when not joined yet (or disconnected): not queued
+room.onError((e) => console.warn(e.code)); // channel_forbidden (403), payload_too_large (413), rate_limited (429)
+room.leave();                              // the socket closes with the last channel
+// Step 4: room.track({ name: 'Ada' }) and room.onPresence((members) => …)
 ```
+
+Events:
 
 - **One stream** for all the channels with a handler; adding or removing a channel reconnects it with the new list, from the last position.
 - **Reconnects** after a network error or when the backend ends the stream (1 s, then doubling up to 30 s), with `Last-Event-ID`: missed events are replayed.
 - **Sessions:** logging out closes the stream; logging in reopens it for the handlers still registered (from now, not from the old position). Cookie mode and token mode work the same (the stream is read with `fetch`).
+
+Live channels:
+
+- **One socket** for all the channels; joined once the backend answers `ready`, and joined again after a reconnect (1 s, then doubling up to 30 s). A refused channel isn't joined again until `channel()` is called again.
+- **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. A `4401` close stops it and reaches `client.realtime.onError`.
+- **Heartbeat:** a `ping` every 25 seconds; no `pong` within 10 seconds means the connection is dead: it reconnects.
+- **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `baseUrl` is required there.
 
 ## Database
 
@@ -173,16 +197,18 @@ Realtime adds a `realtime` schema to each project's database (a migration of the
 | `realtime.publish()`, `realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
 | `realtime.authorize()` | Written by the project: who may subscribe to which channel |
 
-In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__1_015_realtime_publish.sql` (publishing), `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `auth` and `storage`. Tests: `framework/backend-node/test/realtime-sql.it.ts`.
+In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__1_015_realtime_publish.sql` (publishing), `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `auth` and `storage`. Tests: `framework/backend-node/test/realtime-sql.it.ts`.
 
 **Order:** each event records its transaction (`tx`, a `xid8`); the backends read events in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 
 ## Infrastructure
 
-- **nginx** (Docker, `projects/demo/frontend/nginx.conf`): `/realtime/events` is forwarded with buffering off and a one-hour read timeout (the backend sends a comment every 25 seconds). The WebSocket upgrade headers come with step 3.
-- **Angular dev server:** `/realtime` in `proxy.conf.json`.
-- **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. The WebSocket endpoint comes with step 3.
+- **nginx** (Docker, `projects/demo/frontend/nginx.conf`): `/realtime/events` is forwarded with buffering off and a one-hour read timeout (the backend sends a comment every 25 seconds). `/realtime/socket` is forwarded with the WebSocket upgrade headers and `Host` with its port (`$http_host`), which the same-origin check of the cookie needs.
+- **Angular dev server:** `/realtime` in `proxy.conf.json`, with `ws: true`.
+- **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /realtime/socket` is there too (the upgrade); its messages are described here.
 - **Java:** each stream has a virtual thread that writes to the client, so a slow client never holds up the others. The `LISTEN` connection is taken from the pool for the life of the backend. Async dispatches are allowed by the security rules (the end of a stream).
+- **Java live channels:** Spring WebSocket (`spring-boot-starter-websocket`), each session wrapped so sends from several threads are safe and a slow client is closed. Relays from other instances arrive through the same `LISTEN` connection as the events.
+- **Node live channels:** the `ws` library, on the same HTTP server as the app (`start()` attaches it).
 - **A database without the realtime migration:** the backends log a warning at startup and answer `404` on `/realtime/events`.
 
 ## Implementation order
@@ -191,7 +217,9 @@ In the demo: `db/migrations/V5__create_realtime.sql` (tables), `db/functions/R__
 2. ✅ **Events (SSE), both backends:** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
    - Code: `framework/backend-node/src/realtime/` (hub, route, positions) and `framework/backend-java/src/main/java/dev/unobase/starter/realtime/` (the same three).
    - Tests: `framework/backend-node/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E on both backends in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
-3. **Live channels (WebSocket), both backends:** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests.
+3. ✅ **Live channels (WebSocket), both backends:** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).
+   - Code: `framework/backend-node/src/realtime/live.ts` and `channels.ts` (shared with SSE); `LiveHub.java` and `Channels.java`.
+   - Tests: `framework/backend-node/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E on both backends in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).
 4. **Presence:** `track`, presence table and expiry; a small demo (who's online in a project).
 
 ## To decide

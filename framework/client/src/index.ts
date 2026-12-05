@@ -60,6 +60,8 @@ export interface ClientOptions {
   token?: string | null;
   /** Custom `fetch` implementation. Default: the global `fetch`. */
   fetch?: typeof fetch;
+  /** WebSocket implementation for live channels. Default: the global `WebSocket` (browsers, Node 22+). */
+  WebSocket?: WebSocketFactory;
 }
 
 /** An error answered by the backend: `{"error": code, "message": ...}` with an HTTP status. */
@@ -112,9 +114,23 @@ export class UnobaseClient<
     this.fetchFn = f.bind(globalThis);
     this.auth = new AuthApi(this);
     this.storage = new StorageApi(this);
-    this.realtime = new RealtimeApi({
-      open: (path, headers, signal) => this.open(path, headers, signal),
-    });
+    const WebSocketImpl =
+      options.WebSocket ??
+      (globalThis as { WebSocket?: WebSocketFactory }).WebSocket;
+    this.realtime = new RealtimeApi(
+      { open: (path, headers, signal) => this.open(path, headers, signal) },
+      {
+        socketUrl: () => socketUrl(this.baseUrl),
+        createSocket: (url) => {
+          if (!WebSocketImpl)
+            throw new Error(
+              'Unobase client: no WebSocket implementation available',
+            );
+          return new WebSocketImpl(url);
+        },
+        token: () => (this.mode === 'token' ? this.sessionToken : null),
+      },
+    );
   }
 
   /** The current session token (token mode only; always `null` in cookie mode). */
@@ -334,7 +350,29 @@ export class RealtimeApi {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectQueued = false;
 
-  constructor(private readonly transport: StreamTransport) {}
+  private readonly socket: LiveSocket;
+
+  constructor(
+    private readonly transport: StreamTransport,
+    socketTransport: SocketTransport,
+  ) {
+    this.socket = new LiveSocket(socketTransport, (error) => {
+      for (const handler of [...this.errorHandlers]) handler(error);
+    });
+  }
+
+  /**
+   * A live channel (WebSocket): `channel.on(event, handler)`, `channel.broadcast(event, payload)`, `channel.leave()`.
+   * All channels share one socket, opened on first use and reconnected (channels joined again) after a drop.
+   */
+  channel(name: string): LiveChannel {
+    return this.socket.channel(name);
+  }
+
+  /** True while the live channels' socket is open and logged in. */
+  get socketConnected(): boolean {
+    return this.socket.connected;
+  }
 
   /**
    * Calls `handler` for each event named `event` (or `'*'` for all) on `channel`. Returns a function that removes
@@ -395,6 +433,7 @@ export class RealtimeApi {
   close(): void {
     this.handlers.clear();
     this.disconnect();
+    this.socket.close();
   }
 
   /** Called by the client after login and logout. */
@@ -403,6 +442,7 @@ export class RealtimeApi {
     this.lastEventId = null;
     this.disconnect();
     if (loggedIn) this.queueReconnect();
+    this.socket.sessionChanged(loggedIn);
   }
 
   private disconnect(): void {
@@ -515,11 +555,335 @@ export class RealtimeApi {
   }
 }
 
+/** A broadcast received on a live channel (docs/realtime.md, "Live channels"). */
+export interface LiveMessage<P = unknown> {
+  /** The channel as joined, e.g. `room:lobby`. */
+  channel: string;
+  event: string;
+  payload: P;
+  /** The sender's user id. */
+  from: string;
+}
+
+export type LiveHandler<P = unknown> = (message: LiveMessage<P>) => void;
+
+/** The minimal WebSocket the client needs: the browser's, Node's global one, or any compatible implementation. */
+export interface WebSocketLike {
+  readonly readyState: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: { code: number; reason: string }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+}
+
+export type WebSocketFactory = new (url: string) => WebSocketLike;
+
+/** What the live channels need from the client. */
+interface SocketTransport {
+  /** `ws(s)://…/realtime/socket`. */
+  socketUrl(): string;
+  createSocket(url: string): WebSocketLike;
+  /** The token to send in an `auth` message (token mode), or null (cookie mode: the cookie logs in). */
+  token(): string | null;
+}
+
+const ERROR_STATUS: Record<string, number> = {
+  unauthorized: 401,
+  channel_forbidden: 403,
+  payload_too_large: 413,
+  rate_limited: 429,
+};
+
+/**
+ * A live channel (WebSocket, docs/realtime.md): messages that only matter now, sent to whoever is in the channel.
+ * Get one with `client.realtime.channel(name)`; it is joined once the socket is open, and joined again after a
+ * reconnect.
+ */
+export class LiveChannel {
+  readonly name: string;
+  private readonly handlers = new Set<{
+    event: string;
+    handler: LiveHandler<any>;
+  }>();
+  private readonly errorHandlers = new Set<(error: UnobaseError) => void>();
+  private readonly joinedHandlers = new Set<() => void>();
+  /** Joined on the current socket. */
+  joined = false;
+  /** Refused (`channel_forbidden`): not joined again until `channel()` is called again. */
+  refused = false;
+
+  constructor(
+    name: string,
+    private readonly socket: LiveSocket,
+  ) {
+    this.name = name;
+  }
+
+  /** Calls `handler` for each broadcast named `event` (or `'*'` for all). Returns a function that removes it. */
+  on<P = unknown>(event: string, handler: LiveHandler<P>): () => void {
+    const entry = { event, handler };
+    this.handlers.add(entry);
+    return () => this.handlers.delete(entry);
+  }
+
+  /**
+   * Sends to everyone else in the channel (also the user's other tabs and devices). Returns false when it couldn't
+   * be sent (not joined yet, or disconnected): live messages are not queued.
+   */
+  broadcast(event: string, payload: unknown = {}): boolean {
+    if (!this.joined) return false;
+    return this.socket.send({
+      type: 'broadcast',
+      channel: this.name,
+      event,
+      payload,
+    });
+  }
+
+  /** Errors about this channel: `channel_forbidden` (403), `payload_too_large` (413), `rate_limited` (429)… */
+  onError(handler: (error: UnobaseError) => void): () => void {
+    this.errorHandlers.add(handler);
+    return () => this.errorHandlers.delete(handler);
+  }
+
+  /** Joined (after each connect and reconnect). */
+  onJoined(handler: () => void): () => void {
+    this.joinedHandlers.add(handler);
+    return () => this.joinedHandlers.delete(handler);
+  }
+
+  /** Leaves the channel; the socket closes with the last channel. */
+  leave(): void {
+    this.socket.leave(this);
+  }
+
+  /** @internal */
+  receive(message: LiveMessage): void {
+    for (const entry of [...this.handlers]) {
+      if (entry.event === '*' || entry.event === message.event)
+        entry.handler(message);
+    }
+  }
+
+  /** @internal */
+  setJoined(): void {
+    this.joined = true;
+    for (const handler of [...this.joinedHandlers]) handler();
+  }
+
+  /** @internal */
+  fail(error: UnobaseError): void {
+    if (error.code === 'channel_forbidden') {
+      this.joined = false;
+      this.refused = true;
+    }
+    for (const handler of [...this.errorHandlers]) handler(error);
+  }
+}
+
+/** The one WebSocket of a client, shared by its live channels. */
+class LiveSocket {
+  private readonly channels = new Map<string, LiveChannel>();
+  private ws: WebSocketLike | null = null;
+  private ready = false;
+  private retryMs = 1000;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pongTimer: ReturnType<typeof setTimeout> | null = null;
+  private loggedOut = false;
+
+  constructor(
+    private readonly transport: SocketTransport,
+    private readonly onError: (error: UnobaseError) => void,
+  ) {}
+
+  get connected(): boolean {
+    return this.ready;
+  }
+
+  channel(name: string): LiveChannel {
+    let channel = this.channels.get(name);
+    if (channel) {
+      if (channel.refused) {
+        channel.refused = false;
+        if (this.ready) this.send({ type: 'join', channel: name });
+      }
+      return channel;
+    }
+    channel = new LiveChannel(name, this);
+    this.channels.set(name, channel);
+    this.loggedOut = false;
+    if (this.ready) this.send({ type: 'join', channel: name });
+    else if (!this.ws && !this.retryTimer) this.connect();
+    return channel;
+  }
+
+  leave(channel: LiveChannel): void {
+    if (this.channels.get(channel.name) !== channel) return;
+    this.channels.delete(channel.name);
+    channel.joined = false;
+    if (this.channels.size === 0) this.disconnect();
+    else if (this.ready) this.send({ type: 'leave', channel: channel.name });
+  }
+
+  send(message: object): boolean {
+    if (!this.ws || !this.ready) return false;
+    this.ws.send(JSON.stringify(message));
+    return true;
+  }
+
+  close(): void {
+    for (const channel of this.channels.values()) channel.joined = false;
+    this.channels.clear();
+    this.disconnect();
+  }
+
+  sessionChanged(loggedIn: boolean): void {
+    this.disconnect();
+    this.loggedOut = !loggedIn;
+    if (loggedIn && this.channels.size > 0) this.connect();
+  }
+
+  private connect(): void {
+    if (this.loggedOut) return;
+    const ws = this.transport.createSocket(this.transport.socketUrl());
+    this.ws = ws;
+    ws.onopen = () => {
+      const token = this.transport.token();
+      if (token) ws.send(JSON.stringify({ type: 'auth', token }));
+      this.startPings(ws);
+    };
+    ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
+      let message: Record<string, any>;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      this.dispatch(message);
+    };
+    ws.onclose = (event) => {
+      if (this.ws !== ws) return;
+      this.dropped();
+      if (event.code === 4401) {
+        this.loggedOut = true;
+        this.onError(
+          new UnobaseError(
+            401,
+            'unauthorized',
+            event.reason || 'Not logged in',
+          ),
+        );
+        return;
+      }
+      this.scheduleReconnect();
+    };
+    ws.onerror = () => undefined; // followed by onclose
+  }
+
+  private dispatch(message: Record<string, any>): void {
+    switch (message['type']) {
+      case 'ready':
+        this.ready = true;
+        this.retryMs = 1000;
+        for (const channel of this.channels.values()) {
+          if (!channel.refused)
+            this.send({ type: 'join', channel: channel.name });
+        }
+        break;
+      case 'joined':
+        this.channels.get(message['channel'])?.setJoined();
+        break;
+      case 'broadcast':
+        this.channels.get(message['channel'])?.receive({
+          channel: message['channel'],
+          event: message['event'],
+          payload: message['payload'],
+          from: message['from'],
+        });
+        break;
+      case 'pong':
+        if (this.pongTimer) clearTimeout(this.pongTimer);
+        this.pongTimer = null;
+        break;
+      case 'error': {
+        const error = new UnobaseError(
+          ERROR_STATUS[message['code']] ?? 400,
+          message['code'],
+          message['message'],
+        );
+        const channel = message['channel']
+          ? this.channels.get(message['channel'])
+          : undefined;
+        if (channel) channel.fail(error);
+        else this.onError(error);
+        break;
+      }
+    }
+  }
+
+  /** A ping every 25 seconds; no pong within 10 seconds means the connection is dead: reconnect. */
+  private startPings(ws: WebSocketLike): void {
+    this.pingTimer = setInterval(() => {
+      if (this.ws !== ws) return;
+      ws.send(JSON.stringify({ type: 'ping' }));
+      this.pongTimer ??= setTimeout(() => {
+        if (this.ws === ws) ws.close(4000, 'No pong');
+        this.dropped();
+        this.scheduleReconnect();
+      }, 10_000);
+    }, 25_000);
+  }
+
+  private dropped(): void {
+    this.ws = null;
+    this.ready = false;
+    for (const channel of this.channels.values()) channel.joined = false;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.pongTimer) clearTimeout(this.pongTimer);
+    this.pingTimer = null;
+    this.pongTimer = null;
+  }
+
+  private scheduleReconnect(): void {
+    if (this.channels.size === 0 || this.retryTimer) return;
+    const delay = this.retryMs;
+    this.retryMs = Math.min(this.retryMs * 2, 30_000);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (!this.ws && this.channels.size > 0) this.connect();
+    }, delay);
+  }
+
+  private disconnect(): void {
+    const ws = this.ws;
+    this.dropped();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retryMs = 1000;
+    ws?.close(1000, 'Closed by the client');
+  }
+}
+
 /** Creates a client. See {@link ClientOptions}. */
 export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions>(
   options: ClientOptions = {},
 ): UnobaseClient<F> {
   return new UnobaseClient<F>(options);
+}
+
+/** `ws(s)://<host>/realtime/socket` from the backend URL (same origin when it is empty). */
+function socketUrl(baseUrl: string): string {
+  const base =
+    baseUrl || (typeof location === 'undefined' ? '' : location.origin);
+  if (!base)
+    throw new Error(
+      'Unobase client: baseUrl is required for live channels outside a browser',
+    );
+  return base.replace(/^http/, 'ws') + '/realtime/socket';
 }
 
 function isNamed(file: Blob): file is Blob & { name: string } {

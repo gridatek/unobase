@@ -225,6 +225,20 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /realtime/socket:
+    get:
+      tags: [realtime]
+      operationId: realtimeSocket
+      summary: Live channels (WebSocket)
+      description: |
+        A WebSocket upgrade (`Upgrade: websocket`). Broadcasts to the others in a channel, not stored. Logs in with
+        the session cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first
+        message. JSON messages: `join`, `leave`, `broadcast`, `ping` from the client; `ready`, `joined`, `left`,
+        `broadcast`, `error`, `pong` from the backend. See docs/realtime.md, "Live channels".
+      security: []
+      responses:
+        '101':
+          description: Switching to the WebSocket protocol
   /openapi.json:
     get:
       tags: [docs]

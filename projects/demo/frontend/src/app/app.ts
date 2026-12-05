@@ -1,5 +1,13 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
+import type { LiveChannel } from '@unobase/client';
+
 import { Api, Project, StoredFile, User } from './api';
+
+/** A lobby message: a live broadcast, not stored. */
+interface LobbyMessage {
+  name: string;
+  text: string;
+}
 
 @Component({
   selector: 'app-root',
@@ -23,7 +31,11 @@ export class App implements OnInit {
   protected readonly newProject = signal('');
   protected readonly files = signal<StoredFile[]>([]);
 
+  protected readonly lobby = signal<LobbyMessage[]>([]);
+  protected readonly lobbyMessage = signal('');
+
   private listening = false;
+  private lobbyChannel: LiveChannel | null = null;
 
   async ngOnInit(): Promise<void> {
     await this.run(async () => {
@@ -59,6 +71,7 @@ export class App implements OnInit {
     return this.run(async () => {
       await this.client.auth.logout();
       this.user.set(null);
+      this.lobby.set([]);
       this.projects.set([]);
       this.files.set([]);
     });
@@ -124,6 +137,27 @@ export class App implements OnInit {
     this.client.realtime.onResync(() => {
       if (this.user()) void this.run(() => this.loadData());
     });
+
+    // The lobby: a live channel (WebSocket) for every logged-in user. Messages are not stored: you see those sent
+    // while you are here.
+    this.lobbyChannel = this.client.realtime.channel('room:lobby');
+    this.lobbyChannel.on<LobbyMessage>('message', ({ payload }) => {
+      this.lobby.update((messages) => [...messages, payload].slice(-50));
+    });
+  }
+
+  protected sendToLobby(): void {
+    const text = this.lobbyMessage().trim();
+    const user = this.user();
+    if (!text || !user || !this.lobbyChannel) return;
+    const message: LobbyMessage = { name: user.email, text };
+    // Others receive it; the sender doesn't get its own broadcast back, so it is shown here.
+    if (this.lobbyChannel.broadcast('message', message)) {
+      this.lobby.update((messages) => [...messages, message].slice(-50));
+      this.lobbyMessage.set('');
+    } else {
+      this.error.set('Not connected to the lobby yet');
+    }
   }
 
   private async loadData(): Promise<void> {

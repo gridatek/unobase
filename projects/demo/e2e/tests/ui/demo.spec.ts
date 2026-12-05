@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { createClient } from '@unobase/client';
 import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
@@ -74,4 +74,35 @@ test('the project list updates live when a project is created elsewhere', async 
   await expect(page.getByTestId('projects')).toContainText('Made elsewhere', {
     timeout: 10_000,
   });
+});
+
+test('lobby messages reach the other users who are there, live', async ({
+  browser,
+}) => {
+  // Two users, each in their own browser context (own cookie).
+  const pages = [];
+  for (let i = 0; i < 2; i++) {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto('/');
+    await page.getByTestId('email').fill(uniqueEmail());
+    await page.getByTestId('password').fill(PASSWORD);
+    await page.getByTestId('signup').click();
+    await expect(page.getByTestId('current-user')).toBeVisible();
+    pages.push(page);
+  }
+  const [alice, bob] = pages as [Page, Page];
+
+  // Joining takes a moment after login: send until it is accepted.
+  await expect(async () => {
+    await alice.getByTestId('lobby-message').fill('Hello from Alice');
+    await alice.getByTestId('lobby-send').click();
+    await expect(alice.getByTestId('lobby-message')).toHaveValue('', {
+      timeout: 500,
+    });
+  }).toPass({ timeout: 10_000 });
+
+  await expect(bob.getByTestId('lobby')).toContainText('Hello from Alice', {
+    timeout: 10_000,
+  });
+  await expect(alice.getByTestId('lobby')).toContainText('Hello from Alice');
 });

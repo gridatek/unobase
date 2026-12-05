@@ -1,7 +1,6 @@
 package dev.unobase.starter.realtime;
 
 import java.io.IOException;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -11,7 +10,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 import dev.unobase.starter.UnobaseProperties;
 import dev.unobase.starter.auth.AuthService;
@@ -41,9 +39,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 public class RealtimeController {
 
-    /** Same rule as {@code realtime.publish()} (R__…_realtime_publish.sql). */
-    private static final Pattern CHANNEL = Pattern.compile("^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$");
-    private static final int MAX_CHANNELS = 20;
     static final long HEARTBEAT_MILLIS = 25_000;
     static final long CHECK_MILLIS = 30_000;
     /** A client this many events behind is disconnected; it resumes from its last position. */
@@ -79,7 +74,7 @@ public class RealtimeController {
         // Stored names → client names (as sent back in each event).
         Map<String, String> stored = new LinkedHashMap<>();
         for (String name : names) {
-            stored.put(name.equals("user") ? "user:" + user.id() : name, name);
+            stored.put(Channels.stored(name, user.id()), name);
         }
         if (!authorized(user.id(), names)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "channel_forbidden",
@@ -123,11 +118,11 @@ public class RealtimeController {
         for (String part : value.split(",", -1)) {
             names.add(part.trim());
         }
-        if (names.size() > MAX_CHANNELS) {
-            throw ApiException.badRequest("invalid_channel", "At most " + MAX_CHANNELS + " channels per stream");
+        if (names.size() > Channels.MAX_CHANNELS) {
+            throw ApiException.badRequest("invalid_channel", "At most " + Channels.MAX_CHANNELS + " channels per stream");
         }
         for (String name : names) {
-            if (name.length() > 200 || !CHANNEL.matcher(name).matches()) {
+            if (!Channels.isValidChannel(name)) {
                 throw ApiException.badRequest("invalid_channel",
                         "Invalid channel name: " + name.substring(0, Math.min(name.length(), 200)));
             }
@@ -135,41 +130,14 @@ public class RealtimeController {
         return new ArrayList<>(names);
     }
 
-    /** True when the user may subscribe to every channel: {@code user} always, others by realtime.authorize(). */
+    /** True when the user may subscribe to every channel. */
     boolean authorized(UUID userId, List<String> names) {
         for (String name : names) {
-            if (name.equals("user")) {
-                continue;
-            }
-            if (name.startsWith("user:")) {
-                return false; // only through `user`, never another user's
-            }
-            try {
-                Boolean ok = db.asUser(userId, jdbc -> jdbc.sql("SELECT realtime.authorize(?)")
-                        .param(name).query(Boolean.class).optional().orElse(null));
-                if (!Boolean.TRUE.equals(ok)) {
-                    return false;
-                }
-            } catch (RuntimeException e) {
-                // No authorize function (or no realtime schema): only `user` is allowed.
-                String state = sqlState(e);
-                if ("42883".equals(state) || "3F000".equals(state)) {
-                    return false;
-                }
-                throw e;
+            if (!Channels.mayUse(db, userId, name)) {
+                return false;
             }
         }
         return true;
-    }
-
-    private static String sqlState(Throwable t) {
-        while (t != null) {
-            if (t instanceof SQLException sql) {
-                return sql.getSQLState();
-            }
-            t = t.getCause();
-        }
-        return null;
     }
 
     /** One client's stream: the hub's subscriber, and the virtual thread that writes to the client. */

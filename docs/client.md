@@ -85,6 +85,14 @@ client.realtime.onResync(() => reloadEverything()); // events may be missing: re
 
 It reconnects and resumes by itself, closes on logout and reopens on login.
 
+Live channels (WebSocket) carry messages that only matter now, to whoever is in the channel:
+
+```ts
+const lobby = client.realtime.channel('room:lobby');
+lobby.on('message', ({ payload, from }) => show(payload, from));
+lobby.broadcast('message', { text: 'Hello' });
+```
+
 ## In the workspace
 
 Projects in the monorepo use the **local** client, so a change in `framework/client` is tested by the demo in the same commit, before any release.

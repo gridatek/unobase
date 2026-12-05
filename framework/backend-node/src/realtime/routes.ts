@@ -7,12 +7,10 @@ import type { UnobaseConfig } from '../config.ts';
 import { type UnobaseEnv, requireUser } from '../context.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
+import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
 import type { RealtimeEvent, RealtimeHub, Subscriber } from './hub.ts';
 import { formatPosition, parsePosition, type Position } from './position.ts';
 
-/** Same rule as `realtime.publish()` (R__…_realtime_publish.sql). */
-const CHANNEL = /^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$/;
-const MAX_CHANNELS = 20;
 const HEARTBEAT_MS = 25_000;
 const CHECK_MS = 30_000;
 /** A client this many events behind is disconnected; it resumes from its last position. */
@@ -44,7 +42,7 @@ export function realtimeRoutes(
     const token = readToken(c, config.auth.cookieName) ?? '';
     // Client names (as sent back in each event) → stored names.
     const names = parseChannels(c.req.query('channels'));
-    const stored = new Map<string, string>(names.map((name) => [name === 'user' ? `user:${user.id}` : name, name]));
+    const stored = new Map<string, string>(names.map((name) => [storedChannel(name, user.id), name]));
     if (!(await authorized(db, user.id, names))) {
       throw new ApiError(403, 'channel_forbidden', 'Not allowed to subscribe to one of these channels');
     }
@@ -144,30 +142,17 @@ export function parseChannels(raw: string | undefined): string[] {
     throw ApiError.badRequest('invalid_channel', `At most ${MAX_CHANNELS} channels per stream`);
   }
   for (const name of names) {
-    if (name.length > 200 || !CHANNEL.test(name)) {
-      throw ApiError.badRequest('invalid_channel', `Invalid channel name: ${name.slice(0, 200)}`);
+    if (!isValidChannel(name)) {
+      throw ApiError.badRequest('invalid_channel', `Invalid channel name: ${String(name).slice(0, 200)}`);
     }
   }
   return names;
 }
 
-/** True when the user may subscribe to every channel: `user` always, others by `realtime.authorize()` (as the user). */
+/** True when the user may subscribe to every channel. */
 async function authorized(db: Db, userId: string, names: string[]): Promise<boolean> {
   for (const name of names) {
-    if (name === 'user') continue;
-    if (name.startsWith('user:')) return false; // only through `user`, never another user's
-    try {
-      const [row] = await db.asUser(
-        userId,
-        (sql) => sql<{ ok: boolean | null }[]>`SELECT realtime.authorize(${name}) AS ok`,
-      );
-      if (row?.ok !== true) return false;
-    } catch (e) {
-      // No authorize function (or no realtime schema): only `user` is allowed.
-      const code = (e as { code?: string }).code;
-      if (code === '42883' || code === '3F000') return false;
-      throw e;
-    }
+    if (!(await mayUse(db, userId, name))) return false;
   }
   return true;
 }
