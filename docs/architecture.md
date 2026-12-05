@@ -131,7 +131,7 @@ projects/
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
 - **CLI — as an Nx plugin**, not a separate tool (Nx is already the workspace CLI):
   - **Generators** (create files): `nx g @unobase/nx:project <name>` — folders, starter migrations, `compose.yaml`, `.env` with the next free port block · `nx g @unobase/nx:migration <project> <name>` — correct `V<timestamp>__<name>.sql` · `nx g @unobase/nx:function <project> <name>` (and `policy`) — correct `R__<group>_<order>_<name>.sql` with the next order number.
-  - **Targets** (run tasks): `nx run <project>:up`, `nx run <project>:db-reset`, `nx run <project>:codegen` (generate the TypeScript client).
+  - **Targets** (run tasks): `nx run <project>:up`, `nx run <project>:db-reset`, `nx run <project>:api-types` (generate the TypeScript types of the SQL functions; built, see [openapi.md](openapi.md#typescript-types-for-the-client)).
   - **Priority after the POC:** first "create project" (ports + starter files), then "new function / policy" (naming rule).
   - **During the POC:** no CLI — only `demo` exists; files are created by hand, and a few commands live as plain Nx targets or in the README.
 - **Deployment** — to be discussed.

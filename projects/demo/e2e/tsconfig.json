@@ -13,6 +13,9 @@
   "include": ["**/*.ts"],
   "references": [
     {
+      "path": "../frontend"
+    },
+    {
       "path": "../../../framework/client"
     }
   ]

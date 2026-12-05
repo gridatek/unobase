@@ -53,7 +53,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
 - [Storage](docs/storage.md) — private files, local disk or S3-compatible
-- [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI and TypeScript types, in dev mode (fixed spec and Swagger UI built: http://localhost:10101/docs)
+- [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo:api-types`)
 - [TypeScript client](docs/client.md) — `@unobase/client`: auth, typed SQL functions, storage
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables

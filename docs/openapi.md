@@ -1,6 +1,6 @@
 # OpenAPI
 
-> Status: steps 1 and 2 of the [implementation order](#implementation-order) are built: the fixed spec checked by the API tests, and the function spec with Swagger UI in dev mode, in both backends. Step 3 (TypeScript types) is not built yet.
+> Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode in both backends, and generated TypeScript types for the client.
 
 **Try it:** `nx run demo:up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs**. Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
@@ -108,12 +108,37 @@ A column is required in the result when it is `NOT NULL`; otherwise its schema a
 
 ## TypeScript types for the client
 
-Today the function types are written by hand (`DemoFunctions` in `projects/demo/frontend/src/app/api.ts` and in the client tests), and nothing tells you when a SQL function changes.
+The types of `client.rpc` are generated from the database, so they can't drift from the SQL functions.
 
-- **`nx run <project>:api-types`** writes them from the function spec: `projects/<project>/frontend/src/app/api-types.ts`, with the function map (`DemoFunctions`: arguments and result per function) and the row types (`Project`).
-- It connects to the local database (after `nx run <project>:up`), and uses the Node framework's code to build the spec, so no backend has to be running.
-- The file is **committed**. CI regenerates it on a migrated database and fails if it differs: a SQL change without updated types can't be merged.
-- A small generator of our own: the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
+**After changing a SQL function or a table it returns:** `nx run demo:migrate`, then **`nx run demo:api-types`**, and commit `projects/demo/frontend/src/app/api-types.ts` with the SQL change.
+
+```ts
+// projects/demo/frontend/src/app/api-types.ts (generated)
+/** A project, owned by one user. */
+export interface Project {
+  id: string;
+  /** The user who created the project. */
+  owner_id: string;
+  /** From 1 to 200 characters. */
+  name: string;
+  created_at: string;
+}
+
+export interface DemoFunctions {
+  /** Creates a project owned by the logged-in user. */
+  create_project: { args: { project_name: string }; returns: Project };
+  hello: { args: { name?: string }; returns: string };
+  list_my_projects: { args: {}; returns: Project[] };
+  // …
+}
+```
+
+- **How:** `framework/backend-node/src/cli/api-types.ts` connects to the project's local database (after `nx run <project>:up`), builds the document with the Node framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. The project's Nx target gives it the database settings and the names: `--out`, `--name` (`DemoFunctions`).
+- **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
+- **Committed, and checked by CI:** an E2E job runs `nx run demo:api-types-check` on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
+- **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` are `| null`.
+- **Names:** one interface per table or composite type a function uses, named after it in the singular (`private.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
+- **A small generator of our own** (`framework/backend-node/src/openapi/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
 ## Both backends serve the same document
 
@@ -127,4 +152,4 @@ The CI job that runs both backends on one database (`shared-database`) runs in d
 
 1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it (both backends).
 2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode, in both backends; the identical-document check in CI.
-3. **TypeScript types:** `nx run <project>:api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.
+3. **TypeScript types** *(built)*: `nx run <project>:api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.

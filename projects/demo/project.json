@@ -2,7 +2,9 @@
   "name": "demo",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "tags": ["project:demo"],
+  "tags": [
+    "project:demo"
+  ],
   "targets": {
     "up": {
       "executor": "nx:run-commands",
@@ -41,6 +43,34 @@
       "options": {
         "command": "docker compose --profile full down -v",
         "cwd": "projects/demo"
+      }
+    },
+    "api-types": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node framework/backend-node/src/cli/api-types.ts --out projects/demo/frontend/src/app/api-types.ts --name DemoFunctions --command \"nx run demo:api-types\"",
+        "cwd": "{workspaceRoot}",
+        "env": {
+          "DB_HOST": "localhost",
+          "DB_PORT": "10102",
+          "DB_NAME": "demo",
+          "DB_APP_USER": "demo_app",
+          "DB_APP_PASSWORD": "demo_app_local"
+        }
+      }
+    },
+    "api-types-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node framework/backend-node/src/cli/api-types.ts --out projects/demo/frontend/src/app/api-types.ts --name DemoFunctions --command \"nx run demo:api-types\" --check",
+        "cwd": "{workspaceRoot}",
+        "env": {
+          "DB_HOST": "localhost",
+          "DB_PORT": "10102",
+          "DB_NAME": "demo",
+          "DB_APP_USER": "demo_app",
+          "DB_APP_PASSWORD": "demo_app_local"
+        }
       }
     }
   }

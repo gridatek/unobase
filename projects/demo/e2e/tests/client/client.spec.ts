@@ -1,25 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
+import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
  * The TypeScript client (framework/client) against the real backend, in Node (token mode).
  * The browser tests (tests/ui) cover cookie mode, through the Angular app.
  */
-
-interface Project {
-  id: string;
-  owner_id: string;
-  name: string;
-  created_at: string;
-}
-
-interface DemoFunctions {
-  hello: { args: { name?: string }; returns: string };
-  create_project: { args: { project_name: string }; returns: Project };
-  list_my_projects: { args: {}; returns: Project[] };
-  delete_project: { args: { project_id: string }; returns: boolean };
-}
 
 function newClient(): UnobaseClient<DemoFunctions> {
   return createClient<DemoFunctions>({ baseUrl: baseURL() });

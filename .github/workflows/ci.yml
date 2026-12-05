@@ -108,6 +108,13 @@ jobs:
           docker compose logs backend | grep "$BACKEND_STARTED"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
 
+      - name: The generated TypeScript types match the database's functions
+        # Once is enough: the types come from the database, not from the backend (docs/openapi.md).
+        if: matrix.backend == 'node' && matrix.storage == 'local'
+        run: npx nx run demo:api-types-check
+        env:
+          NX_DAEMON: 'false'
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 

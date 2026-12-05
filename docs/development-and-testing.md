@@ -36,7 +36,7 @@ Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · (Mailpit)
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE. After changing a SQL file, run `nx run <project>:migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend in **dev mode**; the Docker images run in **prod mode** (see [Mode and environment](configuration.md#mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](openapi.md)); add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there.
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. After changing a SQL file, run `nx run <project>:migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend in **dev mode**; the Docker images run in **prod mode** (see [Mode and environment](configuration.md#mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](openapi.md)); add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. When a function changes, also run `nx run demo:api-types` to update the frontend's TypeScript types (CI checks they are up to date).
 
 ### 2. Full Docker mode — everything in Docker
 
