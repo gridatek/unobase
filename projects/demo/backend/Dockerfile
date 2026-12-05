@@ -9,7 +9,10 @@ COPY pom.xml ./
 COPY framework/backend-java framework/backend-java
 COPY framework/spec framework/spec
 COPY projects/demo/backend projects/demo/backend
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl projects/demo/backend -am package -DskipTests
+# Not through the root pom's modules: they list every project, and only this one is copied.
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q -N install \
+    && mvn -B -q -f framework/backend-java/pom.xml install -DskipTests \
+    && mvn -B -q -f projects/demo/backend/pom.xml package -DskipTests
 
 FROM eclipse-temurin:25-jre
 # User id 10001, the same as the Node image: both can share the storage volume (docs/backend-node.md).

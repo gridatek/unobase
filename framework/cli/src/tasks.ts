@@ -3,11 +3,10 @@
  * TypeScript types of its API, and its backend in dev mode.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 
-import { chooseBackend, CliError, type Project } from './project.ts';
+import { chooseBackend, CliError, type Project, workspaceRoot } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
 function run(project: Project, command: string, args: string[], options: { cwd?: string } = {}): void {
@@ -154,13 +153,5 @@ function serverPackage(): string {
     return dirname(createRequire(import.meta.url).resolve('@unobase/server/package.json'));
   } catch {
     throw new CliError('@unobase/server is not installed: npm install @unobase/server');
-  }
-}
-
-/** This repository's root (it has tools/mvnw.mjs), above the project; null elsewhere. */
-function workspaceRoot(dir: string): string | null {
-  for (let current = dir; ; current = dirname(current)) {
-    if (existsSync(join(current, 'tools', 'mvnw.mjs'))) return current;
-    if (dirname(current) === current) return null;
   }
 }

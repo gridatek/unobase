@@ -1,6 +1,6 @@
 # The `unobase` command
 
-> Status: built — running a project (`up`, `migrate`, `dev`, `api-types`, `down`, `db-reset`) and creating SQL files (`new …`). Next: `unobase create <name>` (a new project), then publishing the packages so a project can live in its own repository.
+> Status: built — creating a project (`create`, inside this repository), running it (`up`, `migrate`, `dev`, `api-types`, `down`, `db-reset`) and creating SQL files (`new …`). Next: publishing the packages, so a project can live in its own repository.
 
 See also: [development-and-testing.md](development-and-testing.md) · [migrations.md](migrations.md) · [database-structure.md](database-structure.md)
 
@@ -10,6 +10,28 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 - **An npm package**, `@unobase/cli` (`framework/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
 - **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `compose.yaml` and `db/`.
 - **Settings come from the project's files**, never from the command's own config: `.env` (or `.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase.json` for what the commands can't guess.
+
+## Creating a project
+
+```bash
+npx unobase create my-shop                  # Node backend
+npx unobase create my-shop --backend java   # Java backend (--package com.example.shop for its Java package)
+npm install                                 # Node: links the new backend to @unobase/server
+cd projects/my-shop && npx unobase dev
+```
+
+It creates `projects/<name>`, **backend only**: the frontend is the developer's, calling the API with the [client](client.md).
+
+| What | Contents |
+|---|---|
+| `db/` | The framework's SQL, copied from the demo (where CI tests it) and renumbered: callbacks, the auth, storage, realtime, jobs and email migrations (`V1`–`V8`) and their functions; a `realtime.authorize` that refuses every channel but the user's; empty `policies/` and `seeds/` folders. The project owns these files from then on |
+| `backend-node/` or `backend/` | The backend: the Unobase server with the project's settings, ready for its own routes |
+| `compose.yaml` | PostgreSQL, Flyway, RustFS, Mailpit, and the backend's image (the `full` profile) |
+| `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
+| `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
+| `unobase.json`, `project.json`, `README.md` | The backend for `dev`, the Nx targets (`nx run my-shop:dev`, …), how to run and grow it |
+
+The repository is changed so the backend builds: the Node backend joins the npm workspaces (`package.json`), the Java backend the Maven modules (`pom.xml`). The Java image builds its backend alone, not through those modules (only its own folder is in the image).
 
 ## Running a project
 
@@ -62,5 +84,4 @@ Optional, next to `compose.yaml`. The demo's:
 
 ## Later
 
-- **`unobase create <name>`:** a new project, backend only (Node or Java; the frontend is the developer's, with the [client](client.md)): `db/` with the framework's starter SQL, the backend, `compose.yaml`, and `.env` with the next free port block. First inside this repository (`projects/<name>`).
 - **Publishing** `@unobase/cli`, `@unobase/server` and the Spring starter, so a project can live in its own repository (`npx @unobase/cli create my-app`).

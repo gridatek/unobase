@@ -268,3 +268,64 @@ jobs:
         if: always()
         working-directory: projects/demo
         run: docker compose --profile full down -v
+
+  new-project:
+    name: A new project from unobase create (${{ matrix.backend }} backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [node, java]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Create the project (docs/cli.md)
+        run: |
+          npx unobase create ci-app --backend ${{ matrix.backend }}
+          # The Node backend joins the npm workspaces: the lockfile gets it, as on a developer's machine.
+          if [ "${{ matrix.backend }}" = node ]; then npm install --no-audit --no-fund; fi
+
+      - name: Start it in Docker, the backend from its image
+        working-directory: projects/ci-app
+        run: npx unobase up --full
+
+      - name: Sign up, log in, read the user and the API document
+        run: |
+          set -euo pipefail
+          base=http://localhost:10201
+          signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery"}')
+          echo "$signup"
+          token=$(echo "$signup" | jq -r .token)
+          curl -fsS $base/auth/me -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.email == "first@example.com" and .roles == []'
+          curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
+          curl -fsS $base/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
+          # The SQL files a new project can add: a migration and a function, exposed once migrated.
+          cd projects/ci-app
+          npx unobase new migration create_notes
+          echo "CREATE TABLE private.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V9__create_notes.sql
+          npx unobase new function hello_notes
+          npx unobase migrate
+          docker compose --profile full restart backend
+          for i in $(seq 1 60); do curl -fsS -o /dev/null $base/actuator/health && break; sleep 2; done
+          curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+
+      - name: Show container logs
+        if: failure()
+        working-directory: projects/ci-app
+        run: docker compose --profile full logs --no-color
+
+      - name: Stop it
+        if: always()
+        working-directory: projects/ci-app
+        run: docker compose --profile full down -v || true

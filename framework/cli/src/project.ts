@@ -104,3 +104,11 @@ export function chooseBackend(project: Project, requested?: string): 'node' | 'j
   if (java) return 'java';
   throw new CliError('This project has no backend: no backend-node/package.json nor backend/pom.xml.');
 }
+
+/** The Unobase repository's root (it has tools/mvnw.mjs) at or above `dir`; null elsewhere. */
+export function workspaceRoot(dir: string): string | null {
+  for (let current = resolve(dir); ; current = dirname(current)) {
+    if (existsSync(join(current, 'tools', 'mvnw.mjs'))) return current;
+    if (dirname(current) === current) return null;
+  }
+}
