@@ -3,7 +3,7 @@ export { AuthService, type Session } from './auth/service.ts';
 export { hashPassword, verifyPassword } from './auth/passwords.ts';
 export { hashToken, newToken, readToken } from './auth/tokens.ts';
 export { ConfigError, type Env, type Environment, ENVIRONMENTS, loadConfig, type UnobaseConfig } from './config.ts';
-export { type CurrentUser, type UnobaseEnv, requireUser } from './context.ts';
+export { type CurrentUser, type UnobaseEnv, requireRole, requireUser } from './context.ts';
 export { cors, isOrigin } from './cors.ts';
 export { createMailer, type EmailMessage, emailMessage, type Mailer, SEND_EMAIL } from './email/mailer.ts';
 export { createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';

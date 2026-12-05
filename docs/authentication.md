@@ -1,6 +1,6 @@
 # Authentication
 
-> Status: built, in both backends — email and password, with email verification and password reset. Next: roles (see [Later](#later)).
+> Status: built, in both backends — email and password, with email verification, password reset and app roles (e.g. `admin`).
 
 See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md)
 
@@ -26,6 +26,7 @@ From then on it is a regular project migration: the developer can add columns, a
 |---|---|
 | `auth.users` | Email, password hash, created date, `email_verified_at` (when the address was confirmed) |
 | `auth.sessions` | Logged-in sessions — allows logout |
+| `auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V13__create_user_roles.sql`) |
 | `auth.tokens` | The tokens of the links sent by email (verification, password reset): hashed, single use, with an expiry (`V12__auth_email_verification.sql`) |
 
 Project tables can reference users:
@@ -123,7 +124,7 @@ CREATE POLICY own_projects ON private.projects
 | `POST /auth/signup` `{email, password}` | Create an account and log in |
 | `POST /auth/login` `{email, password}` | Log in |
 | `POST /auth/logout` | Log out (deletes the session) |
-| `GET /auth/me` | Current user: `{id, email, emailVerified}` |
+| `GET /auth/me` | Current user: `{id, email, emailVerified, roles}` |
 | `POST /auth/verify-email` `{token}` | Confirm the email address (the link of the verification email) |
 | `POST /auth/resend-verification` | Send the verification email again (logged in) |
 | `POST /auth/forgot-password` `{email}` | Email a password reset link |
@@ -142,7 +143,34 @@ Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?t
 - **Tokens:** random, only their SHA-256 is stored (`auth.tokens`), single use. Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
 - **The emails' text** is in SQL, in the project: `auth.send_verification_email` and `auth.send_password_reset_email` (`db/functions/R__1_025_auth_emails.sql`). Change the wording, add HTML or translate them there.
 
+## Roles
+
+App roles, such as `admin` or `moderator`: a user has any number of them, in `auth.user_roles`. They are **not PostgreSQL roles**: requests still run as `anon` or `authenticated`, and the functions and policies check the app role.
+
+- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Request roles can't write `auth.user_roles`.
+
+  ```sql
+  SELECT auth.grant_role(id, 'admin') FROM auth.users WHERE email = 'me@example.com';
+  SELECT auth.revoke_role(id, 'admin') FROM auth.users WHERE email = 'me@example.com';
+  ```
+
+- **Checked in SQL** with `auth.has_role('admin')` (and `auth.roles()`, the list), in functions and RLS policies:
+
+  ```sql
+  IF NOT auth.has_role('admin') THEN
+      RAISE EXCEPTION 'Only admins can see the overview' USING ERRCODE = '42501';  -- 403 forbidden
+  END IF;
+  ```
+
+  ```sql
+  CREATE POLICY moderators_see_all ON private.posts FOR SELECT USING (auth.has_role('moderator'));
+  ```
+
+- **Checked in code** for custom endpoints: `CurrentUser.requireRole("admin")` in Java, `requireRole(c, 'admin')` in Node; both answer 401 when not logged in and 403 `forbidden` without the role.
+- **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
+- Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
+- **Demo:** `admin_overview` (`db/functions/R__1_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
+
 ## Later
 
-- **Next: roles** beyond `anon` and `authenticated` (e.g. `admin`): giving them to users, and using them in RLS policies and functions.
 - Other login methods (e.g. Google), maybe.

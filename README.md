@@ -2,7 +2,7 @@
 
 A framework to **build apps faster** and **share code between projects**: one backend app and one PostgreSQL database per project, with business logic in SQL functions exposed automatically as an API.
 
-> Status: not released yet, but the base features are built, each in both backends (Java and Node) and tested end to end in CI: authentication, SQL functions as an API (or moved to code), migrations, storage (private and public files), realtime, background jobs, email (with email verification and password reset), OpenAPI with typed client calls. Next: roles. The client is on npm (`@unobase/client`).
+> Status: not released yet, but the base features are built, each in both backends (Java and Node) and tested end to end in CI: authentication, SQL functions as an API (or moved to code), migrations, storage (private and public files), realtime, background jobs, email (with email verification and password reset), roles, OpenAPI with typed client calls. The client is on npm (`@unobase/client`).
 
 ## What's in the repository
 

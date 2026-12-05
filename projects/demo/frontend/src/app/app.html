@@ -77,6 +77,14 @@
       </span>
     </section>
 
+    @if (adminOverview(); as overview) {
+      <!-- Admins only (the admin role, docs/authentication.md "Roles"): figures from the admin_overview function. -->
+      <section class="card" data-testid="admin">
+        <h2>Admin</h2>
+        <p>{{ overview.users }} users, {{ overview.projects }} projects.</p>
+      </section>
+    }
+
     <section class="card">
       <h2>My projects</h2>
       <form class="row" (submit)="$event.preventDefault(); createProject()">

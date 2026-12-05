@@ -38,6 +38,8 @@ export interface ProjectSummary {
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<DemoFunctions>). */
 export interface DemoFunctions {
+  /** Admins only: how many users and projects the app has. */
+  admin_overview: { args: {}; returns: unknown };
   /** Creates a project owned by the logged-in user. */
   create_project: { args: { project_name: string }; returns: Project };
   /**

@@ -42,7 +42,7 @@ try {
 |---|---|
 | `auth.signup(email, password)` / `auth.login(...)` → `{ user, token }` (signup: no `token` when the backend requires a confirmed address) | `POST /auth/signup` / `POST /auth/login` |
 | `auth.logout()` | `POST /auth/logout` |
-| `auth.me()` → user (`{ id, email, emailVerified }`) or `null` | `GET /auth/me` |
+| `auth.me()` → user (`{ id, email, emailVerified, roles }`) or `null` | `GET /auth/me` |
 | `auth.verifyEmail(token)` → user | `POST /auth/verify-email` |
 | `auth.resendVerification()` | `POST /auth/resend-verification` |
 | `auth.forgotPassword(email)` | `POST /auth/forgot-password` |

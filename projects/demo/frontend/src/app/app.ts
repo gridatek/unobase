@@ -3,6 +3,12 @@ import type { LiveChannel } from '@unobase/client';
 
 import { Api, Profile, Project, StoredFile, User } from './api';
 
+/** What admin_overview returns (a jsonb, so its type isn't generated). */
+interface AdminOverview {
+  users: number;
+  projects: number;
+}
+
 /** A lobby message: a live broadcast, not stored. */
 interface LobbyMessage {
   name: string;
@@ -33,6 +39,9 @@ export class App implements OnInit {
 
   /** My profile picture's URL: read by the browser straight from the storage (docs/storage.md). */
   protected readonly avatarUrl = signal<string | null>(null);
+
+  /** Admins only: figures about the whole app (the admin_overview SQL function). */
+  protected readonly adminOverview = signal<AdminOverview | null>(null);
 
   protected readonly projects = signal<Project[]>([]);
   protected readonly newProject = signal('');
@@ -145,6 +154,7 @@ export class App implements OnInit {
       this.projects.set([]);
       this.files.set([]);
       this.avatarUrl.set(null);
+      this.adminOverview.set(null);
     });
   }
 
@@ -262,7 +272,16 @@ export class App implements OnInit {
       this.loadProjects(),
       this.loadFiles(),
       this.loadProfile(),
+      this.loadAdminOverview(),
     ]);
+  }
+
+  /** Only for admins: the role is in the user (`roles`), and the SQL function checks it again. */
+  private async loadAdminOverview(): Promise<void> {
+    if (!this.user()?.roles.includes('admin')) return;
+    this.adminOverview.set(
+      (await this.client.rpc('admin_overview')) as AdminOverview,
+    );
   }
 
   private async loadProfile(): Promise<void> {

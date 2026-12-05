@@ -26,12 +26,15 @@ interface UserRow {
   id: string;
   email: string;
   email_verified_at: Date | null;
+  /** The user's roles (auth.user_roles), sorted; left out where they don't matter. */
+  roles?: string[];
 }
 
 const userOf = (row: UserRow): CurrentUser => ({
   id: row.id,
   email: row.email,
   emailVerified: row.email_verified_at !== null,
+  roles: row.roles ?? [],
 });
 
 /**
@@ -78,7 +81,8 @@ export class AuthService {
   async login(email: unknown, password: unknown): Promise<Session> {
     const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const [found] = await this.#db.sql<(UserRow & { password_hash: string })[]>`
-      SELECT id, email, email_verified_at, password_hash FROM auth.users WHERE email = ${normalized}`;
+      SELECT u.id, u.email, u.email_verified_at, u.password_hash, array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
+      FROM auth.users u WHERE u.email = ${normalized}`;
 
     const candidate = typeof password === 'string' ? password : '';
     // Always run the hash check, so response time does not reveal whether the email exists.
@@ -99,7 +103,7 @@ export class AuthService {
       return null;
     }
     const [row] = await this.#db.sql<UserRow[]>`
-      SELECT u.id, u.email, u.email_verified_at
+      SELECT u.id, u.email, u.email_verified_at, array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
       FROM auth.sessions s
       JOIN auth.users u ON u.id = s.user_id
       WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now()`;
@@ -120,9 +124,9 @@ export class AuthService {
     return this.#db.asSystem(async (sql) => {
       const link = await this.#useLink(sql, token, 'verify_email');
       const [row] = await sql<UserRow[]>`
-        UPDATE auth.users SET email_verified_at = coalesce(email_verified_at, now())
-        WHERE id = ${link.user_id} AND email = ${link.email}
-        RETURNING id, email, email_verified_at`;
+        UPDATE auth.users u SET email_verified_at = coalesce(u.email_verified_at, now())
+        WHERE u.id = ${link.user_id} AND u.email = ${link.email}
+        RETURNING u.id, u.email, u.email_verified_at, array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles`;
       if (!row) {
         throw invalidLink(); // the address changed since the link was sent
       }

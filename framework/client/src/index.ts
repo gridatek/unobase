@@ -15,6 +15,8 @@ export interface User {
   email: string;
   /** The user confirmed their email address (the link of the verification email). */
   emailVerified: boolean;
+  /** The user's app roles (e.g. `admin`), sorted. Given from SQL only (docs/authentication.md). */
+  roles: string[];
 }
 
 export interface Session {

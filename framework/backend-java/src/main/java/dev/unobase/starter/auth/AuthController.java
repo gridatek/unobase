@@ -1,11 +1,11 @@
 package dev.unobase.starter.auth;
 
 import java.time.Duration;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.unobase.starter.UnobaseProperties;
 import dev.unobase.starter.db.CurrentUser;
-import dev.unobase.starter.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -46,9 +46,9 @@ public class AuthController {
     public record ResetBody(String token, String password) {
     }
 
-    public record UserView(String id, String email, boolean emailVerified) {
+    public record UserView(String id, String email, boolean emailVerified, List<String> roles) {
         static UserView of(CurrentUser user) {
-            return new UserView(user.id().toString(), user.email(), user.emailVerified());
+            return new UserView(user.id().toString(), user.email(), user.emailVerified(), user.roles());
         }
     }
 
@@ -108,8 +108,7 @@ public class AuthController {
     }
 
     private static CurrentUser currentUser() {
-        return CurrentUser.get()
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Not logged in"));
+        return CurrentUser.require();
     }
 
     private ResponseEntity<SessionView> withCookie(ResponseEntity.BodyBuilder builder, AuthService.Session session) {

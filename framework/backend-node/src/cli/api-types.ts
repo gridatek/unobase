@@ -38,7 +38,8 @@ if (!values.out || !values.name) {
   process.exit(2);
 }
 
-const config = loadConfig(process.env);
+// No emails here: the app URL (required by the backend for their links) is not needed.
+const config = loadConfig({ UB_APP_URL: 'http://localhost', ...process.env });
 const db = createDb(config.db);
 let source: string;
 try {

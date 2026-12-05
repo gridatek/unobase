@@ -32,7 +32,7 @@ A function can move to code at any time: a route on the same `/rpc/<name>` path 
 
 Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md)), and so do emails: SQL calls `email.send()`, the backend sends over SMTP (see [email.md](email.md)).
 
-**Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. Throw `ApiException` (e.g. `new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such project")`) for the usual `{"error", "message"}` answer. Example: `projects/demo/backend/.../ProjectStatsController.java`.
+**Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. `CurrentUser.require()` gives the logged-in user (401 otherwise), `CurrentUser.requireRole("admin")` also checks an app role (403 otherwise, [roles](authentication.md#roles)). Throw `ApiException` (e.g. `new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such project")`) for the usual `{"error", "message"}` answer. Example: `projects/demo/backend/.../ProjectStatsController.java`.
 
 For beans or settings that differ by deployment, use the Spring profiles the starter activates from `UB_ENV` and `UB_DEV_MODE`: `@Profile("production")`, `application-staging.yml`, `@Profile("devMode")` (see [configuration.md](configuration.md#spring-profiles-java-backend)).
 

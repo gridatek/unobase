@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -75,7 +76,7 @@ public class AuthService {
                             INSERT INTO auth.users (email, password_hash)
                             VALUES (:email, :hash)
                             ON CONFLICT (email) DO NOTHING
-                            RETURNING id, email, email_verified_at
+                            RETURNING id, email, email_verified_at, '{}'::text[] AS roles
                             """)
                     .param("email", normalized)
                     .param("hash", hash)
@@ -93,7 +94,8 @@ public class AuthService {
     public Session login(String email, String password) {
         String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         Optional<StoredUser> found = db.asSystem(jdbc -> jdbc.sql(
-                        "SELECT id, email, email_verified_at, password_hash FROM auth.users WHERE email = :email")
+                        "SELECT u.id, u.email, u.email_verified_at, u.password_hash, array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles "
+                                + "FROM auth.users u WHERE u.email = :email")
                 .param("email", normalized)
                 .query((rs, i) -> new StoredUser(user(rs), rs.getString("password_hash")))
                 .optional());
@@ -117,7 +119,8 @@ public class AuthService {
             return Optional.empty();
         }
         return db.asSystem(jdbc -> jdbc.sql("""
-                        SELECT u.id, u.email, u.email_verified_at
+                        SELECT u.id, u.email, u.email_verified_at,
+                               array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
                         FROM auth.sessions s
                         JOIN auth.users u ON u.id = s.user_id
                         WHERE s.token_hash = :hash AND s.expires_at > now()
@@ -143,9 +146,10 @@ public class AuthService {
         return db.asSystem(jdbc -> {
             Link link = useLink(jdbc, token, VERIFY_EMAIL);
             return jdbc.sql("""
-                            UPDATE auth.users SET email_verified_at = coalesce(email_verified_at, now())
-                            WHERE id = :id AND email = :email
-                            RETURNING id, email, email_verified_at
+                            UPDATE auth.users u SET email_verified_at = coalesce(u.email_verified_at, now())
+                            WHERE u.id = :id AND u.email = :email
+                            RETURNING u.id, u.email, u.email_verified_at,
+                                      array(SELECT r.role FROM auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
                             """)
                     .param("id", link.userId())
                     .param("email", link.email())
@@ -320,9 +324,24 @@ public class AuthService {
         }
     }
 
+    /** A user row: id, email, email_verified_at, and roles (a text[]) where they matter. */
     private static CurrentUser user(ResultSet rs) throws SQLException {
+        List<String> roles = List.of();
+        if (hasColumn(rs, "roles")) {
+            roles = List.of((String[]) rs.getArray("roles").getArray());
+        }
         return new CurrentUser(rs.getObject("id", UUID.class), rs.getString("email"),
-                rs.getObject("email_verified_at") != null);
+                rs.getObject("email_verified_at") != null, roles);
+    }
+
+    private static boolean hasColumn(ResultSet rs, String name) throws SQLException {
+        ResultSetMetaData meta = rs.getMetaData();
+        for (int i = 1; i <= meta.getColumnCount(); i++) {
+            if (meta.getColumnLabel(i).equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ApiException invalidLink() {
