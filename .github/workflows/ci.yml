@@ -402,7 +402,8 @@ jobs:
           token=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -r .token)
           curl -fsS $base/auth/me -H "Authorization: Bearer $token" | jq -e '.email == "first@example.com"'
-          curl -fsS $base/openapi.json | jq -e '.paths["/auth/login"] != null'
+          curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           npx unobase new function hello
           npx unobase migrate
           npx unobase up --full
