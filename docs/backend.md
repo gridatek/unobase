@@ -28,6 +28,8 @@ Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / 
 
 **Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. Throw `ApiException` (e.g. `new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such project")`) for the usual `{"error", "message"}` answer. Example: `projects/demo/backend/.../ProjectStatsController.java`.
 
+For beans or settings that differ by deployment, use the Spring profiles the starter activates from `UB_ENV` and `UB_DEV_MODE`: `@Profile("production")`, `application-staging.yml`, `@Profile("devMode")` (see [configuration.md](configuration.md#spring-profiles-java-backend)).
+
 Describe each custom endpoint in the project spec, `projects/<project>/api/openapi.yaml` (property `unobase.api.location`, default `api`): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 
 ## Technology

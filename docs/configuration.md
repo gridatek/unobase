@@ -107,6 +107,32 @@ Off is the default, so a server that forgets the variable is safe. Only the dev 
 
 **Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets). Only the three names are accepted, so a typo can't silently skip the seeds.
 
+Both settings come **only from `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers), never from a project's config files: a `dev-mode: true` committed in `application.yml` would ship dev mode to production. The Java backend stops at startup if an `application*.yml` sets `unobase.environment` or `unobase.dev-mode`; the Node backend reads only environment variables.
+
+### Spring profiles (Java backend)
+
+The starter turns the two settings into Spring profiles, so a Java project can use Spring's own tools:
+
+| Setting | Profile | For |
+|---|---|---|
+| `UB_ENV` | `local`, `staging` or `production` | `application-<env>.yml` files, `@Profile("production")` beans, `<springProfile>` in `logback-spring.xml` |
+| `UB_DEV_MODE=true` | `devMode`, added to the environment's | `@Profile("devMode")` beans only: there is no `application-devMode.yml`, as dev mode isn't an environment |
+
+```java
+@Bean
+@Profile("production")
+PaymentClient paymentClient() { ... }  // the real one
+
+@Bean
+@Profile("!production")
+PaymentClient fakePaymentClient() { ... }  // local and staging
+```
+
+- There is no `dev` environment, so no `application-dev.yml`: `local` is the developer's machine.
+- Profiles set with `SPRING_PROFILES_ACTIVE` are added to these, never replaced.
+- The profiles are set before Spring reads the config files, so `application-staging.yml` is loaded. Code: `UnobaseProfiles.java`; tests: `UnobaseProfilesTest.java`.
+- The Node backend has no profiles: a Node project branches on `config.environment` and `config.devMode`.
+
 ## To decide later
 
 **Frontend backend URL:** the frontend needs to know the `backend` URL, and Angular normally bakes it in at build time. To use the same Docker image in every environment, the frontend should read it **at startup** instead (e.g. from a small config file generated when the container starts).

@@ -1,0 +1,3 @@
+# Not allowed: dev mode comes from UB_DEV_MODE only.
+unobase:
+  dev-mode: true

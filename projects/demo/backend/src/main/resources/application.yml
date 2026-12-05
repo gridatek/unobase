@@ -17,9 +17,8 @@ server:
   port: ${UB_BACKEND_PORT:10101}
 
 unobase:
-  # Dev mode (docs/configuration.md#dev-mode-and-environment). Unset: false; the Nx serve target sets true.
-  dev-mode: ${UB_DEV_MODE:false}
-  environment: ${UB_ENV:local}
+  # The environment and dev mode come only from UB_ENV and UB_DEV_MODE, never from this file: the starter reads
+  # them and refuses them here (docs/configuration.md#dev-mode-and-environment).
   db:
     location: ${UB_DB_LOCATION:../db}
   api:
