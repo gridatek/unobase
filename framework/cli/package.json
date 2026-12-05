@@ -1,6 +1,6 @@
 {
   "name": "@unobase/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "The unobase command: run a project's database and backend, create migrations and functions (docs/cli.md).",
   "license": "MIT",
