@@ -13,7 +13,7 @@ Unobase is **not a hosted platform like Supabase**. It is a framework that helps
 ## Goals
 
 1. **Easy, cheap deployment** — a single app and a database, not a stack of containers.
-2. **No serverless functions** — business logic lives in PostgreSQL functions, plus optional custom endpoints in a normal, always-running app.
+2. **No serverless functions** — business logic starts in PostgreSQL functions, to keep costs low while a project has few users, and can move to the backend's own code at any time (see [Where the logic lives](#where-the-logic-lives-sql-to-start-code-always-possible)), in a normal, always-running app.
 
 ## Access rule
 
@@ -24,6 +24,33 @@ frontend  →  backend  →  PostgreSQL
 ```
 
 Only `backend` holds database credentials.
+
+## Where the logic lives: SQL to start, code always possible
+
+**The backend is mandatory; SQL is a starting point.** Business logic starts as PostgreSQL functions mainly **for cost**: the backend stays a thin, generic layer, so a project without users yet costs little more than its PostgreSQL database plus the smallest backend instance (the [Node backend](backend-node.md) exists for this). It is also fast to write: one function is an endpoint, typed, protected by RLS. But it's a choice for the start, not a lock-in: when the project grows, and can afford it, the logic can move to code. A project may move logic to its backend's language (Java, Node, …) **one piece at a time**, and in the long run use less and less from the database beyond storing data.
+
+The rule: **any piece of SQL logic can move to backend code without the frontend noticing.**
+
+| Piece | In SQL | Moved to code |
+|---|---|---|
+| An endpoint | `public.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (to build, see below) or a custom endpoint |
+| A background job | `jobs_handlers.<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](jobs.md)) |
+| A realtime event | `realtime.publish()` in a function or trigger | The backend calls `realtime.publish()` itself, in the **same transaction** as its change ([realtime.md](realtime.md)) |
+| A job | `jobs.enqueue()` in a function or trigger | The backend calls `jobs.enqueue()` in the same transaction as its change |
+
+What stays in the database whichever language the logic is in:
+
+- **The data, and its protection:** the backend runs SQL as the user (`db.asUser()`), so RLS keeps every user to their own rows, in code as in SQL.
+- **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
+
+### To build: code overrides an RPC function
+
+Today, moving `/rpc/create_project` to code means a new path (`/custom/...`), so the frontend changes. Instead:
+
+- A backend route registered on `/rpc/<name>` **replaces** the SQL function of that name. The SQL function can then be dropped, or kept and called by the route.
+- The route is described in the project's `api/openapi.yaml` with the same request and response, so the API document and the generated TypeScript types don't change.
+- The same checks as custom endpoints: login required by default, and in dev mode a warning when the route and the spec differ.
+- Both backends, the same behavior, tested by the same E2E tests.
 
 ## Workspace structure
 
