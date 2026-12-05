@@ -6,7 +6,7 @@
  */
 import { resolve } from 'node:path';
 
-import { requireUser, start } from '@unobase/server';
+import { ApiError, requireUser, start } from '@unobase/server';
 
 await start({
   // Local defaults, the same as ../backend/src/main/resources/application.yml. Environment variables win.
@@ -19,15 +19,28 @@ await start({
     DB_APP_PASSWORD: 'demo_app_local',
     UNOBASE_ENV: 'local',
     UNOBASE_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
+    UNOBASE_API_LOCATION: resolve(import.meta.dirname, '../../api'),
   },
 
+  // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), like the Java
+  // backend's ProjectStatsController.java.
   configure: (app, { db }) => {
-    // Example of a project route (ProjectStatsController.java in the Java backend). It requires a logged-in user,
-    // and runs as that user, so RLS applies: the count only includes the user's projects.
+    // Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.
     app.get('/custom/project-stats', async (c) => {
       const user = requireUser(c);
       const [row] = await db.asUser(user.id, (sql) => sql`SELECT count(*) AS count FROM private.projects`);
       return c.json({ projectCount: Number(row!.count) });
+    });
+
+    // A path parameter. Another user's project is invisible (RLS): the same 404 as a project that doesn't exist.
+    app.get('/custom/projects/:id', async (c) => {
+      const user = requireUser(c);
+      const [project] = await db.asUser(
+        user.id,
+        (sql) => sql`SELECT id, name FROM private.projects WHERE id::text = ${c.req.param('id')}`,
+      );
+      if (!project) throw ApiError.notFound('No such project');
+      return c.json({ id: project.id, name: project.name });
     });
   },
 });

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeSet;
@@ -25,9 +26,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * {@code GET /openapi.json} and {@code GET /docs} (Swagger UI), in dev mode only: 404 in prod mode (docs/openapi.md).
  *
- * <p>The document is the framework's fixed spec (framework/spec/openapi.yaml) plus one path per exposed SQL function,
- * built by framework/spec/openapi-functions.sql. The Node backend runs the same files, so both serve the same
- * document. Built on every request: it always matches the current functions, and dev mode only.
+ * <p>The document is the framework's fixed spec (framework/spec/openapi.yaml), one path per exposed SQL function, built
+ * by framework/spec/openapi-functions.sql, and the project's own spec ({@code <unobase.api.location>/openapi.yaml},
+ * when it exists, see {@link ProjectSpec}). The Node backend builds it the same way, so both serve the same document.
+ * Built on every request: it always matches the current functions and files, and dev mode only.
  */
 @RestController
 public class OpenApiController {
@@ -48,7 +50,8 @@ public class OpenApiController {
     @GetMapping(value = "/openapi.json", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> document() {
         requireDev();
-        Map<String, Object> document = new Yaml().load(read("openapi.yaml"));
+        Map<String, Object> document = fixedSpec();
+        Map<String, Object> project = ProjectSpec.load(Path.of(properties.getApi().getLocation()), document);
 
         String names = json.writeValueAsString(new TreeSet<>(functions.all().keySet()));
         String generated = db.asSystem(jdbc -> jdbc.sql(functionsSql()).param(names).query(String.class).single());
@@ -56,7 +59,15 @@ public class OpenApiController {
 
         child(document, "paths").putAll(parts.get("paths"));
         child(child(document, "components"), "schemas").putAll(parts.get("schemas"));
+        if (project != null) {
+            ProjectSpec.merge(document, project);
+        }
         return document;
+    }
+
+    /** The framework's fixed spec, framework/spec/openapi.yaml (a new copy each time: callers change it). */
+    public static Map<String, Object> fixedSpec() {
+        return new Yaml().load(read("openapi.yaml"));
     }
 
     @GetMapping(value = "/docs", produces = MediaType.TEXT_HTML_VALUE)

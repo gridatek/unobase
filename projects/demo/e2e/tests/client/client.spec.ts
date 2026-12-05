@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
-import type { DemoFunctions } from '../../../frontend/src/app/api-types';
+import type {
+  DemoEndpoints,
+  DemoFunctions,
+  ProjectStats,
+} from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
@@ -8,11 +12,13 @@ import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
  * The browser tests (tests/ui) cover cookie mode, through the Angular app.
  */
 
-function newClient(): UnobaseClient<DemoFunctions> {
-  return createClient<DemoFunctions>({ baseUrl: baseURL() });
+function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
+  return createClient<DemoFunctions, DemoEndpoints>({ baseUrl: baseURL() });
 }
 
-async function loggedIn(): Promise<UnobaseClient<DemoFunctions>> {
+async function loggedIn(): Promise<
+  UnobaseClient<DemoFunctions, DemoEndpoints>
+> {
   const client = newClient();
   await client.auth.signup(uniqueEmail(), PASSWORD);
   return client;
@@ -104,14 +110,58 @@ test('untyped client calls any function by name', async () => {
   expect((error as UnobaseError).status).toBe(404);
 });
 
-test('custom endpoints', async () => {
+test('custom endpoints, typed by the project spec (api/openapi.yaml)', async () => {
   const client = await loggedIn();
-  await client.rpc('create_project', { project_name: 'one' });
+  const one = await client.rpc('create_project', { project_name: 'one' });
   await client.rpc('create_project', { project_name: 'two' });
 
-  expect(
-    await client.get<{ projectCount: number }>('/custom/project-stats'),
-  ).toEqual({ projectCount: 2 });
+  // Typed: the result is ProjectStats, without a type argument.
+  const stats: ProjectStats = await client.get('/custom/project-stats');
+  expect(stats).toEqual({ projectCount: 2 });
+
+  // A path parameter: any string in its place.
+  const project = await client.get(`/custom/projects/${one.id}`);
+  expect(project).toEqual({ id: one.id, name: 'one' });
+  const other = await (
+    await loggedIn()
+  )
+    .get(`/custom/projects/${one.id}`)
+    .catch((e: unknown) => e);
+  expect((other as UnobaseError).status).toBe(404);
+  expect((other as UnobaseError).code).toBe('not_found');
+
+  // Paths not in the map: untyped, as before.
+  const untyped = await client.get<{ status: string }>('/actuator/health');
+  expect(untyped.status).toBe('UP');
+});
+
+test('typed endpoint calls are checked by the compiler', () => {
+  // Compile-time only (CI typecheck): never called.
+  type Extra = DemoEndpoints & {
+    'POST /custom/notes': {
+      path: '/custom/notes';
+      body: { text: string };
+      returns: { id: string };
+    };
+  };
+  const checks = async (client: UnobaseClient<DemoFunctions, Extra>) => {
+    // @ts-expect-error projectCount is a number
+    const wrong: string = (await client.get('/custom/project-stats'))
+      .projectCount;
+    // @ts-expect-error the body must be { text: string }
+    await client.post('/custom/notes', { text: 1 });
+    // @ts-expect-error a body is required
+    await client.post('/custom/notes');
+    const created: { id: string } = await client.post('/custom/notes', {
+      text: 'hi',
+    });
+    // An explicit type still works for any path.
+    const free = await client.post<{ ok: boolean }>('/somewhere', {
+      anything: true,
+    });
+    return [wrong, created, free];
+  };
+  expect(typeof checks).toBe('function');
 });
 
 test('storage: upload, list, download, delete', async () => {

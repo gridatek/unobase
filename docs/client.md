@@ -27,7 +27,7 @@ await client.rpc('create_project', { project_name: 'Hello' });
 const file = await client.storage.upload(input.files[0]); // POST /storage/files
 const blob = await client.storage.download(file.id);
 
-const stats = await client.get<{ projectCount: number }>('/custom/project-stats'); // custom endpoint
+const stats = await client.get('/custom/project-stats'); // custom endpoint, typed by the project spec
 
 try {
   await client.auth.login('me@example.com', 'wrong');
@@ -43,7 +43,7 @@ try {
 | `auth.me()` → user or `null` | `GET /auth/me` |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
 | `storage.upload(blob, name?)` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
-| `get(path)` / `post(path, body?)` / `request(method, path, body?)` | Any path, e.g. `/custom/...` |
+| `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/custom/...` (typed when the project spec describes it, see below) |
 
 Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. See the SQLSTATE mapping in [backend.md](backend.md).
 
@@ -73,6 +73,21 @@ client.rpc('create_project'); // ✗ compile error: project_name is required
 ```
 
 In a Unobase project the map is **generated from the database**, with the row types: `nx run <project>:api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
+
+## Typed custom endpoints
+
+A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the project spec (`api/openapi.yaml`, see [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
+
+```ts
+const client = createClient<DemoFunctions, DemoEndpoints>();
+const stats = await client.get('/custom/project-stats'); // ProjectStats
+const project = await client.get(`/custom/projects/${id}`); // ProjectSummary: path parameters accept any string
+client.post('/custom/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string
+```
+
+- A path in the map gets its body and result types; the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
+- A path that isn't in the map works as before: `client.get<{ status: string }>('/actuator/health')`.
+- Without the second type argument, every path is untyped.
 
 ## Realtime
 

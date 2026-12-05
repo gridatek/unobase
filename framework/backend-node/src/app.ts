@@ -7,7 +7,8 @@ import type { UnobaseConfig } from './config.ts';
 import type { UnobaseEnv } from './context.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
-import { openApiRoutes } from './openapi/routes.ts';
+import { loadProjectSpec } from './openapi/project.ts';
+import { fixedSpec, openApiRoutes } from './openapi/routes.ts';
 import { RealtimeHub } from './realtime/hub.ts';
 import { LiveHub } from './realtime/live.ts';
 import { realtimeRoutes } from './realtime/routes.ts';
@@ -56,6 +57,8 @@ export function isOpenPath(path: string): boolean {
  * Add the project's own routes to `app` afterwards; they require login unless their path is open.
  */
 export function createApp({ config, db, store }: AppOptions): UnobaseApp {
+  // The project's own spec (docs/openapi.md): refuse to start when it breaks a rule, in both modes.
+  loadProjectSpec(config.api.location, fixedSpec());
   const app = new Hono<UnobaseEnv>();
   const auth = new AuthService(db, config.auth);
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
@@ -99,7 +102,7 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   storageRoutes(app, db, store);
   realtimeRoutes(app, { db, auth, hub: realtime, config });
   if (config.mode === 'dev') {
-    openApiRoutes(app, db, functions);
+    openApiRoutes(app, db, functions, config.api.location);
   }
 
   return { app, auth, functions, realtime, live };

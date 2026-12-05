@@ -1,0 +1,66 @@
+# The demo's own endpoints (docs/openapi.md, "Custom endpoints"): written by hand, API first. Both backends
+# implement them (backend/ ProjectStatsController.java, backend-node/ src/main.ts), the contract tests check them,
+# and `nx run demo:api-types` turns them into DemoEndpoints for the client.
+tags:
+  - name: custom
+    description: The demo's own endpoints, written in Java or Node
+
+paths:
+  /custom/project-stats:
+    get:
+      tags: [custom]
+      operationId: projectStats
+      summary: How many projects I have
+      description: 'Runs as the logged-in user, so RLS applies: only my projects are counted.'
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectStats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /custom/projects/{id}:
+    get:
+      tags: [custom]
+      operationId: projectSummary
+      summary: One of my projects
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/ProjectNotFound' }
+
+components:
+  schemas:
+    ProjectStats:
+      type: object
+      properties:
+        projectCount:
+          type: integer
+          description: The number of projects I own
+      required: [projectCount]
+      additionalProperties: false
+    ProjectSummary:
+      type: object
+      description: A project, as the custom endpoints show it
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+      required: [id, name]
+      additionalProperties: false
+
+  responses:
+    ProjectNotFound:
+      description: '`not_found`: no such project, or it belongs to another user (the answer is the same)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

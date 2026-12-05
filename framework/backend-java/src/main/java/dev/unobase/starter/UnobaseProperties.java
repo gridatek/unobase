@@ -46,6 +46,7 @@ public class UnobaseProperties {
     }
 
     private final Db db = new Db();
+    private final Api api = new Api();
     private final Auth auth = new Auth();
     private final Storage storage = new Storage();
     private final Realtime realtime = new Realtime();
@@ -64,6 +65,10 @@ public class UnobaseProperties {
 
     public Db getDb() {
         return db;
+    }
+
+    public Api getApi() {
+        return api;
     }
 
     public Auth getAuth() {
@@ -93,6 +98,20 @@ public class UnobaseProperties {
                         "REALTIME_RETENTION_HOURS must be a number of hours (1 or more), got: " + retentionHours);
             }
             this.retentionHours = retentionHours;
+        }
+    }
+
+    /** The project's own OpenAPI file for its custom endpoints (docs/openapi.md). */
+    public static class Api {
+        /** Path to the project's {@code api/} folder, with {@code openapi.yaml}. Optional: it may not exist. */
+        private String location = "api";
+
+        public String getLocation() {
+            return location;
+        }
+
+        public void setLocation(String location) {
+            this.location = location;
         }
     }
 

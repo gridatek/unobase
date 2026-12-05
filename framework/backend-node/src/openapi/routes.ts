@@ -6,6 +6,7 @@ import { parse } from 'yaml';
 import type { UnobaseEnv } from '../context.ts';
 import type { Db } from '../db.ts';
 import type { FunctionRegistry } from '../rpc/registry.ts';
+import { loadProjectSpec, mergeProjectSpec } from './project.ts';
 
 /** framework/spec: the same files as the Java backend (docs/openapi.md). */
 const SPEC_DIR = new URL('../../../spec/', import.meta.url);
@@ -16,16 +17,24 @@ function read(name: string): string {
 
 interface Document {
   paths?: Record<string, unknown>;
-  components?: { schemas?: Record<string, unknown> };
+  components?: Record<string, Record<string, unknown> | undefined>;
+  tags?: unknown[];
   [key: string]: unknown;
 }
 
+/** The framework's fixed spec, framework/spec/openapi.yaml (a new copy each time: callers change it). */
+export function fixedSpec(): Document {
+  return parse(read('openapi.yaml')) as Document;
+}
+
 /**
- * The OpenAPI document: the framework's fixed spec (framework/spec/openapi.yaml) plus one path per exposed SQL
- * function, built by framework/spec/openapi-functions.sql, which the Java backend runs too (OpenApiController.java).
+ * The OpenAPI document: the framework's fixed spec (framework/spec/openapi.yaml), one path per exposed SQL function,
+ * built by framework/spec/openapi-functions.sql, and the project's own spec (`<apiLocation>/openapi.yaml`, when it
+ * exists). The Java backend builds the same document (OpenApiController.java).
  */
-export async function openApiDocument(db: Db, functions: FunctionRegistry): Promise<Document> {
-  const document = parse(read('openapi.yaml')) as Document;
+export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLocation?: string): Promise<Document> {
+  const document = fixedSpec();
+  const project = apiLocation ? loadProjectSpec(apiLocation, document) : null;
   const names = [...(await functions.all()).keys()].sort();
   const [row] = (await db.sql.unsafe(read('openapi-functions.sql'), [JSON.stringify(names)])) as unknown as [
     { document: string },
@@ -34,6 +43,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry): Prom
 
   document.paths = { ...document.paths, ...generated.paths };
   document.components = { ...document.components, schemas: { ...document.components?.schemas, ...generated.schemas } };
+  if (project) mergeProjectSpec(document, project);
   return document;
 }
 
@@ -41,7 +51,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry): Prom
  * `GET /openapi.json` and `GET /docs` (Swagger UI). Registered in dev mode only, so prod mode answers 404.
  * Built on every request: it always matches the current functions.
  */
-export function openApiRoutes(app: Hono<UnobaseEnv>, db: Db, functions: FunctionRegistry): void {
-  app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions)));
+export function openApiRoutes(app: Hono<UnobaseEnv>, db: Db, functions: FunctionRegistry, apiLocation: string): void {
+  app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, apiLocation)));
   app.get('/docs', (c) => c.html(read('swagger-ui.html')));
 }

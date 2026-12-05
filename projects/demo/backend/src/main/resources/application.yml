@@ -22,6 +22,9 @@ unobase:
   environment: ${UNOBASE_ENV:local}
   db:
     location: ${UNOBASE_DB_LOCATION:../db}
+  api:
+    # The project's own OpenAPI file for its custom endpoints: <location>/openapi.yaml (docs/openapi.md).
+    location: ${UNOBASE_API_LOCATION:../api}
   auth:
     # Unset: secure (HTTPS-only) in prod mode, not in dev mode.
     cookie-secure: ${AUTH_COOKIE_SECURE:}

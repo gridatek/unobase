@@ -71,6 +71,19 @@ class OpenApiIntegrationTest {
         assertThat(response.body()).contains("swagger-ui-bundle.js").contains("url: '/openapi.json'");
     }
 
+    /** The demo's own spec, projects/demo/api/openapi.yaml (docs/openapi.md, "Custom endpoints"). */
+    @Test
+    @SuppressWarnings("unchecked")
+    void documentHasTheProjectSpec() throws Exception {
+        Map<String, Object> doc = json.readValue(get("/openapi.json").body(), new TypeReference<>() {});
+        assertThat(at(doc, "paths", "/custom/project-stats")).containsKey("get");
+        assertThat(at(doc, "paths", "/custom/projects/{id}")).containsKey("get");
+        assertThat(at(doc, "components", "schemas")).containsKeys("ProjectStats", "ProjectSummary", "User");
+        assertThat(at(doc, "components", "responses")).containsKeys("ProjectNotFound", "Unauthorized");
+        List<Map<String, Object>> tags = (List<Map<String, Object>>) doc.get("tags");
+        assertThat(tags.getLast()).containsEntry("name", "custom");
+    }
+
     @Test
     void documentHasTheFixedSpecAndOnePathPerFunction() throws Exception {
         HttpResponse<String> response = get("/openapi.json");

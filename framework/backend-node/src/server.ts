@@ -10,6 +10,8 @@ import type { UnobaseEnv } from './context.ts';
 import { createDb, type Db } from './db.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import type { RealtimeHub } from './realtime/hub.ts';
+import { compareRoutes, loadProjectSpec } from './openapi/project.ts';
+import { fixedSpec } from './openapi/routes.ts';
 import type { LiveHub } from './realtime/live.ts';
 import { createFileStore, type FileStore } from './storage/store.ts';
 
@@ -60,6 +62,12 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   log(`storage = ${store.description}`);
   const { app, realtime, live } = createApp({ config, db, store });
   options.configure?.(app, { config, db, store });
+  if (config.mode === 'dev') {
+    // The project's routes and its spec in step (docs/openapi.md): only warnings.
+    for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), app.routes)) {
+      log(`warning: ${warning}`);
+    }
+  }
   await realtime.start();
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {

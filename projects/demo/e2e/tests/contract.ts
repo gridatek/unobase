@@ -6,15 +6,16 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 /**
- * Checks HTTP responses against the framework's OpenAPI document (framework/spec/openapi.yaml, docs/openapi.md):
- * the status code must be documented for the path and method, and a JSON body must match its schema.
+ * Checks HTTP responses against the OpenAPI document (docs/openapi.md): the framework's fixed spec
+ * (framework/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/api/openapi.yaml, its custom
+ * endpoints). The status code must be documented for the path and method, and a JSON body must match its schema.
  *
  * The API tests' clients (helpers.ts) check every response, so each test also proves the backend follows the spec.
- * Paths the spec doesn't describe must answer a JSON error (401 or 404), except the project's own routes
- * (`/custom/...`), which the framework spec doesn't cover.
+ * Paths described nowhere must answer a JSON error (401 or 404).
  */
 
 const SPEC_FILE = join(__dirname, '../../../../framework/spec/openapi.yaml');
+const PROJECT_SPEC_FILE = join(__dirname, '../../api/openapi.yaml');
 const SPEC_ID = 'openapi';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head'] as const;
 
@@ -29,9 +30,16 @@ interface Ref {
 }
 interface Spec {
   paths: Record<string, Partial<Record<(typeof METHODS)[number], Operation>>>;
+  components: Record<string, Record<string, unknown>>;
 }
 
 const spec = parse(readFileSync(SPEC_FILE, 'utf8')) as Spec;
+// Merged like the backends do (project.ts, ProjectSpec.java), which also check its rules at startup.
+const project = parse(readFileSync(PROJECT_SPEC_FILE, 'utf8')) as Partial<Spec>;
+Object.assign(spec.paths, project.paths);
+for (const [kind, entries] of Object.entries(project.components ?? {})) {
+  spec.components[kind] = { ...spec.components[kind], ...entries };
+}
 // OpenAPI 3.1 schemas are JSON Schema 2020-12. The whole document is registered so `$ref`s resolve; strict mode is
 // off because the document also has OpenAPI keywords (paths, responses…).
 const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -74,9 +82,6 @@ export async function checkResponse(method: string, url: string, response: APIRe
   try {
     const match = paths.find((p) => p.pattern.test(path));
     if (!match) {
-      if (path.startsWith('/custom/')) {
-        return;
-      }
       if (status !== 401 && status !== 404) {
         throw new Error('a path the spec does not describe must answer 401 or 404');
       }

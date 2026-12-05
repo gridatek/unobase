@@ -24,7 +24,14 @@ export {
 } from './migrations/check.ts';
 export { findScripts, locations, type Script } from './migrations/scripts.ts';
 export { checkPublicSchema, findPublicTables } from './public-schema-guard.ts';
-export { openApiDocument } from './openapi/routes.ts';
+export {
+  compareRoutes,
+  loadProjectSpec,
+  mergeProjectSpec,
+  type ProjectSpec,
+  ProjectSpecError,
+} from './openapi/project.ts';
+export { fixedSpec, openApiDocument } from './openapi/routes.ts';
 export { type RealtimeEvent, RealtimeHub, type Subscriber } from './realtime/hub.ts';
 export { LiveHub, type LiveTiming } from './realtime/live.ts';
 export { comparePositions, formatPosition, parsePosition, type Position } from './realtime/position.ts';

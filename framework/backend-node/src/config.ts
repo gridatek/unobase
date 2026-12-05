@@ -32,6 +32,13 @@ export interface UnobaseConfig {
     /** Connections in the pool. */
     poolMax: number;
   };
+  api: {
+    /**
+     * Absolute path of the project's `api/` folder (`UNOBASE_API_LOCATION`), with its own OpenAPI file for its custom
+     * endpoints (docs/openapi.md). Optional: the folder or the file may not exist.
+     */
+    location: string;
+  };
   auth: {
     cookieName: string;
     sessionDays: number;
@@ -141,6 +148,9 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       password: get('DB_APP_PASSWORD'),
       location: resolve(get('UNOBASE_DB_LOCATION', 'db')),
       poolMax: 10,
+    },
+    api: {
+      location: resolve(optional('UNOBASE_API_LOCATION') || 'api'),
     },
     auth: {
       cookieName: 'unobase_session',

@@ -4,7 +4,11 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
@@ -16,9 +20,12 @@ let db: Database;
 let dev: RunningServer;
 let prod: RunningServer;
 
+/** The demo's own spec (docs/openapi.md, "Custom endpoints"). */
+const DEMO_API = fileURLToPath(new URL('../../../projects/demo/api', import.meta.url));
+
 before(async () => {
   db = await startDatabase();
-  dev = await start({ env: { ...db.env(), UNOBASE_MODE: 'dev' }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UNOBASE_MODE: 'dev', UNOBASE_API_LOCATION: DEMO_API }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UNOBASE_MODE: 'prod' }, handleSignals: false });
 });
 
@@ -155,5 +162,33 @@ test('the generated schemas are valid and match what the functions return', asyn
     const check = resultSchema(name);
     const value = await call(name, args);
     assert.ok(check(value), `${name}: ${ajv.errorsText(check.errors)}`);
+  }
+});
+
+test("the project's own spec is merged: its paths, schemas, responses and tags", async () => {
+  const doc = await document();
+  assert.ok(doc.paths['/custom/project-stats'].get);
+  assert.ok(doc.paths['/custom/projects/{id}'].get);
+  assert.ok(doc.components.schemas.ProjectStats);
+  assert.ok(doc.components.responses.ProjectNotFound);
+  assert.ok(doc.components.responses.Unauthorized); // the framework's, still there
+  assert.equal(doc.tags.at(-1).name, 'custom');
+  // Still a valid OpenAPI 3.1 document for its JSON Schemas: every $ref resolves.
+  const ajv = new Ajv2020({ strict: false });
+  addFormats(ajv);
+  ajv.addSchema(doc, 'doc');
+  assert.ok(ajv.getSchema('doc#/components/schemas/ProjectStats'));
+});
+
+test('a project spec that breaks a rule stops the backend from starting', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
+  try {
+    writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /auth/me: { get: { responses: {} } }', ''].join('\n'));
+    await assert.rejects(
+      start({ env: { ...db.env(), UNOBASE_MODE: 'prod', UNOBASE_API_LOCATION: folder }, handleSignals: false }),
+      /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
+    );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });

@@ -15,12 +15,13 @@ springdoc, the usual Spring tool, builds the document from the Java controllers.
 - **RPC is one generic controller.** Every SQL function goes through `POST /rpc/{function}`, so springdoc would show "any name, any JSON": no functions, no arguments, no results.
 - **It only sees Java.** The Node backend has no Spring controllers.
 
-The API comes from two places that are not Java code, so the document comes from them:
+The API comes from places that are not Java code, so the document comes from them:
 
 | Part | Endpoints | Source |
 |---|---|---|
 | **Fixed** | `/auth/*`, `/storage/*`, `/actuator/health` | A hand-written spec in the framework: `framework/spec/openapi.yaml` |
 | **Functions** | `POST /rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
+| **Custom endpoints** | The project's own routes, e.g. `/custom/...` | A hand-written spec in the project: `api/openapi.yaml` |
 
 ## The fixed spec: `framework/spec/openapi.yaml`
 
@@ -140,16 +141,84 @@ export interface DemoFunctions {
 - **Names:** one interface per table or composite type a function uses, named after it in the singular (`private.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
 - **A small generator of our own** (`framework/backend-node/src/openapi/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
+## Custom endpoints: the project's own spec
+
+A project's own routes (written in Java or in Node, like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code of each backend follows it, like the framework's own `framework/spec/openapi.yaml`. One description for both backends, for the document, the client types and the contract tests.
+
+```yaml
+# projects/demo/api/openapi.yaml
+paths:
+  /custom/project-stats:
+    get:
+      tags: [custom]
+      operationId: projectStats
+      summary: How many projects I have
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectStats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }   # the framework's responses can be used
+components:
+  schemas:
+    ProjectStats:
+      type: object
+      properties: { projectCount: { type: integer } }
+      required: [projectCount]
+      additionalProperties: false
+```
+
+- **Where:** `<project>/api/openapi.yaml`, found through `UNOBASE_API_LOCATION` (a folder, like `UNOBASE_DB_LOCATION`; `unobase.api.location` in Spring). Optional: without the file, a project simply has no documented custom endpoints. The Docker images copy the folder.
+- **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
+- **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions, the same way by both backends, so the CI check that Java and Node serve the same document covers it. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
+- **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
+  - Paths must not be the framework's: nothing under `/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
+  - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`private.projects`).
+  - Every `$ref` must point to a component that exists (the project's or the framework's).
+- **Code and spec in step (dev mode):** at startup each backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the contract tests catch real differences.
+
+### Typed calls in the client
+
+`nx run <project>:api-types` also reads the file and writes an endpoint map next to the function map:
+
+```ts
+// api-types.ts (generated)
+export interface ProjectStats {
+  projectCount: number;
+}
+
+/** The project's own endpoints (api/openapi.yaml), to type client.get/post/put/patch/delete. */
+export interface DemoEndpoints {
+  'GET /custom/project-stats': { path: '/custom/project-stats'; body: never; returns: ProjectStats };
+  'GET /custom/projects/{id}': { path: `/custom/projects/${string}`; body: never; returns: ProjectSummary };
+}
+```
+
+```ts
+const client = createClient<DemoFunctions, DemoEndpoints>();
+const stats = await client.get('/custom/project-stats');        // ProjectStats
+const project = await client.get(`/custom/projects/${id}`);      // ProjectSummary: path parameters match ${string}
+await client.post('/custom/other', { … });                       // the body is typed too
+await client.get<Other>('/anything/else');                       // paths not in the map: as before
+```
+
+- **Path parameters** (`{id}`) become `${string}` in a template literal type; an operation with query parameters also accepts `?…` after the path.
+- **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`).
+- **Results:** the JSON schema of the first 2xx response (`void` without a body); request bodies: `application/json` (a `multipart/form-data` body is typed `FormData`).
+- **CI:** `api-types-check` covers the endpoint map too.
+
+### Contract tests
+
+The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the project's file into the spec it checks against: `/custom/...` responses are checked like the framework's, on both backends. A path described nowhere still has to answer a JSON 401 or 404.
+
 ## Both backends serve the same document
 
 The CI job that runs both backends on one database (`shared-database`) runs in dev mode (`UNOBASE_MODE=dev`, passed through by `compose.yaml`), fetches `/openapi.json` from Java and then from Node, and compares them with `diff` after sorting the keys (`jq -S`): they must be identical. Each backend also has its own tests of the document (`OpenApiIntegrationTest.java`, `framework/backend-node/test/openapi.it.ts`), and the Node tests check real results of the demo functions against the generated schemas.
-
-## Not yet
-
-- **Custom endpoints** (a project's own routes, like `/custom/project-stats` in the demo): not in the document. Later, a project could add its own OpenAPI file, merged into `/openapi.json`.
 
 ## Implementation order
 
 1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it (both backends).
 2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode, in both backends; the identical-document check in CI.
 3. **TypeScript types** *(built)*: `nx run <project>:api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.
+4. **Custom endpoints:** the project's `api/openapi.yaml`, merged and checked by both backends, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.

@@ -18,10 +18,12 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /workspace/projects/demo/backend/target/demo-backend.jar app.jar
 COPY projects/demo/db db
+COPY projects/demo/api api
 RUN mkdir -p /app/data/storage && chown -R app /app/data
 ENV UNOBASE_MODE=prod \
     SERVER_PORT=8080 \
     UNOBASE_DB_LOCATION=/app/db \
+    UNOBASE_API_LOCATION=/app/api \
     STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080

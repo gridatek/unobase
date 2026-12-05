@@ -2,7 +2,10 @@ package dev.unobase.starter;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import javax.sql.DataSource;
@@ -15,6 +18,7 @@ import dev.unobase.starter.auth.SessionAuthenticationFilter;
 import dev.unobase.starter.db.MigrationCheck;
 import dev.unobase.starter.db.UnobaseDb;
 import dev.unobase.starter.openapi.OpenApiController;
+import dev.unobase.starter.openapi.ProjectSpec;
 import dev.unobase.starter.realtime.RealtimeController;
 import dev.unobase.starter.realtime.LiveHub;
 import dev.unobase.starter.realtime.RealtimeHub;
@@ -25,6 +29,7 @@ import dev.unobase.starter.storage.LocalFileStore;
 import dev.unobase.starter.storage.S3FileStore;
 import dev.unobase.starter.storage.StorageController;
 import dev.unobase.starter.web.ApiExceptionHandler;
+import dev.unobase.starter.web.ProjectApiExceptionHandler;
 import dev.unobase.starter.web.RequestErrorHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +39,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -48,6 +55,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.server.standard.ServletServerContainerFactoryBean;
@@ -60,7 +68,7 @@ import org.springframework.web.socket.server.standard.ServletServerContainerFact
 @EnableConfigurationProperties(UnobaseProperties.class)
 @EnableWebSocket
 @Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class,
-        RequestErrorHandler.class, OpenApiController.class, RealtimeController.class})
+        RequestErrorHandler.class, ProjectApiExceptionHandler.class, OpenApiController.class, RealtimeController.class})
 public class UnobaseAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(UnobaseAutoConfiguration.class);
@@ -79,6 +87,44 @@ public class UnobaseAutoConfiguration {
             int applied = MigrationCheck.verify(dataSource, Path.of(properties.getDb().getLocation()),
                     properties.getEnvironment());
             log.info("Unobase: database is up to date ({} migrations applied)", applied);
+        };
+    }
+
+    /** The project's own spec (docs/openapi.md): refuse to start when it breaks a rule, in both modes. */
+    @Bean
+    SmartInitializingSingleton unobaseProjectSpecCheck(UnobaseProperties properties) {
+        return () -> ProjectSpec.load(Path.of(properties.getApi().getLocation()), OpenApiController.fixedSpec());
+    }
+
+    /**
+     * Dev mode: the project's routes and its spec in step (docs/openapi.md). Only warnings. The framework's own
+     * controllers, and routes without an HTTP method, are left out.
+     */
+    @Bean
+    ApplicationListener<ApplicationReadyEvent> unobaseProjectRoutesCheck(UnobaseProperties properties) {
+        return event -> {
+            if (!properties.isDev()) {
+                return;
+            }
+            RequestMappingHandlerMapping mapping = event.getApplicationContext()
+                    .getBean("requestMappingHandlerMapping", RequestMappingHandlerMapping.class);
+            List<ProjectSpec.Route> routes = new ArrayList<>();
+            mapping.getHandlerMethods().forEach((info, handler) -> {
+                String type = handler.getBeanType().getName();
+                if (type.startsWith("dev.unobase.starter.") || type.startsWith("org.springframework.")) {
+                    return;
+                }
+                for (String path : info.getPatternValues()) {
+                    for (var method : info.getMethodsCondition().getMethods()) {
+                        routes.add(new ProjectSpec.Route(method.name(), path));
+                    }
+                }
+            });
+            Map<String, Object> project = ProjectSpec.load(Path.of(properties.getApi().getLocation()),
+                    OpenApiController.fixedSpec());
+            for (String warning : ProjectSpec.compareRoutes(project, routes)) {
+                log.warn("Unobase: {}", warning);
+            }
         };
     }
 
