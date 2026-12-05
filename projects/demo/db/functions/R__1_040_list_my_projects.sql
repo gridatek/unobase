@@ -7,3 +7,5 @@ STABLE
 AS $$
     SELECT * FROM private.projects ORDER BY created_at, id
 $$;
+
+COMMENT ON FUNCTION public.list_my_projects() IS 'The projects of the logged-in user, oldest first.';

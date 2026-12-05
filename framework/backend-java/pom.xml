@@ -70,4 +70,17 @@
             <optional>true</optional>
         </dependency>
     </dependencies>
+
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- The framework's OpenAPI files (framework/spec), shared with the Node backend: docs/openapi.md -->
+            <resource>
+                <directory>../spec</directory>
+                <targetPath>unobase/spec</targetPath>
+            </resource>
+        </resources>
+    </build>
 </project>

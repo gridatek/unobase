@@ -99,6 +99,7 @@ They combine freely. The local environment runs both modes, which is why they're
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
 | Session cookie (`AUTH_COOKIE_SECURE` unset) | Not `Secure` (plain HTTP) | `Secure` (HTTPS only) |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
+| API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](openapi.md)) | 404 |
 
 `prod` is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) set `dev`.
 

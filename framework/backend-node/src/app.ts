@@ -7,6 +7,7 @@ import type { UnobaseConfig } from './config.ts';
 import type { UnobaseEnv } from './context.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
+import { openApiRoutes } from './openapi/routes.ts';
 import { FunctionRegistry } from './rpc/registry.ts';
 import { rpcRoutes } from './rpc/routes.ts';
 import { storageRoutes } from './storage/routes.ts';
@@ -36,6 +37,9 @@ export function isOpenPath(path: string): boolean {
     path === '/rpc' ||
     path.startsWith('/rpc/') ||
     path === '/actuator/health' ||
+    // Dev mode only (docs/openapi.md); open so that prod mode answers 404 to everyone, like the Java backend.
+    path === '/openapi.json' ||
+    path === '/docs' ||
     path.startsWith('/actuator/health/')
   );
 }
@@ -80,6 +84,9 @@ export function createApp({ config, db, store }: AppOptions): UnobaseApp {
   authRoutes(app, auth, config.auth);
   rpcRoutes(app, functions, db);
   storageRoutes(app, db, store);
+  if (config.mode === 'dev') {
+    openApiRoutes(app, db, functions);
+  }
 
   return { app, auth, functions };
 }

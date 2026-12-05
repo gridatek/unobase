@@ -17,3 +17,5 @@ BEGIN
     RETURN created;
 END;
 $$;
+
+COMMENT ON FUNCTION public.create_project(text) IS 'Creates a project owned by the logged-in user.';

@@ -25,9 +25,13 @@ tags:
   - name: auth
     description: Email and password accounts, sessions (docs/authentication.md)
   - name: rpc
-    description: The project's SQL functions in the `public` schema (docs/backend.md)
+    description: What every SQL function endpoint has in common (docs/backend.md)
+  - name: functions
+    description: The project's exposed SQL functions, one path each. Generated from PostgreSQL, in dev mode only.
   - name: storage
     description: Private files, each visible only to the user who uploaded it (docs/storage.md)
+  - name: docs
+    description: This document and Swagger UI, in dev mode only (docs/openapi.md)
 
 security:
   - session: []
@@ -163,24 +167,50 @@ paths:
               schema: {}
         '204':
           description: The function returns `void`
-        '400':
-          description: |
-            `invalid_body` (not a JSON object), `unknown_argument`, `missing_argument`, `invalid_input` (a value
-            PostgreSQL rejects: bad data or a constraint) or `function_error` (`RAISE EXCEPTION` in the function)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '403':
-          description: '`forbidden`: no privilege, or refused by row-level security'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: '`not_found`: no exposed function with this name'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '500': { $ref: '#/components/responses/InternalError' }
+
+  /openapi.json:
+    get:
+      tags: [docs]
+      operationId: openapi
+      summary: This document, with the project's SQL functions (dev mode only)
+      security: []
+      responses:
+        '200':
+          description: The OpenAPI document
+          content:
+            application/json:
+              schema: { type: object }
+        '404':
+          description: '`not_found`: prod mode'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /docs:
+    get:
+      tags: [docs]
+      operationId: swaggerUi
+      summary: Swagger UI for this document (dev mode only)
+      security: []
+      responses:
+        '200':
+          description: An HTML page
+          content:
+            text/html:
+              schema: { type: string }
+        '404':
+          description: '`not_found`: prod mode'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /storage/files:
     get:
@@ -294,6 +324,18 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     FileNotFound:
       description: '`not_found`: no such file, or it belongs to another user (the answer is the same)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    FunctionBadRequest:
+      description: |
+        `invalid_body` (not a JSON object), `unknown_argument`, `missing_argument`, `invalid_input` (a value
+        PostgreSQL rejects: bad data or a constraint) or `function_error` (`RAISE EXCEPTION` in the function)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: '`forbidden`: no privilege, or refused by row-level security'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

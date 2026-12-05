@@ -24,6 +24,7 @@ export {
 } from './migrations/check.ts';
 export { findScripts, locations, type Script } from './migrations/scripts.ts';
 export { checkPublicSchema, findPublicTables } from './public-schema-guard.ts';
+export { openApiDocument } from './openapi/routes.ts';
 export { type RpcArg, type RpcFunction } from './rpc/function.ts';
 export { FunctionRegistry } from './rpc/registry.ts';
 export { type RunningServer, start, type StartOptions } from './server.ts';

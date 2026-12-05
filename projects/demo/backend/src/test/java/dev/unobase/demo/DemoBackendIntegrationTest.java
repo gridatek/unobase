@@ -69,6 +69,16 @@ class DemoBackendIntegrationTest {
     }
 
     @Test
+    void prodModeServesNoApiDocument() throws Exception {
+        // Dev mode only (docs/openapi.md, OpenApiIntegrationTest): 404 for everyone in prod mode.
+        for (String path : new String[] {"/openapi.json", "/docs"}) {
+            HttpResponse<String> response = get(path, null);
+            assertThat(response.statusCode()).isEqualTo(404);
+            assertThat(response.body()).isEqualTo("{\"error\":\"not_found\",\"message\":\"Not found\"}");
+        }
+    }
+
+    @Test
     void unknownFunctionIsNotFound() throws Exception {
         assertThat(post("/rpc/does_not_exist", "{}", null).statusCode()).isEqualTo(404);
     }

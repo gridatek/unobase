@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Swagger UI for GET /openapi.json, served at GET /docs in dev mode by every backend (docs/openapi.md).
+     The Swagger UI files come from a CDN, at a pinned version, so the backends need no dependency for it. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unobase API</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" />
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js"></script>
+    <script>
+      // Same origin as the API: logging in with POST /auth/login sets the session cookie for the next requests.
+      window.ui = SwaggerUIBundle({
+        url: '/openapi.json',
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        tryItOutEnabled: true,
+        persistAuthorization: true,
+      });
+    </script>
+  </body>
+</html>

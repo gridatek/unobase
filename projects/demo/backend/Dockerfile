@@ -5,6 +5,7 @@ WORKDIR /workspace
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
 COPY framework/backend-java framework/backend-java
+COPY framework/spec framework/spec
 COPY projects/demo/backend projects/demo/backend
 RUN sh ./mvnw -B -q -pl projects/demo/backend -am package -DskipTests
 

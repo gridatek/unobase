@@ -1,0 +1,159 @@
+/**
+ * GET /openapi.json and GET /docs (docs/openapi.md): served in dev mode only, with the demo project's functions
+ * generated from PostgreSQL (framework/spec/openapi-functions.sql). Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+
+import ajv2020 from 'ajv/dist/2020.js';
+import ajvFormats from 'ajv-formats';
+
+import { type RunningServer, start } from '../src/server.ts';
+import { type Database, startDatabase } from './support.ts';
+
+let db: Database;
+let dev: RunningServer;
+let prod: RunningServer;
+
+before(async () => {
+  db = await startDatabase();
+  dev = await start({ env: { ...db.env(), UNOBASE_MODE: 'dev' }, handleSignals: false });
+  prod = await start({ env: { ...db.env(), UNOBASE_MODE: 'prod' }, handleSignals: false });
+});
+
+after(async () => {
+  await dev?.close();
+  await prod?.close();
+  await db?.stop();
+});
+
+// CommonJS packages: the class and the plugin are their default export.
+const Ajv2020 = ajv2020.default;
+const addFormats = ajvFormats.default;
+
+const url = (server: RunningServer, path: string) => `http://localhost:${server.port}${path}`;
+
+async function document(): Promise<any> {
+  const response = await fetch(url(dev, '/openapi.json'));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
+  return response.json();
+}
+
+test('prod mode: no document and no Swagger UI (404, logged in or not)', async () => {
+  for (const path of ['/openapi.json', '/docs']) {
+    const response = await fetch(url(prod, path));
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'not_found', message: 'Not found' });
+  }
+});
+
+test('dev mode: Swagger UI loads the document', async () => {
+  const response = await fetch(url(dev, '/docs'));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /^text\/html/);
+  const html = await response.text();
+  assert.match(html, /swagger-ui-dist@[\d.]+\/swagger-ui-bundle\.js/);
+  assert.match(html, /url: '\/openapi\.json'/);
+});
+
+test('the fixed spec plus one path per exposed function, and nothing else', async () => {
+  const doc = await document();
+  assert.equal(doc.openapi, '3.1.1');
+  assert.ok(doc.paths['/auth/login'], 'fixed spec');
+  const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
+  assert.deepEqual(functions.sort(), ['/rpc/create_project', '/rpc/delete_project', '/rpc/hello', '/rpc/list_my_projects']);
+});
+
+test('arguments: types, defaults and comments from PostgreSQL', async () => {
+  const doc = await document();
+
+  const hello = doc.paths['/rpc/hello'].post;
+  assert.equal(hello.operationId, 'hello');
+  assert.deepEqual(hello.tags, ['functions']);
+  assert.equal(hello.summary, 'Says hello. Callable without logging in.');
+  assert.deepEqual(hello.requestBody, {
+    required: false,
+    content: {
+      'application/json': {
+        schema: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
+      },
+    },
+  });
+
+  const remove = doc.paths['/rpc/delete_project'].post;
+  assert.equal(remove.summary, 'Deletes one of my projects.');
+  assert.equal(remove.description, 'Deletes one of my projects.\nReturns false if there is no such project, or it belongs to someone else.');
+  assert.equal(remove.requestBody.required, true);
+  assert.deepEqual(remove.requestBody.content['application/json'].schema, {
+    type: 'object',
+    properties: { project_id: { type: 'string', format: 'uuid' } },
+    required: ['project_id'],
+    additionalProperties: false,
+  });
+  assert.deepEqual(remove.responses['400'], { $ref: '#/components/responses/FunctionBadRequest' });
+  assert.deepEqual(remove.responses['403'], { $ref: '#/components/responses/Forbidden' });
+});
+
+test('results: a value, a row, a set of rows; rows are shared schemas', async () => {
+  const doc = await document();
+  const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
+  const projectRef = { $ref: '#/components/schemas/private.projects' };
+
+  assert.deepEqual(result('hello'), { anyOf: [{ type: 'string' }, { type: 'null' }] });
+  assert.deepEqual(result('delete_project'), { anyOf: [{ type: 'boolean' }, { type: 'null' }] });
+  assert.deepEqual(result('create_project'), { anyOf: [projectRef, { type: 'null' }] });
+  assert.deepEqual(result('list_my_projects'), { type: 'array', items: projectRef });
+
+  assert.deepEqual(doc.components.schemas['private.projects'], {
+    type: 'object',
+    description: 'A project, owned by one user.',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      owner_id: { type: 'string', format: 'uuid', description: 'The user who created the project.' },
+      name: { type: 'string', description: 'From 1 to 200 characters.' },
+      created_at: { type: 'string', format: 'date-time' },
+    },
+    required: ['id', 'owner_id', 'name', 'created_at'],
+    additionalProperties: false,
+  });
+  assert.ok(doc.components.schemas.StoredFile, 'the fixed schemas are kept');
+});
+
+test('the generated schemas are valid and match what the functions return', async () => {
+  const doc = await document();
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  addFormats(ajv);
+  ajv.addSchema(doc, 'openapi');
+  const resultSchema = (name: string) =>
+    ajv.getSchema(`openapi#/paths/~1rpc~1${name}/post/responses/200/content/application~1json/schema`)!;
+
+  // A real user and real results, checked against the document.
+  const signup = await fetch(url(dev, '/auth/signup'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
+  });
+  const { token } = (await signup.json()) as { token: string };
+  const call = async (name: string, args: object) => {
+    const response = await fetch(url(dev, `/rpc/${name}`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(args),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  for (const [name, args] of [
+    ['hello', {}],
+    ['create_project', { project_name: 'documented' }],
+    ['list_my_projects', {}],
+    ['delete_project', { project_id: randomUUID() }],
+  ] as const) {
+    const check = resultSchema(name);
+    const value = await call(name, args);
+    assert.ok(check(value), `${name}: ${ajv.errorsText(check.errors)}`);
+  }
+});

@@ -1,6 +1,8 @@
 # OpenAPI
 
-> Status: step 1 of the [implementation order](#implementation-order) is built: the fixed spec, and the API tests check every response against it. Steps 2 (function spec, Swagger UI) and 3 (TypeScript types) are not built yet.
+> Status: steps 1 and 2 of the [implementation order](#implementation-order) are built: the fixed spec checked by the API tests, and the function spec with Swagger UI in dev mode, in both backends. Step 3 (TypeScript types) is not built yet.
+
+**Try it:** `nx run demo:up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs**. Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
 Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Mode and environment](configuration.md#mode-and-environment)).
 
@@ -67,6 +69,8 @@ becomes:
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/spec/openapi-functions.sql`), that builds the JSON from the catalog. Both backends run the same query, so they serve the same document, and the type mapping exists only once.
+- **How the backends get the files:** the Java starter packages `framework/spec` in its jar (`unobase/spec/`, set in its `pom.xml`); the Node backend reads them from `framework/spec` next to its source. Both Docker images copy the folder.
+- **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema
 
@@ -93,11 +97,12 @@ A column is required in the result when it is `NOT NULL`; otherwise its schema a
 
 | | Dev mode | Prod mode |
 |---|---|---|
-| `GET /openapi.json` | The fixed spec plus the function spec | 404, not registered |
-| `GET /docs` | Swagger UI | 404, not registered |
+| `GET /openapi.json` | The fixed spec plus the function spec | 404 `not_found`, logged in or not |
+| `GET /docs` | Swagger UI | 404 `not_found`, logged in or not |
 
 - **Why not in prod:** the list of functions and their arguments tells an attacker what to try. The API is still documented: in the repository (the fixed spec, the SQL files) and in dev.
-- **Up to date:** in dev mode the function list is reloaded after `nx run <project>:migrate` (within a second), and the document with it.
+- **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `nx run <project>:migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
+- **Open paths:** both paths need no login, so prod mode answers 404 to everyone, rather than 401 to anonymous callers.
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /auth/login` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
 - **Swagger UI files:** loaded from a CDN, at a pinned version, by a small HTML page. No dependency in either backend, and only in dev mode. (The page needs internet access.)
 
@@ -112,7 +117,7 @@ Today the function types are written by hand (`DemoFunctions` in `projects/demo/
 
 ## Both backends serve the same document
 
-The CI job that runs both backends on one database (`shared-database`) fetches `/openapi.json` from each and compares them: they must be identical. (That job runs in dev mode for it.)
+The CI job that runs both backends on one database (`shared-database`) runs in dev mode (`UNOBASE_MODE=dev`, passed through by `compose.yaml`), fetches `/openapi.json` from Java and then from Node, and compares them with `diff` after sorting the keys (`jq -S`): they must be identical. Each backend also has its own tests of the document (`OpenApiIntegrationTest.java`, `framework/backend-node/test/openapi.it.ts`), and the Node tests check real results of the demo functions against the generated schemas.
 
 ## Not yet
 
@@ -121,5 +126,5 @@ The CI job that runs both backends on one database (`shared-database`) fetches `
 ## Implementation order
 
 1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it (both backends).
-2. **Function spec and Swagger UI:** the SQL query, `GET /openapi.json` and `GET /docs` in dev mode, in both backends; the identical-document check in CI.
+2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode, in both backends; the identical-document check in CI.
 3. **TypeScript types:** `nx run <project>:api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.

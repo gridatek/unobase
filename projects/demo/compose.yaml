@@ -76,6 +76,8 @@ services:
       DB_APP_USER: ${DB_APP_USER:-demo_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:-demo_app_local}
       UNOBASE_ENV: ${UNOBASE_ENV:-local}
+      # The images run in prod mode; UNOBASE_MODE=dev is used by CI to compare the backends' API documents.
+      UNOBASE_MODE: ${UNOBASE_MODE:-prod}
       # The image runs in prod mode, which makes the session cookie HTTPS-only by default; locally the stack is
       # served over plain HTTP (http://localhost:10100), so the cookie must not be Secure.
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}

@@ -12,6 +12,7 @@ import dev.unobase.starter.auth.AuthService;
 import dev.unobase.starter.auth.SessionAuthenticationFilter;
 import dev.unobase.starter.db.MigrationCheck;
 import dev.unobase.starter.db.UnobaseDb;
+import dev.unobase.starter.openapi.OpenApiController;
 import dev.unobase.starter.rpc.FunctionRegistry;
 import dev.unobase.starter.rpc.RpcController;
 import dev.unobase.starter.storage.FileStore;
@@ -50,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfiguration(before = {ServletWebSecurityAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
 @EnableConfigurationProperties(UnobaseProperties.class)
 @Import({RpcController.class, AuthController.class, StorageController.class, ApiExceptionHandler.class,
-        RequestErrorHandler.class})
+        RequestErrorHandler.class, OpenApiController.class})
 public class UnobaseAutoConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(UnobaseAutoConfiguration.class);
@@ -135,6 +136,8 @@ public class UnobaseAutoConfiguration {
                         .requestMatchers("/auth/signup", "/auth/login", "/auth/logout").permitAll()
                         .requestMatchers("/rpc/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        // Dev mode only; 404 in prod mode, for everyone (docs/openapi.md)
+                        .requestMatchers("/openapi.json", "/docs").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new SessionAuthenticationFilter(authService, properties.getAuth().getCookieName()),

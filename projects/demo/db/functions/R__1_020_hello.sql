@@ -6,3 +6,5 @@ STABLE
 AS $$
     SELECT 'Hello, ' || name || '!'
 $$;
+
+COMMENT ON FUNCTION public.hello(text) IS 'Says hello. Callable without logging in.';

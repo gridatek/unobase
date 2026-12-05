@@ -9,3 +9,5 @@ AS $$
     )
     SELECT count(*) > 0 FROM deleted
 $$;
+
+COMMENT ON FUNCTION public.delete_project(uuid) IS E'Deletes one of my projects.\nReturns false if there is no such project, or it belongs to someone else.';
