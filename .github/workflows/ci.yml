@@ -336,7 +336,8 @@ jobs:
     timeout-minutes: 30
     env:
       # The staged @unobase packages, nothing from npmjs.org for them: a local registry (Verdaccio) proxies the rest.
-      npm_config_registry: http://localhost:4873
+      # A hostname, not localhost: the image build reaches it too (through the host gateway, compose.override.yaml).
+      npm_config_registry: http://registry.local:4873
     steps:
       - uses: actions/checkout@v7
 
@@ -371,11 +372,12 @@ jobs:
               proxy: npmjs
           log: { type: stdout, format: pretty, level: warn }
           YAML
-          (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 4873 > verdaccio.log 2>&1 &)
-          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:4873/-/ping && break; sleep 2; done
+          echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
+          (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
           for package in server cli; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/cli/package.json').version").tgz" \
-              --//localhost:4873/:_authToken=local
+              --//registry.local:4873/:_authToken=local
           done
 
       - name: Create a project outside the repository (npx @unobase/cli create), install it
@@ -385,8 +387,8 @@ jobs:
           cd my-app
           npm install --no-audit --no-fund
           npm run typecheck
-          # The image's npm ci reads the local registry: the build needs the host's network (CI only).
-          printf 'services:\n  backend:\n    build:\n      network: host\n' > compose.override.yaml
+          # The image's npm ci reads the local registry: registry.local is the host, seen from the build (CI only).
+          printf 'services:\n  backend:\n    build:\n      extra_hosts:\n        - "registry.local:host-gateway"\n' > compose.override.yaml
 
       - name: Start it in Docker, the backend from its image
         working-directory: ${{ runner.temp }}/my-app
