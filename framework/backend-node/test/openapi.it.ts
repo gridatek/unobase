@@ -121,8 +121,13 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
       owner_id: { type: 'string', format: 'uuid', description: 'The user who created the project.' },
       name: { type: 'string', description: 'From 1 to 200 characters.' },
       created_at: { type: 'string', format: 'date-time' },
+      // A column that may be NULL (V7__project_summary.sql).
+      summary: {
+        anyOf: [{ type: 'string' }, { type: 'null' }],
+        description: 'Filled in the background shortly after the project is created (a job). Null until then.',
+      },
     },
-    required: ['id', 'owner_id', 'name', 'created_at'],
+    required: ['id', 'owner_id', 'name', 'created_at', 'summary'],
     additionalProperties: false,
   });
   assert.ok(doc.components.schemas.StoredFile, 'the fixed schemas are kept');
