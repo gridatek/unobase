@@ -1,6 +1,6 @@
 # Configuration: Ports & Environment Variables
 
-> Status: draft.
+> Status: built for the demo (project 1). Giving each new project its number and port block comes with the `unobase` CLI ([architecture.md](architecture.md#later)).
 
 See also: [architecture.md](architecture.md) · [development-and-testing.md](development-and-testing.md)
 
@@ -21,8 +21,8 @@ base = 10000 + project number × 100
 | PostgreSQL | base + 2 | 10102 | 10202 |
 | RustFS (S3 API) | base + 3 | 10103 | 10203 |
 | RustFS (console) | base + 4 | 10104 | 10204 |
-| Mailpit web *(later)* | base + 5 | 10105 | 10205 |
-| Mailpit SMTP *(later)* | base + 6 | 10106 | 10206 |
+| Mailpit web *(with [email](email.md), next)* | base + 5 | 10105 | 10205 |
+| Mailpit SMTP *(with [email](email.md), next)* | base + 6 | 10106 | 10206 |
 
 - **Predictable:** project 2's backend is always on `10201`.
 - **No clashes:** all projects can run at the same time.
@@ -141,6 +141,6 @@ PaymentClient fakePaymentClient() { ... }  // local and staging
 - The profiles are set before Spring reads the config files, so `application-staging.yml` is loaded. Code: `UnobaseProfiles.java`; tests: `UnobaseProfilesTest.java`.
 - The Node backend has no profiles: a Node project branches on `config.environment` and `config.devMode`.
 
-## To decide later
+## The frontend
 
-**Frontend backend URL:** the frontend needs to know the `backend` URL, and Angular normally bakes it in at build time. To use the same Docker image in every environment, the frontend should read it **at startup** instead (e.g. from a small config file generated when the container starts).
+The frontend reads the backend's URL, and where public files are, **at startup** from `config.json` (`UB_BACKEND_URL`, `UB_STORAGE_URL` in its Docker image), so one build serves every environment. See [deployment.md](deployment.md#the-frontend).

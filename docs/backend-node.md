@@ -2,7 +2,7 @@
 
 > Status: built (all four steps of the [implementation order](#implementation-order)). CI runs the same E2E tests against both backends, and both on one database. Not yet: publishing `@unobase/server` to npm, and production deployment. Code: `framework/backend-node` (npm package `@unobase/server`).
 
-See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends-future)
+See also: [backend.md](backend.md) · [migrations.md](migrations.md) · [architecture.md](architecture.md#multi-language-backends)
 
 ## Purpose: cheaper and simpler deployment
 

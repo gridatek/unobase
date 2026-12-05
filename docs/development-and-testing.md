@@ -1,6 +1,6 @@
 # Development & Testing
 
-> Status: draft. Tool choices marked *(to decide)* are not final.
+> Status: built: everything below runs locally and in CI, except email (Mailpit), which comes with [email](email.md).
 
 See also: [architecture.md](architecture.md)
 
@@ -21,8 +21,8 @@ See also: [architecture.md](architecture.md)
 | **`backend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **`frontend`** | Real | Local (hot reload) | Local or Docker | Docker |
 | **Storage** | Local disk, or **RustFS** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (RustFS) | Docker (RustFS) — both are tested |
-| **Email** *(later)* | **Mailpit** (catches emails) | Docker | Docker | Docker |
-| **Browser for E2E** | Real browser — *(to decide, e.g. Playwright)* | — | Local | Docker / CI runner |
+| **Email** *(next, with [email](email.md))* | **Mailpit** (catches emails) | Docker | Docker | Docker |
+| **Browser for E2E** | Real browser, driven by **Playwright** | — | Local | CI runner |
 | **External services** *(later, e.g. payments)* | Mocked — the only exception | Mock | Mock | Mock |
 
 **Docker is required.** Infrastructure (PostgreSQL, Flyway, RustFS, Mailpit) always runs in Docker, so every developer and CI gets exactly the same versions.
@@ -75,7 +75,7 @@ projects/
 
 One file means the two modes can never drift apart.
 
-*Optional later:* a `tools/docker/` folder at the monorepo root for scripts or base images shared by several projects — not needed for the POC.
+*Optional later:* a `tools/docker/` folder at the monorepo root for scripts or base images shared by several projects — not needed yet.
 
 ## Where tests run
 
@@ -103,7 +103,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 - The database is migrated by the `migrate` step (see [migrations.md](migrations.md)) and **reused across runs** — no reset by default.
 - **Backend integration tests** (Testcontainers) start PostgreSQL, then a Flyway container with the project's `db/` folder, then the app: the same image and settings as Compose.
-- **Reset is optional**, via a command, if the developer wants a clean database.
+- **Reset is optional**, if the developer wants a clean database: `npx nx run demo:db-reset` (deletes the Docker volumes), then `npx nx run demo:up`.
 - Each test **creates its own data** (e.g. a unique user `test-<random>@example.com`) and reads only that data.
 - Tests never assume global state: ❌ "there are exactly 3 projects" — ✅ "*my* user has the 3 projects *I* created".
 - Because each user only sees their own rows (RLS), a test logged in as its own fresh user is naturally isolated — tests can also run **in parallel**.

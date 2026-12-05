@@ -25,7 +25,7 @@ The API comes from places that are not Java code, so the document comes from the
 
 ## The fixed spec: `framework/spec/openapi.yaml`
 
-- Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](architecture.md#multi-language-backends-future): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`), for both backends.
+- Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](architecture.md#multi-language-backends): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`), for both backends.
 - Both backends load it: the Java starter packages it as a resource, the Node backend reads it from the framework folder.
 - **Contract tests:** the Playwright API tests check every response against it, and run against both backends, so the spec, Java and Node can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.

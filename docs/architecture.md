@@ -1,6 +1,6 @@
 # Unobase — Architecture
 
-> Status: draft.
+> Status: built, except the parts in [Later](#later). Two backends (Java and Node) implement the same spec and pass the same tests.
 
 See also: [backend.md](backend.md) · [database-structure.md](database-structure.md) · [authentication.md](authentication.md) · [storage.md](storage.md) · [email.md](email.md) · [development-and-testing.md](development-and-testing.md) · [configuration.md](configuration.md)
 
@@ -65,23 +65,24 @@ unobase/                           (Nx workspace)
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see Multi-language backends)
-│   ├── backend-java/               (Java backend library: unobase-spring-boot-starter — auto /rpc, auth, storage, user → PostgreSQL, admin endpoints)
+│   ├── backend-java/               (Java backend library: unobase-spring-boot-starter — auto /rpc, auth, storage, realtime, jobs, user → PostgreSQL)
+│   ├── backend-node/               (Node backend library: @unobase/server — the same, see backend-node.md)
 │   ├── client/                     (TypeScript client: @unobase/client — see client.md)
 │   └── admin-ui/                   (Angular admin library, included by each project — later)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
 ```
 
-- **Built so far:** `framework/backend-java`, `framework/backend-node`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/spec` holds the OpenAPI document of the fixed endpoints (see [openapi.md](openapi.md)). `framework/admin-ui` is planned, not created yet.
+- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), `framework/backend-java`, `framework/backend-node`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/admin-ui` is planned, not created yet.
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `unobase-spring-boot-starter`, built from `framework/backend-java`), exactly as an outside user's project would.
-- Later, an **Nx generator** can create new projects in `projects/` with the standard layout (see [Later](#later-not-in-the-poc)).
-- **Nx + Maven:** Nx's Maven support is less mature than its Gradle support (official Maven plugin or the community `@jnxplus/nx-maven`) — to verify when setting up the workspace.
+- Later, a **`unobase` CLI** creates new projects with the standard layout, and Nx becomes optional (see [Later](#later)).
+- **Nx + Maven:** the Maven modules are Nx projects whose targets call the Maven wrapper (`node tools/mvnw.mjs`); Maven itself still builds them.
 
-## Multi-language backends (future)
+## Multi-language backends
 
-Java is the first `backend` language, not the only one. The framework is designed so that **other languages can be added later** (TypeScript/Node first, then maybe Python or Go).
+A project picks its `backend` language: **Java** or **Node** (TypeScript), both built. The framework is designed so that more can be added (maybe Python or Go).
 
-### Only `backend` is Java
+### Only `backend` depends on the language
 
 | Part | Language | Tied to Java? |
 |---|---|---|
@@ -92,31 +93,31 @@ Java is the first `backend` language, not the only one. The framework is designe
 | HTTP API (`POST /rpc/<name>`, login, upload…) | HTTP | No |
 | `frontend` + TypeScript client | TypeScript | No |
 | Docker, ports, `.env` | Configuration | No |
-| **`backend` runtime** | **Java** | **Yes — the only part** |
+| **`backend` runtime** | **Java or Node** | **Yes — the only part** |
 
 Adding a language = writing **another `backend` runtime** that follows the same rules. The SQL, the database and the frontend stay exactly the same.
 
 ### Rules that keep this possible
 
-1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON (in OpenAPI, see [openapi.md](openapi.md)), the Postgres conventions (roles, settings, schemas) and the folder layout. The Java backend is the first implementation of this spec.
+1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON (in OpenAPI, see [openapi.md](openapi.md)), the Postgres conventions (roles, settings, schemas) and the folder layout. Both backends implement it.
 2. **A shared test suite:** API and E2E tests are black-box HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they work for any language. A new backend is complete when it passes the same tests.
 3. **Migrations outside the app:** every backend uses Flyway, run **before** the app starts: a `migrate` service in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in shared Flyway SQL callbacks. The app only checks that nothing is pending. See [migrations.md](migrations.md).
 4. **No Java-only behavior:** anything the Java backend does must be described in the spec, never only in code.
 
-### Future workspace
+### Backends in the workspace
 
 ```text
 framework/
 ├── spec/                    (the contract)
-├── backend-java/            (Java, Spring Boot starter — POC)
-├── backend-node/            (TypeScript, Hono — @unobase/server, decided)
+├── backend-java/            (Java, Spring Boot starter — built)
+├── backend-node/            (TypeScript, Hono — @unobase/server, built)
 ├── backend-python/          (later, maybe)
 └── client/
 ```
 
 Each backend runtime is a folder `framework/backend-<language>`; its package keeps the ecosystem's naming convention (e.g. `unobase-spring-boot-starter` for Maven, `@unobase/...` for npm).
 
-**For the POC:** Java only — but rules 1–4 apply from the start.
+Both follow rules 1–4: CI runs the same E2E tests against each, and both on one database, one after the other (see [development-and-testing.md](development-and-testing.md#where-tests-run)).
 
 ### `demo` — the example project (dogfooding)
 
@@ -145,24 +146,29 @@ projects/
     ├── .env.example   (environment variables, committed — .env is gitignored)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     │   └── Dockerfile
-    ├── backend/       (the app every request goes through — Spring Boot 4, Java 25, Maven)
+    ├── backend/       (the app every request goes through — Spring Boot 4 with the starter, or Node with @unobase/server)
     │   └── Dockerfile
+    ├── api/           (the project's own OpenAPI spec: its custom endpoints, see openapi.md)
     └── db/            (SQL: migrations, functions, policies, seeds)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.
 - `backend` — see [backend.md](backend.md).
+- `api` — see [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 - `db` — see [database-structure.md](database-structure.md).
+
+The demo has both backends (`backend/` in Java, `backend-node/` in Node) to test them side by side; a project needs only one.
 - `compose.yaml` and `Dockerfile`s — see [Docker](development-and-testing.md#docker).
 - `.env` / `.env.example` and ports — see [configuration.md](configuration.md).
 
-## Later (not in the POC)
+## Later
+
+Next, in this order: **[email](email.md)**, then **email verification and password reset**, then **roles** (e.g. `admin`, see [authentication.md](authentication.md#later)).
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
-- **CLI — as an Nx plugin**, not a separate tool (Nx is already the workspace CLI):
-  - **Generators** (create files): `nx g @unobase/nx:project <name>` — folders, starter migrations, `compose.yaml`, `.env` with the next free port block · `nx g @unobase/nx:migration <project> <name>` — correct `V<timestamp>__<name>.sql` · `nx g @unobase/nx:function <project> <name>` (and `policy`) — correct `R__<group>_<order>_<name>.sql` with the next order number.
-  - **Targets** (run tasks): `nx run <project>:up`, `nx run <project>:db-reset`, `nx run <project>:api-types` (generate the TypeScript types of the SQL functions; built, see [openapi.md](openapi.md#typescript-types-for-the-client)).
-  - **Priority after the POC:** first "create project" (ports + starter files), then "new function / policy" (naming rule).
-  - **During the POC:** no CLI — only `demo` exists; files are created by hand, and a few commands live as plain Nx targets or in the README.
+- **A `unobase` CLI, with Nx optional** (decided 2026-12-05; after the base features): the commands move into an npm CLI (`npx unobase …`), and Nx targets just call it, so a project doesn't have to use Nx. Both layouts: several projects in a monorepo (like this repository), or one project per repository (`npx unobase create my-app`).
+  - **Create files:** a project (folders, starter migrations, `compose.yaml`, `.env` with the next free port block), a migration (`V<n>__<name>.sql`), a function or policy (`R__<group>_<order>_<name>.sql` with the next order number).
+  - **Run tasks:** `up`, `migrate`, `db-reset`, `api-types`, `dev`. Today they are plain Nx targets of the demo (`nx run demo:up`, `nx run demo:api-types`, …).
+  - With it, publish `@unobase/server` to npm and the Spring starter to Maven Central.
 - **Prefix the framework's schemas** (`ub_auth`, `ub_jobs`, …) so every plain schema name is free for projects: leaning towards it, to decide before the first release after looking at other frameworks ([database-structure.md](database-structure.md#names-reserved-by-the-framework-to-decide-prefix-our-schemas)).
 - **Deployment** — the frontend is decided ([deployment.md](deployment.md): one build, `config.json`, any static host, the API on the same origin or its own); the backend and the database are to be discussed.

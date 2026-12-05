@@ -1,6 +1,6 @@
 # Storage
 
-> Status: draft — POC, kept simple on purpose.
+> Status: built, in both backends: private and public files, size and type limits, local disk or S3-compatible. The demo has a profile picture from upload to the page.
 
 See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [authentication.md](authentication.md)
 

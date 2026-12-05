@@ -1,6 +1,6 @@
 # Email
 
-> Status: draft — **not in the POC.** Planned for later, together with email verification and password reset.
+> Status: design draft, **not built yet: next on the list**, then email verification and password reset. To review before building: sending through [background jobs](jobs.md) (built since this draft), so a request never waits for the mail server.
 
 See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [authentication.md](authentication.md)
 
@@ -25,7 +25,7 @@ Production:  backend  →  SMTP  →  provider (delivers to real inboxes)
 
 - Small local program (single binary or one Docker container).
 - Catches every email `backend` sends.
-- Web page at `http://localhost:8025` to read emails and click their links (e.g. verification links).
+- Web page at `http://localhost:10105` (the project's port block, see [configuration.md](configuration.md#ports)) to read emails and click their links (e.g. verification links).
 
 **Fallback:** if no mail server is configured in local mode, `backend` prints emails to the console instead.
 

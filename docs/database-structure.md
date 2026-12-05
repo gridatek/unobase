@@ -1,6 +1,6 @@
 # Database Structure
 
-> Status: draft.
+> Status: built: the folders, the schema rule and its checks, in both backends.
 
 See also: [architecture.md](architecture.md) · [backend.md](backend.md)
 
@@ -72,7 +72,7 @@ projects/
 | `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
 | `private` | Project tables, plus internal helper functions — the **default** schema | The framework | **Never** directly |
 | `auth` | `users`, `sessions`, helper `auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
-| `storage` | `files`, and `is_my_public_file(id)` for the project's functions (see [storage.md](storage.md)) | Starter migration | **Never** directly |
+| `storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | Starter migration | **Never** directly |
 | `realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `realtime.publish()`) |
 | `jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | Starter migration | **Never** directly (SQL enqueues through `jobs.enqueue()`) |
 | `jobs_handlers` | Only SQL job handlers, `jobs_handlers.<kind>(payload jsonb)` (see [jobs.md](jobs.md)) | Starter migration | **Never**: run by the backends |

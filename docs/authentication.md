@@ -1,6 +1,6 @@
 # Authentication
 
-> Status: draft — POC, kept simple on purpose.
+> Status: built, in both backends — email and password, kept simple on purpose. Next: email verification and password reset (see [Later](#later)).
 
 See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md)
 
@@ -128,6 +128,8 @@ CREATE POLICY own_projects ON private.projects
 - Session tokens are random; only their **SHA-256 hash** is stored in `auth.sessions`. Passwords are hashed with **bcrypt**.
 - Default rules: signup/login/logout, `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**. A project can replace these rules with its own Spring Security configuration.
 
-## Later (not in the POC)
+## Later
 
-Email verification, password reset, custom roles (e.g. `admin`), other login methods.
+- **Next: email verification and password reset**, built on [email](email.md).
+- **Then roles** beyond `anon` and `authenticated` (e.g. `admin`): giving them to users, and using them in RLS policies and functions.
+- Other login methods (e.g. Google), maybe.

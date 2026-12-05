@@ -1,6 +1,6 @@
 # Backend
 
-> Status: draft.
+> Status: built. This page describes the Java backend; the [Node backend](backend-node.md) serves the same API.
 
 See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md)
 
@@ -20,11 +20,17 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 | `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}` |
 | `/auth/*` | Signup, login, logout, current user (see [authentication.md](authentication.md)) |
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](storage.md)) |
+| `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](realtime.md)) |
+| `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](openapi.md)) |
 | `/actuator/health` | Health check |
 
-**`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, `SETOF` → array, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
+**`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
 
 Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types.
+
+A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Moving an RPC function to code](architecture.md#moving-an-rpc-function-to-code)).
+
+Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md)).
 
 **Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. Throw `ApiException` (e.g. `new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such project")`) for the usual `{"error", "message"}` answer. Example: `projects/demo/backend/.../ProjectStatsController.java`.
 
@@ -46,8 +52,6 @@ Why:
 
 Custom endpoints written by the developer are therefore written in **Java**.
 
-### Other languages (future)
+### Other languages
 
-Java is the **first** implementation, not the only one. Other `backend` languages (TypeScript/Node first) can be added later by implementing the same **specification** and passing the same **HTTP test suite**. The `db/` folder, the database and the frontend do not change. See [Multi-language backends](architecture.md#multi-language-backends-future).
-
-The **Node backend** is decided: its purpose is cheaper, simpler deployment. See [backend-node.md](backend-node.md).
+Java was the first implementation. The **Node backend** is the second, built for cheaper, simpler deployment ([backend-node.md](backend-node.md)): it implements the same **specification** and passes the same **HTTP test suite**, and the `db/` folder, the database and the frontend don't change. More languages could follow the same way. See [Multi-language backends](architecture.md#multi-language-backends).
