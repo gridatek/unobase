@@ -122,6 +122,23 @@ policies/    →  CREATE POLICY ... ON private.projects ...
 
 RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`private`). The `policies/` folder is only how the files are organized in Git.
 
+### Names reserved by the framework (to decide: prefix our schemas)
+
+Any **table** name is free for the project: its tables live in `private` or its own schemas, so `private.users` doesn't clash with the framework's `auth.users`. Table prefixes (`ub_users`) aren't needed: the schema is the namespace.
+
+The **schema** names are another matter. Today the framework takes `auth`, `storage`, `realtime`, `jobs` and `jobs_handlers` (plus `private` and `public`, which have fixed roles), so a project can't have its own `jobs` schema, for example (a job-offers app would want one).
+
+**Leaning towards:** prefixing the framework's schemas (`ub_auth.users`, `ub_storage.files`, `ub_realtime.events`, `ub_jobs.jobs`), so every unprefixed name belongs to the project. The cost is longer names in the project's SQL (`ub_auth.user_id()` in every policy), and the docs, starter migrations, both backends and their tests change together.
+
+**Before deciding**, look at what other frameworks do, for example:
+
+- Supabase: plain schemas (`auth`, `storage`, `realtime`), reserved.
+- PostgREST, Hasura, PostGraphile: their own catalog or schema names (`hdb_catalog`, `graphile_worker`), out of the project's way.
+- Job queues on PostgreSQL (graphile-worker, pg-boss, River): a schema or table name of their own, often configurable.
+- Rails, Django: a table prefix per app (`django_session`, `auth_user`), because everything shares one schema.
+
+**When:** before the first release. Renaming is cheap now (only the demo uses these names) and expensive once projects depend on them.
+
 ## Where Flyway runs
 
 Flyway runs **before** the app starts, never inside it, for every backend: a `migrate` service in Docker Compose (local, CI) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are Flyway SQL callbacks in `db/callbacks/`. The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
