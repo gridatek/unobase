@@ -80,6 +80,8 @@ To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mod
 
 A backend in [external mode](external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.auth.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.auth.config()` (`GET /auth/config`) tells which mode the backend is in.
 
+On a [login server](login-server.md#the-login-page)'s own login page (cookie mode): `client.auth.loginRequest()` tells which app sent the user (`{ clientId }`, or null), and `client.auth.continueLogin()`, after any login, sends the browser back to it.
+
 ## Typed functions
 
 Pass a map of the project's exposed SQL functions, and `rpc` checks names, arguments and results at compile time:

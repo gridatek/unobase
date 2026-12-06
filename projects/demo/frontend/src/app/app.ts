@@ -136,6 +136,8 @@ export class App implements OnInit {
       this.twoFactorOn.set(ways.twoFactor);
       this.providers.set(ways.providers);
       this.user.set(user);
+      // The login server (docs/login-server.md): back from a provider, logged in, to the app that asked.
+      if (user && this.client.auth.continueLogin()) return;
       if (user) {
         this.listen();
         this.lobbyChannel?.track({ name: user.email });
@@ -173,6 +175,9 @@ export class App implements OnInit {
     });
   }
 
+  /** The login server (docs/login-server.md): the app that sent the user here to log in, for the page's title. */
+  protected readonly loginRequest = this.client.auth.loginRequest();
+
   /** External mode: to the login server's page, and back logged in (or straight back, when another app logged in). */
   protected loginExternal(): Promise<void> {
     return this.run(() => this.client.auth.login());
@@ -180,7 +185,8 @@ export class App implements OnInit {
 
   /** Logs in with a provider (docs/social-login.md): the page leaves for the provider's, and comes back logged in. */
   protected loginWith(provider: string): void {
-    this.client.auth.loginWith(provider, { redirect: '/' });
+    // Back to /, or to this page when another app sent the user here to log in (docs/login-server.md).
+    this.client.auth.loginWith(provider);
   }
 
   /** Adds a provider to the logged-in user: the page leaves for the provider's, and comes back here, linked. */
@@ -510,6 +516,8 @@ export class App implements OnInit {
 
   private async afterLogin(): Promise<void> {
     this.password.set('');
+    // The login server (docs/login-server.md): another app sent the user here to log in; back to it.
+    if (this.client.auth.continueLogin()) return;
     this.listen();
     const user = this.user();
     if (user) this.lobbyChannel?.track({ name: user.email });

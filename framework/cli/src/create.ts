@@ -174,6 +174,12 @@ UB_AUTH_SECRET=${p.id}_local_auth_secret_not_for_production
 # UB_AUTH_AUDIENCE=${p.id}-api
 # UB_AUTH_CLIENT_ID=${p.id}
 # UB_AUTH_ROLES_CLAIM=realm_access.roles
+# With a Unobase app as the login server (docs/login-server.md): its issuer is its URL + /auth, the audience is this
+# app's API URL, UB_AUTH_ROLES_CLAIM=roles, and the frontend asks for refresh tokens:
+# UB_AUTH_SCOPE=openid email profile offline_access
+# Or this app is the company's login server itself: it signs tokens for the apps registered with
+# ub_auth.register_client (not with external mode):
+# UB_AUTH_LOGIN_SERVER=true
 # Origins allowed to call the backend with the session cookie, comma-separated (docs/deployment.md): your frontend.
 UB_CORS_ORIGINS=http://localhost:${port(p, 0)}
 
@@ -325,6 +331,8 @@ services:
       UB_AUTH_AUDIENCE: \${UB_AUTH_AUDIENCE:-}
       UB_AUTH_CLIENT_ID: \${UB_AUTH_CLIENT_ID:-}
       UB_AUTH_ROLES_CLAIM: \${UB_AUTH_ROLES_CLAIM:-}
+      UB_AUTH_SCOPE: \${UB_AUTH_SCOPE:-}
+      UB_AUTH_LOGIN_SERVER: \${UB_AUTH_LOGIN_SERVER:-false}
       UB_STORAGE_TYPE: \${UB_STORAGE_TYPE:-local}
       UB_STORAGE_MAX_FILE_SIZE_MB: \${UB_STORAGE_MAX_FILE_SIZE_MB:-10}
       UB_STORAGE_ALLOWED_TYPES: \${UB_STORAGE_ALLOWED_TYPES:-}

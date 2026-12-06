@@ -66,6 +66,8 @@ describe('tokens', () => {
       mode: 'external',
       issuer: provider.issuer,
       clientId: 'demo-web',
+      audience: AUDIENCE,
+      scope: 'openid email profile',
     });
     const plain = await start({ env: db.env(), handleSignals: false });
     try {
@@ -106,7 +108,8 @@ describe('tokens', () => {
     assert.equal((await (await call('/auth/me', { token: provider.accessToken(renamed) })).json()).id, user.id);
     const [updated] = await db.owner`SELECT email, name FROM ub_auth.users WHERE id = ${user.id}`;
     assert.deepEqual({ ...updated }, { email: 'ada@example.org', name: 'Ada L.' });
-    const [count] = await db.owner`SELECT count(*)::int AS n FROM ub_auth.accounts WHERE account_id = ${claims['sub'] as string}`;
+    const [count] =
+      await db.owner`SELECT count(*)::int AS n FROM ub_auth.accounts WHERE account_id = ${claims['sub'] as string}`;
     assert.equal(count!.n, 1);
   });
 

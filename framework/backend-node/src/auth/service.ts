@@ -114,6 +114,11 @@ export class AuthService implements Sessions {
       sendVerification: async (user) => {
         await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
       },
+      rolesOf: async (userId) => {
+        const rows = await db.sql<{ role: string }[]>`
+          SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} ORDER BY role`;
+        return rows.map((row) => row.role);
+      },
       sendEmailLogin: async (email, code) => {
         const query = new URLSearchParams({ email, code });
         const link = `${this.#appUrl}/email-login?${query}`;

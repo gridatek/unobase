@@ -1,6 +1,6 @@
 # External authentication (Keycloak)
 
-> Status: **built** (2026-12-06): external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak; any OpenID Connect provider works. A Unobase app as the login server, instead of Keycloak, is [later](#later).
+> Status: **built** (2026-12-06): external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak and with a Unobase app as the login server ([login-server.md](login-server.md)); any OpenID Connect provider works.
 
 See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [realtime.md](realtime.md) · [client.md](client.md)
 
@@ -10,7 +10,7 @@ A company builds several internal apps with Unobase. Its employees must use **on
 
 ## The decision
 
-The accounts live in **one login server, Keycloak**, not in the apps. An app set to `UB_AUTH_MODE=external` has no logins of its own: it trusts the access tokens the login server signs.
+The accounts live in **one login server**, Keycloak or one of the company's Unobase apps ([login-server.md](login-server.md)), not in the apps. An app set to `UB_AUTH_MODE=external` has no logins of its own: it trusts the access tokens the login server signs.
 
 ```text
 Keycloak (one for the company)           realm "company": users, groups, passwords, 2FA
@@ -74,7 +74,7 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 
 | Endpoint | External mode |
 |---|---|
-| `GET /auth/config` (both modes) | What the frontend needs: `{ "mode": "external", "issuer": "…", "clientId": "…" }`, or `{ "mode": "default" }` |
+| `GET /auth/config` (both modes) | What the frontend needs: `{ "mode": "external", "issuer", "clientId", "audience", "scope" }`, or `{ "mode": "default" }` |
 | `GET /auth/me` | The user from the token (and its copy): `id`, `email`, `emailVerified`, `roles`, `twoFactor: false` |
 | Every other `/auth/*` (signup, login, logout, passwords, email login, passkeys, two-factor, providers…) | **404**: the login server does these |
 | `/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
@@ -93,10 +93,11 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 | Variable | Example | Default |
 |---|---|---|
 | `UB_AUTH_MODE` | `external` | `default` |
-| `UB_AUTH_ISSUER` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`) |
+| `UB_AUTH_ISSUER` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `UB_AUTH_ISSUER` |
 | `UB_AUTH_AUDIENCE` | `shop-api` | Required in external mode: tokens made for another app are refused |
 | `UB_AUTH_CLIENT_ID` | `shop` (the frontend's public client, given to it by `/auth/config`) | Required in external mode |
 | `UB_AUTH_ROLES_CLAIM` | `realm_access.roles` | None: no roles |
+| `UB_AUTH_SCOPE` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | `openid email profile`. Given to the frontend by `/auth/config`; must include `openid` |
 
 - The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `UB_AUTH_MODE=external` are an error too.
 - `UB_AUTH_SECRET` isn't needed. Default mode's settings (`UB_AUTH_PASSKEYS`, `UB_AUTH_OIDC_*`, …) are ignored, with a warning in the log.
@@ -112,6 +113,7 @@ await client.auth.me();                // the user, once back
 await client.auth.logout();            // logs out of the login server: every app
 ```
 
+- The login request asks for `UB_AUTH_SCOPE` and sends `UB_AUTH_AUDIENCE` as `resource` (RFC 8707): a Unobase login server makes the access token for that API; Keycloak ignores it.
 - On the page the login server sends the browser back to (`redirectUri`, default the app's root), the client finishes the login by itself (the code, the PKCE verifier) and goes back to the page that called `login()`. Calls made meanwhile wait for it.
 - The tokens are kept for the browser tab (sessionStorage), the access token refreshed 30 seconds before it expires. A page load checks the login server's session with a refresh.
 - `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
@@ -127,6 +129,5 @@ In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a
 
 ## Later
 
-- **A Unobase app as the login server**, instead of Keycloak: Better Auth's `@better-auth/oauth-provider` (with its `jwt` plugin for signing keys), a login and a consent page, the apps registered as its clients. Step 7 of [better-auth.md](better-auth.md).
 - Back-channel logout (the login server tells the apps to cut a user's tokens at once), if 5 minutes is too long.
 - Mobile apps: the same flow, with the platform's browser.

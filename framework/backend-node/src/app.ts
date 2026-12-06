@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
 
 import { authRoutes } from './auth/routes.ts';
-import { SOCIAL_PATHS } from './auth/better-auth.ts';
+import { LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './auth/better-auth.ts';
 import { ExternalAuth } from './auth/external.ts';
 import { AuthService } from './auth/service.ts';
 import type { Sessions } from './auth/sessions.ts';
 import { readToken } from './auth/tokens.ts';
 import type { UnobaseConfig } from './config.ts';
 import { requireUser, type UnobaseEnv } from './context.ts';
-import { cors } from './cors.ts';
+import { cors, openCors } from './cors.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { loadProjectSpec } from './openapi/project.ts';
@@ -54,6 +54,21 @@ const TWO_FACTOR_PENDING_PATHS = new Set([
   '/auth/two-factor/verify',
 ]);
 
+/** The login server's discovery document (docs/login-server.md): its issuer is the backend's URL + `/auth`. */
+const OPENID_CONFIGURATION = '/auth/.well-known/openid-configuration';
+
+/** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */
+const LOGIN_SERVER_CORS = [
+  OPENID_CONFIGURATION,
+  '/auth/oauth2/token',
+  '/auth/oauth2/userinfo',
+  '/auth/oauth2/revoke',
+  '/auth/jwks',
+];
+
+/** The login server's endpoints that use the login server's own session (the cookie). */
+const LOGIN_SERVER_SESSION = new Set(['/auth/oauth2/authorize', '/auth/oauth2/end-session']);
+
 /**
  * Paths open without a session. Everything else, including the
  * project's own routes, requires a logged-in user: 401 otherwise.
@@ -82,6 +97,10 @@ export function isOpenPath(path: string): boolean {
     path === '/auth/passkeys/login/options' ||
     path === '/auth/passkeys/login' ||
     path.startsWith('/auth/providers/') ||
+    // The login server (docs/login-server.md): its endpoints check their own codes and tokens, or send to the login
+    // page.
+    path === OPENID_CONFIGURATION ||
+    (LOGIN_SERVER_PATHS as readonly string[]).includes(path) ||
     (SOCIAL_PATHS.open as readonly string[]).includes(path) ||
     SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix)) ||
     path === '/rpc' ||
@@ -119,6 +138,10 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   app.onError(createErrorHandler(config.devMode));
   app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
 
+  // The login server's endpoints for apps on other origins (docs/login-server.md).
+  if (config.auth.loginServer) {
+    app.use('*', openCors(LOGIN_SERVER_CORS));
+  }
   // Frontends on another origin (docs/deployment.md): before the login check, which preflight requests can't pass.
   if (config.cors.origins.length > 0) {
     app.use('*', cors(config.cors.origins));
@@ -186,30 +209,54 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   });
 
   if (external) {
-    app.get('/auth/config', (c) =>
-      c.json({ mode: 'external' as const, issuer: external.issuer, clientId: external.clientId }),
-    );
+    app.get('/auth/config', (c) => c.json(external.frontendConfig));
     app.get('/auth/me', (c) => c.json(requireUser(c)));
   } else {
     app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
     authRoutes(app, auth!, config);
   }
-  // Better Auth's own endpoints for login providers, and only these (docs/social-login.md).
-  const social = new Set<string>([...SOCIAL_PATHS.open, ...SOCIAL_PATHS.user]);
+  // The login server's discovery document (docs/login-server.md): Better Auth's, which it doesn't serve itself.
+  if (auth && config.auth.loginServer) {
+    app.get(OPENID_CONFIGURATION, async (c) => c.json(await auth.betterAuth.api.getOpenIdConfig()));
+  }
+  // Better Auth's own endpoints for login providers (docs/social-login.md) and the login server, and only these.
+  const passed = new Set<string>([
+    ...SOCIAL_PATHS.open,
+    ...SOCIAL_PATHS.user,
+    ...(config.auth.loginServer ? LOGIN_SERVER_PATHS : []),
+  ]);
+  const loginServerPaths = new Set<string>(LOGIN_SERVER_PATHS);
   app.on(['GET', 'POST'], '/auth/*', async (c, next) => {
     if (!auth) return next();
-    if (!social.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
+    if (!passed.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
       return next();
     }
-    // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token.
+    // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token. Not on
+    // the login server's endpoints for apps: their Bearer token is the app's.
     const token = readToken(c, config.auth.cookieName);
     let request = c.req.raw;
-    if (token && !c.req.header('Authorization')) {
+    const usesSession = !loginServerPaths.has(c.req.path) || LOGIN_SERVER_SESSION.has(c.req.path);
+    if (token && usesSession && !c.req.header('Authorization')) {
       const headers = new Headers(request.headers);
       headers.set('Authorization', `Bearer ${token}`);
       request = new Request(request, { headers });
     }
     const response = await auth!.betterAuth.handler(request);
+    // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
+    // with the cookies it sets (logging out clears the session's).
+    if (LOGIN_SERVER_SESSION.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {
+      const body = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as { redirect?: unknown; url?: unknown } | null;
+      if (body?.redirect === true && typeof body.url === 'string') {
+        const headers = new Headers(response.headers);
+        headers.delete('content-type');
+        headers.delete('content-length');
+        headers.set('Location', body.url);
+        return c.newResponse(null, { status: 302, headers });
+      }
+    }
     // Through the context, so the headers set before (CORS) are kept: a Response returned as is would drop them.
     return c.newResponse(response.body, response);
   });
