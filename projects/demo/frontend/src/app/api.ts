@@ -30,9 +30,20 @@ export const STORAGE_URL = new InjectionToken<string>('STORAGE_URL', {
   factory: () => '',
 });
 
+/** The backend is in external mode (docs/external-auth.md): users log in at its login server (Keycloak). */
+export const EXTERNAL_AUTH = new InjectionToken<boolean>('EXTERNAL_AUTH', {
+  factory: () => false,
+});
+
+/** External mode: this frontend's client at the login server, from `config.json`. Empty: the backend's. */
+export const AUTH_CLIENT_ID = new InjectionToken<string>('AUTH_CLIENT_ID', {
+  factory: () => '',
+});
+
 /**
  * The Unobase client for this app. Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is
  * handled here (a backend on another origin must be on the same site, e.g. api.example.com for app.example.com).
+ * External mode: the login server's access token, kept for the tab and refreshed by the client.
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -40,8 +51,9 @@ export class Api {
     DemoFunctions,
     DemoEndpoints
   >({
-    auth: 'cookie',
+    auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
     baseUrl: inject(BACKEND_URL),
     storageUrl: inject(STORAGE_URL),
+    clientId: inject(AUTH_CLIENT_ID) || undefined,
   });
 }

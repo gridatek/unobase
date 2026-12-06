@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
  * - api: HTTP tests of the backend contract.
  * - client: the TypeScript client (framework/client) in Node, token mode, against the same backend.
  * - ui: real browser tests through the Angular app (which uses the client in cookie mode).
+ * - external: with E2E_AUTH_MODE=external, instead of the others: the stack in external mode (docs/external-auth.md),
+ *   Keycloak as its login server, and a second app (E2E_SECOND_APP_URL).
  *
  * Each test creates its own users and data, and reads only that data, so tests can run in parallel
  * against the same database without resetting it.
@@ -25,9 +27,12 @@ export default defineConfig({
     baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:10100',
     trace: 'retain-on-failure',
   },
-  projects: [
-    { name: 'api', testDir: './tests/api' },
-    { name: 'client', testDir: './tests/client' },
-    { name: 'ui', testDir: './tests/ui', use: { ...devices['Desktop Chrome'] } },
-  ],
+  projects:
+    process.env['E2E_AUTH_MODE'] === 'external'
+      ? [{ name: 'external', testDir: './tests/external', use: { ...devices['Desktop Chrome'] } }]
+      : [
+          { name: 'api', testDir: './tests/api' },
+          { name: 'client', testDir: './tests/client' },
+          { name: 'ui', testDir: './tests/ui', use: { ...devices['Desktop Chrome'] } },
+        ],
 });

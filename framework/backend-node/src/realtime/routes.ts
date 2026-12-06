@@ -1,11 +1,11 @@
 import type { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 
-import type { AuthService } from '../auth/service.ts';
+import type { Sessions } from '../auth/sessions.ts';
 import { readToken, sessionKey } from '../auth/tokens.ts';
 import type { UnobaseConfig } from '../config.ts';
-import { type UnobaseEnv, requireUser } from '../context.ts';
-import type { Db } from '../db.ts';
+import { type UnobaseEnv, requireUser, sqlOptions } from '../context.ts';
+import type { AsUserOptions, Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
 import type { RealtimeEvent, RealtimeHub, Subscriber } from './hub.ts';
@@ -27,10 +27,10 @@ export interface RealtimeTiming {
  */
 export function realtimeRoutes(
   app: Hono<UnobaseEnv>,
-  deps: { db: Db; auth: AuthService; hub: RealtimeHub; config: UnobaseConfig },
+  deps: { db: Db; sessions: Sessions; hub: RealtimeHub; config: UnobaseConfig },
   timing: RealtimeTiming = {},
 ): void {
-  const { db, auth, hub, config } = deps;
+  const { db, sessions, hub, config } = deps;
   const heartbeatMs = timing.heartbeatMs ?? HEARTBEAT_MS;
   const checkMs = timing.checkMs ?? CHECK_MS;
 
@@ -43,7 +43,7 @@ export function realtimeRoutes(
     // Client names (as sent back in each event) → stored names.
     const names = parseChannels(c.req.query('channels'));
     const stored = new Map<string, string>(names.map((name) => [storedChannel(name, user.id), name]));
-    if (!(await authorized(db, user.id, names))) {
+    if (!(await authorized(db, user.id, names, sqlOptions(c)))) {
       throw new ApiError(403, 'channel_forbidden', 'Not allowed to subscribe to one of these channels');
     }
 
@@ -105,11 +105,18 @@ export function realtimeRoutes(
 
       stream.onAbort(close);
       const heartbeat = setInterval(() => write(() => stream.write(': ping\n\n')), heartbeatMs);
-      // Still logged in, and still allowed on every channel? Otherwise close: the reconnect gets 401 or 403.
+      // Still logged in, and still allowed on every channel? Otherwise close: the reconnect gets 401 or 403. In external
+      // mode, the access token expires: the client reconnects with its new one (docs/external-auth.md).
       const check = setInterval(() => {
         void (async () => {
-          const current = await auth.findSession(token);
-          if (!current || current.id !== user.id || !(await authorized(db, user.id, names))) close();
+          const current = await sessions.session(token);
+          if (
+            !current ||
+            current.user.id !== user.id ||
+            !(await authorized(db, user.id, names, { twoFactor: current.twoFactor, roles: current.tokenRoles }))
+          ) {
+            close();
+          }
         })().catch(close);
       }, checkMs);
 
@@ -150,9 +157,9 @@ export function parseChannels(raw: string | undefined): string[] {
 }
 
 /** True when the user may subscribe to every channel. */
-async function authorized(db: Db, userId: string, names: string[]): Promise<boolean> {
+async function authorized(db: Db, userId: string, names: string[], options: AsUserOptions): Promise<boolean> {
   for (const name of names) {
-    if (!(await mayUse(db, userId, name))) return false;
+    if (!(await mayUse(db, userId, name, options))) return false;
   }
   return true;
 }

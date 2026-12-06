@@ -27,6 +27,8 @@ test('defaults', () => {
     poolMax: 10,
   });
   assert.deepEqual(config.auth, {
+    mode: 'default',
+    external: null,
     secret: 'a-test-secret-of-at-least-32-characters',
     cookieName: 'unobase_session',
     sessionDays: 30,
@@ -39,6 +41,7 @@ test('defaults', () => {
     twoFactor: null,
     providers: {},
   });
+  assert.deepEqual(config.warnings, []);
   assert.equal(config.backendUrl, config.appUrl);
   assert.equal(config.appUrl, 'https://app.example.com');
   assert.equal(config.storage.type, 'local');
@@ -372,5 +375,53 @@ test('two-factor (docs/two-factor.md): off by default; the issuer is the app hos
     () => loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: 'admin' }),
     (e: unknown) =>
       e instanceof ConfigError && e.problems[0] === 'UB_AUTH_TWO_FACTOR_REQUIRED_ROLES needs UB_AUTH_TWO_FACTOR=true',
+  );
+});
+
+test('external mode (docs/external-auth.md): its settings required; default mode features off, their settings ignored', () => {
+  const { UB_AUTH_SECRET: _, ...noSecret } = REQUIRED;
+  const config = loadConfig({
+    ...noSecret,
+    UB_AUTH_MODE: 'external',
+    UB_AUTH_ISSUER: 'https://login.example.com/realms/company',
+    UB_AUTH_AUDIENCE: 'shop-api',
+    UB_AUTH_CLIENT_ID: 'shop',
+    UB_AUTH_ROLES_CLAIM: 'realm_access.roles',
+    UB_AUTH_PASSKEYS: 'true',
+    UB_AUTH_EMAIL_LOGIN: 'true',
+  });
+  assert.equal(config.auth.mode, 'external');
+  assert.deepEqual(config.auth.external, {
+    issuer: 'https://login.example.com/realms/company',
+    audience: 'shop-api',
+    clientId: 'shop',
+    rolesClaim: 'realm_access.roles',
+  });
+  assert.equal(config.auth.passwordLogin, false);
+  assert.equal(config.auth.emailLogin, false);
+  assert.equal(config.auth.passkeys, null);
+  assert.deepEqual(config.warnings, [
+    'external mode (docs/external-auth.md) ignores UB_AUTH_EMAIL_LOGIN, UB_AUTH_PASSKEYS',
+  ]);
+
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_AUTH_MODE: 'external', UB_AUTH_ISSUER: 'https://login.example.com/' }),
+    (e: unknown) =>
+      e instanceof ConfigError &&
+      e.problems.join(' | ') ===
+        [
+          'UB_AUTH_ISSUER must be an http(s) URL without a trailing slash, got: https://login.example.com/',
+          'UB_AUTH_AUDIENCE is required',
+          'UB_AUTH_CLIENT_ID is required',
+        ].join(' | '),
+  );
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_AUTH_MODE: 'keycloak' }),
+    (e: unknown) =>
+      e instanceof ConfigError && e.problems[0] === 'UB_AUTH_MODE must be one of default, external, got: keycloak',
+  );
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_AUTH_AUDIENCE: 'shop-api' }),
+    (e: unknown) => e instanceof ConfigError && e.problems[0] === 'UB_AUTH_AUDIENCE needs UB_AUTH_MODE=external',
   );
 });

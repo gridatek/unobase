@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 
+import type { AsUserOptions } from './db.ts';
 import { ApiError } from './errors.ts';
 
 /** The logged-in user of a request. */
@@ -20,7 +21,19 @@ export interface UnobaseEnv {
     user: CurrentUser | null;
     /** The request's session passed a second step: a two-factor code or a passkey (docs/two-factor.md). */
     twoFactorPassed: boolean;
+    /** External mode (docs/external-auth.md): the token's roles, for SQL. Null in default mode. */
+    tokenRoles: string[] | null;
   };
+}
+
+/**
+ * What SQL knows of the request's session besides its user: pass it to `db.asUser` in a project route, so that
+ * `ub_auth.two_factor()` and, in external mode, `ub_auth.has_role()` work as in `/rpc`.
+ *
+ *   await db.asUser(user.id, (sql) => sql`…`, sqlOptions(c));
+ */
+export function sqlOptions(c: Context<UnobaseEnv>): AsUserOptions {
+  return { twoFactor: c.get('twoFactorPassed'), roles: c.get('tokenRoles') };
 }
 
 /** The logged-in user, or a 401 `unauthorized` error. */

@@ -2,10 +2,12 @@ import { Hono } from 'hono';
 
 import { authRoutes } from './auth/routes.ts';
 import { SOCIAL_PATHS } from './auth/better-auth.ts';
+import { ExternalAuth } from './auth/external.ts';
 import { AuthService } from './auth/service.ts';
+import type { Sessions } from './auth/sessions.ts';
 import { readToken } from './auth/tokens.ts';
 import type { UnobaseConfig } from './config.ts';
-import type { UnobaseEnv } from './context.ts';
+import { requireUser, type UnobaseEnv } from './context.ts';
 import { cors } from './cors.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
@@ -29,7 +31,12 @@ export interface AppOptions {
 
 export interface UnobaseApp {
   app: Hono<UnobaseEnv>;
-  auth: AuthService;
+  /** Default mode's accounts and sessions; null in external mode. */
+  auth: AuthService | null;
+  /** External mode (docs/external-auth.md): `start()` reads the login server's keys. Null in default mode. */
+  external: ExternalAuth | null;
+  /** Finds a token's session, in either mode. */
+  sessions: Sessions;
   functions: FunctionRegistry;
   /** Realtime events (docs/realtime.md); `start()` starts and stops it with the server. */
   realtime: RealtimeHub;
@@ -58,6 +65,8 @@ export function isOpenPath(path: string): boolean {
     path === '/auth/signup' ||
     path === '/auth/login' ||
     path === '/auth/logout' ||
+    // How the frontend logs in: default mode, or the login server of external mode (docs/external-auth.md).
+    path === '/auth/config' ||
     // Opened from the links in emails, maybe on another device (docs/authentication.md).
     path === '/auth/verify-email' ||
     path === '/auth/forgot-password' ||
@@ -93,12 +102,14 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   // The project's own spec (docs/openapi.md): refuse to start when it breaks a rule, in both modes.
   loadProjectSpec(config.api.location, fixedSpec());
   const app = new Hono<UnobaseEnv>();
-  const auth = new AuthService(db, config);
+  const external = config.auth.external ? new ExternalAuth(db, config.auth.external) : null;
+  const auth = external ? null : new AuthService(db, config);
+  const sessions: Sessions = external ?? auth!;
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
   const functions = new FunctionRegistry(db, { checkIntervalMs: config.devMode ? 1000 : null });
   const realtime = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
-  const live = new LiveHub(db, auth, config.auth.cookieName);
-  auth.onLogout((key) => {
+  const live = new LiveHub(db, sessions, config.auth.cookieName);
+  auth?.onLogout((key) => {
     realtime.closeSession(key);
     live.closeSession(key);
   });
@@ -113,11 +124,22 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     app.use('*', cors(config.cors.origins));
   }
 
-  // Who is calling: the user of the session token (header or cookie), or null.
+  // External mode: the login server has the accounts, so the auth endpoints but these are not served (404).
+  if (external) {
+    app.use('/auth/*', async (c, next) => {
+      if (c.req.path !== '/auth/me' && c.req.path !== '/auth/config') {
+        throw ApiError.notFound('Not found: the login server has the accounts (docs/external-auth.md)');
+      }
+      await next();
+    });
+  }
+
+  // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use('*', async (c, next) => {
-    const session = await auth.session(readToken(c, config.auth.cookieName));
+    const session = await sessions.session(readToken(c, config.auth.cookieName));
     c.set('user', session?.user ?? null);
     c.set('twoFactorPassed', session?.twoFactor ?? false);
+    c.set('tokenRoles', session?.tokenRoles ?? null);
     await next();
   });
 
@@ -163,10 +185,19 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     }
   });
 
-  authRoutes(app, auth, config);
+  if (external) {
+    app.get('/auth/config', (c) =>
+      c.json({ mode: 'external' as const, issuer: external.issuer, clientId: external.clientId }),
+    );
+    app.get('/auth/me', (c) => c.json(requireUser(c)));
+  } else {
+    app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
+    authRoutes(app, auth!, config);
+  }
   // Better Auth's own endpoints for login providers, and only these (docs/social-login.md).
   const social = new Set<string>([...SOCIAL_PATHS.open, ...SOCIAL_PATHS.user]);
   app.on(['GET', 'POST'], '/auth/*', async (c, next) => {
+    if (!auth) return next();
     if (!social.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
       return next();
     }
@@ -178,16 +209,16 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
       headers.set('Authorization', `Bearer ${token}`);
       request = new Request(request, { headers });
     }
-    const response = await auth.betterAuth.handler(request);
+    const response = await auth!.betterAuth.handler(request);
     // Through the context, so the headers set before (CORS) are kept: a Response returned as is would drop them.
     return c.newResponse(response.body, response);
   });
   rpcRoutes(app, functions, db);
   storageRoutes(app, db, { store, publicStore, limits: config.storage });
-  realtimeRoutes(app, { db, auth, hub: realtime, config });
+  realtimeRoutes(app, { db, sessions, hub: realtime, config });
   if (config.devMode) {
     openApiRoutes(app, db, functions, config.api.location);
   }
 
-  return { app, auth, functions, realtime, live };
+  return { app, auth, external, sessions, functions, realtime, live };
 }

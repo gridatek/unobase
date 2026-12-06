@@ -18,7 +18,64 @@
       "directAccessGrantsEnabled": false,
       "redirectUris": ["http://localhost:10100/*", "http://localhost:10101/*"],
       "webOrigins": ["http://localhost:10100", "http://localhost:10101"],
-      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://localhost:10100/*" }
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:10100/*"
+      }
+    },
+    {
+      "clientId": "demo-web",
+      "name": "Unobase demo (external mode)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:10100/*"],
+      "webOrigins": ["http://localhost:10100"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:10100/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "demo-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "demo-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "demo-two",
+      "name": "Unobase demo, a second app (external mode)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:10108/*"],
+      "webOrigins": ["http://localhost:10108"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:10108/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "demo-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "demo-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -29,7 +86,38 @@
       "firstName": "Alice",
       "lastName": "Demo",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "alice-password", "temporary": false }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice-password",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["default-roles-demo", "admin"]
+    },
+    {
+      "username": "bob",
+      "email": "bob@demo.localhost",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Demo",
+      "enabled": true,
+      "realmRoles": ["default-roles-demo"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob-password",
+          "temporary": false
+        }
+      ]
     }
-  ]
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Unobase demo: sees the admin overview"
+      }
+    ]
+  }
 }

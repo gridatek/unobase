@@ -52,11 +52,11 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Migrations](docs/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's; startup check
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
-- [Authentication on Better Auth](docs/better-auth.md) — design: the backend's auth moves to Better Auth
-- [Social login](docs/social-login.md) — design: Google, Facebook, Apple, Microsoft, GitHub, any OpenID Connect provider
-- [Passwordless login](docs/passwordless.md) — design: email link or code, passkeys
-- [Two-factor authentication](docs/two-factor.md) — design: authenticator app codes, recovery codes, required for some roles
-- [External authentication](docs/external-auth.md) — design: one Keycloak account for several apps (`UB_AUTH_MODE=external`)
+- [Authentication on Better Auth](docs/better-auth.md) — the backend's auth on Better Auth, in steps (1 to 6 built)
+- [Social login](docs/social-login.md) — Google, Facebook, Apple, Microsoft, GitHub, any OpenID Connect provider (built)
+- [Passwordless login](docs/passwordless.md) — a code by email, passkeys (built)
+- [Two-factor authentication](docs/two-factor.md) — authenticator app codes, recovery codes, required for some roles (built)
+- [External authentication](docs/external-auth.md) — one Keycloak account for several apps (`UB_AUTH_MODE=external`) (built)
 - [Storage](docs/storage.md) — private and public files (e.g. a profile picture, read straight from the storage), size and type limits, local disk or S3-compatible
 - [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo:api-types`)
 - [Realtime](docs/realtime.md) — events from SQL over SSE (stored, resumable) and live channels over WebSocket (broadcast, presence) (built)

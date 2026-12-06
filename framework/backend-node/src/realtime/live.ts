@@ -4,10 +4,10 @@ import type { Duplex } from 'node:stream';
 
 import { type WebSocket, WebSocketServer } from 'ws';
 
-import type { AuthService } from '../auth/service.ts';
+import type { FoundSession, Sessions } from '../auth/sessions.ts';
 import { sessionKey } from '../auth/tokens.ts';
 import type { CurrentUser } from '../context.ts';
-import type { Db } from '../db.ts';
+import type { AsUserOptions, Db } from '../db.ts';
 import { isValidChannel, isValidEvent, MAX_CHANNELS, MAX_PAYLOAD_BYTES, mayUse, storedChannel } from './channels.ts';
 
 /** The notification that relays broadcasts between backend instances (it carries the message). */
@@ -58,6 +58,8 @@ class Connection {
   readonly id = randomUUID();
   user: CurrentUser | null = null;
   token: string | null = null;
+  /** What SQL knows of the session (two-factor, external mode's roles), for the channels' checks. */
+  options: AsUserOptions = {};
   tokenHash: string | null = null;
   /** Stored channel name → the name the client used. */
   readonly channels = new Map<string, string>();
@@ -96,7 +98,7 @@ class Connection {
  */
 export class LiveHub {
   readonly #db: Db;
-  readonly #auth: AuthService;
+  readonly #sessions: Sessions;
   readonly #cookieName: string;
   readonly #authMs: number;
   readonly #idleMs: number;
@@ -110,9 +112,9 @@ export class LiveHub {
   #unlisten: (() => Promise<void>) | undefined;
   #allowedOrigins = new Set<string>();
 
-  constructor(db: Db, auth: AuthService, cookieName: string, timing: LiveTiming = {}) {
+  constructor(db: Db, sessions: Sessions, cookieName: string, timing: LiveTiming = {}) {
     this.#db = db;
-    this.#auth = auth;
+    this.#sessions = sessions;
     this.#cookieName = cookieName;
     this.#authMs = timing.authMs ?? 10_000;
     this.#idleMs = timing.idleMs ?? 60_000;
@@ -197,13 +199,18 @@ export class LiveHub {
   }
 
   async #login(connection: Connection, token: string): Promise<boolean> {
-    const user = await this.#auth.findSession(token);
-    if (!user) return false;
-    connection.user = user;
+    const session = await this.#sessions.session(token);
+    if (!session) return false;
+    connection.user = session.user;
+    this.#useToken(connection, token, session);
+    connection.send({ type: 'ready', user: session.user, connection: connection.id });
+    return true;
+  }
+
+  #useToken(connection: Connection, token: string, session: FoundSession): void {
     connection.token = token;
     connection.tokenHash = sessionKey(token);
-    connection.send({ type: 'ready', user, connection: connection.id });
-    return true;
+    connection.options = { twoFactor: session.twoFactor, roles: session.tokenRoles };
   }
 
   async #handle(connection: Connection, text: string | null): Promise<void> {
@@ -247,11 +254,21 @@ export class LiveHub {
       return;
     }
     if (type === 'auth') {
+      const token = message['token'];
       if (connection.user) {
-        error('invalid_message', 'Already logged in');
+        // A new token of the same user (external mode's access tokens expire, docs/external-auth.md): the socket
+        // keeps its channels.
+        const session = typeof token === 'string' ? await this.#sessions.session(token) : null;
+        if (!session || session.user.id !== connection.user.id) {
+          error('unauthorized', 'Invalid or expired token, or another user');
+          connection.close(CLOSE_UNAUTHORIZED, 'Invalid or expired session');
+          return;
+        }
+        connection.user = session.user;
+        this.#useToken(connection, token as string, session);
+        reply({ type: 'authenticated' });
         return;
       }
-      const token = message['token'];
       if (typeof token !== 'string' || !(await this.#login(connection, token))) {
         error('unauthorized', 'Invalid or expired session');
         connection.close(CLOSE_UNAUTHORIZED, 'Invalid or expired session');
@@ -280,7 +297,7 @@ export class LiveHub {
             error('too_many_channels', `At most ${MAX_CHANNELS} channels per socket`, name);
             return;
           }
-          if (!(await mayUse(this.#db, user.id, name))) {
+          if (!(await mayUse(this.#db, user.id, name, connection.options))) {
             error('channel_forbidden', 'Not allowed to join this channel', name);
             return;
           }
@@ -489,13 +506,13 @@ export class LiveHub {
       const user = connection.user;
       if (!user || !connection.token) continue;
       try {
-        const current = await this.#auth.findSession(connection.token);
-        if (!current || current.id !== user.id) {
+        const current = await this.#sessions.session(connection.token);
+        if (!current || current.user.id !== user.id) {
           connection.close(CLOSE_UNAUTHORIZED, 'The session ended');
           continue;
         }
         for (const [stored, name] of [...connection.channels]) {
-          if (!(await mayUse(this.#db, user.id, name))) {
+          if (!(await mayUse(this.#db, user.id, name, connection.options))) {
             this.#leave(connection, stored);
             connection.send({
               type: 'error',

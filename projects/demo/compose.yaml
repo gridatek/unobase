@@ -1,6 +1,7 @@
 # Dev mode:         docker compose up -d                          (PostgreSQL + migrate + RustFS + Mailpit; run backend/frontend locally)
 # Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
-# Keycloak:         add --profile keycloak, a login provider for "Continue with Keycloak" (docs/social-login.md)
+# Keycloak:         add --profile keycloak, a login provider for "Continue with Keycloak" (docs/social-login.md), or the
+#                   login server of external mode (docs/external-auth.md; add --profile second-app for a second frontend)
 # See docs/development-and-testing.md and docs/configuration.md.
 
 name: demo
@@ -180,6 +181,12 @@ services:
       UB_AUTH_OIDC_CLIENT_ID: ${UB_AUTH_OIDC_CLIENT_ID:-}
       UB_AUTH_OIDC_CLIENT_SECRET: ${UB_AUTH_OIDC_CLIENT_SECRET:-}
       UB_AUTH_OIDC_NAME: ${UB_AUTH_OIDC_NAME:-}
+      # External mode (docs/external-auth.md): Keycloak (--profile keycloak) has the accounts. Default: default.
+      UB_AUTH_MODE: ${UB_AUTH_MODE:-default}
+      UB_AUTH_ISSUER: ${UB_AUTH_ISSUER:-}
+      UB_AUTH_AUDIENCE: ${UB_AUTH_AUDIENCE:-}
+      UB_AUTH_CLIENT_ID: ${UB_AUTH_CLIENT_ID:-}
+      UB_AUTH_ROLES_CLAIM: ${UB_AUTH_ROLES_CLAIM:-}
     ports:
       - "${UB_BACKEND_PORT:-10101}:8080"
     volumes:
@@ -209,6 +216,21 @@ services:
       # Where browsers read public files (docs/storage.md): the public bucket, e.g. http://localhost:10103/demo-public
       # with UB_STORAGE_TYPE=s3. Empty: from the backend.
       UB_STORAGE_URL: ${UB_STORAGE_URL:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # External mode (docs/external-auth.md): the same frontend as a second app of the company, with its own client at
+  # Keycloak (demo-two), at http://localhost:${UB_SECOND_APP_PORT}. Logged in to one app, logged in to the other.
+  frontend-two:
+    profiles: [second-app]
+    build:
+      context: ../..
+      dockerfile: projects/demo/frontend/Dockerfile
+    ports:
+      - "${UB_SECOND_APP_PORT:-10108}:80"
+    environment:
+      UB_AUTH_CLIENT_ID: demo-two
     depends_on:
       backend:
         condition: service_healthy

@@ -4,6 +4,7 @@ import { toDataURL } from 'qrcode';
 
 import {
   Api,
+  EXTERNAL_AUTH,
   LoginMethod,
   Passkey,
   Profile,
@@ -42,6 +43,9 @@ interface LobbyMessage {
 })
 export class App implements OnInit {
   private readonly client = inject(Api).client;
+
+  /** External mode (docs/external-auth.md): users log in at the login server (Keycloak); no forms here. */
+  protected readonly externalAuth = inject(EXTERNAL_AUTH);
 
   /** A development build (nx run demo-frontend:serve), where the backend runs in dev mode and serves /docs. */
   protected readonly devMode = isDevMode();
@@ -111,6 +115,17 @@ export class App implements OnInit {
     // Back from a provider with an error (/login?error=…): shown once loaded, the address bar goes back to /.
     const loginError = this.loginError();
     await this.run(async () => {
+      if (this.externalAuth) {
+        // Back from the login server, or a tab already logged in: the client has the token.
+        const user = await this.client.auth.me();
+        this.user.set(user);
+        if (user) {
+          this.listen();
+          this.lobbyChannel?.track({ name: user.email });
+          await this.loadData();
+        }
+        return;
+      }
       const [user, ways] = await Promise.all([
         this.client.auth.me(),
         this.client.auth.providers(),
@@ -156,6 +171,11 @@ export class App implements OnInit {
       this.code.set('');
       await this.loggedIn(result);
     });
+  }
+
+  /** External mode: to the login server's page, and back logged in (or straight back, when another app logged in). */
+  protected loginExternal(): Promise<void> {
+    return this.run(() => this.client.auth.login());
   }
 
   /** Logs in with a provider (docs/social-login.md): the page leaves for the provider's, and comes back logged in. */
@@ -556,6 +576,7 @@ export class App implements OnInit {
   }
 
   private async loadLoginMethods(): Promise<void> {
+    if (this.externalAuth) return; // the login server has them
     this.loginMethods.set(await this.client.auth.loginMethods());
   }
 

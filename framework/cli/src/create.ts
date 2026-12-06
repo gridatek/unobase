@@ -166,6 +166,14 @@ UB_AUTH_REQUIRE_VERIFIED_EMAIL=false
 # Signs the session cookie (docs/better-auth.md): at least 32 characters. This one is for local use only: set your
 # own in staging and production (openssl rand -base64 32). Changing it logs everyone out.
 UB_AUTH_SECRET=${p.id}_local_auth_secret_not_for_production
+# External mode (docs/external-auth.md): a login server (Keycloak, any OpenID Connect provider) has the accounts, shared
+# by the company's apps, instead of this app. The backend reads the server's keys at UB_AUTH_ISSUER; the tokens must be
+# made for UB_AUTH_AUDIENCE; the frontend logs in with the public client UB_AUTH_CLIENT_ID.
+# UB_AUTH_MODE=external
+# UB_AUTH_ISSUER=https://login.example.com/realms/company
+# UB_AUTH_AUDIENCE=${p.id}-api
+# UB_AUTH_CLIENT_ID=${p.id}
+# UB_AUTH_ROLES_CLAIM=realm_access.roles
 # Origins allowed to call the backend with the session cookie, comma-separated (docs/deployment.md): your frontend.
 UB_CORS_ORIGINS=http://localhost:${port(p, 0)}
 
@@ -312,6 +320,11 @@ services:
       UB_APP_URL: \${UB_APP_URL:-http://localhost:${port(p, 0)}}
       UB_AUTH_REQUIRE_VERIFIED_EMAIL: \${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
       UB_AUTH_SECRET: \${UB_AUTH_SECRET:-${p.id}_local_auth_secret_not_for_production}
+      UB_AUTH_MODE: \${UB_AUTH_MODE:-default}
+      UB_AUTH_ISSUER: \${UB_AUTH_ISSUER:-}
+      UB_AUTH_AUDIENCE: \${UB_AUTH_AUDIENCE:-}
+      UB_AUTH_CLIENT_ID: \${UB_AUTH_CLIENT_ID:-}
+      UB_AUTH_ROLES_CLAIM: \${UB_AUTH_ROLES_CLAIM:-}
       UB_STORAGE_TYPE: \${UB_STORAGE_TYPE:-local}
       UB_STORAGE_MAX_FILE_SIZE_MB: \${UB_STORAGE_MAX_FILE_SIZE_MB:-10}
       UB_STORAGE_ALLOWED_TYPES: \${UB_STORAGE_ALLOWED_TYPES:-}

@@ -1,4 +1,4 @@
-import type { Db } from '../db.ts';
+import type { AsUserOptions, Db } from '../db.ts';
 
 /** Same rule as `ub_realtime.publish()` (R__…_realtime_publish.sql). */
 const CHANNEL = /^[A-Za-z0-9_-]+(:[A-Za-z0-9_.-]+)*$/;
@@ -26,13 +26,14 @@ export function storedChannel(name: string, userId: string): string {
  * Whether the user may subscribe to (or join) a channel (docs/realtime.md, "Channels"): `user` always, `user:<id>`
  * never (only through `user`), others when `private.realtime_authorize(channel)`, run as the user, returns true.
  */
-export async function mayUse(db: Db, userId: string, name: string): Promise<boolean> {
+export async function mayUse(db: Db, userId: string, name: string, options?: AsUserOptions): Promise<boolean> {
   if (name === 'user') return true;
   if (name.startsWith('user:')) return false;
   try {
     const [row] = await db.asUser(
       userId,
       (sql) => sql<{ ok: boolean | null }[]>`SELECT private.realtime_authorize(${name}) AS ok`,
+      options,
     );
     return row?.ok === true;
   } catch (e) {

@@ -28,6 +28,13 @@
         <button type="submit" data-testid="reset-password">Save the new password</button>
       </form>
     </section>
+  } @else if (!user() && externalAuth) {
+    <!-- External mode (docs/external-auth.md): the login server's page logs in, for every app of the company. -->
+    <section class="card">
+      <h2>Log in</h2>
+      <p class="muted">With your company account.</p>
+      <button type="button" data-testid="external-login" (click)="loginExternal()">Log in</button>
+    </section>
   } @else if (!user()) {
     <section class="card">
       <h2>Sign up or log in</h2>

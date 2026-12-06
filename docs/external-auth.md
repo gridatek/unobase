@@ -1,8 +1,8 @@
 # External authentication (Keycloak)
 
-> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
+> Status: **built** (2026-12-06): external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak; any OpenID Connect provider works. A Unobase app as the login server, instead of Keycloak, is [later](#later).
 
-See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [database-structure.md](database-structure.md) · [realtime.md](realtime.md) · [client.md](client.md)
+See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [realtime.md](realtime.md) · [client.md](client.md)
 
 ## The need
 
@@ -10,7 +10,7 @@ A company builds several internal apps with Unobase. Its employees must use **on
 
 ## The decision
 
-The accounts live in **one identity provider, Keycloak**, not in the apps. An app set to `UB_AUTH_MODE=external` has no logins of its own: it trusts the access tokens Keycloak signs.
+The accounts live in **one login server, Keycloak**, not in the apps. An app set to `UB_AUTH_MODE=external` has no logins of its own: it trusts the access tokens the login server signs.
 
 ```text
 Keycloak (one for the company)           realm "company": users, groups, passwords, 2FA
@@ -22,138 +22,111 @@ Keycloak (one for the company)           realm "company": users, groups, passwor
 
 | `UB_AUTH_MODE` | Who has the accounts | Used for |
 |---|---|---|
-| `default` | The app itself: `ub_auth`, email and password ([authentication.md](authentication.md)) | A public app, a single app |
-| `external` | Keycloak (any OpenID Connect provider, tested with Keycloak) | Apps that share their users |
+| `default` | The app itself: `ub_auth`, on Better Auth ([authentication.md](authentication.md)) | A public app, a single app |
+| `external` | A login server: Keycloak, or any OpenID Connect provider | Apps that share their users |
 
-Single sign-on comes from Keycloak's own session: the second app sends the user to Keycloak, which knows them already and sends them straight back.
+Single sign-on comes from the login server's own session: the second app sends the user there, it knows them already and sends them straight back.
 
 **Rejected:**
 - **A login flow run by the backend** (redirect, callback, then a Unobase session): more code in the backend, and logging out of one app wouldn't log out of the others.
 - **One database shared by the apps for their users:** two connections per app, no foreign keys to users, every app down when it is down.
-- **A Unobase "accounts" app** built by us: it would be our own Keycloak, with its security work (2FA, lockout, password policies) to redo. Keycloak is free and already does it.
-- **No `ub_auth` at all in external mode:** the framework's SQL is the same for every app ([migrations.md](migrations.md#the-frameworks-sql)), and the users table is still needed (below). Unused tables cost nothing.
+- **No `ub_auth` at all in external mode:** the framework's SQL is the same for every app, and the users table is still needed (below).
 
 ## How a request is authenticated
 
-1. The **frontend** logs in with Keycloak directly (`oidc-client-ts`, through the Unobase client): authorization code with PKCE, as a public client. It gets an access token (short-lived: 5 minutes) and refreshes it in the background.
-2. It calls the backend with `Authorization: Bearer <access token>`, as token-mode clients do today.
-3. The **backend** checks the token without asking Keycloak: its signature with Keycloak's public keys (from the issuer's discovery document, cached and reloaded when an unknown key id appears), the issuer, the audience (`UB_AUTH_AUDIENCE`), the expiry (a few seconds of clock skew allowed).
-4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set to the user's id, so RLS, `ub_auth.user_id()` and everything built on them work unchanged ([authentication.md](authentication.md#passing-the-user-to-postgresql)). No token: `anon`.
+1. The **frontend** logs in at the login server, through the client (`auth: 'external'`): the authorization code flow with PKCE, as a public client. It gets an access token (Keycloak: 5 minutes) and refreshes it before it expires.
+2. It calls the backend with `Authorization: Bearer <access token>`.
+3. The **backend** checks the token without asking the login server (`src/auth/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`UB_AUTH_AUDIENCE`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
+4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub_auth.user_id()` and everything built on them work unchanged. No token, or an invalid one: `anon`.
 
 Nothing is stored per request, and no Unobase session exists in this mode: the token is the session.
 
 ## The users table: a local copy
 
-`ub_auth.users` stays, as a **copy** of the users who used the app, so the project's SQL keeps working:
+`ub_auth.users` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](jobs.md)), `ub_email.send_to_user` finds the address ([email.md](email.md)), SQL can list and join users.
 
-- project tables reference users (`owner_id REFERENCES ub_auth.users`);
-- jobs belong to a user ([jobs.md](jobs.md)), `ub_email.send_to_user` finds the address ([email.md](email.md));
-- SQL can list and join users ("who owns this project?").
-
-It uses the same model as [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the identities they log in with**. A Keycloak user is a `ub_auth.users` row with one `ub_auth.identities` row (`provider = 'external'`, `issuer`, `subject` = the token's `sub`).
+It uses the model of [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the accounts they log in with**. A login server's user is a `ub_auth.users` row with one `ub_auth.accounts` row: `provider_id = 'external'`, `account_id` = the token's `sub`.
 
 | Column | From the token |
 |---|---|
-| `users.id` | The app's own UUID, made when the user first calls the app. Not Keycloak's id: `sub` can be any string, so any OpenID Connect provider works |
-| `users.email`, `users.email_verified_at` | `email`, `email_verified` |
-| `users.name` | `name` |
-| `users.password_hash` | Null |
-| `identities.issuer`, `identities.subject` | `iss`, `sub`: how the user is found again |
+| `users.id` | The app's own UUID, made when the user first calls the app. Not the login server's id: `sub` can be any string |
+| `users.email`, `users.email_verified`, `users.name` | `email` (lowercased), `email_verified`, `name` |
+| `accounts.account_id` | `sub`: how the user is found again |
 
-- **Filled in when the user first calls the app**, and updated when the token's email or name differ from the copy.
-- **No database lookup per request:** each backend instance keeps `(issuer, sub) → user id` and the last email and name in memory (bounded, least recently used out). A known user with unchanged details costs nothing; the database is read or written only on a miss or a change.
-- **The same person has a different user id in each app** (each app has its own database). Apps that need to talk about the same person use the email, or the Keycloak id in `identities.subject`.
-- **Never deleted automatically**: a user disabled in Keycloak can't get tokens anymore, and their rows keep their history. Deleting is the project's choice.
+- **Made when the user first calls the app**, and updated when the token's email, name or verification differ from the copy.
+- **No database query per request** for a known user: each backend instance keeps the last 10,000 users it saw in memory, with their email and name. The database is read or written only for a new user or a change.
+- **A token without `email`** is refused (401): a user needs an address. Keycloak puts it in with the `email` scope (the client asks for it).
+- **An address that is already another user's here** (the login server moved it to another account): `409 email_taken`.
+- **The same person has a different user id in each app** (each app has its own database). Apps that need to talk about the same person use the email, or the login server's id in `accounts.account_id`.
+- **Never deleted automatically**: a user disabled at the login server can't get tokens anymore, and their rows keep their history.
 
 ## Roles
 
-Roles come **from the token**, read on every request: `UB_AUTH_ROLES_CLAIM` names where (`realm_access.roles` for Keycloak realm roles, or `groups`). `ub_auth.has_role('admin')` and `ub_auth.roles()` read them from the request's settings, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)).
+Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub_auth.has_role('admin')` and `ub_auth.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `requireRole(c, 'admin')` checks them.
 
-- `ub_auth.user_roles` is unused in external mode; `ub_auth.grant_role` and `revoke_role` raise an error saying roles are managed in Keycloak.
+- `ub_auth.user_roles` is not used; `ub_auth.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
+- **Project routes** pass the request's roles to SQL with `sqlOptions(c)`: `db.asUser(user.id, work, sqlOptions(c))`, as `/rpc` does.
+- **Jobs** run as their user without a token: no roles there.
+- `ub_auth.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
 
 ## Endpoints
 
 | Endpoint | External mode |
 |---|---|
-| `GET /auth/config` (new, both modes) | What the frontend needs: `{ "mode": "external", "issuer": "…", "clientId": "…" }` or `{ "mode": "default" }` |
-| `GET /auth/me` | The user from the token (and the local copy): `id`, `email`, `name`, `emailVerified`, `roles` |
-| Signup, login, logout, refresh, verify-email, forgot/reset-password, resend-verification | **404**: Keycloak does all of these |
+| `GET /auth/config` (both modes) | What the frontend needs: `{ "mode": "external", "issuer": "…", "clientId": "…" }`, or `{ "mode": "default" }` |
+| `GET /auth/me` | The user from the token (and its copy): `id`, `email`, `emailVerified`, `roles`, `twoFactor: false` |
+| Every other `/auth/*` (signup, login, logout, passwords, email login, passkeys, two-factor, providers…) | **404**: the login server does these |
 | `/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
-
-Custom endpoints get the user the same way (`c.get('user')`).
 
 ## Realtime with short tokens
 
-- **Events (SSE):** the stream is checked when it opens and closes when its token expires; the client reopens it with the fresh token and resumes from `Last-Event-ID`, so nothing is lost.
-- **Live channels (WebSocket):** after `{"type": "auth", "token": "…"}`, the client sends `auth` again with each refreshed token; without one before expiry, the socket closes with `4401` (as at logout). Channels and presence are kept across a renewed token.
+- **Events (SSE):** the stream is checked every 30 seconds and closes once its token has expired; the client reopens it with its new token and resumes from `Last-Event-ID`, so nothing is lost.
+- **Live channels (WebSocket):** the client sends `{"type": "auth", "token": "…"}` again with each new token; the backend answers `{"type": "authenticated"}` and the socket keeps its channels and presence. A token of another user closes it with `4401`. Without a new token, the check after expiry closes it with `4401`.
 
 ## Logging out
 
-`client.auth.logout()` ends the Keycloak session (its logout page, then back to the app): the user is logged out of **every** app. Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
+`client.auth.logout()` forgets the tokens and ends the login server's session (its logout page, then back to the app): the user is logged out of **every** app. Another app open in a tab notices at its next token refresh, or at once on its next page load (the client checks the login server's session then). Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
 
 ## Settings
 
 | Variable | Example | Default |
 |---|---|---|
 | `UB_AUTH_MODE` | `external` | `default` |
-| `UB_AUTH_ISSUER` | `https://login.company.com/realms/company` | Required in external mode |
+| `UB_AUTH_ISSUER` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`) |
 | `UB_AUTH_AUDIENCE` | `shop-api` | Required in external mode: tokens made for another app are refused |
 | `UB_AUTH_CLIENT_ID` | `shop` (the frontend's public client, given to it by `/auth/config`) | Required in external mode |
 | `UB_AUTH_ROLES_CLAIM` | `realm_access.roles` | None: no roles |
 
-The backend refuses to start in external mode without them, or when the issuer can't be reached at startup (named in the error). `UB_AUTH_REQUIRE_VERIFIED_EMAIL` and the default mode's settings are ignored, with a warning.
+- The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `UB_AUTH_MODE=external` are an error too.
+- `UB_AUTH_SECRET` isn't needed. Default mode's settings (`UB_AUTH_PASSKEYS`, `UB_AUTH_OIDC_*`, …) are ignored, with a warning in the log.
 
-**In Keycloak, per app:** a public client (`shop`) with the app's URL as redirect URI, and an audience mapper adding `shop-api` to its access tokens. The guide gives the steps, and the demo realm has a working example.
+**At the login server, per app:** a public client (`shop`) with the app's URL as redirect URI (`https://shop.company.com/*`), its origin as web origin (for the token requests from the browser), the same URL as post-logout redirect URI, PKCE S256, and an **audience mapper** adding `shop-api` to its access tokens. The demo's realm (`projects/demo/keycloak/demo-realm.json`, clients `demo-web` and `demo-two`) is a working example.
 
 ## The client
 
 ```ts
-const client = createClient({ url, auth: 'external' }); // reads /auth/config
-await client.auth.login();          // to Keycloak and back (the current page by default)
-client.auth.user;                   // from /auth/me
-await client.auth.logout();         // logs out of Keycloak: every app
+const client = createClient({ auth: 'external' });  // the login server from GET /auth/config
+await client.auth.login();             // to the login server and back (to this page, or { redirect: '/projects' })
+await client.auth.me();                // the user, once back
+await client.auth.logout();            // logs out of the login server: every app
 ```
 
-The client keeps the token in memory, refreshes it before it expires, sends it with every call, and renews it on realtime connections. Calls and `client.realtime` don't change.
+- On the page the login server sends the browser back to (`redirectUri`, default the app's root), the client finishes the login by itself (the code, the PKCE verifier) and goes back to the page that called `login()`. Calls made meanwhile wait for it.
+- The tokens are kept for the browser tab (sessionStorage), the access token refreshed 30 seconds before it expires. A page load checks the login server's session with a refresh.
+- `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
+- Calls, storage and `client.realtime` don't change.
 
-## Database
-
-Social login needed no migration: its accounts are rows of `ub_auth.accounts` ([social-login.md](social-login.md#one-account-several-ways-to-log-in)), which serves external mode too (one `external` account per user). External mode adds:
-
-| Change | Purpose |
-|---|---|
-| `ub_auth.roles()` and `has_role()` read the request's roles in external mode | Same SQL in both modes |
-
-In the existing auth migrations and functions, changed in place (before 1.0, [migrations.md](migrations.md#the-frameworks-sql)).
+In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a "Log in" button instead of the forms. A frontend's `config.json` may name its own client: `authClientId` ([deployment.md](deployment.md)).
 
 ## Development and tests
 
-- **Compose:** a `keycloak` service (port `…07`), in the profile `external-auth`. It imports a demo realm: clients `demo` and `demo-two` (a second app, for single sign-on), users `alice` (role `admin`) and `bob`, known passwords. `unobase up --external-auth` starts it.
-- **Demo:** runs in either mode; in external mode the login page is Keycloak's.
-- **Integration tests:** tokens signed by a test key served as a fake issuer (valid, expired, wrong audience, wrong issuer, unknown key, roles claim), the users copy (created, updated, unchanged), the endpoints that answer 404.
-- **E2E (CI):** a real Keycloak in Compose; a Playwright test logs in through Keycloak's page, calls the API and a live channel, opens the second app without logging in again, logs out and is logged out of both.
-- **`unobase create`:** the settings in `.env.example`, commented out.
-
-## Libraries
-
-- `jose` (token checks, key sets).
-- **Client:** `oidc-client-ts`, loaded only in external mode.
-
-## Build order
-
-After [social login](better-auth.md#plugins-in-build-order), which brings the accounts, the token checks and Keycloak in Compose:
-
-1. External mode's token checks and the users copy, with integration tests.
-2. `/auth/config`, the endpoints off in external mode, roles from the token.
-3. Realtime with renewed tokens.
-4. The client (`auth: 'external'`).
-5. The demo realm's second app, the E2E tests.
-6. The CLI template; this page becomes the guide (status: built).
+- **Compose:** the `keycloak` service (port `…07`, profile `keycloak`) imports the demo realm: clients `demo-web` and `demo-two`, the `admin` realm role, users `alice` (an admin) and `bob`, passwords `alice-password` and `bob-password`. Turn external mode on with the `UB_AUTH_*` lines of `.env.example`; the profile `second-app` adds the second app, the same frontend with the client `demo-two`, at port `…08`.
+- **Integration tests** (`framework/backend-node/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); roles in SQL and `grant_role` refused; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
+- **E2E** (CI job "external mode", `projects/demo/e2e/tests/external`, `E2E_AUTH_MODE=external`): a real Keycloak; log in through its page, the API, roles and a live channel with its token, a reload; the second app without logging in again; logging out of one app logs out of the other.
 
 ## Later
 
-- Back-channel logout (Keycloak tells the apps to cut a user's tokens at once), if 5 minutes is too long.
+- **A Unobase app as the login server**, instead of Keycloak: Better Auth's `@better-auth/oauth-provider` (with its `jwt` plugin for signing keys), a login and a consent page, the apps registered as its clients. Step 7 of [better-auth.md](better-auth.md).
+- Back-channel logout (the login server tells the apps to cut a user's tokens at once), if 5 minutes is too long.
 - Mobile apps: the same flow, with the platform's browser.
-
-Other OpenID Connect providers (Entra ID, Google Workspace) already work: the user is found by `(issuer, sub)`, whatever `sub` looks like. Google and Facebook for public apps are [social login](social-login.md), in default mode.

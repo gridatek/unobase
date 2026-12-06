@@ -2,8 +2,9 @@
  * A fake OpenID Connect provider for the tests (docs/social-login.md, "Tests"): discovery, keys, authorize, token and
  * userinfo, on a local port. `authorize` logs in the user given to `next()` at once and sends the browser back with a
  * code; the token endpoint checks the client, the redirect address and PKCE, and signs an ID token (RS256).
+ * `accessToken()` signs access tokens as a login server does for external mode (docs/external-auth.md).
  */
-import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -148,11 +149,35 @@ export class FakeOidcProvider {
     json(404, { error: 'not_found' });
   }
 
+  /**
+   * An access token of this issuer for external mode: `iss`, `iat` and `exp` (in 5 minutes) unless given. `key`:
+   * `unknown` signs with a key the server doesn't publish; `hs256` with a shared secret (the public key's text), as an
+   * attacker would try.
+   */
+  accessToken(claims: Record<string, unknown>, key: 'own' | 'unknown' | 'hs256' = 'own'): string {
+    const now = Math.floor(Date.now() / 1000);
+    const payload = { iss: this.#issuer, iat: now, exp: now + 300, ...claims };
+    if (key === 'hs256') {
+      const input = `${encode({ alg: 'HS256', typ: 'JWT', kid: this.#kid })}.${encode(payload)}`;
+      const secret = this.#keys.publicKey.export({ format: 'pem', type: 'spki' });
+      return `${input}.${createHmac('sha256', secret).update(input).digest('base64url')}`;
+    }
+    if (key === 'unknown') {
+      const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+      const input = `${encode({ alg: 'RS256', typ: 'JWT', kid: 'unknown-key' })}.${encode(payload)}`;
+      return `${input}.${sign('sha256', Buffer.from(input), other.privateKey).toString('base64url')}`;
+    }
+    return this.#jwt(payload);
+  }
+
   #jwt(claims: object): string {
-    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
     const input = `${encode({ alg: 'RS256', typ: 'JWT', kid: this.#kid })}.${encode(claims)}`;
     return `${input}.${sign('sha256', Buffer.from(input), this.#keys.privateKey).toString('base64url')}`;
   }
+}
+
+function encode(value: object): string {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
 function readBody(req: import('node:http').IncomingMessage): Promise<string> {

@@ -183,6 +183,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 - **Checked in code** for custom endpoints: `requireRole(c, 'admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
+- **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`UB_AUTH_ROLES_CLAIM`): the backend sets `app.roles` for the transaction, and the same `ub_auth.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `db.asUser(user.id, work, sqlOptions(c))`.
 - **Demo:** `admin_overview` (`db/functions/R__1_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 
 ## Later
