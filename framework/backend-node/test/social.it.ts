@@ -43,6 +43,8 @@ before(async () => {
       UB_AUTH_OIDC_CLIENT_ID: provider.clientId,
       UB_AUTH_OIDC_CLIENT_SECRET: provider.clientSecret,
       UB_AUTH_OIDC_NAME: 'Test SSO',
+      // The frontend on another origin (docs/deployment.md): Better Auth's answers carry the CORS headers too.
+      UB_CORS_ORIGINS: APP,
     },
     handleSignals: false,
   });
@@ -291,7 +293,10 @@ describe('login providers', () => {
     const settings = new Browser();
     settings.cookies.set('unobase_session', account.token);
 
-    let list = await (await settings.get('/auth/list-accounts')).json();
+    const listed = await settings.request('GET', `${base}/auth/list-accounts`, undefined, { Origin: APP });
+    assert.equal(listed.headers.get('access-control-allow-origin'), APP);
+    assert.equal(listed.headers.get('access-control-allow-credentials'), 'true');
+    let list = await listed.json();
     assert.deepEqual(
       list.map((a: { providerId: string }) => a.providerId),
       ['credential'],

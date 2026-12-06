@@ -122,18 +122,21 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   authRoutes(app, auth, config);
   // Better Auth's own endpoints for login providers, and only these (docs/social-login.md).
   const social = new Set<string>([...SOCIAL_PATHS.open, ...SOCIAL_PATHS.user]);
-  app.on(['GET', 'POST'], '/auth/*', (c, next) => {
+  app.on(['GET', 'POST'], '/auth/*', async (c, next) => {
     if (!social.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
       return next();
     }
     // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token.
     const token = readToken(c, config.auth.cookieName);
-    if (!token || c.req.header('Authorization')) {
-      return auth.betterAuth.handler(c.req.raw);
+    let request = c.req.raw;
+    if (token && !c.req.header('Authorization')) {
+      const headers = new Headers(request.headers);
+      headers.set('Authorization', `Bearer ${token}`);
+      request = new Request(request, { headers });
     }
-    const headers = new Headers(c.req.raw.headers);
-    headers.set('Authorization', `Bearer ${token}`);
-    return auth.betterAuth.handler(new Request(c.req.raw, { headers }));
+    const response = await auth.betterAuth.handler(request);
+    // Through the context, so the headers set before (CORS) are kept: a Response returned as is would drop them.
+    return c.newResponse(response.body, response);
   });
   rpcRoutes(app, functions, db);
   storageRoutes(app, db, { store, publicStore, limits: config.storage });
