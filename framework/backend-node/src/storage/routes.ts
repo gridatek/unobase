@@ -8,7 +8,7 @@ import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import type { FileStore } from './store.ts';
 
-/** Upload limits (UB_STORAGE_MAX_FILE_SIZE_MB, UB_STORAGE_ALLOWED_TYPES), the same as the Java backend's. */
+/** Upload limits (UB_STORAGE_MAX_FILE_SIZE_MB, UB_STORAGE_ALLOWED_TYPES). */
 export interface StorageLimits {
   /** At most this many MB per file. */
   maxFileSizeMb: number;
@@ -38,7 +38,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
   to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_at`;
 
 /**
- * File storage (StorageController.java). Files are private to the user who uploaded them, unless uploaded as public:
+ * File storage. Files are private to the user who uploaded them, unless uploaded as public:
  * then they go to the public store, where anyone can read them without the backend (docs/storage.md).
  *
  * - `POST /storage/files` (multipart, field `file`, optional field `public=true`): upload
@@ -199,7 +199,7 @@ async function findOwned(db: Db, owner: string, id: string): Promise<FileRow> {
   return row;
 }
 
-/** The JSON of a stored file, the same as the Java backend's: `size` a number, `createdAt` ISO 8601 in UTC. */
+/** The JSON of a stored file: `size` a number, `createdAt` ISO 8601 in UTC. */
 function view(row: FileRow) {
   return {
     id: row.id,
@@ -212,7 +212,7 @@ function view(row: FileRow) {
   };
 }
 
-/** `2026-12-04T16:43:32.066100` (UTC, microseconds) to `2026-12-04T16:43:32.0661Z`, like Java's OffsetDateTime. */
+/** `2026-12-04T16:43:32.066100` (UTC, microseconds) to `2026-12-04T16:43:32.0661Z`, the API's format. */
 export function isoTimestamp(utc: string): string {
   return `${utc.replace(/\.?0+$/, '')}Z`;
 }

@@ -2,7 +2,7 @@
 --
 -- Creating a project enqueues three jobs, run after the request as the project's owner:
 --   - summarize_project: a SQL handler (below), fills the project's summary;
---   - announce_project: a code handler in both demo backends (ProjectJobs.java, main.ts), logs a line;
+--   - announce_project: a code handler in the demo backend (backend-node/src/main.ts), logs a line;
 --   - an email to the owner (docs/email.md): ub_email.send_to_user, a send_email job sent by the backend.
 
 CREATE OR REPLACE FUNCTION private.projects_jobs()

@@ -1,6 +1,6 @@
 # Database Structure
 
-> Status: built: the folders, the schema rule and its checks, in both backends.
+> Status: built: the folders, the schema rule and its checks.
 
 See also: [architecture.md](architecture.md) · [backend.md](backend.md)
 
@@ -134,13 +134,13 @@ The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_r
 - **Clear ownership:** the framework changes the `ub_` schemas, the project never has to; its own SQL lives everywhere else. That line matters once framework updates bring SQL changes to existing projects.
 - **No silent clash:** with plain names, a project's `CREATE SCHEMA IF NOT EXISTS jobs` would quietly put its tables into the framework's schema.
 - **Small cost:** three characters where the project's SQL calls the framework (`ub_auth.user_id()` in policies).
-- **Rejected:** plain reserved names, as Supabase does (`auth`, `storage`: shortest SQL, but the two problems above); one `unobase` schema for everything (mixes the modules and their grants); configurable names (placeholders in every SQL file and both backends).
+- **Rejected:** plain reserved names, as Supabase does (`auth`, `storage`: shortest SQL, but the two problems above); one `unobase` schema for everything (mixes the modules and their grants); configurable names (placeholders in every SQL file and in the backend).
 
 The grants callback treats every `ub_` schema as reserved to the application ([migrations.md](migrations.md)).
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it, for every backend: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
+Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
 
 ## Execution order
 

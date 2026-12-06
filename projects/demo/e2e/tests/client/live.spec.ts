@@ -39,11 +39,7 @@ async function loggedIn(
 const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
 
 /** Joins and resolves once joined, collecting the broadcasts received with the given event names. */
-async function join(
-  client: UnobaseClient<DemoFunctions>,
-  name: string,
-  events: string[] = [],
-) {
+async function join(client: UnobaseClient<DemoFunctions>, name: string, events: string[] = []) {
   const channel = client.realtime.channel(name);
   const received: LiveMessage<any>[] = [];
   for (const event of events) channel.on(event, (m) => received.push(m));
@@ -88,9 +84,7 @@ test("the user channel reaches the user's other devices", async () => {
   const onPhone = await join(phone, 'user');
   const onLaptop = await join(laptop, 'user', ['theme']);
   onPhone.channel.broadcast('theme', { dark: true });
-  await expect
-    .poll(() => onLaptop.received.map((m) => m.event))
-    .toEqual(['theme']);
+  await expect.poll(() => onLaptop.received.map((m) => m.event)).toEqual(['theme']);
 });
 
 test('a refused channel reports channel_forbidden (403) on the channel; others keep working', async () => {
@@ -145,9 +139,7 @@ test('logout closes the socket; logging in again reconnects and joins again', as
   expect(client.realtime.socketConnected).toBe(false);
   expect(channel.joined).toBe(false);
 
-  const joined = new Promise<void>((resolve) =>
-    channel.onJoined(() => resolve()),
-  );
+  const joined = new Promise<void>((resolve) => channel.onJoined(() => resolve()));
   await client.auth.login(email, PASSWORD);
   await joined;
   expect(client.realtime.socketConnected).toBe(true);
@@ -167,9 +159,7 @@ test('presence: members tracked in a channel, with their state; leaving removes 
   const a = await join(alice, 'room:lobby');
   a.channel.track({ name: 'Alice' });
   const aliceKey = alice.realtime.connectionId!;
-  await expect
-    .poll(() => a.channel.presence.some((m) => m.key === aliceKey))
-    .toBe(true);
+  await expect.poll(() => a.channel.presence.some((m) => m.key === aliceKey)).toBe(true);
 
   // Joining later: the members come with the join.
   const b = await join(bob, 'room:lobby');
@@ -183,15 +173,11 @@ test('presence: members tracked in a channel, with their state; leaving removes 
   const seen: string[][] = [];
   a.channel.onPresence((members) => seen.push(members.map((m) => m.key)));
   b.channel.track({ name: 'Bob' });
-  await expect
-    .poll(() => a.channel.presence.find((m) => m.key === bobKey)?.state)
-    .toEqual({ name: 'Bob' });
+  await expect.poll(() => a.channel.presence.find((m) => m.key === bobKey)?.state).toEqual({ name: 'Bob' });
   expect(seen.length).toBeGreaterThan(0);
 
   b.channel.leave();
-  await expect
-    .poll(() => a.channel.presence.some((m) => m.key === bobKey))
-    .toBe(false);
+  await expect.poll(() => a.channel.presence.some((m) => m.key === bobKey)).toBe(false);
   expect(b.channel.presence).toEqual([]);
 });
 
@@ -211,8 +197,7 @@ test('presence: tracking is sent again after a reconnect', async () => {
   a.channel.track({ name: 'Alice' });
   const b = await join(bob, 'room:lobby');
   const userId = (await alice.auth.me())!.id;
-  const alicePresent = () =>
-    b.channel.presence.filter((m) => m.user === userId).length;
+  const alicePresent = () => b.channel.presence.filter((m) => m.user === userId).length;
   await expect.poll(alicePresent).toBe(1);
 
   sockets.at(-1)!.close(4000, 'test: dropped');

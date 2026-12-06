@@ -22,7 +22,7 @@ export interface RealtimeTiming {
 }
 
 /**
- * `GET /realtime/events` (RealtimeController.java): stored events over Server-Sent Events, docs/realtime.md.
+ * `GET /realtime/events`: stored events over Server-Sent Events, docs/realtime.md.
  * Login required; `?channels=user,project:42` (default `user`); `Last-Event-ID` resumes.
  */
 export function realtimeRoutes(

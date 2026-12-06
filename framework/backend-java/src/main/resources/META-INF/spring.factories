@@ -1,3 +1,0 @@
-org.springframework.boot.EnvironmentPostProcessor=\
-dev.unobase.starter.UnobaseProfiles$Environment,\
-dev.unobase.starter.UnobaseProfiles$DevMode

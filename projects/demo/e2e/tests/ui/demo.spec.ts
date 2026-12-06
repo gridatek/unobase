@@ -3,14 +3,10 @@ import { createClient } from '@unobase/client';
 import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
-test('the app calls the backend of its config.json (docs/deployment.md)', async ({
-  page,
-}) => {
+test('the app calls the backend of its config.json (docs/deployment.md)', async ({ page }) => {
   // E2E_BACKEND_URL: the backend on another origin (CI's S3 jobs); unset, the page's own origin.
   const expected = process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin;
-  const request = page.waitForRequest(
-    (r) => new URL(r.url()).pathname === '/auth/me',
-  );
+  const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/auth/me');
   await page.goto('/');
   expect(new URL((await request).url()).origin).toBe(expected);
 });
@@ -29,35 +25,20 @@ test('a profile picture, from upload to the page, read straight from the storage
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64',
   );
-  await page
-    .getByTestId('avatar-input')
-    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
+  await page.getByTestId('avatar-input').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
   const avatar = page.getByTestId('avatar');
   await expect(avatar).toBeVisible();
   // Loaded by the browser, from the public bucket in CI's S3 jobs (E2E_STORAGE_URL), else from the backend.
   const expected =
-    process.env['E2E_STORAGE_URL'] ||
-    `${process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin}/storage/public`;
+    process.env['E2E_STORAGE_URL'] || `${process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin}/storage/public`;
   const src = await avatar.evaluate((img: HTMLImageElement) => img.src);
   expect(src.startsWith(`${expected}/`)).toBe(true);
-  await expect
-    .poll(() =>
-      avatar.evaluate(
-        (img: HTMLImageElement) => img.complete && img.naturalWidth,
-      ),
-    )
-    .toBe(1);
+  await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1);
 
   // Changing it replaces it, and deletes the previous file.
-  await page
-    .getByTestId('avatar-input')
-    .setInputFiles({ name: 'me2.png', mimeType: 'image/png', buffer: png });
-  await expect
-    .poll(() => avatar.evaluate((img: HTMLImageElement) => img.src))
-    .not.toBe(src);
-  await expect(
-    page.getByTestId('files').getByText('me.png', { exact: true }),
-  ).toHaveCount(0);
+  await page.getByTestId('avatar-input').setInputFiles({ name: 'me2.png', mimeType: 'image/png', buffer: png });
+  await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => img.src)).not.toBe(src);
+  await expect(page.getByTestId('files').getByText('me.png', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('files')).toContainText('me2.png');
 
   // Still there after a reload.
@@ -65,9 +46,7 @@ test('a profile picture, from upload to the page, read straight from the storage
   await expect(page.getByTestId('avatar')).toBeVisible();
 });
 
-test('sign up, create a project, upload a file, log out and log back in', async ({
-  page,
-}) => {
+test('sign up, create a project, upload a file, log out and log back in', async ({ page }) => {
   const email = uniqueEmail();
   await page.goto('/');
 
@@ -102,23 +81,17 @@ test('a wrong password shows an error', async ({ page }) => {
   await page.getByTestId('email').fill(uniqueEmail());
   await page.getByTestId('password').fill('wrong-password');
   await page.getByTestId('login').click();
-  await expect(page.getByTestId('error')).toContainText(
-    'Invalid email or password',
-  );
+  await expect(page.getByTestId('error')).toContainText('Invalid email or password');
 });
 
-test('the API documentation link is only in development builds', async ({
-  page,
-}) => {
+test('the API documentation link is only in development builds', async ({ page }) => {
   // The stack under test runs the production build (nginx) and the backend outside dev mode, which serves no /docs.
   await page.goto('/');
   await expect(page.getByTestId('email')).toBeVisible();
   await expect(page.getByTestId('api-docs')).toHaveCount(0);
 });
 
-test('the project list updates live when a project is created elsewhere', async ({
-  page,
-}) => {
+test('the project list updates live when a project is created elsewhere', async ({ page }) => {
   const email = uniqueEmail();
   await page.goto('/');
   await page.getByTestId('email').fill(email);
@@ -138,9 +111,7 @@ test('the project list updates live when a project is created elsewhere', async 
   });
 });
 
-test('lobby messages reach the other users who are there, live', async ({
-  browser,
-}) => {
+test('lobby messages reach the other users who are there, live', async ({ browser }) => {
   // Two users, each in their own browser context (own cookie).
   const emails = [uniqueEmail(), uniqueEmail()];
   const pages: Page[] = [];
@@ -180,9 +151,7 @@ test('lobby messages reach the other users who are there, live', async ({
   await expect(alice.getByTestId('lobby')).toContainText('Hello from Alice');
 });
 
-test('the lobby shows who is there (presence), and who left', async ({
-  browser,
-}) => {
+test('the lobby shows who is there (presence), and who left', async ({ browser }) => {
   const emails = [uniqueEmail(), uniqueEmail()];
   const pages: Page[] = [];
   for (const email of emails) {

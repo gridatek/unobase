@@ -1,7 +1,7 @@
 /**
  * The HTTP endpoints (auth, RPC, storage, access rules) on a real server, PostgreSQL migrated by Flyway with the demo
  * project's db/ folder. They mirror the Playwright API tests (projects/demo/e2e/tests/api), which will also run
- * against this backend once it is in Docker Compose (step 4 of docs/backend-node.md). Needs Docker.
+ * against this backend once it is in Docker Compose (step 4 of docs/backend.md). Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -15,8 +15,8 @@ import { type RunningServer, start } from '../src/server.ts';
 import { type Database, startDatabase } from './support.ts';
 
 const PASSWORD = 'correct-horse-battery';
-/** Made by the Java backend's encoder (Spring Security 7.2 DelegatingPasswordEncoder) for PASSWORD. */
-const SPRING_HASH = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
+/** Made by Spring Security 7.2 DelegatingPasswordEncoder for PASSWORD (a 2a bcrypt hash). */
+const HASH_2A = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
 
 let db: Database;
 let server: RunningServer;
@@ -127,7 +127,7 @@ describe('auth', () => {
     assert.deepEqual(await me.json(), body.user);
   });
 
-  test('passwords and tokens are stored like the Java backend does', async () => {
+  test('passwords are stored as {bcrypt}, session tokens as their SHA-256', async () => {
     const { email, token } = await signup();
     const [user] = await db.owner`SELECT id, password_hash FROM ub_auth.users WHERE email = ${email}`;
     assert.match(user!.password_hash, /^\{bcrypt\}\$2b\$10\$/);
@@ -138,9 +138,9 @@ describe('auth', () => {
     );
   });
 
-  test('a user created by the Java backend can log in', async () => {
+  test('a user whose hash is a $2a$ bcrypt hash can log in', async () => {
     const email = uniqueEmail();
-    await db.owner`INSERT INTO ub_auth.users (email, password_hash) VALUES (${email}, ${SPRING_HASH})`;
+    await db.owner`INSERT INTO ub_auth.users (email, password_hash) VALUES (${email}, ${HASH_2A})`;
     const response = await new Client().post('/auth/login', { email, password: PASSWORD });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).user.email, email);

@@ -91,7 +91,7 @@ class Connection {
 }
 
 /**
- * Live channels over WebSocket (LiveHub.java), docs/realtime.md: join, leave and broadcast, not stored. Broadcasts are
+ * Live channels over WebSocket, docs/realtime.md: join, leave and broadcast, not stored. Broadcasts are
  * delivered right away to this instance's connections and relayed to the other instances through NOTIFY.
  */
 export class LiveHub {

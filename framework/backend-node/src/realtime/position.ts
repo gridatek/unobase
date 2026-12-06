@@ -1,7 +1,7 @@
 /**
  * A position in the event stream (docs/realtime.md, "The stream"): the `(tx, id)` of the last event a client has,
  * in delivery order. Sent to clients as the SSE `id:` `<tx>-<id>-<unix seconds when sent>`; the time tells whether
- * the events after it may have been deleted by the retention cleanup. Same format as Position.java.
+ * the events after it may have been deleted by the retention cleanup.
  */
 export interface Position {
   tx: bigint;

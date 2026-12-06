@@ -1,6 +1,6 @@
 -- Authentication in SQL (docs/authentication.md): whether the current user confirmed their address, and the two
 -- emails the backend sends. Their text is the framework's, unless the project defines the hook
--- private.auth_email(kind, link) (docs/authentication.md, "Email texts"), the same for both backends.
+-- private.auth_email(kind, link) (docs/authentication.md, "Email texts").
 -- Runs after R__1_019_email.sql: the emails call ub_email.send().
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies

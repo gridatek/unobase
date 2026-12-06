@@ -3,8 +3,7 @@ import { resolve } from 'node:path';
 import { isOrigin } from './cors.ts';
 
 /**
- * Unobase settings, read from environment variables. The names are the same as for the Java backend
- * (docs/configuration.md), so one `.env` file works with either backend.
+ * Unobase settings, read from environment variables (docs/configuration.md).
  */
 /** The deployments, matching the `db/seeds/<environment>` folders. */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
@@ -138,8 +137,7 @@ const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*
  * Reads the configuration.
  *
  * @param env the environment, usually `process.env`. An empty value counts as unset.
- * @param defaults values used when a variable is unset: the project's local defaults, like the
- *   `${VAR:default}` values of the Java backend's application.yml.
+ * @param defaults values used when a variable is unset: the project's local defaults.
  */
 export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseConfig {
   const problems: string[] = [];

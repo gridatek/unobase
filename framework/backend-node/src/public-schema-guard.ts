@@ -11,7 +11,7 @@ export async function findPublicTables(sql: Sql): Promise<string[]> {
   return rows.map((row) => row.relname);
 }
 
-/** Throws if any table exists in the `public` schema (the Node version of PublicSchemaGuard.java). */
+/** Throws if any table exists in the `public` schema. */
 export async function checkPublicSchema(sql: Sql): Promise<void> {
   const tables = await findPublicTables(sql);
   if (tables.length > 0) {

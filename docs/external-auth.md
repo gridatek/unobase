@@ -1,6 +1,6 @@
 # External authentication (Keycloak)
 
-> Status: **design, not built yet**. For review before building.
+> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
 
 See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [database-structure.md](database-structure.md) · [realtime.md](realtime.md) · [client.md](client.md)
 
@@ -28,7 +28,7 @@ Keycloak (one for the company)           realm "company": users, groups, passwor
 Single sign-on comes from Keycloak's own session: the second app sends the user to Keycloak, which knows them already and sends them straight back.
 
 **Rejected:**
-- **A login flow run by the backend** (redirect, callback, then a Unobase session): more code in both backends, and logging out of one app wouldn't log out of the others.
+- **A login flow run by the backend** (redirect, callback, then a Unobase session): more code in the backend, and logging out of one app wouldn't log out of the others.
 - **One database shared by the apps for their users:** two connections per app, no foreign keys to users, every app down when it is down.
 - **A Unobase "accounts" app** built by us: it would be our own Keycloak, with its security work (2FA, lockout, password policies) to redo. Keycloak is free and already does it.
 - **No `ub_auth` at all in external mode:** the framework's SQL is the same for every app ([migrations.md](migrations.md#the-frameworks-sql)), and the users table is still needed (below). Unused tables cost nothing.
@@ -81,7 +81,7 @@ Roles come **from the token**, read on every request: `UB_AUTH_ROLES_CLAIM` name
 | Signup, login, logout, refresh, verify-email, forgot/reset-password, resend-verification | **404**: Keycloak does all of these |
 | `/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
 
-Custom endpoints get the user the same way (`c.get('user')` in Node, the authenticated principal in Java).
+Custom endpoints get the user the same way (`c.get('user')`).
 
 ## Realtime with short tokens
 
@@ -131,21 +131,20 @@ A new migration, not an edit: V1–V8 are released ([migrations.md](migrations.m
 
 - **Compose:** a `keycloak` service (port `…07`), in the profile `external-auth`. It imports a demo realm: clients `demo` and `demo-two` (a second app, for single sign-on), users `alice` (role `admin`) and `bob`, known passwords. `unobase up --external-auth` starts it.
 - **Demo:** runs in either mode; in external mode the login page is Keycloak's.
-- **Integration tests (both backends):** tokens signed by a test key served as a fake issuer (valid, expired, wrong audience, wrong issuer, unknown key, roles claim), the users copy (created, updated, unchanged), the endpoints that answer 404.
-- **E2E (CI):** a real Keycloak in Compose; a Playwright test logs in through Keycloak's page, calls the API and a live channel, opens the second app without logging in again, logs out and is logged out of both. Both backends.
+- **Integration tests:** tokens signed by a test key served as a fake issuer (valid, expired, wrong audience, wrong issuer, unknown key, roles claim), the users copy (created, updated, unchanged), the endpoints that answer 404.
+- **E2E (CI):** a real Keycloak in Compose; a Playwright test logs in through Keycloak's page, calls the API and a live channel, opens the second app without logging in again, logs out and is logged out of both.
 - **`unobase create`:** the settings in `.env.example`, commented out.
 
 ## Libraries
 
-- **Node:** `jose` (token checks, key sets).
-- **Java:** Nimbus JOSE + JWT, already a Spring Security dependency. Not Spring's resource-server auto-configuration: the checks, the users copy and the roles must behave the same in both backends, so they follow one specification, like the rest.
+- `jose` (token checks, key sets).
 - **Client:** `oidc-client-ts`, loaded only in external mode.
 
 ## Build order
 
 After [social login](social-login.md#build-order), which brings migration V9, the identities, the token checks and Keycloak in Compose:
 
-1. External mode's token checks and the users copy, in both backends, with integration tests.
+1. External mode's token checks and the users copy, with integration tests.
 2. `/auth/config`, the endpoints off in external mode, roles from the token.
 3. Realtime with renewed tokens.
 4. The client (`auth: 'external'`).

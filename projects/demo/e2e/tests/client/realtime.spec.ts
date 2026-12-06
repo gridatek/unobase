@@ -1,10 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {
-  createClient,
-  type RealtimeEvent,
-  UnobaseClient,
-  UnobaseError,
-} from '@unobase/client';
+import { createClient, type RealtimeEvent, UnobaseClient, UnobaseError } from '@unobase/client';
 import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
@@ -18,9 +13,7 @@ test.afterEach(() => {
   clients.splice(0).forEach((c) => c.realtime.close());
 });
 
-async function loggedIn(
-  fetchFn?: typeof fetch,
-): Promise<UnobaseClient<DemoFunctions>> {
+async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<DemoFunctions>> {
   const client = createClient<DemoFunctions>({
     baseUrl: baseURL(),
     fetch: fetchFn,
@@ -31,22 +24,13 @@ async function loggedIn(
 }
 
 /** Collects the events received, and waits for some. */
-function collect(
-  client: UnobaseClient<DemoFunctions>,
-  channel: string,
-  event = '*',
-) {
+function collect(client: UnobaseClient<DemoFunctions>, channel: string, event = '*') {
   const received: RealtimeEvent<any>[] = [];
   client.realtime.on(channel, event, (e) => received.push(e));
   return {
     received,
-    async waitFor(
-      count: number,
-      timeoutMs = 8000,
-    ): Promise<RealtimeEvent<any>[]> {
-      await expect
-        .poll(() => received.length, { timeout: timeoutMs })
-        .toBeGreaterThanOrEqual(count);
+    async waitFor(count: number, timeoutMs = 8000): Promise<RealtimeEvent<any>[]> {
+      await expect.poll(() => received.length, { timeout: timeoutMs }).toBeGreaterThanOrEqual(count);
       return received;
     },
   };
@@ -71,10 +55,7 @@ test('events arrive on the user channel; handlers filter by event name', async (
   await client.rpc('delete_project', { project_id: project.id });
 
   const events = await all.waitFor(2);
-  expect(events.map((e) => e.event)).toEqual([
-    'project_created',
-    'project_deleted',
-  ]);
+  expect(events.map((e) => e.event)).toEqual(['project_created', 'project_deleted']);
   expect(events[0]).toEqual({
     channel: 'user',
     event: 'project_created',
@@ -102,9 +83,7 @@ test('several channels share one stream', async () => {
   const watched = collect(counting, `project:${project.id}`);
   await ready(counting);
   expect(requests).toHaveLength(1);
-  expect(decodeURIComponent(requests[0]!)).toContain(
-    `channels=user,project:${project.id}`,
-  );
+  expect(decodeURIComponent(requests[0]!)).toContain(`channels=user,project:${project.id}`);
 
   await client.rpc('delete_project', { project_id: project.id });
   expect((await user.waitFor(1))[0]!.event).toBe('project_deleted');
@@ -120,8 +99,7 @@ test('after a dropped connection, it reconnects and replays what was missed', as
   const cuts: (() => void)[] = [];
   const cuttable: typeof fetch = async (input, init) => {
     const response = await fetch(input, init);
-    if (!String(input).includes('/realtime/') || !response.body)
-      return response;
+    if (!String(input).includes('/realtime/') || !response.body) return response;
     const reader = response.body.getReader();
     let cut!: () => void;
     const body = new ReadableStream<Uint8Array>({

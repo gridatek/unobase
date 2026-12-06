@@ -1,10 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
-import type {
-  DemoEndpoints,
-  DemoFunctions,
-  ProjectStats,
-} from '../../../frontend/src/app/api-types';
+import type { DemoEndpoints, DemoFunctions, ProjectStats } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
@@ -16,9 +12,7 @@ function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
   return createClient<DemoFunctions, DemoEndpoints>({ baseUrl: baseURL() });
 }
 
-async function loggedIn(): Promise<
-  UnobaseClient<DemoFunctions, DemoEndpoints>
-> {
+async function loggedIn(): Promise<UnobaseClient<DemoFunctions, DemoEndpoints>> {
   const client = newClient();
   await client.auth.signup(uniqueEmail(), PASSWORD);
   return client;
@@ -58,15 +52,11 @@ test('a saved token can be reused by a new client', async () => {
 
 test('errors are thrown as UnobaseError with status and code', async () => {
   const client = newClient();
-  const error = await client.auth
-    .login(uniqueEmail(), PASSWORD)
-    .catch((e: unknown) => e);
+  const error = await client.auth.login(uniqueEmail(), PASSWORD).catch((e: unknown) => e);
   expect(error).toBeInstanceOf(UnobaseError);
   expect((error as UnobaseError).status).toBe(401);
 
-  const forbidden = await client
-    .rpc('create_project', { project_name: 'x' })
-    .catch((e: unknown) => e);
+  const forbidden = await client.rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
   expect(forbidden).toBeInstanceOf(UnobaseError);
   expect((forbidden as UnobaseError).status).toBe(403);
   expect((forbidden as UnobaseError).code).toBe('forbidden');
@@ -76,9 +66,7 @@ test('rpc calls typed SQL functions', async () => {
   const client = await loggedIn();
 
   expect(await client.rpc('hello')).toBe('Hello, world!');
-  expect(await client.rpc('hello', { name: 'Unobase' })).toBe(
-    'Hello, Unobase!',
-  );
+  expect(await client.rpc('hello', { name: 'Unobase' })).toBe('Hello, Unobase!');
 
   const created = await client.rpc('create_project', {
     project_name: 'From the client',
@@ -88,9 +76,7 @@ test('rpc calls typed SQL functions', async () => {
   const projects = await client.rpc('list_my_projects');
   expect(projects.map((p) => p.id)).toEqual([created.id]);
 
-  expect(await client.rpc('delete_project', { project_id: created.id })).toBe(
-    true,
-  );
+  expect(await client.rpc('delete_project', { project_id: created.id })).toBe(true);
   expect(await client.rpc('list_my_projects')).toEqual([]);
 
   // Compile-time checks: wrong names and arguments do not type-check.
@@ -102,9 +88,7 @@ test('rpc calls typed SQL functions', async () => {
 
 test('untyped client calls any function by name', async () => {
   const client = createClient({ baseUrl: baseURL() });
-  expect(await client.rpc('hello', { name: 'untyped' })).toBe(
-    'Hello, untyped!',
-  );
+  expect(await client.rpc('hello', { name: 'untyped' })).toBe('Hello, untyped!');
 
   const error = await client.rpc('no_such_function').catch((e: unknown) => e);
   expect((error as UnobaseError).status).toBe(404);
@@ -122,11 +106,7 @@ test('custom endpoints, typed by the project spec (api/openapi.yaml)', async () 
   // A path parameter: any string in its place.
   const project = await client.get(`/custom/projects/${one.id}`);
   expect(project).toEqual({ id: one.id, name: 'one' });
-  const other = await (
-    await loggedIn()
-  )
-    .get(`/custom/projects/${one.id}`)
-    .catch((e: unknown) => e);
+  const other = await (await loggedIn()).get(`/custom/projects/${one.id}`).catch((e: unknown) => e);
   expect((other as UnobaseError).status).toBe(404);
   expect((other as UnobaseError).code).toBe('not_found');
 
@@ -146,8 +126,7 @@ test('typed endpoint calls are checked by the compiler', () => {
   };
   const checks = async (client: UnobaseClient<DemoFunctions, Extra>) => {
     // @ts-expect-error projectCount is a number
-    const wrong: string = (await client.get('/custom/project-stats'))
-      .projectCount;
+    const wrong: string = (await client.get('/custom/project-stats')).projectCount;
     // @ts-expect-error the body must be { text: string }
     await client.post('/custom/notes', { text: 1 });
     // @ts-expect-error a body is required
@@ -167,10 +146,7 @@ test('typed endpoint calls are checked by the compiler', () => {
 test('storage: upload, list, download, delete', async () => {
   const client = await loggedIn();
 
-  const stored = await client.storage.upload(
-    new Blob(['hello client'], { type: 'text/plain' }),
-    'client.txt',
-  );
+  const stored = await client.storage.upload(new Blob(['hello client'], { type: 'text/plain' }), 'client.txt');
   expect(stored).toMatchObject({
     name: 'client.txt',
     size: 12,
@@ -184,18 +160,16 @@ test('storage: upload, list, download, delete', async () => {
 
   await client.storage.delete(stored.id);
   expect(await client.storage.list()).toEqual([]);
-  const error = await client.storage
-    .download(stored.id)
-    .catch((e: unknown) => e);
+  const error = await client.storage.download(stored.id).catch((e: unknown) => e);
   expect((error as UnobaseError).status).toBe(404);
 });
 
 test('storage: a public file, read from its public URL without logging in', async () => {
   const client = await loggedIn();
-  const picture = await client.storage.upload(
-    new Blob(['a picture'], { type: 'image/png' }),
-    { name: 'me.png', public: true },
-  );
+  const picture = await client.storage.upload(new Blob(['a picture'], { type: 'image/png' }), {
+    name: 'me.png',
+    public: true,
+  });
   expect(picture.public).toBe(true);
   expect(picture.path).toBe(picture.id);
   // No storageUrl given: from the backend.
@@ -208,11 +182,9 @@ test('storage: a public file, read from its public URL without logging in', asyn
     }).storage.publicUrl('x'),
   ).toBe('https://files.example.com/x');
   // A path in a folder keeps its slashes; each part is encoded.
-  expect(
-    createClient({ storageUrl: 'https://files.example.com' }).storage.publicUrl(
-      'avatars/my picture.png',
-    ),
-  ).toBe('https://files.example.com/avatars/my%20picture.png');
+  expect(createClient({ storageUrl: 'https://files.example.com' }).storage.publicUrl('avatars/my picture.png')).toBe(
+    'https://files.example.com/avatars/my%20picture.png',
+  );
   await client.storage.delete(picture.id);
 });
 
@@ -221,15 +193,11 @@ test('storage: binary files keep their bytes; other users get 404', async () => 
   const bob = await loggedIn();
 
   const bytes = new Uint8Array(64 * 1024).map((_, i) => i % 256);
-  const stored = await alice.storage.upload(
-    new File([bytes], 'data.bin', { type: 'application/octet-stream' }),
-  );
+  const stored = await alice.storage.upload(new File([bytes], 'data.bin', { type: 'application/octet-stream' }));
   expect(stored.name).toBe('data.bin');
   expect(stored.size).toBe(bytes.length);
 
-  const downloaded = new Uint8Array(
-    await (await alice.storage.download(stored.id)).arrayBuffer(),
-  );
+  const downloaded = new Uint8Array(await (await alice.storage.download(stored.id)).arrayBuffer());
   expect(downloaded).toEqual(bytes);
 
   const error = await bob.storage.download(stored.id).catch((e: unknown) => e);

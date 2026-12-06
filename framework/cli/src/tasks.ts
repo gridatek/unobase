@@ -5,9 +5,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { chooseBackend, CliError, type Project, workspaceRoot } from './project.ts';
+import { CliError, type Project } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
 function run(project: Project, command: string, args: string[], options: { cwd?: string } = {}): void {
@@ -116,31 +116,20 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
 }
 
 /**
- * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (Node) or run by Maven (Java).
- * The backend gets the project's .env (the environment wins); empty values are left out, so the defaults apply.
+ * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (`node --watch`). The backend
+ * gets the project's .env (the environment wins); empty values are left out, so the defaults apply.
  */
-export async function dev(project: Project, requested?: string): Promise<number> {
-  const backend = chooseBackend(project, requested);
+export async function dev(project: Project): Promise<number> {
+  if (!existsSync(join(project.dir, 'backend-node', 'package.json'))) {
+    throw new CliError('This project has no backend: no backend-node/package.json.');
+  }
   up(project);
   const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true' };
   for (const [key, value] of Object.entries(project.env)) {
     if (value !== '') env[key] = value;
   }
   Object.assign(env, process.env);
-  if (backend === 'node') {
-    return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, 'backend-node'), env);
-  }
-  // Java: in this repository, through its Maven wrapper (tools/mvnw.mjs), after installing the framework's starter.
-  const root = workspaceRoot(project.dir);
-  if (!root) {
-    throw new CliError('unobase dev --backend java runs inside the Unobase repository for now (tools/mvnw.mjs).');
-  }
-  const mvnw = join(root, 'tools', 'mvnw.mjs');
-  const backendDir = relative(root, join(project.dir, 'backend')).replaceAll('\\', '/');
-  run(project, process.execPath, [mvnw, '-q', '-B', '-pl', 'framework/backend-java', '-am', 'install', '-DskipTests'], {
-    cwd: root,
-  });
-  return wait(process.execPath, [mvnw, '-B', '-pl', backendDir, 'spring-boot:run'], root, env);
+  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, 'backend-node'), env);
 }
 
 /** Runs a long-lived command until it exits (Ctrl+C stops it); its exit code. */

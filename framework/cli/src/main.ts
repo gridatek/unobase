@@ -4,7 +4,7 @@
  */
 import { parseArgs } from 'node:util';
 
-import { type Backend, createProject, createStandalone } from './create.ts';
+import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
 import { apiTypes, dbReset, dev, down, migrate, up } from './tasks.ts';
@@ -12,16 +12,14 @@ import { apiTypes, dbReset, dev, down, migrate, up } from './tasks.ts';
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name> [--backend node|java] [--package com.example.name]
-                        <name>/: the database (starter SQL), the backend, compose.yaml and .env. Backend only: the
-                        frontend is yours. Inside the Unobase repository: projects/<name> with the next free ports,
-                        and a Node or Java backend; elsewhere: its own repository, Node backend (the default)
+  create <name>         <name>/: the database (db/), the Node backend, compose.yaml and .env. Backend only: the
+                        frontend is yours. Inside the Unobase repository: projects/<name> with the next free ports;
+                        elsewhere: its own repository
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
-  migrate               Apply db/ to the database (after changing a SQL file)
-  dev [--backend node|java]
-                        up, then run the backend with dev mode on
+  migrate               Apply the framework's SQL, then db/, to the database (after changing a SQL file)
+  dev                   up, then run the backend with dev mode on, restarted on code changes
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.json's apiTypes,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
   down                  Stop everything; the data stays
@@ -42,13 +40,11 @@ async function main(argv: string[]): Promise<number> {
     options: {
       project: { type: 'string', short: 'C' },
       full: { type: 'boolean', default: false },
-      backend: { type: 'string' },
       out: { type: 'string' },
       name: { type: 'string' },
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
       env: { type: 'string' },
-      package: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -76,22 +72,21 @@ async function main(argv: string[]): Promise<number> {
       apiTypes(project(), values);
       return 0;
     case 'dev':
-      return dev(project(), values.backend);
+      return dev(project());
     case 'create': {
       const [name, ...extra] = rest;
-      if (!name || extra.length > 0) throw new CliError('Usage: unobase create <name> [--backend node|java]');
-      const backend = (values.backend ?? 'node') as Backend;
+      if (!name || extra.length > 0) throw new CliError('Usage: unobase create <name>');
       const root = workspaceRoot(process.cwd());
       if (root) {
-        const created = createProject(root, name, backend, values.package);
+        const created = createProject(root, name);
         const n = created.project.number;
         console.log(`Created projects/${name} (project number ${n}, ports ${10000 + n * 100}-${10099 + n * 100}).`);
         console.log(`Changed ${created.changed.join(', ')} so its backend builds in this repository.`);
         console.log('Next:');
-        if (backend === 'node') console.log('  npm install');
+        console.log('  npm install');
         console.log(`  cd projects/${name} && npx unobase dev`);
       } else {
-        createStandalone(process.cwd(), name, backend);
+        createStandalone(process.cwd(), name);
         console.log(`Created ${name}/ (ports 10100-10199, in its .env).`);
         console.log('Next:');
         console.log(`  cd ${name} && npm install && npx unobase dev`);

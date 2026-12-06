@@ -1,6 +1,6 @@
 # Two-factor authentication
 
-> Status: **design, not built yet**. For review before building. Built after [passwordless login](passwordless.md).
+> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
 
 See also: [authentication.md](authentication.md) · [passwordless.md](passwordless.md) · [social-login.md](social-login.md)
 
@@ -84,7 +84,6 @@ POST /auth/two-factor/verify { ticket, code }             or { ticket, recoveryC
 | The last accepted step | A number, for the single-use rule |
 
 - `UB_AUTH_ENCRYPTION_KEY`: 32 random bytes (base64), required when two-factor is on; the backend refuses to start without it, and the CLI puts a fresh one in a new project's `.env`. **Losing it turns off every user's two-factor in practice** (codes can't be checked): the guide says to keep it with the database's backups. Changing it: a second key (`UB_AUTH_ENCRYPTION_KEY_PREVIOUS`) still reads the old secrets, which are rewritten with the new key when used.
-- Both backends encrypt the same way (one format: version, nonce, ciphertext), so a database stays usable by either.
 
 ## Settings
 
@@ -122,18 +121,17 @@ The demo gets the second step on its login page and a "Two-factor authentication
 
 ## Tests
 
-- **Integration (both backends):** setup and enable (wrong code, then right), login with a ticket (right code, wrong 5 times, expired, reused ticket, a code used twice, clock drift of one step), recovery codes (used once, regenerated), disable, required roles (setup ticket only opens setup), passkey login not asked, social `skip` and `ask`, password reset still asking, `ub_auth.two_factor()` in SQL, the encryption key (missing, previous key, rewritten), the emails. Codes are computed in the tests from the secret, with a fake clock.
-- **Cross-backend:** a secret set up through Java is checked by Node, and the other way round (one encryption format).
-- **E2E:** the demo: turn it on (the test reads the secret and computes codes), log out, log in with a code, with a recovery code, both backends.
+- **Integration:** setup and enable (wrong code, then right), login with a ticket (right code, wrong 5 times, expired, reused ticket, a code used twice, clock drift of one step), recovery codes (used once, regenerated), disable, required roles (setup ticket only opens setup), passkey login not asked, social `skip` and `ask`, password reset still asking, `ub_auth.two_factor()` in SQL, the encryption key (missing, previous key, rewritten), the emails. Codes are computed in the tests from the secret, with a fake clock.
+- **E2E:** the demo: turn it on (the test reads the secret and computes codes), log out, log in with a code, with a recovery code.
 
 ## Libraries
 
-- TOTP is a few lines (HMAC-SHA1 over the time step), written in both backends against the RFC's test vectors: no library.
-- Encryption: Node's `crypto` and Java's `javax.crypto` (AES-GCM, both built in).
+- TOTP is a few lines (HMAC-SHA1 over the time step), written against the RFC's test vectors: no library.
+- Encryption: Node's `crypto` (AES-GCM, built in).
 
 ## Build order
 
-1. Migration, setup, enable, disable, the login ticket, both backends, tests.
+1. Migration, setup, enable, disable, the login ticket, tests.
 2. Recovery codes, the emails, `ub_auth.two_factor()`, required roles.
 3. The client and the demo; E2E.
 

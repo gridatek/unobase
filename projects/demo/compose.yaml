@@ -1,6 +1,5 @@
 # Dev mode:         docker compose up -d                          (PostgreSQL + migrate + RustFS + Mailpit; run backend/frontend locally)
 # Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
-#                   UB_BACKEND_APP=backend-node in .env runs the Node backend instead of the Java one.
 # See docs/development-and-testing.md and docs/configuration.md.
 
 name: demo
@@ -97,13 +96,12 @@ services:
       timeout: 3s
       retries: 30
 
-  # The Java backend (backend/) or the Node backend (backend-node/), chosen by UB_BACKEND_APP. Same API, same
-  # variables, same port: the frontend and the tests don't change (docs/backend-node.md).
+  # The Node backend (backend-node/, docs/backend.md).
   backend:
     profiles: [full]
     build:
       context: ../..
-      dockerfile: projects/demo/${UB_BACKEND_APP:-backend}/Dockerfile
+      dockerfile: projects/demo/backend-node/Dockerfile
     environment:
       UB_DB_HOST: postgres
       UB_DB_PORT: "5432"
@@ -111,7 +109,7 @@ services:
       UB_DB_APP_USER: ${UB_DB_APP_USER:-demo_app}
       UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-demo_app_local}
       UB_ENV: ${UB_ENV:-local}
-      # The images run with dev mode off; CI turns it on (UB_DEV_MODE=true) to compare the backends' API documents.
+      # The image runs with dev mode off (docs/configuration.md).
       UB_DEV_MODE: ${UB_DEV_MODE:-false}
       # Frontends on another origin, comma-separated (docs/deployment.md). Empty: none.
       UB_CORS_ORIGINS: ${UB_CORS_ORIGINS:-}

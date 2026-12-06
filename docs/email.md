@@ -1,6 +1,6 @@
 # Email
 
-> Status: built, in both backends: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](authentication.md#email-verification-and-password-reset)).
+> Status: built: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](authentication.md#email-verification-and-password-reset)).
 
 See also: [jobs.md](jobs.md) · [authentication.md](authentication.md) · [configuration.md](configuration.md)
 
@@ -26,7 +26,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… up to 5 attempts), then kept as `failed` with the error.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
 - **No template engine:** the function or code that sends the email writes its text (`format()` in SQL).
-- **From code:** the backend's code sends the same way, by calling `ub_email.send` in its own transaction (`db.asCurrentUser(jdbc -> jdbc.sql("SELECT ub_email.send(...)")...)` in Java, ``sql`SELECT ub_email.send(...)` `` in Node). The job kind `send_email` is the framework's: don't register a handler for it.
+- **From code:** the backend's code sends the same way, by calling `ub_email.send` in its own transaction (``sql`SELECT ub_email.send(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
 
 **In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `db/functions/R__1_080_project_jobs.sql`).
 
@@ -49,7 +49,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 | `UB_EMAIL_FROM` | The sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server | `Unobase <no-reply@localhost>` without one |
 
 - The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when emails only go to the log.
-- Java: `unobase.email.*` in `application.yml`; a project can declare its own `Mailer` bean (e.g. for a provider's HTTP API). Node: `mailer` in `start()`'s result and in `configure`.
+- The mailer is `mailer` in `start()`'s result and in `configure`.
 
 ### Local: Mailpit
 
@@ -75,10 +75,10 @@ To keep emails out of spam, the sending domain needs three DNS records, given by
 ## How it works
 
 - **SQL:** the `ub_email` schema (framework migration `V6__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
-- **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `SmtpMailer` (Spring's `JavaMailSender`) or `LogMailer` in Java, `nodemailer` or the log in Node (`framework/backend-node/src/email/mailer.ts`).
+- **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `nodemailer`, or the log (`framework/backend-node/src/email/mailer.ts`).
 
 ## Tests
 
-- **Unit:** the settings and the payload, in both backends (`email.test.ts`, `config.test.ts`; `EmailTest.java`, which also sends over SMTP to a mail server in the test process, GreenMail).
+- **Unit:** the settings and the payload, (`email.test.ts`, `config.test.ts`).
 - **Integration (Node, real PostgreSQL and Mailpit):** `framework/backend-node/test/email.it.ts`: text and HTML from the sender, nothing sent on rollback, `send_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
-- **E2E (both backends, CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (mailpit:1025, none)` line.
+- **E2E (CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (mailpit:1025, none)` line.

@@ -1,6 +1,6 @@
 # Background jobs
 
-> Status: built. Jobs from SQL (in the same transaction as the change), handlers in SQL or in the backend's code, retries, schedules, run by every backend instance. Tested against both backends.
+> Status: built. Jobs from SQL (in the same transaction as the change), handlers in SQL or in the backend's code, retries, schedules, run by every backend instance.
 
 See also: [realtime.md](realtime.md) · [database-structure.md](database-structure.md) · [configuration.md](configuration.md)
 
@@ -45,7 +45,7 @@ A request can never create a system job. If the user is deleted, their pending j
 
 A job's `kind` names its handler. Two kinds of handler:
 
-**SQL**: a function `private.job_<kind>(payload jsonb)`, in the project's `db/functions/`. Same behavior on both backends, nothing to write per language. In `private`, it is never exposed at `/rpc`.
+**SQL**: a function `private.job_<kind>(payload jsonb)`, in the project's `db/functions/`. Nothing to write in code. In `private`, it is never exposed at `/rpc`.
 
 ```sql
 CREATE OR REPLACE FUNCTION private.job_rebuild_report(payload jsonb)
@@ -64,24 +64,13 @@ $$;
 **Code**: in the backend, for what SQL can't do (email, HTTP calls, files). A code handler wins over a SQL one of the same name.
 
 ```ts
-// Node (projects/demo/backend-node/src/main.ts)
+// projects/demo/backend-node/src/main.ts
 configure: (app, { jobs }) => {
   jobs.handle('send_welcome_email', async (job) => {
     const [user] = await job.db((sql) => sql`SELECT email FROM ...`); // as the job's user, RLS applies
     await mailer.send(user.email, ...);
   });
 },
-```
-
-```java
-// Java (projects/demo/backend/.../ProjectJobs.java): a bean
-@Bean
-JobHandler sendWelcomeEmail(Mailer mailer) {
-    return JobHandler.of("send_welcome_email", job -> {
-        String email = job.db(jdbc -> jdbc.sql("SELECT email FROM ...").query(String.class).single());
-        mailer.send(email, ...);
-    });
-}
 ```
 
 - `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anon` or `system`), `attempt` (from 1), `maxAttempts`.
@@ -129,14 +118,14 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 ## How it works
 
 - **Tables:** `ub_jobs.jobs` and `ub_jobs.schedules` (framework migration `V5__create_jobs.sql`); functions in `R__1_016_jobs.sql` and `R__1_017_jobs_schedules.sql`, in `framework/sql/`. The `ub_jobs` schema is reserved to the application, like `ub_auth`, `ub_storage` and `ub_realtime`.
-- **The backends stay thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub_jobs.claim`, `ub_jobs.finish`, `ub_jobs.fail`, `ub_jobs.enqueue_due`, `ub_jobs.cleanup`), the same for Java (`JobWorker.java`) and Node (`jobs/worker.ts`).
+- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub_jobs.claim`, `ub_jobs.finish`, `ub_jobs.fail`, `ub_jobs.enqueue_due`, `ub_jobs.cleanup`), called by `jobs/worker.ts`.
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
 - **Waking:** `ub_jobs.enqueue` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
 
 ## Kinds reserved by the framework
 
-- `send_email`: the emails of `ub_email.send()` ([email.md](email.md)), sent by a handler built into both backends. Don't register another handler for it.
+- `send_email`: the emails of `ub_email.send()` ([email.md](email.md)), sent by a handler built into the backend. Don't register another handler for it.
 
 ## In the demo
 
@@ -148,6 +137,5 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## Tests
 
-- **Integration (Node, real PostgreSQL):** `framework/backend-node/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
-- **Integration (Java):** `JobsIntegrationTest.java`, the worker's cases.
-- **E2E (both backends):** `tests/api/jobs.spec.ts`: a project created through the API gets its summary from the SQL handler; CI checks the code handler's log line.
+- **Integration (real PostgreSQL):** `framework/backend-node/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
+- **E2E:** `tests/api/jobs.spec.ts`: a project created through the API gets its summary from the SQL handler; CI checks the code handler's log line.

@@ -21,7 +21,6 @@ export interface Mailer {
   send(message: EmailMessage): Promise<void>;
 }
 
-/** Like the Java backend's Mailer beans (SmtpMailer, LogMailer). */
 export function createMailer(email: UnobaseConfig['email'], log: (line: string) => void = console.log): Mailer {
   const { smtp, from } = email;
   if (!smtp.host) {

@@ -39,7 +39,7 @@ const userOf = (row: UserRow): CurrentUser => ({
 
 /**
  * Email + password authentication with server-side sessions stored in `ub_auth.sessions`, email verification and
- * password reset (AuthService.java). Session tokens and the tokens of the links sent by email are random; only their
+ * password reset. Session tokens and the tokens of the links sent by email are random; only their
  * SHA-256 hash is stored.
  */
 export class AuthService {

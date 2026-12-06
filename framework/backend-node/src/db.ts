@@ -6,7 +6,7 @@ export type Sql = postgres.Sql;
 export type TransactionSql = postgres.TransactionSql;
 
 /**
- * Runs database work with the right identity (the Node version of UnobaseDb.java).
+ * Runs database work with the right identity.
  *
  * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE authenticated|anon` and `app.user_id` set,
  *   so row-level security applies.

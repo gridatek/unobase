@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 
-/** A new session token: 32 random bytes, base64url without padding (like AuthService.java). */
+/** A new session token: 32 random bytes, base64url without padding. */
 export function newToken(): string {
   return randomBytes(32).toString('base64url');
 }

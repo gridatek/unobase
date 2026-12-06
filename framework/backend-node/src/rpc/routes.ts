@@ -7,14 +7,14 @@ import { argumentProblem, isVoid, querySql } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
 
 /**
- * `POST /rpc/<name>`: calls the exposed SQL function `public.<name>` (RpcController.java).
+ * `POST /rpc/<name>`: calls the exposed SQL function `public.<name>`.
  *
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`. The call runs as the current user
  * (`authenticated`) or `anon`, so RLS applies. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  *
  * A project route on `POST /rpc/<name>` replaces the function of that name (docs/architecture.md, "Where the logic
- * lives"): this route then lets it answer, as Spring picks the more specific route in the Java backend.
+ * lives"): this route then lets it answer.
  */
 export function rpcRoutes(app: Hono<UnobaseEnv>, registry: FunctionRegistry, db: Db): void {
   app.post('/rpc/:name', async (c, next) => {
@@ -31,7 +31,7 @@ export function rpcRoutes(app: Hono<UnobaseEnv>, registry: FunctionRegistry, db:
     const json = text.trim() === '' ? '{}' : text;
 
     const result = await db.asUser(c.get('user')?.id ?? null, async (sql) => {
-      // PostgreSQL reads the argument names: invalid JSON fails here as invalid_input (22P02), like Java.
+      // PostgreSQL reads the argument names: invalid JSON fails here as invalid_input (22P02).
       const [{ keys }] = (await sql.unsafe(
         `SELECT CASE WHEN jsonb_typeof(b) = 'object' THEN ARRAY(SELECT jsonb_object_keys(b)) END AS keys
          FROM (SELECT CAST(CAST($1 AS text) AS jsonb) AS b) AS x`,

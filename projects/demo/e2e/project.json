@@ -4,7 +4,7 @@
   "projectType": "application",
   "sourceRoot": "projects/demo/e2e/tests",
   "tags": ["project:demo", "type:e2e"],
-  "implicitDependencies": ["demo-frontend", "demo-backend", "demo-backend-node"],
+  "implicitDependencies": ["demo-frontend", "demo-backend-node"],
   "targets": {
     "e2e": {
       "executor": "nx:run-commands",

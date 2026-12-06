@@ -7,8 +7,6 @@ import { dirname, join, resolve } from 'node:path';
 
 /** `unobase.json`: settings the commands can't guess. Every field is optional. */
 export interface ProjectSettings {
-  /** The backend `unobase dev` runs: `node` (backend-node/) or `java` (backend/). Guessed when only one exists. */
-  backend?: 'node' | 'java';
   /** `unobase api-types`: where to write the TypeScript types, and their names. */
   apiTypes?: {
     out?: string;
@@ -84,31 +82,10 @@ export function parseEnv(text: string): Record<string, string> {
   return env;
 }
 
-/** The backend `unobase dev` runs. */
-export function chooseBackend(project: Project, requested?: string): 'node' | 'java' {
-  const choice = requested ?? project.settings.backend;
-  if (choice !== undefined) {
-    if (choice !== 'node' && choice !== 'java') {
-      throw new CliError(`The backend must be node or java, got: ${choice}`);
-    }
-    return choice;
-  }
-  const node = existsSync(join(project.dir, 'backend-node', 'package.json'));
-  const java = existsSync(join(project.dir, 'backend', 'pom.xml'));
-  if (node && java) {
-    throw new CliError(
-      'This project has both backends: pass --backend node or --backend java, or set "backend" in unobase.json.',
-    );
-  }
-  if (node) return 'node';
-  if (java) return 'java';
-  throw new CliError('This project has no backend: no backend-node/package.json nor backend/pom.xml.');
-}
-
-/** The Unobase repository's root (it has tools/mvnw.mjs) at or above `dir`; null elsewhere. */
+/** The Unobase repository's root (it has framework/backend-node) at or above `dir`; null elsewhere. */
 export function workspaceRoot(dir: string): string | null {
   for (let current = resolve(dir); ; current = dirname(current)) {
-    if (existsSync(join(current, 'tools', 'mvnw.mjs'))) return current;
+    if (existsSync(join(current, 'framework', 'backend-node', 'package.json'))) return current;
     if (dirname(current) === current) return null;
   }
 }

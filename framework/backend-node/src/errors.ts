@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
-/** An error returned to the client as `{"error": code, "message": message}` (ApiException.java). */
+/** An error returned to the client as `{"error": code, "message": message}`. */
 export class ApiError extends Error {
   readonly status: ContentfulStatusCode;
   readonly code: string;
@@ -33,7 +33,7 @@ export function errorBody(c: Context, status: ContentfulStatusCode, code: string
 }
 
 /**
- * Turns errors into JSON responses, like ApiExceptionHandler.java. PostgreSQL errors are mapped by SQLSTATE so that
+ * Turns errors into JSON responses. PostgreSQL errors are mapped by SQLSTATE so that
  * SQL functions can signal client errors:
  *
  * - `42501` (insufficient privilege, raised by RLS or a function): 403 `forbidden`

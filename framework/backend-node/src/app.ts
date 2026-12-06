@@ -37,7 +37,7 @@ export interface UnobaseApp {
 }
 
 /**
- * Paths open without a session (the Java backend's default security rules). Everything else, including the
+ * Paths open without a session. Everything else, including the
  * project's own routes, requires a logged-in user: 401 otherwise.
  */
 export function isOpenPath(path: string): boolean {
@@ -54,7 +54,7 @@ export function isOpenPath(path: string): boolean {
     path === '/rpc' ||
     path.startsWith('/rpc/') ||
     path === '/actuator/health' ||
-    // Dev mode only (docs/openapi.md); open so that outside dev mode it answers 404 to everyone, like the Java backend.
+    // Dev mode only (docs/openapi.md); open so that outside dev mode it answers 404 to everyone.
     path === '/openapi.json' ||
     path === '/docs' ||
     path.startsWith('/actuator/health/')
@@ -62,7 +62,7 @@ export function isOpenPath(path: string): boolean {
 }
 
 /**
- * The HTTP app: health, auth, RPC, storage and realtime, with the same paths, status codes and JSON as the Java backend.
+ * The HTTP app: health, auth, RPC, storage and realtime (framework/spec/openapi.yaml).
  * Add the project's own routes to `app` afterwards; they require login unless their path is open.
  */
 export function createApp({ config, db, store, publicStore }: AppOptions): UnobaseApp {
@@ -103,7 +103,7 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     await next();
   });
 
-  // Same path and body as the Java backend (Spring Boot Actuator).
+  // Spring Boot Actuator's path and body, which deployment tools know.
   app.get('/actuator/health', async (c) => {
     try {
       await db.sql`SELECT 1`;

@@ -62,44 +62,15 @@ jobs:
       - name: Build the demo's Node backend image
         run: docker build -f projects/demo/backend-node/Dockerfile -t demo-backend-node .
 
-  backend:
-    name: Backend (Maven + Testcontainers)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      - name: Cache the Maven distribution of the wrapper
-        # setup-java caches the dependencies (~/.m2/repository), not Maven itself (~/.m2/wrapper): without this, each
-        # run downloads it from Maven Central, which can refuse it (HTTP 429, too many requests).
-        uses: actions/cache@v6
-        with:
-          path: ~/.m2/wrapper
-          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
-
-      - name: Build and test (real PostgreSQL via Testcontainers)
-        run: ./mvnw -B verify
-
   e2e:
-    name: E2E (Docker Compose + Playwright, ${{ matrix.backend }} backend, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})
+    name: E2E (Docker Compose + Playwright, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # The same black-box tests against both backends (docs/backend-node.md).
-        backend: [java, node]
         storage: [local, s3]
     env:
-      UB_BACKEND_APP: "${{ matrix.backend == 'node' && 'backend-node' || 'backend' }}"
-      # A line only that backend logs at startup.
-      BACKEND_STARTED: "${{ matrix.backend == 'node' && 'Unobase: listening on port 8080' || 'Started DemoApplication' }}"
       # The frontend on another origin than the backend in the S3 jobs (docs/deployment.md): the browser calls
       # http://localhost:10101 directly, with CORS and the session cookie (same site: only the port differs).
       # Elsewhere the same origin, through nginx.
@@ -125,20 +96,19 @@ jobs:
         run: |
           cp .env.example .env
           sed -i "s/^UB_STORAGE_TYPE=.*/UB_STORAGE_TYPE=${{ matrix.storage }}/" .env
-          sed -i "s/^UB_BACKEND_APP=.*/UB_BACKEND_APP=$UB_BACKEND_APP/" .env
           sed -i "s#^UB_BACKEND_URL=.*#UB_BACKEND_URL=$E2E_BACKEND_URL#" .env
           sed -i "s#^UB_STORAGE_URL=.*#UB_STORAGE_URL=$E2E_STORAGE_URL#" .env
           sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
           # The frontend serves the deployment's config.json.
           curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\", \"storageUrl\": \"$E2E_STORAGE_URL\""
-          # The expected backend runs, with the expected storage.
-          docker compose logs backend | grep "$BACKEND_STARTED"
+          # The backend runs, with the expected storage.
+          docker compose logs backend | grep "Unobase: listening on port 8080"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
           docker compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
 
       - name: The unobase command runs the project's services (docs/cli.md)
-        if: matrix.backend == 'node' && matrix.storage == 'local'
+        if: matrix.storage == 'local'
         working-directory: projects/demo
         run: |
           npx unobase up
@@ -146,7 +116,7 @@ jobs:
 
       - name: The generated TypeScript types match the database's functions
         # Once is enough: the types come from the database, not from the backend (docs/openapi.md).
-        if: matrix.backend == 'node' && matrix.storage == 'local'
+        if: matrix.storage == 'local'
         run: npx nx run demo:api-types-check
         env:
           NX_DAEMON: 'false'
@@ -164,7 +134,7 @@ jobs:
 
       - name: The demo's code job handler ran (docs/jobs.md)
         working-directory: projects/demo
-        # announce_project, enqueued by each project the tests created, logs this line in both backends.
+        # announce_project, enqueued by each project the tests created, logs this line.
         run: |
           docker compose logs backend | grep -F 'Demo: project "Background job" created'
 
@@ -189,7 +159,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.backend }}-${{ matrix.storage }}
+          name: playwright-report-${{ matrix.storage }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
@@ -199,90 +169,10 @@ jobs:
         working-directory: projects/demo
         run: docker compose --profile full down -v
 
-  shared-database:
-    name: Both backends on one database and storage (Java, then Node, then Java)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CI: 'true'
-      # Dev mode, to compare the API documents the two backends serve (GET /openapi.json, docs/openapi.md).
-      UB_DEV_MODE: "true"
-      # Straight to the backend (port 10101): the switch recreates its container, and only the API is tested.
-      E2E_BASE_URL: http://localhost:10101
-      E2E_SWITCH_STATE: ${{ github.workspace }}/switch-state.json
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Start the stack with the Java backend
-        working-directory: projects/demo
-        run: |
-          cp .env.example .env
-          docker compose --profile full up -d --build --wait --wait-timeout 300 backend
-          docker compose logs backend | grep "Started DemoApplication"
-          docker compose logs backend | grep "Unobase: dev mode = on"
-
-      - name: 'Phase 1 (Java): create user A, a project and a file'
-        run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
-        env:
-          E2E_SWITCH_PHASE: '1'
-
-      - name: Save the Java backend's API document
-        run: curl -fsS http://localhost:10101/openapi.json | jq -S . > openapi-java.json
-
-      - name: Switch to the Node backend (same database, same storage volume)
-        working-directory: projects/demo
-        run: |
-          UB_BACKEND_APP=backend-node docker compose --profile full up -d --build --wait --wait-timeout 300 backend
-          docker compose logs backend | grep "Unobase: listening on port 8080"
-
-      - name: 'Phase 2 (Node): check user A, create user B'
-        run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
-        env:
-          E2E_SWITCH_PHASE: '2'
-
-      - name: Both backends serve the same API document
-        run: |
-          curl -fsS http://localhost:10101/openapi.json | jq -S . > openapi-node.json
-          echo "Paths: $(jq '.paths | length' openapi-node.json), schemas: $(jq '.components.schemas | length' openapi-node.json)"
-          diff -u openapi-java.json openapi-node.json
-
-      - name: Switch back to the Java backend
-        working-directory: projects/demo
-        run: |
-          docker compose --profile full up -d --build --wait --wait-timeout 300 backend
-          docker compose logs backend | grep "Started DemoApplication"
-
-      - name: 'Phase 3 (Java): check user B, and A again'
-        run: npx playwright test -c projects/demo/e2e/playwright.config.ts --project switch
-        env:
-          E2E_SWITCH_PHASE: '3'
-
-      - name: Show container logs
-        if: failure()
-        working-directory: projects/demo
-        run: docker compose --profile full logs --no-color
-
-      - name: Stop the demo stack
-        if: always()
-        working-directory: projects/demo
-        run: docker compose --profile full down -v
-
   new-project:
-    name: A new project from unobase create (${{ matrix.backend }} backend)
+    name: A new project from unobase create
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [node, java]
     steps:
       - uses: actions/checkout@v7
 
@@ -296,9 +186,9 @@ jobs:
 
       - name: Create the project (docs/cli.md)
         run: |
-          npx unobase create ci-app --backend ${{ matrix.backend }}
-          # The Node backend joins the npm workspaces: the lockfile gets it, as on a developer's machine.
-          if [ "${{ matrix.backend }}" = node ]; then npm install --no-audit --no-fund; fi
+          npx unobase create ci-app
+          # The backend joins the npm workspaces: the lockfile gets it, as on a developer's machine.
+          npm install --no-audit --no-fund
 
       - name: Start it in Docker, the backend from its image
         working-directory: projects/ci-app
@@ -319,7 +209,7 @@ jobs:
           # The SQL files a new project can add: a migration and a function, exposed once migrated.
           cd projects/ci-app
           npx unobase new migration create_notes
-          echo "CREATE TABLE private.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V9__create_notes.sql
+          echo "CREATE TABLE private.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V1__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
           # The image has db/ as it was built: a new image, with the new files (a restart would refuse to start).

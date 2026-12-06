@@ -35,7 +35,7 @@ interface CatalogRow {
 }
 
 /**
- * The functions exposed at `POST /rpc/<name>` (FunctionRegistry.java): every function in the `public` schema, except
+ * The functions exposed at `POST /rpc/<name>`: every function in the `public` schema, except
  * functions that belong to an extension.
  *
  * Not exposed (with a warning): overloaded names, unnamed / OUT / VARIADIC arguments, and functions returning a

@@ -23,7 +23,7 @@ COPY projects/demo/backend-node/package.json projects/demo/backend-node/package.
 COPY projects/demo/backend-node/src projects/demo/backend-node/src
 COPY projects/demo/db db
 COPY projects/demo/api api
-# Same user id as the Java image (10001): both can share the storage volume (docs/backend-node.md).
+# A fixed user id (10001), the owner of the storage volume (docs/backend.md).
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
     && mkdir -p /app/data/storage && chown -R app:app /app/data
 ENV UB_DEV_MODE=false \

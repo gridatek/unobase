@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 
 import { ApiError } from './errors.ts';
 
-/** The logged-in user of a request (CurrentUser.java). */
+/** The logged-in user of a request. */
 export interface CurrentUser {
   id: string;
   email: string;

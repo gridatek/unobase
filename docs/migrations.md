@@ -1,8 +1,8 @@
 # Migrations
 
-> Status: built for local development, CI and tests, in both backends (`demo` project). The production step (Flyway in GitHub Actions before a deploy) comes with [deployment](architecture.md#later). The rule applies to **every** backend (Java, Node and any later one).
+> Status: built for local development, CI and tests (`demo` project). The production step (Flyway in GitHub Actions before a deploy) comes with [deployment](architecture.md#later).
 
-See also: [database-structure.md](database-structure.md) (what the `db/` files contain) · [backend-node.md](backend-node.md) · [configuration.md](configuration.md)
+See also: [database-structure.md](database-structure.md) (what the `db/` files contain) · [backend.md](backend.md) · [configuration.md](configuration.md)
 
 ## The rule
 
@@ -15,18 +15,18 @@ See also: [database-structure.md](database-structure.md) (what the `db/` files c
 | Start the app | Only after migrating succeeded |
 | At startup | The app **checks** the database is up to date, and refuses to start otherwise |
 
-Every backend works this way, so there's one migration path. A database migrated for the Java backend works as-is with the Node backend, and the other way round.
+There is one migration path, and it doesn't depend on the backend's code.
 
 ## Why
 
 - **One path for all backends.** The same Flyway image, configuration and callbacks run everywhere, so backends can't behave differently.
 - **The app never holds the owner password.** The owner account (which can change the schema) is used only by the migrate step. The running app only gets the limited app login. See [Accounts and credentials](#accounts-and-credentials).
-- **No Java on the production server.** Flyway is written in Java, but it runs on GitHub's machine before the deploy, never on the server you pay for. The server only runs the app, which is what makes the [Node backend](backend-node.md) cheap to host.
+- **No Java on the production server.** Flyway is written in Java, but it runs on GitHub's machine before the deploy, never on the server you pay for. The server only runs the app, which is what makes the [backend](backend.md) cheap to host.
 - **Faster startup.** Several instances starting at once can never race to migrate.
 
 ## The framework's SQL
 
-The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/sql/`, and come with it (in the npm package `@unobase/server` as `sql/`, in the Java starter's jar as `unobase/sql`). A project's `db/` holds only its own SQL.
+The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/sql/`, and come with it (in the npm package `@unobase/server` as `sql/`). A project's `db/` holds only its own SQL.
 
 ```text
 framework/sql/
@@ -92,7 +92,7 @@ They are framework files (`framework/sql/callbacks/`), not copied into projects.
 
 ## Startup check
 
-Every backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `db/` against `private.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
+The backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `db/` against `private.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
 
 | Found | Means |
 |---|---|
@@ -101,8 +101,7 @@ Every backend checks at startup, using the app login (read-only), and **refuses 
 | An entry with `success = false` | Failed migration |
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
-- **Java:** uses Flyway's library **only** for this check (`validate`, read-only, `dev.unobase.starter.db.MigrationCheck`). It never calls `migrate`. It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
-- **Node:** compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend-node.md](backend-node.md#startup-check-rules)). It also refuses to start if a table exists in `public`.
+- **How:** it compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend.md](backend.md#startup-check-rules)). It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
 - The check catches a deploy that skipped the migrate step, or a developer who forgot `unobase migrate`.
 
 ## Accounts and credentials

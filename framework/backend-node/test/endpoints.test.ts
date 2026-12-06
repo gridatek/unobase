@@ -16,22 +16,22 @@ import { LocalFileStore } from '../src/storage/store.ts';
 
 // ---- Auth ----------------------------------------------------------------------------------------
 
-/** Made by the Java backend's encoder (Spring Security 7.2 DelegatingPasswordEncoder) for this password. */
-const SPRING_HASH = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
+/** Made by Spring Security 7.2 DelegatingPasswordEncoder for this password (a 2a bcrypt hash). */
+const HASH_2A = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
 
-test('passwords hashed by Spring are accepted', async () => {
-  assert.equal(await verifyPassword('correct-horse-battery', SPRING_HASH), true);
-  assert.equal(await verifyPassword('wrong-password', SPRING_HASH), false);
+test('$2a$ bcrypt hashes are accepted', async () => {
+  assert.equal(await verifyPassword('correct-horse-battery', HASH_2A), true);
+  assert.equal(await verifyPassword('wrong-password', HASH_2A), false);
 });
 
-test('hashes are written in the Spring format and verify', async () => {
+test('hashes are written as {bcrypt} and verify', async () => {
   const hash = await hashPassword('correct-horse-battery');
   assert.match(hash, /^\{bcrypt\}\$2b\$10\$[./A-Za-z0-9]{53}$/);
   assert.equal(await verifyPassword('correct-horse-battery', hash), true);
 });
 
 test('unknown hash formats and passwords over 72 bytes never match', async () => {
-  assert.equal(await verifyPassword('x', SPRING_HASH.slice('{bcrypt}'.length)), false);
+  assert.equal(await verifyPassword('x', HASH_2A.slice('{bcrypt}'.length)), false);
   assert.equal(await verifyPassword('x', '{noop}x'), false);
   assert.equal(await verifyPassword('a'.repeat(73), await hashPassword('a'.repeat(72))), false);
 });
@@ -42,7 +42,7 @@ test('session tokens: 32 random bytes in base64url, stored as SHA-256 hex', () =
   assert.equal(hashToken('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
 
-test('open paths, like the Java security rules', () => {
+test('open paths', () => {
   for (const path of [
     '/auth/signup',
     '/auth/login',
@@ -154,7 +154,7 @@ test('unknown and missing arguments', () => {
 
 // ---- Storage -------------------------------------------------------------------------------------
 
-test('timestamps: ISO 8601 in UTC, trailing zeros removed, like Java', () => {
+test('timestamps: ISO 8601 in UTC, trailing zeros removed', () => {
   assert.equal(isoTimestamp('2026-12-04T16:43:32.066118'), '2026-12-04T16:43:32.066118Z');
   assert.equal(isoTimestamp('2026-12-04T16:43:32.066100'), '2026-12-04T16:43:32.0661Z');
   assert.equal(isoTimestamp('2026-12-04T16:43:30.000000'), '2026-12-04T16:43:30Z');

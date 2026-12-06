@@ -15,7 +15,5 @@ test('only admins see the admin card', async ({ page }) => {
   await page.getByTestId('email').fill('admin@demo.localhost');
   await page.getByTestId('password').fill(PASSWORD);
   await page.getByTestId('login').click();
-  await expect(page.getByTestId('admin')).toContainText(
-    /\d+ users, \d+ projects\./,
-  );
+  await expect(page.getByTestId('admin')).toContainText(/\d+ users, \d+ projects\./);
 });

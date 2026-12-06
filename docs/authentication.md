@@ -1,8 +1,8 @@
 # Authentication
 
-> Status: built, in both backends — email and password, with email verification, password reset and app roles (e.g. `admin`).
+> Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`).
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [social-login.md](social-login.md) (Google, Facebook…: design) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
+See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [better-auth.md](better-auth.md) (Node's auth moving to Better Auth: design) · [social-login.md](social-login.md) (Google, Facebook…: design) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
 
 ## Decisions
 
@@ -62,7 +62,7 @@ SQL functions are **exposed automatically** (like Supabase): the developer only 
 
 ```text
 POST /rpc/list_my_projects
-  1. Check the session                       ← framework (Spring Security)
+  1. Check the session                       ← framework
   2. Take a connection from the pool         ← framework
   3. BEGIN                                   ← framework
   4. SET LOCAL ROLE authenticated            ← framework
@@ -107,7 +107,7 @@ CREATE POLICY own_projects ON private.projects
 ### Rules
 
 - **Functions run with the caller's rights** (`SECURITY INVOKER`, the PostgreSQL default), so RLS also applies inside them. `SECURITY DEFINER` (run with the owner's rights) is a rare, deliberate exception.
-- **Custom Java endpoints** use the same mechanism through a framework helper: database work runs **as the current user** by default. Running **as system** (e.g. a webhook with no user) is an explicit opt-in, never the default.
+- **Custom endpoints** use the same mechanism through a framework helper: database work runs **as the current user** by default. Running **as system** (e.g. a webhook with no user) is an explicit opt-in, never the default.
 - **Testing:** database tests set the same role and user id to check policies (e.g. "user A cannot see user B's projects") — no mocks.
 
 ## Endpoints and sessions
@@ -125,7 +125,7 @@ CREATE POLICY own_projects ON private.projects
 
 - Signup and login set an **`HttpOnly`, `SameSite=Strict` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
 - Session tokens are random; only their **SHA-256 hash** is stored in `ub_auth.sessions`. Passwords are hashed with **bcrypt**.
-- Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**. A project can replace these rules with its own Spring Security configuration.
+- Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**.
 
 ## Email verification and password reset
 
@@ -138,7 +138,7 @@ Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?t
 
 ### Email texts
 
-To change the wording, add HTML or translate, the project defines the hook `private.auth_email(kind, link)` in its `db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification` or `password_reset`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. Both backends send the same emails, since this runs in SQL.
+To change the wording, add HTML or translate, the project defines the hook `private.auth_email(kind, link)` in its `db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification` or `password_reset`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent.
 
 ```sql
 -- db/functions/R__1_090_auth_email.sql
@@ -174,7 +174,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   CREATE POLICY moderators_see_all ON private.posts FOR SELECT USING (ub_auth.has_role('moderator'));
   ```
 
-- **Checked in code** for custom endpoints: `CurrentUser.requireRole("admin")` in Java, `requireRole(c, 'admin')` in Node; both answer 401 when not logged in and 403 `forbidden` without the role.
+- **Checked in code** for custom endpoints: `requireRole(c, 'admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **Demo:** `admin_overview` (`db/functions/R__1_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.

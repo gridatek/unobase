@@ -53,7 +53,7 @@ interface JobRow {
 class LeaseLost extends Error {}
 
 /**
- * Runs background jobs on this backend instance (JobWorker.java), docs/jobs.md:
+ * Runs background jobs on this backend instance, docs/jobs.md:
  *
  * - claims due jobs with `ub_jobs.claim()` (SKIP LOCKED: instances never take the same job), up to the concurrency;
  * - woken by `ub_jobs.enqueue()` at commit (LISTEN), and checks every second for later and retried jobs;
@@ -289,7 +289,7 @@ export class JobWorker {
 }
 
 /**
- * A failed job's error, never empty (like JobWorker.java): a connection refused on every address of a host is an
+ * A failed job's error, never empty: a connection refused on every address of a host is an
  * AggregateError without a message, e.g. an SMTP server that is down.
  */
 export function errorText(e: unknown): string {

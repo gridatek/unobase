@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path';
 
 import { CliError, parseEnv } from './project.ts';
 
-export type Backend = 'node' | 'java';
 export type Layout = 'repository' | 'standalone';
 
 /** This package's folder: src/ in this repository, dist/ in the npm package, both one level down. */
@@ -29,40 +28,18 @@ export interface NewProject {
   id: string;
   /** Its number: ports 10000 + 100 × number + 0…99. */
   number: number;
-  backend: Backend;
-  /** The Java package, e.g. `com.example.myshop`. */
-  javaPackage: string;
   layout: Layout;
 }
 
 const NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 
-export function newProject(
-  name: string,
-  number: number,
-  backend: Backend,
-  javaPackage?: string,
-  layout: Layout = 'repository',
-): NewProject {
+export function newProject(name: string, number: number, layout: Layout = 'repository'): NewProject {
   if (!NAME.test(name) || name.includes('--')) {
     throw new CliError(
       `The project name must be 2 to 32 lowercase letters, digits and single dashes, starting with a letter: ${name}`,
     );
   }
-  if (backend !== 'node' && backend !== 'java') {
-    throw new CliError(`--backend must be node or java, got: ${backend}`);
-  }
-  const pkg = javaPackage ?? `com.example.${name.replaceAll('-', '')}`;
-  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg)) {
-    throw new CliError(`--package must be a Java package such as com.example.shop, got: ${pkg}`);
-  }
-  if (layout === 'standalone' && backend === 'java') {
-    throw new CliError(
-      'A standalone project has a Node backend for now: the Java backend needs the Spring starter on Maven Central, ' +
-        'not published yet. Use --backend node, or create it inside the Unobase repository.',
-    );
-  }
-  return { name, id: name.replaceAll('-', '_'), number, backend, javaPackage: pkg, layout };
+  return { name, id: name.replaceAll('-', '_'), number, layout };
 }
 
 /**
@@ -91,7 +68,7 @@ export function projectFiles(p: NewProject): Record<string, string> {
   const files: Record<string, string> = {
     '.env.example': envExample(p),
     'compose.yaml': compose(p),
-    'unobase.json': JSON.stringify({ backend: p.backend }, null, 2) + '\n',
+    'unobase.json': '{}\n',
     ...(p.layout === 'repository'
       ? { 'project.json': nxProject(p) }
       : { 'package.json': rootPackage(p), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
@@ -105,34 +82,34 @@ export function projectFiles(p: NewProject): Record<string, string> {
     'db/seeds/staging/.gitkeep': '',
     'db/seeds/production/.gitkeep': '',
   };
-  return { ...files, ...(p.backend === 'node' ? nodeBackend(p) : javaBackend(p)) };
+  return { ...files, ...nodeBackend(p) };
 }
 
 export interface CreateResult {
   dir: string;
   project: NewProject;
-  /** Repository files changed so the new backend builds: the npm workspaces, or the Maven modules. */
+  /** Repository files changed so the new backend builds: the npm workspaces. */
   changed: string[];
 }
 
 /** Creates projects/<name> in the repository at `root`. */
-export function createProject(root: string, name: string, backend: Backend, javaPackage?: string): CreateResult {
+export function createProject(root: string, name: string): CreateResult {
   const projectsDir = join(root, 'projects');
   const dir = join(projectsDir, name);
   if (existsSync(dir)) throw new CliError(`projects/${name} already exists.`);
-  const project = newProject(name, nextProjectNumber(projectsDir), backend, javaPackage);
+  const project = newProject(name, nextProjectNumber(projectsDir));
   writeProject(dir, project);
-  return { dir, project, changed: [backend === 'node' ? addWorkspace(root, name) : addModule(root, name)] };
+  return { dir, project, changed: [addWorkspace(root, name)] };
 }
 
 /**
  * Creates <name>/ in `parent`: a project in its own repository, using @unobase/server from npm. Port block 1
  * (10100-10199), as nothing tells which blocks the developer's other projects use; .env changes them.
  */
-export function createStandalone(parent: string, name: string, backend: Backend): CreateResult {
+export function createStandalone(parent: string, name: string): CreateResult {
   const dir = join(parent, name);
   if (existsSync(dir)) throw new CliError(`${name} already exists.`);
-  const project = newProject(name, 1, backend, undefined, 'standalone');
+  const project = newProject(name, 1, 'standalone');
   writeProject(dir, project);
   return { dir, project, changed: [] };
 }
@@ -157,19 +134,6 @@ function addWorkspace(root: string, name: string): string {
   pkg.workspaces = [...(pkg.workspaces ?? []).filter((w) => w !== workspace), workspace];
   writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
   return 'package.json';
-}
-
-/** Adds projects/<name>/backend to the root pom.xml's modules (it builds with the framework's starter). */
-function addModule(root: string, name: string): string {
-  const file = join(root, 'pom.xml');
-  const pom = readFileSync(file, 'utf8');
-  const close = pom.indexOf('</modules>');
-  if (close < 0) throw new CliError('No <modules> in the root pom.xml.');
-  const indent = /\n([ \t]*)<module>/.exec(pom)?.[1] ?? '        ';
-  const line = `${indent}<module>projects/${name}/backend</module>\n`;
-  const lineStart = pom.lastIndexOf('\n', close) + 1;
-  writeFileSync(file, pom.slice(0, lineStart) + line + pom.slice(lineStart));
-  return 'pom.xml';
 }
 
 function envExample(p: NewProject): string {
@@ -222,7 +186,7 @@ UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 }
 
 function compose(p: NewProject): string {
-  const backendDir = p.backend === 'node' ? 'backend-node' : 'backend';
+  const backendDir = 'backend-node';
   // In the repository the image is built from its root (it has the framework); a standalone project is its own root.
   const build =
     p.layout === 'repository'
@@ -405,10 +369,9 @@ function nxProject(p: NewProject): string {
 }
 
 function readme(p: NewProject): string {
-  const backend = p.backend === 'node' ? '`backend-node/` (Node)' : '`backend/` (Java, Spring Boot)';
   return `# ${p.name}
 
-A [Unobase](https://github.com/klagrida/unobase) project: the backend ${backend}, and the database in \`db/\`. Created
+A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`backend-node/\`, and the database in \`db/\`. Created
 by \`unobase create\` (${DOCS}/cli.md). Needs Node 26 and Docker.
 
 ## Run it
@@ -429,7 +392,7 @@ ${p.layout === 'standalone' ? 'npm install\n' : ''}npx unobase dev        # Post
 - Row-level security: \`npx unobase new policy invoices\`.
 - Your own endpoints: describe them in \`api/openapi.yaml\`, write them in the backend.
 
-The SQL in \`db/\` (auth, storage, realtime, jobs, email) is yours: change it with new migrations.
+The SQL in \`db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/server\` and is applied first (${DOCS}/migrations.md).
 `;
 }
 
@@ -516,7 +479,7 @@ function nodeBackend(p: NewProject): Record<string, string> {
 `,
     'backend-node/src/main.ts': `/**
  * The ${p.name} backend on Node: the Unobase server (auth, RPC, storage, realtime, jobs, email) plus the project's own
- * routes (docs/backend-node.md). Run: npx unobase dev
+ * routes (docs/backend.md). Run: npx unobase dev
  */
 import { resolve } from 'node:path';
 
@@ -654,187 +617,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \\
     CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
 CMD ["node", "${dir}/src/main.ts"]
-`,
-  };
-}
-
-function javaBackend(p: NewProject): Record<string, string> {
-  const dir = `projects/${p.name}/backend`;
-  const app = `${pascal(p.name)}Application`;
-  const source = `backend/src/main/java/${p.javaPackage.replaceAll('.', '/')}`;
-  return {
-    'backend/pom.xml': `<?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
-
-    <parent>
-        <groupId>dev.unobase</groupId>
-        <artifactId>unobase-root</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
-        <relativePath>../../../pom.xml</relativePath>
-    </parent>
-
-    <artifactId>${p.name}-backend</artifactId>
-    <name>${p.name} backend</name>
-
-    <dependencies>
-        <dependency>
-            <groupId>dev.unobase</groupId>
-            <artifactId>unobase-spring-boot-starter</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-actuator</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
-
-    <build>
-        <finalName>${p.name}-backend</finalName>
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-        </plugins>
-    </build>
-</project>
-`,
-    [`${source}/${app}.java`]: `package ${p.javaPackage};
-
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
-
-/**
- * The ${p.name} backend: the Unobase starter (auth, RPC, storage, realtime, jobs, email) plus the project's own
- * endpoints, next to this class (docs/backend.md). Run: npx unobase dev
- */
-@SpringBootApplication
-public class ${app} {
-
-    public static void main(String[] args) {
-        SpringApplication.run(${app}.class, args);
-    }
-}
-`,
-    'backend/src/main/resources/application.yml': `# Values come from environment variables (see ../../.env.example); the defaults work for local development.
-spring:
-  application:
-    name: ${p.name}
-  # The app never migrates and never gets the owner account: Flyway runs before it starts (docs/migrations.md).
-  datasource:
-    url: jdbc:postgresql://\${UB_DB_HOST:localhost}:\${UB_DB_PORT:${port(p, 2)}}/\${UB_DB_NAME:${p.id}}
-    username: \${UB_DB_APP_USER:${p.id}_app}
-    password: \${UB_DB_APP_PASSWORD:${p.id}_app_local}
-
-server:
-  port: \${UB_BACKEND_PORT:${port(p, 1)}}
-
-unobase:
-  environment: \${UB_ENV:local}
-  # Your frontend's URL, for the links in emails (docs/authentication.md).
-  app-url: \${UB_APP_URL:http://localhost:${port(p, 0)}}
-  dev-mode: \${UB_DEV_MODE:false}
-  db:
-    location: \${UB_DB_LOCATION:../db}
-  api:
-    location: \${UB_API_LOCATION:../api}
-  cors:
-    origins: \${UB_CORS_ORIGINS:}
-  auth:
-    cookie-secure: \${UB_AUTH_COOKIE_SECURE:}
-    require-verified-email: \${UB_AUTH_REQUIRE_VERIFIED_EMAIL:false}
-  email:
-    from: \${UB_EMAIL_FROM:${pascal(p.name)} <no-reply@${p.name}.localhost>}
-    smtp:
-      # Locally: Mailpit from Docker Compose. Empty host: no server, emails are written to the log.
-      host: \${UB_SMTP_HOST:localhost}
-      port: \${UB_SMTP_PORT:${port(p, 6)}}
-      username: \${UB_SMTP_USERNAME:}
-      password: \${UB_SMTP_PASSWORD:}
-      security: \${UB_SMTP_SECURITY:none}
-  storage:
-    type: \${UB_STORAGE_TYPE:local}
-    max-file-size-mb: \${UB_STORAGE_MAX_FILE_SIZE_MB:10}
-    allowed-types: \${UB_STORAGE_ALLOWED_TYPES:}
-    local:
-      path: \${UB_STORAGE_LOCAL_PATH:data/storage}
-    s3:
-      endpoint: \${UB_S3_ENDPOINT:}
-      region: \${UB_S3_REGION:auto}
-      bucket: \${UB_S3_BUCKET:}
-      public-bucket: \${UB_S3_PUBLIC_BUCKET:}
-      access-key: \${UB_S3_ACCESS_KEY:}
-      secret-key: \${UB_S3_SECRET_KEY:}
-      create-bucket: \${UB_S3_CREATE_BUCKET:false}
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health
-`,
-    'backend/project.json':
-      JSON.stringify(
-        {
-          name: `${p.name}-backend`,
-          $schema: '../../../node_modules/nx/schemas/project-schema.json',
-          projectType: 'application',
-          sourceRoot: `${dir}/src/main/java`,
-          tags: [`project:${p.name}`, 'type:backend'],
-          implicitDependencies: ['backend-java'],
-          targets: {
-            build: {
-              executor: 'nx:run-commands',
-              options: {
-                command: `node tools/mvnw.mjs -B -pl ${dir} -am package -DskipTests`,
-                cwd: '{workspaceRoot}',
-              },
-            },
-          },
-        },
-        null,
-        2,
-      ) + '\n',
-    'backend/Dockerfile': `# Build context: repository root (see projects/${p.name}/compose.yaml).
-FROM maven:3.9.16-eclipse-temurin-25 AS build
-WORKDIR /workspace
-COPY pom.xml ./
-COPY framework/backend-java framework/backend-java
-COPY framework/spec framework/spec
-COPY framework/sql framework/sql
-COPY ${dir} ${dir}
-# Not through the root pom's modules: they list every project, and only this one is copied.
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q -N install \\
-    && mvn -B -q -f framework/backend-java/pom.xml install -DskipTests \\
-    && mvn -B -q -f ${dir}/pom.xml package -DskipTests
-
-FROM eclipse-temurin:25-jre
-RUN apt-get update \\
-    && apt-get install -y --no-install-recommends curl \\
-    && apt-get clean \\
-    && useradd --system --uid 10001 --create-home app
-WORKDIR /app
-COPY --from=build /workspace/${dir}/target/${p.name}-backend.jar app.jar
-COPY projects/${p.name}/db db
-COPY projects/${p.name}/api api
-RUN mkdir -p /app/data/storage && chown -R app /app/data
-ENV UB_DEV_MODE=false \\
-    SERVER_PORT=8080 \\
-    UB_DB_LOCATION=/app/db \\
-    UB_API_LOCATION=/app/api \\
-    UB_STORAGE_LOCAL_PATH=/app/data/storage
-USER app
-EXPOSE 8080
-HEALTHCHECK --interval=3s --timeout=3s --start-period=20s --retries=40 \\
-    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
 `,
   };
 }

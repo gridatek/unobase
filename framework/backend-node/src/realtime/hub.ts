@@ -42,7 +42,7 @@ interface Row {
 }
 
 /**
- * Delivers stored events to the SSE streams of this backend instance (RealtimeHub.java), docs/realtime.md:
+ * Delivers stored events to the SSE streams of this backend instance, docs/realtime.md:
  *
  * - one dedicated `LISTEN` connection, woken by `ub_realtime.publish()` at commit, plus a check every second;
  * - events read in `(tx, id)` order from finished transactions only (`tx` below the snapshot's `xmin`), so none is

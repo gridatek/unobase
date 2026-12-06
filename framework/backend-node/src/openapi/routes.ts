@@ -9,7 +9,7 @@ import type { FunctionRegistry } from '../rpc/registry.ts';
 import { loadProjectSpec, mergeProjectSpec } from './project.ts';
 
 /**
- * framework/spec: the same files as the Java backend (docs/openapi.md). The npm package has a copy in its own spec/
+ * framework/spec (docs/openapi.md). The npm package has a copy in its own spec/
  * folder (tools/stage-packages.ts), next to src/ and dist/.
  */
 const SPEC_DIR = [new URL('../../spec/', import.meta.url), new URL('../../../spec/', import.meta.url)].find((dir) =>
@@ -35,7 +35,7 @@ export function fixedSpec(): Document {
 /**
  * The OpenAPI document: the framework's fixed spec (framework/spec/openapi.yaml), one path per exposed SQL function,
  * built by framework/spec/openapi-functions.sql, and the project's own spec (`<apiLocation>/openapi.yaml`, when it
- * exists). The Java backend builds the same document (OpenApiController.java).
+ * exists).
  */
 export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLocation?: string): Promise<Document> {
   const document = fixedSpec();

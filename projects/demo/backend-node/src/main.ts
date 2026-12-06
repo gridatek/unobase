@@ -1,6 +1,6 @@
 /**
  * The demo backend on Node: the Unobase server (auth, RPC, storage) plus the project's own routes.
- * Same configuration and behavior as the Java backend in ../backend (see docs/backend-node.md).
+ * See docs/backend.md.
  *
  * Run: nx run demo-backend-node:serve (after unobase up)
  */
@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { ApiError, requireUser, start } from '@unobase/server';
 
 await start({
-  // Local defaults, the same as ../backend/src/main/resources/application.yml. Environment variables win.
+  // Local defaults, matching ../.env.example. Environment variables win.
   defaults: {
     UB_BACKEND_PORT: '10101',
     UB_DB_HOST: 'localhost',
@@ -29,10 +29,9 @@ await start({
     UB_EMAIL_FROM: 'Unobase Demo <no-reply@demo.localhost>',
   },
 
-  // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), like the Java
-  // backend's ProjectStatsController.java.
+  // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints").
   configure: (app, { db, jobs }) => {
-    // An RPC function moved to code (docs/architecture.md, "Where the logic lives"), like HelloFunction.java: it
+    // An RPC function moved to code (docs/architecture.md, "Where the logic lives"): it
     // replaces the SQL function public.hello, with the same request and response (api/openapi.yaml). Open like every
     // /rpc function: the route decides who may call it.
     app.post('/rpc/hello', async (c) => {
@@ -55,7 +54,7 @@ await start({
       return c.json(`Hello, ${name}!`);
     });
 
-    // A code handler (docs/jobs.md), like the Java backend's ProjectJobs.java: enqueued when a project is created
+    // A code handler (docs/jobs.md): enqueued when a project is created
     // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
     jobs.handle('announce_project', async (job) => {
       const { id } = job.payload as { id: string };

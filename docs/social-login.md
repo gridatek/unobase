@@ -1,6 +1,6 @@
 # Social login (Google, Facebook, …)
 
-> Status: **design, not built yet**. For review before building. Built before [external authentication](external-auth.md), which shares its model and its token checks.
+> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
 
 See also: [authentication.md](authentication.md) (email and password) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](client.md)
 
@@ -140,19 +140,18 @@ A new migration, not an edit: V1–V8 are released ([migrations.md](migrations.m
 
 Real providers can't log in from CI. So:
 
-- **Integration tests (both backends):** a **fake provider**, a small OpenID Connect server inside the tests (discovery, keys, authorize, token), plus fake GitHub and Facebook APIs. They cover: a new user (verified, unverified, no email), the known identity, automatic linking only with a verified email, `account_exists`, linking from the settings and `identity_in_use`, never removing the last way, the flow cookie (missing, other browser), expired and reused states, bad ID tokens (signature, audience, nonce), the `redirect` rule, token mode's code (once, 60 seconds), `UB_AUTH_PASSWORD_LOGIN=false`.
-- **E2E (CI):** Keycloak, the same container as [external mode](external-auth.md#development-and-tests), set up as the generic OpenID Connect provider: a Playwright test signs up through its login page, logs out, logs in again, links it to a password account, both backends.
+- **Integration tests:** a **fake provider**, a small OpenID Connect server inside the tests (discovery, keys, authorize, token), plus fake GitHub and Facebook APIs. They cover: a new user (verified, unverified, no email), the known identity, automatic linking only with a verified email, `account_exists`, linking from the settings and `identity_in_use`, never removing the last way, the flow cookie (missing, other browser), expired and reused states, bad ID tokens (signature, audience, nonce), the `redirect` rule, token mode's code (once, 60 seconds), `UB_AUTH_PASSWORD_LOGIN=false`.
+- **E2E (CI):** Keycloak, the same container as [external mode](external-auth.md#development-and-tests), set up as the generic OpenID Connect provider: a Playwright test signs up through its login page, logs out, logs in again, links it to a password account.
 - **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](development-and-testing.md)). Their settings never go into the repository.
 
 ## Libraries
 
-- **Node:** `jose` (ID tokens, key sets, Apple's client secret); `fetch` for the rest.
-- **Java:** Nimbus JOSE + JWT (already a Spring Security dependency); Spring's `RestClient`. Not Spring Security's OAuth login: it brings its own sessions, and both backends follow one specification.
+- `jose` (ID tokens, key sets, Apple's client secret); `fetch` for the rest.
 - **Client:** nothing new (the flow is redirects and one `POST`).
 
 ## Build order
 
-1. Migration V9; the generic OpenID Connect provider and the flow, in both backends, against the fake provider.
+1. Migration V9; the generic OpenID Connect provider and the flow, against the fake provider.
 2. Finding, creating and linking users; the identity endpoints.
 3. Google, Microsoft and Apple presets; GitHub and Facebook adapters.
 4. The client and the demo's buttons; Keycloak in Compose and the E2E test.

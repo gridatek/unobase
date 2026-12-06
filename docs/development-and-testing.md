@@ -44,7 +44,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 Docker:  PostgreSQL · migrate · RustFS · Mailpit · backend · frontend
 ```
 
-For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly. `UB_BACKEND_APP` in `.env` chooses the backend image: `backend` (Java, default) or `backend-node` (Node); the service name, port and API stay the same.
+For CI and E2E runs: `backend` and `frontend` run from the same Docker images as production, so tests check what will actually be deployed. Also usable locally to reproduce a CI run exactly.
 
 Both modes use the **same Docker Compose file** (see [Docker](#docker)).
 
@@ -84,10 +84,8 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 | Job | What it does |
 |---|---|
 | **TypeScript** | Builds the client (`framework/client`) and typechecks it and the tests |
-| **Node backend** | Typechecks `framework/backend-node`, runs its unit tests, then its integration tests: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `db/` folder, checking that Node computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, and the S3 store against a real RustFS |
-| **Backend** | `./mvnw verify` — builds the framework and the demo backend, then runs integration tests against a real PostgreSQL and a real RustFS S3 server (Testcontainers) |
-| **E2E** (×4) | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/spec/openapi.yaml`, see [openapi.md](openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with the **Java** or the **Node** backend (`UB_BACKEND_APP`), each with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
-| **Shared database** | One stack and one database; the backend switches from Java to Node and back. Each phase checks the users, sessions, rows and files the other backend created (`projects/demo/e2e/tests/switch`) |
+| **Backend** | Typechecks `framework/backend-node`, runs its unit tests, then its integration tests: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `db/` folder, checking that the backend computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, and the S3 store against a real RustFS |
+| **E2E** (×2) | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/spec/openapi.yaml`, see [openapi.md](openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
 
 > **Why RustFS, not MinIO:** MinIO's GitHub repository is archived and its Docker image is no longer published. RustFS is an actively maintained, Apache-2.0, S3-compatible server designed as a MinIO drop-in.
 

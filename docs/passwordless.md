@@ -1,6 +1,6 @@
 # Passwordless login: email link, email code, passkeys
 
-> Status: **design, not built yet**. For review before building. Built after [social login](social-login.md), whose model it uses: a user, and the ways they log in.
+> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
 
 See also: [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md) · [email.md](email.md)
 
@@ -133,22 +133,21 @@ Passkeys get their own table, not rows of `ub_auth.identities`: they have their 
 
 ## Tests
 
-- **Integration (both backends):**
+- **Integration:**
   - Email login: link and code, wrong code 5 times, expired, reused, a second email replacing the first, unknown email with and without signup, the one-a-minute limit, confirmed email, the hook's text.
   - Passkeys: a **software authenticator** in the tests (an ES256 key making real WebAuthn responses): add, log in, wrong origin, wrong RP ID, wrong challenge, reused challenge, counter going back, user verification missing, last way to log in.
-- **E2E:** Playwright's **virtual authenticator** (Chromium): add a passkey in the demo's settings, log out, log in with it; the email login through Mailpit (the code and the link), both backends.
+- **E2E:** Playwright's **virtual authenticator** (Chromium): add a passkey in the demo's settings, log out, log in with it; the email login through Mailpit (the code and the link).
 
 ## Libraries
 
-- **Node:** `@simplewebauthn/server` (checks registrations and logins).
-- **Java:** WebAuthn4J (what Spring Security's passkey support uses), called directly: both backends follow one specification, not Spring's endpoints.
+- `@simplewebauthn/server` (checks registrations and logins).
 - **Client:** none (the browser's API).
 
 ## Build order
 
-1. Email link and code: migration, endpoints, the hook's kind and code argument, both backends, tests.
+1. Email link and code: migration, endpoints, the hook's kind and code argument, tests.
 2. The client and the demo; E2E through Mailpit.
-3. Passkeys: migration, endpoints, both backends, the software authenticator tests.
+3. Passkeys: migration, endpoints, the software authenticator tests.
 4. The client and the demo's settings; E2E with the virtual authenticator.
 
 ## Later

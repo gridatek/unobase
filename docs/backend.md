@@ -1,17 +1,19 @@
 # Backend
 
-> Status: built. This page describes the Java backend; the [Node backend](backend-node.md) serves the same API.
+> Status: built. Code: `framework/backend-node`, the npm package `@unobase/server`; the demo's app is `projects/demo/backend-node`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
-See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md)
+See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
 
-`backend` is the app every request goes through (see [Access rule](architecture.md#access-rule)). It is the only component that holds database credentials.
+`backend` is the app every request goes through (see [Access rule](architecture.md#access-rule)). It is the only component that holds database credentials. It runs on **Node**.
+
+> A Java backend (Spring Boot) existed until 2026-12-06, with the same API. It was removed to build new features once, in Node; it is in the git history (before the commit that removed it) if it is ever needed again.
 
 ## Endpoints
 
 `backend` serves two kinds of endpoints:
 
 1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](database-structure.md#postgres-schemas)).
-2. **Custom endpoints (optional).** The developer can add their own endpoints in `backend` for anything a SQL function is not suited to (e.g. webhooks, emails, payments).
+2. **Custom endpoints (optional).** The developer can add their own endpoints for anything a SQL function is not suited to (e.g. webhooks, emails, payments).
 
 ### Endpoints provided by the framework
 
@@ -22,7 +24,7 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](storage.md)) |
 | `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](realtime.md)) |
 | `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](openapi.md)) |
-| `/actuator/health` | Health check |
+| `/actuator/health` | Health check (Spring Boot Actuator's path and body, which deployment tools know) |
 
 **`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
 
@@ -32,26 +34,88 @@ A function can move to code at any time: a route on the same `/rpc/<name>` path 
 
 Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](email.md)).
 
-**Custom endpoints** use the `UnobaseDb` helper: `db.asCurrentUser(jdbc -> ...)` runs as the current user (RLS applies); `db.asSystem(jdbc -> ...)` runs without a user, as an explicit opt-in. `CurrentUser.require()` gives the logged-in user (401 otherwise), `CurrentUser.requireRole("admin")` also checks an app role (403 otherwise, [roles](authentication.md#roles)). Throw `ApiException` (e.g. `new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such project")`) for the usual `{"error", "message"}` answer. Example: `projects/demo/backend/.../ProjectStatsController.java`.
+- **Access rules:** signup, login, logout, the email-link endpoints, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise).
+- **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
+- **Uploads:** at most `UB_STORAGE_MAX_FILE_SIZE_MB` (10 MB by default; 413 above), of the types `UB_STORAGE_ALLOWED_TYPES` lists (415 otherwise) ([storage.md](storage.md#limits)).
+- An unknown path answers 404 `{"error": "not_found"}`.
 
-For beans or settings that differ by deployment, use the Spring profiles the starter activates from `UB_ENV` and `UB_DEV_MODE`: `@Profile("production")`, `application-staging.yml`, `@Profile("devMode")` (see [configuration.md](configuration.md#spring-profiles-java-backend)).
+### Custom endpoints
 
-Describe each custom endpoint in the project spec, `projects/<project>/api/openapi.yaml` (property `unobase.api.location`, default `api`): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
+The project's app (`projects/demo/backend-node/src/main.ts`) calls `start()` with the project's local defaults and adds its routes:
+
+```ts
+await start({
+  defaults: { UB_DB_PORT: '10102' /* … */ },
+  configure: (app, { db, jobs }) => {
+    app.get('/custom/project-stats', async (c) => {
+      const user = requireUser(c); // 401 without a session; requireRole(c, 'admin') also checks an app role
+      const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM private.projects`); // RLS applies
+      if (!stats) throw ApiError.notFound('No such project'); // the usual {"error", "message"} answer
+      return c.json(stats);
+    });
+  },
+});
+```
+
+- `db.asUser(id, …)` runs as that user (RLS applies); `db.asSystem(…)` runs without a user, as an explicit opt-in.
+- `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](authentication.md#roles)).
+- Describe each custom endpoint in the project spec, `projects/<project>/api/openapi.yaml` (`UB_API_LOCATION`, default `api`): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 
 ## Technology
 
-**Spring Boot 4 + Java 25**, built with **Maven**.
+| Need | Choice | Why |
+|---|---|---|
+| HTTP | **Hono** (on Node with `@hono/node-server`) | Very small, almost no dependencies, web-standard `Request`/`Response`, cookies and uploads built in. Also runs on Bun, Deno and serverless platforms, which keeps cheaper hosting options open. The backend is a thin HTTP layer (the logic is in SQL), so Fastify's extra features would add little. |
+| TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. The image is `node:26-alpine` + source + `node_modules`. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
+| PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
+| Passwords | **`bcryptjs`** | `{bcrypt}` + bcrypt, cost 10 |
+| S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
+| Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
 
-Why:
+**Why Node:** a Node server needs much less memory than a JVM (~50–80 MB at idle, against ~250–400 MB), starts in under a second, and fits the cheapest instances and plans; its image is ~60–80 MB. **In production, the server only runs Node**: Flyway, which needs Java, runs in GitHub Actions before each deploy, never on the production server ([migrations.md](migrations.md)).
 
-- **Flyway is a Java library:** the startup check uses Flyway's own read-only `validate`. Migrations themselves run before the app starts, never inside it (see [migrations.md](migrations.md)). The Flyway library version matches the `flyway/flyway` image.
-- **Mature security** (Spring Security) for authentication.
-- **Excellent real-database testing** (Testcontainers), matching [development-and-testing.md](development-and-testing.md).
-- **Batteries included:** HTTP, database access, configuration, health checks.
-- **Memory** (~200–300 MB on the JVM) fits easily on a small VPS. A GraalVM native image (~80 MB) is possible later as an optimization.
+Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
 
-Custom endpoints written by the developer are therefore written in **Java**.
+## Layout
 
-### Other languages
+A framework package, and a small app in each project.
 
-Java was the first implementation. The **Node backend** is the second, built for cheaper, simpler deployment ([backend-node.md](backend-node.md)): it implements the same **specification** and passes the same **HTTP test suite**, and the `db/` folder, the database and the frontend don't change. More languages could follow the same way. See [Multi-language backends](architecture.md#multi-language-backends).
+```text
+framework/backend-node/          @unobase/server: the framework
+projects/demo/backend-node/      the demo app: a few lines that start the server, plus custom routes
+```
+
+- **npm workspaces**, like the client: the demo uses the local framework code.
+- **Nx targets:** `backend-node` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend-node` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
+- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (7 packages, about 3 MB). Port 8080, a health check, the storage folder, and a fixed user id (10001).
+- **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
+
+## Database conventions
+
+| What | Rule |
+|---|---|
+| **Password hashes** | `{bcrypt}` followed by a bcrypt hash, cost 10 (the format of Spring Security's `DelegatingPasswordEncoder`); `$2a$` and `$2b$` hashes are both accepted. |
+| **Session tokens** | 32 random bytes, base64url without padding. Only the SHA-256 hash (hex) is stored. Read from `Authorization: Bearer` first, then the session cookie. |
+| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`. |
+| **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
+
+## Startup check rules
+
+The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`src/migrations/check.ts`):
+
+| Found | Result |
+|---|---|
+| A `V` script not in the history (even below the latest applied version) | Pending migration |
+| A `V` script whose checksum or description differs from the applied one | Edited migration |
+| An `R` script never applied, or whose last successful run has another checksum | Pending change |
+| An applied script (`V` or `R`) with no local file | Not found locally. Applied `V` versions above every local one are ignored ("future" migrations of a newer release). |
+| A row with `success = false` | Failed migration |
+| Two `V` scripts with the same version (`1.0` equals `1`) | Duplicate |
+| No history table | Never migrated |
+| `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
+
+Callbacks (`framework/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `public`.
+
+## Still open
+
+- Where the production database lives (managed Postgres or the same VPS): part of the deployment discussion.

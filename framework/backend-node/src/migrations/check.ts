@@ -51,7 +51,7 @@ export class DatabaseNotUpToDateError extends Error {
 /**
  * Startup check: the app never migrates (Flyway runs before it starts, see docs/migrations.md), it only verifies,
  * read-only, that the database matches the framework's SQL (the one this server comes with) and the project's `db/`
- * folder, each against its own history table. The Node version of MigrationCheck.java.
+ * folder, each against its own history table.
  *
  * Fails when a migration is pending or failed, when a repeatable script (function, policy, seed) changed since it
  * was applied, when an applied versioned script was edited or is missing, or when a table exists in `public`.

@@ -26,23 +26,15 @@ test('malformed or forbidden channels: 400 invalid_channel, 403 channel_forbidde
   expect(invalid.status()).toBe(400);
   expect((await invalid.json()).error).toBe('invalid_channel');
 
-  for (const channels of [
-    `project:${project.id}`,
-    'user:someone',
-    'room:general',
-  ]) {
-    const forbidden = await bob.api.get(
-      `/realtime/events?channels=${encodeURIComponent(channels)}`,
-    );
+  for (const channels of [`project:${project.id}`, 'user:someone', 'room:general']) {
+    const forbidden = await bob.api.get(`/realtime/events?channels=${encodeURIComponent(channels)}`);
     expect(forbidden.status(), channels).toBe(403);
     expect((await forbidden.json()).error).toBe('channel_forbidden');
   }
 });
 
 /** Reads SSE messages from a fetch response (comments skipped). */
-async function* messages(
-  response: Response,
-): AsyncGenerator<{ event: string; id?: string; data: any }> {
+async function* messages(response: Response): AsyncGenerator<{ event: string; id?: string; data: any }> {
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -98,9 +90,7 @@ test('the stream: ready, then each event as it is committed, not buffered by the
     // Within a few seconds: a buffering proxy would hold it until the stream ends.
     const event = await Promise.race([
       stream.next().then((r) => r.value!),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('no event within 5 s')), 5000),
-      ),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no event within 5 s')), 5000)),
     ]);
     expect(event.event).toBe('event');
     expect(event.data).toEqual({

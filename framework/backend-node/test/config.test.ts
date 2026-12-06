@@ -11,7 +11,7 @@ const REQUIRED = {
   UB_APP_URL: 'https://app.example.com',
 };
 
-test('defaults, like the Java backend', () => {
+test('defaults', () => {
   const config = loadConfig(REQUIRED);
   assert.equal(config.devMode, false);
   assert.equal(config.environment, 'local');

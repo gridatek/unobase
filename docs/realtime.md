@@ -14,13 +14,12 @@ Clients receive changes as they happen, without polling. Two transports, each fo
 
 Requests and answers stay plain HTTP (`/rpc`, `/auth`, `/storage`): status codes, the OpenAPI spec and its contract tests, uploads. Realtime only carries realtime traffic.
 
-See also: [architecture.md](architecture.md) · [authentication.md](authentication.md) · [backend-node.md](backend-node.md) · [openapi.md](openapi.md) · [client.md](client.md)
+See also: [architecture.md](architecture.md) · [authentication.md](authentication.md) · [backend.md](backend.md) · [openapi.md](openapi.md) · [client.md](client.md)
 
 ## Principles
 
 - **Clients only talk to the backend.** PostgreSQL is never reachable from a client; the backend listens to it and relays.
 - **Few connections.** A browser tab opens at most **one SSE stream** (all its event subscriptions) and **one WebSocket** (all its live channels), only when used. A backend instance keeps **one dedicated `LISTEN` connection** to PostgreSQL, whatever the number of clients; reads go through the usual pool.
-- **The same in both backends.** Java and Node implement the same endpoints, messages and SQL; the E2E tests run against both, and a change made through one is delivered by the other.
 - **No extra infrastructure.** PostgreSQL only: no Redis, no message broker. Several backend instances work, because every instance listens to the same database.
 - **Security in SQL.** Who receives what is decided by SQL, like the rest of the access rules (RLS, grants).
 
@@ -219,22 +218,20 @@ In the framework's SQL: `framework/sql/migrations/V4__create_realtime.sql` (tabl
 - **nginx** (Docker, `projects/demo/frontend/nginx.conf`): `/realtime/events` is forwarded with buffering off and a one-hour read timeout (the backend sends a comment every 25 seconds). `/realtime/socket` is forwarded with the WebSocket upgrade headers and `Host` with its port (`$http_host`), which the same-origin check of the cookie needs.
 - **Angular dev server:** `/realtime` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /realtime/socket` is there too (the upgrade); its messages are described here.
-- **Java:** each stream has a virtual thread that writes to the client, so a slow client never holds up the others. The `LISTEN` connection is taken from the pool for the life of the backend. Async dispatches are allowed by the security rules (the end of a stream).
-- **Java live channels:** Spring WebSocket (`spring-boot-starter-websocket`), each session wrapped so sends from several threads are safe and a slow client is closed. Relays from other instances arrive through the same `LISTEN` connection as the events.
-- **Node live channels:** the `ws` library, on the same HTTP server as the app (`start()` attaches it).
-- **A database without the realtime migration:** the backends log a warning at startup and answer `404` on `/realtime/events`.
+- **Live channels:** the `ws` library, on the same HTTP server as the app (`start()` attaches it).
+- **A database without the realtime migration:** the backend logs a warning at startup and answer `404` on `/realtime/events`.
 
 ## Implementation order
 
 1. ✅ **SQL foundation:** the `ub_realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `private.realtime_authorize` for `project:<id>`.
-2. ✅ **Events (SSE), both backends:** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
-   - Code: `framework/backend-node/src/realtime/` (hub, route, positions) and `framework/backend-java/src/main/java/dev/unobase/starter/realtime/` (the same three).
-   - Tests: `framework/backend-node/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E on both backends in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
-3. ✅ **Live channels (WebSocket), both backends:** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).
-   - Code: `framework/backend-node/src/realtime/live.ts` and `channels.ts` (shared with SSE); `LiveHub.java` and `Channels.java`.
-   - Tests: `framework/backend-node/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E on both backends in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).
+2. ✅ **Events (SSE):** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
+   - Code: `framework/backend-node/src/realtime/` (hub, route, positions).
+   - Tests: `framework/backend-node/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
+3. ✅ **Live channels (WebSocket):** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).
+   - Code: `framework/backend-node/src/realtime/live.ts` and `channels.ts` (shared with SSE).
+   - Tests: `framework/backend-node/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).
 4. ✅ **Presence:** `track`, presence table and expiry; the demo shows who is in the lobby.
-   - Tests: `framework/backend-node/test/live.it.ts` (members with joined, changes on both instances, untrack, leave and close, errors, ghost expiry, members added back); E2E on both backends in `tests/client/live.spec.ts` (members, state, leave, tracking again after a reconnect) and `tests/ui/demo.spec.ts` (two users in the lobby, one logs out).
+   - Tests: `framework/backend-node/test/live.it.ts` (members with joined, changes on both instances, untrack, leave and close, errors, ghost expiry, members added back); E2E in `tests/client/live.spec.ts` (members, state, leave, tracking again after a reconnect) and `tests/ui/demo.spec.ts` (two users in the lobby, one logs out).
 
 ## To decide
 

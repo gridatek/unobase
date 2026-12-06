@@ -1,5 +1,5 @@
 /**
- * An exposed SQL function (from the `public` schema), as read from the PostgreSQL catalog (RpcFunction.java).
+ * An exposed SQL function (from the `public` schema), as read from the PostgreSQL catalog.
  */
 export interface RpcFunction {
   name: string;
@@ -73,7 +73,7 @@ export function querySql(fn: RpcFunction, provided: ReadonlySet<string>): string
   return `SELECT CAST(to_jsonb(${call}) AS text)`;
 }
 
-/** The problem with the provided arguments (unknown or missing ones), like RpcController.java, or null. */
+/** The problem with the provided arguments (unknown or missing ones), or null. */
 export function argumentProblem(
   fn: RpcFunction,
   provided: ReadonlySet<string>,

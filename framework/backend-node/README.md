@@ -21,4 +21,4 @@ await start({
 });
 ```
 
-Needs Node 26 or later. Documentation: [the Node backend](https://github.com/klagrida/unobase/blob/main/docs/backend-node.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).
+Needs Node 26 or later. Documentation: [the Node backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).

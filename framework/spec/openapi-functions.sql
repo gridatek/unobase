@@ -2,7 +2,7 @@
 -- Every backend runs this same query, so they all serve the same document.
 --
 -- One parameter, $1: a JSON array of the names of the exposed functions (the backend's function registry decides
--- which functions are exposed; this query only describes them). JDBC (Java) uses its own parameter marker instead.
+-- which functions are exposed; this query only describes them).
 -- Returns one row, one column, as text: {"paths": {"/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):

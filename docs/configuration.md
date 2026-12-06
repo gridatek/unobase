@@ -50,7 +50,7 @@ name: <project>
 ├── .env.example    (committed)
 ├── .env            (gitignored)
 ├── frontend/
-├── backend/
+├── backend-node/
 └── db/
 ```
 
@@ -65,7 +65,6 @@ name: <project>
 | `UB_DB_APP_USER` / `UB_DB_APP_PASSWORD` | Application account — used by `backend`; created and updated by the `beforeMigrate.sql` callback | `demo_app` |
 | `UB_DEV_MODE` | Dev mode: `true` or `false` (default `false`). See [Dev mode and environment](#dev-mode-and-environment) | `true` with Nx serve, `false` in Docker |
 | `UB_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
-| `UB_BACKEND_APP` | Which backend runs in full Docker mode: `backend` (Java) or `backend-node` (Node) | `backend` |
 | `UB_STORAGE_TYPE` | `local` or `s3` | `local` |
 | `UB_STORAGE_MAX_FILE_SIZE_MB` | The largest file accepted, from 1 to 1024 MB ([storage.md](storage.md#limits)) | `10` |
 | `UB_STORAGE_ALLOWED_TYPES` | The content types accepted, comma-separated, `type/subtype` or `type/*` (e.g. `image/*,application/pdf`). Empty: any | empty |
@@ -76,7 +75,7 @@ name: <project>
 | `UB_AUTH_COOKIE_SECURE` | Session cookie only over HTTPS. Unset: `false` in dev mode, `true` otherwise | `false` (local stack is plain HTTP) |
 | `UB_APP_URL` | **Required.** The frontend's URL, without a trailing slash, for the links in emails (`/verify-email`, `/reset-password`, [authentication.md](authentication.md#email-verification-and-password-reset)) | `http://localhost:10100` |
 | `UB_AUTH_REQUIRE_VERIFIED_EMAIL` | `true`: no session before the email address is confirmed (signup gives no token, login answers 403). Default `false` | `false` |
-| `UB_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)). Java: `unobase.api.location` | `projects/demo/api` (`/app/api` in Docker) |
+| `UB_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) | `projects/demo/api` (`/app/api` in Docker) |
 | `UB_CORS_ORIGINS` | Frontends on another origin allowed to call the backend with the session cookie, comma-separated `scheme://host[:port]` ([deployment.md](deployment.md#b-the-api-on-its-own-origin)). Empty: none | empty (same origin) |
 | `UB_BACKEND_URL` | Frontend image only: the backend's URL, written to the frontend's `config.json` when the container starts ([deployment.md](deployment.md#the-frontend)). Empty: same origin | empty |
 | `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
@@ -107,7 +106,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 | Staging server | off | `staging` |
 | Production server | off | `production` |
 
-**Dev mode** changes behavior, the same in both backends:
+**Dev mode** changes behavior:
 
 | | On | Off (default) |
 |---|---|---|
@@ -120,31 +119,11 @@ Off is the default, so a server that forgets the variable is safe. Only the dev 
 
 **Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets). Only the three names are accepted, so a typo can't silently skip the seeds.
 
-Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers). A Java project's `application*.yml` may repeat them (`dev-mode: ${UB_DEV_MODE:false}`, as the demo does) but not contradict them: a `dev-mode: true` committed while `UB_DEV_MODE` is unset, as on a production server, stops the backend at startup with a message naming the file and line. The Node backend reads only environment variables.
+Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers). The backend reads only environment variables.
 
-### Spring profiles (Java backend)
+### Deployment-specific code
 
-The starter turns the two settings into Spring profiles, so a Java project can use Spring's own tools:
-
-| Setting | Profile | For |
-|---|---|---|
-| `UB_ENV` | `local`, `staging` or `production` | `application-<env>.yml` files, `@Profile("production")` beans, `<springProfile>` in `logback-spring.xml` |
-| `UB_DEV_MODE=true` | `devMode`, added to the environment's | `@Profile("devMode")` beans only: there is no `application-devMode.yml`, as dev mode isn't an environment |
-
-```java
-@Bean
-@Profile("production")
-PaymentClient paymentClient() { ... }  // the real one
-
-@Bean
-@Profile("!production")
-PaymentClient fakePaymentClient() { ... }  // local and staging
-```
-
-- There is no `dev` environment, so no `application-dev.yml`: `local` is the developer's machine.
-- Profiles set with `SPRING_PROFILES_ACTIVE` are added to these, never replaced.
-- The profiles are set before Spring reads the config files, so `application-staging.yml` is loaded. Code: `UnobaseProfiles.java`; tests: `UnobaseProfilesTest.java`.
-- The Node backend has no profiles: a Node project branches on `config.environment` and `config.devMode`.
+There are no profiles: a project branches on `config.environment` and `config.devMode`.
 
 ## The frontend
 

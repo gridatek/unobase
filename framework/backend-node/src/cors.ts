@@ -4,7 +4,7 @@ import { errorBody } from './errors.ts';
 
 /**
  * Cross-origin requests from the frontends of `UB_CORS_ORIGINS` (docs/deployment.md, frontend on another origin), with
- * the same rules as CorsFilter.java:
+ * these rules:
  *
  * - an allowed origin gets `Access-Control-Allow-Origin` and `-Allow-Credentials` on every response, errors included;
  * - a preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered here, before the login check: 204 with the

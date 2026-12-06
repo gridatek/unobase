@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { chooseBackend, CliError, findProject, parseEnv } from '../src/project.ts';
+import { findProject, parseEnv, workspaceRoot } from '../src/project.ts';
 
 test('.env: KEY=value, comments, quotes', () => {
   assert.deepEqual(
@@ -40,18 +40,17 @@ test('the project is found from a folder inside it; .env, else .env.example', ()
   assert.throws(() => findProject(tmpdir()), /Not in a Unobase project/);
 });
 
-test('the backend for dev: asked, set in unobase.json, or the only one', () => {
-  withProject({ 'backend-node/package.json': '{}' }, (dir) => {
-    assert.equal(chooseBackend(findProject(dir)), 'node');
-    assert.equal(chooseBackend(findProject(dir), 'java'), 'java');
-    assert.throws(() => chooseBackend(findProject(dir), 'go'), CliError);
-  });
-  withProject({ 'backend-node/package.json': '{}', 'backend/pom.xml': '' }, (dir) => {
-    assert.throws(() => chooseBackend(findProject(dir)), /both backends/);
-    writeFileSync(join(dir, 'unobase.json'), '{ "backend": "java" }');
-    assert.equal(chooseBackend(findProject(dir)), 'java');
+test('unobase.json: its settings, or an error naming it', () => {
+  withProject({ 'unobase.json': '{ "apiTypes": { "out": "types.ts" } }' }, (dir) => {
+    assert.deepEqual(findProject(dir).settings, { apiTypes: { out: 'types.ts' } });
     writeFileSync(join(dir, 'unobase.json'), '{ nope');
     assert.throws(() => findProject(dir), /not valid JSON/);
   });
-  withProject({}, (dir) => assert.throws(() => chooseBackend(findProject(dir)), /no backend/));
+});
+
+test('the Unobase repository is recognized by framework/backend-node', () => {
+  withProject({ 'framework/backend-node/package.json': '{}' }, (dir) => {
+    assert.equal(workspaceRoot(join(dir, 'db')), dir);
+  });
+  assert.equal(workspaceRoot(tmpdir()), null);
 });

@@ -8,7 +8,7 @@ import type { AuthService, Session } from './service.ts';
 import { readToken } from './tokens.ts';
 
 /**
- * `/auth/*` (AuthController.java): signup, login, logout, the current user, email verification and password reset.
+ * `/auth/*`: signup, login, logout, the current user, email verification and password reset.
  *
  * Signup and login set an HttpOnly, SameSite=Strict session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).

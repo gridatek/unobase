@@ -1,5 +1,5 @@
 /**
- * Cross-origin requests (docs/deployment.md): the rules shared with CorsFilter.java, and UB_CORS_ORIGINS.
+ * Cross-origin requests (docs/deployment.md): the rules, and UB_CORS_ORIGINS.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

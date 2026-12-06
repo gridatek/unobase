@@ -58,7 +58,7 @@ The frontend calls the backend directly: `https://app.example.com` → `https://
 - **Same site required for the cookie:** the session cookie is `SameSite=Strict`, so browsers send it only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
 - **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin and from the origins of `UB_CORS_ORIGINS`, and from no other site.
 
-What the backend answers, the same in Java (`CorsFilter.java`) and Node (`cors.ts`):
+What the backend answers (`cors.ts`):
 
 | Request | Answer |
 |---|---|
@@ -67,9 +67,7 @@ What the backend answers, the same in Java (`CorsFilter.java`) and Node (`cors.t
 | Preflight from another origin | `403` `{"error":"forbidden","message":"Origin not allowed"}` |
 | Anything else (same origin, other origins, no `Origin`) | Unchanged, without CORS headers: the browser blocks other origins from reading the answer |
 
-Spring's own CORS support isn't used: it refuses any request from an origin it doesn't allow, which would differ from the Node backend, and can refuse same-origin requests behind a proxy that changes the `Host` header.
-
 ## Tests
 
-- **Unit:** `framework/backend-node/test/cors.test.ts` and `CorsFilterTest.java`, with the same cases, including the startup check of `UB_CORS_ORIGINS`.
-- **E2E (CI):** every job allows the frontend's origin (`UB_CORS_ORIGINS=http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The two **S3 jobs run the frontend on its own origin** (`UB_BACKEND_URL=http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. They also read public files straight from RustFS (`UB_STORAGE_URL=http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The other two jobs keep the same origin, through nginx, and read public files from the backend.
+- **Unit:** `framework/backend-node/test/cors.test.ts`, including the startup check of `UB_CORS_ORIGINS`.
+- **E2E (CI):** every job allows the frontend's origin (`UB_CORS_ORIGINS=http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`UB_BACKEND_URL=http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`UB_STORAGE_URL=http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.

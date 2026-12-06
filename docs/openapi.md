@@ -1,21 +1,20 @@
 # OpenAPI
 
-> Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode in both backends, and generated TypeScript types for the client.
+> Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode, and generated TypeScript types for the client.
 
 **Try it:** `unobase up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
 Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](configuration.md#dev-mode-and-environment)).
 
-See also: [architecture.md](architecture.md) (rule 1: a written specification) · [backend.md](backend.md) · [backend-node.md](backend-node.md) · [client.md](client.md)
+See also: [architecture.md](architecture.md) (rule 1: a written specification) · [backend.md](backend.md) · [backend.md](backend.md) · [client.md](client.md)
 
-## Why not springdoc
+## Why not generate it from the code
 
-springdoc, the usual Spring tool, builds the document from the Java controllers. That doesn't work for Unobase:
+Tools that build the document from the route code don't work for Unobase:
 
-- **RPC is one generic controller.** Every SQL function goes through `POST /rpc/{function}`, so springdoc would show "any name, any JSON": no functions, no arguments, no results.
-- **It only sees Java.** The Node backend has no Spring controllers.
+- **RPC is one generic route.** Every SQL function goes through `POST /rpc/{function}`, so such a tool would show "any name, any JSON": no functions, no arguments, no results.
 
-The API comes from places that are not Java code, so the document comes from them:
+The API comes from places that are not route code, so the document comes from them:
 
 | Part | Endpoints | Source |
 |---|---|---|
@@ -25,18 +24,18 @@ The API comes from places that are not Java code, so the document comes from the
 
 ## The fixed spec: `framework/spec/openapi.yaml`
 
-- Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](architecture.md#multi-language-backends): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`), for both backends.
-- Both backends load it: the Java starter packages it as a resource, the Node backend reads it from the framework folder.
-- **Contract tests:** the Playwright API tests check every response against it, and run against both backends, so the spec, Java and Node can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
+- Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
+- The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
+- **Contract tests:** the Playwright API tests check every response against it, so the spec and the backend can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.
   - The status code must be documented for that path and method, a JSON body must match its schema (objects allow no extra fields), and a response documented without a body must be empty.
   - A path the spec doesn't describe must answer a JSON error, 401 or 404. The project's own routes (`/custom/...`) are not checked.
   - `tests/api/contract.spec.ts` tests the checker itself with made-up responses: it must reject an extra field, a wrong format, an undocumented status, a non-JSON body and so on.
-- **Every error is `{"error", "message"}`,** also for errors that happen before an endpoint is chosen. The Java backend used to answer some of them with Spring's default error body; it now follows the spec: an unknown path (404 `not_found`), a malformed JSON body (400 `invalid_body`), a file id that isn't a UUID (400 `invalid_input`), an upload without a file (400 `missing_file`) and an upload that is too large (413 `payload_too_large`).
+- **Every error is `{"error", "message"}`,** also for errors that happen before an endpoint is chosen. an unknown path (404 `not_found`), a malformed JSON body (400 `invalid_body`), a file id that isn't a UUID (400 `invalid_input`), an upload without a file (400 `missing_file`) and an upload that is too large (413 `payload_too_large`).
 
 ## The function spec: generated from PostgreSQL
 
-The backend already reads the exposed functions from the catalog ([FunctionRegistry](backend-node.md)). The same information becomes one OpenAPI path per function:
+The backend already reads the exposed functions from the catalog ([FunctionRegistry](backend.md)). The same information becomes one OpenAPI path per function:
 
 ```sql
 COMMENT ON FUNCTION public.create_project(text) IS 'Creates a project owned by the current user.';
@@ -69,8 +68,8 @@ becomes:
 - **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type.
-- **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/spec/openapi-functions.sql`), that builds the JSON from the catalog. Both backends run the same query, so they serve the same document, and the type mapping exists only once.
-- **How the backends get the files:** the Java starter packages `framework/spec` in its jar (`unobase/spec/`, set in its `pom.xml`); the Node backend reads them from `framework/spec` next to its source. Both Docker images copy the folder.
+- **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
+- **How the backend gets the files:** it reads them from `framework/spec` next to its source; the npm package and the Docker image carry a copy.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema
@@ -105,7 +104,7 @@ A column is required in the result when it is `NOT NULL`; otherwise its schema a
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `unobase migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
 - **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /auth/login` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
-- **Swagger UI files:** loaded from a CDN, at a pinned version, by a small HTML page. No dependency in either backend, and only in dev mode. (The page needs internet access.)
+- **Swagger UI files:** loaded from a CDN, at a pinned version, by a small HTML page. No dependency in the backend, and only in dev mode. (The page needs internet access.)
 
 ## TypeScript types for the client
 
@@ -145,7 +144,7 @@ export interface DemoFunctions {
 
 > An RPC function moved to code is described here too, at `/rpc/<name>`: see [architecture.md](architecture.md#moving-an-rpc-function-to-code).
 
-A project's own routes (written in Java or in Node, like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code of each backend follows it, like the framework's own `framework/spec/openapi.yaml`. One description for both backends, for the document, the client types and the contract tests.
+A project's own routes (like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
 
 ```yaml
 # projects/demo/api/openapi.yaml
@@ -171,14 +170,14 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** `<project>/api/openapi.yaml`, found through `UB_API_LOCATION` (a folder, like `UB_DB_LOCATION`; `unobase.api.location` in Spring). Optional: without the file, a project simply has no documented custom endpoints. The Docker images copy the folder.
+- **Where:** `<project>/api/openapi.yaml`, found through `UB_API_LOCATION` (a folder, like `UB_DB_LOCATION`). Optional: without the file, a project simply has no documented custom endpoints. The Docker images copy the folder.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
-- **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions, the same way by both backends, so the CI check that Java and Node serve the same document covers it. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
+- **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
   - Paths must not be the framework's: nothing under `/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
   - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`private.projects`).
   - Every `$ref` must point to a component that exists (the project's or the framework's).
-- **Code and spec in step (dev mode):** at startup each backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the contract tests catch real differences.
+- **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the contract tests catch real differences.
 
 ### Typed calls in the client
 
@@ -212,15 +211,15 @@ await client.get<Other>('/anything/else');                       // paths not in
 
 ### Contract tests
 
-The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the project's file into the spec it checks against: `/custom/...` responses are checked like the framework's, on both backends. A path described nowhere still has to answer a JSON 401 or 404.
+The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the project's file into the spec it checks against: `/custom/...` responses are checked like the framework's. A path described nowhere still has to answer a JSON 401 or 404.
 
-## Both backends serve the same document
+## Tests of the document
 
-The CI job that runs both backends on one database (`shared-database`) runs with dev mode on (`UB_DEV_MODE=true`, passed through by `compose.yaml`), fetches `/openapi.json` from Java and then from Node, and compares them with `diff` after sorting the keys (`jq -S`): they must be identical. Each backend also has its own tests of the document (`OpenApiIntegrationTest.java`, `framework/backend-node/test/openapi.it.ts`), and the Node tests check real results of the demo functions against the generated schemas.
+`framework/backend-node/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas.
 
 ## Implementation order
 
-1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it (both backends).
-2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode, in both backends; the identical-document check in CI.
+1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it.
+2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode.
 3. **TypeScript types** *(built)*: `unobase api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.
-4. **Custom endpoints:** the project's `api/openapi.yaml`, merged and checked by both backends, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.
+4. **Custom endpoints:** the project's `api/openapi.yaml`, merged and checked by the backend, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.
