@@ -37,7 +37,8 @@ framework/sql/
 
 - **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub_flyway.schema_history`; then the project's `db/`, with `private.flyway_schema_history`. Their version numbers never collide: a project's migrations start at `V1`.
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
-- **Released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`).
+- **Before 1.0, framework migrations are edited in place:** a change to `ub_auth`, `ub_jobs`, … goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`).
+- **From 1.0 on, released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`; it checks nothing while the last tag is `v0.*`).
 - **The project changes the framework through hooks**, SQL functions in `private` that the framework calls when they exist: `private.realtime_authorize(channel)` ([realtime.md](realtime.md)), `private.auth_email(kind, link)` ([authentication.md](authentication.md#email-texts)) and the SQL job handlers `private.job_<kind>(payload)` ([jobs.md](jobs.md)). Its own tables can reference the framework's (`REFERENCES ub_auth.users`).
 
 ## Where Flyway runs

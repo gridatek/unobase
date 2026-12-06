@@ -122,7 +122,9 @@ client.auth.passkeys.supported;                        // false in old browsers:
 
 The client uses the browser's own WebAuthn API (with its JSON helpers), no extra library. The demo gets "Email me a link" on its login page and a passkeys section in its settings.
 
-## Database: a new framework migration
+## Database
+
+In the auth migrations, changed in place (before 1.0, [migrations.md](migrations.md#the-frameworks-sql)):
 
 | Change | Purpose |
 |---|---|

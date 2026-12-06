@@ -117,7 +117,7 @@ await client.auth.logout();         // logs out of Keycloak: every app
 
 The client keeps the token in memory, refreshes it before it expires, sends it with every call, and renews it on realtime connections. Calls and `client.realtime` don't change.
 
-## Database: framework migration V9
+## Database
 
 Social login needed no migration: its accounts are rows of `ub_auth.accounts` ([social-login.md](social-login.md#one-account-several-ways-to-log-in)), which serves external mode too (one `external` account per user). External mode adds:
 
@@ -125,7 +125,7 @@ Social login needed no migration: its accounts are rows of `ub_auth.accounts` ([
 |---|---|
 | `ub_auth.roles()` and `has_role()` read the request's roles in external mode | Same SQL in both modes |
 
-A new migration, not an edit: V1–V8 are released ([migrations.md](migrations.md#the-frameworks-sql)).
+In the existing auth migrations and functions, changed in place (before 1.0, [migrations.md](migrations.md#the-frameworks-sql)).
 
 ## Development and tests
 

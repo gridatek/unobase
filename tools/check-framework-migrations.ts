@@ -1,7 +1,8 @@
 /**
- * Released framework migrations are never edited (docs/migrations.md): a database migrated by an earlier release
- * would refuse to start with the new one. Fails when a file of framework/sql/migrations in the last release tag
- * (v*) was changed, renamed or deleted since. New migrations are fine. Needs the tags (fetch-depth: 0 in CI).
+ * From 1.0 on, released framework migrations are never edited (docs/migrations.md): a database migrated by an earlier
+ * release would refuse to start with the new one. Fails when a file of framework/sql/migrations in the last release
+ * tag (v1.0.0 or later) was changed, renamed or deleted since. New migrations are fine. Before 1.0, migrations are
+ * edited in place: nothing is checked. Needs the tags (fetch-depth: 0 in CI).
  *
  *   node tools/check-framework-migrations.ts
  */
@@ -14,6 +15,10 @@ const tags = git('tag', '--list', 'v*', '--sort=-v:refname', '--merged', 'HEAD')
 const release = tags[0];
 if (!release) {
   console.log('No release tag yet: nothing to check.');
+  process.exit(0);
+}
+if (/^v0./.test(release)) {
+  console.log(`Last release ${release}: before 1.0, framework migrations are edited in place; nothing to check.`);
   process.exit(0);
 }
 
