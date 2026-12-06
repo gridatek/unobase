@@ -177,7 +177,7 @@ test("the user channel: all of a user's connections, and only theirs", async () 
   await bobs.quiet();
 });
 
-test('joining runs ub_realtime.authorize; refused channels are errors, the socket stays open', async () => {
+test('joining runs private.realtime_authorize; refused channels are errors, the socket stays open', async () => {
   const alice = await signup();
   const bob = await signup();
   const project = (await (
@@ -290,10 +290,11 @@ function room(): string {
 
 let roomsAllowed = false;
 
-/** The demo allows room:lobby only: room:test-* too for these tests (added to its ub_realtime.authorize). */
+/** The demo allows room:lobby only: room:test-* too for these tests (added to its private.realtime_authorize). */
 async function allowRooms(): Promise<void> {
   if (roomsAllowed) return;
-  const [{ def }] = await database.owner`SELECT pg_get_functiondef('ub_realtime.authorize(text)'::regprocedure) AS def`;
+  const [{ def }] =
+    await database.owner`SELECT pg_get_functiondef('private.realtime_authorize(text)'::regprocedure) AS def`;
   const changed = (def as string).replace(
     /SELECT CASE/i,
     "SELECT CASE WHEN channel LIKE 'room:test-%' THEN ub_auth.user_id() IS NOT NULL",

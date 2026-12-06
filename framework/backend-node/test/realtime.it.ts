@@ -222,7 +222,7 @@ test("other users' events never arrive", async () => {
   await stream.quiet();
 });
 
-test('project channels: allowed by ub_realtime.authorize, refused otherwise', async () => {
+test('project channels: allowed by private.realtime_authorize, refused otherwise', async () => {
   const alice = await User.signup();
   const bob = await User.signup();
   const project = await alice.rpc('create_project', {

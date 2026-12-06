@@ -55,7 +55,7 @@ class JobsIntegrationTest {
         appPool = pool(FlywayMigration.APP_USER, FlywayMigration.APP_PASSWORD);
         db = unobaseDb(appPool);
         owner.sql("""
-                CREATE FUNCTION ub_jobs_handlers.test_fails(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
+                CREATE FUNCTION private.job_test_fails(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
                 BEGIN
                     UPDATE private.projects SET name = 'changed' WHERE id = CAST(payload ->> 'id' AS uuid);
                     RAISE EXCEPTION 'test_fails always fails';

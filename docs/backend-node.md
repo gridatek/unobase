@@ -95,7 +95,7 @@ The Node check applies the rules of Flyway's `validate` with its default setting
 | No history table | Never migrated |
 | `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
 
-Callbacks (`db/callbacks`) are not migrations and are not checked.
+Callbacks (`framework/sql/callbacks`) are not migrations and are not checked.
 
 ## Endpoints
 

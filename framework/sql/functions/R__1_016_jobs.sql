@@ -79,7 +79,7 @@ END
 $$;
 
 -- Called by the backends: takes up to how_many due jobs of the kinds this instance can run (its code handlers, plus
--- any kind with a SQL handler ub_jobs_handlers.<kind>(jsonb)), and leases them. Jobs whose lease ended (their instance
+-- any kind with a SQL handler private.job_<kind>(jsonb)), and leases them. Jobs whose lease ended (their instance
 -- stopped) are taken again, or failed when no attempt is left. Instances never take the same job (SKIP LOCKED).
 CREATE OR REPLACE FUNCTION ub_jobs.claim(kinds text[], how_many integer, lease_seconds integer DEFAULT 300)
 RETURNS SETOF ub_jobs.jobs
@@ -96,7 +96,7 @@ AS $$
     FROM (
         SELECT c.id FROM ub_jobs.jobs c
         WHERE ((c.status = 'pending' AND c.run_at <= now()) OR (c.status = 'running' AND c.locked_until < now()))
-          AND (c.kind = ANY (kinds) OR to_regprocedure('ub_jobs_handlers.' || c.kind || '(jsonb)') IS NOT NULL)
+          AND (c.kind = ANY (kinds) OR to_regprocedure('private.job_' || c.kind || '(jsonb)') IS NOT NULL)
         ORDER BY c.run_at, c.id
         LIMIT how_many
         FOR UPDATE OF c SKIP LOCKED

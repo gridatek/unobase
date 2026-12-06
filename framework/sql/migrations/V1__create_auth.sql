@@ -1,4 +1,4 @@
--- Authentication tables (starter migration — owned by the project, change freely).
+-- Authentication tables (framework migration: never edited once released, see docs/migrations.md).
 -- See docs/authentication.md.
 
 CREATE SCHEMA IF NOT EXISTS ub_auth;

@@ -1,4 +1,4 @@
--- Storage table (starter migration — owned by the project, change freely).
+-- Storage table (framework migration: never edited once released, see docs/migrations.md).
 -- See docs/storage.md.
 
 CREATE SCHEMA IF NOT EXISTS ub_storage;

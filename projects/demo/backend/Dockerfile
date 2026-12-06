@@ -8,6 +8,7 @@ WORKDIR /workspace
 COPY pom.xml ./
 COPY framework/backend-java framework/backend-java
 COPY framework/spec framework/spec
+COPY framework/sql framework/sql
 COPY projects/demo/backend projects/demo/backend
 # Not through the root pom's modules: they list every project, and only this one is copied.
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -N install \

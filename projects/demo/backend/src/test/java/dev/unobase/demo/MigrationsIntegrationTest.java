@@ -77,11 +77,11 @@ class MigrationsIntegrationTest {
     @Test
     void editedAppliedMigrationIsReported(@TempDir Path tmp) throws IOException {
         Path db = copyDb(tmp);
-        Files.writeString(db.resolve("migrations/V3__create_projects.sql"), "-- edited\n", StandardOpenOption.APPEND);
+        Files.writeString(db.resolve("migrations/V1__create_projects.sql"), "-- edited\n", StandardOpenOption.APPEND);
 
         assertThatThrownBy(() -> MigrationCheck.verify(app(), db, "local"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("V3__create_projects.sql");
+                .hasMessageContaining("V1__create_projects.sql");
     }
 
     // ---- Callbacks: accounts and rights ------------------------------------------------------
@@ -99,10 +99,24 @@ class MigrationsIntegrationTest {
     }
 
     @Test
+    void appAccountCanReadButNotChangeTheFrameworkHistory() throws SQLException {
+        try (Connection app = app().getConnection(); Statement st = app.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT count(*) FROM ub_meta.schema_history")) {
+                rs.next();
+                assertThat(rs.getInt(1)).isPositive();
+            }
+            assertThatThrownBy(() -> st.execute("DELETE FROM ub_meta.schema_history"))
+                    .hasMessageContaining("permission denied");
+        }
+    }
+
+    @Test
     void requestRolesCannotReadTheHistory() throws SQLException {
         try (Connection app = app().getConnection(); Statement st = app.createStatement()) {
             st.execute("SET ROLE authenticated");
             assertThatThrownBy(() -> st.executeQuery("SELECT count(*) FROM private.flyway_schema_history"))
+                    .hasMessageContaining("permission denied");
+            assertThatThrownBy(() -> st.executeQuery("SELECT count(*) FROM ub_meta.schema_history"))
                     .hasMessageContaining("permission denied");
         }
     }

@@ -4,11 +4,10 @@
  * - in the Unobase repository: projects/<name>, with the next free port block, built with the repository's framework;
  * - anywhere else (standalone): <name>/, its own repository, using @unobase/server from npm.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { CliError, parseEnv, workspaceRoot } from './project.ts';
+import { CliError, parseEnv } from './project.ts';
 
 export type Backend = 'node' | 'java';
 export type Layout = 'repository' | 'standalone';
@@ -21,31 +20,6 @@ export const VERSION = (JSON.parse(readFileSync(new URL('package.json', PACKAGE_
   .version;
 
 const DOCS = 'https://github.com/klagrida/unobase/blob/main/docs';
-
-/**
- * The framework's SQL a new project starts with, copied from the demo (where CI tests it), renumbered: the demo's
- * own migrations sit between them there. The project owns these files from then on (docs/authentication.md).
- */
-export const STARTER_SQL: [from: string, to: string][] = [
-  ['callbacks/beforeMigrate.sql', 'callbacks/beforeMigrate.sql'],
-  ['callbacks/afterMigrate.sql', 'callbacks/afterMigrate.sql'],
-  ['migrations/V1__create_auth.sql', 'migrations/V1__create_auth.sql'],
-  ['migrations/V2__create_storage.sql', 'migrations/V2__create_storage.sql'],
-  ['migrations/V8__storage_public_files.sql', 'migrations/V3__storage_public_files.sql'],
-  ['migrations/V5__create_realtime.sql', 'migrations/V4__create_realtime.sql'],
-  ['migrations/V6__create_jobs.sql', 'migrations/V5__create_jobs.sql'],
-  ['migrations/V11__create_email.sql', 'migrations/V6__create_email.sql'],
-  ['migrations/V12__auth_email_verification.sql', 'migrations/V7__auth_email_verification.sql'],
-  ['migrations/V13__create_user_roles.sql', 'migrations/V8__create_user_roles.sql'],
-  ['functions/R__1_010_auth_user_id.sql', 'functions/R__1_010_auth_user_id.sql'],
-  ['functions/R__1_011_auth_roles.sql', 'functions/R__1_011_auth_roles.sql'],
-  ['functions/R__1_015_realtime_publish.sql', 'functions/R__1_015_realtime_publish.sql'],
-  ['functions/R__1_016_jobs.sql', 'functions/R__1_016_jobs.sql'],
-  ['functions/R__1_017_jobs_schedules.sql', 'functions/R__1_017_jobs_schedules.sql'],
-  ['functions/R__1_018_storage_public_files.sql', 'functions/R__1_018_storage_public_files.sql'],
-  ['functions/R__1_019_email.sql', 'functions/R__1_019_email.sql'],
-  ['functions/R__1_025_auth_emails.sql', 'functions/R__1_025_auth_emails.sql'],
-];
 
 /** Everything about the new project that its files depend on. */
 export interface NewProject {
@@ -123,7 +97,8 @@ export function projectFiles(p: NewProject): Record<string, string> {
       : { 'package.json': rootPackage(p), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
     'README.md': readme(p),
     'api/openapi.yaml': API_SPEC,
-    'db/functions/R__1_030_realtime_authorize.sql': REALTIME_AUTHORIZE,
+    'db/migrations/.gitkeep': '',
+    'db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
     'db/policies/.gitkeep': '',
     'db/seeds/shared/.gitkeep': '',
     'db/seeds/local/.gitkeep': '',
@@ -146,7 +121,7 @@ export function createProject(root: string, name: string, backend: Backend, java
   const dir = join(projectsDir, name);
   if (existsSync(dir)) throw new CliError(`projects/${name} already exists.`);
   const project = newProject(name, nextProjectNumber(projectsDir), backend, javaPackage);
-  writeProject(dir, project, starterSql(root));
+  writeProject(dir, project);
   return { dir, project, changed: [backend === 'node' ? addWorkspace(root, name) : addModule(root, name)] };
 }
 
@@ -158,15 +133,13 @@ export function createStandalone(parent: string, name: string, backend: Backend)
   const dir = join(parent, name);
   if (existsSync(dir)) throw new CliError(`${name} already exists.`);
   const project = newProject(name, 1, backend, undefined, 'standalone');
-  writeProject(dir, project, starterSql(null));
+  writeProject(dir, project);
   return { dir, project, changed: [] };
 }
 
-function writeProject(dir: string, project: NewProject, starter: (to: string) => string): void {
-  for (const [, to] of STARTER_SQL) {
-    mkdirSync(dirname(join(dir, 'db', to)), { recursive: true });
-    copyFileSync(starter(to), join(dir, 'db', to));
-  }
+/** Writes the project's files. Its db/ starts with its own SQL only: the framework's is applied first, from the
+ * framework's package (docs/migrations.md). */
+function writeProject(dir: string, project: NewProject): void {
   const files = projectFiles(project);
   // The local .env, like .env.example (gitignored: secrets go there).
   files['.env'] = files['.env.example']!;
@@ -174,20 +147,6 @@ function writeProject(dir: string, project: NewProject, starter: (to: string) =>
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
   }
-}
-
-/**
- * Where each starter SQL file is (by its name in the new project): the npm package has them in starter/db
- * (tools/stage-packages.ts), already renamed; in this repository they are the demo's, at `root` (the repository's
- * root, or the one this command runs from).
- */
-function starterSql(root: string | null): (to: string) => string {
-  const packaged = new URL('starter/db/', PACKAGE_DIR);
-  if (existsSync(packaged)) return (to) => join(fileURLToPath(packaged), to);
-  const demo = join(root ?? workspaceRoot(fileURLToPath(PACKAGE_DIR)) ?? '', 'projects', 'demo', 'db');
-  if (!existsSync(demo)) throw new CliError(`The starter SQL comes from projects/demo/db, which is missing.`);
-  const from = new Map(STARTER_SQL.map(([source, to]) => [to, source]));
-  return (to) => join(demo, from.get(to)!);
 }
 
 /** Adds projects/<name>/backend-node to the root package.json's npm workspaces (it links @unobase/server). */
@@ -228,7 +187,7 @@ UB_DB_NAME=${p.id}
 # Owner account: used only by the migrate step (Flyway), never by the backend.
 UB_DB_MIGRATION_USER=${p.id}_owner
 UB_DB_MIGRATION_PASSWORD=${p.id}_owner_local
-# Application account: used by the backend; created by db/callbacks/beforeMigrate.sql.
+# Application account: used by the backend; created by the framework's migrate step.
 UB_DB_APP_USER=${p.id}_app
 UB_DB_APP_PASSWORD=${p.id}_app_local
 
@@ -269,11 +228,33 @@ function compose(p: NewProject): string {
     p.layout === 'repository'
       ? `context: ../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
       : `context: .\n      dockerfile: ${backendDir}/Dockerfile`;
+  // The framework's SQL: in the repository, framework/sql; else in @unobase/server (installed by npm install).
+  const frameworkSql = p.layout === 'repository' ? '../../framework/sql' : './node_modules/@unobase/server/sql';
   return `# Dev mode:         unobase up      (PostgreSQL + migrate + RustFS + Mailpit; run the backend with unobase dev)
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
 
 name: ${p.name}
+
+# Flyway's settings, shared by the two migrate services below. The framework's SQL comes with its package.
+x-flyway: &flyway
+  image: flyway/flyway:13.13.0-alpine
+  command: migrate
+  volumes:
+    - ${frameworkSql}:/framework:ro
+    - ./db:/db:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-flyway-env: &flyway-env
+  FLYWAY_URL: jdbc:postgresql://postgres:5432/\${UB_DB_NAME:-${p.id}}
+  FLYWAY_USER: \${UB_DB_MIGRATION_USER:-${p.id}_owner}
+  FLYWAY_PASSWORD: \${UB_DB_MIGRATION_PASSWORD:-${p.id}_owner_local}
+  FLYWAY_CREATE_SCHEMAS: "true"
+  FLYWAY_PLACEHOLDERS_APP_USER: \${UB_DB_APP_USER:-${p.id}_app}
+  FLYWAY_PLACEHOLDERS_APP_PASSWORD: \${UB_DB_APP_PASSWORD:-${p.id}_app_local}
+  REDGATE_DISABLE_TELEMETRY: "true"
 
 services:
   postgres:
@@ -292,27 +273,29 @@ services:
       timeout: 3s
       retries: 30
 
-  # Applies db/ with Flyway, then exits. The app never migrates (docs/migrations.md). Again after changing SQL:
-  # unobase migrate
-  migrate:
-    image: flyway/flyway:13.13.0-alpine
-    command: migrate
+  # The migrate step, in two Flyway runs that exit when done (docs/migrations.md). The app never migrates. Again
+  # after changing SQL: unobase migrate
+  # 1. The framework's SQL (auth, storage, realtime, jobs, email), with its own history table.
+  migrate-framework:
+    <<: *flyway
     environment:
-      FLYWAY_URL: jdbc:postgresql://postgres:5432/\${UB_DB_NAME:-${p.id}}
-      FLYWAY_USER: \${UB_DB_MIGRATION_USER:-${p.id}_owner}
-      FLYWAY_PASSWORD: \${UB_DB_MIGRATION_PASSWORD:-${p.id}_owner_local}
-      FLYWAY_LOCATIONS: filesystem:/db/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/\${UB_ENV:-local}
+      <<: *flyway-env
+      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions
+      FLYWAY_DEFAULT_SCHEMA: ub_meta
+      FLYWAY_SCHEMAS: ub_meta
+      FLYWAY_TABLE: schema_history
+
+  # 2. The project's db/, after the framework's.
+  migrate:
+    <<: *flyway
+    environment:
+      <<: *flyway-env
+      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/\${UB_ENV:-local}
       FLYWAY_DEFAULT_SCHEMA: private
       FLYWAY_SCHEMAS: private
-      FLYWAY_CREATE_SCHEMAS: "true"
-      FLYWAY_PLACEHOLDERS_APP_USER: \${UB_DB_APP_USER:-${p.id}_app}
-      FLYWAY_PLACEHOLDERS_APP_PASSWORD: \${UB_DB_APP_PASSWORD:-${p.id}_app_local}
-      REDGATE_DISABLE_TELEMETRY: "true"
-    volumes:
-      - ./db:/db:ro
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate-framework:
+        condition: service_completed_successfully
 
   # S3-compatible storage (RustFS), used when UB_STORAGE_TYPE=s3. Console: http://localhost:\${UB_S3_CONSOLE_PORT}
   rustfs:
@@ -459,7 +442,7 @@ const REALTIME_AUTHORIZE = `-- Who may subscribe to which realtime channel (docs
 -- applies. The \`user\` channel (the user's own events) is handled by the backend and always allowed; anything this
 -- function doesn't accept is refused. Add your channels, e.g.
 --   WHEN channel ~ '^room:[a-z0-9-]+$' THEN ub_auth.user_id() IS NOT NULL
-CREATE OR REPLACE FUNCTION ub_realtime.authorize(channel text)
+CREATE OR REPLACE FUNCTION private.realtime_authorize(channel text)
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -654,6 +637,7 @@ COPY --from=deps /workspace/node_modules node_modules
 COPY framework/backend-node/package.json framework/backend-node/package.json
 COPY framework/backend-node/src framework/backend-node/src
 COPY framework/spec framework/spec
+COPY framework/sql framework/sql
 COPY ${dir}/package.json ${dir}/package.json
 COPY ${dir}/src ${dir}/src
 COPY projects/${p.name}/db db
@@ -824,6 +808,7 @@ WORKDIR /workspace
 COPY pom.xml ./
 COPY framework/backend-java framework/backend-java
 COPY framework/spec framework/spec
+COPY framework/sql framework/sql
 COPY ${dir} ${dir}
 # Not through the root pom's modules: they list every project, and only this one is copied.
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -N install \\

@@ -1,6 +1,7 @@
 /**
  * Shared setup for the integration tests: a real PostgreSQL (Testcontainers), migrated by the real Flyway image with
- * the same settings as the Compose migrate service, using the demo project's db/ folder. Needs Docker.
+ * the same settings as the Compose migrate services: the framework's SQL (framework/sql), then the demo project's db/
+ * folder. Needs Docker.
  */
 import { execFile } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
@@ -16,6 +17,7 @@ import type { Sql } from '../src/db.ts';
 
 export const FLYWAY_IMAGE = 'flyway/flyway:13.13.0-alpine';
 export const DEMO_DB = resolve(import.meta.dirname, '../../../projects/demo/db');
+export const FRAMEWORK_SQL = resolve(import.meta.dirname, '../../sql');
 export const APP_USER = 'demo_app';
 export const APP_PASSWORD = 'demo_app_test';
 export const ENVIRONMENT = 'local';
@@ -27,7 +29,7 @@ export interface Database {
   owner: Sql;
   /** The application account. */
   app: Sql;
-  /** Runs `flyway migrate`; rejects with Flyway's output. */
+  /** Runs the migrate step: `flyway migrate` for the framework's SQL, then for `db`; rejects with Flyway's output. */
   migrate(db?: string): Promise<string>;
   /** A pool for any account. */
   pool(user: string, password: string, max?: number, database?: string): Sql;
@@ -57,23 +59,32 @@ export async function startDatabase(): Promise<Database> {
       onnotice: () => {},
     });
 
-  const migrate = async (db = DEMO_DB): Promise<string> => {
-    const locations = ['callbacks', 'migrations', 'functions', 'policies', 'seeds/shared', `seeds/${ENVIRONMENT}`]
-      .map((folder) => `filesystem:/db/${folder}`)
-      .join(',');
-    const env = {
+  /** One Flyway run, as a Compose migrate service: the framework's run, or the project's. */
+  const flyway = async (db: string, step: 'framework' | 'project'): Promise<string> => {
+    const project = ['migrations', 'functions', 'policies', 'seeds/shared', `seeds/${ENVIRONMENT}`].map(
+      (f) => `/db/${f}`,
+    );
+    const folders =
+      step === 'framework'
+        ? ['/framework/callbacks', '/framework/migrations', '/framework/functions']
+        : ['/framework/callbacks', ...project];
+    const schema = step === 'framework' ? 'ub_meta' : 'private';
+    const env: Record<string, string> = {
       FLYWAY_URL: `jdbc:postgresql://postgres:5432/${container.getDatabase()}`,
       FLYWAY_USER: container.getUsername(),
       FLYWAY_PASSWORD: container.getPassword(),
-      FLYWAY_LOCATIONS: locations,
-      FLYWAY_DEFAULT_SCHEMA: 'private',
-      FLYWAY_SCHEMAS: 'private',
+      FLYWAY_LOCATIONS: folders.map((folder) => `filesystem:${folder}`).join(','),
+      FLYWAY_DEFAULT_SCHEMA: schema,
+      FLYWAY_SCHEMAS: schema,
       FLYWAY_CREATE_SCHEMAS: 'true',
       FLYWAY_PLACEHOLDERS_APP_USER: APP_USER,
       FLYWAY_PLACEHOLDERS_APP_PASSWORD: APP_PASSWORD,
       REDGATE_DISABLE_TELEMETRY: 'true',
+      ...(step === 'framework' ? { FLYWAY_TABLE: 'schema_history' } : {}),
     };
-    const args = ['run', '--rm', '--network', network.getName(), '--mount', `type=bind,src=${db},dst=/db,readonly`];
+    const args = ['run', '--rm', '--network', network.getName()];
+    args.push('--mount', `type=bind,src=${FRAMEWORK_SQL},dst=/framework,readonly`);
+    args.push('--mount', `type=bind,src=${db},dst=/db,readonly`);
     for (const [name, value] of Object.entries(env)) {
       args.push('-e', `${name}=${value}`);
     }
@@ -83,9 +94,12 @@ export async function startDatabase(): Promise<Database> {
       return stdout + stderr;
     } catch (e) {
       const { stdout = '', stderr = '' } = e as { stdout?: string; stderr?: string };
-      throw new Error(`flyway migrate failed:\n${stdout}${stderr}`);
+      throw new Error(`flyway migrate failed (${step}):\n${stdout}${stderr}`);
     }
   };
+
+  const migrate = async (db = DEMO_DB): Promise<string> =>
+    (await flyway(db, 'framework')) + (await flyway(db, 'project'));
 
   await migrate();
   const owner = pool(container.getUsername(), container.getPassword());

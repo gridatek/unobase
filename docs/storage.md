@@ -101,7 +101,7 @@ Set per deployment, the same in both backends:
 
 ## Storage table
 
-File records live in their own `ub_storage` schema. Like the auth tables, the table comes as starter migrations in the project's `db/migrations/` (`V2__create_storage.sql`, `V8__storage_public_files.sql`), and the developer can change it.
+File records live in their own `ub_storage` schema. Like the auth tables, it comes with the framework's SQL (`framework/sql/migrations/V2__create_storage.sql`, `V3__storage_public_files.sql`), updated with the framework.
 
 | `ub_storage.files` | |
 |---|---|

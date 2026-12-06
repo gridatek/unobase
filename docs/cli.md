@@ -39,9 +39,9 @@ What a project gets:
 
 | What | Contents |
 |---|---|
-| `db/` | The framework's SQL, copied from the demo (where CI tests it) and renumbered: callbacks, the auth, storage, realtime, jobs and email migrations (`V1`–`V8`) and their functions; a `ub_realtime.authorize` that refuses every channel but the user's; empty `policies/` and `seeds/` folders. The project owns these files from then on |
+| `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend-node/` or `backend/` | The backend: the Unobase server with the project's settings, ready for its own routes |
-| `compose.yaml` | PostgreSQL, Flyway, RustFS, Mailpit, and the backend's image (the `full` profile) |
+| `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
 | `unobase.json`, `README.md` | The backend for `dev`; how to run and grow it |
@@ -55,7 +55,7 @@ Inside this repository, the repository is changed so the backend builds: the Nod
 |---|---|
 | `unobase up` | Starts the development services (every service of `compose.yaml` without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
 | `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
-| `unobase migrate` | Applies `db/` to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file |
+| `unobase migrate` | Applies the framework's SQL, then `db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file |
 | `unobase dev [--backend node\|java]` | `up`, then the backend with dev mode on: Node restarts on code changes (`node --watch`), Java runs with Maven |
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase down` | Stops everything; the data stays |
@@ -104,14 +104,15 @@ Optional, next to `compose.yaml`. The demo's:
 
 | Package | Contents |
 |---|---|
-| `@unobase/server` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's spec (`framework/spec`, in `spec/`) |
-| `@unobase/cli` | The compiled JavaScript (the `unobase` command), and the starter SQL, copied from the demo and renamed (`starter/db`) |
+| `@unobase/server` | The compiled JavaScript and types (`tsconfig.build.json`), the framework's spec (`framework/spec`, in `spec/`) and SQL (`framework/sql`, in `sql/`: a project's migrate step reads it from `node_modules/@unobase/server/sql`) |
+| `@unobase/cli` | The compiled JavaScript (the `unobase` command) |
 
 ```bash
 node tools/stage-packages.ts --pack    # dist-packages/server, dist-packages/cli and their .tgz files
 ```
 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
+- **Released framework migrations stay as they are:** CI fails when a file of `framework/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is a new migration.
 - **Releasing:** set the version in `framework/backend-node/package.json` and `framework/cli/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes both, with provenance.
 - **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub. npm only offers it on a package that exists, so the **first version** of each is published from a developer's machine with a temporary token, then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com:
 

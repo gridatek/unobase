@@ -1,12 +1,12 @@
--- Background jobs (starter migration — owned by the project, change freely). See docs/jobs.md.
+-- Background jobs (framework migration: never edited once released, see docs/migrations.md). See docs/jobs.md.
 -- Like ub_auth, ub_storage and ub_realtime, the ub_jobs schema is reserved to the application: the afterMigrate
--- callback gives
--- its tables to the application account only. Request roles enqueue through ub_jobs.enqueue() (SECURITY DEFINER).
+-- callback gives its tables to the application account only. Request roles enqueue through ub_jobs.enqueue()
+-- (SECURITY DEFINER).
 
 CREATE SCHEMA IF NOT EXISTS ub_jobs;
 
--- SQL handlers: a function ub_jobs_handlers.<kind>(payload jsonb) runs the jobs of that kind (docs/jobs.md).
-CREATE SCHEMA IF NOT EXISTS ub_jobs_handlers;
+-- SQL handlers are the project's: a function private.job_<kind>(payload jsonb) runs the jobs of that kind
+-- (docs/jobs.md).
 
 CREATE TABLE ub_jobs.jobs (
     id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

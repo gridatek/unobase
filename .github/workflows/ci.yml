@@ -39,6 +39,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The release tags, for the framework migrations check.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -47,6 +50,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Released framework migrations are unchanged (docs/migrations.md)
+        run: node tools/check-framework-migrations.ts
 
       - name: Typecheck, unit tests, integration tests
         run: npx nx run-many -t typecheck test integration-test -p backend-node demo-backend-node cli --output-style=static

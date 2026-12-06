@@ -14,12 +14,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * Runs {@code flyway migrate} in a container: the same image and settings as the {@code migrate} service in
- * compose.yaml, so tests migrate the way development, CI and production do. The app itself never migrates.
+ * Runs {@code flyway migrate} in a container: the same image and settings as the two migrate services in
+ * compose.yaml (the framework's SQL, then the project's), so tests migrate the way development, CI and production
+ * do. The app itself never migrates.
  */
 final class FlywayMigration {
 
     static final String IMAGE = "flyway/flyway:13.13.0-alpine";
+
+    /** The framework's SQL, migrated first (docs/migrations.md). */
+    static final Path FRAMEWORK_SQL = Path.of("..", "..", "..", "framework", "sql").toAbsolutePath().normalize();
 
     /** The project's db/ folder (tests run from projects/demo/backend). */
     static final Path DB = Path.of("..", "db").toAbsolutePath().normalize();
@@ -47,20 +51,34 @@ final class FlywayMigration {
 
     /** Migrates with another db/ folder (for example a changed copy, see {@link #copyDb}). */
     static String migrate(Network network, PostgreSQLContainer postgres, Path db) {
+        return run(network, postgres, db, true) + run(network, postgres, db, false);
+    }
+
+    /**
+     * One Flyway run, as a Compose migrate service: the framework's SQL ({@code framework}), or the project's
+     * {@code db/} folder.
+     */
+    private static String run(Network network, PostgreSQLContainer postgres, Path db, boolean framework) {
         StringBuffer output = new StringBuffer();
         String env = "local";
-        String locations = String.join(",",
-                "filesystem:/db/callbacks", "filesystem:/db/migrations", "filesystem:/db/functions",
-                "filesystem:/db/policies", "filesystem:/db/seeds/shared", "filesystem:/db/seeds/" + env);
+        String locations = framework
+                ? String.join(",", "filesystem:/framework/callbacks", "filesystem:/framework/migrations",
+                        "filesystem:/framework/functions")
+                : String.join(",", "filesystem:/framework/callbacks", "filesystem:/db/migrations",
+                        "filesystem:/db/functions", "filesystem:/db/policies", "filesystem:/db/seeds/shared",
+                        "filesystem:/db/seeds/" + env);
+        String schema = framework ? "ub_meta" : "private";
         try (GenericContainer<?> flyway = new GenericContainer<>(IMAGE)
                 .withNetwork(network)
+                .withCopyFileToContainer(MountableFile.forHostPath(FRAMEWORK_SQL), "/framework")
                 .withCopyFileToContainer(MountableFile.forHostPath(db), "/db")
                 .withEnv("FLYWAY_URL", "jdbc:postgresql://postgres:5432/" + postgres.getDatabaseName())
                 .withEnv("FLYWAY_USER", postgres.getUsername())
                 .withEnv("FLYWAY_PASSWORD", postgres.getPassword())
                 .withEnv("FLYWAY_LOCATIONS", locations)
-                .withEnv("FLYWAY_DEFAULT_SCHEMA", "private")
-                .withEnv("FLYWAY_SCHEMAS", "private")
+                .withEnv("FLYWAY_DEFAULT_SCHEMA", schema)
+                .withEnv("FLYWAY_SCHEMAS", schema)
+                .withEnv("FLYWAY_TABLE", framework ? "schema_history" : "flyway_schema_history")
                 .withEnv("FLYWAY_CREATE_SCHEMAS", "true")
                 .withEnv("FLYWAY_PLACEHOLDERS_APP_USER", APP_USER)
                 .withEnv("FLYWAY_PLACEHOLDERS_APP_PASSWORD", APP_PASSWORD)
@@ -71,7 +89,8 @@ final class FlywayMigration {
             flyway.start();
         } catch (RuntimeException e) {
             awaitOutput(output);
-            throw new IllegalStateException("flyway migrate failed:\n" + output, e);
+            throw new IllegalStateException(
+                    "flyway migrate failed (" + (framework ? "framework" : "project") + "):\n" + output, e);
         }
         return output.toString();
     }

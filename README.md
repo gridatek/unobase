@@ -11,8 +11,9 @@ framework/backend-java/          Java backend library: unobase-spring-boot-start
 framework/backend-node/          Node backend library: @unobase/server (Hono, TypeScript)
 framework/client/                TypeScript client (@unobase/client), browser + Node
 framework/cli/                   The unobase command (@unobase/cli): create, run and grow a project
+framework/sql/                   The framework's SQL (auth, storage, realtime, jobs, email), applied before each project's
 projects/demo/                   Example project built with Unobase
-  ├── db/                        SQL: migrations, functions, policies, seeds
+  ├── db/                        The project's SQL: migrations, functions, policies, seeds
   ├── api/                       The project's own OpenAPI spec (custom endpoints)
   ├── backend/                   Spring Boot app using the starter
   ├── backend-node/              The same backend on Node, using @unobase/server
@@ -53,7 +54,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
 - [The unobase command](docs/cli.md) — create a project (`npx @unobase/cli create my-app`), run it (up, migrate, dev, api-types) and create SQL files with the next number
 - [Backend](docs/backend.md) — Spring Boot 4, Java 25, Maven; auto-exposed SQL functions + custom endpoints
-- [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; shared SQL callbacks; startup check
+- [Migrations](docs/migrations.md) — Flyway before the app starts, for every backend; the framework's SQL, then the project's; startup check
 - [Node backend](docs/backend-node.md) — a second backend, for cheaper deployment: Hono, TypeScript run by Node, postgres.js (built; CI tests it against the same E2E tests as Java)
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)

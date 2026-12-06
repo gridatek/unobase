@@ -4,7 +4,7 @@
 --
 -- Demo: `project:<id>`, for the projects I can see (RLS: my own), and `room:lobby`, a chat room for every logged-in
 -- user (live channel, docs/realtime.md).
-CREATE OR REPLACE FUNCTION ub_realtime.authorize(channel text)
+CREATE OR REPLACE FUNCTION private.realtime_authorize(channel text)
 RETURNS boolean
 LANGUAGE sql
 STABLE

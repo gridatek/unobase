@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>woken by {@code ub_jobs.enqueue()} at commit (LISTEN on a dedicated connection), and checks every second for
  *       later and retried jobs;</li>
  *   <li>runs a job with its code handler ({@link JobHandler} beans), or else its SQL handler
- *       {@code ub_jobs_handlers.<kind>(jsonb)}, as the job's identity; a SQL handler's changes are kept in one
+ *       {@code private.job_<kind>(jsonb)}, as the job's identity; a SQL handler's changes are kept in one
  *       transaction with marking the job done;</li>
  *   <li>creates the jobs of due schedules every 5 seconds, and deletes old finished jobs every hour.</li>
  * </ul>
@@ -286,7 +286,7 @@ public class JobWorker implements SmartLifecycle {
     private void runSql(Job job) {
         job.db(jdbc -> {
             // The kind matches KIND (checked by the table): a safe identifier.
-            jdbc.sql("SELECT ub_jobs_handlers." + job.kind() + "(CAST(? AS jsonb))")
+            jdbc.sql("SELECT private.job_" + job.kind() + "(CAST(? AS jsonb))")
                     .param(job.payload().toString())
                     .query(rs -> { });
             jdbc.sql("RESET ROLE").update();

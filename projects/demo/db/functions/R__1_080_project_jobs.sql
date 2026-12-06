@@ -25,7 +25,7 @@ CREATE OR REPLACE TRIGGER projects_jobs
     FOR EACH ROW EXECUTE FUNCTION private.projects_jobs();
 
 -- Runs as the owner (RLS applies): another user's project would be invisible here.
-CREATE OR REPLACE FUNCTION ub_jobs_handlers.summarize_project(payload jsonb)
+CREATE OR REPLACE FUNCTION private.job_summarize_project(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
@@ -45,7 +45,7 @@ $$;
 
 -- A recurring job: every night at 03:00 UTC, run as system (the application account, without a user: RLS would
 -- hide every project, but it can read ub_auth.users).
-CREATE OR REPLACE FUNCTION ub_jobs_handlers.count_users(payload jsonb)
+CREATE OR REPLACE FUNCTION private.job_count_users(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$

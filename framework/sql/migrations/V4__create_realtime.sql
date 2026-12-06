@@ -1,4 +1,4 @@
--- Realtime (starter migration — owned by the project, change freely). See docs/realtime.md.
+-- Realtime (framework migration: never edited once released, see docs/migrations.md). See docs/realtime.md.
 -- Like ub_auth and ub_storage, the ub_realtime schema is reserved to the application: the afterMigrate callback gives
 -- its
 -- tables to the application account only, never to the request roles (anon, authenticated).

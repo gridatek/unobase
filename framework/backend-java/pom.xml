@@ -91,6 +91,11 @@
                 <directory>../spec</directory>
                 <targetPath>unobase/spec</targetPath>
             </resource>
+            <!-- The framework's SQL (framework/sql), for the startup check: docs/migrations.md -->
+            <resource>
+                <directory>../sql</directory>
+                <targetPath>unobase/sql</targetPath>
+            </resource>
         </resources>
     </build>
 </project>

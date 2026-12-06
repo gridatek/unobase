@@ -74,7 +74,7 @@ To keep emails out of spam, the sending domain needs three DNS records, given by
 
 ## How it works
 
-- **SQL:** the `ub_email` schema (starter migration `V11__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`db/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
+- **SQL:** the `ub_email` schema (framework migration `V6__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
 - **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `SmtpMailer` (Spring's `JavaMailSender`) or `LogMailer` in Java, `nodemailer` or the log in Node (`framework/backend-node/src/email/mailer.ts`).
 
 ## Tests

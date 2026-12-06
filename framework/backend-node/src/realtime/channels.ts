@@ -24,7 +24,7 @@ export function storedChannel(name: string, userId: string): string {
 
 /**
  * Whether the user may subscribe to (or join) a channel (docs/realtime.md, "Channels"): `user` always, `user:<id>`
- * never (only through `user`), others when `ub_realtime.authorize(channel)`, run as the user, returns true.
+ * never (only through `user`), others when `private.realtime_authorize(channel)`, run as the user, returns true.
  */
 export async function mayUse(db: Db, userId: string, name: string): Promise<boolean> {
   if (name === 'user') return true;
@@ -32,11 +32,11 @@ export async function mayUse(db: Db, userId: string, name: string): Promise<bool
   try {
     const [row] = await db.asUser(
       userId,
-      (sql) => sql<{ ok: boolean | null }[]>`SELECT ub_realtime.authorize(${name}) AS ok`,
+      (sql) => sql<{ ok: boolean | null }[]>`SELECT private.realtime_authorize(${name}) AS ok`,
     );
     return row?.ok === true;
   } catch (e) {
-    // No authorize function (or no ub_realtime schema): only `user` is allowed.
+    // No private.realtime_authorize (the project's hook, docs/realtime.md): only `user` is allowed.
     const code = (e as { code?: string }).code;
     if (code === '42883' || code === '3F000') return false;
     throw e;

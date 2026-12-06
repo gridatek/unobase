@@ -70,13 +70,13 @@ projects/
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|
 | `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
-| `private` | Project tables, plus internal helper functions — the **default** schema | The framework | **Never** directly |
-| `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](authentication.md)) | Starter migration | **Never** directly |
-| `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | Starter migration | **Never** directly |
-| `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()`, `authorize()` (see [realtime.md](realtime.md)) | Starter migration | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
-| `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | Starter migration | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
-| `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | Starter migration | **Never** directly (SQL sends through `ub_email.send()`) |
-| `ub_jobs_handlers` | Only SQL job handlers, `ub_jobs_handlers.<kind>(payload jsonb)` (see [jobs.md](jobs.md)) | Starter migration | **Never**: run by the backends |
+| `private` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
+| `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](authentication.md)) | The framework | **Never** directly |
+| `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | The framework | **Never** directly |
+| `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
+| `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | The framework | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
+| `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | The framework | **Never** directly (SQL sends through `ub_email.send()`) |
+| `ub_meta` | The history table of the framework's SQL, `schema_history` (see [migrations.md](migrations.md#the-frameworks-sql)) | The framework | **Never** |
 | *any other* | The developer may create more schemas (e.g. `billing`, `catalog`, even `jobs`) to organize a bigger project: every name without the `ub_` prefix is the project's | The developer | **Never** directly |
 
 Signup, login and file upload are `backend` endpoints, not SQL functions — so `ub_auth` and `ub_storage` never need to be exposed.
@@ -88,7 +88,9 @@ database
 │     └── public.list_my_projects()  → POST /rpc/list_my_projects
 ├── private
 │     ├── private.projects           (table)
-│     └── private.some_helper()      (internal helper)
+│     ├── private.some_helper()      (internal helper)
+│     ├── private.realtime_authorize()  (a hook, called by the framework)
+│     └── private.job_summarize_project()  (a SQL job handler)
 ├── auth
 │     ├── ub_auth.users, ub_auth.sessions, ub_auth.tokens, ub_auth.user_roles  (tables)
 │     └── ub_auth.user_id(), ub_auth.email_verified(), ub_auth.has_role()  (helpers)
@@ -96,12 +98,12 @@ database
 │     └── ub_storage.files              (table)
 ├── realtime
 │     ├── ub_realtime.events, ub_realtime.presence  (tables)
-│     └── ub_realtime.publish(), ub_realtime.notify_user(), ub_realtime.authorize()
+│     └── ub_realtime.publish(), ub_realtime.notify_user()
 ├── jobs
 │     ├── ub_jobs.jobs, ub_jobs.schedules  (tables)
 │     └── ub_jobs.enqueue(), ub_jobs.schedule(), ub_jobs.unschedule()
-└── jobs_handlers
-      └── ub_jobs_handlers.summarize_project()  (a SQL job handler)
+└── meta
+      └── ub_meta.schema_history       (the framework's migration history)
 ```
 
 ### Handled by the framework
@@ -127,7 +129,7 @@ RLS policies have no schema of their own: a policy is attached to its table, so 
 
 Any **table** name is free for the project: its tables live in `private` or its own schemas, so `private.users` doesn't clash with the framework's `ub_auth.users`. Table prefixes aren't needed: the schema is the namespace.
 
-The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_jobs_handlers`, `ub_email`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `private` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
+The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_email`, `ub_meta`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `private` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
 
 - **Clear ownership:** the framework changes the `ub_` schemas, the project never has to; its own SQL lives everywhere else. That line matters once framework updates bring SQL changes to existing projects.
 - **No silent clash:** with plain names, a project's `CREATE SCHEMA IF NOT EXISTS jobs` would quietly put its tables into the framework's schema.
@@ -138,7 +140,7 @@ The grants callback treats every `ub_` schema as reserved to the application ([m
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it, for every backend: a `migrate` service in Docker Compose (local, CI) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are Flyway SQL callbacks in `db/callbacks/`. The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
+Flyway runs **before** the app starts, never inside it, for every backend: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
 
 ## Execution order
 

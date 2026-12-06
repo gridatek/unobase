@@ -115,7 +115,7 @@ class OpenApiIntegrationTest {
         assertThat(project.get("description")).isEqualTo("A project, owned by one user.");
         assertThat(project.get("required")).isEqualTo(List.of("id", "owner_id", "name", "created_at", "summary"));
         assertThat(at(project, "properties", "created_at")).isEqualTo(Map.of("type", "string", "format", "date-time"));
-        // A column that may be NULL (V7__project_summary.sql).
+        // A column that may be NULL (V3__project_summary.sql).
         assertThat(at(project, "properties", "summary")).isEqualTo(Map.of(
                 "anyOf", List.of(Map.of("type", "string"), Map.of("type", "null")),
                 "description",

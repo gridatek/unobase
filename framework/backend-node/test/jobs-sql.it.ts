@@ -177,7 +177,7 @@ test('claim takes due jobs of the given kinds or with a SQL handler, oldest firs
   await db.asSystem(async (sql) => {
     await sql`SELECT ub_jobs.enqueue('mine', '{"n": 1}')`;
     await sql`SELECT ub_jobs.enqueue('not_mine')`; // no code handler here, no SQL handler: waits
-    await sql`SELECT ub_jobs.enqueue('summarize_project', '{}')`; // ub_jobs_handlers.summarize_project exists
+    await sql`SELECT ub_jobs.enqueue('summarize_project', '{}')`; // private.job_summarize_project exists
     await sql`SELECT ub_jobs.enqueue('mine', '{"n": 2}', run_at => now() + interval '1 hour')`; // not due
     await sql`SELECT ub_jobs.enqueue('mine', '{"n": 3}')`;
   });

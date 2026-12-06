@@ -45,10 +45,10 @@ A request can never create a system job. If the user is deleted, their pending j
 
 A job's `kind` names its handler. Two kinds of handler:
 
-**SQL**: a function `ub_jobs_handlers.<kind>(payload jsonb)`. Same behavior on both backends, nothing to write per language.
+**SQL**: a function `private.job_<kind>(payload jsonb)`, in the project's `db/functions/`. Same behavior on both backends, nothing to write per language. In `private`, it is never exposed at `/rpc`.
 
 ```sql
-CREATE OR REPLACE FUNCTION ub_jobs_handlers.rebuild_report(payload jsonb)
+CREATE OR REPLACE FUNCTION private.job_rebuild_report(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
@@ -128,7 +128,7 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## How it works
 
-- **Tables:** `ub_jobs.jobs` and `ub_jobs.schedules` (starter migration `V6__create_jobs.sql`); functions in `R__1_016_jobs.sql` and `R__1_017_jobs_schedules.sql`. The `ub_jobs` schema is reserved to the application, like `ub_auth`, `ub_storage` and `ub_realtime`.
+- **Tables:** `ub_jobs.jobs` and `ub_jobs.schedules` (framework migration `V5__create_jobs.sql`); functions in `R__1_016_jobs.sql` and `R__1_017_jobs_schedules.sql`, in `framework/sql/`. The `ub_jobs` schema is reserved to the application, like `ub_auth`, `ub_storage` and `ub_realtime`.
 - **The backends stay thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub_jobs.claim`, `ub_jobs.finish`, `ub_jobs.fail`, `ub_jobs.enqueue_due`, `ub_jobs.cleanup`), the same for Java (`JobWorker.java`) and Node (`jobs/worker.ts`).
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
 - **Waking:** `ub_jobs.enqueue` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.

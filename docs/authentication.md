@@ -9,25 +9,18 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [dat
 - **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login. No external auth service.
 - **Email + password only** for now.
 - **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
-- **The developer owns the auth tables:** they are normal migrations in the project and can be changed freely.
+- **The framework owns the auth tables:** they are framework migrations ([migrations.md](migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and changes the emails' text through a hook ([Email texts](#email-texts)).
 
 ## Auth tables
 
-When a project is created, the framework adds a starting migration for the auth tables to the project's `db/migrations/` folder:
-
-```text
-<project>/db/migrations/
-└── V1__create_auth.sql     (creates the ub_auth schema and its tables)
-```
-
-From then on it is a regular project migration: the developer can add columns, add tables, or change it through new migrations, like any other table.
+The auth tables come with the framework's SQL (`framework/sql/migrations/`), applied before the project's `db/`:
 
 | Table | Purpose |
 |---|---|
 | `ub_auth.users` | Email, password hash, created date, `email_verified_at` (when the address was confirmed) |
 | `ub_auth.sessions` | Logged-in sessions — allows logout |
-| `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V13__create_user_roles.sql`) |
-| `ub_auth.tokens` | The tokens of the links sent by email (verification, password reset): hashed, single use, with an expiry (`V12__auth_email_verification.sql`) |
+| `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V8__create_user_roles.sql`) |
+| `ub_auth.tokens` | The tokens of the links sent by email (verification, password reset): hashed, single use, with an expiry (`V7__auth_email_verification.sql`) |
 
 Project tables can reference users:
 
@@ -141,7 +134,22 @@ Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?t
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
 - **Tokens:** random, only their SHA-256 is stored (`ub_auth.tokens`), single use. Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
-- **The emails' text** is in SQL, in the project: `ub_auth.send_verification_email` and `ub_auth.send_password_reset_email` (`db/functions/R__1_025_auth_emails.sql`). Change the wording, add HTML or translate them there.
+- **The emails' text** is the framework's (`ub_auth.send_verification_email` and `ub_auth.send_password_reset_email`, in `framework/sql/functions/R__1_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
+
+### Email texts
+
+To change the wording, add HTML or translate, the project defines the hook `private.auth_email(kind, link)` in its `db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification` or `password_reset`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. Both backends send the same emails, since this runs in SQL.
+
+```sql
+-- db/functions/R__1_090_auth_email.sql
+CREATE OR REPLACE FUNCTION private.auth_email(kind text, link text)
+RETURNS TABLE (subject text, body text, html text)
+LANGUAGE sql
+AS $$
+    SELECT 'Bienvenue ! Confirmez votre adresse', 'Ouvrez ce lien : ' || link, NULL
+    WHERE kind = 'verification'
+$$;
+```
 
 ## Roles
 

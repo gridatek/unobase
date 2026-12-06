@@ -3,7 +3,8 @@
  * Needs Docker. Run: nx run backend-node:integration-test.
  */
 import assert from 'node:assert/strict';
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
@@ -11,9 +12,26 @@ import { dbFor } from '../src/db.ts';
 import { DatabaseNotUpToDateError, verifyDatabase } from '../src/migrations/check.ts';
 import { findScripts, locations } from '../src/migrations/scripts.ts';
 import { start } from '../src/server.ts';
-import { APP_PASSWORD, APP_USER, type Database, DEMO_DB, ENVIRONMENT, startDatabase } from './support.ts';
+import {
+  APP_PASSWORD,
+  APP_USER,
+  type Database,
+  DEMO_DB,
+  ENVIRONMENT,
+  FRAMEWORK_SQL,
+  startDatabase,
+} from './support.ts';
 
 let db: Database;
+const temp: string[] = [];
+
+/** A copy of the framework's SQL, to change files without touching the real ones. */
+function copyFrameworkSql(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-sql-'));
+  temp.push(dir);
+  cpSync(FRAMEWORK_SQL, dir, { recursive: true });
+  return dir;
+}
 
 before(async () => {
   db = await startDatabase();
@@ -21,10 +39,11 @@ before(async () => {
 
 after(async () => {
   await db?.stop();
+  for (const dir of temp) rmSync(dir, { recursive: true, force: true });
 });
 
-async function assertNotUpToDate(folder: string, pattern: RegExp): Promise<void> {
-  await assert.rejects(verifyDatabase(db.app, folder, ENVIRONMENT), (e: unknown) => {
+async function assertNotUpToDate(folder: string, pattern: RegExp, frameworkSql = FRAMEWORK_SQL): Promise<void> {
+  await assert.rejects(verifyDatabase(db.app, folder, ENVIRONMENT, frameworkSql), (e: unknown) => {
     assert.ok(e instanceof DatabaseNotUpToDateError, String(e));
     assert.match(e.message, /not up to date/);
     assert.match(e.message, pattern);
@@ -42,6 +61,22 @@ describe('checksums', () => {
     const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
 
     const scripts = findScripts(locations(DEMO_DB, ENVIRONMENT));
+    assert.ok(scripts.length > 0);
+    for (const script of scripts) {
+      assert.equal(script.checksum, byScript.get(script.script), script.script);
+    }
+    assert.equal(scripts.length, byScript.size);
+  });
+
+  test("the same for the framework's SQL, in its own history table", async () => {
+    const stored = await db.owner<{ script: string; checksum: number }[]>`
+      SELECT DISTINCT ON (script) script, checksum
+      FROM ub_meta.schema_history
+      WHERE type = 'SQL' AND success
+      ORDER BY script, installed_rank DESC`;
+    const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
+
+    const scripts = findScripts([join(FRAMEWORK_SQL, 'migrations'), join(FRAMEWORK_SQL, 'functions')]);
     assert.ok(scripts.length > 0);
     for (const script of scripts) {
       assert.equal(script.checksum, byScript.get(script.script), script.script);
@@ -69,8 +104,20 @@ describe('startup check', () => {
 
   test('an edited applied migration is reported', async () => {
     const folder = db.copyDb();
-    appendFileSync(join(folder, 'migrations', 'V3__create_projects.sql'), '-- edited\n');
-    await assertNotUpToDate(folder, /V3__create_projects\.sql: changed after it was applied/);
+    appendFileSync(join(folder, 'migrations', 'V1__create_projects.sql'), '-- edited\n');
+    await assertNotUpToDate(folder, /V1__create_projects\.sql: changed after it was applied/);
+  });
+
+  test("a pending migration of the framework's SQL (a newer server) is reported", async () => {
+    const sql = copyFrameworkSql();
+    writeFileSync(join(sql, 'migrations', 'V999__framework_change.sql'), 'SELECT 1;\n');
+    await assertNotUpToDate(DEMO_DB, /framework SQL, V999__framework_change\.sql: pending migration/, sql);
+  });
+
+  test("an edited framework migration is reported, not mixed up with the project's V1", async () => {
+    const sql = copyFrameworkSql();
+    appendFileSync(join(sql, 'migrations', 'V1__create_auth.sql'), '-- edited\n');
+    await assertNotUpToDate(DEMO_DB, /framework SQL, V1__create_auth\.sql: changed after it was applied/, sql);
   });
 
   test('a deleted function is reported', async () => {
@@ -90,7 +137,7 @@ describe('startup check', () => {
     await db.owner.unsafe('CREATE DATABASE never_migrated');
     const empty = db.pool(APP_USER, APP_PASSWORD, 1, 'never_migrated');
     try {
-      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /flyway_schema_history does not exist/);
+      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /ub_meta\.schema_history does not exist/);
     } finally {
       await empty.end();
     }
@@ -105,15 +152,17 @@ describe('request roles', () => {
       const asAnon = await roles.asUser(null, async (tx) => (await tx`SELECT current_user AS role`)[0]!.role);
       assert.equal(asAnon, 'anon');
 
-      const asUser = await roles.asUser(userId, async (tx) => (
-        await tx`SELECT current_user AS role, current_setting('app.user_id', true) AS id`
-      )[0]!);
+      const asUser = await roles.asUser(
+        userId,
+        async (tx) => (await tx`SELECT current_user AS role, current_setting('app.user_id', true) AS id`)[0]!,
+      );
       assert.deepEqual({ ...asUser }, { role: 'authenticated', id: userId });
 
       // Same (single) connection afterwards: back to the app account, no user id.
-      const asSystem = await roles.asSystem(async (tx) => (
-        await tx`SELECT current_user AS role, coalesce(current_setting('app.user_id', true), '') AS id`
-      )[0]!);
+      const asSystem = await roles.asSystem(
+        async (tx) =>
+          (await tx`SELECT current_user AS role, coalesce(current_setting('app.user_id', true), '') AS id`)[0]!,
+      );
       assert.deepEqual({ ...asSystem }, { role: APP_USER, id: '' });
     } finally {
       await roles.close();

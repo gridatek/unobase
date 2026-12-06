@@ -1,12 +1,14 @@
 -- Flyway callback: runs after every migrate (even when nothing was pending), with the owner account.
 -- See docs/migrations.md.
 --   1. Grants rights on schemas and tables (RLS still filters rows).
---   2. History table: read-only for the application (startup check), nothing for request roles.
+--   2. History tables (the framework's and the project's): read-only for the application (startup check), nothing for
+--      request roles.
 --   3. Fails if a table exists in public: public holds only exposed functions.
 DO $$
 DECLARE
     schema_name text;
     public_tables text;
+    history text;
 BEGIN
     FOR schema_name IN
         SELECT nspname FROM pg_namespace
@@ -29,9 +31,14 @@ BEGIN
         END IF;
     END LOOP;
 
-    EXECUTE format('REVOKE ALL ON %I.%I FROM anon, authenticated, %I',
-                   '${flyway:defaultSchema}', '${flyway:table}', '${app_user}');
-    EXECUTE format('GRANT SELECT ON %I.%I TO %I', '${flyway:defaultSchema}', '${flyway:table}', '${app_user}');
+    -- The two history tables, the framework's and the project's (docs/migrations.md): read-only for the app (its
+    -- startup check), nothing for request roles. Both every time: this callback runs after each of the two runs.
+    FOREACH history IN ARRAY ARRAY['ub_meta.schema_history', 'private.flyway_schema_history'] LOOP
+        IF to_regclass(history) IS NOT NULL THEN
+            EXECUTE format('REVOKE ALL ON %s FROM anon, authenticated, %I', history, '${app_user}');
+            EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');
+        END IF;
+    END LOOP;
 
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO public_tables
     FROM pg_class c

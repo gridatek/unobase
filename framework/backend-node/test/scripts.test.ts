@@ -19,13 +19,12 @@ function dbFolder(files: Record<string, string>): string {
 test('locations are the same as the migrate step', () => {
   assert.deepEqual(
     locations('/p/db', 'staging').map((l) => l.replaceAll('\\', '/')),
-    ['callbacks', 'migrations', 'functions', 'policies', 'seeds/shared', 'seeds/staging'].map((f) => `/p/db/${f}`),
+    ['migrations', 'functions', 'policies', 'seeds/shared', 'seeds/staging'].map((f) => `/p/db/${f}`),
   );
 });
 
 test('finds versioned and repeatable scripts, named like Flyway', () => {
   const db = dbFolder({
-    'callbacks/afterMigrate.sql': 'SELECT 1;',
     'migrations/V1__create_auth.sql': 'CREATE TABLE a ();',
     'migrations/V1_1__add_index.sql': 'SELECT 1;',
     'migrations/notes.txt': 'not sql',
@@ -59,9 +58,9 @@ test('a placeholder in a project script is refused', () => {
   assert.throws(() => findScripts(locations(db, 'local')), /R__uses_placeholder\.sql: placeholders/);
 });
 
-test('placeholders are allowed in callbacks', () => {
+test("placeholders are allowed in callbacks (the framework's, which are not migrations)", () => {
   const db = dbFolder({ 'callbacks/beforeMigrate.sql': "SELECT '${app_user}';" });
-  assert.deepEqual(findScripts(locations(db, 'local')), []);
+  assert.deepEqual(findScripts([join(db, 'callbacks')]), []);
 });
 
 test('an invalid version is refused', () => {

@@ -55,9 +55,14 @@ public class FunctionRegistry {
             ORDER BY p.proname
             """;
 
-    /** The last Flyway run: a new row is added each time a migration or a repeatable script is applied. */
-    private static final String HISTORY_VERSION =
-            "SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history";
+    /**
+     * The last Flyway runs: a row is added to a history table each time a migration or a repeatable script is
+     * applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
+     */
+    private static final String HISTORY_VERSION = """
+            SELECT (SELECT coalesce(max(installed_rank), 0) FROM ub_meta.schema_history)
+                 + (SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history)
+            """;
 
     public static final Duration DEFAULT_CHECK_INTERVAL = Duration.ofSeconds(1);
 

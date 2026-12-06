@@ -85,10 +85,14 @@ export class FunctionRegistry {
   }
 
   async #check(force: boolean): Promise<Map<string, RpcFunction>> {
-    // The last Flyway run: a new row is added each time a migration or a repeatable script is applied.
+    // The last Flyway runs: a row is added to a history table each time a migration or a repeatable script is
+    // applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
     const [{ version }] = (await this.#db.sql`
-      SELECT CAST(coalesce(max(installed_rank), 0) AS integer) AS version
-      FROM private.flyway_schema_history`) as unknown as [{ version: number }];
+      SELECT CAST(
+        (SELECT coalesce(max(installed_rank), 0) FROM ub_meta.schema_history)
+        + (SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history) AS integer) AS version`) as unknown as [
+      { version: number },
+    ];
     if (force || !this.#functions || version !== this.#version) {
       this.#functions = await this.#load();
       this.#version = version;

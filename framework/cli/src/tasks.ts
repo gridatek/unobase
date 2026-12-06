@@ -35,24 +35,32 @@ export function up(project: Project, full = false): void {
     compose(project, '--profile', 'full', 'up', '-d', '--build', '--wait');
     return;
   }
+  const all = services(project);
+  compose(project, 'up', '-d', '--wait', ...all.filter((s) => !MIGRATE_STEPS.includes(s)));
+  migrate(project, all);
+}
+
+/** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/migrations.md). */
+const MIGRATE_STEPS = ['migrate-framework', 'migrate'];
+
+/** `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway (docs/migrations.md). */
+export function migrate(project: Project, all = services(project)): void {
+  for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) {
+    compose(project, 'run', '--rm', '--no-deps', step);
+  }
+}
+
+/** The services of the project's compose.yaml. */
+function services(project: Project): string[] {
   const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.dir, encoding: 'utf8' });
   if ((listed.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-    throw new CliError(
-      'docker is not installed, or not on the PATH (unobase up runs the services with Docker Compose)',
-    );
+    throw new CliError('docker is not installed, or not on the PATH (unobase runs the services with Docker Compose)');
   }
   if (listed.error || listed.status !== 0) {
     throw new CliError(`docker compose config failed: ${listed.error?.message ?? listed.stderr.trim()}`);
   }
-  const services = listed.stdout.split(/\r?\n/).filter((s) => s !== '' && s !== 'migrate');
-  compose(project, 'up', '-d', '--wait', ...services);
-  if (listed.stdout.split(/\r?\n/).includes('migrate')) {
-    migrate(project);
-  }
+  return listed.stdout.split(/\r?\n/).filter((s) => s !== '');
 }
-
-/** `unobase migrate`: applies db/ with Flyway (docs/migrations.md). */
-export const migrate = (project: Project) => compose(project, 'run', '--rm', 'migrate');
 
 /** `unobase down`: stops every service; the data stays. */
 export const down = (project: Project) => compose(project, '--profile', 'full', 'down');

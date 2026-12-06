@@ -1,10 +1,26 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import type { Sql } from '../db.ts';
 import { checkPublicSchema } from '../public-schema-guard.ts';
 import { compareVersions, findScripts, locations, type Script, versionKey } from './scripts.ts';
 
-/** Flyway's default schema: project tables and the history table live here, never in public. */
+/** Flyway's default schema: project tables and the project's history table live here, never in public. */
 export const DEFAULT_SCHEMA = 'private';
 const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
+/** The history table of the framework's SQL (its own Flyway run, before the project's: docs/migrations.md). */
+export const FRAMEWORK_HISTORY_TABLE = 'ub_meta.schema_history';
+
+/**
+ * The framework's SQL (framework/sql): in the npm package, its own sql/ folder next to src/ and dist/
+ * (tools/stage-packages.ts); in this repository, framework/sql.
+ */
+export const FRAMEWORK_SQL = fileURLToPath(
+  [new URL('../../sql/', import.meta.url), new URL('../../../sql/', import.meta.url)].find((dir) =>
+    existsSync(new URL('migrations/', dir)),
+  ) ?? new URL('../../sql/', import.meta.url),
+);
 
 /** A row of Flyway's history table. */
 export interface AppliedMigration {
@@ -34,44 +50,59 @@ export class DatabaseNotUpToDateError extends Error {
 
 /**
  * Startup check: the app never migrates (Flyway runs before it starts, see docs/migrations.md), it only verifies,
- * read-only, that the database matches the project's `db/` folder. The Node version of MigrationCheck.java.
+ * read-only, that the database matches the framework's SQL (the one this server comes with) and the project's `db/`
+ * folder, each against its own history table. The Node version of MigrationCheck.java.
  *
  * Fails when a migration is pending or failed, when a repeatable script (function, policy, seed) changed since it
  * was applied, when an applied versioned script was edited or is missing, or when a table exists in `public`.
  *
  * @param sql a connection pool using the application's account
- * @returns the number of applied migrations
+ * @param frameworkSql the framework's SQL folder (callbacks, migrations, functions); tests change it
+ * @returns the number of applied migrations, the framework's and the project's
  */
-export async function verifyDatabase(sql: Sql, dbLocation: string, environment: string): Promise<number> {
-  let scripts: Script[];
+export async function verifyDatabase(
+  sql: Sql,
+  dbLocation: string,
+  environment: string,
+  frameworkSql: string = FRAMEWORK_SQL,
+): Promise<number> {
+  let framework: Script[];
+  let project: Script[];
   try {
-    scripts = findScripts(locations(dbLocation, environment));
+    framework = findScripts([join(frameworkSql, 'migrations'), join(frameworkSql, 'functions')]);
+    project = findScripts(locations(dbLocation, environment));
   } catch (e) {
     throw new DatabaseNotUpToDateError([(e as Error).message]);
   }
 
-  let applied: AppliedMigration[];
-  try {
-    applied = await sql<AppliedMigration[]>`
-      SELECT installed_rank, version, description, type, script, checksum, success
-      FROM private.flyway_schema_history
-      ORDER BY installed_rank`;
-  } catch (e) {
-    // 42P01: no such table; 3F000: no such schema.
-    const code = (e as { code?: string }).code;
-    if (code === '42P01' || code === '3F000') {
-      throw new DatabaseNotUpToDateError([`${HISTORY_TABLE} does not exist: the database was never migrated`]);
-    }
-    throw e;
-  }
-
-  const problems = compareWithHistory(scripts, applied);
+  const frameworkApplied = await history(sql, FRAMEWORK_HISTORY_TABLE);
+  const projectApplied = await history(sql, HISTORY_TABLE);
+  const problems = [
+    ...compareWithHistory(framework, frameworkApplied).map((p) => `framework SQL, ${p}`),
+    ...compareWithHistory(project, projectApplied),
+  ];
   if (problems.length > 0) {
     throw new DatabaseNotUpToDateError(problems);
   }
 
   await checkPublicSchema(sql);
-  return applied.filter((row) => row.success).length;
+  return [...frameworkApplied, ...projectApplied].filter((row) => row.success).length;
+}
+
+/** The rows of a history table; fails when there is none (never migrated). */
+async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
+  try {
+    return await sql.unsafe<AppliedMigration[]>(
+      `SELECT installed_rank, version, description, type, script, checksum, success FROM ${table} ORDER BY installed_rank`,
+    );
+  } catch (e) {
+    // 42P01: no such table; 3F000: no such schema.
+    const code = (e as { code?: string }).code;
+    if (code === '42P01' || code === '3F000') {
+      throw new DatabaseNotUpToDateError([`${table} does not exist: the database was never migrated`]);
+    }
+    throw e;
+  }
 }
 
 /**
@@ -125,7 +156,10 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
 
   // Applied versions with no local script. Versions above every local one are "future" migrations, which Flyway
   // ignores by default (applied by a newer release of the app, during a rolling deploy).
-  const latestLocal = versioned.map((s) => s.version!).sort(compareVersions).at(-1);
+  const latestLocal = versioned
+    .map((s) => s.version!)
+    .sort(compareVersions)
+    .at(-1);
   for (const [key, row] of appliedVersions) {
     if (row.type === 'BASELINE' || local.has(key)) {
       continue;

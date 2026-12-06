@@ -18,6 +18,7 @@ COPY --from=deps /workspace/node_modules node_modules
 COPY framework/backend-node/package.json framework/backend-node/package.json
 COPY framework/backend-node/src framework/backend-node/src
 COPY framework/spec framework/spec
+COPY framework/sql framework/sql
 COPY projects/demo/backend-node/package.json projects/demo/backend-node/package.json
 COPY projects/demo/backend-node/src projects/demo/backend-node/src
 COPY projects/demo/db db

@@ -57,7 +57,7 @@ class LeaseLost extends Error {}
  *
  * - claims due jobs with `ub_jobs.claim()` (SKIP LOCKED: instances never take the same job), up to the concurrency;
  * - woken by `ub_jobs.enqueue()` at commit (LISTEN), and checks every second for later and retried jobs;
- * - runs a job with its code handler, or else its SQL handler `ub_jobs_handlers.<kind>(jsonb)`, as the job's identity;
+ * - runs a job with its code handler, or else its SQL handler `private.job_<kind>(jsonb)` (the project's), as the job's identity;
  *   a SQL handler's changes are kept in one transaction with marking the job done;
  * - creates the jobs of due schedules every 5 seconds, and deletes old finished jobs every hour.
  */
@@ -264,7 +264,7 @@ export class JobWorker {
     await job.db(async (sql) => {
       // The kind matches KIND (checked by the table): a safe identifier.
       // The payload as is: postgres.js serializes jsonb parameters itself.
-      await sql.unsafe(`SELECT ub_jobs_handlers.${job.kind}($1::jsonb)`, [job.payload as never]);
+      await sql.unsafe(`SELECT private.job_${job.kind}($1::jsonb)`, [job.payload as never]);
       await sql`RESET ROLE`;
       const [done] = await sql<{ ok: boolean }[]>`SELECT ub_jobs.finish(${job.id}, ${job.attempt}) AS ok`;
       if (!done?.ok) {

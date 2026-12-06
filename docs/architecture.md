@@ -34,7 +34,7 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 | Piece | In SQL | Moved to code |
 |---|---|---|
 | An endpoint | `public.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (see below), or a custom endpoint |
-| A background job | `ub_jobs_handlers.<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](jobs.md)) |
+| A background job | `private.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](jobs.md)) |
 | A realtime event | `ub_realtime.publish()` in a function or trigger | The backend calls `ub_realtime.publish()` itself, in the **same transaction** as its change ([realtime.md](realtime.md)) |
 | A job | `ub_jobs.enqueue()` in a function or trigger | The backend calls `ub_jobs.enqueue()` in the same transaction as its change |
 

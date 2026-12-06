@@ -2,7 +2,7 @@
  * Builds the npm packages @unobase/server and @unobase/cli (released together, one version) into dist-packages/,
  * ready for `npm publish` (docs/cli.md, "Publishing"). Their source package.json files point at the TypeScript,
  * which Node runs in this repository but not from node_modules: the packages get the compiled JavaScript, the
- * framework's spec (server) and the starter SQL (CLI).
+ * framework's spec and SQL (server).
  *
  *   node tools/stage-packages.ts          # dist-packages/server, dist-packages/cli
  *   node tools/stage-packages.ts --pack   # and their .tgz files, as npm publish would send them
@@ -10,8 +10,6 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-
-import { STARTER_SQL } from '../framework/cli/src/create.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT = join(ROOT, 'dist-packages');
@@ -71,9 +69,12 @@ const serverDir = stage(
       './package.json': './package.json',
       '.': { types: './dist/index.d.ts', default: './dist/index.js' },
     },
-    files: ['dist', 'spec'],
+    files: ['dist', 'spec', 'sql'],
   },
-  [[join(ROOT, 'framework', 'spec'), 'spec']],
+  [
+    [join(ROOT, 'framework', 'spec'), 'spec'],
+    [join(ROOT, 'framework', 'sql'), 'sql'],
+  ],
 );
 
 const { private: _cp, bin: _b, ...cliRest } = cli;
@@ -87,9 +88,9 @@ const cliDir = stage(
     bin: { unobase: './dist/main.js' },
     // Exactly the server released with it: its templates and commands are made for that version.
     dependencies: { ...cli.dependencies, '@unobase/server': version },
-    files: ['dist', 'starter'],
+    files: ['dist'],
   },
-  STARTER_SQL.map(([from, to]) => [join(ROOT, 'projects', 'demo', 'db', from), join('starter', 'db', to)]),
+  [],
 );
 
 console.log(`Staged @unobase/server and @unobase/cli ${version}: ${serverDir}, ${cliDir}`);

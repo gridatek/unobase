@@ -1,7 +1,7 @@
 /**
  * The realtime SQL foundation (docs/realtime.md, step 1), on PostgreSQL migrated by Flyway with the demo's db/ folder:
  * events published from SQL with the change, the user and project channels, rollback, NOTIFY, permissions, and
- * ub_realtime.authorize. The backends' delivery (SSE, WebSocket) comes in the next steps. Needs Docker.
+ * private.realtime_authorize. The backends' delivery (SSE, WebSocket) comes in the next steps. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -114,7 +114,7 @@ test("deleting a project notifies its owner and the project's channel, in one tr
   );
 });
 
-test('ub_realtime.authorize decides who may subscribe, as the user (RLS)', async () => {
+test('private.realtime_authorize decides who may subscribe, as the user (RLS)', async () => {
   const alice = await newUser();
   const bob = await newUser();
   const project = await createProject(alice, 'Private');
@@ -125,7 +125,7 @@ test('ub_realtime.authorize decides who may subscribe, as the user (RLS)', async
         (
           await sql<
             { ok: boolean }[]
-          >`SELECT ub_realtime.authorize(${channel}) AS ok`
+          >`SELECT private.realtime_authorize(${channel}) AS ok`
         )[0]!.ok,
     );
 

@@ -305,7 +305,7 @@ paths:
           in: query
           description: >-
             Comma-separated channels, at most 20. `user` is the logged-in user's own channel; others are allowed by
-            the project's `ub_realtime.authorize(channel)` SQL function.
+            the project's `private.realtime_authorize(channel)` SQL function.
           schema: { type: string, default: user }
           example: user,project:5f0c3e9e-0000-4000-8000-000000000000
         - name: Last-Event-ID
@@ -325,7 +325,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: "`channel_forbidden`: `ub_realtime.authorize()` didn't allow one of the channels"
+          description: "`channel_forbidden`: `private.realtime_authorize()` didn't allow one of the channels"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

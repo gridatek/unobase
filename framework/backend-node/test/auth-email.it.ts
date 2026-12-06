@@ -209,6 +209,41 @@ describe('password reset', () => {
   });
 });
 
+describe("the project's email texts: private.auth_email(kind, link)", () => {
+  test('the hook replaces the texts of the kinds it answers; the others keep the defaults', async () => {
+    await db.owner.unsafe(`
+      CREATE FUNCTION private.auth_email(kind text, link text)
+      RETURNS TABLE (subject text, body text, html text)
+      LANGUAGE sql
+      AS $$
+          SELECT 'Welcome to Demo', 'Confirm here: ' || link, '<a href="' || link || '">Confirm</a>'
+          WHERE kind = 'verification'
+      $$`);
+    try {
+      const user = await signup();
+      const [email] = (
+        await db.owner<{ payload: QueuedEmail & { html: string } }[]>`
+        SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${user.email}`
+      ).map((r) => r.payload);
+      assert.equal(email!.subject, 'Welcome to Demo');
+      assert.match(email!.text, /^Confirm here: http:\/\/localhost:10100\/verify-email\?token=/);
+      assert.match(email!.html, /^<a href="http:\/\/localhost:10100\/verify-email\?token=/);
+      // Still a working link.
+      const link = await lastLink(user.email);
+      assert.equal((await new Client(server).post('/auth/verify-email', { token: link.token })).status, 200);
+
+      // No row for password_reset: the framework's text.
+      await new Client(server).post('/auth/forgot-password', { email: user.email });
+      assert.equal((await emailsTo(user.email)).at(-1)!.subject, 'Reset your password');
+    } finally {
+      await db.owner.unsafe('DROP FUNCTION private.auth_email(text, text)');
+    }
+    // Without the hook: the defaults again.
+    const other = await signup();
+    assert.equal((await emailsTo(other.email))[0]!.subject, 'Confirm your email address');
+  });
+});
+
 describe('UB_AUTH_REQUIRE_VERIFIED_EMAIL=true', () => {
   test('no session before the address is confirmed', async () => {
     const anon = new Client(strict);

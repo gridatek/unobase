@@ -36,7 +36,7 @@ public final class Channels {
 
     /**
      * Whether the user may subscribe to (or join) a channel: {@code user} always, {@code user:<id>} never (only
-     * through {@code user}), others when {@code ub_realtime.authorize(channel)}, run as the user, returns true.
+     * through {@code user}), others when {@code private.realtime_authorize(channel)}, run as the user, returns true.
      */
     public static boolean mayUse(UnobaseDb db, UUID userId, String name) {
         if (name.equals("user")) {
@@ -46,11 +46,11 @@ public final class Channels {
             return false;
         }
         try {
-            Boolean ok = db.asUser(userId, jdbc -> jdbc.sql("SELECT ub_realtime.authorize(?)")
+            Boolean ok = db.asUser(userId, jdbc -> jdbc.sql("SELECT private.realtime_authorize(?)")
                     .param(name).query(Boolean.class).optional().orElse(null));
             return Boolean.TRUE.equals(ok);
         } catch (RuntimeException e) {
-            // No authorize function (or no ub_realtime schema): only `user` is allowed.
+            // No private.realtime_authorize (the project's hook, docs/realtime.md): only `user` is allowed.
             String state = sqlState(e);
             if ("42883".equals(state) || "3F000".equals(state)) {
                 return false;

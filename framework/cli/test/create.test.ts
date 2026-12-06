@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { createProject, createStandalone, newProject, nextProjectNumber, STARTER_SQL, VERSION } from '../src/create.ts';
+import { createProject, createStandalone, newProject, nextProjectNumber, VERSION } from '../src/create.ts';
 import { CliError, parseEnv } from '../src/project.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
 let root: string;
 
-/** A copy of what create reads and changes: package.json, pom.xml, the demo's db/ and .env.example. */
+/** A copy of what create reads and changes: package.json, pom.xml and the demo's .env.example. */
 before(() => {
   root = mkdtempSync(join(tmpdir(), 'unobase-create-'));
   mkdirSync(join(root, 'tools'));
@@ -18,7 +18,6 @@ before(() => {
   for (const file of ['package.json', 'pom.xml', 'projects/demo/.env.example']) {
     cpSync(join(REPO, file), join(root, file));
   }
-  cpSync(join(REPO, 'projects/demo/db'), join(root, 'projects/demo/db'), { recursive: true });
 });
 
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -42,17 +41,20 @@ test('names, backends and Java packages are checked', () => {
   assert.throws(() => newProject('shop', 1, 'java', undefined, 'standalone'), /Maven Central/);
 });
 
-test('a Node project: the starter SQL, the next port block, the backend in the npm workspaces', () => {
+test('a Node project: its own db/ only, the next port block, the backend in the npm workspaces', () => {
   assert.equal(nextProjectNumber(join(root, 'projects')), 2);
   const created = createProject(root, 'shop', 'node');
   assert.equal(created.project.number, 2);
   assert.deepEqual(created.changed, ['package.json']);
 
-  // The framework's SQL, the same bytes as the demo's, renumbered.
-  for (const [from, to] of STARTER_SQL) {
-    assert.equal(read(`projects/shop/db/${to}`), read(`projects/demo/db/${from}`), to);
-  }
-  assert.ok(existsSync(join(root, 'projects/shop/db/functions/R__1_030_realtime_authorize.sql')));
+  // The framework's SQL is not copied (it comes with the framework, docs/migrations.md): db/ starts with a hook.
+  assert.ok(!existsSync(join(root, 'projects/shop/db/callbacks')));
+  assert.ok(existsSync(join(root, 'projects/shop/db/migrations/.gitkeep')));
+  assert.match(read('projects/shop/db/functions/R__1_010_realtime_authorize.sql'), /private\.realtime_authorize/);
+  const compose = read('projects/shop/compose.yaml');
+  assert.match(compose, /^ {2}migrate-framework:$/m);
+  assert.ok(compose.includes('- ../../framework/sql:/framework:ro'));
+  assert.match(read('projects/shop/backend-node/Dockerfile'), /^COPY framework\/sql framework\/sql$/m);
   assert.ok(existsSync(join(root, 'projects/shop/db/seeds/local/.gitkeep')));
 
   const env = parseEnv(read('projects/shop/.env.example'));
@@ -97,8 +99,8 @@ test('a standalone project: its own repository, @unobase/server from npm', () =>
   assert.deepEqual([created.project.number, created.project.layout, created.changed], [1, 'standalone', []]);
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
-  // The starter SQL comes from this repository's demo when the CLI runs from it (from starter/ in the npm package).
-  for (const [from, to] of STARTER_SQL) assert.equal(file(`db/${to}`), read(`projects/demo/db/${from}`), to);
+  // The framework's SQL comes with @unobase/server.
+  assert.ok(file('compose.yaml').includes('- ./node_modules/@unobase/server/sql:/framework:ro'));
 
   const pkg = JSON.parse(file('package.json'));
   assert.deepEqual(pkg.workspaces, ['backend-node']);

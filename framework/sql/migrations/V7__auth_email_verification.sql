@@ -1,4 +1,4 @@
--- Email verification and password reset (starter migration — owned by the project, change freely).
+-- Email verification and password reset (framework migration: never edited once released, see docs/migrations.md).
 -- See docs/authentication.md.
 
 -- When the user confirmed their address (opened the link of the verification email). Null: not yet.
