@@ -149,6 +149,63 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /auth/providers:
+    get:
+      tags: [auth]
+      operationId: providers
+      summary: The ways to log in, for the login buttons (docs/social-login.md)
+      security: []
+      responses:
+        '200':
+          description: Email and password login is on or off; the login providers that are on
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [password, providers]
+                properties:
+                  password: { type: boolean }
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, examples: [google] }
+                        name: { type: string, examples: [Google] }
+
+  /auth/providers/{provider}/login:
+    get:
+      tags: [auth]
+      operationId: loginWithProvider
+      summary: Starts a login with a provider, in the browser that opens it
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+        - name: redirect
+          in: query
+          description: A path of the app to come back to (default /); anything else gives /
+          schema: { type: string }
+        - name: mode
+          in: query
+          description: token, for clients without cookies; the app gets ?login_code= instead of the session cookie
+          schema: { type: string, enum: [token] }
+      responses:
+        '302': { description: To the provider's page }
+        '404': { description: '`not_found`: no such provider, or it is off' }
+
+  /auth/providers/finish:
+    get:
+      tags: [auth]
+      operationId: finishProviderLogin
+      summary: Token mode, after the provider's callback - the session becomes a one-time code
+      security: []
+      parameters:
+        - { name: redirect, in: query, schema: { type: string } }
+      responses:
+        '302':
+          description: To the app's redirect path with ?login_code= (valid 1 minute, once), or to /login?error=no_session
+
   /auth/verify-email:
     post:
       tags: [auth]

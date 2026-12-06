@@ -5,6 +5,25 @@ import { isOrigin } from './cors.ts';
 /**
  * Unobase settings, read from environment variables (docs/configuration.md).
  */
+/** A provider's OAuth application: from its console. */
+export interface OAuthClient {
+  clientId: string;
+  clientSecret: string;
+}
+
+/** The login providers that are on (docs/social-login.md). */
+export interface LoginProviders {
+  google?: OAuthClient;
+  /** `tenant`: `common` (default), `consumers`, `organizations` or a tenant id. */
+  microsoft?: OAuthClient & { tenant: string };
+  /** Apple's client secret is a JWT the backend signs with this key (`privateKey`: the .p8 file's PEM). */
+  apple?: { clientId: string; teamId: string; keyId: string; privateKey: string };
+  github?: OAuthClient;
+  facebook?: OAuthClient;
+  /** Any OpenID Connect provider, found from its issuer's discovery document; `name`: the button's label. */
+  oidc?: OAuthClient & { issuer: string; name: string };
+}
+
 /** The deployments, matching the `db/seeds/<environment>` folders. */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
@@ -24,6 +43,11 @@ export interface UnobaseConfig {
    * `/reset-password`, docs/authentication.md). Required.
    */
   appUrl: string;
+  /**
+   * `UB_BACKEND_URL`: the API's public URL, where login providers send users back (`/auth/callback/<provider>`,
+   * docs/social-login.md). Default: `UB_APP_URL`, the frontend forwarding `/auth` to the backend (same origin).
+   */
+  backendUrl: string;
   db: {
     host: string;
     port: number;
@@ -58,6 +82,10 @@ export interface UnobaseConfig {
      * answers 403 `email_not_verified`). Default false.
      */
     requireVerifiedEmail: boolean;
+    /** `UB_AUTH_PASSWORD_LOGIN`: email and password login (default true); false: the password endpoints answer 404. */
+    passwordLogin: boolean;
+    /** The login providers that are on (docs/social-login.md): each one whose settings are set. */
+    providers: LoginProviders;
   };
   cors: {
     /**
@@ -226,6 +254,41 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     );
   }
 
+  const backendUrl = optional('UB_BACKEND_URL') || appUrl;
+  if (optional('UB_BACKEND_URL') && !APP_URL.test(backendUrl)) {
+    problems.push(`UB_BACKEND_URL must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
+  }
+
+  // A provider is on when any of its settings is set; then all of them are required (docs/social-login.md).
+  const provider = <K extends string>(prefix: string, keys: readonly K[]): Record<K, string> | undefined => {
+    const names = keys.map((key) => `UB_AUTH_${prefix}_${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}`);
+    if (names.every((name) => optional(name) === '')) return undefined;
+    return Object.fromEntries(keys.map((key, i) => [key, get(names[i]!)])) as Record<K, string>;
+  };
+  const oauth = ['clientId', 'clientSecret'] as const;
+  const providers: LoginProviders = {};
+  const google = provider('GOOGLE', oauth);
+  if (google) providers.google = google;
+  const microsoft = provider('MICROSOFT', oauth);
+  if (microsoft) providers.microsoft = { ...microsoft, tenant: optional('UB_AUTH_MICROSOFT_TENANT') || 'common' };
+  const apple = provider('APPLE', ['clientId', 'teamId', 'keyId', 'privateKey'] as const);
+  if (apple) providers.apple = { ...apple, privateKey: apple.privateKey.replaceAll('\\n', '\n') };
+  const github = provider('GITHUB', oauth);
+  if (github) providers.github = github;
+  const facebook = provider('FACEBOOK', oauth);
+  if (facebook) providers.facebook = facebook;
+  const oidc = provider('OIDC', ['issuer', 'clientId', 'clientSecret'] as const);
+  if (oidc) {
+    if (oidc.issuer && !APP_URL.test(oidc.issuer)) {
+      problems.push(`UB_AUTH_OIDC_ISSUER must be an http(s) URL without a trailing slash, got: ${oidc.issuer}`);
+    }
+    providers.oidc = { ...oidc, name: optional('UB_AUTH_OIDC_NAME') || 'Single sign-on' };
+  }
+  const passwordLogin = bool('UB_AUTH_PASSWORD_LOGIN', 'true');
+  if (!passwordLogin && Object.keys(providers).length === 0) {
+    problems.push('UB_AUTH_PASSWORD_LOGIN=false needs a login provider (docs/social-login.md): nobody could log in');
+  }
+
   const authSecret = get('UB_AUTH_SECRET');
   if (authSecret && authSecret.length < 32) {
     problems.push('UB_AUTH_SECRET must have at least 32 characters (e.g. openssl rand -base64 32)');
@@ -244,6 +307,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     environment: environment as Environment,
     port: int('UB_BACKEND_PORT', '8080'),
     appUrl,
+    backendUrl,
     db: {
       host: get('UB_DB_HOST', 'localhost'),
       port: int('UB_DB_PORT', '5432'),
@@ -262,6 +326,8 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       sessionDays: 30,
       cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
       requireVerifiedEmail: bool('UB_AUTH_REQUIRE_VERIFIED_EMAIL', 'false'),
+      passwordLogin,
+      providers,
     },
     cors: { origins: corsOrigins },
     realtime: {

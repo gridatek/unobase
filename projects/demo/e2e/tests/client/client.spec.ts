@@ -42,6 +42,19 @@ test('signup, me, logout, login', async () => {
   expect(await client.auth.me()).toEqual(session.user);
 });
 
+test('the ways to log in: the password, no provider in the demo; the login methods of a user', async () => {
+  const client = await loggedIn();
+  expect(await client.auth.providers()).toEqual({ password: true, providers: [] });
+  const methods = await client.auth.loginMethods();
+  expect(methods.map((m) => m.provider)).toEqual(['credential']);
+  // Token mode, outside a browser: the URL to open, coming back through the backend with a one-time code.
+  const url = new URL(client.auth.loginWith('google', { redirect: '/projects' }));
+  expect(url.pathname).toBe('/auth/providers/google/login');
+  expect(Object.fromEntries(url.searchParams)).toEqual({ redirect: '/projects', mode: 'token' });
+  expect(await client.auth.completeLogin('http://localhost/projects')).toBeNull();
+  await expect(client.auth.unlink('credential')).rejects.toMatchObject({ status: 400 });
+});
+
 test('a saved token can be reused by a new client', async () => {
   const first = newClient();
   const { user, token } = await first.auth.signup(uniqueEmail(), PASSWORD);

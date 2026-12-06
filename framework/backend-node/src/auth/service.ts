@@ -47,10 +47,28 @@ export class AuthService {
     this.#db = db;
     this.#requireVerifiedEmail = config.auth.requireVerifiedEmail;
     this.#appUrl = config.appUrl;
-    this.#auth = createBetterAuth(db.sql, config, async (user, token) => {
-      const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-      await db.sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+    this.#auth = createBetterAuth(db.sql, config, {
+      sendResetPassword: async (user, token) => {
+        const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        await db.sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+      },
+      sendVerification: async (user) => {
+        await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
+      },
     });
+  }
+
+  /**
+   * Token mode's one-time code (docs/social-login.md): for the session a provider login just opened (its token, from
+   * the session cookie), a code valid one minute, exchanged by the client at `POST /auth/one-time-token/verify`.
+   * Null without a valid session.
+   */
+  async oneTimeCode(token: string | null): Promise<string | null> {
+    if (!token || token.trim() === '' || !(await this.#session(token))) {
+      return null;
+    }
+    const { token: code } = await this.#auth.api.generateOneTimeToken({ headers: bearer(token) });
+    return code;
   }
 
   /** The Better Auth instance, for what today's endpoints don't cover. */

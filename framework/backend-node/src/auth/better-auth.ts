@@ -1,12 +1,30 @@
 import { betterAuth } from 'better-auth';
-import { bearer } from 'better-auth/plugins';
+import { bearer, genericOAuth, oneTimeToken } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
-import type { UnobaseConfig } from '../config.ts';
+import type { LoginProviders, UnobaseConfig } from '../config.ts';
 import type { Sql } from '../db.ts';
+import { appleClientSecret } from './apple.ts';
 
-/** The link of a reset email, given by Better Auth to the callback, sent by AuthService. */
-export type SendResetPassword = (user: { id: string; email: string }, token: string) => Promise<void>;
+/** What Better Auth calls back into AuthService for: the emails, sent from SQL with links to the frontend. */
+export interface AuthCallbacks {
+  /** The link of a reset email, given by Better Auth. */
+  sendResetPassword(user: { id: string; email: string }, token: string): Promise<void>;
+  /** A user created by a login provider that doesn't vouch for the email (Facebook): the verification email. */
+  sendVerification(user: { id: string; email: string }): Promise<void>;
+}
+
+/** The generic OpenID Connect provider's id (`UB_AUTH_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
+export const OIDC_PROVIDER = 'oidc';
+
+/** Better Auth's paths for login providers (docs/social-login.md): only these of its endpoints are served. */
+export const SOCIAL_PATHS = {
+  /** Open: start a login, come back from the provider, exchange token mode's one-time code. */
+  open: ['/auth/sign-in/social', '/auth/one-time-token/verify'],
+  openPrefixes: ['/auth/callback/'],
+  /** Login required: the user's ways to log in, linking and unlinking. */
+  user: ['/auth/list-accounts', '/auth/link-social', '/auth/unlink-account'],
+} as const;
 
 /** How long a password reset link works, in seconds (docs/authentication.md). */
 export const RESET_PASSWORD_SECONDS = 60 * 60;
@@ -14,15 +32,25 @@ export const RESET_PASSWORD_SECONDS = 60 * 60;
 /**
  * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
  * `verifications` and `rate_limits` (framework/sql/migrations V1 and V7), with uuid ids, through the app's own
- * postgres.js pool. Its HTTP handler is not mounted: today's `/auth/*` endpoints call it on the server (auth.api).
+ * postgres.js pool. The email and password endpoints (`/auth/signup`, …) call it on the server (auth.api); of its
+ * own HTTP endpoints, only the login providers' are served (SOCIAL_PATHS, docs/social-login.md).
  */
-export function createBetterAuth(sql: Sql, config: UnobaseConfig, sendResetPassword: SendResetPassword) {
+export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: AuthCallbacks) {
   const auth = config.auth;
+  const providers = auth.providers;
   return betterAuth({
-    baseURL: `http://localhost:${config.port}`,
+    baseURL: config.backendUrl,
     basePath: '/auth',
     secret: auth.secret,
-    trustedOrigins: [config.appUrl, ...config.cors.origins],
+    trustedOrigins: [
+      config.appUrl,
+      config.backendUrl,
+      ...config.cors.origins,
+      // Apple sends the user back with a POST from its own page.
+      ...(providers.apple ? ['https://appleid.apple.com'] : []),
+    ],
+    // Errors of a provider login without an errorCallbackURL: the frontend's login page, ?error=<code>.
+    onAPIError: { errorURL: `${config.appUrl}/login` },
     telemetry: { enabled: false },
     logger: { level: 'error' },
     database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub_auth' },
@@ -53,6 +81,11 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, sendResetPassw
     },
     account: {
       modelName: 'accounts',
+      // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
+      // the user's own email is verified (docs/social-login.md, "Linking accounts"). The last way to log in can't be
+      // removed. The provider's tokens are encrypted with UB_AUTH_SECRET.
+      accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
+      encryptOAuthTokens: true,
       fields: {
         accountId: 'account_id',
         providerId: 'provider_id',
@@ -71,8 +104,9 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, sendResetPassw
       fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
     },
     rateLimit: { storage: 'database', modelName: 'rate_limits', fields: { lastRequest: 'last_request' } },
+    socialProviders: socialProviders(providers),
     emailAndPassword: {
-      enabled: true,
+      enabled: auth.passwordLogin,
       // Checked by AuthService first, with today's error codes.
       minPasswordLength: 8,
       maxPasswordLength: 128,
@@ -80,10 +114,78 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, sendResetPassw
       autoSignIn: !auth.requireVerifiedEmail,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: ({ user, token }) => sendResetPassword(user, token),
+      sendResetPassword: ({ user, token }) => callbacks.sendResetPassword(user, token),
     },
-    plugins: [bearer()],
+    databaseHooks: {
+      user: {
+        create: {
+          // Signup sends its own; a provider that doesn't vouch for the email gets the user the same email.
+          after: async (user, context) => {
+            if (!user.emailVerified && context?.path !== '/sign-up/email') {
+              await callbacks.sendVerification(user);
+            }
+          },
+        },
+      },
+    },
+    plugins: [
+      bearer(),
+      // Token mode (docs/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
+      oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
+      ...(providers.oidc
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: OIDC_PROVIDER,
+                  name: providers.oidc.name,
+                  discoveryUrl: `${providers.oidc.issuer}/.well-known/openid-configuration`,
+                  clientId: providers.oidc.clientId,
+                  clientSecret: providers.oidc.clientSecret,
+                  scopes: ['openid', 'email', 'profile'],
+                  pkce: true,
+                },
+              ],
+            }),
+          ]
+        : []),
+    ],
   });
+}
+
+/** Better Auth's built-in providers, from the settings (the generic OpenID Connect one is a plugin). */
+function socialProviders(providers: LoginProviders) {
+  return {
+    ...(providers.google && { google: { ...providers.google, prompt: 'select_account' as const } }),
+    ...(providers.microsoft && {
+      microsoft: {
+        clientId: providers.microsoft.clientId,
+        clientSecret: providers.microsoft.clientSecret,
+        tenantId: providers.microsoft.tenant,
+      },
+    }),
+    ...(providers.apple && {
+      apple: { clientId: providers.apple.clientId, clientSecret: appleClientSecret(providers.apple) },
+    }),
+    ...(providers.github && { github: providers.github }),
+    ...(providers.facebook && { facebook: providers.facebook }),
+  };
+}
+
+/** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */
+export function providerList(providers: LoginProviders): { id: string; name: string }[] {
+  const names: Record<string, string> = {
+    google: 'Google',
+    microsoft: 'Microsoft',
+    apple: 'Apple',
+    github: 'GitHub',
+    facebook: 'Facebook',
+  };
+  const list = Object.keys(names)
+    .filter((id) => providers[id as keyof LoginProviders])
+    .map((id) => ({ id, name: names[id]! }));
+  if (providers.oidc) list.push({ id: OIDC_PROVIDER, name: providers.oidc.name });
+  return list;
 }
 
 export type BetterAuth = ReturnType<typeof createBetterAuth>;

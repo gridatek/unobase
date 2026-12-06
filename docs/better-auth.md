@@ -1,6 +1,6 @@
 # Authentication on Better Auth (Node)
 
-> Status: **step 1 built** (2026-12-06): the core, under today's `/auth/*` endpoints. Steps 2–6 (the plugins) are not built yet.
+> Status: **steps 1 and 2 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login in the backend and the client ([social-login.md](social-login.md)). Steps 3–6 are not built yet.
 
 See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
@@ -54,9 +54,9 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 | Path | What |
 |---|---|
 | `POST /auth/signup`, `/auth/login`, `/auth/logout`, `GET /auth/me`, `POST /auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` | **Today's endpoints, kept** with the same requests and answers, implemented by calling Better Auth on the server (`auth.api.signInEmail(…)`, …). The client and the E2E tests keep one API |
-| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/email-otp/…`, `/auth/passkey/…`, `/auth/two-factor/…`, …) | **New features**, served by Better Auth directly (its handler mounted at `/auth`, after ours) |
+| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …; later `/auth/email-otp/…`, `/auth/passkey/…`, …) | **New features**, served by Better Auth directly (its handler, after ours). Only the paths a step turns on are served (`SOCIAL_PATHS` in `src/auth/better-auth.ts`); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
 
-The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Both appear in the API document ([openapi.md](openapi.md)), Better Auth's from its OpenAPI plugin.
+The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours appear in the API document ([openapi.md](openapi.md)); Better Auth's are described in the pages of their step ([social-login.md](social-login.md#endpoints)).
 
 ## Emails
 
@@ -81,11 +81,12 @@ Each step: a framework migration for the plugin's tables, the schema test, integ
 |---|---|
 | `UB_AUTH_SECRET` | **New, required:** signs cookies and encrypts secrets (32 random bytes). The CLI writes a fresh one into a new project's `.env`. Losing it logs everyone out and breaks two-factor |
 | Today's auth settings | Unchanged (`UB_AUTH_REQUIRE_VERIFIED_EMAIL`, `UB_AUTH_COOKIE_SECURE`, …) |
-| Per plugin | As in the design pages (`UB_AUTH_GOOGLE_CLIENT_ID`, `UB_AUTH_PASSKEYS`, …) |
+| Per plugin | As in the design pages (`UB_AUTH_GOOGLE_CLIENT_ID`, …: [social-login.md](social-login.md#providers); later `UB_AUTH_PASSKEYS`, …) |
+| `UB_BACKEND_URL` | The API's public URL, where providers send users back. Default `UB_APP_URL` |
 
 ## The client
 
-Today's methods (`auth.login`, `auth.signup`, …) don't change. New features get methods on `client.auth` (`loginWith('google')`, `emailLogin`, `passkeys`, `twoFactor`, …) calling Better Auth's endpoints; whether they wrap Better Auth's own client or call its endpoints directly is decided at step 2 (smaller bundle vs less code).
+Today's methods (`auth.login`, `auth.signup`, …) don't change. New features get methods on `client.auth` (`loginWith('google')`, `loginMethods`, `link`, …; later `emailLogin`, `passkeys`, `twoFactor`) that call Better Auth's endpoints directly, without its client library: the client stays without dependencies (decided at step 2).
 
 ## First: a spike
 
