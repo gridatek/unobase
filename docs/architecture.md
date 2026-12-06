@@ -12,7 +12,7 @@ Unobase is **not a hosted platform like Supabase**. It is a framework that helps
 
 ## Goals
 
-1. **Easy, cheap deployment** — a single app and a database, not a stack of containers.
+1. **Easy, cheap deployment** — a single app and a database, not a stack of containers. Unobase ships guides, not deploy tooling ([deployment.md](deployment.md#guides)).
 2. **No serverless functions** — business logic starts in PostgreSQL functions, to keep costs low while a project has few users, and can move to the backend's own code at any time (see [Where the logic lives](#where-the-logic-lives-sql-to-start-code-always-possible)), in a normal, always-running app.
 
 ## Access rule
@@ -132,4 +132,3 @@ projects/
 ## Later
 
 - **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
-- **Deployment** — the frontend is decided ([deployment.md](deployment.md): one build, `config.json`, any static host, the API on the same origin or its own); the backend and the database are to be discussed.

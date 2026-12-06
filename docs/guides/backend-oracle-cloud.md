@@ -1,0 +1,168 @@
+# Guide: the backend on an Oracle Cloud VM
+
+> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](../deployment.md#guides)). One VM on Oracle Cloud's free tier runs the backend's Docker image; a Cloudflare Tunnel gives it HTTPS without opening a port.
+
+See also: [hosted-postgres.md](hosted-postgres.md) · [frontend-cloudflare.md](frontend-cloudflare.md) · [configuration.md](../configuration.md) · [backend.md](../backend.md)
+
+```text
+GitHub Actions ── build the image (Arm) ──> ghcr.io
+               └─ ssh: pull, restart ──> Oracle Cloud VM: backend + cloudflared
+browser ──> https://api.example.com ──> Cloudflare ──tunnel──> backend:8080 ──> hosted PostgreSQL
+```
+
+## 1. The VM
+
+1. In the Oracle Cloud console, create an instance (Compute → Instances):
+   - **Shape:** `VM.Standard.A1.Flex` (Ampere, Arm), marked Always Free. 1 OCPU and 6 GB are plenty for one backend. Oracle lowered the free Ampere allowance in 2026: check your tenancy's current limits.
+   - **Image:** Ubuntu 24.04.
+   - **Region:** the database's, or the nearest one ([hosted-postgres.md](hosted-postgres.md#1-create-the-database)).
+   - **SSH key:** your public key, and a second key made for GitHub Actions (`ssh-keygen -t ed25519 -f deploy -N ""`): add `deploy.pub` to `~/.ssh/authorized_keys` on the VM afterwards.
+2. **No port to open** besides SSH (open by default): the tunnel connects out to Cloudflare.
+3. Install Docker:
+
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   sudo usermod -aG docker ubuntu   # then log in again
+   sudo mkdir -p /opt/myapp && sudo chown ubuntu: /opt/myapp
+   ```
+
+## 2. HTTPS with a Cloudflare Tunnel
+
+The domain is on Cloudflare (the frontend is too: [frontend-cloudflare.md](frontend-cloudflare.md)).
+
+1. In the Cloudflare dashboard, create a tunnel (Zero Trust → Networks → Tunnels, type cloudflared) and copy its **token**.
+2. Give it a public hostname: `api.example.com` → service `http://backend:8080` (the backend's container, in the same Compose file below).
+
+Through Cloudflare:
+
+- **Live channels and events work:** WebSockets pass through the tunnel, and both channels send something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../realtime.md)).
+- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `UB_STORAGE_MAX_FILE_SIZE_MB` at 100 or less ([storage.md](../storage.md#limits)).
+
+**Without Cloudflare:** Caddy in front of the backend gets a certificate by itself. Then open ports 80 and 443 twice: in the VCN's security list, and on the VM, whose Ubuntu image blocks them with iptables.
+
+## 3. The files on the VM
+
+`/opt/myapp/compose.yaml`:
+
+```yaml
+services:
+  backend:
+    image: ghcr.io/<owner>/<repository>-backend:latest
+    restart: unless-stopped
+    env_file: backend.env
+    volumes:
+      - storage:/app/data/storage   # files on the VM's disk: only with UB_STORAGE_TYPE=local
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}   # from /opt/myapp/.env
+    depends_on: [backend]
+
+volumes:
+  storage:
+```
+
+`/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
+
+`/opt/myapp/backend.env`, the backend's settings ([configuration.md](../configuration.md)):
+
+```bash
+UB_ENV=production
+UB_APP_URL=https://app.example.com
+UB_BACKEND_URL=https://api.example.com
+UB_CORS_ORIGINS=https://app.example.com
+UB_AUTH_SECRET=...                  # openssl rand -base64 32; changing it logs everyone out
+
+# The database (hosted-postgres.md): the backend's own account, never the owner.
+UB_DB_HOST=ep-example-123456.eu-central-1.aws.neon.tech
+UB_DB_PORT=5432
+UB_DB_NAME=myapp
+UB_DB_APP_USER=myapp_app
+UB_DB_APP_PASSWORD=...
+PGSSLMODE=verify-full
+
+# Files on Cloudflare R2 (storage.md). Or UB_STORAGE_TYPE=local: the volume above, backed up by you.
+UB_STORAGE_TYPE=s3
+UB_S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+UB_S3_REGION=auto
+UB_S3_BUCKET=myapp
+UB_S3_PUBLIC_BUCKET=myapp-public
+UB_S3_ACCESS_KEY=...
+UB_S3_SECRET_KEY=...
+
+# Email (email.md): a transactional provider over SMTP.
+UB_SMTP_HOST=smtp-relay.brevo.com
+UB_SMTP_PORT=587
+UB_SMTP_SECURITY=starttls
+UB_SMTP_USERNAME=...
+UB_SMTP_PASSWORD=...
+UB_EMAIL_FROM=My App <no-reply@example.com>
+```
+
+- **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](../deployment.md#b-the-api-on-its-own-origin)).
+- **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage.md](../storage.md#setting-up-the-public-bucket)).
+- **Email:** Oracle Cloud blocks outgoing port 25; providers take 587 (`starttls`) or 465 (`tls`).
+- **Dev mode is off** in the image (`UB_DEV_MODE=false`): no API docs, secure cookie, no internals in errors.
+- Keep both files readable only by you: `chmod 600 /opt/myapp/.env /opt/myapp/backend.env`.
+
+**The image is private** on GitHub's registry by default: log the VM in once with a token that can read packages (a classic personal access token with `read:packages`):
+
+```bash
+echo <token> | docker login ghcr.io -u <github user> --password-stdin
+```
+
+## 4. Build and deploy from GitHub Actions
+
+The second job of `.github/workflows/deploy.yml`, after the database's migrate job ([hosted-postgres.md](hosted-postgres.md#2-migrate-from-github-actions)). Add these secrets to the `production` environment:
+
+| Secret | Value |
+|---|---|
+| `VM_HOST` | The VM's public IP address |
+| `VM_SSH_KEY` | The private key `deploy` made in step 1 |
+| `VM_KNOWN_HOSTS` | `ssh-keyscan <VM's IP>`, run once from your machine |
+
+```yaml
+  backend:
+    needs: migrate
+    runs-on: ubuntu-24.04-arm   # the VM is Arm: build the image natively
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and push the image
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-backend"
+          docker build -f backend-node/Dockerfile -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" .
+          docker push --all-tags "$IMAGE"
+      - name: Restart the backend on the VM
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$VM_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          echo "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy "ubuntu@$VM_HOST" \
+            'cd /opt/myapp && docker compose pull backend && docker compose up -d --wait backend'
+```
+
+- **The Dockerfile** is the one `unobase create` made: `backend-node/Dockerfile`, built from the project's folder. Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend-node/Dockerfile`.
+- **`--wait`** waits for the image's health check (`/actuator/health`): a backend that refuses to start, for example because the database isn't migrated, fails the job.
+- **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../realtime.md)).
+- **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
+
+## 5. Check
+
+```bash
+curl https://api.example.com/actuator/health     # {"status":"UP"}
+ssh ubuntu@<VM> 'cd /opt/myapp && docker compose logs --tail 50 backend'
+```
+
+The log at startup names the environment, the database's state (`database is up to date`), the storage and the email settings, and lists every warning.

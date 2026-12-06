@@ -1,8 +1,26 @@
 # Deployment
 
-> Status: the **frontend** is decided and built: one build for every environment, served by any static host, with the API on the same origin or its own. The backend and the database (where they run, migrations before a deploy, HTTPS) are still to be discussed.
+> Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend image and a PostgreSQL database, and each goes where you like. This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
 
-See also: [configuration.md](configuration.md) · [client.md](client.md) · [authentication.md](authentication.md) · [realtime.md](realtime.md)
+See also: [configuration.md](configuration.md) · [client.md](client.md) · [authentication.md](authentication.md) · [realtime.md](realtime.md) · [migrations.md](migrations.md#production-migrate-in-ci-then-deploy)
+
+## Guides
+
+One cheap stack, each piece on its own service:
+
+```text
+browser ──> https://app.example.com   Cloudflare: the frontend's static files
+        └─> https://api.example.com   Cloudflare Tunnel ──> Oracle Cloud VM: the backend's image
+                                                               └──> hosted PostgreSQL (Neon, …)
+```
+
+| Guide | Covers |
+|---|---|
+| [PostgreSQL on a hosted database](guides/hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups |
+| [The backend on an Oracle Cloud VM](guides/backend-oracle-cloud.md) | The free Arm VM, Docker, HTTPS with a Cloudflare Tunnel, the settings, files on R2, building and restarting from GitHub Actions |
+| [The frontend on Cloudflare](guides/frontend-cloudflare.md) | Static assets on a Worker, `config.json`, the custom domain, deploying from GitHub Actions |
+
+One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones, so the running version keeps working. The guides are a starting point: another host for any piece changes only that piece.
 
 ## The frontend
 

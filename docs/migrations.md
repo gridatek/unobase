@@ -1,6 +1,6 @@
 # Migrations
 
-> Status: built for local development, CI and tests (`demo` project). The production step (Flyway in GitHub Actions before a deploy) comes with [deployment](architecture.md#later).
+> Status: built for local development, CI and tests (`demo` project). In production, a GitHub Actions job runs Flyway before the deploy: the workflow is in the [hosted PostgreSQL guide](guides/hosted-postgres.md#2-migrate-from-github-actions).
 
 See also: [database-structure.md](database-structure.md) (what the `db/` files contain) · [backend.md](backend.md) · [configuration.md](configuration.md)
 
@@ -66,7 +66,7 @@ push to main → build + tests → flyway migrate (production DB) → deploy the
 
 - **A failed migration stops the deploy**, so the previous version keeps running.
 - The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release. The same goes for exposed functions: the running version keeps its list of functions (with dev mode off it is read once), so add a new function or new optional arguments rather than renaming a function or its arguments.
-- CI must reach the production database: directly for a managed Postgres, or through an SSH tunnel for a database on a VPS. That's decided with [deployment](architecture.md#later).
+- CI must reach the production database: directly for a hosted PostgreSQL ([the guide](guides/hosted-postgres.md#2-migrate-from-github-actions)), or through an SSH tunnel for a database on a VM.
 
 ## Flyway configuration
 

@@ -117,4 +117,4 @@ Callbacks (`framework/sql/callbacks`) are not migrations and are not checked. It
 
 ## Still open
 
-- Where the production database lives (managed Postgres or the same VPS): part of the deployment discussion.
+- Where the production database lives is the project's choice: a hosted PostgreSQL in the guides ([deployment.md](deployment.md#guides)).

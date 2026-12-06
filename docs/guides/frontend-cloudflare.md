@@ -1,0 +1,80 @@
+# Guide: the frontend on Cloudflare
+
+> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](../deployment.md#guides)). The frontend's static files go to Cloudflare as a Worker with static assets, and call the API on its own subdomain.
+
+See also: [deployment.md](../deployment.md#the-frontend) · [backend-oracle-cloud.md](backend-oracle-cloud.md) · [hosted-postgres.md](hosted-postgres.md) · [client.md](../client.md)
+
+The frontend is `https://app.example.com`, the backend `https://api.example.com` ([backend-oracle-cloud.md](backend-oracle-cloud.md)): two subdomains of one domain, so the session cookie works across them, with CORS on the backend (`UB_CORS_ORIGINS=https://app.example.com`, [deployment.md](../deployment.md#b-the-api-on-its-own-origin)).
+
+## 1. `wrangler.jsonc`
+
+In the frontend's folder (Wrangler, Cloudflare's command, as a dev dependency: `npm install -D wrangler`):
+
+```jsonc
+{
+  "name": "myapp",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The build's output: the folder with index.html (Angular: dist/<project>/browser).
+    "directory": "./dist/browser",
+    // Any path that isn't a file gets index.html: the app's own routes, and links in emails (/verify-email, …).
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "app.example.com", "custom_domain": true }]
+}
+```
+
+Static files only: no Worker code to write.
+
+## 2. `config.json`
+
+One build for every environment: the app reads the backend's URL at startup from `config.json` ([deployment.md](../deployment.md#the-frontend)). The deploy job writes it after the build (step 3).
+
+So that a change applies on the next page load, a `_headers` file next to `index.html` (in Angular's `public/` folder, copied into the build) turns caching off for it:
+
+```text
+/config.json
+  Cache-Control: no-store
+```
+
+## 3. Deploy from GitHub Actions
+
+The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-oracle-cloud.md](backend-oracle-cloud.md#4-build-and-deploy-from-github-actions)), so that a new frontend never calls an old API. Add to the `production` environment:
+
+| Secret | Value |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | An API token made from the template "Edit Cloudflare Workers" |
+| `CLOUDFLARE_ACCOUNT_ID` | The account's id (on the dashboard's overview) |
+
+```yaml
+  frontend:
+    needs: backend
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm run build   # the frontend's build
+      - name: This environment's config.json
+        run: |
+          echo '{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com" }' \
+            > dist/browser/config.json
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+- **`storageUrl`**: the public bucket's domain, where browsers read public files such as profile pictures ([storage.md](../storage.md#setting-up-the-public-bucket)). Leave it out to read them from the backend.
+- **Staging**: the same build, another `config.json` and another Worker (`npx wrangler deploy --name myapp-staging`, or an `env` section in `wrangler.jsonc`).
+
+## Use the custom domain
+
+The Worker also answers on `myapp.<account>.workers.dev`. From there the API is on **another site**: browsers don't send it the session cookie, and the backend doesn't allow that origin. Use `app.example.com`, or switch the client to token mode (`createClient({ auth: 'token' })`, [client.md](../client.md)).
+
+## The API on the same origin instead
+
+To serve the API at `https://app.example.com/rpc/…`, a Worker in front of the static files forwards the API's paths (`/auth`, `/rpc`, `/storage`, `/realtime`, the project's own) to the backend ([deployment.md](../deployment.md#a-same-origin-through-the-host-recommended)). No CORS then, but one more piece of code to keep: the two subdomains above need none.
