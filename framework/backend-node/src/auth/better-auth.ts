@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { bearer, genericOAuth, oneTimeToken } from 'better-auth/plugins';
+import { bearer, emailOTP, genericOAuth, oneTimeToken } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import type { LoginProviders, UnobaseConfig } from '../config.ts';
@@ -12,6 +12,8 @@ export interface AuthCallbacks {
   sendResetPassword(user: { id: string; email: string }, token: string): Promise<void>;
   /** A user created by a login provider that doesn't vouch for the email (Facebook): the verification email. */
   sendVerification(user: { id: string; email: string }): Promise<void>;
+  /** An email login (docs/passwordless.md): the code, given by Better Auth, to send with its link. */
+  sendEmailLogin(email: string, code: string): Promise<void>;
 }
 
 /** The generic OpenID Connect provider's id (`UB_AUTH_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
@@ -28,6 +30,10 @@ export const SOCIAL_PATHS = {
 
 /** How long a password reset link works, in seconds (docs/authentication.md). */
 export const RESET_PASSWORD_SECONDS = 60 * 60;
+
+/** How long an email login's code works, in seconds, and how many wrong tries kill it (docs/passwordless.md). */
+export const EMAIL_LOGIN_SECONDS = 15 * 60;
+export const EMAIL_LOGIN_ATTEMPTS = 5;
 
 /**
  * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
@@ -132,6 +138,22 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
       bearer(),
       // Token mode (docs/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
       oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
+      // Email login (docs/passwordless.md): a 6-digit code, stored hashed, replaced by each new email. Its endpoints
+      // are ours (/auth/email-login), calling this on the server.
+      ...(auth.emailLogin
+        ? [
+            emailOTP({
+              otpLength: 6,
+              expiresIn: EMAIL_LOGIN_SECONDS,
+              allowedAttempts: EMAIL_LOGIN_ATTEMPTS,
+              storeOTP: 'hashed',
+              resendStrategy: 'rotate',
+              disableSignUp: !auth.emailLoginSignup,
+              sendVerificationOTP: ({ email, otp, type }) =>
+                type === 'sign-in' ? callbacks.sendEmailLogin(email, otp) : Promise.resolve(),
+            }),
+          ]
+        : []),
       ...(providers.oidc
         ? [
             genericOAuth({

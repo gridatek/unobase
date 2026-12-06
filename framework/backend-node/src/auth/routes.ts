@@ -33,10 +33,28 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: Un
     return c.json({ user: session.user, token: session.token }, status);
   };
 
-  // The login buttons to show (docs/social-login.md).
+  // The ways to log in, for the login page (docs/social-login.md, docs/passwordless.md).
   app.get('/auth/providers', (c) =>
-    c.json({ password: config.passwordLogin, providers: providerList(config.providers) }),
+    c.json({
+      password: config.passwordLogin,
+      emailLogin: config.emailLogin,
+      providers: providerList(config.providers),
+    }),
   );
+
+  // Email login (docs/passwordless.md): a code by email, then the code for a session. Off: 404.
+  if (config.emailLogin) {
+    app.post('/auth/email-login', async (c) => {
+      const { email } = await body(c, 'email');
+      await auth.emailLogin(email);
+      return c.body(null, 204);
+    });
+
+    app.post('/auth/email-login/verify', async (c) => {
+      const { email, code } = await body(c, 'email and code');
+      return withCookie(c, await auth.verifyEmailLogin(email, code), 200);
+    });
+  }
 
   // Starts a provider login in the browser that opens it (docs/social-login.md): the state cookie Better Auth binds the
   // login to is set here, then the provider's page. `mode=token` (mobile, other clients): back through /finish.

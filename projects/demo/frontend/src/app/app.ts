@@ -51,6 +51,12 @@ export class App implements OnInit {
   /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
   protected readonly loginMethods = signal<LoginMethod[]>([]);
 
+  /** Login with a code sent by email is on (docs/passwordless.md). */
+  protected readonly emailLoginOn = signal(false);
+  /** The address a login code was sent to: the code form is shown. */
+  protected readonly codeSentTo = signal<string | null>(null);
+  protected readonly code = signal('');
+
   protected readonly email = signal('');
   protected readonly password = signal('');
 
@@ -81,6 +87,7 @@ export class App implements OnInit {
         this.client.auth.providers(),
       ]);
       this.passwordLogin.set(ways.password);
+      this.emailLoginOn.set(ways.emailLogin);
       this.providers.set(ways.providers);
       this.user.set(user);
       if (user) {
@@ -93,6 +100,32 @@ export class App implements OnInit {
     await this.run(() => this.openEmailLink());
     if (loginError) this.error.set(loginError);
     this.loading.set(false);
+  }
+
+  /** Email login (docs/passwordless.md): a code by email; the form for it is shown. */
+  protected sendLoginCode(): Promise<void> {
+    return this.run(async () => {
+      const email = this.email().trim();
+      await this.client.auth.emailLogin(email);
+      this.codeSentTo.set(email);
+      this.code.set('');
+      this.notice.set(
+        `We sent a login code to ${email}: type it below, or open the link in the email.`,
+      );
+    });
+  }
+
+  protected verifyLoginCode(): Promise<void> {
+    return this.run(async () => {
+      const session = await this.client.auth.verifyEmailLogin({
+        email: this.codeSentTo()!,
+        code: this.code().trim(),
+      });
+      this.codeSentTo.set(null);
+      this.code.set('');
+      this.user.set(session.user);
+      await this.afterLogin();
+    });
   }
 
   /** Logs in with a provider (docs/social-login.md): the page leaves for the provider's, and comes back logged in. */
@@ -182,12 +215,24 @@ export class App implements OnInit {
   }
 
   /**
-   * The pages the links in emails open (docs/authentication.md): /verify-email?token=… confirms the address at
-   * once; /reset-password?token=… shows the new password form. The address bar goes back to / after.
+   * The pages the links in emails open (docs/authentication.md, docs/passwordless.md): /verify-email?token=… confirms
+   * the address at once; /reset-password?token=… shows the new password form; /email-login?email=…&code=… logs in
+   * (a page that posts the code, not a link that logs in by itself: mail scanners open links). The address bar goes
+   * back to / after.
    */
   private async openEmailLink(): Promise<void> {
-    const token = new URLSearchParams(location.search).get('token');
+    const params = new URLSearchParams(location.search);
     const page = location.pathname;
+    const email = params.get('email');
+    const code = params.get('code');
+    if (page === '/email-login' && email && code) {
+      history.replaceState(null, '', '/');
+      const session = await this.client.auth.verifyEmailLogin({ email, code });
+      this.user.set(session.user);
+      await this.afterLogin();
+      return;
+    }
+    const token = params.get('token');
     if (!token || (page !== '/verify-email' && page !== '/reset-password')) {
       return;
     }

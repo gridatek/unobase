@@ -80,7 +80,9 @@ name: <project>
 | `UB_API_LOCATION` | Folder of the project spec, `openapi.yaml`: the custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) | `projects/demo/api` (`/app/api` in Docker) |
 | `UB_CORS_ORIGINS` | Frontends on another origin allowed to call the backend with the session cookie, comma-separated `scheme://host[:port]` ([deployment.md](deployment.md#b-the-api-on-its-own-origin)). Empty: none | empty (same origin) |
 | `UB_BACKEND_URL` | The backend's public URL. Backend: where login providers send users back ([social-login.md](social-login.md#providers)); empty: `UB_APP_URL`. Frontend image: written to its `config.json` when the container starts ([deployment.md](deployment.md#the-frontend)); empty: same origin | empty |
-| `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password login (the password endpoints answer 404); needs a login provider. Default `true` | `true` |
+| `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password login (the password endpoints answer 404); needs a login provider or email login. Default `true` | `true` |
+| `UB_AUTH_EMAIL_LOGIN` | `true`: login with a code sent by email ([passwordless.md](passwordless.md#email-link-or-code)). Default `false` | `true` |
+| `UB_AUTH_EMAIL_LOGIN_SIGNUP` | `false`: an email login for an unknown address sends nothing. Default `true` (it creates the account) | `true` |
 | `UB_AUTH_GOOGLE_*`, `_MICROSOFT_*`, `_APPLE_*`, `_GITHUB_*`, `_FACEBOOK_*`, `_OIDC_*` | Login providers, each on when its settings are set ([social-login.md](social-login.md#providers)) | unset |
 | `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |

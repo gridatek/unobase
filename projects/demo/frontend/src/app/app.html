@@ -40,28 +40,52 @@
             </button>
           }
         </div>
-        @if (passwordLogin()) {
+        @if (passwordLogin() || emailLoginOn()) {
           <p class="muted or">or with your email</p>
         }
       }
-      @if (passwordLogin()) {
+      @if (codeSentTo(); as sentTo) {
+        <!-- Email login (docs/passwordless.md): the code from the email. -->
+        <form (submit)="$event.preventDefault(); verifyLoginCode()">
+          <label>
+            Login code sent to {{ sentTo }}
+            <input data-testid="login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                   [value]="code()" (input)="code.set(value($event))" />
+          </label>
+          <div class="row">
+            <button type="submit" data-testid="verify-code">Log in</button>
+            <button type="button" class="link" data-testid="email-login-back" (click)="codeSentTo.set(null)">
+              Use another way
+            </button>
+          </div>
+        </form>
+      } @else if (passwordLogin() || emailLoginOn()) {
         <form (submit)="$event.preventDefault()">
           <label>
             Email
             <input type="email" data-testid="email" autocomplete="email"
                    [value]="email()" (input)="email.set(value($event))" />
           </label>
-          <label>
-            Password
-            <input type="password" data-testid="password" autocomplete="current-password"
-                   [value]="password()" (input)="password.set(value($event))" />
-          </label>
+          @if (passwordLogin()) {
+            <label>
+              Password
+              <input type="password" data-testid="password" autocomplete="current-password"
+                     [value]="password()" (input)="password.set(value($event))" />
+            </label>
+          }
           <div class="row">
-            <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
-            <button type="button" data-testid="login" (click)="login()">Log in</button>
-            <button type="button" class="link" data-testid="forgot-password" (click)="forgotPassword()">
-              Forgot password?
-            </button>
+            @if (passwordLogin()) {
+              <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
+              <button type="button" data-testid="login" (click)="login()">Log in</button>
+            }
+            @if (emailLoginOn()) {
+              <button type="button" data-testid="email-login" (click)="sendLoginCode()">Email me a code</button>
+            }
+            @if (passwordLogin()) {
+              <button type="button" class="link" data-testid="forgot-password" (click)="forgotPassword()">
+                Forgot password?
+              </button>
+            }
           </div>
         </form>
       }

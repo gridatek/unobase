@@ -28,6 +28,8 @@ export interface Session {
 export interface LoginProviders {
   /** Email and password login is on (`UB_AUTH_PASSWORD_LOGIN`). */
   password: boolean;
+  /** Login with a code sent by email is on (`UB_AUTH_EMAIL_LOGIN`): {@link AuthApi.emailLogin}. */
+  emailLogin: boolean;
   /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
   providers: { id: string; name: string }[];
 }
@@ -463,6 +465,32 @@ export class AuthApi {
     return this.client.request<void>('POST', '/auth/forgot-password', {
       email,
     });
+  }
+
+  /**
+   * Sends a login code by email (docs/passwordless.md): 6 digits, valid 15 minutes, and a link to the app's
+   * `/email-login?email=…&code=…` page. Succeeds whether the address has an account or not; at most one email a
+   * minute per address.
+   */
+  emailLogin(email: string): Promise<void> {
+    return this.client.request<void>('POST', '/auth/email-login', { email });
+  }
+
+  /**
+   * Logs in with the code of the email, typed by the user or read from the link's page. An unknown address gets its
+   * account; the address is confirmed. Throws `invalid_code`, `code_expired` or `too_many_attempts` (5 wrong codes).
+   */
+  async verifyEmailLogin(login: {
+    email: string;
+    code: string;
+  }): Promise<Session> {
+    const session = await this.client.request<Session>(
+      'POST',
+      '/auth/email-login/verify',
+      login,
+    );
+    this.client.setSession(session);
+    return session;
   }
 
   /** The ways to log in the backend offers: email and password, and the login providers (docs/social-login.md). */

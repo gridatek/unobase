@@ -19,6 +19,8 @@ const EMAIL_INTERVAL_SECONDS = 60;
 
 const VERIFY_PREFIX = 'verify-email:';
 const RESET_PREFIX = 'reset-password:';
+/** Better Auth's email login codes (its emailOTP plugin): one row per address. */
+const EMAIL_LOGIN_PREFIX = 'sign-in-otp-';
 
 export interface Session {
   user: CurrentUser;
@@ -55,7 +57,68 @@ export class AuthService {
       sendVerification: async (user) => {
         await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
       },
+      sendEmailLogin: async (email, code) => {
+        const query = new URLSearchParams({ email, code });
+        const link = `${this.#appUrl}/email-login?${query}`;
+        await db.sql`SELECT ub_auth.send_email_login_email(${email}, ${link}, ${code})`;
+      },
     });
+  }
+
+  /**
+   * `POST /auth/email-login` (docs/passwordless.md): a login code by email, with a link to the frontend's
+   * `/email-login` page. Always succeeds, so the answer doesn't tell whether the address has an account; without
+   * signups (`UB_AUTH_EMAIL_LOGIN_SIGNUP=false`) an unknown address gets nothing. At most one email a minute per
+   * address. The new code replaces the previous one.
+   */
+  async emailLogin(email: unknown): Promise<void> {
+    const normalized = normalizeEmail(email);
+    await this.#db.asSystem(async (sql) => {
+      // One request at a time per address: two at once can't both pass the check below.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${'email-login:' + normalized}))`;
+      const [recent] = await sql`
+        SELECT 1 FROM ub_auth.verifications
+        WHERE identifier = ${EMAIL_LOGIN_PREFIX + normalized}
+          AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
+      if (recent) {
+        return;
+      }
+      // Better Auth stores the code (hashed) and calls back with it: the email is sent from SQL (constructor).
+      await this.#auth.api.sendVerificationOTP({ body: { email: normalized, type: 'sign-in' } });
+    });
+  }
+
+  /**
+   * `POST /auth/email-login/verify`: the code of the email (typed, or from its link). A session, as login; the
+   * address is confirmed, and an unknown one gets its account (unless signups are off). An account that never confirmed
+   * its address loses its other ways to log in and its sessions: whoever set them didn't prove they read the email.
+   */
+  async verifyEmailLogin(email: unknown, code: unknown): Promise<Session> {
+    const normalized = normalizeEmail(email);
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
+      throw invalidCode();
+    }
+    // The sessions Better Auth ends for an unconfirmed account: their realtime connections close too.
+    const unproven = await this.#db.sql<{ token: string }[]>`
+      SELECT s.token FROM ub_auth.sessions s JOIN ub_auth.users u ON u.id = s.user_id
+      WHERE u.email = ${normalized} AND NOT u.email_verified`;
+    let result;
+    try {
+      result = await this.#auth.api.signInEmailOTP({ body: { email: normalized, otp: code.trim() } });
+    } catch (e) {
+      if (e instanceof APIError && e.body?.code === 'OTP_EXPIRED') {
+        throw ApiError.badRequest('code_expired', 'This code has expired: ask for a new one');
+      }
+      if (e instanceof APIError && e.body?.code === 'TOO_MANY_ATTEMPTS') {
+        throw ApiError.badRequest('too_many_attempts', 'Too many wrong codes: ask for a new one');
+      }
+      if (e instanceof APIError && e.status === 'BAD_REQUEST') {
+        throw invalidCode();
+      }
+      throw e;
+    }
+    this.#loggedOut(unproven.map((s) => s.token));
+    return { user: await this.#currentUser(result.user), token: result.token };
   }
 
   /**
@@ -293,6 +356,10 @@ export class AuthService {
 
 function bearer(token: string): Headers {
   return new Headers({ authorization: `Bearer ${token}` });
+}
+
+function invalidCode(): ApiError {
+  return ApiError.badRequest('invalid_code', 'This code is wrong or has expired');
 }
 
 function invalidLink(): ApiError {

@@ -149,7 +149,11 @@ const verify = (id: string) => db.owner`UPDATE ub_auth.users SET email_verified 
 describe('login providers', () => {
   test('GET /auth/providers: the buttons to show', async () => {
     const response = await new Browser().get('/auth/providers');
-    assert.deepEqual(await response.json(), { password: true, providers: [{ id: 'oidc', name: 'Test SSO' }] });
+    assert.deepEqual(await response.json(), {
+      password: true,
+      emailLogin: false,
+      providers: [{ id: 'oidc', name: 'Test SSO' }],
+    });
   });
 
   test('a new user: created verified, logged in with the session cookie, back on the frontend', async () => {
@@ -366,7 +370,11 @@ describe('UB_AUTH_PASSWORD_LOGIN=false', () => {
         assert.equal((await call('POST', path)).status, 404, path);
       }
       const providers = await (await call('GET', '/auth/providers')).json();
-      assert.deepEqual(providers, { password: false, providers: [{ id: 'oidc', name: 'Single sign-on' }] });
+      assert.deepEqual(providers, {
+        password: false,
+        emailLogin: false,
+        providers: [{ id: 'oidc', name: 'Single sign-on' }],
+      });
     } finally {
       await only.close();
     }
