@@ -14,7 +14,11 @@ import { loadConfig } from '../src/config.ts';
 import { type Database, startDatabase } from './support.ts';
 
 let db: Database;
-const NO_EMAILS = { sendResetPassword: async () => {}, sendVerification: async () => {}, sendEmailLogin: async () => {} };
+const NO_EMAILS = {
+  sendResetPassword: async () => {},
+  sendVerification: async () => {},
+  sendEmailLogin: async () => {},
+};
 
 before(async () => {
   db = await startDatabase();
@@ -25,7 +29,8 @@ after(async () => {
 });
 
 test('ub_auth has every table and column Better Auth expects', async () => {
-  const auth = createBetterAuth(db.app, loadConfig(db.env()), NO_EMAILS);
+  // Every plugin that has tables on: passkeys.
+  const auth = createBetterAuth(db.app, loadConfig({ ...db.env(), UB_AUTH_PASSKEYS: 'true' }), NO_EMAILS);
   const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
   assert.deepEqual(
     [

@@ -31,9 +31,12 @@
   } @else if (!user()) {
     <section class="card">
       <h2>Sign up or log in</h2>
-      @if (providers().length > 0) {
-        <!-- A button per login provider that is on (docs/social-login.md). -->
+      @if (providers().length > 0 || passkeysOn()) {
+        <!-- A passkey (docs/passwordless.md), and a button per login provider that is on (docs/social-login.md). -->
         <div class="providers" data-testid="providers">
+          @if (passkeysOn()) {
+            <button type="button" data-testid="passkey-login" (click)="loginWithPasskey()">Log in with a passkey</button>
+          }
           @for (provider of providers(); track provider.id) {
             <button type="button" [attr.data-testid]="'provider-' + provider.id" (click)="loginWith(provider.id)">
               Continue with {{ provider.name }}
@@ -124,8 +127,9 @@
       </section>
     }
 
-    @if (providers().length > 0) {
-      <!-- The ways to log in to this account: the password and the linked providers (docs/social-login.md). -->
+    @if (providers().length > 0 || passkeysOn()) {
+      <!-- The ways to log in to this account: the password, the linked providers (docs/social-login.md) and the
+           passkeys (docs/passwordless.md). -->
       <section class="card">
         <h2>Ways to log in</h2>
         <ul data-testid="login-methods">
@@ -147,6 +151,22 @@
               </button>
             }
           </div>
+        }
+        @if (passkeysOn()) {
+          <h3>Passkeys</h3>
+          <ul data-testid="passkeys">
+            @for (passkey of passkeys(); track passkey.id) {
+              <li class="row spread" data-testid="passkey">
+                <input aria-label="Passkey name" data-testid="passkey-name" [value]="passkey.name"
+                       (change)="renamePasskey(passkey, value($event))" />
+                <span class="muted">{{ passkey.lastUsedAt ? 'Used' : 'Not used yet' }}</span>
+                <button type="button" data-testid="remove-passkey" (click)="removePasskey(passkey)">Remove</button>
+              </li>
+            } @empty {
+              <li class="muted">No passkey yet: log in with your face, fingerprint or PIN instead of a password.</li>
+            }
+          </ul>
+          <button type="button" data-testid="add-passkey" (click)="addPasskey()">Add a passkey</button>
         }
         @if (!loginMethodsHavePassword()) {
           <p class="muted">No password yet: use "Forgot password?" on the login page to set one.</p>

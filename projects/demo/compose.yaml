@@ -147,6 +147,9 @@ services:
       # Login with a code sent by email (docs/passwordless.md).
       UB_AUTH_EMAIL_LOGIN: ${UB_AUTH_EMAIL_LOGIN:-true}
       UB_AUTH_EMAIL_LOGIN_SIGNUP: ${UB_AUTH_EMAIL_LOGIN_SIGNUP:-true}
+      # Passkeys (docs/passwordless.md).
+      UB_AUTH_PASSKEYS: ${UB_AUTH_PASSKEYS:-true}
+      UB_AUTH_PASSKEY_RP_ID: ${UB_AUTH_PASSKEY_RP_ID:-}
       # Signs the session cookie (docs/better-auth.md); the local value of .env.example.
       UB_AUTH_SECRET: ${UB_AUTH_SECRET:-demo_local_auth_secret_not_for_production}
       UB_STORAGE_TYPE: ${UB_STORAGE_TYPE:-local}

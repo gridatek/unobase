@@ -35,6 +35,7 @@ test('defaults', () => {
     passwordLogin: true,
     emailLogin: false,
     emailLoginSignup: true,
+    passkeys: null,
     providers: {},
   });
   assert.equal(config.backendUrl, config.appUrl);
@@ -319,4 +320,34 @@ test('login providers: on when their settings are set, all of them required; pas
     UB_AUTH_EMAIL_LOGIN_SIGNUP: 'false',
   }).auth;
   assert.deepEqual([emailOnly.passwordLogin, emailOnly.emailLogin, emailOnly.emailLoginSignup], [false, true, false]);
+});
+
+test('passkeys (docs/passwordless.md): off by default; the RP ID is the app host or a parent domain', () => {
+  assert.equal(loadConfig(REQUIRED).auth.passkeys, null);
+  assert.deepEqual(loadConfig({ ...REQUIRED, UB_AUTH_PASSKEYS: 'true' }).auth.passkeys, {
+    rpId: 'app.example.com',
+    rpName: 'app.example.com',
+    origins: ['https://app.example.com'],
+  });
+  // A parent domain: the passkeys work on its subdomains, so the CORS origins under it are accepted, the others not.
+  const parent = loadConfig({
+    ...REQUIRED,
+    UB_AUTH_PASSKEYS: 'true',
+    UB_AUTH_PASSKEY_RP_ID: 'Example.com',
+    UB_AUTH_PASSKEY_RP_NAME: 'Example',
+    UB_CORS_ORIGINS: 'https://admin.example.com,https://other.dev,https://app.example.com',
+  }).auth.passkeys;
+  assert.deepEqual(parent, {
+    rpId: 'example.com',
+    rpName: 'Example',
+    origins: ['https://app.example.com', 'https://admin.example.com'],
+  });
+  for (const rpId of ['other.dev', 'pp.example.com', 'x.app.example.com']) {
+    assert.throws(
+      () => loadConfig({ ...REQUIRED, UB_AUTH_PASSKEYS: 'true', UB_AUTH_PASSKEY_RP_ID: rpId }),
+      (e: unknown) =>
+        e instanceof ConfigError &&
+        e.problems[0] === `UB_AUTH_PASSKEY_RP_ID must be the host of UB_APP_URL or a parent domain of it, got: ${rpId}`,
+    );
+  }
 });

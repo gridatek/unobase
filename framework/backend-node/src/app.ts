@@ -57,6 +57,9 @@ export function isOpenPath(path: string): boolean {
     // Email login (docs/passwordless.md): asking for a code, and logging in with it.
     path === '/auth/email-login' ||
     path === '/auth/email-login/verify' ||
+    // Passkeys (docs/passwordless.md): logging in with one.
+    path === '/auth/passkeys/login/options' ||
+    path === '/auth/passkeys/login' ||
     path.startsWith('/auth/providers/') ||
     (SOCIAL_PATHS.open as readonly string[]).includes(path) ||
     SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix)) ||

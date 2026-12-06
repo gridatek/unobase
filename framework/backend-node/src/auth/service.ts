@@ -4,7 +4,7 @@ import type { UnobaseConfig } from '../config.ts';
 import type { CurrentUser } from '../context.ts';
 import type { Db, Sql, TransactionSql } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { type BetterAuth, createBetterAuth } from './better-auth.ts';
+import { type BetterAuth, PASSKEY_CHALLENGE, createBetterAuth } from './better-auth.ts';
 import { hashToken, newToken, sessionKey } from './tokens.ts';
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -21,6 +21,30 @@ const VERIFY_PREFIX = 'verify-email:';
 const RESET_PREFIX = 'reset-password:';
 /** Better Auth's email login codes (its emailOTP plugin): one row per address. */
 const EMAIL_LOGIN_PREFIX = 'sign-in-otp-';
+
+/** A user's passkey (docs/passwordless.md), as `GET /auth/passkeys` lists it. */
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+}
+
+/**
+ * A passkey ceremony's start: the options for the browser (`navigator.credentials.create` or `.get`), and the flow,
+ * sent back with the device's answer. The flow is Better Auth's signed challenge cookie, carried in the body so token
+ * mode and an API on another site work too; the challenge itself stays in `ub_auth.verifications`, 5 minutes, once.
+ */
+export interface PasskeyCeremony {
+  options: unknown;
+  flow: string;
+}
+
+/** Longest passkey name, in characters. */
+const PASSKEY_NAME_LENGTH = 64;
+/** A flow as Better Auth signs it (URL-encoded): nothing that could add a cookie to the request. */
+const FLOW = /^[A-Za-z0-9._~%-]{1,512}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface Session {
   user: CurrentUser;
@@ -43,12 +67,14 @@ export class AuthService {
   readonly #auth: BetterAuth;
   readonly #requireVerifiedEmail: boolean;
   readonly #appUrl: string;
+  readonly #emailLogin: boolean;
   readonly #logoutListeners: ((key: string) => void)[] = [];
 
   constructor(db: Db, config: UnobaseConfig) {
     this.#db = db;
     this.#requireVerifiedEmail = config.auth.requireVerifiedEmail;
     this.#appUrl = config.appUrl;
+    this.#emailLogin = config.auth.emailLogin;
     this.#auth = createBetterAuth(db.sql, config, {
       sendResetPassword: async (user, token) => {
         const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
@@ -119,6 +145,115 @@ export class AuthService {
     }
     this.#loggedOut(unproven.map((s) => s.token));
     return { user: await this.#currentUser(result.user), token: result.token };
+  }
+
+  /**
+   * `POST /auth/passkeys/register/options` (docs/passwordless.md): adding a passkey to the logged-in user. Needs a
+   * confirmed email address (an account someone else may have opened with this address can't get a passkey that would
+   * outlive the owner taking it back) and a session less than a day old.
+   */
+  async passkeyRegisterOptions(user: CurrentUser, token: string): Promise<PasskeyCeremony> {
+    if (!user.emailVerified) {
+      throw new ApiError(403, 'email_not_verified', 'Confirm your email address before adding a passkey');
+    }
+    const { headers, response } = await passkeyCall(() =>
+      this.#auth.api.generatePasskeyRegistrationOptions({
+        headers: bearer(token),
+        query: { name: user.email },
+        returnHeaders: true,
+      }),
+    );
+    return { options: response, flow: challengeFlow(headers) };
+  }
+
+  /** `POST /auth/passkeys/register`: the device's answer. Keeps the public key; an email tells the user. */
+  async addPasskey(user: CurrentUser, token: string, input: Record<string, unknown>): Promise<Passkey> {
+    const name = input.name === undefined || input.name === null ? undefined : passkeyName(input.name);
+    const response = deviceResponse(input.response);
+    const headers = await this.#flowHeaders(input.flow, bearer(token));
+    const added = await passkeyCall(() =>
+      this.#auth.api.verifyPasskeyRegistration({ body: { response, name }, headers }),
+    );
+    const [passkey] = await this.#passkeys(user.id, added.id);
+    await this.#db.sql`SELECT ub_auth.send_passkey_added_email(${user.email}, ${this.#appUrl}, ${passkey!.name})`;
+    return passkey!;
+  }
+
+  /** `POST /auth/passkeys/login/options`: logging in with a passkey; no email to type, the device offers its own. */
+  async passkeyLoginOptions(): Promise<PasskeyCeremony> {
+    const { headers, response } = await passkeyCall(() =>
+      this.#auth.api.generatePasskeyAuthenticationOptions({ headers: new Headers(), returnHeaders: true }),
+    );
+    return { options: response, flow: challengeFlow(headers) };
+  }
+
+  /** `POST /auth/passkeys/login`: the device's signature. A session, as login. */
+  async passkeyLogin(input: Record<string, unknown>): Promise<Session> {
+    const response = deviceResponse(input.response);
+    const headers = await this.#flowHeaders(input.flow, new Headers());
+    const result = await passkeyCall(() =>
+      this.#auth.api.verifyPasskeyAuthentication({ body: { response: response as never }, headers }),
+    );
+    await this.#db.sql`UPDATE ub_auth.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
+    return { user: await this.#currentUser(result.user), token: result.session.token };
+  }
+
+  /** `GET /auth/passkeys`: the user's passkeys, oldest first. */
+  passkeys(user: CurrentUser): Promise<Passkey[]> {
+    return this.#passkeys(user.id);
+  }
+
+  async renamePasskey(user: CurrentUser, id: string, name: unknown): Promise<Passkey> {
+    const valid = passkeyName(name);
+    const [row] = UUID.test(id)
+      ? await this.#db.sql`
+          UPDATE ub_auth.passkeys SET name = ${valid} WHERE id = ${id} AND user_id = ${user.id} RETURNING id`
+      : [];
+    if (!row) {
+      throw passkeyNotFound();
+    }
+    return (await this.#passkeys(user.id, id))[0]!;
+  }
+
+  /** Removes a passkey; refused when it is the user's last way to log in (no password, provider or email login). */
+  async removePasskey(user: CurrentUser, id: string): Promise<void> {
+    if (!UUID.test(id)) {
+      throw passkeyNotFound();
+    }
+    await this.#db.asSystem(async (sql) => {
+      // One removal at a time per user: two at once can't both see another way left.
+      await sql`SELECT 1 FROM ub_auth.users WHERE id = ${user.id} FOR UPDATE`;
+      const [found] = await sql<{ others: number; accounts: number }[]>`
+        SELECT (SELECT count(*)::int FROM ub_auth.passkeys WHERE user_id = ${user.id} AND id <> ${id}) AS others,
+               (SELECT count(*)::int FROM ub_auth.accounts WHERE user_id = ${user.id}) AS accounts
+        WHERE EXISTS (SELECT 1 FROM ub_auth.passkeys WHERE id = ${id} AND user_id = ${user.id})`;
+      if (!found) {
+        throw passkeyNotFound();
+      }
+      if (found.others === 0 && found.accounts === 0 && !this.#emailLogin) {
+        throw new ApiError(409, 'last_login_method', 'This passkey is your only way to log in: add another one first');
+      }
+      await sql`DELETE FROM ub_auth.passkeys WHERE id = ${id}`;
+    });
+  }
+
+  async #passkeys(userId: string, id?: string): Promise<Passkey[]> {
+    const sql = this.#db.sql;
+    return sql<Passkey[]>`
+      SELECT id, coalesce(name, 'Passkey') AS name, created_at AS "createdAt", last_used_at AS "lastUsedAt"
+      FROM ub_auth.passkeys
+      WHERE user_id = ${userId} ${id === undefined ? sql`` : sql`AND id = ${id}`}
+      ORDER BY created_at, id`;
+  }
+
+  /** The request headers for a ceremony's second step: the flow back as Better Auth's challenge cookie. */
+  async #flowHeaders(flow: unknown, headers: Headers): Promise<Headers> {
+    if (typeof flow !== 'string' || !FLOW.test(flow)) {
+      throw invalidFlow();
+    }
+    const cookie = (await this.#auth.$context).createAuthCookie(PASSKEY_CHALLENGE);
+    headers.set('cookie', `${cookie.name}=${flow}`);
+    return headers;
   }
 
   /**
@@ -356,6 +491,66 @@ export class AuthService {
 
 function bearer(token: string): Headers {
   return new Headers({ authorization: `Bearer ${token}` });
+}
+
+/** Better Auth's passkey errors, as ours. */
+async function passkeyCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (!(e instanceof APIError)) throw e;
+    switch (e.body?.code) {
+      case 'SESSION_NOT_FRESH':
+        throw new ApiError(403, 'session_not_fresh', 'Log in again to add a passkey');
+      case 'CHALLENGE_NOT_FOUND':
+        throw invalidFlow();
+      case 'PASSKEY_NOT_FOUND':
+      case 'AUTHENTICATION_FAILED':
+        throw new ApiError(401, 'invalid_passkey', 'This passkey cannot log in here');
+      case 'FAILED_TO_VERIFY_REGISTRATION':
+      case 'YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY':
+        throw ApiError.badRequest('invalid_passkey', 'The device did not make a valid passkey');
+      case 'UNAUTHORIZED':
+        throw ApiError.unauthorized();
+    }
+    throw e;
+  }
+}
+
+/** The flow of a ceremony's start: the value of the challenge cookie Better Auth set. */
+function challengeFlow(headers: Headers): string {
+  for (const cookie of headers.getSetCookie()) {
+    const pair = cookie.split(';')[0]!;
+    const at = pair.indexOf('=');
+    if (pair.slice(0, at).endsWith(PASSKEY_CHALLENGE)) {
+      return pair.slice(at + 1);
+    }
+  }
+  throw new Error('Better Auth set no passkey challenge cookie');
+}
+
+/** The device's answer, as the browser's toJSON() gives it: an object with the credential's id. */
+function deviceResponse(response: unknown): Record<string, unknown> {
+  if (typeof response !== 'object' || response === null || typeof (response as { id?: unknown }).id !== 'string') {
+    throw ApiError.badRequest('invalid_body', 'response must be the credential from the browser (its toJSON())');
+  }
+  return response as Record<string, unknown>;
+}
+
+function passkeyName(name: unknown): string {
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  if (trimmed === '' || trimmed.length > PASSKEY_NAME_LENGTH) {
+    throw ApiError.badRequest('invalid_name', `The name must have 1 to ${PASSKEY_NAME_LENGTH} characters`);
+  }
+  return trimmed;
+}
+
+function invalidFlow(): ApiError {
+  return ApiError.badRequest('invalid_flow', 'This passkey request has expired or was used: start again');
+}
+
+function passkeyNotFound(): ApiError {
+  return new ApiError(404, 'not_found', 'No such passkey');
 }
 
 function invalidCode(): ApiError {

@@ -1,3 +1,4 @@
+import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
 import { bearer, emailOTP, genericOAuth, oneTimeToken } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
@@ -28,6 +29,9 @@ export const SOCIAL_PATHS = {
   user: ['/auth/list-accounts', '/auth/link-social', '/auth/unlink-account'],
 } as const;
 
+/** Better Auth's passkey challenge cookie (before its prefix): our endpoints carry its value in the body instead. */
+export const PASSKEY_CHALLENGE = 'better-auth-passkey';
+
 /** How long a password reset link works, in seconds (docs/authentication.md). */
 export const RESET_PASSWORD_SECONDS = 60 * 60;
 
@@ -37,7 +41,7 @@ export const EMAIL_LOGIN_ATTEMPTS = 5;
 
 /**
  * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
- * `verifications` and `rate_limits` (framework/sql/migrations V1 and V7), with uuid ids, through the app's own
+ * `verifications`, `rate_limits` and `passkeys` (framework/sql/migrations V1 and V7), with uuid ids, through the app's own
  * postgres.js pool. The email and password endpoints (`/auth/signup`, …) call it on the server (auth.api); of its
  * own HTTP endpoints, only the login providers' are served (SOCIAL_PATHS, docs/social-login.md).
  */
@@ -151,6 +155,38 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
               disableSignUp: !auth.emailLoginSignup,
               sendVerificationOTP: ({ email, otp, type }) =>
                 type === 'sign-in' ? callbacks.sendEmailLogin(email, otp) : Promise.resolve(),
+            }),
+          ]
+        : []),
+      // Passkeys (docs/passwordless.md): user verification required, discoverable (no email to type at login), no
+      // attestation. Its endpoints are ours (/auth/passkeys/*), calling this on the server.
+      ...(auth.passkeys
+        ? [
+            passkey({
+              rpID: auth.passkeys.rpId,
+              rpName: auth.passkeys.rpName,
+              origin: auth.passkeys.origins,
+              authenticatorSelection: { userVerification: 'required', residentKey: 'required' },
+              advanced: { webAuthnChallengeCookie: PASSKEY_CHALLENGE },
+              // Without a name from the user: the password manager or platform that made it, when its AAGUID says.
+              registration: {
+                afterVerification: async ({ verification }) => ({
+                  name: getAuthenticatorName(verification.registrationInfo?.aaguid) ?? 'Passkey',
+                }),
+              },
+              schema: {
+                passkey: {
+                  modelName: 'passkeys',
+                  fields: {
+                    publicKey: 'public_key',
+                    userId: 'user_id',
+                    credentialID: 'credential_id',
+                    deviceType: 'device_type',
+                    backedUp: 'backed_up',
+                    createdAt: 'created_at',
+                  },
+                },
+              },
             }),
           ]
         : []),

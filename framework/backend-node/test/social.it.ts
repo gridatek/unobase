@@ -152,6 +152,7 @@ describe('login providers', () => {
     assert.deepEqual(await response.json(), {
       password: true,
       emailLogin: false,
+      passkeys: false,
       providers: [{ id: 'oidc', name: 'Test SSO' }],
     });
   });
@@ -373,6 +374,7 @@ describe('UB_AUTH_PASSWORD_LOGIN=false', () => {
       assert.deepEqual(providers, {
         password: false,
         emailLogin: false,
+        passkeys: false,
         providers: [{ id: 'oidc', name: 'Single sign-on' }],
       });
     } finally {

@@ -162,10 +162,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [password, emailLogin, providers]
+                required: [password, emailLogin, passkeys, providers]
                 properties:
                   password: { type: boolean }
                   emailLogin: { type: boolean, description: 'Login with a code sent by email (docs/passwordless.md)' }
+                  passkeys: { type: boolean, description: 'Passkeys (docs/passwordless.md)' }
                   providers:
                     type: array
                     items:
@@ -232,6 +233,175 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Email login is off }
+
+  /auth/passkeys/register/options:
+    post:
+      tags: [auth]
+      operationId: passkeyRegisterOptions
+      summary: Starts adding a passkey to the logged-in user (docs/passwordless.md); only when UB_AUTH_PASSKEYS=true
+      description: >-
+        The options for `navigator.credentials.create()`, and the flow to send back with the device's answer (5
+        minutes, once). Needs a confirmed email address and a session less than a day old.
+      responses:
+        '200':
+          description: The options and the flow
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PasskeyCeremony' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`email_not_verified`; `session_not_fresh` (log in again)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Passkeys are off }
+
+  /auth/passkeys/register:
+    post:
+      tags: [auth]
+      operationId: addPasskey
+      summary: Adds the passkey the device made; the user gets an email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response, flow]
+              properties:
+                response: { type: object, description: "The credential, as the browser's toJSON() gives it" }
+                flow: { type: string }
+                name: { type: string, minLength: 1, maxLength: 64, description: "Default: the password manager or platform that made it, else 'Passkey'" }
+      responses:
+        '201':
+          description: The passkey
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Passkey' }
+        '400':
+          description: '`invalid_passkey` (wrong origin, RP ID or challenge, no user verification), `invalid_flow` (expired or used), `invalid_name`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Passkeys are off }
+
+  /auth/passkeys/login/options:
+    post:
+      tags: [auth]
+      operationId: passkeyLoginOptions
+      summary: Starts a passkey login; no email to type, the device offers its passkeys for the app
+      security: []
+      responses:
+        '200':
+          description: The options for `navigator.credentials.get()`, and the flow
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PasskeyCeremony' }
+        '404': { description: Passkeys are off }
+
+  /auth/passkeys/login:
+    post:
+      tags: [auth]
+      operationId: passkeyLogin
+      summary: Logs in with the device's signature
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response, flow]
+              properties:
+                response: { type: object, description: "The credential, as the browser's toJSON() gives it" }
+                flow: { type: string }
+      responses:
+        '200':
+          description: The session is started (also set as a cookie)
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: '`invalid_flow` (expired or used), `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: '`invalid_passkey`: unknown or removed passkey, wrong origin, RP ID or challenge, no user verification, a counter going back'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Passkeys are off }
+
+  /auth/passkeys:
+    get:
+      tags: [auth]
+      operationId: listPasskeys
+      summary: The logged-in user's passkeys, oldest first
+      responses:
+        '200':
+          description: The passkeys
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Passkey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Passkeys are off }
+
+  /auth/passkeys/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [auth]
+      operationId: renamePasskey
+      summary: Renames a passkey of the logged-in user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200':
+          description: The passkey
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Passkey' }
+        '400':
+          description: '`invalid_name`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`not_found`: no such passkey for this user (or passkeys are off)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [auth]
+      operationId: removePasskey
+      summary: Removes a passkey of the logged-in user
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`not_found`: no such passkey for this user (or passkeys are off)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: "`last_login_method`: the user's only way to log in (no password, provider, other passkey or email login)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /auth/providers/{provider}/login:
     get:
@@ -736,6 +906,24 @@ components:
           minLength: 1
           description: The session token, also set as the cookie
       required: [user, token]
+      additionalProperties: false
+
+    Passkey:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
+      required: [id, name, createdAt, lastUsedAt]
+      additionalProperties: false
+
+    PasskeyCeremony:
+      type: object
+      properties:
+        options: { type: object, description: "For the browser's parseCreationOptionsFromJSON() or parseRequestOptionsFromJSON()" }
+        flow: { type: string, description: Sent back with the device's answer }
+      required: [options, flow]
       additionalProperties: false
 
     StoredFile:

@@ -28,6 +28,16 @@ export interface LoginProviders {
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
+/** Passkeys' settings (docs/passwordless.md, "The app's identity"). */
+export interface Passkeys {
+  /** `UB_AUTH_PASSKEY_RP_ID`: the domain passkeys belong to; default the host of UB_APP_URL. */
+  rpId: string;
+  /** `UB_AUTH_PASSKEY_RP_NAME`: the app's name the device shows; default the RP ID. */
+  rpName: string;
+  /** The origins a passkey may be used from: UB_APP_URL and the UB_CORS_ORIGINS on the RP ID's domain. */
+  origins: string[];
+}
+
 export interface UnobaseConfig {
   /**
    * `UB_DEV_MODE`: `true` for local development (the Nx serve targets); `false` (default) for everything else,
@@ -88,6 +98,8 @@ export interface UnobaseConfig {
     emailLogin: boolean;
     /** `UB_AUTH_EMAIL_LOGIN_SIGNUP`: an email login for an unknown address creates the account (default true). */
     emailLoginSignup: boolean;
+    /** `UB_AUTH_PASSKEYS`: passkeys (docs/passwordless.md), with the app's identity for them. Null when off. */
+    passkeys: Passkeys | null;
     /** The login providers that are on (docs/social-login.md): each one whose settings are set. */
     providers: LoginProviders;
   };
@@ -297,6 +309,22 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     );
   }
 
+  let passkeys: Passkeys | null = null;
+  if (bool('UB_AUTH_PASSKEYS', 'false') && APP_URL.test(appUrl)) {
+    const appHost = new URL(appUrl).hostname;
+    const rpId = (optional('UB_AUTH_PASSKEY_RP_ID') || appHost).toLowerCase();
+    // A passkey works on its domain and the subdomains: the RP ID is the app's host or a parent domain of it.
+    const onDomain = (host: string) => host === rpId || host.endsWith(`.${rpId}`);
+    if (!onDomain(appHost)) {
+      problems.push(`UB_AUTH_PASSKEY_RP_ID must be the host of UB_APP_URL or a parent domain of it, got: ${rpId}`);
+    }
+    const origins = [
+      appUrl,
+      ...corsOrigins.filter((o) => o !== appUrl && isOrigin(o) && onDomain(new URL(o).hostname)),
+    ];
+    passkeys = { rpId, rpName: optional('UB_AUTH_PASSKEY_RP_NAME') || rpId, origins };
+  }
+
   const authSecret = get('UB_AUTH_SECRET');
   if (authSecret && authSecret.length < 32) {
     problems.push('UB_AUTH_SECRET must have at least 32 characters (e.g. openssl rand -base64 32)');
@@ -337,6 +365,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       passwordLogin,
       emailLogin,
       emailLoginSignup: bool('UB_AUTH_EMAIL_LOGIN_SIGNUP', 'true'),
+      passkeys,
       providers,
     },
     cors: { origins: corsOrigins },
