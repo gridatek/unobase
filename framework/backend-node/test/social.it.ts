@@ -43,6 +43,8 @@ before(async () => {
       UB_AUTH_OIDC_CLIENT_ID: provider.clientId,
       UB_AUTH_OIDC_CLIENT_SECRET: provider.clientSecret,
       UB_AUTH_OIDC_NAME: 'Test SSO',
+      // The frontend on another origin (docs/deployment.md): Better Auth's answers carry the CORS headers too.
+      UB_CORS_ORIGINS: APP,
     },
     handleSignals: false,
   });
@@ -291,7 +293,10 @@ describe('login providers', () => {
     const settings = new Browser();
     settings.cookies.set('unobase_session', account.token);
 
-    let list = await (await settings.get('/auth/list-accounts')).json();
+    const listed = await settings.request('GET', `${base}/auth/list-accounts`, undefined, { Origin: APP });
+    assert.equal(listed.headers.get('access-control-allow-origin'), APP);
+    assert.equal(listed.headers.get('access-control-allow-credentials'), 'true');
+    let list = await listed.json();
     assert.deepEqual(
       list.map((a: { providerId: string }) => a.providerId),
       ['credential'],
@@ -307,11 +312,23 @@ describe('login providers', () => {
     list = await (await settings.get('/auth/list-accounts')).json();
     assert.deepEqual(list.map((a: { providerId: string }) => a.providerId).sort(), ['credential', 'oidc']);
 
+    // Unlinked again: the password stays.
+    const linked = list.find((a: { providerId: string }) => a.providerId === 'oidc');
+    const unlinked = await settings.post('/auth/unlink-account', { accountId: linked.id });
+    assert.equal(unlinked.status, 200, await unlinked.clone().text());
+    list = await (await settings.get('/auth/list-accounts')).json();
+    assert.deepEqual(
+      list.map((a: { providerId: string }) => a.providerId),
+      ['credential'],
+    );
+
     // A provider-only user can't remove their only way to log in.
     const only = new Browser();
     await loginWith(only, person());
-    const removed = await only.post('/auth/unlink-account', { providerId: 'oidc' });
+    const [onlyAccount] = await (await only.get('/auth/list-accounts')).json();
+    const removed = await only.post('/auth/unlink-account', { accountId: onlyAccount.id });
     assert.equal(removed.status, 400);
+    assert.equal((await removed.json()).code, 'FAILED_TO_UNLINK_LAST_ACCOUNT');
   });
 
   test("Better Auth's other endpoints are not served", async () => {

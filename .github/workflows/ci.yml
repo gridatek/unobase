@@ -80,6 +80,8 @@ jobs:
       E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
       # Mailpit catches the emails the backend sends (docs/email.md); the tests read them through its API.
       E2E_MAILPIT_URL: http://localhost:10105
+      # Keycloak, the demo's login provider (docs/social-login.md); the tests create its users through its admin API.
+      E2E_KEYCLOAK_URL: http://localhost:10107
     steps:
       - uses: actions/checkout@v7
 
@@ -91,7 +93,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo stack (PostgreSQL + RustFS + Mailpit + backend + frontend)
+      - name: Start the demo stack (PostgreSQL + RustFS + Mailpit + Keycloak + backend + frontend)
         working-directory: projects/demo
         run: |
           cp .env.example .env
@@ -99,13 +101,17 @@ jobs:
           sed -i "s#^UB_BACKEND_URL=.*#UB_BACKEND_URL=$E2E_BACKEND_URL#" .env
           sed -i "s#^UB_STORAGE_URL=.*#UB_STORAGE_URL=$E2E_STORAGE_URL#" .env
           sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
-          docker compose --profile full up -d --build --wait --wait-timeout 300
+          # Keycloak as the login provider ("Continue with Keycloak").
+          sed -i "s/^# UB_AUTH_OIDC_/UB_AUTH_OIDC_/" .env
+          docker compose --profile full --profile keycloak up -d --build --wait --wait-timeout 300
           # The frontend serves the deployment's config.json.
           curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\", \"storageUrl\": \"$E2E_STORAGE_URL\""
           # The backend runs, with the expected storage.
           docker compose logs backend | grep "Unobase: listening on port 8080"
           docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
           docker compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
+          # The login buttons: the password and Keycloak.
+          curl -fsS http://localhost:10101/auth/providers | tee /dev/stderr | grep -F '"providers":[{"id":"oidc","name":"Keycloak"}]'
 
       - name: The unobase command runs the project's services (docs/cli.md)
         if: matrix.storage == 'local'
@@ -153,7 +159,7 @@ jobs:
       - name: Show container logs
         if: failure()
         working-directory: projects/demo
-        run: docker compose --profile full logs --no-color
+        run: docker compose --profile full --profile keycloak logs --no-color
 
       - name: Upload Playwright report
         if: always()
@@ -167,7 +173,7 @@ jobs:
       - name: Stop the demo stack
         if: always()
         working-directory: projects/demo
-        run: docker compose --profile full down -v
+        run: docker compose --profile full --profile keycloak down -v
 
   new-project:
     name: A new project from unobase create

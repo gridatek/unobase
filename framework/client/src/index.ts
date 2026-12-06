@@ -552,10 +552,10 @@ export class AuthApi {
     return url;
   }
 
-  /** Removes a way to log in (a provider from {@link loginMethods}). Never the last one. */
-  async unlink(provider: string): Promise<void> {
+  /** Removes a way to log in, by its `id` from {@link loginMethods}. Never the last one (`failed_to_unlink_last_account`). */
+  async unlink(id: string): Promise<void> {
     await this.client.request<unknown>('POST', '/auth/unlink-account', {
-      providerId: provider,
+      accountId: id,
     });
   }
 

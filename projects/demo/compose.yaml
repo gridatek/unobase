@@ -1,5 +1,6 @@
 # Dev mode:         docker compose up -d                          (PostgreSQL + migrate + RustFS + Mailpit; run backend/frontend locally)
 # Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
+# Keycloak:         add --profile keycloak, a login provider for "Continue with Keycloak" (docs/social-login.md)
 # See docs/development-and-testing.md and docs/configuration.md.
 
 name: demo
@@ -96,6 +97,30 @@ services:
       timeout: 3s
       retries: 30
 
+  # A login provider for the demo (docs/social-login.md): Keycloak, with the realm keycloak/demo-realm.json (client
+  # `demo`, user alice / alice-password). Admin console: http://localhost:${UB_KEYCLOAK_PORT} (admin / admin).
+  # Browsers reach it at localhost:${UB_KEYCLOAK_PORT}, its issuer; the backend at keycloak:8080 (dynamic back channel).
+  keycloak:
+    profiles: [keycloak]
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:${UB_KEYCLOAK_PORT:-10107}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${UB_KEYCLOAK_PORT:-10107}:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # No curl in the image: bash's /dev/tcp asks the management port.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
   # The Node backend (backend-node/, docs/backend.md).
   backend:
     profiles: [full]
@@ -138,6 +163,14 @@ services:
       UB_SMTP_PORT: "1025"
       UB_SMTP_SECURITY: none
       UB_EMAIL_FROM: ${UB_EMAIL_FROM:-Unobase Demo <no-reply@demo.localhost>}
+      # The API's public URL, where login providers send users back (docs/social-login.md). Empty: UB_APP_URL.
+      UB_BACKEND_URL: ${UB_BACKEND_URL:-}
+      # A login provider (docs/social-login.md): any OpenID Connect provider, e.g. Keycloak (--profile keycloak), where
+      # the backend reads its discovery document. Empty: off.
+      UB_AUTH_OIDC_ISSUER: ${UB_AUTH_OIDC_ISSUER:-}
+      UB_AUTH_OIDC_CLIENT_ID: ${UB_AUTH_OIDC_CLIENT_ID:-}
+      UB_AUTH_OIDC_CLIENT_SECRET: ${UB_AUTH_OIDC_CLIENT_SECRET:-}
+      UB_AUTH_OIDC_NAME: ${UB_AUTH_OIDC_NAME:-}
     ports:
       - "${UB_BACKEND_PORT:-10101}:8080"
     volumes:
@@ -149,6 +182,10 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_healthy
+      # Only with --profile keycloak: then the login provider is up before the backend reads its discovery document.
+      keycloak:
+        condition: service_healthy
+        required: false
 
   frontend:
     profiles: [full]
