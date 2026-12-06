@@ -33,6 +33,8 @@ test('defaults', () => {
     cookieSecure: true,
     requireVerifiedEmail: false,
     passwordLogin: true,
+    emailLogin: false,
+    emailLoginSignup: true,
     providers: {},
   });
   assert.equal(config.backendUrl, config.appUrl);
@@ -306,6 +308,15 @@ test('login providers: on when their settings are set, all of them required; pas
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
-        'UB_AUTH_PASSWORD_LOGIN=false needs a login provider (docs/social-login.md): nobody could log in',
+        'UB_AUTH_PASSWORD_LOGIN=false needs another way to log in: a login provider (docs/social-login.md) or ' +
+          'UB_AUTH_EMAIL_LOGIN=true (docs/passwordless.md)',
   );
+  // Email login alone is enough.
+  const emailOnly = loadConfig({
+    ...REQUIRED,
+    UB_AUTH_PASSWORD_LOGIN: 'false',
+    UB_AUTH_EMAIL_LOGIN: 'true',
+    UB_AUTH_EMAIL_LOGIN_SIGNUP: 'false',
+  }).auth;
+  assert.deepEqual([emailOnly.passwordLogin, emailOnly.emailLogin, emailOnly.emailLoginSignup], [false, true, false]);
 });

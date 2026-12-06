@@ -1,6 +1,6 @@
 # Passwordless login: email link, email code, passkeys
 
-> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
+> Status: **email login built** (2026-12-06, [Better Auth](better-auth.md) step 3); **passkeys: design, not built yet** (step 4). The passkey part keeps **the rules**; its own flows, tables and libraries are replaced by Better Auth's when it is built.
 
 See also: [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md) · [email.md](email.md)
 
@@ -21,38 +21,42 @@ Each is turned on by a setting, next to the password and the social providers; `
 
 ## Email link or code
 
+> **Built** (2026-12-06, [Better Auth](better-auth.md) step 3), on Better Auth's `emailOTP` plugin.
+
 ### How it works
 
-1. The user types their email: `POST /auth/email-login { email, redirect? }`. Always **204**, whether an account exists or not: it reveals nothing.
-2. One email, with **both** a link and a code:
-   - the link opens the frontend's `/email-login?token=…` page (`UB_APP_URL`), which calls the backend;
-   - the code (6 digits) is for typing on the device where the user started, when the email is read on another one (a phone).
-3. `POST /auth/email-login/verify` with `{ token }` (the link) or `{ email, code }` (the code): a normal Unobase session (cookie and token, as login), and the user's email is confirmed.
-
-The link opens a frontend page that calls the backend, never a backend `GET` that logs in: mail scanners that open links can't use them up.
+1. The user types their email: `POST /auth/email-login { email }`. Always **204**, whether an account exists or not: it reveals nothing.
+2. One email, with a **6-digit code** and a **link** to the frontend's `UB_APP_URL/email-login?email=…&code=…` page. The link carries the same code: one secret, one expiry, one attempt counter.
+   - The code is for typing on the device where the user started, when the email is read on another one (a phone).
+   - The link's page calls the backend with the code. Never a backend `GET` that logs in: mail scanners that open links can't use it up. (That is why Better Auth's `magicLink` plugin is not used: it logs in on a `GET`.)
+3. `POST /auth/email-login/verify { email, code }`: `{ user, token }` and the session cookie, as `/auth/login`. The user's email is confirmed.
 
 ### Rules
 
 | Rule | Value |
 |---|---|
-| Lifetime | 15 minutes, single use; a new email replaces the previous link and code |
-| Code attempts | 5 wrong codes and the code is dead (a new email is needed): 6 digits can't be guessed in 5 tries |
-| Emails | At most one a minute per address (as the other auth emails); `POST /auth/email-login` is rate-limited per IP too |
-| Unknown email | `UB_AUTH_EMAIL_LOGIN_SIGNUP=true` (default): the code creates the account when verified (a signup with no password); `false`: no email is sent, still 204 |
-| Storage | `ub_auth.tokens`, as verification and reset: only hashes (the link's token, and the code with the email), kind `email_login` |
+| Lifetime | 15 minutes, single use; a new email replaces the previous code |
+| Attempts | 5 wrong codes and the code is dead (`too_many_attempts`; a new email is needed): 6 digits can't be guessed in 5 tries |
+| Emails | At most one a minute per address (as the other auth emails); within the minute, 204 and no email |
+| Unknown email | `UB_AUTH_EMAIL_LOGIN_SIGNUP=true` (default): the code creates the account, verified, without a password; `false`: no email is sent, still 204 |
+| An unconfirmed account | Logging in by code to an account that never confirmed its address **removes its password, its linked providers and its sessions**, then confirms it: whoever set them didn't prove they read the email (someone may have signed up with another person's address). Better Auth's own protection |
+| Storage | `ub_auth.verifications`, the code hashed (identifier `sign-in-otp-<email>`) |
+| Errors | `400 invalid_code` (wrong, used or replaced), `code_expired`, `too_many_attempts`, `invalid_email`; `404` when email login is off |
 
-With [two-factor](two-factor.md) on, the user is asked for their second step after the email code, as after a password.
+With [two-factor](two-factor.md) on, the user will be asked for their second step after the email code, as after a password.
 
 ### The email
 
-Kind `email_login` in the `private.auth_email(kind, link)` hook ([authentication.md](authentication.md#email-texts)), so a project can change its text. The hook gets one more argument for the code: `private.auth_email(kind text, link text, code text)`; the framework calls the two-argument version when only that one exists, so existing hooks keep working.
+Sent from SQL, `ub_auth.send_email_login_email(recipient, link, code)`, kind `email_login` in the project's hook ([authentication.md](authentication.md#email-texts)). The hook can take the code: `private.auth_email(kind text, link text, code text)`; a two-argument hook still works (it gets no code).
 
 ### Settings
 
 | Variable | Default |
 |---|---|
-| `UB_AUTH_EMAIL_LOGIN` | `false` (on: `true`) |
+| `UB_AUTH_EMAIL_LOGIN` | `false` (on: `true`; the demo has it on) |
 | `UB_AUTH_EMAIL_LOGIN_SIGNUP` | `true` |
+
+`GET /auth/providers` says whether it is on: `{ "password": true, "emailLogin": true, "providers": […] }`. With `UB_AUTH_PASSWORD_LOGIN=false`, email login alone is enough for the backend to start.
 
 ## Passkeys
 
@@ -110,8 +114,8 @@ Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
 ```ts
 // Email link or code
-await client.auth.emailLogin('me@example.com', { redirect: '/projects' });
-await client.auth.verifyEmailLogin({ email: 'me@example.com', code: '123456' }); // or { token } on the link's page
+await client.auth.emailLogin('me@example.com');
+await client.auth.verifyEmailLogin({ email: 'me@example.com', code: '123456' }); // typed, or from the link's page
 
 // Passkeys
 await client.auth.passkeys.add({ name: 'My phone' });  // logged in
@@ -120,7 +124,7 @@ await client.auth.passkeys.list();
 client.auth.passkeys.supported;                        // false in old browsers: hide the button
 ```
 
-The client uses the browser's own WebAuthn API (with its JSON helpers), no extra library. The demo gets "Email me a link" on its login page and a passkeys section in its settings.
+The client uses the browser's own WebAuthn API (with its JSON helpers), no extra library. The demo has "Email me a code" on its login page, the code form, and the `/email-login` page for the link; later, a passkeys section in its settings.
 
 ## Database
 
@@ -129,16 +133,15 @@ In the auth migrations, changed in place (before 1.0, [migrations.md](migrations
 | Change | Purpose |
 |---|---|
 | `ub_auth.passkeys (id, user_id → users ON DELETE CASCADE, credential_id unique, public_key, sign_count, transports, name, created_at, last_used_at)` | The users' passkeys |
-| `ub_auth.tokens.kind` accepts `email_login`; a `code_hash` and `attempts` column | The email link and code |
 
 Passkeys get their own table, not rows of `ub_auth.identities`: they have their own data (key, counter, name), and several per user. "The last way to log in" counts the password, the identities and the passkeys.
 
 ## Tests
 
 - **Integration:**
-  - Email login: link and code, wrong code 5 times, expired, reused, a second email replacing the first, unknown email with and without signup, the one-a-minute limit, confirmed email, the hook's text.
+  - Email login (`email-login.it.ts`, built): the code and the link, a new and a known address, wrong code 5 times, expired, reused, a second email replacing the first, the one-a-minute limit, signups off, an unconfirmed account losing its password and sessions, off by default, the three-argument hook.
   - Passkeys: a **software authenticator** in the tests (an ES256 key making real WebAuthn responses): add, log in, wrong origin, wrong RP ID, wrong challenge, reused challenge, counter going back, user verification missing, last way to log in.
-- **E2E:** Playwright's **virtual authenticator** (Chromium): add a passkey in the demo's settings, log out, log in with it; the email login through Mailpit (the code and the link).
+- **E2E:** the email login through Mailpit (`tests/ui/email-login.spec.ts`, built: the code typed, the link, a wrong code); later Playwright's **virtual authenticator** (Chromium): add a passkey in the demo's settings, log out, log in with it.
 
 ## Libraries
 

@@ -14,7 +14,7 @@ import { loadConfig } from '../src/config.ts';
 import { type Database, startDatabase } from './support.ts';
 
 let db: Database;
-const NO_EMAILS = { sendResetPassword: async () => {}, sendVerification: async () => {} };
+const NO_EMAILS = { sendResetPassword: async () => {}, sendVerification: async () => {}, sendEmailLogin: async () => {} };
 
 before(async () => {
   db = await startDatabase();

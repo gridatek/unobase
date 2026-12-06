@@ -1,6 +1,6 @@
 # Authentication on Better Auth (Node)
 
-> Status: **steps 1 and 2 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login in the backend and the client ([social-login.md](social-login.md)). Steps 3–6 are not built yet.
+> Status: **steps 1 to 3 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login ([social-login.md](social-login.md)); email login ([passwordless.md](passwordless.md#email-link-or-code)). Steps 4–6 are not built yet.
 
 See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
@@ -68,7 +68,7 @@ Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP a
 |---|---|---|
 | 1 | Core: email and password, verification, reset; `bearer`; rate limits in the database | [authentication.md](authentication.md) |
 | 2 | Social providers (Google, Microsoft, Apple, GitHub, Facebook) and `genericOAuth` (any OpenID Connect provider); account linking only with a verified email | [social-login.md](social-login.md) |
-| 3 | `emailOTP` and `magicLink` | [passwordless.md](passwordless.md#email-link-or-code) |
+| 3 | `emailOTP` (the email's link carries the code to a frontend page; no `magicLink`, which logs in on a `GET`) | [passwordless.md](passwordless.md#email-link-or-code) |
 | 4 | `passkey` | [passwordless.md](passwordless.md#passkeys) |
 | 5 | `twoFactor` (TOTP, backup codes); `ub_auth.two_factor()` for SQL | [two-factor.md](two-factor.md) |
 | 6 | The company apps: one Unobase app as the login server (`oidcProvider`), or Keycloak | [external-auth.md](external-auth.md) |

@@ -162,9 +162,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [password, providers]
+                required: [password, emailLogin, providers]
                 properties:
                   password: { type: boolean }
+                  emailLogin: { type: boolean, description: 'Login with a code sent by email (docs/passwordless.md)' }
                   providers:
                     type: array
                     items:
@@ -173,6 +174,64 @@ paths:
                       properties:
                         id: { type: string, examples: [google] }
                         name: { type: string, examples: [Google] }
+
+  /auth/email-login:
+    post:
+      tags: [auth]
+      operationId: emailLogin
+      summary: Sends a login code by email (docs/passwordless.md); only when UB_AUTH_EMAIL_LOGIN=true
+      description: >-
+        The email has a 6-digit code and a link to the frontend's /email-login?email=…&code=… page. Always 204, whether
+        an account has the address or not; at most one email a minute per address; a new code replaces the previous one.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '204': { description: Sent, or nothing to send }
+        '400':
+          description: '`invalid_body`, `invalid_email`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Email login is off }
+
+  /auth/email-login/verify:
+    post:
+      tags: [auth]
+      operationId: verifyEmailLogin
+      summary: Logs in with the code of the email; an unknown address gets its account (unless UB_AUTH_EMAIL_LOGIN_SIGNUP=false)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: The session is started (also set as a cookie); the address is confirmed
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: '`invalid_code` (wrong, used or replaced), `code_expired` (after 15 minutes), `too_many_attempts` (5 wrong codes), `invalid_email`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Email login is off }
 
   /auth/providers/{provider}/login:
     get:

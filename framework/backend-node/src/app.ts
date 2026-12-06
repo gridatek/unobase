@@ -54,6 +54,9 @@ export function isOpenPath(path: string): boolean {
     path === '/auth/reset-password' ||
     // Login providers (docs/social-login.md): the buttons, starting a login, coming back, token mode's code.
     path === '/auth/providers' ||
+    // Email login (docs/passwordless.md): asking for a code, and logging in with it.
+    path === '/auth/email-login' ||
+    path === '/auth/email-login/verify' ||
     path.startsWith('/auth/providers/') ||
     (SOCIAL_PATHS.open as readonly string[]).includes(path) ||
     SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix)) ||

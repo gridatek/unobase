@@ -84,6 +84,10 @@ export interface UnobaseConfig {
     requireVerifiedEmail: boolean;
     /** `UB_AUTH_PASSWORD_LOGIN`: email and password login (default true); false: the password endpoints answer 404. */
     passwordLogin: boolean;
+    /** `UB_AUTH_EMAIL_LOGIN`: login with a code sent by email (docs/passwordless.md). Default false. */
+    emailLogin: boolean;
+    /** `UB_AUTH_EMAIL_LOGIN_SIGNUP`: an email login for an unknown address creates the account (default true). */
+    emailLoginSignup: boolean;
     /** The login providers that are on (docs/social-login.md): each one whose settings are set. */
     providers: LoginProviders;
   };
@@ -285,8 +289,12 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     providers.oidc = { ...oidc, name: optional('UB_AUTH_OIDC_NAME') || 'Single sign-on' };
   }
   const passwordLogin = bool('UB_AUTH_PASSWORD_LOGIN', 'true');
-  if (!passwordLogin && Object.keys(providers).length === 0) {
-    problems.push('UB_AUTH_PASSWORD_LOGIN=false needs a login provider (docs/social-login.md): nobody could log in');
+  const emailLogin = bool('UB_AUTH_EMAIL_LOGIN', 'false');
+  if (!passwordLogin && !emailLogin && Object.keys(providers).length === 0) {
+    problems.push(
+      'UB_AUTH_PASSWORD_LOGIN=false needs another way to log in: a login provider (docs/social-login.md) or ' +
+        'UB_AUTH_EMAIL_LOGIN=true (docs/passwordless.md)',
+    );
   }
 
   const authSecret = get('UB_AUTH_SECRET');
@@ -327,6 +335,8 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
       requireVerifiedEmail: bool('UB_AUTH_REQUIRE_VERIFIED_EMAIL', 'false'),
       passwordLogin,
+      emailLogin,
+      emailLoginSignup: bool('UB_AUTH_EMAIL_LOGIN_SIGNUP', 'true'),
       providers,
     },
     cors: { origins: corsOrigins },
