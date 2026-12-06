@@ -1,6 +1,6 @@
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
-import { bearer, emailOTP, genericOAuth, oneTimeToken } from 'better-auth/plugins';
+import { bearer, emailOTP, genericOAuth, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import type { LoginProviders, UnobaseConfig } from '../config.ts';
@@ -32,6 +32,12 @@ export const SOCIAL_PATHS = {
 /** Better Auth's passkey challenge cookie (before its prefix): our endpoints carry its value in the body instead. */
 export const PASSKEY_CHALLENGE = 'better-auth-passkey';
 
+/** Better Auth's two-factor login cookie (before its prefix): our endpoints carry its value in the body, as a ticket. */
+export const TWO_FACTOR_TICKET = 'two_factor';
+
+/** How long a login waits for its second step, in seconds (docs/two-factor.md). */
+export const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
+
 /** How long a password reset link works, in seconds (docs/authentication.md). */
 export const RESET_PASSWORD_SECONDS = 60 * 60;
 
@@ -41,7 +47,7 @@ export const EMAIL_LOGIN_ATTEMPTS = 5;
 
 /**
  * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
- * `verifications`, `rate_limits` and `passkeys` (framework/sql/migrations V1 and V7), with uuid ids, through the app's own
+ * `verifications`, `rate_limits`, `passkeys` and `two_factors` (framework/sql/migrations V1 and V7), with uuid ids, through the app's own
  * postgres.js pool. The email and password endpoints (`/auth/signup`, …) call it on the server (auth.api); of its
  * own HTTP endpoints, only the login providers' are served (SOCIAL_PATHS, docs/social-login.md).
  */
@@ -83,6 +89,10 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
         ipAddress: 'ip_address',
         userAgent: 'user_agent',
         userId: 'user_id',
+      },
+      // The session passed a second step (docs/two-factor.md): set by AuthService, never by a request.
+      additionalFields: {
+        twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
       },
     },
     user: {
@@ -184,6 +194,33 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
                     deviceType: 'device_type',
                     backedUp: 'backed_up',
                     createdAt: 'created_at',
+                  },
+                },
+              },
+            }),
+          ]
+        : []),
+      // Two-factor (docs/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
+      // UB_AUTH_SECRET. A password login waits for its second step; the other logins are handled by AuthService. No
+      // password asked to turn it on or off (passwordless users have none): AuthService asks for a recent login or a
+      // code instead. Its endpoints are ours (/auth/two-factor/*), calling this on the server.
+      ...(auth.twoFactor
+        ? [
+            twoFactor({
+              issuer: auth.twoFactor.issuer,
+              allowPasswordless: true,
+              twoFactorCookieMaxAge: TWO_FACTOR_TICKET_SECONDS,
+              totpOptions: { digits: 6, period: 30 },
+              backupCodeOptions: { amount: 10, length: 10 },
+              schema: {
+                user: { fields: { twoFactorEnabled: 'two_factor_enabled' } },
+                twoFactor: {
+                  modelName: 'two_factors',
+                  fields: {
+                    backupCodes: 'backup_codes',
+                    userId: 'user_id',
+                    failedVerificationCount: 'failed_verification_count',
+                    lockedUntil: 'locked_until',
                   },
                 },
               },

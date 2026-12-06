@@ -150,6 +150,9 @@ services:
       # Passkeys (docs/passwordless.md).
       UB_AUTH_PASSKEYS: ${UB_AUTH_PASSKEYS:-true}
       UB_AUTH_PASSKEY_RP_ID: ${UB_AUTH_PASSKEY_RP_ID:-}
+      # Two-factor authentication (docs/two-factor.md).
+      UB_AUTH_TWO_FACTOR: ${UB_AUTH_TWO_FACTOR:-true}
+      UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: ${UB_AUTH_TWO_FACTOR_REQUIRED_ROLES:-}
       # Signs the session cookie (docs/better-auth.md); the local value of .env.example.
       UB_AUTH_SECRET: ${UB_AUTH_SECRET:-demo_local_auth_secret_not_for_production}
       UB_STORAGE_TYPE: ${UB_STORAGE_TYPE:-local}

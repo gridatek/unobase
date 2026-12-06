@@ -1,6 +1,6 @@
 # Authentication on Better Auth (Node)
 
-> Status: **steps 1 to 4 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)). Steps 5–6 are not built yet.
+> Status: **steps 1 to 5 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)). Step 6 is not built yet.
 
 See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
@@ -70,7 +70,7 @@ Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP a
 | 2 | Social providers (Google, Microsoft, Apple, GitHub, Facebook) and `genericOAuth` (any OpenID Connect provider); account linking only with a verified email | [social-login.md](social-login.md) |
 | 3 | `emailOTP` (the email's link carries the code to a frontend page; no `magicLink`, which logs in on a `GET`) | [passwordless.md](passwordless.md#email-link-or-code) |
 | 4 | `passkey` (`@better-auth/passkey`), behind our `/auth/passkeys/*` endpoints; the challenge travels in the body | [passwordless.md](passwordless.md#passkeys) |
-| 5 | `twoFactor` (TOTP, backup codes); `ub_auth.two_factor()` for SQL | [two-factor.md](two-factor.md) |
+| 5 | `twoFactor` (TOTP, backup codes), behind our `/auth/two-factor/*` endpoints; the login's ticket travels in the body; `ub_auth.two_factor()` for SQL | [two-factor.md](two-factor.md#how-it-is-built) |
 | 6 | The company apps: one Unobase app as the login server (`oidcProvider`), or Keycloak | [external-auth.md](external-auth.md) |
 
 Each step: the plugin's tables in the auth migrations (in place), the schema test, integration tests, the client's methods, the demo, E2E.

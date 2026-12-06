@@ -50,7 +50,7 @@ export function rpcRoutes(app: Hono<UnobaseEnv>, registry: FunctionRegistry, db:
       const params = provided.size > 0 ? [json] : [];
       const rows = (await sql.unsafe(querySql(fn, provided), params).values()) as unknown as unknown[][];
       return isVoid(fn) || rows.length === 0 ? null : (rows[0]![0] as string | null);
-    });
+    }, { twoFactor: c.get('twoFactorPassed') });
 
     if (isVoid(fn)) {
       return c.body(null, 204);

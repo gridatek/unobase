@@ -1,5 +1,6 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
-import type { LiveChannel } from '@unobase/client';
+import type { LiveChannel, LoginResult } from '@unobase/client';
+import { toDataURL } from 'qrcode';
 
 import {
   Api,
@@ -69,6 +70,22 @@ export class App implements OnInit {
   protected readonly codeSentTo = signal<string | null>(null);
   protected readonly code = signal('');
 
+  /** Two-factor authentication is on (docs/two-factor.md). */
+  protected readonly twoFactorOn = signal(false);
+  /** A login waiting for its code: the ticket of the two-factor challenge. */
+  protected readonly twoFactorTicket = signal<string | null>(null);
+  /** The code typed for the second step (or to turn two-factor off). */
+  protected readonly twoFactorCode = signal('');
+  /** The second step with a recovery code instead of the authenticator app. */
+  protected readonly useRecoveryCode = signal(false);
+  /** Setting it up: the QR code of the new secret, and the secret to type by hand. */
+  protected readonly twoFactorSetup = signal<{
+    qrCode: string;
+    secret: string;
+  } | null>(null);
+  /** The recovery codes, shown once after turning it on (or making new ones). */
+  protected readonly recoveryCodes = signal<string[]>([]);
+
   protected readonly email = signal('');
   protected readonly password = signal('');
 
@@ -101,6 +118,7 @@ export class App implements OnInit {
       this.passwordLogin.set(ways.password);
       this.emailLoginOn.set(ways.emailLogin);
       this.passkeysOn.set(ways.passkeys && this.client.auth.passkeys.supported);
+      this.twoFactorOn.set(ways.twoFactor);
       this.providers.set(ways.providers);
       this.user.set(user);
       if (user) {
@@ -130,14 +148,13 @@ export class App implements OnInit {
 
   protected verifyLoginCode(): Promise<void> {
     return this.run(async () => {
-      const session = await this.client.auth.verifyEmailLogin({
+      const result = await this.client.auth.verifyEmailLogin({
         email: this.codeSentTo()!,
         code: this.code().trim(),
       });
       this.codeSentTo.set(null);
       this.code.set('');
-      this.user.set(session.user);
-      await this.afterLogin();
+      await this.loggedIn(result);
     });
   }
 
@@ -271,9 +288,9 @@ export class App implements OnInit {
     const code = params.get('code');
     if (page === '/email-login' && email && code) {
       history.replaceState(null, '', '/');
-      const session = await this.client.auth.verifyEmailLogin({ email, code });
-      this.user.set(session.user);
-      await this.afterLogin();
+      await this.loggedIn(
+        await this.client.auth.verifyEmailLogin({ email, code }),
+      );
       return;
     }
     const token = params.get('token');
@@ -294,10 +311,105 @@ export class App implements OnInit {
 
   protected login(): Promise<void> {
     return this.run(async () => {
-      this.user.set(
-        (await this.client.auth.login(this.email(), this.password())).user,
+      await this.loggedIn(
+        await this.client.auth.login(this.email(), this.password()),
       );
+    });
+  }
+
+  /** A login's answer: the session, or the code step when two-factor is on for the account (docs/two-factor.md). */
+  private async loggedIn(result: LoginResult): Promise<void> {
+    if ('ticket' in result) {
+      this.twoFactorTicket.set(result.ticket);
+      this.twoFactorCode.set('');
+      this.useRecoveryCode.set(false);
+      return;
+    }
+    this.user.set(result.user);
+    await this.afterLogin();
+  }
+
+  /** The second step of a login: a code from the authenticator app, or a recovery code. */
+  protected verifyTwoFactor(): Promise<void> {
+    return this.run(async () => {
+      const code = this.twoFactorCode().trim();
+      const session = await this.client.auth
+        .verifyTwoFactor(
+          this.twoFactorTicket(),
+          this.useRecoveryCode() ? { recoveryCode: code } : { code },
+        )
+        .catch((e: unknown) => {
+          // Expired, used, or too many wrong codes: back to the login form.
+          if ((e as { code?: string }).code !== 'invalid_code') {
+            this.twoFactorTicket.set(null);
+          }
+          throw e;
+        });
+      this.twoFactorTicket.set(null);
+      this.twoFactorCode.set('');
+      this.user.set(session.user);
       await this.afterLogin();
+    });
+  }
+
+  /** Two-factor setup: the QR code to scan with the authenticator app. The password when the account has one. */
+  protected setUpTwoFactor(): Promise<void> {
+    return this.run(async () => {
+      const password = this.loginMethodsHavePassword()
+        ? this.password()
+        : undefined;
+      const { otpauthUrl, secret } =
+        await this.client.auth.twoFactor.setup(password);
+      this.twoFactorSetup.set({ qrCode: await toDataURL(otpauthUrl), secret });
+      this.twoFactorCode.set('');
+    });
+  }
+
+  protected enableTwoFactor(): Promise<void> {
+    return this.run(async () => {
+      this.recoveryCodes.set(
+        await this.client.auth.twoFactor.enable(this.twoFactorCode().trim()),
+      );
+      this.twoFactorSetup.set(null);
+      this.twoFactorCode.set('');
+      this.password.set('');
+      this.user.set(await this.client.auth.me());
+      this.notice.set(
+        'Two-factor authentication is on. Keep your recovery codes somewhere safe.',
+      );
+    });
+  }
+
+  protected disableTwoFactor(): Promise<void> {
+    return this.run(async () => {
+      const password = this.loginMethodsHavePassword()
+        ? this.password()
+        : undefined;
+      await this.client.auth.twoFactor.disable(
+        { code: this.twoFactorCode().trim() },
+        password,
+      );
+      this.twoFactorCode.set('');
+      this.password.set('');
+      this.recoveryCodes.set([]);
+      this.user.set(await this.client.auth.me());
+      this.notice.set('Two-factor authentication is off.');
+    });
+  }
+
+  protected newRecoveryCodes(): Promise<void> {
+    return this.run(async () => {
+      const password = this.loginMethodsHavePassword()
+        ? this.password()
+        : undefined;
+      this.recoveryCodes.set(
+        await this.client.auth.twoFactor.recoveryCodes(
+          this.twoFactorCode().trim(),
+          password,
+        ),
+      );
+      this.twoFactorCode.set('');
+      this.password.set('');
     });
   }
 
@@ -313,6 +425,8 @@ export class App implements OnInit {
       this.avatarUrl.set(null);
       this.adminOverview.set(null);
       this.loginMethods.set([]);
+      this.twoFactorSetup.set(null);
+      this.recoveryCodes.set([]);
     });
   }
 

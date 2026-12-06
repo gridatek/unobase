@@ -86,6 +86,9 @@ name: <project>
 | `UB_AUTH_PASSKEYS` | `true`: passkeys ([passwordless.md](passwordless.md#passkeys)). Default `false` | `true` |
 | `UB_AUTH_PASSKEY_RP_ID` | The domain passkeys belong to: the host of `UB_APP_URL` (default) or a parent domain. **Changing it later makes every passkey useless** | (empty) |
 | `UB_AUTH_PASSKEY_RP_NAME` | The app's name the device shows. Default: the RP ID | (empty) |
+| `UB_AUTH_TWO_FACTOR` | `true`: two-factor authentication, codes from an authenticator app ([two-factor.md](two-factor.md)). Default `false` | `true` |
+| `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES` | Roles that must use two-factor, comma-separated (e.g. `admin`): their sessions without a second step get `403 two_factor_required`. Needs `UB_AUTH_TWO_FACTOR=true` | (empty) |
+| `UB_AUTH_TWO_FACTOR_ISSUER` | The name the authenticator app shows. Default: the host of `UB_APP_URL` | (empty) |
 | `UB_AUTH_GOOGLE_*`, `_MICROSOFT_*`, `_APPLE_*`, `_GITHUB_*`, `_FACEBOOK_*`, `_OIDC_*` | Login providers, each on when its settings are set ([social-login.md](social-login.md#providers)) | unset |
 | `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |

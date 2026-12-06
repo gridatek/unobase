@@ -10,12 +10,16 @@ export interface CurrentUser {
   emailVerified: boolean;
   /** The user's app roles (ub_auth.user_roles, e.g. `admin`), sorted. Given from SQL only (docs/authentication.md). */
   roles: string[];
+  /** Two-factor authentication is on for the account: logins ask for a code (docs/two-factor.md). */
+  twoFactor: boolean;
 }
 
 /** Hono environment of a Unobase app: `c.get('user')` is the logged-in user, or null. */
 export interface UnobaseEnv {
   Variables: {
     user: CurrentUser | null;
+    /** The request's session passed a second step: a two-factor code or a passkey (docs/two-factor.md). */
+    twoFactorPassed: boolean;
   };
 }
 

@@ -13,6 +13,8 @@ CREATE TABLE ub_auth.users (
     -- True once the user opened the link of the verification email (or of a password reset).
     email_verified boolean     NOT NULL DEFAULT false,
     image          text,
+    -- Two-factor authentication is on: a code is asked after the password or the email code (docs/two-factor.md).
+    two_factor_enabled boolean NOT NULL DEFAULT false,
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -26,6 +28,8 @@ CREATE TABLE ub_auth.sessions (
     expires_at timestamptz NOT NULL,
     ip_address text,
     user_agent text,
+    -- The session passed a second step: a two-factor code, or a passkey login (docs/two-factor.md).
+    two_factor boolean     NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );

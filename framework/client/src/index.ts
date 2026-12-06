@@ -17,12 +17,29 @@ export interface User {
   emailVerified: boolean;
   /** The user's app roles (e.g. `admin`), sorted. Given from SQL only (docs/authentication.md). */
   roles: string[];
+  /** Two-factor authentication is on: logins ask for a code (docs/two-factor.md). */
+  twoFactor: boolean;
 }
 
 export interface Session {
   user: User;
   token: string;
 }
+
+/**
+ * A login waiting for its second step (docs/two-factor.md): no session yet. Ask for a code from the authenticator
+ * app (or a recovery code) and pass both to {@link AuthApi.verifyTwoFactor}. The ticket works once, for 5 minutes.
+ */
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
+  ticket: string;
+}
+
+/** What a login answers: the session, or a two-factor challenge when two-factor is on for the account. */
+export type LoginResult = Session | TwoFactorChallenge;
+
+/** A code from the authenticator app, or one of the recovery codes. */
+export type SecondFactor = { code: string } | { recoveryCode: string };
 
 /** The ways to log in the backend offers (`GET /auth/providers`): the buttons to show. */
 export interface LoginProviders {
@@ -32,6 +49,8 @@ export interface LoginProviders {
   emailLogin: boolean;
   /** Passkeys are on (`UB_AUTH_PASSKEYS`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
   passkeys: boolean;
+  /** Two-factor authentication is on (`UB_AUTH_TWO_FACTOR`): {@link TwoFactorApi}. */
+  twoFactor: boolean;
   /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
   providers: { id: string; name: string }[];
 }
@@ -423,6 +442,54 @@ interface WebAuthnJson {
 }
 
 /**
+ * Two-factor authentication (docs/two-factor.md) for the logged-in user: codes from an authenticator app (Google
+ * Authenticator, 1Password…), and 10 single-use recovery codes. The password is needed when the account has one;
+ * without one, a login less than a day old (`session_not_fresh` otherwise).
+ */
+export class TwoFactorApi {
+  constructor(private readonly client: Transport) {}
+
+  /**
+   * A new secret: `otpauthUrl` for a QR code, `secret` to type by hand. Nothing is on until {@link enable} gets a
+   * code from it.
+   */
+  setup(password?: string): Promise<{ otpauthUrl: string; secret: string }> {
+    return this.client.request(
+      'POST',
+      '/auth/two-factor/setup',
+      password === undefined ? {} : { password },
+    );
+  }
+
+  /** A code from the new secret turns it on. The 10 recovery codes: show them once, the user keeps them. */
+  async enable(code: string): Promise<string[]> {
+    const { recoveryCodes } = await this.client.request<{
+      recoveryCodes: string[];
+    }>('POST', '/auth/two-factor/enable', { code });
+    return recoveryCodes;
+  }
+
+  /** Turns it off, with a current code or a recovery code. */
+  disable(factor: SecondFactor, password?: string): Promise<void> {
+    return this.client.request<void>('POST', '/auth/two-factor/disable', {
+      ...factor,
+      ...(password === undefined ? {} : { password }),
+    });
+  }
+
+  /** 10 new recovery codes, with a current code; the old ones stop working. */
+  async recoveryCodes(code: string, password?: string): Promise<string[]> {
+    const { recoveryCodes } = await this.client.request<{
+      recoveryCodes: string[];
+    }>('POST', '/auth/two-factor/recovery-codes', {
+      code,
+      ...(password === undefined ? {} : { password }),
+    });
+    return recoveryCodes;
+  }
+}
+
+/**
  * Passkeys (docs/passwordless.md): adding one to the logged-in user, logging in with one, and managing them. Uses the
  * browser's own WebAuthn API. The device asks for Face ID, a fingerprint or the PIN; a user who cancels gets the
  * browser's `NotAllowedError`.
@@ -519,9 +586,16 @@ function toJson(credential: Credential | null): object {
 export class AuthApi {
   /** Passkeys (docs/passwordless.md): {@link PasskeysApi}. */
   readonly passkeys: PasskeysApi;
+  readonly twoFactor: TwoFactorApi;
 
   constructor(private readonly client: Transport) {
     this.passkeys = new PasskeysApi(client);
+    this.twoFactor = new TwoFactorApi(client);
+  }
+
+  #loggedIn(result: LoginResult): LoginResult {
+    if (!('ticket' in result)) this.client.setSession(result);
+    return result;
   }
 
   /**
@@ -539,11 +613,37 @@ export class AuthApi {
     return signup;
   }
 
-  async login(email: string, password: string): Promise<Session> {
-    const session = await this.client.request<Session>('POST', '/auth/login', {
-      email,
-      password,
-    });
+  /**
+   * With two-factor on for the account: a {@link TwoFactorChallenge}, no session yet (then
+   * {@link verifyTwoFactor}).
+   */
+  async login(email: string, password: string): Promise<LoginResult> {
+    return this.#loggedIn(
+      await this.client.request<LoginResult>('POST', '/auth/login', {
+        email,
+        password,
+      }),
+    );
+  }
+
+  /**
+   * The second step (docs/two-factor.md). With the ticket of a {@link TwoFactorChallenge}: the session. With
+   * `null`, on a logged-in session (when the user's role requires two-factor and the login skipped it): the same
+   * session, now allowed everywhere. Throws `invalid_code`, `invalid_ticket` (log in again) or
+   * `too_many_attempts`.
+   */
+  async verifyTwoFactor(
+    ticket: string | null,
+    factor: SecondFactor,
+  ): Promise<Session> {
+    const session = await this.client.request<Session>(
+      'POST',
+      '/auth/two-factor/verify',
+      {
+        ...(ticket === null ? {} : { ticket }),
+        ...factor,
+      },
+    );
     this.client.setSession(session);
     return session;
   }
@@ -599,18 +699,19 @@ export class AuthApi {
   /**
    * Logs in with the code of the email, typed by the user or read from the link's page. An unknown address gets its
    * account; the address is confirmed. Throws `invalid_code`, `code_expired` or `too_many_attempts` (5 wrong codes).
+   * With two-factor on for the account: a {@link TwoFactorChallenge}, as {@link login}.
    */
   async verifyEmailLogin(login: {
     email: string;
     code: string;
-  }): Promise<Session> {
-    const session = await this.client.request<Session>(
-      'POST',
-      '/auth/email-login/verify',
-      login,
+  }): Promise<LoginResult> {
+    return this.#loggedIn(
+      await this.client.request<LoginResult>(
+        'POST',
+        '/auth/email-login/verify',
+        login,
+      ),
     );
-    this.client.setSession(session);
-    return session;
   }
 
   /** The ways to log in the backend offers: email and password, and the login providers (docs/social-login.md). */

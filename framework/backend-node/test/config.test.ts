@@ -36,6 +36,7 @@ test('defaults', () => {
     emailLogin: false,
     emailLoginSignup: true,
     passkeys: null,
+    twoFactor: null,
     providers: {},
   });
   assert.equal(config.backendUrl, config.appUrl);
@@ -350,4 +351,26 @@ test('passkeys (docs/passwordless.md): off by default; the RP ID is the app host
         e.problems[0] === `UB_AUTH_PASSKEY_RP_ID must be the host of UB_APP_URL or a parent domain of it, got: ${rpId}`,
     );
   }
+});
+
+test('two-factor (docs/two-factor.md): off by default; the issuer is the app host; the required roles', () => {
+  assert.equal(loadConfig(REQUIRED).auth.twoFactor, null);
+  assert.deepEqual(loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR: 'true' }).auth.twoFactor, {
+    issuer: 'app.example.com',
+    requiredRoles: [],
+  });
+  assert.deepEqual(
+    loadConfig({
+      ...REQUIRED,
+      UB_AUTH_TWO_FACTOR: 'true',
+      UB_AUTH_TWO_FACTOR_ISSUER: 'Example',
+      UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: ' admin, support ,',
+    }).auth.twoFactor,
+    { issuer: 'Example', requiredRoles: ['admin', 'support'] },
+  );
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: 'admin' }),
+    (e: unknown) =>
+      e instanceof ConfigError && e.problems[0] === 'UB_AUTH_TWO_FACTOR_REQUIRED_ROLES needs UB_AUTH_TWO_FACTOR=true',
+  );
 });

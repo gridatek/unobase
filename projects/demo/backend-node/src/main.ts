@@ -28,6 +28,8 @@ await start({
     UB_AUTH_EMAIL_LOGIN: 'true',
     // Passkeys (docs/passwordless.md): localhost needs no HTTPS for them.
     UB_AUTH_PASSKEYS: 'true',
+    // Two-factor authentication (docs/two-factor.md): codes from an authenticator app.
+    UB_AUTH_TWO_FACTOR: 'true',
     // Mailpit from Docker Compose (docs/email.md).
     UB_SMTP_HOST: 'localhost',
     UB_SMTP_PORT: '10106',

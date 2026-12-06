@@ -153,6 +153,7 @@ describe('login providers', () => {
       password: true,
       emailLogin: false,
       passkeys: false,
+      twoFactor: false,
       providers: [{ id: 'oidc', name: 'Test SSO' }],
     });
   });
@@ -375,6 +376,7 @@ describe('UB_AUTH_PASSWORD_LOGIN=false', () => {
         password: false,
         emailLogin: false,
         passkeys: false,
+        twoFactor: false,
         providers: [{ id: 'oidc', name: 'Single sign-on' }],
       });
     } finally {

@@ -21,6 +21,7 @@ const USER = {
   email: 'a@example.com',
   emailVerified: false,
   roles: [],
+  twoFactor: false,
 };
 
 test('accepts responses that follow the spec', async () => {

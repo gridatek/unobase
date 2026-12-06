@@ -109,7 +109,10 @@ paths:
             Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Session' }
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/Session' }
+                  - { $ref: '#/components/schemas/TwoFactorChallenge' }
         '400':
           description: '`invalid_body`'
           content:
@@ -162,11 +165,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [password, emailLogin, passkeys, providers]
+                required: [password, emailLogin, passkeys, twoFactor, providers]
                 properties:
                   password: { type: boolean }
                   emailLogin: { type: boolean, description: 'Login with a code sent by email (docs/passwordless.md)' }
                   passkeys: { type: boolean, description: 'Passkeys (docs/passwordless.md)' }
+                  twoFactor: { type: boolean, description: 'Two-factor authentication (docs/two-factor.md)' }
                   providers:
                     type: array
                     items:
@@ -226,13 +230,229 @@ paths:
             Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Session' }
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/Session' }
+                  - { $ref: '#/components/schemas/TwoFactorChallenge' }
         '400':
           description: '`invalid_code` (wrong, used or replaced), `code_expired` (after 15 minutes), `too_many_attempts` (5 wrong codes), `invalid_email`, `invalid_body`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Email login is off }
+
+  /auth/two-factor/setup:
+    post:
+      tags: [auth]
+      operationId: twoFactorSetup
+      summary: A new authenticator secret for the logged-in user (docs/two-factor.md); only when UB_AUTH_TWO_FACTOR=true
+      description: >-
+        The `otpauth://` URL (for a QR code) and the secret (to type). Nothing is on until `enable` gets a code from it.
+        Needs the password when the account has one, else a login less than a day old.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string, description: When the account has a password }
+      responses:
+        '200':
+          description: The secret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  otpauthUrl: { type: string }
+                  secret: { type: string, description: Base32 }
+                required: [otpauthUrl, secret]
+                additionalProperties: false
+        '400':
+          description: '`password_required`, `invalid_password`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`session_not_fresh` (no password: log in again)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Two-factor is off }
+        '409':
+          description: '`already_enabled`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/two-factor/enable:
+    post:
+      tags: [auth]
+      operationId: twoFactorEnable
+      summary: A code from the new secret turns two-factor on; the 10 recovery codes, shown once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: On; the session counts as having passed a second step; an email tells the user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryCodes' }
+        '400':
+          description: '`invalid_code`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Two-factor is off }
+        '409':
+          description: '`setup_required`, `already_enabled`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/two-factor/verify:
+    post:
+      tags: [auth]
+      operationId: twoFactorVerify
+      summary: The second step
+      description: >-
+        With the ticket of a login (`twoFactorRequired`): the session. Without one, on a logged-in session (a user whose
+        role requires two-factor, after a provider login): the same session, now counted as having passed it. A current
+        code (each works once), or a recovery code (used up; an email says how many are left).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticket: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                recoveryCode: { type: string }
+      responses:
+        '200':
+          description: The session (also set as a cookie)
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: '`invalid_code`, `invalid_ticket` (expired or used: log in again), `too_many_attempts` (5 wrong codes on a ticket), `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Two-factor is off }
+        '409':
+          description: '`not_enabled` (no ticket, and two-factor is not on)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/two-factor/disable:
+    post:
+      tags: [auth]
+      operationId: twoFactorDisable
+      summary: Turns two-factor off, with a current code or a recovery code; an email tells the user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                recoveryCode: { type: string }
+                password: { type: string, description: When the account has a password }
+      responses:
+        '204': { description: 'Off' }
+        '400':
+          description: '`invalid_code`, `password_required`, `invalid_password`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`session_not_fresh` (no password: log in again)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Two-factor is off }
+        '409':
+          description: '`not_enabled`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: '`too_many_attempts`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/two-factor/recovery-codes:
+    post:
+      tags: [auth]
+      operationId: newRecoveryCodes
+      summary: 10 new recovery codes, with a current code; the old ones stop working
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                password: { type: string, description: When the account has a password }
+      responses:
+        '200':
+          description: The new codes, shown once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryCodes' }
+        '400':
+          description: '`invalid_code`, `password_required`, `invalid_password`, `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`session_not_fresh` (no password: log in again)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Two-factor is off }
+        '409':
+          description: '`not_enabled`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: '`too_many_attempts`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /auth/passkeys/register/options:
     post:
@@ -883,7 +1103,8 @@ components:
           type: array
           items: { type: string }
           description: The user's app roles (e.g. admin), sorted; given from SQL only
-      required: [id, email, emailVerified, roles]
+        twoFactor: { type: boolean, description: 'Two-factor authentication is on: logins ask for a code (docs/two-factor.md)' }
+      required: [id, email, emailVerified, roles, twoFactor]
       additionalProperties: false
 
     Signup:
@@ -924,6 +1145,25 @@ components:
         options: { type: object, description: "For the browser's parseCreationOptionsFromJSON() or parseRequestOptionsFromJSON()" }
         flow: { type: string, description: Sent back with the device's answer }
       required: [options, flow]
+      additionalProperties: false
+
+    TwoFactorChallenge:
+      type: object
+      description: A login waiting for its second step (docs/two-factor.md); no session yet
+      properties:
+        twoFactorRequired: { type: boolean, const: true }
+        ticket: { type: string, description: 'For POST /auth/two-factor/verify: once, 5 minutes, 5 wrong codes' }
+      required: [twoFactorRequired, ticket]
+      additionalProperties: false
+
+    RecoveryCodes:
+      type: object
+      properties:
+        recoveryCodes:
+          type: array
+          items: { type: string }
+          description: 10 single-use codes, shown once
+      required: [recoveryCodes]
       additionalProperties: false
 
     StoredFile:

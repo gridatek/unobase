@@ -9,7 +9,7 @@ export type TransactionSql = postgres.TransactionSql;
  * Runs database work with the right identity.
  *
  * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE authenticated|anon` and `app.user_id` set,
- *   so row-level security applies.
+ *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/two-factor.md).
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
  *
  * Settings are transaction-local: they are wiped at commit or rollback, before the connection returns to the pool.
@@ -17,8 +17,15 @@ export type TransactionSql = postgres.TransactionSql;
 export interface Db {
   /** The connection pool (application account). */
   readonly sql: Sql;
-  /** Runs `work` as the given user (`anon` if `userId` is null). */
-  asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>): Promise<T>;
+  /**
+   * Runs `work` as the given user (`anon` if `userId` is null). `twoFactor`: the request's session passed a second
+   * step, for `ub_auth.two_factor()`.
+   */
+  asUser<T>(
+    userId: string | null,
+    work: (sql: TransactionSql) => Promise<T>,
+    options?: { twoFactor?: boolean },
+  ): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
   asSystem<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
@@ -45,13 +52,16 @@ export function dbFor(sql: Sql): Db {
 
   return {
     sql,
-    asUser: (userId, work) =>
+    asUser: (userId, work, options) =>
       transaction(async (tx) => {
         if (userId === null) {
           await tx`SET LOCAL ROLE anon`;
         } else {
           await tx`SET LOCAL ROLE authenticated`;
           await tx`SELECT set_config('app.user_id', ${userId}, true)`;
+          if (options?.twoFactor) {
+            await tx`SELECT set_config('app.two_factor', 'true', true)`;
+          }
         }
         return work(tx);
       }),

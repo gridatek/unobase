@@ -38,6 +38,17 @@ export interface Passkeys {
   origins: string[];
 }
 
+/** Two-factor settings (docs/two-factor.md). */
+export interface TwoFactor {
+  /** `UB_AUTH_TWO_FACTOR_ISSUER`: the name the authenticator app shows; default the host of UB_APP_URL. */
+  issuer: string;
+  /**
+   * `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES`: users with one of these roles must pass a second step; their sessions without
+   * one only reach /auth/me, /auth/providers, logout, and setting up or passing two-factor.
+   */
+  requiredRoles: string[];
+}
+
 export interface UnobaseConfig {
   /**
    * `UB_DEV_MODE`: `true` for local development (the Nx serve targets); `false` (default) for everything else,
@@ -100,6 +111,8 @@ export interface UnobaseConfig {
     emailLoginSignup: boolean;
     /** `UB_AUTH_PASSKEYS`: passkeys (docs/passwordless.md), with the app's identity for them. Null when off. */
     passkeys: Passkeys | null;
+    /** `UB_AUTH_TWO_FACTOR`: two-factor authentication (docs/two-factor.md). Null when off. */
+    twoFactor: TwoFactor | null;
     /** The login providers that are on (docs/social-login.md): each one whose settings are set. */
     providers: LoginProviders;
   };
@@ -325,6 +338,18 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     passkeys = { rpId, rpName: optional('UB_AUTH_PASSKEY_RP_NAME') || rpId, origins };
   }
 
+  let twoFactor: TwoFactor | null = null;
+  const requiredRoles = optional('UB_AUTH_TWO_FACTOR_REQUIRED_ROLES')
+    .split(',')
+    .map((role) => role.trim())
+    .filter((role) => role !== '');
+  if (bool('UB_AUTH_TWO_FACTOR', 'false')) {
+    const issuer = optional('UB_AUTH_TWO_FACTOR_ISSUER') || (APP_URL.test(appUrl) ? new URL(appUrl).hostname : '');
+    twoFactor = { issuer, requiredRoles };
+  } else if (requiredRoles.length > 0) {
+    problems.push('UB_AUTH_TWO_FACTOR_REQUIRED_ROLES needs UB_AUTH_TWO_FACTOR=true');
+  }
+
   const authSecret = get('UB_AUTH_SECRET');
   if (authSecret && authSecret.length < 32) {
     problems.push('UB_AUTH_SECRET must have at least 32 characters (e.g. openssl rand -base64 32)');
@@ -366,6 +391,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       emailLogin,
       emailLoginSignup: bool('UB_AUTH_EMAIL_LOGIN_SIGNUP', 'true'),
       passkeys,
+      twoFactor,
       providers,
     },
     cors: { origins: corsOrigins },
