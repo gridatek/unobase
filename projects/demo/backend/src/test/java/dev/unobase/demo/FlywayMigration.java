@@ -67,7 +67,7 @@ final class FlywayMigration {
                 : String.join(",", "filesystem:/framework/callbacks", "filesystem:/db/migrations",
                         "filesystem:/db/functions", "filesystem:/db/policies", "filesystem:/db/seeds/shared",
                         "filesystem:/db/seeds/" + env);
-        String schema = framework ? "ub_meta" : "private";
+        String schema = framework ? "ub_flyway" : "private";
         try (GenericContainer<?> flyway = new GenericContainer<>(IMAGE)
                 .withNetwork(network)
                 .withCopyFileToContainer(MountableFile.forHostPath(FRAMEWORK_SQL), "/framework")

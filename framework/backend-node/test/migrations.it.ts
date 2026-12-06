@@ -71,7 +71,7 @@ describe('checksums', () => {
   test("the same for the framework's SQL, in its own history table", async () => {
     const stored = await db.owner<{ script: string; checksum: number }[]>`
       SELECT DISTINCT ON (script) script, checksum
-      FROM ub_meta.schema_history
+      FROM ub_flyway.schema_history
       WHERE type = 'SQL' AND success
       ORDER BY script, installed_rank DESC`;
     const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
@@ -137,7 +137,7 @@ describe('startup check', () => {
     await db.owner.unsafe('CREATE DATABASE never_migrated');
     const empty = db.pool(APP_USER, APP_PASSWORD, 1, 'never_migrated');
     try {
-      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /ub_meta\.schema_history does not exist/);
+      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /ub_flyway\.schema_history does not exist/);
     } finally {
       await empty.end();
     }

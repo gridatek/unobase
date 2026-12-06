@@ -10,7 +10,7 @@ import { compareVersions, findScripts, locations, type Script, versionKey } from
 export const DEFAULT_SCHEMA = 'private';
 const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/migrations.md). */
-export const FRAMEWORK_HISTORY_TABLE = 'ub_meta.schema_history';
+export const FRAMEWORK_HISTORY_TABLE = 'ub_flyway.schema_history';
 
 /**
  * The framework's SQL (framework/sql): in the npm package, its own sql/ folder next to src/ and dist/

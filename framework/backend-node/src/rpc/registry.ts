@@ -89,7 +89,7 @@ export class FunctionRegistry {
     // applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
     const [{ version }] = (await this.#db.sql`
       SELECT CAST(
-        (SELECT coalesce(max(installed_rank), 0) FROM ub_meta.schema_history)
+        (SELECT coalesce(max(installed_rank), 0) FROM ub_flyway.schema_history)
         + (SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history) AS integer) AS version`) as unknown as [
       { version: number },
     ];

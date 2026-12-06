@@ -101,11 +101,11 @@ class MigrationsIntegrationTest {
     @Test
     void appAccountCanReadButNotChangeTheFrameworkHistory() throws SQLException {
         try (Connection app = app().getConnection(); Statement st = app.createStatement()) {
-            try (ResultSet rs = st.executeQuery("SELECT count(*) FROM ub_meta.schema_history")) {
+            try (ResultSet rs = st.executeQuery("SELECT count(*) FROM ub_flyway.schema_history")) {
                 rs.next();
                 assertThat(rs.getInt(1)).isPositive();
             }
-            assertThatThrownBy(() -> st.execute("DELETE FROM ub_meta.schema_history"))
+            assertThatThrownBy(() -> st.execute("DELETE FROM ub_flyway.schema_history"))
                     .hasMessageContaining("permission denied");
         }
     }
@@ -116,7 +116,7 @@ class MigrationsIntegrationTest {
             st.execute("SET ROLE authenticated");
             assertThatThrownBy(() -> st.executeQuery("SELECT count(*) FROM private.flyway_schema_history"))
                     .hasMessageContaining("permission denied");
-            assertThatThrownBy(() -> st.executeQuery("SELECT count(*) FROM ub_meta.schema_history"))
+            assertThatThrownBy(() -> st.executeQuery("SELECT count(*) FROM ub_flyway.schema_history"))
                     .hasMessageContaining("permission denied");
         }
     }

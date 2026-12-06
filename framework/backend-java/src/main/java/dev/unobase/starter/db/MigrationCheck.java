@@ -28,8 +28,8 @@ public final class MigrationCheck {
     /** Flyway's default schema: project tables and the project's history table live here, never in public. */
     public static final String DEFAULT_SCHEMA = "private";
 
-    /** The schema of the framework's history table, {@code ub_meta.schema_history}. */
-    public static final String FRAMEWORK_SCHEMA = "ub_meta";
+    /** The schema of the framework's history table, {@code ub_flyway.schema_history}. */
+    public static final String FRAMEWORK_SCHEMA = "ub_flyway";
 
     /** The framework's SQL (framework/sql), copied into the jar: its migrations and functions. */
     public static final String[] FRAMEWORK_LOCATIONS = {

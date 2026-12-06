@@ -68,7 +68,7 @@ export async function startDatabase(): Promise<Database> {
       step === 'framework'
         ? ['/framework/callbacks', '/framework/migrations', '/framework/functions']
         : ['/framework/callbacks', ...project];
-    const schema = step === 'framework' ? 'ub_meta' : 'private';
+    const schema = step === 'framework' ? 'ub_flyway' : 'private';
     const env: Record<string, string> = {
       FLYWAY_URL: `jdbc:postgresql://postgres:5432/${container.getDatabase()}`,
       FLYWAY_USER: container.getUsername(),

@@ -76,7 +76,7 @@ projects/
 | `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
 | `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | The framework | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
 | `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | The framework | **Never** directly (SQL sends through `ub_email.send()`) |
-| `ub_meta` | The history table of the framework's SQL, `schema_history` (see [migrations.md](migrations.md#the-frameworks-sql)) | The framework | **Never** |
+| `ub_flyway` | The history table of the framework's SQL, `schema_history` (see [migrations.md](migrations.md#the-frameworks-sql)) | The framework | **Never** |
 | *any other* | The developer may create more schemas (e.g. `billing`, `catalog`, even `jobs`) to organize a bigger project: every name without the `ub_` prefix is the project's | The developer | **Never** directly |
 
 Signup, login and file upload are `backend` endpoints, not SQL functions — so `ub_auth` and `ub_storage` never need to be exposed.
@@ -102,8 +102,8 @@ database
 ├── jobs
 │     ├── ub_jobs.jobs, ub_jobs.schedules  (tables)
 │     └── ub_jobs.enqueue(), ub_jobs.schedule(), ub_jobs.unschedule()
-└── meta
-      └── ub_meta.schema_history       (the framework's migration history)
+└── flyway
+      └── ub_flyway.schema_history     (the framework's migration history)
 ```
 
 ### Handled by the framework
@@ -129,7 +129,7 @@ RLS policies have no schema of their own: a policy is attached to its table, so 
 
 Any **table** name is free for the project: its tables live in `private` or its own schemas, so `private.users` doesn't clash with the framework's `ub_auth.users`. Table prefixes aren't needed: the schema is the namespace.
 
-The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_email`, `ub_meta`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `private` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
+The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_email`, `ub_flyway`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `private` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
 
 - **Clear ownership:** the framework changes the `ub_` schemas, the project never has to; its own SQL lives everywhere else. That line matters once framework updates bring SQL changes to existing projects.
 - **No silent clash:** with plain names, a project's `CREATE SCHEMA IF NOT EXISTS jobs` would quietly put its tables into the framework's schema.

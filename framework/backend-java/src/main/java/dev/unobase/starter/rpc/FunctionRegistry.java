@@ -60,7 +60,7 @@ public class FunctionRegistry {
      * applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
      */
     private static final String HISTORY_VERSION = """
-            SELECT (SELECT coalesce(max(installed_rank), 0) FROM ub_meta.schema_history)
+            SELECT (SELECT coalesce(max(installed_rank), 0) FROM ub_flyway.schema_history)
                  + (SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history)
             """;
 

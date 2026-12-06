@@ -35,7 +35,7 @@ framework/sql/
 └── functions/   R__1_010_auth_user_id.sql … R__1_025_auth_emails.sql
 ```
 
-- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub_meta.schema_history`; then the project's `db/`, with `private.flyway_schema_history`. Their version numbers never collide: a project's migrations start at `V1`.
+- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub_flyway.schema_history`; then the project's `db/`, with `private.flyway_schema_history`. Their version numbers never collide: a project's migrations start at `V1`.
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
 - **Released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`).
 - **The project changes the framework through hooks**, SQL functions in `private` that the framework calls when they exist: `private.realtime_authorize(channel)` ([realtime.md](realtime.md)), `private.auth_email(kind, link)` ([authentication.md](authentication.md#email-texts)) and the SQL job handlers `private.job_<kind>(payload)` ([jobs.md](jobs.md)). Its own tables can reference the framework's (`REFERENCES ub_auth.users`).
@@ -74,8 +74,8 @@ The same settings in every environment:
 | Setting | Framework run (`migrate-framework`) | Project run (`migrate`) |
 |---|---|---|
 | Locations | `framework/sql/callbacks`, `framework/sql/migrations`, `framework/sql/functions` | `framework/sql/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UB_ENV`) |
-| Default schema | `ub_meta` (created if missing) | `private` (created if missing) |
-| History table | `ub_meta.schema_history` | `private.flyway_schema_history` |
+| Default schema | `ub_flyway` (created if missing) | `private` (created if missing) |
+| History table | `ub_flyway.schema_history` | `private.flyway_schema_history` |
 
 Both runs: placeholders `app_user` and `app_password` only (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks, so SQL files must not contain `${…}`; and the migration account, owner of the tables (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`).
 
@@ -92,7 +92,7 @@ They are framework files (`framework/sql/callbacks/`), not copied into projects.
 
 ## Startup check
 
-Every backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_meta.schema_history`, and the project's `db/` against `private.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
+Every backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `db/` against `private.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
 
 | Found | Means |
 |---|---|

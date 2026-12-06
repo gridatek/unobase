@@ -33,7 +33,7 @@ BEGIN
 
     -- The two history tables, the framework's and the project's (docs/migrations.md): read-only for the app (its
     -- startup check), nothing for request roles. Both every time: this callback runs after each of the two runs.
-    FOREACH history IN ARRAY ARRAY['ub_meta.schema_history', 'private.flyway_schema_history'] LOOP
+    FOREACH history IN ARRAY ARRAY['ub_flyway.schema_history', 'private.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN
             EXECUTE format('REVOKE ALL ON %s FROM anon, authenticated, %I', history, '${app_user}');
             EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');

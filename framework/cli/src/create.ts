@@ -281,8 +281,8 @@ services:
     environment:
       <<: *flyway-env
       FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions
-      FLYWAY_DEFAULT_SCHEMA: ub_meta
-      FLYWAY_SCHEMAS: ub_meta
+      FLYWAY_DEFAULT_SCHEMA: ub_flyway
+      FLYWAY_SCHEMAS: ub_flyway
       FLYWAY_TABLE: schema_history
 
   # 2. The project's db/, after the framework's.
