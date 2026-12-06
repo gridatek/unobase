@@ -42,7 +42,7 @@ test('a missing column is reported', async () => {
     const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
     assert.deepEqual(
       plan.toBeAdded.map((t) => [t.table, Object.keys(t.fields)]),
-      [['sessions', ['userAgent']]],
+      [['sessions', ['user_agent']]],
     );
   } finally {
     await db.owner`ALTER TABLE ub_auth.sessions ADD COLUMN user_agent text`;
