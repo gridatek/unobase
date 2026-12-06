@@ -2,7 +2,7 @@
 
 > Status: **design, not built yet**. For review before building.
 
-See also: [authentication.md](authentication.md) (the default mode) · [database-structure.md](database-structure.md) · [realtime.md](realtime.md) · [client.md](client.md)
+See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [database-structure.md](database-structure.md) · [realtime.md](realtime.md) · [client.md](client.md)
 
 ## The need
 
@@ -50,16 +50,20 @@ Nothing is stored per request, and no Unobase session exists in this mode: the t
 - jobs belong to a user ([jobs.md](jobs.md)), `ub_email.send_to_user` finds the address ([email.md](email.md));
 - SQL can list and join users ("who owns this project?").
 
+It uses the same model as [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the identities they log in with**. A Keycloak user is a `ub_auth.users` row with one `ub_auth.identities` row (`provider = 'external'`, `issuer`, `subject` = the token's `sub`).
+
 | Column | From the token |
 |---|---|
-| `id` | The user's id at Keycloak (`sub`, a UUID in Keycloak), so it is the same in every app |
-| `email`, `email_verified_at` | `email`, `email_verified` |
-| `name` | `name` (new column, null in default mode) |
-| `password_hash` | Null (becomes nullable) |
+| `users.id` | The app's own UUID, made when the user first calls the app. Not Keycloak's id: `sub` can be any string, so any OpenID Connect provider works |
+| `users.email`, `users.email_verified_at` | `email`, `email_verified` |
+| `users.name` | `name` |
+| `users.password_hash` | Null |
+| `identities.issuer`, `identities.subject` | `iss`, `sub`: how the user is found again |
 
-- **Filled in when the user first calls the app**, and updated when the token's email or name differ from the copy (compared in memory first, so a normal request writes nothing).
+- **Filled in when the user first calls the app**, and updated when the token's email or name differ from the copy.
+- **No database lookup per request:** each backend instance keeps `(issuer, sub) → user id` and the last email and name in memory (bounded, least recently used out). A known user with unchanged details costs nothing; the database is read or written only on a miss or a change.
+- **The same person has a different user id in each app** (each app has its own database). Apps that need to talk about the same person use the email, or the Keycloak id in `identities.subject`.
 - **Never deleted automatically**: a user disabled in Keycloak can't get tokens anymore, and their rows keep their history. Deleting is the project's choice.
-- The user id is the token's `sub`, so `sub` must be a UUID (Keycloak's are; another provider would need a mapping, not planned).
 
 ## Roles
 
@@ -115,13 +119,13 @@ The client keeps the token in memory, refreshes it before it expires, sends it w
 
 ## Database: framework migration V9
 
+The same migration as social login ([social-login.md](social-login.md#database-framework-migration-v9)): `ub_auth.identities`, `password_hash` nullable, `name`. External mode adds:
+
 | Change | Purpose |
 |---|---|
-| `ub_auth.users.password_hash` nullable | Users from Keycloak have no password |
-| `ub_auth.users.name` (text, nullable) | The name from the token |
 | `ub_auth.roles()` and `has_role()` read the request's roles in external mode | Same SQL in both modes |
 
-A V9 migration, not an edit: V1–V8 are released ([migrations.md](migrations.md#the-frameworks-sql)).
+A new migration, not an edit: V1–V8 are released ([migrations.md](migrations.md#the-frameworks-sql)).
 
 ## Development and tests
 
@@ -139,15 +143,18 @@ A V9 migration, not an edit: V1–V8 are released ([migrations.md](migrations.md
 
 ## Build order
 
-1. Migration V9, the token checks and the users copy, in both backends, with integration tests.
+After [social login](social-login.md#build-order), which brings migration V9, the identities, the token checks and Keycloak in Compose:
+
+1. External mode's token checks and the users copy, in both backends, with integration tests.
 2. `/auth/config`, the endpoints off in external mode, roles from the token.
 3. Realtime with renewed tokens.
 4. The client (`auth: 'external'`).
-5. Keycloak in Compose, the demo realm, the E2E tests.
+5. The demo realm's second app, the E2E tests.
 6. The CLI template; this page becomes the guide (status: built).
 
 ## Later
 
 - Back-channel logout (Keycloak tells the apps to cut a user's tokens at once), if 5 minutes is too long.
-- Other providers whose `sub` isn't a UUID (Entra ID, Google): a mapping table.
 - Mobile apps: the same flow, with the platform's browser.
+
+Other OpenID Connect providers (Entra ID, Google Workspace) already work: the user is found by `(issuer, sub)`, whatever `sub` looks like. Google and Facebook for public apps are [social login](social-login.md), in default mode.
