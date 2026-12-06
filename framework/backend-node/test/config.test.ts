@@ -29,6 +29,7 @@ test('defaults', () => {
   assert.deepEqual(config.auth, {
     mode: 'default',
     external: null,
+    loginServer: false,
     secret: 'a-test-secret-of-at-least-32-characters',
     cookieName: 'unobase_session',
     sessionDays: 30,
@@ -396,6 +397,7 @@ test('external mode (docs/external-auth.md): its settings required; default mode
     audience: 'shop-api',
     clientId: 'shop',
     rolesClaim: 'realm_access.roles',
+    scope: 'openid email profile',
   });
   assert.equal(config.auth.passwordLogin, false);
   assert.equal(config.auth.emailLogin, false);
@@ -424,4 +426,28 @@ test('external mode (docs/external-auth.md): its settings required; default mode
     () => loadConfig({ ...REQUIRED, UB_AUTH_AUDIENCE: 'shop-api' }),
     (e: unknown) => e instanceof ConfigError && e.problems[0] === 'UB_AUTH_AUDIENCE needs UB_AUTH_MODE=external',
   );
+
+  // UB_AUTH_SCOPE: spaces tidied, openid required; the login server is default mode's.
+  const external = {
+    ...REQUIRED,
+    UB_AUTH_MODE: 'external',
+    UB_AUTH_ISSUER: 'https://login.example.com/auth',
+    UB_AUTH_AUDIENCE: 'shop-api',
+    UB_AUTH_CLIENT_ID: 'shop',
+  };
+  assert.equal(
+    loadConfig({ ...external, UB_AUTH_SCOPE: ' openid  email profile offline_access ' }).auth.external!.scope,
+    'openid email profile offline_access',
+  );
+  assert.throws(
+    () => loadConfig({ ...external, UB_AUTH_SCOPE: 'email', UB_AUTH_LOGIN_SERVER: 'true' }),
+    (e: unknown) =>
+      e instanceof ConfigError &&
+      e.problems.join(' | ') ===
+        [
+          'UB_AUTH_SCOPE must include openid, got: email',
+          'UB_AUTH_LOGIN_SERVER needs default mode: the login server has its own accounts',
+        ].join(' | '),
+  );
+  assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_LOGIN_SERVER: 'true' }).auth.loginServer, true);
 });

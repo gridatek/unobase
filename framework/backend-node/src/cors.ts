@@ -49,3 +49,28 @@ export function cors(origins: readonly string[]): MiddlewareHandler {
     return undefined;
   };
 }
+
+/**
+ * Any origin, without credentials: the login server's endpoints that apps on other origins call from the browser with
+ * a token or a code, never a cookie (docs/login-server.md). Before `cors()`, which then leaves them alone.
+ */
+export function openCors(paths: readonly string[]): MiddlewareHandler {
+  const open = new Set(paths);
+  return async (c, next) => {
+    if (!open.has(c.req.path)) {
+      await next();
+      return undefined;
+    }
+    if (c.req.method === 'OPTIONS' && c.req.header('Access-Control-Request-Method')) {
+      c.header('Access-Control-Allow-Origin', '*');
+      c.header('Access-Control-Allow-Methods', 'GET, POST');
+      c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      c.header('Access-Control-Max-Age', CORS_MAX_AGE);
+      return c.body(null, 204);
+    }
+    await next();
+    c.res.headers.set('Access-Control-Allow-Origin', '*');
+    c.res.headers.delete('Access-Control-Allow-Credentials');
+    return undefined;
+  };
+}

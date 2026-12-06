@@ -70,6 +70,12 @@ export interface ExternalAuthSettings {
    * realm roles, or `groups`). Empty: no roles.
    */
   rolesClaim: string;
+  /**
+   * `UB_AUTH_SCOPE`: what the frontend asks the login server for, given to it by `GET /auth/config`. Default
+   * `openid email profile`; a Unobase login server also needs `offline_access` to give refresh tokens
+   * (docs/login-server.md).
+   */
+  scope: string;
 }
 
 export interface UnobaseConfig {
@@ -120,6 +126,11 @@ export interface UnobaseConfig {
     mode: AuthMode;
     /** External mode's settings; null in default mode. */
     external: ExternalAuthSettings | null;
+    /**
+     * `UB_AUTH_LOGIN_SERVER`: this app is the company's login server too (docs/login-server.md): it signs tokens for
+     * the apps registered with `ub_auth.register_client`. Default mode only.
+     */
+    loginServer: boolean;
     /**
      * `UB_AUTH_SECRET`: Better Auth's secret: signs its cookies and tokens (docs/better-auth.md). Required, at least 32
      * characters (not needed in external mode). Changing it logs everyone out.
@@ -232,6 +243,7 @@ const EXTERNAL_SETTINGS = new Set([
   'UB_AUTH_AUDIENCE',
   'UB_AUTH_CLIENT_ID',
   'UB_AUTH_ROLES_CLAIM',
+  'UB_AUTH_SCOPE',
 ]);
 
 /** `type/subtype` or `type/*`, as in UB_STORAGE_ALLOWED_TYPES. */
@@ -415,11 +427,23 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       audience: get('UB_AUTH_AUDIENCE'),
       clientId: get('UB_AUTH_CLIENT_ID'),
       rolesClaim: optional('UB_AUTH_ROLES_CLAIM'),
+      scope: optional('UB_AUTH_SCOPE').trim().split(/\s+/).filter(Boolean).join(' ') || 'openid email profile',
     };
+    if (!externalAuth.scope.split(' ').includes('openid')) {
+      problems.push(`UB_AUTH_SCOPE must include openid, got: ${externalAuth.scope}`);
+    }
+    if (bool('UB_AUTH_LOGIN_SERVER', 'false')) {
+      problems.push('UB_AUTH_LOGIN_SERVER needs default mode: the login server has its own accounts');
+    }
     // Only what the environment sets: a project's local defaults may turn on default mode's features.
     const ignored = Object.keys(env)
       .filter(
-        (name) => name.startsWith('UB_AUTH_') && env[name] && !EXTERNAL_SETTINGS.has(name) && name !== 'UB_AUTH_SECRET',
+        (name) =>
+          name.startsWith('UB_AUTH_') &&
+          env[name] &&
+          !EXTERNAL_SETTINGS.has(name) &&
+          name !== 'UB_AUTH_SECRET' &&
+          name !== 'UB_AUTH_LOGIN_SERVER',
       )
       .sort();
     if (ignored.length > 0) {
@@ -460,6 +484,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     auth: {
       mode: external ? 'external' : 'default',
       external: externalAuth,
+      loginServer: !external && bool('UB_AUTH_LOGIN_SERVER', 'false'),
       secret: authSecret,
       cookieName: 'unobase_session',
       sessionDays: 30,

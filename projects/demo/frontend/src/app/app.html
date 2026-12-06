@@ -38,6 +38,10 @@
   } @else if (!user()) {
     <section class="card">
       <h2>Sign up or log in</h2>
+      @if (loginRequest) {
+        <!-- The login server (docs/login-server.md): another app of the company sent the user here. -->
+        <p class="muted" data-testid="login-request">To continue to {{ loginRequest.clientId }}.</p>
+      }
       @if (providers().length > 0 || passkeysOn()) {
         <!-- A passkey (docs/passwordless.md), and a button per login provider that is on (docs/social-login.md). -->
         <div class="providers" data-testid="providers">

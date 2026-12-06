@@ -192,6 +192,10 @@ export type AuthConfig =
       issuer: string;
       /** The frontend's public client at the login server. */
       clientId: string;
+      /** The API the tokens are for, sent to the login server as `resource` (docs/login-server.md). */
+      audience: string;
+      /** What to ask the login server for, e.g. `openid email profile`. */
+      scope: string;
     };
 
 export interface ClientOptions {
@@ -799,6 +803,33 @@ export class AuthApi {
     return this.client.request<AuthConfig>('GET', '/auth/config');
   }
 
+  /**
+   * A login server's login page (docs/login-server.md): the app that sent the user here to log in (its client id), or
+   * null when the page wasn't opened by one.
+   */
+  loginRequest(): { clientId: string } | null {
+    const params = new URLSearchParams(browserLocation()?.search ?? '');
+    const clientId = params.get('client_id');
+    return clientId && params.get('sig') ? { clientId } : null;
+  }
+
+  /**
+   * A login server's login page (docs/login-server.md), once logged in (or already): back to the app that sent the
+   * user here, which gets its tokens. Answers false, doing nothing, when the page wasn't opened by an app. Needs a
+   * session cookie (cookie mode).
+   */
+  continueLogin(): boolean {
+    const page = browserLocation();
+    if (!page || !this.loginRequest()) return false;
+    const params = new URLSearchParams(page.search);
+    for (const name of [...params.keys()]) {
+      if (name === 'sig' || name === 'exp' || name.startsWith('ba_'))
+        params.delete(name);
+    }
+    page.assign(`${this.client.baseUrl}/auth/oauth2/authorize?${params}`);
+    return true;
+  }
+
   /** The ways to log in the backend offers: email and password, and the login providers (docs/social-login.md). */
   providers(): Promise<LoginProviders> {
     return this.client.request<LoginProviders>('GET', '/auth/providers');
@@ -812,7 +843,11 @@ export class AuthApi {
    * without a browser (`location`), opening it is the caller's job (e.g. a mobile app's auth session).
    */
   loginWith(provider: string, options: { redirect?: string } = {}): string {
-    const query = new URLSearchParams({ redirect: options.redirect ?? '/' });
+    // On a login server's login page, back to it: continueLogin() then sends the user on to the app.
+    const page = browserLocation();
+    const back =
+      this.loginRequest() && page ? page.pathname + page.search : '/';
+    const query = new URLSearchParams({ redirect: options.redirect ?? back });
     if (this.client.mode === 'token') query.set('mode', 'token');
     const url = `${this.client.baseUrl}/auth/providers/${encodeURIComponent(provider)}/login?${query}`;
     browserLocation()?.assign(url);
@@ -1747,6 +1782,8 @@ interface TokenSet {
 /** The login server, from the backend's `/auth/config` and the server's discovery document. */
 interface LoginServer {
   clientId: string;
+  audience: string;
+  scope: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   endSessionEndpoint: string | null;
@@ -1839,7 +1876,8 @@ class ExternalLogin {
     url.search = new URLSearchParams({
       client_id: server.clientId,
       response_type: 'code',
-      scope: 'openid profile email',
+      scope: server.scope,
+      ...resourceOf(server),
       redirect_uri: pending.redirectUri,
       state: pending.state,
       code_challenge: await sha256(verifier),
@@ -1929,6 +1967,7 @@ class ExternalLogin {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: server.clientId,
+        ...resourceOf(server),
         ...form,
       }).toString(),
     });
@@ -2008,6 +2047,8 @@ class ExternalLogin {
       );
       return {
         clientId: this.deps.clientId ?? config.clientId,
+        audience: config.audience,
+        scope: config.scope,
         authorizationEndpoint: String(discovery['authorization_endpoint']),
         tokenEndpoint: String(discovery['token_endpoint']),
         endSessionEndpoint:
@@ -2019,6 +2060,17 @@ class ExternalLogin {
     this.#server.catch(() => (this.#server = null)); // try again next time
     return this.#server;
   }
+}
+
+/**
+ * The backend's API as `resource` (RFC 8707), for which a Unobase login server makes the access token
+ * (docs/login-server.md). Only an absolute URI is a resource: an audience such as Keycloak's `demo-api` isn't sent,
+ * Keycloak refusing it (`invalid_target`).
+ */
+function resourceOf(server: LoginServer): { resource?: string } {
+  return /^[a-z][a-z0-9+.-]*:/i.test(server.audience)
+    ? { resource: server.audience }
+    : {};
 }
 
 function sessionStorageOrNull(): Storage | null {

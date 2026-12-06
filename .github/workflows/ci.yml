@@ -235,6 +235,62 @@ jobs:
         working-directory: projects/demo
         run: docker compose --profile full --profile keycloak --profile second-app down -v
 
+  e2e-login-server:
+    name: E2E (the demo as the login server of a second app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Start the demo as the login server (docs/login-server.md), with a second app in external mode
+        working-directory: projects/demo
+        run: |
+          cp .env.example .env
+          sed -i -E "s/^# (UB_AUTH_LOGIN_SERVER=)/\1/" .env
+          docker compose --profile full --profile company-app up -d --build --wait --wait-timeout 300
+          curl -fsS http://localhost:10100/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10100/auth"'
+          # The second app: external mode, the demo as its login server, its API as the audience.
+          curl -fsS http://localhost:10109/auth/config | tee /dev/stderr             | grep -F '"mode":"external","issuer":"http://localhost:10100/auth","clientId":"demo-two","audience":"http://localhost:10109"'
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Log in to the second app on the demo's login page, single sign-on, logout
+        run: npx nx run demo-e2e:e2e
+        env:
+          CI: 'true'
+          NX_DAEMON: 'false'
+          E2E_AUTH_MODE: login-server
+          E2E_BASE_URL: http://localhost:10100
+          E2E_SECOND_APP_URL: http://localhost:10108
+
+      - name: Show container logs
+        if: failure()
+        working-directory: projects/demo
+        run: docker compose --profile full --profile company-app logs --no-color
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-login-server
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop the demo stack
+        if: always()
+        working-directory: projects/demo
+        run: docker compose --profile full --profile company-app down -v
+
   new-project:
     name: A new project from unobase create
     runs-on: ubuntu-latest

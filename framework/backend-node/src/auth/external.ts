@@ -60,8 +60,14 @@ export class ExternalAuth implements Sessions {
       throw new Error(`Unobase: the discovery document at ${url} has no issuer or jwks_uri`);
     }
     this.#issuer = document.issuer;
+    // The keys at the address the backend reaches the server at: a login server that knows only the address browsers
+    // use (a Unobase login server in Docker, docs/login-server.md) gives its keys under its issuer.
+    let jwks = document.jwks_uri;
+    if (document.issuer !== this.#settings.issuer && jwks.startsWith(`${document.issuer}/`)) {
+      jwks = this.#settings.issuer + jwks.slice(document.issuer.length);
+    }
     // Cached; fetched again when a token names a key it doesn't have (the server rotated its keys).
-    this.#keys = createRemoteJWKSet(new URL(document.jwks_uri), { timeoutDuration: 10_000 });
+    this.#keys = createRemoteJWKSet(new URL(jwks), { timeoutDuration: 10_000 });
   }
 
   /** The tokens' issuer, as browsers reach the login server: for the frontend (`GET /auth/config`). */
@@ -70,8 +76,15 @@ export class ExternalAuth implements Sessions {
     return this.#issuer;
   }
 
-  get clientId(): string {
-    return this.#settings.clientId;
+  /** What the frontend needs to log in (`GET /auth/config`). */
+  get frontendConfig(): { mode: 'external'; issuer: string; clientId: string; audience: string; scope: string } {
+    return {
+      mode: 'external',
+      issuer: this.issuer,
+      clientId: this.#settings.clientId,
+      audience: this.#settings.audience,
+      scope: this.#settings.scope,
+    };
   }
 
   async session(token: string | null): Promise<FoundSession | null> {

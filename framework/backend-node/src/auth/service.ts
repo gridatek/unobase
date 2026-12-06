@@ -114,6 +114,11 @@ export class AuthService implements Sessions {
       sendVerification: async (user) => {
         await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
       },
+      rolesOf: async (userId) => {
+        const rows = await db.sql<{ role: string }[]>`
+          SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} ORDER BY role`;
+        return rows.map((row) => row.role);
+      },
       sendEmailLogin: async (email, code) => {
         const query = new URLSearchParams({ email, code });
         const link = `${this.#appUrl}/email-login?${query}`;
@@ -574,6 +579,18 @@ export class AuthService implements Sessions {
   /** The Better Auth instance, for what today's endpoints don't cover. */
   get betterAuth(): BetterAuth {
     return this.#auth;
+  }
+
+  /**
+   * The login server (docs/login-server.md), at startup: its signing key, made now if there is none. Better Auth would
+   * make it at the first token, once per request racing for it: tokens signed with keys the apps haven't fetched yet.
+   * Under a lock, so that instances starting together make one.
+   */
+  async startLoginServer(): Promise<void> {
+    await this.#db.asSystem(async (sql) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext('ub_auth.jwks'))`;
+      await this.#auth.api.getJwks();
+    });
   }
 
   /** Creates the account and sends the verification email; then a session, unless one must wait. */
