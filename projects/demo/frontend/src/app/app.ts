@@ -1,7 +1,15 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
 import type { LiveChannel } from '@unobase/client';
 
-import { Api, LoginMethod, Profile, Project, StoredFile, User } from './api';
+import {
+  Api,
+  LoginMethod,
+  Passkey,
+  Profile,
+  Project,
+  StoredFile,
+  User,
+} from './api';
 
 /** What admin_overview returns (a jsonb, so its type isn't generated). */
 interface AdminOverview {
@@ -53,6 +61,10 @@ export class App implements OnInit {
 
   /** Login with a code sent by email is on (docs/passwordless.md). */
   protected readonly emailLoginOn = signal(false);
+  /** Passkeys are on, and this browser can use them (docs/passwordless.md). */
+  protected readonly passkeysOn = signal(false);
+  /** The logged-in user's passkeys. */
+  protected readonly passkeys = signal<Passkey[]>([]);
   /** The address a login code was sent to: the code form is shown. */
   protected readonly codeSentTo = signal<string | null>(null);
   protected readonly code = signal('');
@@ -88,6 +100,7 @@ export class App implements OnInit {
       ]);
       this.passwordLogin.set(ways.password);
       this.emailLoginOn.set(ways.emailLogin);
+      this.passkeysOn.set(ways.passkeys && this.client.auth.passkeys.supported);
       this.providers.set(ways.providers);
       this.user.set(user);
       if (user) {
@@ -137,6 +150,37 @@ export class App implements OnInit {
   protected link(provider: string): Promise<void> {
     return this.run(async () => {
       await this.client.auth.link(provider, { redirect: '/' });
+    });
+  }
+
+  /** Logs in with a passkey: the browser or the device asks which one, and for Face ID, a fingerprint or the PIN. */
+  protected loginWithPasskey(): Promise<void> {
+    return this.run(async () => {
+      const session = await this.client.auth.passkeys.login();
+      this.user.set(session.user);
+      await this.afterLogin();
+    });
+  }
+
+  protected addPasskey(): Promise<void> {
+    return this.run(async () => {
+      const added = await this.client.auth.passkeys.add();
+      await this.loadPasskeys();
+      this.notice.set(`Passkey "${added.name}" added: you can log in with it.`);
+    });
+  }
+
+  protected renamePasskey(passkey: Passkey, name: string): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.passkeys.rename(passkey.id, name);
+      await this.loadPasskeys();
+    });
+  }
+
+  protected removePasskey(passkey: Passkey): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.passkeys.remove(passkey.id);
+      await this.loadPasskeys();
     });
   }
 
@@ -388,7 +432,13 @@ export class App implements OnInit {
       this.loadProfile(),
       this.loadAdminOverview(),
       this.loadLoginMethods(),
+      this.loadPasskeys(),
     ]);
+  }
+
+  private async loadPasskeys(): Promise<void> {
+    if (!this.passkeysOn()) return;
+    this.passkeys.set(await this.client.auth.passkeys.list());
   }
 
   private async loadLoginMethods(): Promise<void> {

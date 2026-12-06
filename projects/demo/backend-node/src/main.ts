@@ -26,6 +26,8 @@ await start({
     UB_AUTH_SECRET: 'demo_local_auth_secret_not_for_production',
     // Login with a code by email (docs/passwordless.md), read in Mailpit.
     UB_AUTH_EMAIL_LOGIN: 'true',
+    // Passkeys (docs/passwordless.md): localhost needs no HTTPS for them.
+    UB_AUTH_PASSKEYS: 'true',
     // Mailpit from Docker Compose (docs/email.md).
     UB_SMTP_HOST: 'localhost',
     UB_SMTP_PORT: '10106',

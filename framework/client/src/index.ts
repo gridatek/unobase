@@ -30,6 +30,8 @@ export interface LoginProviders {
   password: boolean;
   /** Login with a code sent by email is on (`UB_AUTH_EMAIL_LOGIN`): {@link AuthApi.emailLogin}. */
   emailLogin: boolean;
+  /** Passkeys are on (`UB_AUTH_PASSKEYS`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
+  passkeys: boolean;
   /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
   providers: { id: string; name: string }[];
 }
@@ -39,6 +41,15 @@ export interface LoginMethod {
   id: string;
   provider: string;
   createdAt: string;
+}
+
+/** One of the logged-in user's passkeys (docs/passwordless.md). */
+export interface Passkey {
+  id: string;
+  /** Given when added, else the password manager or platform that made it, else "Passkey". */
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
 }
 
 /** A signup: no `token`, and no session, when the backend requires a confirmed address first. */
@@ -401,8 +412,117 @@ export class UnobaseClient<
   }
 }
 
-export class AuthApi {
+/** The browser's WebAuthn, as the client uses it: its JSON helpers (Chrome 129, Safari 18, Firefox 119). */
+interface WebAuthnJson {
+  parseCreationOptionsFromJSON(
+    options: unknown,
+  ): PublicKeyCredentialCreationOptions;
+  parseRequestOptionsFromJSON(
+    options: unknown,
+  ): PublicKeyCredentialRequestOptions;
+}
+
+/**
+ * Passkeys (docs/passwordless.md): adding one to the logged-in user, logging in with one, and managing them. Uses the
+ * browser's own WebAuthn API. The device asks for Face ID, a fingerprint or the PIN; a user who cancels gets the
+ * browser's `NotAllowedError`.
+ */
+export class PasskeysApi {
   constructor(private readonly client: Transport) {}
+
+  /** False where the browser can't make or use passkeys (old browsers, outside a browser): hide the buttons. */
+  get supported(): boolean {
+    const credential = (
+      globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }
+    ).PublicKeyCredential;
+    return (
+      typeof credential?.parseCreationOptionsFromJSON === 'function' &&
+      typeof globalThis.navigator?.credentials?.create === 'function'
+    );
+  }
+
+  /** Adds a passkey made by this device (or its password manager). Needs a confirmed address and a recent login. */
+  async add(options: { name?: string } = {}): Promise<Passkey> {
+    const start = await this.client.request<{ options: unknown; flow: string }>(
+      'POST',
+      '/auth/passkeys/register/options',
+      {},
+    );
+    const publicKey = webAuthn().parseCreationOptionsFromJSON(start.options);
+    const credential = await navigator.credentials.create({ publicKey });
+    return this.client.request<Passkey>('POST', '/auth/passkeys/register', {
+      response: toJson(credential),
+      flow: start.flow,
+      ...(options.name ? { name: options.name } : {}),
+    });
+  }
+
+  /** Logs in with a passkey: the device offers the ones it has for this app; no email to type. */
+  async login(): Promise<Session> {
+    const start = await this.client.request<{ options: unknown; flow: string }>(
+      'POST',
+      '/auth/passkeys/login/options',
+      {},
+    );
+    const publicKey = webAuthn().parseRequestOptionsFromJSON(start.options);
+    const credential = await navigator.credentials.get({ publicKey });
+    const session = await this.client.request<Session>(
+      'POST',
+      '/auth/passkeys/login',
+      {
+        response: toJson(credential),
+        flow: start.flow,
+      },
+    );
+    this.client.setSession(session);
+    return session;
+  }
+
+  /** The logged-in user's passkeys, oldest first. */
+  list(): Promise<Passkey[]> {
+    return this.client.request<Passkey[]>('GET', '/auth/passkeys');
+  }
+
+  rename(id: string, name: string): Promise<Passkey> {
+    return this.client.request<Passkey>(
+      'PATCH',
+      `/auth/passkeys/${encodeURIComponent(id)}`,
+      { name },
+    );
+  }
+
+  /** Removes a passkey. Never the user's only way to log in (`last_login_method`). */
+  remove(id: string): Promise<void> {
+    return this.client.request<void>(
+      'DELETE',
+      `/auth/passkeys/${encodeURIComponent(id)}`,
+    );
+  }
+}
+
+function webAuthn(): WebAuthnJson {
+  const credential = (
+    globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }
+  ).PublicKeyCredential;
+  if (typeof credential?.parseCreationOptionsFromJSON !== 'function') {
+    throw new Error('This browser does not support passkeys');
+  }
+  return credential as WebAuthnJson;
+}
+
+/** The credential as JSON, for the backend (the browser's PublicKeyCredential.toJSON()). */
+function toJson(credential: Credential | null): object {
+  if (!credential) throw new Error('No passkey was chosen');
+  return (credential as Credential & { toJSON(): object }).toJSON();
+}
+
+export class AuthApi {
+  /** Passkeys (docs/passwordless.md): {@link PasskeysApi}. */
+  readonly passkeys: PasskeysApi;
+
+  constructor(private readonly client: Transport) {
+    this.passkeys = new PasskeysApi(client);
+  }
 
   /**
    * Creates an account and logs in, and sends the verification email. When the backend requires a confirmed address

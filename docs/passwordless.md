@@ -1,6 +1,6 @@
 # Passwordless login: email link, email code, passkeys
 
-> Status: **email login built** (2026-12-06, [Better Auth](better-auth.md) step 3); **passkeys: design, not built yet** (step 4). The passkey part keeps **the rules**; its own flows, tables and libraries are replaced by Better Auth's when it is built.
+> Status: **built** (2026-12-06): email login ([Better Auth](better-auth.md) step 3) and passkeys (step 4).
 
 See also: [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md) · [email.md](email.md)
 
@@ -60,36 +60,42 @@ Sent from SQL, `ub_auth.send_email_login_email(recipient, link, code)`, kind `em
 
 ## Passkeys
 
+> **Built** (2026-12-06, [Better Auth](better-auth.md) step 4), on Better Auth's `@better-auth/passkey` plugin (which checks with `@simplewebauthn/server`).
+
 ### How it works
 
 A passkey is a key pair made by the device (or a password manager, which syncs it): the private key never leaves it, the backend keeps the public key. It is **added to an existing account**, then used to log in.
 
+Each ceremony is two calls. The first gives the **options** for the browser and a **flow**; the second sends the device's answer with the flow. The flow is Better Auth's signed challenge reference, carried in the body rather than a cookie, so token mode and an API on another site work too; the challenge stays in `ub_auth.verifications` (5 minutes, once), so any instance can finish what another started.
+
 **Adding one** (logged in):
 
-1. `POST /auth/passkeys/register/options` → the options for the browser (a challenge, the app, the user, the passkeys already there so the device doesn't make two).
-2. The client calls `navigator.credentials.create()`; the user confirms with Face ID or a fingerprint.
-3. `POST /auth/passkeys/register { response, name? }`: the backend checks the challenge, the origin and the app (RP ID), and keeps the public key. `name` defaults to the device ("iPhone", "Chrome on Windows"), editable later.
+1. `POST /auth/passkeys/register/options` → `{ options, flow }`: a challenge, the app, the user (named by their email), the passkeys already there so the device doesn't make two.
+2. The client calls `navigator.credentials.create()`; the user confirms with Face ID, a fingerprint or the PIN.
+3. `POST /auth/passkeys/register { response, flow, name? }`: the backend checks the challenge, the origin and the app (RP ID), and keeps the public key. **201** with the passkey.
 
 **Logging in** (no email to type):
 
-1. `POST /auth/passkeys/login/options` → a challenge.
+1. `POST /auth/passkeys/login/options` → `{ options, flow }`.
 2. `navigator.credentials.get()`: the device offers the passkeys it has for this app.
-3. `POST /auth/passkeys/login { response }`: the backend finds the passkey by its id, checks the signature with its public key, the challenge, the origin, and the counter. A normal Unobase session.
+3. `POST /auth/passkeys/login { response, flow }`: the backend finds the passkey by its id, checks the signature with its public key, the challenge, the origin, user verification and the counter. `{ user, token }` and the session cookie, as `/auth/login`.
 
 **Signing up:** with the email code (or a password, or a social provider), then the app offers "Add a passkey". A passkey alone proves nothing about an email, so it never creates an account.
 
 ### Passkey rules
 
-- **Challenges** are random, single use, 5 minutes, kept in `ub_auth.login_flows` ([social-login.md](social-login.md#the-login-flow)), so any instance can finish what another started.
-- **User verification required** (Face ID, fingerprint or PIN, not just a touch): a passkey login counts as **two factors**, so [two-factor](two-factor.md) doesn't ask for a code after it.
-- **The counter** (where the device keeps one): a value that goes back means a cloned key; the login is refused and the user is warned by email. Synced passkeys always send 0 and are accepted.
-- **Several passkeys per user** (phone, laptop, security key); listed, renamed and removed from the settings. Removing one is refused if it is the last way to log in ([social-login.md](social-login.md#linking-accounts)).
+- **A confirmed email address** is needed to add one (`403 email_not_verified`): otherwise someone who opened an account with another person's address could keep a passkey after the owner takes it back by email login or a password reset.
+- **A recent login** (a session less than a day old) is needed to add one (`403 session_not_fresh`): a stolen old session can't add a lasting way in.
+- **User verification required** (Face ID, fingerprint or PIN, not just a touch), so a passkey login is worth two factors. **Discoverable** passkeys (resident keys): the device knows which ones it has, nothing to type.
+- **The counter** (where the device keeps one): a value that goes back means a cloned key; the login is refused (`401 invalid_passkey`). Synced passkeys always send 0 and are accepted. No warning email: the library's refusal can't be told apart cleanly from the other failures, and synced passkeys, the common case, have no counter.
+- **Several passkeys per user** (phone, laptop, security key); listed, renamed and removed. Removing one is refused if it is the last way to log in (`409 last_login_method`): no other passkey, no password, no linked provider, and email login off. (The other way round, Better Auth never unlinks a user's last password or provider, even when they have passkeys.)
+- **A name:** given when adding it, else the password manager or platform that made it, when its AAGUID says (Better Auth's list: "Google Password Manager", "Windows Hello", "1Password"…), else "Passkey".
 - **An email to the user** when a passkey is added (kind `passkey_added` in the hook): an attacker with a session can't add one silently.
 - **Attestation** (which brand of device made the key) is not asked: none of the apps we target need it, and it makes passkeys from password managers fail.
 
 ### The app's identity
 
-A passkey belongs to a domain: the **RP ID**, by default the host of `UB_APP_URL` (`app.example.com`); `UB_AUTH_PASSKEY_RP_ID` can set a parent domain (`example.com`) so the passkeys work on every subdomain. Accepted origins: `UB_APP_URL` and the frontends of `UB_CORS_ORIGINS`. Changing the RP ID later makes every existing passkey useless: the guide says so in bold.
+A passkey belongs to a domain: the **RP ID**, by default the host of `UB_APP_URL` (`app.example.com`); `UB_AUTH_PASSKEY_RP_ID` can set a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `UB_APP_URL`, and the `UB_CORS_ORIGINS` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
 
 Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
@@ -99,16 +105,20 @@ Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 |---|---|
 | `POST /auth/passkeys/register/options`, `POST /auth/passkeys/register` | Add a passkey (login required) |
 | `POST /auth/passkeys/login/options`, `POST /auth/passkeys/login` | Log in |
-| `GET /auth/passkeys` | The user's passkeys: `[{ id, name, createdAt, lastUsedAt }]` |
-| `PATCH /auth/passkeys/<id> { name }`, `DELETE /auth/passkeys/<id>` | Rename, remove |
+| `GET /auth/passkeys` | The user's passkeys: `[{ id, name, createdAt, lastUsedAt }]`, oldest first |
+| `PATCH /auth/passkeys/<id> { name }`, `DELETE /auth/passkeys/<id>` | Rename (1 to 64 characters), remove; another user's passkey: 404 |
+
+Errors: `invalid_passkey` (400 when adding, 401 when logging in: wrong origin, RP ID or challenge, no user verification, unknown passkey, a counter going back), `invalid_flow` (expired or used), `invalid_name`. All of them answer 404 when passkeys are off. Better Auth's own `/auth/passkey/*` endpoints are not served.
 
 ### Settings
 
 | Variable | Default |
 |---|---|
-| `UB_AUTH_PASSKEYS` | `false` (on: `true`) |
+| `UB_AUTH_PASSKEYS` | `false` (on: `true`; the demo has them on) |
 | `UB_AUTH_PASSKEY_RP_ID` | The host of `UB_APP_URL` |
-| `UB_AUTH_PASSKEY_RP_NAME` | The app's name shown by the device (`UB_APP_NAME`, else the project's name) |
+| `UB_AUTH_PASSKEY_RP_NAME` | The app's name the device shows; default the RP ID |
+
+`GET /auth/providers` says whether they are on: `{ …, "passkeys": true }`.
 
 ## The client
 
@@ -118,13 +128,17 @@ await client.auth.emailLogin('me@example.com');
 await client.auth.verifyEmailLogin({ email: 'me@example.com', code: '123456' }); // typed, or from the link's page
 
 // Passkeys
+client.auth.passkeys.supported;                        // false in old browsers and outside a browser: hide the buttons
 await client.auth.passkeys.add({ name: 'My phone' });  // logged in
 await client.auth.passkeys.login();                    // the device's prompt, then logged in
 await client.auth.passkeys.list();
-client.auth.passkeys.supported;                        // false in old browsers: hide the button
+await client.auth.passkeys.rename(id, 'Laptop');
+await client.auth.passkeys.remove(id);
 ```
 
-The client uses the browser's own WebAuthn API (with its JSON helpers), no extra library. The demo has "Email me a code" on its login page, the code form, and the `/email-login` page for the link; later, a passkeys section in its settings.
+The client uses the browser's own WebAuthn API with its JSON helpers (`PublicKeyCredential.parseCreationOptionsFromJSON`, `toJSON()`: Chrome 129, Safari 18, Firefox 119), no extra library. A user who cancels the device's prompt gets the browser's `NotAllowedError`.
+
+The demo has "Email me a code" on its login page, the code form, and the `/email-login` page for the link; "Log in with a passkey" next to the providers, and a passkeys list in "Ways to log in" (add, rename, remove).
 
 ## Database
 
@@ -132,28 +146,21 @@ In the auth migrations, changed in place (before 1.0, [migrations.md](migrations
 
 | Change | Purpose |
 |---|---|
-| `ub_auth.passkeys (id, user_id → users ON DELETE CASCADE, credential_id unique, public_key, sign_count, transports, name, created_at, last_used_at)` | The users' passkeys |
+| `ub_auth.passkeys (id, user_id → users ON DELETE CASCADE, credential_id unique, public_key, counter, device_type, backed_up, transports, name, aaguid, created_at, last_used_at)` | The users' passkeys: Better Auth's table with our names, plus `last_used_at` |
 
-Passkeys get their own table, not rows of `ub_auth.identities`: they have their own data (key, counter, name), and several per user. "The last way to log in" counts the password, the identities and the passkeys.
+Passkeys get their own table, not rows of `ub_auth.accounts`: they have their own data (key, counter, name), and several per user. Email login needs no table: its codes are rows of `ub_auth.verifications`.
 
 ## Tests
 
 - **Integration:**
-  - Email login (`email-login.it.ts`, built): the code and the link, a new and a known address, wrong code 5 times, expired, reused, a second email replacing the first, the one-a-minute limit, signups off, an unconfirmed account losing its password and sessions, off by default, the three-argument hook.
-  - Passkeys: a **software authenticator** in the tests (an ES256 key making real WebAuthn responses): add, log in, wrong origin, wrong RP ID, wrong challenge, reused challenge, counter going back, user verification missing, last way to log in.
-- **E2E:** the email login through Mailpit (`tests/ui/email-login.spec.ts`, built: the code typed, the link, a wrong code); later Playwright's **virtual authenticator** (Chromium): add a passkey in the demo's settings, log out, log in with it.
+  - Email login (`email-login.it.ts`): the code and the link, a new and a known address, wrong code 5 times, expired, reused, a second email replacing the first, the one-a-minute limit, signups off, an unconfirmed account losing its password and sessions, off by default, the three-argument hook.
+  - Passkeys (`passkeys.it.ts`), with a **software authenticator** (`soft-authenticator.ts`: a P-256 key making real WebAuthn answers): add, log in, the email, a synced passkey, the counter going back, wrong origin, wrong RP ID, wrong challenge, no user verification, a flow used twice or tampered with, an unknown passkey, the confirmed address and the recent login, rename and remove, another user's passkey, the last way to log in, off by default.
+- **E2E:** the email login through Mailpit (`tests/ui/email-login.spec.ts`: the code typed, the link, a wrong code); passkeys with Chromium's **virtual authenticator** (`tests/ui/passkeys.spec.ts`: add one in the demo, log out, log in with it, rename, remove).
 
 ## Libraries
 
-- `@simplewebauthn/server` (checks registrations and logins).
+- `@better-auth/passkey` (pinned with `better-auth`), which uses `@simplewebauthn/server`.
 - **Client:** none (the browser's API).
-
-## Build order
-
-1. Email link and code: migration, endpoints, the hook's kind and code argument, tests.
-2. The client and the demo; E2E through Mailpit.
-3. Passkeys: migration, endpoints, the software authenticator tests.
-4. The client and the demo's settings; E2E with the virtual authenticator.
 
 ## Later
 

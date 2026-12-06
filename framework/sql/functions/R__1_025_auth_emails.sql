@@ -15,8 +15,8 @@ AS $$
     SELECT coalesce((SELECT u.email_verified FROM ub_auth.users u WHERE u.id = ub_auth.user_id()), false)
 $$;
 
--- Sends an authentication email of the given kind ('verification', 'password_reset' or 'email_login'): the project's
--- text when its hook returns a row with a subject for that kind, else the given default. The hook is
+-- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added'):
+-- the project's text when its hook returns a row with a subject for that kind, else the given default. The hook is
 -- private.auth_email(kind text, link text, code text) (code: the email login's code, else null), or the older
 -- private.auth_email(kind text, link text). It returns (subject text, body text, html text); html may be null.
 DROP FUNCTION IF EXISTS ub_auth.send_auth_email(text, text, text, text, text);
@@ -90,4 +90,19 @@ AS $$
                'The code and the link are valid for 15 minutes, once. If you didn''t ask for them, you can ignore '
                'this email.', code, link),
         code)
+$$;
+
+-- Sent by the backend when a passkey is added to an account (docs/passwordless.md): someone with a session can't add
+-- one silently. link: the frontend (UB_APP_URL), where the passkeys are listed and removed.
+CREATE OR REPLACE FUNCTION ub_auth.send_passkey_added_email(recipient text, link text, passkey_name text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub_auth.send_auth_email(
+        'passkey_added',
+        recipient,
+        link,
+        'A passkey was added to your account',
+        format(E'Hello,\n\nA passkey ("%s") was just added to your account: it can now log in without a password.\n\n'
+               'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link))
 $$;

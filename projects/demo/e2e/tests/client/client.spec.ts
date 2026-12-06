@@ -44,8 +44,12 @@ test('signup, me, logout, login', async () => {
 
 test('the ways to log in: the password (and Keycloak when it runs); the login methods of a user', async () => {
   const client = await loggedIn();
-  const { password, providers } = await client.auth.providers();
+  const { password, passkeys, providers } = await client.auth.providers();
   expect(password).toBe(true);
+  // Passkeys are on in the demo, but outside a browser the client can't make or use one.
+  expect(passkeys).toBe(true);
+  expect(client.auth.passkeys.supported).toBe(false);
+  expect(await client.auth.passkeys.list()).toEqual([]);
   for (const provider of providers) expect(provider).toEqual({ id: 'oidc', name: 'Keycloak' });
   const methods = await client.auth.loginMethods();
   expect(methods.map((m) => m.provider)).toEqual(['credential']);

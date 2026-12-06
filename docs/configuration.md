@@ -83,6 +83,9 @@ name: <project>
 | `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password login (the password endpoints answer 404); needs a login provider or email login. Default `true` | `true` |
 | `UB_AUTH_EMAIL_LOGIN` | `true`: login with a code sent by email ([passwordless.md](passwordless.md#email-link-or-code)). Default `false` | `true` |
 | `UB_AUTH_EMAIL_LOGIN_SIGNUP` | `false`: an email login for an unknown address sends nothing. Default `true` (it creates the account) | `true` |
+| `UB_AUTH_PASSKEYS` | `true`: passkeys ([passwordless.md](passwordless.md#passkeys)). Default `false` | `true` |
+| `UB_AUTH_PASSKEY_RP_ID` | The domain passkeys belong to: the host of `UB_APP_URL` (default) or a parent domain. **Changing it later makes every passkey useless** | (empty) |
+| `UB_AUTH_PASSKEY_RP_NAME` | The app's name the device shows. Default: the RP ID | (empty) |
 | `UB_AUTH_GOOGLE_*`, `_MICROSOFT_*`, `_APPLE_*`, `_GITHUB_*`, `_FACEBOOK_*`, `_OIDC_*` | Login providers, each on when its settings are set ([social-login.md](social-login.md#providers)) | unset |
 | `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |

@@ -1,4 +1,4 @@
--- Email verification, password reset and rate limits (framework migration: never edited once released, see
+-- Email verification, password reset, rate limits and passkeys (framework migration: never edited once released, see
 -- docs/migrations.md). See docs/authentication.md. Better Auth's tables (docs/better-auth.md), with our names.
 
 -- One-time links sent by email, with an expiry. The verification link's token is stored as its SHA-256
@@ -22,3 +22,22 @@ CREATE TABLE ub_auth.rate_limits (
     count        integer NOT NULL,
     last_request bigint  NOT NULL
 );
+
+-- Passkeys (docs/passwordless.md): a user's WebAuthn public keys, Better Auth's passkey table with our names. The
+-- private key stays on the device. counter: the signature counter the device sent last (0: synced passkeys).
+CREATE TABLE ub_auth.passkeys (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    credential_id text        NOT NULL UNIQUE,
+    public_key    text        NOT NULL,
+    counter       bigint      NOT NULL DEFAULT 0,
+    device_type   text        NOT NULL,
+    backed_up     boolean     NOT NULL DEFAULT false,
+    transports    text,
+    name          text,
+    aaguid        text,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    last_used_at  timestamptz
+);
+
+CREATE INDEX passkeys_user_id_idx ON ub_auth.passkeys (user_id);

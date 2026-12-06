@@ -38,6 +38,7 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: Un
     c.json({
       password: config.passwordLogin,
       emailLogin: config.emailLogin,
+      passkeys: config.passkeys !== null,
       providers: providerList(config.providers),
     }),
   );
@@ -53,6 +54,40 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: Un
     app.post('/auth/email-login/verify', async (c) => {
       const { email, code } = await body(c, 'email and code');
       return withCookie(c, await auth.verifyEmailLogin(email, code), 200);
+    });
+  }
+
+  // Passkeys (docs/passwordless.md): adding one (logged in), logging in with one, listing, renaming, removing. Each
+  // ceremony is two calls: the options for the browser with a flow, then the device's answer with the flow. Off: 404.
+  if (config.passkeys) {
+    const token = (c: Context) => readToken(c, config.cookieName)!;
+
+    app.post('/auth/passkeys/register/options', async (c) =>
+      c.json(await auth.passkeyRegisterOptions(requireUser(c), token(c))),
+    );
+
+    app.post('/auth/passkeys/register', async (c) => {
+      const input = await body(c, 'response and flow');
+      return c.json(await auth.addPasskey(requireUser(c), token(c), input), 201);
+    });
+
+    app.post('/auth/passkeys/login/options', async (c) => c.json(await auth.passkeyLoginOptions()));
+
+    app.post('/auth/passkeys/login', async (c) => {
+      const input = await body(c, 'response and flow');
+      return withCookie(c, await auth.passkeyLogin(input), 200);
+    });
+
+    app.get('/auth/passkeys', async (c) => c.json(await auth.passkeys(requireUser(c))));
+
+    app.patch('/auth/passkeys/:id', async (c) => {
+      const { name } = await body(c, 'name');
+      return c.json(await auth.renamePasskey(requireUser(c), c.req.param('id'), name));
+    });
+
+    app.delete('/auth/passkeys/:id', async (c) => {
+      await auth.removePasskey(requireUser(c), c.req.param('id'));
+      return c.body(null, 204);
     });
   }
 
