@@ -43,7 +43,7 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 | Refresh token | With the `offline_access` scope, stored hashed. **Gone with the login app's session**: logging out there, by any way, logs the user out of every app at its next refresh |
 
 - The signing keys are made by Better Auth on first use, in `ub_auth.jwks`, the private key encrypted with `UB_AUTH_SECRET`.
-- An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it ([client.md](client.md)).
+- An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it when the audience is an absolute URI, as `register_client` requires ([client.md](client.md)).
 - **Roles are company-wide**: the login app's roles go to every app. `UB_AUTH_ROLES_CLAIM=roles` in the apps.
 - **Two-factor:** the login app's own (a login waits for its second step). With `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES`, a user with such a role reaches `authorize` only after it.
 

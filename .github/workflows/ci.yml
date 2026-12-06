@@ -257,7 +257,7 @@ jobs:
           sed -i -E "s/^# (UB_AUTH_LOGIN_SERVER=)/\1/" .env
           docker compose --profile full --profile company-app up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10100/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10100/auth"'
-          docker compose logs backend-two | grep -F "Unobase: auth = external, issuer http://localhost:10100/auth"
+          docker compose --profile company-app logs backend-two | grep -F "Unobase: auth = external, issuer http://localhost:10100/auth"
           curl -fsS http://localhost:10109/auth/config | tee /dev/stderr | grep -F '"audience":"http://localhost:10109"'
 
       - name: Install Playwright browser

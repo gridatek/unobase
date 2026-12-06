@@ -113,7 +113,7 @@ await client.auth.me();                // the user, once back
 await client.auth.logout();            // logs out of the login server: every app
 ```
 
-- The login request asks for `UB_AUTH_SCOPE` and sends `UB_AUTH_AUDIENCE` as `resource` (RFC 8707): a Unobase login server makes the access token for that API; Keycloak ignores it.
+- The login request asks for `UB_AUTH_SCOPE` and, when `UB_AUTH_AUDIENCE` is an absolute URI, sends it as `resource` (RFC 8707): a Unobase login server makes the access token for that API. A plain name such as Keycloak's `demo-api` isn't sent (Keycloak refuses it as a resource).
 - On the page the login server sends the browser back to (`redirectUri`, default the app's root), the client finishes the login by itself (the code, the PKCE verifier) and goes back to the page that called `login()`. Calls made meanwhile wait for it.
 - The tokens are kept for the browser tab (sessionStorage), the access token refreshed 30 seconds before it expires. A page load checks the login server's session with a refresh.
 - `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.

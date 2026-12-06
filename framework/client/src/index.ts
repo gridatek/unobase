@@ -1877,8 +1877,7 @@ class ExternalLogin {
       client_id: server.clientId,
       response_type: 'code',
       scope: server.scope,
-      // The backend's API: a Unobase login server makes the token for it (RFC 8707); Keycloak ignores it.
-      resource: server.audience,
+      ...resourceOf(server),
       redirect_uri: pending.redirectUri,
       state: pending.state,
       code_challenge: await sha256(verifier),
@@ -1968,7 +1967,7 @@ class ExternalLogin {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: server.clientId,
-        resource: server.audience,
+        ...resourceOf(server),
         ...form,
       }).toString(),
     });
@@ -2061,6 +2060,17 @@ class ExternalLogin {
     this.#server.catch(() => (this.#server = null)); // try again next time
     return this.#server;
   }
+}
+
+/**
+ * The backend's API as `resource` (RFC 8707), for which a Unobase login server makes the access token
+ * (docs/login-server.md). Only an absolute URI is a resource: an audience such as Keycloak's `demo-api` isn't sent,
+ * Keycloak refusing it (`invalid_target`).
+ */
+function resourceOf(server: LoginServer): { resource?: string } {
+  return /^[a-z][a-z0-9+.-]*:/i.test(server.audience)
+    ? { resource: server.audience }
+    : {};
 }
 
 function sessionStorageOrNull(): Storage | null {
