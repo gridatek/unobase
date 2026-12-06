@@ -91,3 +91,15 @@ label.button {
   background: #efefef;
   cursor: pointer;
 }
+
+/* The login providers' buttons (docs/social-login.md), above the email and password form. */
+.providers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.or {
+  text-align: center;
+  margin: 1rem 0 0.5rem;
+}

@@ -1,6 +1,6 @@
 # Social login (Google, Facebook, …)
 
-> Status: **built in the backend and the client** (2026-12-06, [Better Auth](better-auth.md) step 2). Next: the demo's buttons, and Keycloak in Compose for the E2E test.
+> Status: **built** (2026-12-06, [Better Auth](better-auth.md) step 2): the backend, the client, the demo's buttons, and Keycloak in Compose for the E2E tests.
 
 See also: [authentication.md](authentication.md) (email and password) · [better-auth.md](better-auth.md) (what it is built on) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](client.md)
 
@@ -94,7 +94,7 @@ browser                                    backend                              
 |---|---|
 | `GET /auth/list-accounts` | The user's ways to log in: `[{ id, providerId, accountId, createdAt, … }]`; `credential` is the password |
 | `POST /auth/link-social` `{ provider, callbackURL }` | Answers `{ url }`: the browser goes there and comes back linked. The provider's email must be the user's; linked to another user: `account_already_linked_to_different_user` |
-| `POST /auth/unlink-account` `{ providerId }` | Removes one. **Never the last way to log in** (400) |
+| `POST /auth/unlink-account` `{ accountId }` | Removes one (`accountId`: its `id` in the list). **Never the last way to log in** (400 `FAILED_TO_UNLINK_LAST_ACCOUNT`) |
 
 A user with no password can set one with the forgot-password flow, which proves they read the email.
 
@@ -121,15 +121,21 @@ client.auth.loginWith('google', { redirect: '/projects' }); // leaves the page
 await client.auth.completeLogin(); // exchanges ?login_code= and removes it from the URL
 await client.auth.loginMethods(); // [{ id, provider: 'credential' | 'google' | …, createdAt }]
 await client.auth.link('github'); // cookie mode: leaves the page, comes back linked
-await client.auth.unlink('github');
+await client.auth.unlink(method.id); // a method from loginMethods()
 ```
+
+## The demo
+
+- **The login page** shows a button per provider that is on ("Continue with Keycloak"), and the email and password form unless `UB_AUTH_PASSWORD_LOGIN=false`. An error coming back from a provider (`?error=`) is shown in words.
+- **"Ways to log in"**, when logged in: the password and the linked providers, a "Link" button for each other provider, "Unlink" (never the last one).
+- **Keycloak** (`docker compose --profile keycloak`, port `…07`, admin console `admin` / `admin`): the realm `keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in `.env` (the `UB_AUTH_OIDC_*` lines). Browsers reach it at `localhost:10107`, its issuer; the backend in Docker at `keycloak:8080` (Keycloak's dynamic back channel), which is `UB_AUTH_OIDC_ISSUER`.
 
 ## Tests
 
 Real providers can't log in from CI. So:
 
 - **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, the `redirect` rule, token mode's code (once), linking from the settings, never removing the last way, Better Auth's other endpoints not served, `UB_AUTH_PASSWORD_LOGIN=false`.
-- **E2E (CI), next:** Keycloak as the `oidc` provider: a Playwright test signs up through its login page, logs out, logs in again, links it to a password account.
+- **E2E (CI):** Keycloak as the `oidc` provider (`tests/ui/social.spec.ts`; users created through Keycloak's admin API, `E2E_KEYCLOAK_URL`): sign up through its login page, log out, log in again; link it to a password account and unlink it; an unconfirmed password account with the same email not linked.
 - **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](development-and-testing.md)). Their settings never go into the repository.
 
 ## Later

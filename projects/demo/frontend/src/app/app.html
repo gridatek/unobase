@@ -31,25 +31,40 @@
   } @else if (!user()) {
     <section class="card">
       <h2>Sign up or log in</h2>
-      <form (submit)="$event.preventDefault()">
-        <label>
-          Email
-          <input type="email" data-testid="email" autocomplete="email"
-                 [value]="email()" (input)="email.set(value($event))" />
-        </label>
-        <label>
-          Password
-          <input type="password" data-testid="password" autocomplete="current-password"
-                 [value]="password()" (input)="password.set(value($event))" />
-        </label>
-        <div class="row">
-          <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
-          <button type="button" data-testid="login" (click)="login()">Log in</button>
-          <button type="button" class="link" data-testid="forgot-password" (click)="forgotPassword()">
-            Forgot password?
-          </button>
+      @if (providers().length > 0) {
+        <!-- A button per login provider that is on (docs/social-login.md). -->
+        <div class="providers" data-testid="providers">
+          @for (provider of providers(); track provider.id) {
+            <button type="button" [attr.data-testid]="'provider-' + provider.id" (click)="loginWith(provider.id)">
+              Continue with {{ provider.name }}
+            </button>
+          }
         </div>
-      </form>
+        @if (passwordLogin()) {
+          <p class="muted or">or with your email</p>
+        }
+      }
+      @if (passwordLogin()) {
+        <form (submit)="$event.preventDefault()">
+          <label>
+            Email
+            <input type="email" data-testid="email" autocomplete="email"
+                   [value]="email()" (input)="email.set(value($event))" />
+          </label>
+          <label>
+            Password
+            <input type="password" data-testid="password" autocomplete="current-password"
+                   [value]="password()" (input)="password.set(value($event))" />
+          </label>
+          <div class="row">
+            <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
+            <button type="button" data-testid="login" (click)="login()">Log in</button>
+            <button type="button" class="link" data-testid="forgot-password" (click)="forgotPassword()">
+              Forgot password?
+            </button>
+          </div>
+        </form>
+      }
     </section>
   } @else {
     @if (!user()?.emailVerified) {
@@ -82,6 +97,36 @@
       <section class="card" data-testid="admin">
         <h2>Admin</h2>
         <p>{{ overview.users }} users, {{ overview.projects }} projects.</p>
+      </section>
+    }
+
+    @if (providers().length > 0) {
+      <!-- The ways to log in to this account: the password and the linked providers (docs/social-login.md). -->
+      <section class="card">
+        <h2>Ways to log in</h2>
+        <ul data-testid="login-methods">
+          @for (method of loginMethods(); track method.id) {
+            <li class="row spread" [attr.data-testid]="'login-method-' + method.provider">
+              <span>{{ methodName(method.provider) }}</span>
+              @if (method.provider !== 'credential') {
+                <button type="button" [disabled]="loginMethods().length === 1"
+                        [attr.data-testid]="'unlink-' + method.provider" (click)="unlink(method)">Unlink</button>
+              }
+            </li>
+          }
+        </ul>
+        @if (linkable().length > 0) {
+          <div class="row">
+            @for (provider of linkable(); track provider.id) {
+              <button type="button" [attr.data-testid]="'link-' + provider.id" (click)="link(provider.id)">
+                Link {{ provider.name }}
+              </button>
+            }
+          </div>
+        }
+        @if (!loginMethodsHavePassword()) {
+          <p class="muted">No password yet: use "Forgot password?" on the login page to set one.</p>
+        }
       </section>
     }
 

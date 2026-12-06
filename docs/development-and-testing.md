@@ -72,6 +72,7 @@ projects/
 |---|---|---|
 | `docker compose up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
 | `docker compose --profile full up` | The above + `backend` + `frontend` | Full Docker mode (CI, E2E) |
+| `… --profile keycloak` | + Keycloak, a login provider for the demo ([social-login.md](social-login.md#the-demo)) | Optional; on in CI's E2E jobs |
 
 One file means the two modes can never drift apart.
 

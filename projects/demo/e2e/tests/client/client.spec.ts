@@ -42,9 +42,11 @@ test('signup, me, logout, login', async () => {
   expect(await client.auth.me()).toEqual(session.user);
 });
 
-test('the ways to log in: the password, no provider in the demo; the login methods of a user', async () => {
+test('the ways to log in: the password (and Keycloak when it runs); the login methods of a user', async () => {
   const client = await loggedIn();
-  expect(await client.auth.providers()).toEqual({ password: true, providers: [] });
+  const { password, providers } = await client.auth.providers();
+  expect(password).toBe(true);
+  for (const provider of providers) expect(provider).toEqual({ id: 'oidc', name: 'Keycloak' });
   const methods = await client.auth.loginMethods();
   expect(methods.map((m) => m.provider)).toEqual(['credential']);
   // Token mode, outside a browser: the URL to open, coming back through the backend with a one-time code.
@@ -52,7 +54,10 @@ test('the ways to log in: the password, no provider in the demo; the login metho
   expect(url.pathname).toBe('/auth/providers/google/login');
   expect(Object.fromEntries(url.searchParams)).toEqual({ redirect: '/projects', mode: 'token' });
   expect(await client.auth.completeLogin('http://localhost/projects')).toBeNull();
-  await expect(client.auth.unlink('credential')).rejects.toMatchObject({ status: 400 });
+  await expect(client.auth.unlink(methods[0]!.id)).rejects.toMatchObject({
+    status: 400,
+    code: 'failed_to_unlink_last_account',
+  });
 });
 
 test('a saved token can be reused by a new client', async () => {

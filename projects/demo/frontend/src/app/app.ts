@@ -1,13 +1,24 @@
 import { Component, inject, isDevMode, OnInit, signal } from '@angular/core';
 import type { LiveChannel } from '@unobase/client';
 
-import { Api, Profile, Project, StoredFile, User } from './api';
+import { Api, LoginMethod, Profile, Project, StoredFile, User } from './api';
 
 /** What admin_overview returns (a jsonb, so its type isn't generated). */
 interface AdminOverview {
   users: number;
   projects: number;
 }
+
+/** The messages for the errors a provider login comes back with (`?error=<code>`, docs/social-login.md). */
+const LOGIN_ERRORS: Record<string, string> = {
+  access_denied: 'Login cancelled.',
+  account_not_linked:
+    'An account already uses this email address. Log in with your password, then link this provider under "Ways to log in".',
+  email_not_found: 'The provider gave no email address: an account needs one.',
+  account_already_linked_to_different_user:
+    'This provider account is already linked to another user.',
+  email_does_not_match: "The provider account's email address isn't yours.",
+};
 
 /** A lobby message: a live broadcast, not stored. */
 interface LobbyMessage {
@@ -34,6 +45,12 @@ export class App implements OnInit {
   /** The token of the password reset email's link, while its page (/reset-password) is open. */
   protected readonly resetToken = signal<string | null>(null);
 
+  /** The ways to log in the backend offers (GET /auth/providers): the password form and a button per provider. */
+  protected readonly passwordLogin = signal(true);
+  protected readonly providers = signal<{ id: string; name: string }[]>([]);
+  /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
+  protected readonly loginMethods = signal<LoginMethod[]>([]);
+
   protected readonly email = signal('');
   protected readonly password = signal('');
 
@@ -56,8 +73,15 @@ export class App implements OnInit {
   private lobbyChannel: LiveChannel | null = null;
 
   async ngOnInit(): Promise<void> {
+    // Back from a provider with an error (/login?error=…): shown once loaded, the address bar goes back to /.
+    const loginError = this.loginError();
     await this.run(async () => {
-      const user = await this.client.auth.me();
+      const [user, ways] = await Promise.all([
+        this.client.auth.me(),
+        this.client.auth.providers(),
+      ]);
+      this.passwordLogin.set(ways.password);
+      this.providers.set(ways.providers);
       this.user.set(user);
       if (user) {
         this.listen();
@@ -67,7 +91,51 @@ export class App implements OnInit {
     });
     // After the user: confirming the address updates the banner of a logged-in user.
     await this.run(() => this.openEmailLink());
+    if (loginError) this.error.set(loginError);
     this.loading.set(false);
+  }
+
+  /** Logs in with a provider (docs/social-login.md): the page leaves for the provider's, and comes back logged in. */
+  protected loginWith(provider: string): void {
+    this.client.auth.loginWith(provider, { redirect: '/' });
+  }
+
+  /** Adds a provider to the logged-in user: the page leaves for the provider's, and comes back here, linked. */
+  protected link(provider: string): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.link(provider, { redirect: '/' });
+    });
+  }
+
+  protected unlink(method: LoginMethod): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.unlink(method.id);
+      await this.loadLoginMethods();
+    });
+  }
+
+  /** The label of a way to log in: the password, or the provider's name. */
+  protected methodName(provider: string): string {
+    if (provider === 'credential') return 'Password';
+    return this.providers().find((p) => p.id === provider)?.name ?? provider;
+  }
+
+  /** The logged-in user has a password (`credential`), as a way to log in. */
+  protected loginMethodsHavePassword(): boolean {
+    return this.loginMethods().some((m) => m.provider === 'credential');
+  }
+
+  /** The providers that are on and not linked yet to the logged-in user. */
+  protected linkable(): { id: string; name: string }[] {
+    const linked = new Set(this.loginMethods().map((m) => m.provider));
+    return this.providers().filter((p) => !linked.has(p.id));
+  }
+
+  private loginError(): string | null {
+    const code = new URLSearchParams(location.search).get('error');
+    if (!code) return null;
+    history.replaceState(null, '', '/');
+    return LOGIN_ERRORS[code] ?? `Login failed (${code}).`;
   }
 
   protected signup(): Promise<void> {
@@ -155,6 +223,7 @@ export class App implements OnInit {
       this.files.set([]);
       this.avatarUrl.set(null);
       this.adminOverview.set(null);
+      this.loginMethods.set([]);
     });
   }
 
@@ -273,7 +342,12 @@ export class App implements OnInit {
       this.loadFiles(),
       this.loadProfile(),
       this.loadAdminOverview(),
+      this.loadLoginMethods(),
     ]);
+  }
+
+  private async loadLoginMethods(): Promise<void> {
+    this.loginMethods.set(await this.client.auth.loginMethods());
   }
 
   /** Only for admins: the role is in the user (`roles`), and the SQL function checks it again. */
