@@ -158,7 +158,7 @@ Real providers can't log in from CI. So:
 4. The client and the demo's buttons; Keycloak in Compose and the E2E test.
 5. Docs: this page becomes the guide; the manual checklist.
 
-Then [external mode](external-auth.md#build-order), which reuses the token checks, the identities and the Keycloak setup.
+Then [passwordless login](passwordless.md#build-order), [two-factor](two-factor.md#build-order), and [external mode](external-auth.md#build-order), which reuses the token checks, the identities and the Keycloak setup.
 
 ## Later
 

@@ -2,7 +2,7 @@
 
 > Status: built, in both backends — email and password, with email verification, password reset and app roles (e.g. `admin`).
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [social-login.md](social-login.md) (Google, Facebook…: design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
+See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [social-login.md](social-login.md) (Google, Facebook…: design) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
 
 ## Decisions
 
