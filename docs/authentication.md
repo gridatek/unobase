@@ -168,6 +168,8 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   SELECT ub_auth.revoke_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';
   ```
 
+- **On a login server**, a third argument gives the role in one of its apps instead (`grant_role(id, 'admin', 'shop')`): carried by that app's tokens, not checked here ([login-server.md](login-server.md#roles-per-app)).
+
 - **Checked in SQL** with `ub_auth.has_role('admin')` (and `ub_auth.roles()`, the list), in functions and RLS policies:
 
   ```sql

@@ -87,6 +87,7 @@ export function realtimeRoutes(
       const subscriber: Subscriber = {
         channels: new Set(stored.keys()),
         tokenHash: sessionKey(token),
+        recheck: () => checkNow(),
         deliver: (event: RealtimeEvent) => {
           if (pending >= MAX_PENDING) {
             close(); // too slow: it will resume from its last position
@@ -107,7 +108,7 @@ export function realtimeRoutes(
       const heartbeat = setInterval(() => write(() => stream.write(': ping\n\n')), heartbeatMs);
       // Still logged in, and still allowed on every channel? Otherwise close: the reconnect gets 401 or 403. In external
       // mode, the access token expires: the client reconnects with its new one (docs/external-auth.md).
-      const check = setInterval(() => {
+      const checkNow = () => {
         void (async () => {
           const current = await sessions.session(token);
           if (
@@ -118,7 +119,8 @@ export function realtimeRoutes(
             close();
           }
         })().catch(close);
-      }, checkMs);
+      };
+      const check = setInterval(checkNow, checkMs);
 
       write(() => stream.write('retry: 2000\n\n'));
       if (resync) {

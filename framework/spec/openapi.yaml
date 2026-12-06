@@ -657,6 +657,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /auth/consents:
+    get:
+      tags: [auth]
+      operationId: listConsents
+      summary: "The login server (UB_AUTH_LOGIN_SERVER): the apps of other companies the user allowed on the consent page"
+      responses:
+        '200':
+          description: The apps, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [clientId, name, scopes, allowedAt]
+                  properties:
+                    clientId: { type: string }
+                    name: { type: string }
+                    scopes: { type: array, items: { type: string }, description: 'What it may have, e.g. openid, email, profile' }
+                    allowedAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Not a login server }
+
+  /auth/consents/{clientId}:
+    parameters:
+      - { name: clientId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [auth]
+      operationId: withdrawConsent
+      summary: "The login server: takes back what the user allowed an app. It asks again at the next login; its refresh tokens stop working"
+      responses:
+        '204': { description: Withdrawn }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`not_found`: the app has no access to this account (or not a login server)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/backchannel-logout:
+    post:
+      tags: [auth]
+      operationId: backchannelLogout
+      summary: "External mode: the login server says one of its sessions ended (OpenID Connect Back-Channel Logout); its tokens are refused from now on"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token: { type: string, description: "A JWT signed by the login server, for this app's client id" }
+      responses:
+        '200': { description: Done }
+        '400':
+          description: '`invalid_request`: not a valid logout token'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { description: Not in external mode }
+
   /auth/providers/{provider}/login:
     get:
       tags: [auth]

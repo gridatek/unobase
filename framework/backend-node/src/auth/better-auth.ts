@@ -16,8 +16,8 @@ export interface AuthCallbacks {
   sendVerification(user: { id: string; email: string }): Promise<void>;
   /** An email login (docs/passwordless.md): the code, given by Better Auth, to send with its link. */
   sendEmailLogin(email: string, code: string): Promise<void>;
-  /** The login server (docs/login-server.md): a user's roles, for the apps' access tokens. */
-  rolesOf(userId: string): Promise<string[]>;
+  /** The login server (docs/login-server.md): a user's roles in one of its apps (client id), for its access tokens. */
+  rolesOf(userId: string, app: string): Promise<string[]>;
 }
 
 /** The generic OpenID Connect provider's id (`UB_AUTH_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
@@ -51,10 +51,15 @@ export const LOGIN_SERVER_PATHS = [
   '/auth/oauth2/userinfo',
   '/auth/oauth2/end-session',
   '/auth/oauth2/revoke',
+  '/auth/oauth2/consent',
+  '/auth/oauth2/public-client',
   '/auth/jwks',
 ] as const;
 
-/** The login server's access tokens live 5 minutes: the longest an app keeps a user after logout or a role change. */
+/**
+ * The login server's access tokens live 5 minutes: the longest an app keeps a user after a role change, or after logout
+ * when it has no back-channel logout.
+ */
 export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 
 /** How long a password reset link works, in seconds (docs/authentication.md). */
@@ -273,7 +278,9 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
  * The login server (docs/login-server.md): Better Auth's oauth-provider, for the apps registered with
  * `ub_auth.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
  * key encrypted with UB_AUTH_SECRET in `ub_auth.jwks`). The login page is the frontend's `/login`: once logged in, the
- * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/client.md).
+ * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/client.md). Apps not
+ * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
+ * ends, the apps registered with a back-channel logout URI are told at once.
  */
 function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
   // Browsers reach apps over plain HTTP only on this machine, and only in development.
@@ -296,8 +303,8 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
     }),
     oauthProvider({
       loginPage: `${config.appUrl}/login`,
-      // Every app is the company's own and trusted (skip_consent): no consent page is shown.
-      consentPage: `${config.appUrl}/login`,
+      // Only for apps registered as not trusted (skip_consent false), once per user.
+      consentPage: `${config.appUrl}/consent`,
       scopes: ['openid', 'profile', 'email', 'offline_access'],
       accessTokenExpiresIn: LOGIN_SERVER_ACCESS_TOKEN_SECONDS,
       allowDynamicClientRegistration: false,
@@ -305,14 +312,15 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       ...(local && {
         allowInsecureRedirectUri: (url: URL) => url.hostname === 'localhost' || url.hostname === '127.0.0.1',
       }),
-      // What an app's backend needs (docs/external-auth.md): the address, and the roles (UB_AUTH_ROLES_CLAIM=roles).
-      customAccessTokenClaims: async ({ user }) =>
+      // What an app's backend needs (docs/external-auth.md): the address, and its roles (UB_AUTH_ROLES_CLAIM=roles): the
+      // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
+      customAccessTokenClaims: async ({ user, metadata }) =>
         user
           ? {
               email: user.email,
               email_verified: user.emailVerified,
               name: user.name,
-              roles: await callbacks.rolesOf(user.id),
+              roles: typeof metadata?.['app'] === 'string' ? await callbacks.rolesOf(user.id, metadata['app']) : [],
             }
           : {},
       schema: {

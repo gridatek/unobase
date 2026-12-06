@@ -1,6 +1,6 @@
 # A Unobase app as the login server
 
-> Status: **built** (2026-12-06): step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins.
+> Status: **built** (2026-12-06): step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins. Since 2026-12-07: a consent page for apps of other companies, roles per app, and back-channel logout.
 
 See also: [external-auth.md](external-auth.md) (the other apps' side) · [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md)
 
@@ -20,7 +20,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 
 1. The app's frontend sends the user to the login app's `/auth/oauth2/authorize` (authorization code with PKCE, its client and its API as `resource`).
 2. Not logged in there: the login app sends the browser to its own frontend's **`/login`** page, with the request in the address (signed). The user logs in there, by any way the login app offers; the page then calls `client.auth.continueLogin()`, which sends the browser back to `/auth/oauth2/authorize`, now logged in.
-3. Logged in: back to the app with a code, which its frontend exchanges for tokens at `/auth/oauth2/token`. Already logged in at the login app (another app logged in before): straight back, no page shown. That is single sign-on.
+3. Logged in: back to the app with a code, which its frontend exchanges for tokens at `/auth/oauth2/token`. Already logged in at the login app (another app logged in before): straight back, no page shown. That is single sign-on. An app of another company goes through the [consent page](#apps-of-other-companies-the-consent-page) first, once.
 4. The app's backend checks the access token as any external mode token ([external-auth.md](external-auth.md#how-a-request-is-authenticated)).
 
 | Endpoint (under the login app's `/auth`) | |
@@ -31,6 +31,8 @@ The other apps don't know the difference: they run in external mode as with Keyc
 | `GET /auth/oauth2/userinfo` · `POST /auth/oauth2/revoke` | OpenID Connect's |
 | `GET /auth/oauth2/end-session` | Logging out (below) |
 | `GET /auth/jwks` | The public keys the apps check tokens with |
+| `POST /auth/oauth2/consent` · `GET /auth/oauth2/public-client` | The consent page's answer, and the app's name for it (the login app's frontend, with its session) |
+| `GET /auth/consents` · `DELETE /auth/consents/{clientId}` | The apps of other companies the user allowed, and taking that back |
 
 The endpoints the apps call from their own origin (discovery, token, userinfo, revoke, keys) answer any origin, without cookies. Dynamic client registration is off.
 
@@ -38,13 +40,13 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 
 | Token | |
 |---|---|
-| Access token | A JWT signed RS256, **5 minutes**, made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `email`, `email_verified`, `name`, `roles` (from `ub_auth.user_roles`) |
+| Access token | A JWT signed RS256, **5 minutes**, made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `sid` (its session there), `email`, `email_verified`, `name`, `roles` (the user's roles [in that app](#roles-per-app)) |
 | ID token | For the app's frontend (logging out with it) |
 | Refresh token | With the `offline_access` scope, stored hashed. **Gone with the login app's session**: logging out there, by any way, logs the user out of every app at its next refresh |
 
 - The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub_auth.jwks`, the private key encrypted with `UB_AUTH_SECRET`.
 - An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it when the audience is an absolute URI, as `register_client` requires ([client.md](client.md)).
-- **Roles are company-wide**: the login app's roles go to every app. `UB_AUTH_ROLES_CLAIM=roles` in the apps.
+- **Roles are per app** ([below](#roles-per-app)). `UB_AUTH_ROLES_CLAIM=roles` in the apps.
 - **Two-factor:** the login app's own (a login waits for its second step). With `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES`, a user with such a role reaches `authorize` only after it.
 
 ## Registering an app
@@ -57,18 +59,65 @@ SELECT ub_auth.register_client(
     'Shop',
     ARRAY['https://shop.example.com/'],      -- where the client finishes logins (its redirectUri, default the root)
     ARRAY['https://shop.example.com/'],      -- where logging out comes back to
-    'https://shop.example.com/api'           -- its API, an absolute URI: UB_AUTH_AUDIENCE in the shop app
+    'https://shop.example.com/api',          -- its API, an absolute URI: UB_AUTH_AUDIENCE in the shop app
+    trusted => true,                         -- the company's own app (the default): no consent page
+    backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout'  -- told at once of a logout
 );
 SELECT ub_auth.disable_client('shop');      -- no more logins; its refresh tokens stop working
 ```
 
-- A public client (no secret: a frontend can't keep one), PKCE S256 required, **trusted**: no consent page, every app being the company's own.
+- A public client (no secret: a frontend can't keep one), PKCE S256 required.
+- **`trusted`** (default `true`): the company's own app, which logs users in without asking. `false` for an app of another company: [the consent page](#apps-of-other-companies-the-consent-page).
+- **`backchannel_logout_uri`** (default none): the app's backend's `/auth/backchannel-logout`, to [cut its tokens at once](#logging-out) when a session ends. Without it, an app keeps a logged-out user until the token expires (5 minutes at most).
 - Running it again updates the app (a seed can run on every deploy).
 - Redirect URIs are exact. Plain `http:` only on `localhost`, and only in dev mode or `UB_ENV=local`.
 
+## Roles per app
+
+A role is given in one app: the app's tokens carry the user's roles in it, and only those.
+
+```sql
+SELECT ub_auth.grant_role(id, 'admin', 'shop') FROM ub_auth.users WHERE email = 'me@example.com';   -- admin in the shop
+SELECT ub_auth.revoke_role(id, 'admin', 'shop') FROM ub_auth.users WHERE email = 'me@example.com';
+SELECT ub_auth.grant_role(id, 'support') FROM ub_auth.users WHERE email = 'me@example.com';         -- in the login app itself
+```
+
+- The third argument is the app's client id; an unknown one is refused. Without it, the role is the login app's own ([authentication.md](authentication.md#roles)) and **never reaches the apps**: an admin of the login app is not an admin everywhere.
+- The roles are read when a token is made: a change reaches the app at its next token (5 minutes at most).
+- Removing an app (`DELETE FROM ub_auth.oauth_clients`) removes its roles.
+- In `ub_auth.user_roles`, the column `app` (null: the login app's own role).
+
+## Apps of other companies: the consent page
+
+An app registered with `trusted => false` (a partner's site with "Log in with YourCompany") doesn't get the user's data unasked:
+
+1. Once logged in, the login app sends the browser to its frontend's **`/consent`** page, with the request in the address (signed).
+2. The page shows which app asks and what for, and the user allows or refuses:
+
+   ```ts
+   const request = await client.auth.consentRequest();   // { clientId, name, scopes } on /consent, else null
+   await client.auth.consent(true);                        // allowed: on to the app, logged in
+   await client.auth.consent(false);                       // refused: back to the app with error=access_denied
+   ```
+
+3. Allowed: remembered (`ub_auth.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', … }`.
+
+The user's list of these apps, and taking access back: `client.auth.consents()` (`GET /auth/consents`) and `client.auth.withdrawConsent(clientId)` (`DELETE /auth/consents/{clientId}`). Withdrawn, the app asks again at the next login, and its refresh tokens stop working; its access tokens end within 5 minutes. The company's own apps (trusted) aren't on the list: the user never chose them.
+
+The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). Its tokens carry the roles given in it, usually none.
+
 ## Logging out
 
-The app's client opens `/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Every app is logged out: at its next refresh, or on its next page load. Logging out on the login app's own page does the same.
+The app's client opens `/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Logging out on the login app's own page does the same. Every app is logged out:
+
+- **An app with a back-channel logout URI: at once.** The login app sends its backend a logout token (a JWT it signs, OpenID Connect Back-Channel Logout) naming the session; the backend refuses that session's tokens from then on, and closes its realtime streams and sockets ([external-auth.md](external-auth.md#logging-out)).
+- **Any other app:** at its next refresh, or on its next page load; a token already issued works until it expires (5 minutes at most).
+
+Limits:
+
+- The login app tells only the apps that have a **refresh token** in that session: Better Auth finds them by their stored tokens, and access tokens (JWTs) aren't stored. Ask for `offline_access` (`UB_AUTH_SCOPE`), as recommended.
+- The logout waits for the apps' answers, up to 5 seconds for one that doesn't answer. An app that missed it keeps the user until the token expires.
+- Sessions ended by SQL (`DELETE FROM ub_auth.sessions`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
 
 ## Settings
 
@@ -97,16 +146,15 @@ const request = client.auth.loginRequest();   // { clientId } when an app sent t
 if (client.auth.continueLogin()) return;       // the browser goes back to the app
 ```
 
-`loginWith(provider)` comes back to the same page when an app sent the user, so a provider login continues too. The demo's `app.ts` does all of it, and shows "To continue to demo-two".
+`loginWith(provider)` comes back to the same page when an app sent the user, so a provider login continues too. The demo's `app.ts` does all of it, and shows "To continue to demo-two". On `/consent`, `loginRequest()` answers null: that page is the [consent page](#apps-of-other-companies-the-consent-page).
 
 ## Development and tests
 
-- **Compose:** `UB_AUTH_LOGIN_SERVER=true` (`.env.example`) and `--profile full --profile company-app`: the demo is the login server of a second app, with its own backend in external mode (port `…09`) and its own database (`demo_two`), and its frontend (port `…08`). The local seed registers it (`db/seeds/local/R__4_020_company_apps.sql`, client `demo-two`). Log in with `admin@demo.localhost` / `correct-horse-battery` (an admin) or sign up.
-- **Integration tests** (`framework/backend-node/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with the roles; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
+- **Compose:** `UB_AUTH_LOGIN_SERVER=true` (`.env.example`) and `--profile full --profile company-app`: the demo is the login server of a second app, with its own backend in external mode (port `…09`) and its own database (`demo_two`), and its frontend (port `…08`). The local seed registers it (`db/seeds/local/R__4_020_company_apps.sql`, client `demo-two`, with back-channel logout to `backend-two`, and makes the demo's admin an admin in it). Log in with `admin@demo.localhost` / `correct-horse-battery` (an admin) or sign up.
+- **Integration tests** (`framework/backend-node/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its roles and not the login app's; roles per app granted and revoked; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
 - **E2E** (CI job "login server", `projects/demo/e2e/tests/login-server`, `E2E_AUTH_MODE=login-server`): the second app logging in on the demo's login page, its API, roles and live channel; signing up there; single sign-on from the demo; logging out of the second app logs out of the demo.
 
 ## Later
 
-- A consent page, for apps that aren't the company's own.
-- Roles per app (a prefix, or a role table per client).
-- Back-channel logout (the apps told at once).
+- The consent page in a frontend: none of the example apps has one yet (planned: `projects/accounts`, with the list of allowed apps).
+- Choosing scopes on the consent page (allowing `email` but not `profile`): the client sends them all.

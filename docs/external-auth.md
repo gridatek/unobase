@@ -66,6 +66,7 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 
 - `ub_auth.user_roles` is not used; `ub_auth.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
+- From a Unobase login server: the roles given in this app (`grant_role(id, 'admin', '<client id>')` there), never the login server's own ([login-server.md](login-server.md#roles-per-app)).
 - **Project routes** pass the request's roles to SQL with `sqlOptions(c)`: `db.asUser(user.id, work, sqlOptions(c))`, as `/rpc` does.
 - **Jobs** run as their user without a token: no roles there.
 - `ub_auth.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
@@ -76,6 +77,7 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 |---|---|
 | `GET /auth/config` (both modes) | What the frontend needs: `{ "mode": "external", "issuer", "clientId", "audience", "scope" }`, or `{ "mode": "default" }` |
 | `GET /auth/me` | The user from the token (and its copy): `id`, `email`, `emailVerified`, `roles`, `twoFactor: false` |
+| `POST /auth/backchannel-logout` | The login server says one of its sessions ended ([below](#logging-out)): `200`, or `400 invalid_request` for anything but a valid logout token |
 | Every other `/auth/*` (signup, login, logout, passwords, email login, passkeys, two-factor, providers…) | **404**: the login server does these |
 | `/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
 
@@ -87,6 +89,14 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 ## Logging out
 
 `client.auth.logout()` forgets the tokens and ends the login server's session (its logout page, then back to the app): the user is logged out of **every** app. Another app open in a tab notices at its next token refresh, or at once on its next page load (the client checks the login server's session then). Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
+
+**Back-channel logout: at once.** When the login server knows the app's `/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
+
+- The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`UB_AUTH_CLIENT_ID`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
+- It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401**, and the session's event streams and live sockets close. A token naming only the user ends every token of that user issued before it.
+- A new instance reads the ended sessions at startup.
+- **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
+- **Keycloak:** the client's "Backchannel logout URL" (Settings → Logout settings), with "Backchannel logout session required" on, so the token names the session.
 
 ## Settings
 
@@ -129,5 +139,4 @@ In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a
 
 ## Later
 
-- Back-channel logout (the login server tells the apps to cut a user's tokens at once), if 5 minutes is too long.
 - Mobile apps: the same flow, with the platform's browser.

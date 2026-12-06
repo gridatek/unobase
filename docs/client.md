@@ -82,6 +82,8 @@ A backend in [external mode](external-auth.md#the-client) (accounts on a login s
 
 On a [login server](login-server.md#the-login-page)'s own login page (cookie mode): `client.auth.loginRequest()` tells which app sent the user (`{ clientId }`, or null), and `client.auth.continueLogin()`, after any login, sends the browser back to it.
 
+On its consent page, `/consent` ([login-server.md](login-server.md#apps-of-other-companies-the-consent-page)), for an app of another company: `await client.auth.consentRequest()` (`{ clientId, name, scopes }`, or null) and `client.auth.consent(true | false)`, which sends the browser on to the app. Elsewhere on the login server, `client.auth.consents()` lists the apps the user allowed and `client.auth.withdrawConsent(clientId)` takes access back. In the app, after a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', message }` (null when the last login didn't fail).
+
 ## Typed functions
 
 Pass a map of the project's exposed SQL functions, and `rpc` checks names, arguments and results at compile time:

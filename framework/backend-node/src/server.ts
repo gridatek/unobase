@@ -128,6 +128,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
       await jobs.stop();
       await realtime.stop();
       await live.stop();
+      await external?.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await db.close();
     })());

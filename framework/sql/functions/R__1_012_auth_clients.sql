@@ -1,18 +1,26 @@
 -- The login server (docs/login-server.md): the company's apps that log in here, and the APIs their tokens are for.
 
 -- Registers an app (or updates it: a seed can run again). From SQL only, like ub_auth.grant_role: request roles have no
--- rights on ub_auth's tables. The app is a public client (a frontend, no secret) with PKCE, trusted (no consent page),
--- that may log out here; its tokens are JWTs made for `audience`, the API of its backend (UB_AUTH_AUDIENCE there): an
--- absolute URI, such as the API's URL.
+-- rights on ub_auth's tables. The app is a public client (a frontend, no secret) with PKCE that may log out here; its
+-- tokens are JWTs made for `audience`, the API of its backend (UB_AUTH_AUDIENCE there): an absolute URI, such as the
+-- API's URL.
 --   SELECT ub_auth.register_client('shop', 'Shop', ARRAY['https://shop.example.com/'],
---                                  ARRAY['https://shop.example.com/'], 'https://shop.example.com/api');
+--                                  ARRAY['https://shop.example.com/'], 'https://shop.example.com/api',
+--                                  backchannel_logout_uri => 'https://shop.example.com/api/auth/backchannel-logout');
 -- redirect_uris: exact URLs (the app's root, where the client finishes logins: its redirectUri option).
+-- trusted: the company's own app, logging users in without asking them. false (an app of another company): users
+-- are asked once, on the consent page, whether it may have their name and email address.
+-- backchannel_logout_uri: where the app's backend hears at once that a user's session ended here (its
+-- /auth/backchannel-logout); null: the app notices when its token expires (5 minutes at most).
+DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text);
 CREATE OR REPLACE FUNCTION ub_auth.register_client(
     client_id text,
     name text,
     redirect_uris text[],
     post_logout_redirect_uris text[],
-    audience text
+    audience text,
+    trusted boolean DEFAULT true,
+    backchannel_logout_uri text DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -33,19 +41,32 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
+    IF backchannel_logout_uri IS NOT NULL AND backchannel_logout_uri !~ '^https?://[^#\s]+$' THEN
+        RAISE EXCEPTION 'The client %''s back-channel logout URI must be an http(s) URL, got: %',
+            client_id, backchannel_logout_uri
+            USING ERRCODE = '22023';
+    END IF;
+
+    -- metadata.app: the client id, for the roles its tokens carry (Better Auth gives the claims only the metadata).
     INSERT INTO ub_auth.oauth_clients AS c (
         client_id, name, redirect_uris, post_logout_redirect_uris, disabled, skip_consent, enable_end_session,
-        token_endpoint_auth_method, application_type, grant_types, response_types, require_pkce, scopes
+        backchannel_logout_uri, backchannel_logout_session_required, token_endpoint_auth_method, application_type,
+        grant_types, response_types, require_pkce, scopes, metadata
     ) VALUES (
         register_client.client_id, register_client.name, to_jsonb(redirect_uris),
-        to_jsonb(coalesce(post_logout_redirect_uris, ARRAY[]::text[])), false, true, true,
+        to_jsonb(coalesce(post_logout_redirect_uris, ARRAY[]::text[])), false, coalesce(trusted, true), true,
+        register_client.backchannel_logout_uri, register_client.backchannel_logout_uri IS NOT NULL,
         'none', 'web', '["authorization_code", "refresh_token"]', '["code"]', true,
-        '["openid", "profile", "email", "offline_access"]'
+        '["openid", "profile", "email", "offline_access"]', jsonb_build_object('app', register_client.client_id)
     )
     ON CONFLICT ON CONSTRAINT oauth_clients_client_id_key DO UPDATE SET
         name = excluded.name,
         redirect_uris = excluded.redirect_uris,
         post_logout_redirect_uris = excluded.post_logout_redirect_uris,
+        skip_consent = excluded.skip_consent,
+        backchannel_logout_uri = excluded.backchannel_logout_uri,
+        backchannel_logout_session_required = excluded.backchannel_logout_session_required,
+        metadata = excluded.metadata,
         disabled = false,
         updated_at = now();
 
