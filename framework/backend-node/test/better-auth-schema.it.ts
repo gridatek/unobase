@@ -1,0 +1,50 @@
+/**
+ * The auth tables are ours (framework/sql/migrations V1 and V7) and Better Auth's at once (docs/better-auth.md,
+ * "Database"): Better Auth's migration planner, run read-only against a database migrated by Flyway, must have nothing
+ * to create or add. Upgrading Better Auth: bump its pinned version, run this test, write a framework migration for
+ * what it reports. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+
+import { getMigrations } from 'better-auth/db/migration';
+
+import { createBetterAuth } from '../src/auth/better-auth.ts';
+import { loadConfig } from '../src/config.ts';
+import { type Database, startDatabase } from './support.ts';
+
+let db: Database;
+
+before(async () => {
+  db = await startDatabase();
+});
+
+after(async () => {
+  await db?.stop();
+});
+
+test('ub_auth has every table and column Better Auth expects', async () => {
+  const auth = createBetterAuth(db.app, loadConfig(db.env()), async () => {});
+  const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
+  assert.deepEqual(
+    [
+      ...plan.toBeCreated.map((t) => `create ub_auth.${t.table}`),
+      ...plan.toBeAdded.map((t) => `add ub_auth.${t.table} (${Object.keys(t.fields).join(', ')})`),
+    ],
+    [],
+  );
+});
+
+test('a missing column is reported', async () => {
+  await db.owner`ALTER TABLE ub_auth.sessions DROP COLUMN user_agent`;
+  try {
+    const auth = createBetterAuth(db.app, loadConfig(db.env()), async () => {});
+    const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
+    assert.deepEqual(
+      plan.toBeAdded.map((t) => [t.table, Object.keys(t.fields)]),
+      [['sessions', ['user_agent']]],
+    );
+  } finally {
+    await db.owner`ALTER TABLE ub_auth.sessions ADD COLUMN user_agent text`;
+  }
+});

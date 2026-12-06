@@ -1,8 +1,8 @@
 # Authentication on Better Auth (Node)
 
-> Status: **design, not built yet**. For review before building.
+> Status: **step 1 built** (2026-12-06): the core, under today's `/auth/*` endpoints. Steps 2–6 (the plugins) are not built yet.
 
-See also: [authentication.md](authentication.md) (today's auth, which this replaces in Node) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
+See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
 ## The decision
 
@@ -97,6 +97,29 @@ Before step 1, a short spike in a branch checks what this design assumes from Be
 - account linking configurable to "verified email only";
 
 Anything that doesn't hold comes back here as a decision before building.
+
+### Spike results (2026-12-06, Better Auth 1.7.29)
+
+Code: commit `ad754a8`, `framework/backend-node/spike/` (`run.ts`: 23 checks, all pass, against a blank PostgreSQL); removed when step 1 was built.
+
+**Holds:**
+- **Tables:** `database.schemaName: 'ub_auth'` qualifies every statement, so no `search_path` trick. `modelName` and `fields` give our snake_case names; `generateId: 'uuid'` gives `uuid` ids (Better Auth leaves them to `gen_random_uuid()`). The driver stays postgres.js, through Kysely's `kysely-postgres-js` dialect.
+- **The schema test:** `getMigrations()` (from `better-auth/db/migration`) on our hand-written SQL plans nothing, and reports a missing column. It only checks Better Auth's own columns: a column we add must have a default, or Better Auth's inserts fail. Better Auth also checks the schema itself at first use (`validateSchema`, on by default).
+- **Signup:** Better Auth requires `name`; an empty string works, so our signup stays `{email, password}`. The password is in `ub_auth.accounts` (`provider_id = 'credential'`), hashed with scrypt.
+- **Sessions:** cookie and bearer (`set-auth-token` header) both work with `getSession`.
+- **Hono:** our routes are registered first, then `app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))`. Two paths are on both sides, and ours win: `POST /auth/reset-password`, and `/auth/verify-email` (Better Auth's is a `GET`, ours a `POST`).
+- **Our endpoints on `auth.api`:** `/auth/login` gives today's `{user, token}` with Better Auth's cookie, and Better Auth's errors map to ours (`INVALID_EMAIL_OR_PASSWORD` → 401 `invalid_credentials`). Verification and reset work with the token passed to the email callbacks, so the links can point to the frontend (`UB_APP_URL`) as today; Better Auth's own links point to its endpoints.
+- **Rate limits:** stored in `ub_auth.rate_limits`. The client IP needs `advanced.ipAddress` (the `X-Forwarded-For` of our proxy).
+- **Account linking:** in the types, not run (that needs a provider, step 2). Linking requires the local user's email to be verified by default (`requireLocalEmailVerified`), only for trusted providers or a verified provider email, and `disableImplicitLinking` turns it off. Unlinking the last account is refused by default (`allowUnlinkingAll: false`). That matches social-login.md.
+
+**Differences from today, configured at step 1 (no decision needed):**
+- **Password reset** keeps the other sessions unless `revokeSessionsOnPasswordReset: true`; today it logs out everywhere, so it gets set.
+- **The cookie** is named `better-auth.session_token`; `advanced.cookiePrefix` changes it.
+- **The verification link** carries a JWT (signed with `UB_AUTH_SECRET`, valid 1 hour, not stored). Today's link is a random token stored hashed, used once. Verifying twice does no harm.
+
+**Decided (2026-12-06):**
+1. **Session tokens are stored as given to the client**, as Better Auth does: it has no option to hash them (today only their SHA-256 is stored). Accepted: the app's database account can already read and change every table. Not done: wrapping Better Auth's storage to hash them, our code inside it to re-check at each upgrade.
+2. **The session cookie is `SameSite=Lax`** (Better Auth's default; today `Strict`): after a social login provider's redirect, the first page load of the app is cross-site and wouldn't send a `Strict` cookie.
 
 ## Build order
 

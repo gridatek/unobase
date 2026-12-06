@@ -8,38 +8,23 @@ import { Hono } from 'hono';
 
 import { isOpenPath } from '../src/app.ts';
 import { createErrorHandler } from '../src/errors.ts';
-import { hashPassword, verifyPassword } from '../src/auth/passwords.ts';
-import { hashToken, newToken } from '../src/auth/tokens.ts';
+import { hashToken, newToken, sessionKey } from '../src/auth/tokens.ts';
 import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../src/rpc/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../src/storage/routes.ts';
 import { LocalFileStore } from '../src/storage/store.ts';
 
 // ---- Auth ----------------------------------------------------------------------------------------
 
-/** Made by Spring Security 7.2 DelegatingPasswordEncoder for this password (a 2a bcrypt hash). */
-const HASH_2A = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
-
-test('$2a$ bcrypt hashes are accepted', async () => {
-  assert.equal(await verifyPassword('correct-horse-battery', HASH_2A), true);
-  assert.equal(await verifyPassword('wrong-password', HASH_2A), false);
-});
-
-test('hashes are written as {bcrypt} and verify', async () => {
-  const hash = await hashPassword('correct-horse-battery');
-  assert.match(hash, /^\{bcrypt\}\$2b\$10\$[./A-Za-z0-9]{53}$/);
-  assert.equal(await verifyPassword('correct-horse-battery', hash), true);
-});
-
-test('unknown hash formats and passwords over 72 bytes never match', async () => {
-  assert.equal(await verifyPassword('x', HASH_2A.slice('{bcrypt}'.length)), false);
-  assert.equal(await verifyPassword('x', '{noop}x'), false);
-  assert.equal(await verifyPassword('a'.repeat(73), await hashPassword('a'.repeat(72))), false);
-});
-
-test('session tokens: 32 random bytes in base64url, stored as SHA-256 hex', () => {
+test('link tokens: 32 random bytes in base64url, stored as SHA-256 hex', () => {
   assert.match(newToken(), /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(newToken(), newToken());
   assert.equal(hashToken('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+test('a session has one key, from the bearer token or the signed cookie value', () => {
+  assert.equal(sessionKey('abc'), hashToken('abc'));
+  assert.equal(sessionKey('abc.c2lnbmF0dXJl'), hashToken('abc'));
+  assert.equal(sessionKey('abc.c2lnbmF0dXJl%3D'), hashToken('abc'));
 });
 
 test('open paths', () => {

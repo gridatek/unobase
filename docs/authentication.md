@@ -1,12 +1,12 @@
 # Authentication
 
-> Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`).
+> Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`), on [Better Auth](better-auth.md) since 2026-12-06.
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [better-auth.md](better-auth.md) (Node's auth moving to Better Auth: design) · [social-login.md](social-login.md) (Google, Facebook…: design) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
+See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…: design) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
 
 ## Decisions
 
-- **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login. No external auth service.
+- **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login, with the [Better Auth](better-auth.md) library inside it. No external auth service.
 - **Email + password only** for now.
 - **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
 - **The framework owns the auth tables:** they are framework migrations ([migrations.md](migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and changes the emails' text through a hook ([Email texts](#email-texts)).
@@ -17,10 +17,14 @@ The auth tables come with the framework's SQL (`framework/sql/migrations/`), app
 
 | Table | Purpose |
 |---|---|
-| `ub_auth.users` | Email, password hash, created date, `email_verified_at` (when the address was confirmed) |
+| `ub_auth.users` | Email, name, `email_verified` (the address was confirmed), dates |
+| `ub_auth.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); later, social providers |
 | `ub_auth.sessions` | Logged-in sessions — allows logout |
+| `ub_auth.verifications` | The links sent by email (verification, password reset): single use, with an expiry (`V7__auth_email_verification.sql`) |
+| `ub_auth.rate_limits` | Better Auth's rate limits, shared by every backend instance |
 | `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V8__create_user_roles.sql`) |
-| `ub_auth.tokens` | The tokens of the links sent by email (verification, password reset): hashed, single use, with an expiry (`V7__auth_email_verification.sql`) |
+
+The first five are Better Auth's tables with our names ([better-auth.md](better-auth.md#database)); a test checks them against Better Auth's own schema.
 
 Project tables can reference users:
 
@@ -123,8 +127,8 @@ CREATE POLICY own_projects ON private.projects
 | `POST /auth/forgot-password` `{email}` | Email a password reset link |
 | `POST /auth/reset-password` `{token, password}` | Choose a new password (the link of the reset email) |
 
-- Signup and login set an **`HttpOnly`, `SameSite=Strict` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
-- Session tokens are random; only their **SHA-256 hash** is stored in `ub_auth.sessions`. Passwords are hashed with **bcrypt**.
+- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
+- Session tokens are random (Better Auth's), stored in `ub_auth.sessions` as given to the client ([decided](better-auth.md#spike-results-2026-12-06-better-auth-1729)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**.
 
 ## Email verification and password reset
@@ -133,7 +137,7 @@ Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?t
 
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
-- **Tokens:** random, only their SHA-256 is stored (`ub_auth.tokens`), single use. Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
+- **Tokens:** random, single use, in `ub_auth.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
 - **The emails' text** is the framework's (`ub_auth.send_verification_email` and `ub_auth.send_password_reset_email`, in `framework/sql/functions/R__1_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
 
 ### Email texts

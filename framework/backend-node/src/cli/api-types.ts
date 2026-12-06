@@ -38,8 +38,12 @@ if (!values.out || !values.name) {
   process.exit(2);
 }
 
-// No emails here: the app URL (required by the backend for their links) is not needed.
-const config = loadConfig({ UB_APP_URL: 'http://localhost', ...process.env });
+// No emails and no sessions here: the app URL and the auth secret (required by the backend) are not used.
+const config = loadConfig({
+  UB_APP_URL: 'http://localhost',
+  UB_AUTH_SECRET: 'unused-by-api-types-'.repeat(2),
+  ...process.env,
+});
 const db = createDb(config.db);
 let source: string;
 try {
@@ -48,7 +52,11 @@ try {
     throw new Error(`--endpoints: no project spec at ${config.api.location}/openapi.yaml (UB_API_LOCATION)`);
   }
   const functions = new FunctionRegistry(db, { checkIntervalMs: null });
-  const document = (await openApiDocument(db, functions, values.endpoints ? config.api.location : undefined)) as ApiDocument;
+  const document = (await openApiDocument(
+    db,
+    functions,
+    values.endpoints ? config.api.location : undefined,
+  )) as ApiDocument;
   source = generateApiTypes(document, {
     name: values.name,
     command: values.command ?? 'api-types.ts',

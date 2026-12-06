@@ -10,7 +10,7 @@ import { readToken } from './tokens.ts';
 /**
  * `/auth/*`: signup, login, logout, the current user, email verification and password reset.
  *
- * Signup and login set an HttpOnly, SameSite=Strict session cookie (web apps) and also return the token in the body,
+ * Signup and login set an HttpOnly, SameSite=Lax session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
 export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: UnobaseConfig['auth']): void {
@@ -23,7 +23,7 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
     setCookie(c, config.cookieName, session.token, {
       httpOnly: true,
       secure: config.cookieSecure,
-      sameSite: 'Strict',
+      sameSite: 'Lax',
       path: '/',
       maxAge,
       expires: new Date(Date.now() + maxAge * 1000),
@@ -46,7 +46,7 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
     deleteCookie(c, config.cookieName, {
       httpOnly: true,
       secure: config.cookieSecure,
-      sameSite: 'Strict',
+      sameSite: 'Lax',
       path: '/',
     });
     return c.body(null, 204);

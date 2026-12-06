@@ -9,6 +9,7 @@ const REQUIRED = {
   UB_DB_APP_USER: 'demo_app',
   UB_DB_APP_PASSWORD: 'secret',
   UB_APP_URL: 'https://app.example.com',
+  UB_AUTH_SECRET: 'a-test-secret-of-at-least-32-characters',
 };
 
 test('defaults', () => {
@@ -26,6 +27,7 @@ test('defaults', () => {
     poolMax: 10,
   });
   assert.deepEqual(config.auth, {
+    secret: 'a-test-secret-of-at-least-32-characters',
     cookieName: 'unobase_session',
     sessionDays: 30,
     cookieSecure: true,
@@ -172,6 +174,13 @@ test('allowed content types: exact, type/*, parameters ignored, any when empty',
   assert.equal(isAllowedType('application/octet-stream', ['image/*']), false);
 });
 
+test('the auth secret: at least 32 characters', () => {
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_AUTH_SECRET: 'short' }),
+    /UB_AUTH_SECRET must have at least 32 characters/,
+  );
+});
+
 test('every problem is listed at once', () => {
   assert.throws(
     () => loadConfig({ UB_DB_PORT: 'abc', UB_AUTH_COOKIE_SECURE: 'yes', UB_STORAGE_TYPE: 'ftp' }),
@@ -180,6 +189,7 @@ test('every problem is listed at once', () => {
       assert.deepEqual(e.problems, [
         "UB_STORAGE_TYPE must be 'local' or 's3', got: ftp",
         'UB_APP_URL is required',
+        'UB_AUTH_SECRET is required',
         'UB_DB_PORT must be a port number, got: abc',
         'UB_DB_NAME is required',
         'UB_DB_APP_USER is required',

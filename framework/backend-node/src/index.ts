@@ -1,7 +1,7 @@
 export { createApp, isOpenPath, type AppOptions, type UnobaseApp } from './app.ts';
 export { AuthService, type Session } from './auth/service.ts';
-export { hashPassword, verifyPassword } from './auth/passwords.ts';
-export { hashToken, newToken, readToken } from './auth/tokens.ts';
+export { hashToken, newToken, readToken, sessionKey } from './auth/tokens.ts';
+export { type BetterAuth, createBetterAuth } from './auth/better-auth.ts';
 export { ConfigError, type Env, type Environment, ENVIRONMENTS, loadConfig, type UnobaseConfig } from './config.ts';
 export { type CurrentUser, type UnobaseEnv, requireRole, requireUser } from './context.ts';
 export { cors, isOrigin } from './cors.ts';

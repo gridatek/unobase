@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 
 import type { AuthService } from '../auth/service.ts';
-import { hashToken, readToken } from '../auth/tokens.ts';
+import { readToken, sessionKey } from '../auth/tokens.ts';
 import type { UnobaseConfig } from '../config.ts';
 import { type UnobaseEnv, requireUser } from '../context.ts';
 import type { Db } from '../db.ts';
@@ -86,7 +86,7 @@ export function realtimeRoutes(
       };
       const subscriber: Subscriber = {
         channels: new Set(stored.keys()),
-        tokenHash: hashToken(token),
+        tokenHash: sessionKey(token),
         deliver: (event: RealtimeEvent) => {
           if (pending >= MAX_PENDING) {
             close(); // too slow: it will resume from its last position

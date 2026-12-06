@@ -1,18 +1,24 @@
--- Email verification and password reset (framework migration: never edited once released, see docs/migrations.md).
--- See docs/authentication.md.
+-- Email verification, password reset and rate limits (framework migration: never edited once released, see
+-- docs/migrations.md). See docs/authentication.md. Better Auth's tables (docs/better-auth.md), with our names.
 
--- When the user confirmed their address (opened the link of the verification email). Null: not yet.
-ALTER TABLE ub_auth.users ADD COLUMN email_verified_at timestamptz;
-
--- One-time links sent by email. Like sessions, only the SHA-256 of the token is stored.
-CREATE TABLE ub_auth.tokens (
-    token_hash text        PRIMARY KEY,
-    user_id    uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
-    purpose    text        NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
-    -- The address the link was sent to: a verification only counts for that address.
-    email      text        NOT NULL,
+-- One-time links sent by email, with an expiry. The verification link's token is stored as its SHA-256
+-- (identifier 'verify-email:<sha256>', value {"userId", "email"}); the reset link's as Better Auth stores it
+-- (identifier 'reset-password:<token>', value the user id).
+CREATE TABLE ub_auth.verifications (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    identifier text        NOT NULL,
+    value      text        NOT NULL,
+    expires_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
-    expires_at timestamptz NOT NULL
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX tokens_user_id_idx ON ub_auth.tokens (user_id, purpose);
+CREATE INDEX verifications_identifier_idx ON ub_auth.verifications (identifier);
+
+-- Better Auth's rate limits, in the database so they hold across backend instances.
+CREATE TABLE ub_auth.rate_limits (
+    id           uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
+    key          text    NOT NULL UNIQUE,
+    count        integer NOT NULL,
+    last_request bigint  NOT NULL
+);

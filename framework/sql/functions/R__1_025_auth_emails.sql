@@ -12,7 +12,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
-    SELECT coalesce((SELECT u.email_verified_at IS NOT NULL FROM ub_auth.users u WHERE u.id = ub_auth.user_id()), false)
+    SELECT coalesce((SELECT u.email_verified FROM ub_auth.users u WHERE u.id = ub_auth.user_id()), false)
 $$;
 
 -- Sends an authentication email of the given kind ('verification' or 'password_reset'): the project's text when its

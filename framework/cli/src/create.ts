@@ -163,6 +163,9 @@ UB_AUTH_COOKIE_SECURE=false
 UB_APP_URL=http://localhost:${port(p, 0)}
 # true: no session before the email address is confirmed (signup gives none, login answers 403).
 UB_AUTH_REQUIRE_VERIFIED_EMAIL=false
+# Signs the session cookie (docs/better-auth.md): at least 32 characters. This one is for local use only: set your
+# own in staging and production (openssl rand -base64 32). Changing it logs everyone out.
+UB_AUTH_SECRET=${p.id}_local_auth_secret_not_for_production
 # Origins allowed to call the backend with the session cookie, comma-separated (docs/deployment.md): your frontend.
 UB_CORS_ORIGINS=http://localhost:${port(p, 0)}
 
@@ -308,6 +311,7 @@ services:
       UB_AUTH_COOKIE_SECURE: \${UB_AUTH_COOKIE_SECURE:-false}
       UB_APP_URL: \${UB_APP_URL:-http://localhost:${port(p, 0)}}
       UB_AUTH_REQUIRE_VERIFIED_EMAIL: \${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
+      UB_AUTH_SECRET: \${UB_AUTH_SECRET:-${p.id}_local_auth_secret_not_for_production}
       UB_STORAGE_TYPE: \${UB_STORAGE_TYPE:-local}
       UB_STORAGE_MAX_FILE_SIZE_MB: \${UB_STORAGE_MAX_FILE_SIZE_MB:-10}
       UB_STORAGE_ALLOWED_TYPES: \${UB_STORAGE_ALLOWED_TYPES:-}
@@ -499,6 +503,8 @@ await start({
     UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
     // Your frontend, for the links in emails (docs/authentication.md).
     UB_APP_URL: 'http://localhost:${port(p, 0)}',
+    // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
+    UB_AUTH_SECRET: '${p.id}_local_auth_secret_not_for_production',
     // Mailpit from Docker Compose (docs/email.md).
     UB_SMTP_HOST: 'localhost',
     UB_SMTP_PORT: '${port(p, 6)}',

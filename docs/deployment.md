@@ -34,7 +34,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 The host serves the frontend and forwards the API paths to the backend: `https://app.example.com/rpc/...`. This is what nginx does in the demo's Docker image, and what the Angular dev server does locally.
 
 - `backendUrl` stays empty, and the backend needs no CORS.
-- The session cookie works as is (`SameSite=Strict`).
+- The session cookie works as is (`SameSite=Lax`).
 - Paths to forward: `/auth`, `/rpc`, `/storage`, `/realtime` (WebSocket upgrade for `/realtime/socket`; no buffering for the SSE stream `/realtime/events`), and the project's own prefixes (`/custom` in the demo). In dev mode also `/openapi.json` and `/docs`.
 
 Most hosts can do it, for example:
@@ -55,7 +55,7 @@ The frontend calls the backend directly: `https://app.example.com` → `https://
 
 - **Frontend:** `config.json` gives the backend's URL.
 - **Backend:** `UB_CORS_ORIGINS` lists the frontends allowed to call it with the session cookie, comma-separated: `UB_CORS_ORIGINS=https://app.example.com`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup. Empty (the default): no CORS.
-- **Same site required for the cookie:** the session cookie is `SameSite=Strict`, so browsers send it only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
+- **Same site required for the cookie:** the session cookie is `SameSite=Lax`, so browsers send it with API calls only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
 - **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin and from the origins of `UB_CORS_ORIGINS`, and from no other site.
 
 What the backend answers (`cors.ts`):
