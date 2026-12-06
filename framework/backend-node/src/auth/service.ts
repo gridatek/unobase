@@ -1,10 +1,18 @@
+import { createHmac } from 'node:crypto';
+
 import { APIError } from 'better-auth/api';
 
 import type { UnobaseConfig } from '../config.ts';
 import type { CurrentUser } from '../context.ts';
 import type { Db, Sql, TransactionSql } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { type BetterAuth, PASSKEY_CHALLENGE, createBetterAuth } from './better-auth.ts';
+import {
+  type BetterAuth,
+  PASSKEY_CHALLENGE,
+  TWO_FACTOR_TICKET,
+  TWO_FACTOR_TICKET_SECONDS,
+  createBetterAuth,
+} from './better-auth.ts';
 import { hashToken, newToken, sessionKey } from './tokens.ts';
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -52,6 +60,32 @@ export interface Session {
   token: string | null;
 }
 
+/**
+ * A login waiting for its second step (docs/two-factor.md): no session yet. The ticket goes to
+ * `POST /auth/two-factor/verify` with a code; it is single use, 5 minutes, 5 wrong codes.
+ */
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
+  ticket: string;
+}
+
+/** What a first step gives: a session, or a ticket for the second step. */
+export type LoginResult = Session | TwoFactorChallenge;
+
+/** A session's user, and whether the session passed a second step. */
+export interface FoundSession {
+  user: CurrentUser;
+  twoFactor: boolean;
+}
+
+/** An accepted authenticator code is refused again for this long (seconds): it covers the clock drift allowed. */
+const USED_CODE_SECONDS = 120;
+/** Wrong codes on a logged-in session before its second step locks, and for how long (as Better Auth's login lock). */
+const TWO_FACTOR_MAX_FAILURES = 10;
+const TWO_FACTOR_LOCK_SECONDS = 15 * 60;
+/** A session older than this can't set up two-factor or add a passkey: log in again (Better Auth's fresh age). */
+const FRESH_SESSION_SECONDS = 24 * 60 * 60;
+
 const ROLES = (sql: Sql | TransactionSql, userId: string) =>
   sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} ORDER BY role`;
 
@@ -68,6 +102,7 @@ export class AuthService {
   readonly #requireVerifiedEmail: boolean;
   readonly #appUrl: string;
   readonly #emailLogin: boolean;
+  readonly #twoFactor: boolean;
   readonly #logoutListeners: ((key: string) => void)[] = [];
 
   constructor(db: Db, config: UnobaseConfig) {
@@ -75,6 +110,7 @@ export class AuthService {
     this.#requireVerifiedEmail = config.auth.requireVerifiedEmail;
     this.#appUrl = config.appUrl;
     this.#emailLogin = config.auth.emailLogin;
+    this.#twoFactor = config.auth.twoFactor !== null;
     this.#auth = createBetterAuth(db.sql, config, {
       sendResetPassword: async (user, token) => {
         const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
@@ -119,7 +155,7 @@ export class AuthService {
    * address is confirmed, and an unknown one gets its account (unless signups are off). An account that never confirmed
    * its address loses its other ways to log in and its sessions: whoever set them didn't prove they read the email.
    */
-  async verifyEmailLogin(email: unknown, code: unknown): Promise<Session> {
+  async verifyEmailLogin(email: unknown, code: unknown): Promise<LoginResult> {
     const normalized = normalizeEmail(email);
     if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
       throw invalidCode();
@@ -144,7 +180,276 @@ export class AuthService {
       throw e;
     }
     this.#loggedOut(unproven.map((s) => s.token));
+    // The email alone is one factor: with two-factor on, the session waits for a code (Better Auth only does this for
+    // the password login).
+    const [user] = await this.#db.sql<{ two_factor_enabled: boolean }[]>`
+      SELECT two_factor_enabled FROM ub_auth.users WHERE id = ${result.user.id}`;
+    if (this.#twoFactor && user?.two_factor_enabled) {
+      await this.#db.sql`DELETE FROM ub_auth.sessions WHERE token = ${result.token}`;
+      return { twoFactorRequired: true, ticket: await this.#newTicket(result.user.id) };
+    }
     return { user: await this.#currentUser(result.user), token: result.token };
+  }
+
+  /**
+   * `POST /auth/two-factor/setup` (docs/two-factor.md): a new authenticator secret for the logged-in user, as an
+   * `otpauth://` URL for a QR code and as text. Nothing is on until `enable` gets a code from it. Needs the password
+   * when the account has one, else a login less than a day old.
+   */
+  async twoFactorSetup(
+    user: CurrentUser,
+    token: string,
+    password: unknown,
+  ): Promise<{ otpauthUrl: string; secret: string }> {
+    if (user.twoFactor) {
+      throw new ApiError(409, 'already_enabled', 'Two-factor authentication is already on');
+    }
+    const body = await this.#passwordIfAny(user, token, password, 'set up two-factor authentication');
+    const result = (await twoFactorCall(() => this.#auth.api.enableTwoFactor({ body, headers: bearer(token) }))) as {
+      totpURI?: string;
+    };
+    const otpauthUrl = result.totpURI!;
+    return { otpauthUrl, secret: new URL(otpauthUrl).searchParams.get('secret')! };
+  }
+
+  /**
+   * `POST /auth/two-factor/enable { code }`: a code from the new secret turns two-factor on. The 10 recovery codes,
+   * shown once; the session counts as having passed a second step; an email tells the user.
+   */
+  async twoFactorEnable(user: CurrentUser, token: string, code: unknown): Promise<{ recoveryCodes: string[] }> {
+    const [pending] = await this.#db.sql`
+      SELECT 1 FROM ub_auth.two_factors WHERE user_id = ${user.id} AND NOT verified`;
+    if (!pending) {
+      throw user.twoFactor
+        ? new ApiError(409, 'already_enabled', 'Two-factor authentication is already on')
+        : new ApiError(409, 'setup_required', 'Set up two-factor authentication first');
+    }
+    await this.#secondStep({ code }, user.id, token);
+    const { backupCodes } = await this.#auth.api.viewBackupCodes({ body: { userId: user.id } });
+    await this.#db.sql`SELECT ub_auth.send_two_factor_enabled_email(${user.email}, ${this.#appUrl})`;
+    return { recoveryCodes: backupCodes };
+  }
+
+  /**
+   * `POST /auth/two-factor/verify`: the second step. With a ticket (a login waiting for it): the session. Without one,
+   * on a logged-in session (a social login of a user whose role requires two-factor): the same session, now counted as
+   * having passed it. A current code, or a recovery code (used up; an email says how many are left).
+   */
+  async twoFactorVerify(input: Record<string, unknown>, current: { user: CurrentUser; token: string } | null) {
+    if (typeof input.ticket === 'string') {
+      const [ticket] = await this.#db.sql<{ user_id: string }[]>`
+        SELECT value AS user_id FROM ub_auth.verifications
+        WHERE identifier = ${ticketIdentifier(input.ticket)} AND expires_at > now()`;
+      if (!ticket) {
+        throw invalidTicket();
+      }
+      const result = await this.#secondStep(input, ticket.user_id, null, input.ticket);
+      return { user: await this.#currentUser(result.user), token: result.token };
+    }
+    if (!current) {
+      throw ApiError.unauthorized();
+    }
+    if (!current.user.twoFactor) {
+      throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on: set it up first');
+    }
+    await this.#secondStep(input, current.user.id, current.token);
+    return { user: current.user, token: current.token };
+  }
+
+  /**
+   * `POST /auth/two-factor/disable`: with a current code or a recovery code, and the password when the account has
+   * one. An email tells the user.
+   */
+  async twoFactorDisable(user: CurrentUser, token: string, input: Record<string, unknown>): Promise<void> {
+    if (!user.twoFactor) {
+      throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on');
+    }
+    const body = await this.#passwordIfAny(user, token, input.password, 'turn two-factor authentication off');
+    await this.#secondStep(input, user.id, token, undefined, { quiet: true });
+    await this.#keepToken(token, () =>
+      twoFactorCall(() => this.#auth.api.disableTwoFactor({ body, headers: bearer(token), returnHeaders: true })),
+    );
+    await this.#db.sql`SELECT ub_auth.send_two_factor_disabled_email(${user.email}, ${this.#appUrl})`;
+  }
+
+  /**
+   * `POST /auth/two-factor/recovery-codes { code, password? }`: 10 new recovery codes; the old ones stop working. The
+   * password when the account has one.
+   */
+  async newRecoveryCodes(
+    user: CurrentUser,
+    token: string,
+    input: Record<string, unknown>,
+  ): Promise<{ recoveryCodes: string[] }> {
+    if (!user.twoFactor) {
+      throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on');
+    }
+    const body = await this.#passwordIfAny(user, token, input.password, 'make new recovery codes');
+    await this.#secondStep({ code: input.code }, user.id, token);
+    const { backupCodes } = await twoFactorCall(() =>
+      this.#auth.api.generateBackupCodes({ body, headers: bearer(token) }),
+    );
+    return { recoveryCodes: backupCodes };
+  }
+
+  /**
+   * Checks a second step: a current code (once: an accepted code is refused again for 2 minutes) or a recovery code.
+   * With a ticket, Better Auth counts the wrong codes (5 a ticket, 10 in a row lock the account's logins for 15
+   * minutes) and opens the session; on a logged-in session (`token`), the same budget is counted here, and the
+   * session is marked as having passed it. Turning two-factor on is the first code accepted on a set-up secret.
+   */
+  async #secondStep(
+    input: Record<string, unknown>,
+    userId: string,
+    token: string | null,
+    ticket?: string,
+    { quiet = false }: { quiet?: boolean } = {},
+  ): Promise<{ token: string; user: { id: string; email: string; emailVerified: boolean } }> {
+    const code = typeof input.code === 'string' ? input.code.trim() : undefined;
+    const recoveryCode = typeof input.recoveryCode === 'string' ? input.recoveryCode.trim() : undefined;
+    if ((code === undefined) === (recoveryCode === undefined)) {
+      throw ApiError.badRequest('invalid_body', 'The request body must have code or recoveryCode');
+    }
+    if (code !== undefined && !/^\d{6}$/.test(code)) {
+      throw invalidCode();
+    }
+    const headers = token ? bearer(token) : await this.#ticketHeaders(ticket!);
+    const usedCode = `totp-used:${userId}:${code}`;
+    const result = await this.#db.asSystem(async (sql) => {
+      // One second step at a time per user: the same code can't pass twice at once.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${'two-factor:' + userId}))`;
+      if (token) {
+        const [locked] = await sql`
+          SELECT 1 FROM ub_auth.two_factors WHERE user_id = ${userId} AND locked_until > now()`;
+        if (locked) {
+          throw tooManyCodes();
+        }
+      }
+      if (code !== undefined) {
+        const [used] = await sql`
+          SELECT 1 FROM ub_auth.verifications WHERE identifier = ${usedCode} AND expires_at > now()`;
+        if (used) {
+          throw invalidCode();
+        }
+      }
+      let verified: { token: string; user: { id: string; email: string; emailVerified: boolean } };
+      try {
+        verified = (await twoFactorCall(() =>
+          code !== undefined
+            ? this.#keepToken(token, () => this.#auth.api.verifyTOTP({ body: { code }, headers, returnHeaders: true }))
+            : this.#auth.api.verifyBackupCode({ body: { code: recoveryCode! }, headers }),
+        )) as typeof verified;
+      } catch (e) {
+        if (token && e instanceof ApiError && e.code === 'invalid_code') {
+          // Outside this transaction, which the error rolls back.
+          await this.#db.sql`
+            UPDATE ub_auth.two_factors
+            SET failed_verification_count = failed_verification_count + 1,
+                locked_until = CASE WHEN failed_verification_count + 1 >= ${TWO_FACTOR_MAX_FAILURES}
+                                    THEN now() + make_interval(secs => ${TWO_FACTOR_LOCK_SECONDS}) END
+            WHERE user_id = ${userId}`;
+        }
+        throw e;
+      }
+      if (code !== undefined) {
+        await sql`
+          INSERT INTO ub_auth.verifications (identifier, value, expires_at)
+          VALUES (${usedCode}, ${userId}, now() + make_interval(secs => ${USED_CODE_SECONDS}))`;
+      }
+      if (token) {
+        await sql`
+          UPDATE ub_auth.two_factors SET failed_verification_count = 0, locked_until = NULL WHERE user_id = ${userId}`;
+      }
+      await sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${verified.token}`;
+      return verified;
+    });
+    if (recoveryCode !== undefined && !quiet) {
+      const { backupCodes } = await this.#auth.api.viewBackupCodes({ body: { userId } });
+      await this.#db.sql`
+        SELECT ub_auth.send_recovery_code_used_email(${result.user.email}, ${this.#appUrl}, ${backupCodes.length})`;
+    }
+    return result;
+  }
+
+  /**
+   * Runs a Better Auth call that replaces the session (it does when two-factor is turned on or off), then gives the new
+   * session the old token back: clients and their realtime connections keep theirs. The call's answer, with the token.
+   */
+  async #keepToken<T>(
+    token: string | null,
+    call: () => Promise<{ headers: Headers; response: T }>,
+  ): Promise<T & { token: string }> {
+    const { headers, response } = await call();
+    const body = response as T & { token?: string };
+    if (!token) {
+      return body as T & { token: string };
+    }
+    const cookie = (await this.#auth.$context).authCookies.sessionToken.name;
+    for (const set of headers.getSetCookie()) {
+      const pair = set.split(';')[0]!;
+      const at = pair.indexOf('=');
+      const value = decodeURIComponent(pair.slice(at + 1));
+      if (pair.slice(0, at) === cookie && value !== '') {
+        const replaced = value.slice(0, value.lastIndexOf('.'));
+        if (replaced !== token) {
+          await this.#db.sql`UPDATE ub_auth.sessions SET token = ${token} WHERE token = ${replaced}`;
+        }
+      }
+    }
+    return { ...body, token };
+  }
+
+  /** A ticket for a login's second step, as Better Auth makes them after a password (its signed cookie's value). */
+  async #newTicket(userId: string): Promise<string> {
+    const identifier = `2fa-${newToken()}`;
+    await this.#db.sql`
+      INSERT INTO ub_auth.verifications (identifier, value, expires_at)
+      VALUES (${identifier}, ${userId}, now() + make_interval(secs => ${TWO_FACTOR_TICKET_SECONDS})),
+             (${'2fa-attempts-' + identifier}, '0', now() + make_interval(secs => ${TWO_FACTOR_TICKET_SECONDS}))`;
+    const secret = (await this.#auth.$context).secret;
+    const signature = createHmac('sha256', secret).update(identifier).digest('base64');
+    return encodeURIComponent(`${identifier}.${signature}`);
+  }
+
+  /** The request headers for a ticket: Better Auth's two-factor cookie. */
+  async #ticketHeaders(ticket: string): Promise<Headers> {
+    if (!FLOW.test(ticket)) {
+      throw invalidTicket();
+    }
+    const cookie = (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET);
+    return new Headers({ cookie: `${cookie.name}=${ticket}` });
+  }
+
+  /**
+   * Changing two-factor needs the password when the account has one (Better Auth checks it), else a login less than a
+   * day old (users of email login, passkeys or a provider have no password). The body for Better Auth.
+   */
+  async #passwordIfAny(
+    user: CurrentUser,
+    token: string,
+    password: unknown,
+    what: string,
+  ): Promise<{ password?: string }> {
+    const [account] = await this.#db.sql`
+      SELECT 1 FROM ub_auth.accounts
+      WHERE user_id = ${user.id} AND provider_id = 'credential' AND password IS NOT NULL`;
+    if (!account) {
+      await this.#requireFreshSession(token, `Log in again to ${what}`);
+      return {};
+    }
+    if (typeof password !== 'string' || password === '') {
+      throw ApiError.badRequest('password_required', `Your password is needed to ${what}`);
+    }
+    return { password };
+  }
+
+  async #requireFreshSession(token: string, message: string): Promise<void> {
+    const [fresh] = await this.#db.sql`
+      SELECT 1 FROM ub_auth.sessions
+      WHERE token = ${token} AND created_at > now() - make_interval(secs => ${FRESH_SESSION_SECONDS})`;
+    if (!fresh) {
+      throw new ApiError(403, 'session_not_fresh', message);
+    }
   }
 
   /**
@@ -195,6 +500,8 @@ export class AuthService {
       this.#auth.api.verifyPasskeyAuthentication({ body: { response: response as never }, headers }),
     );
     await this.#db.sql`UPDATE ub_auth.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
+    // A device and a fingerprint or PIN: two factors (docs/two-factor.md).
+    await this.#db.sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${result.session.token}`;
     return { user: await this.#currentUser(result.user), token: result.session.token };
   }
 
@@ -287,17 +594,28 @@ export class AuthService {
       }
       throw e;
     }
-    const user: CurrentUser = { id: result.user.id, email: result.user.email, emailVerified: false, roles: [] };
+    const user: CurrentUser = {
+      id: result.user.id,
+      email: result.user.email,
+      emailVerified: false,
+      roles: [],
+      twoFactor: false,
+    };
     await this.#db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
     return { user, token: this.#requireVerifiedEmail ? null : result.token };
   }
 
-  async login(email: unknown, password: unknown): Promise<Session> {
+  /** With two-factor on for the account, no session yet: a ticket for the code (docs/two-factor.md). */
+  async login(email: unknown, password: unknown): Promise<LoginResult> {
     const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const candidate = typeof password === 'string' ? password : '';
-    let result;
+    let headers: Headers;
+    let answer: unknown;
     try {
-      result = await this.#auth.api.signInEmail({ body: { email: normalized, password: candidate } });
+      ({ headers, response: answer } = await this.#auth.api.signInEmail({
+        body: { email: normalized, password: candidate },
+        returnHeaders: true,
+      }));
     } catch (e) {
       if (e instanceof APIError && e.body?.code === 'EMAIL_NOT_VERIFIED') {
         throw new ApiError(403, 'email_not_verified', 'Confirm your email address first: open the link we sent you');
@@ -307,16 +625,31 @@ export class AuthService {
       }
       throw e;
     }
+    if ((answer as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
+      // Better Auth deleted the session and set its two-factor cookie: its value is the ticket.
+      const name = (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET).name;
+      return { twoFactorRequired: true, ticket: cookieValue(headers, name)! };
+    }
+    const result = answer as { token: string; user: { id: string; email: string; emailVerified: boolean } };
     return { user: await this.#currentUser(result.user), token: result.token };
   }
 
   /** The user of a valid, unexpired session token (or session cookie value), or null. */
   async findSession(token: string | null): Promise<CurrentUser | null> {
+    return (await this.session(token))?.user ?? null;
+  }
+
+  /** The user of a valid session token, and whether the session passed a second step (docs/two-factor.md); or null. */
+  async session(token: string | null): Promise<FoundSession | null> {
     if (!token || token.trim() === '') {
       return null;
     }
     const found = await this.#session(token);
-    return found ? this.#currentUser(found.user) : null;
+    if (!found) {
+      return null;
+    }
+    const twoFactor = (found.session as { twoFactor?: boolean | null }).twoFactor === true;
+    return { user: await this.#currentUser(found.user), twoFactor };
   }
 
   async logout(token: string | null): Promise<void> {
@@ -344,10 +677,10 @@ export class AuthService {
         throw invalidLink();
       }
       const { userId, email } = JSON.parse(link.value) as { userId: string; email: string };
-      const [row] = await sql<{ id: string; email: string }[]>`
+      const [row] = await sql<{ id: string; email: string; two_factor_enabled: boolean }[]>`
         UPDATE ub_auth.users SET email_verified = true, updated_at = now()
         WHERE id = ${userId} AND email = ${email}
-        RETURNING id, email`;
+        RETURNING id, email, two_factor_enabled`;
       if (!row) {
         throw invalidLink(); // the address changed since the link was sent
       }
@@ -356,6 +689,7 @@ export class AuthService {
         email: row.email,
         emailVerified: true,
         roles: (await ROLES(sql, row.id)).map((r) => r.role),
+        twoFactor: row.two_factor_enabled,
       };
     });
   }
@@ -449,8 +783,18 @@ export class AuthService {
   }
 
   async #currentUser(user: { id: string; email: string; emailVerified: boolean }): Promise<CurrentUser> {
-    const roles = await ROLES(this.#db.sql, user.id);
-    return { id: user.id, email: user.email, emailVerified: user.emailVerified, roles: roles.map((r) => r.role) };
+    const [row] = await this.#db.sql<{ roles: string[]; two_factor: boolean }[]>`
+      SELECT coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM ub_auth.user_roles r WHERE r.user_id = u.id), '{}')
+               AS roles,
+             u.two_factor_enabled AS two_factor
+      FROM ub_auth.users u WHERE u.id = ${user.id}`;
+    return {
+      id: user.id,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      roles: row?.roles ?? [],
+      twoFactor: row?.two_factor ?? false,
+    };
   }
 
   /**
@@ -491,6 +835,67 @@ export class AuthService {
 
 function bearer(token: string): Headers {
   return new Headers({ authorization: `Bearer ${token}` });
+}
+
+/** Better Auth's two-factor errors, as ours. */
+async function twoFactorCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (!(e instanceof APIError)) throw e;
+    switch (e.body?.code) {
+      case 'INVALID_CODE':
+      case 'INVALID_BACKUP_CODE':
+        throw invalidCode();
+      case 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE':
+        throw ApiError.badRequest('too_many_attempts', 'Too many wrong codes: log in again');
+      case 'ACCOUNT_TEMPORARILY_LOCKED':
+        throw tooManyCodes();
+      case 'INVALID_TWO_FACTOR_COOKIE':
+        throw invalidTicket();
+      case 'TOTP_ALREADY_ENABLED':
+        throw new ApiError(409, 'already_enabled', 'Two-factor authentication is already on');
+      case 'TOTP_NOT_ENABLED':
+      case 'BACKUP_CODES_NOT_ENABLED':
+      case 'TWO_FACTOR_NOT_ENABLED':
+        throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on');
+      case 'INVALID_PASSWORD':
+        throw ApiError.badRequest('invalid_password', 'Wrong password');
+      case 'UNAUTHORIZED':
+        throw ApiError.unauthorized();
+    }
+    if (e.status === 'CONFLICT') throw invalidCode(); // the same recovery code used twice at once
+    throw e;
+  }
+}
+
+/** A cookie's value among a response's Set-Cookie headers, as sent (still URL-encoded). */
+function cookieValue(headers: Headers, name: string): string | undefined {
+  for (const set of headers.getSetCookie()) {
+    const pair = set.split(';')[0]!;
+    const at = pair.indexOf('=');
+    if (pair.slice(0, at) === name && at < pair.length - 1) return pair.slice(at + 1);
+  }
+  return undefined;
+}
+
+/** The verification row of a ticket: its signed value without the signature. */
+function ticketIdentifier(ticket: string): string {
+  let value: string;
+  try {
+    value = decodeURIComponent(ticket);
+  } catch {
+    return '';
+  }
+  return value.slice(0, Math.max(value.lastIndexOf('.'), 0));
+}
+
+function invalidTicket(): ApiError {
+  return ApiError.badRequest('invalid_ticket', 'This login has expired or was used: log in again');
+}
+
+function tooManyCodes(): ApiError {
+  return new ApiError(429, 'too_many_attempts', 'Too many wrong codes: try again in 15 minutes');
 }
 
 /** Better Auth's passkey errors, as ours. */

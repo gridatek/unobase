@@ -5,7 +5,7 @@ import type { UnobaseConfig } from '../config.ts';
 import { type UnobaseEnv, requireUser } from '../context.ts';
 import { ApiError } from '../errors.ts';
 import { providerList } from './better-auth.ts';
-import type { AuthService, Session } from './service.ts';
+import type { AuthService, LoginResult } from './service.ts';
 import { readToken } from './tokens.ts';
 
 /**
@@ -16,7 +16,11 @@ import { readToken } from './tokens.ts';
  */
 export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: UnobaseConfig): void {
   const config = unobase.auth;
-  const withCookie = (c: Context, session: Session, status: 200 | 201) => {
+  const withCookie = (c: Context, session: LoginResult, status: 200 | 201) => {
+    if ('ticket' in session) {
+      // Two-factor (docs/two-factor.md): no session before the code.
+      return c.json(session, status);
+    }
     if (session.token === null) {
       // UB_AUTH_REQUIRE_VERIFIED_EMAIL: the account exists, the session comes after the email is confirmed.
       return c.json({ user: session.user }, status);
@@ -39,6 +43,7 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: Un
       password: config.passwordLogin,
       emailLogin: config.emailLogin,
       passkeys: config.passkeys !== null,
+      twoFactor: config.twoFactor !== null,
       providers: providerList(config.providers),
     }),
   );
@@ -88,6 +93,37 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: Un
     app.delete('/auth/passkeys/:id', async (c) => {
       await auth.removePasskey(requireUser(c), c.req.param('id'));
       return c.body(null, 204);
+    });
+  }
+
+  // Two-factor (docs/two-factor.md): setting it up, the second step of a login (or of a session that needs it),
+  // turning it off, new recovery codes. Off: 404.
+  if (config.twoFactor) {
+    const token = (c: Context) => readToken(c, config.cookieName)!;
+
+    app.post('/auth/two-factor/setup', async (c) => {
+      const { password } = await body(c, 'password (when the account has one)');
+      return c.json(await auth.twoFactorSetup(requireUser(c), token(c), password));
+    });
+
+    app.post('/auth/two-factor/enable', async (c) => {
+      const { code } = await body(c, 'code');
+      return c.json(await auth.twoFactorEnable(requireUser(c), token(c), code));
+    });
+
+    app.post('/auth/two-factor/verify', async (c) => {
+      const input = await body(c, 'ticket and code or recoveryCode');
+      const user = c.get('user');
+      return withCookie(c, await auth.twoFactorVerify(input, user && { user, token: token(c) }), 200);
+    });
+
+    app.post('/auth/two-factor/disable', async (c) => {
+      await auth.twoFactorDisable(requireUser(c), token(c), await body(c, 'code or recoveryCode'));
+      return c.body(null, 204);
+    });
+
+    app.post('/auth/two-factor/recovery-codes', async (c) => {
+      return c.json(await auth.newRecoveryCodes(requireUser(c), token(c), await body(c, 'code')));
     });
   }
 

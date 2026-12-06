@@ -47,7 +47,25 @@
           <p class="muted or">or with your email</p>
         }
       }
-      @if (codeSentTo(); as sentTo) {
+      @if (twoFactorTicket()) {
+        <!-- Two-factor (docs/two-factor.md): the second step of the login. -->
+        <form (submit)="$event.preventDefault(); verifyTwoFactor()">
+          <label>
+            {{ useRecoveryCode() ? 'A recovery code' : 'The code from your authenticator app' }}
+            <input data-testid="two-factor-code" autocomplete="one-time-code"
+                   [attr.inputmode]="useRecoveryCode() ? null : 'numeric'"
+                   [value]="twoFactorCode()" (input)="twoFactorCode.set(value($event))" />
+          </label>
+          <div class="row">
+            <button type="submit" data-testid="verify-two-factor">Log in</button>
+            <button type="button" class="link" data-testid="use-recovery-code"
+                    (click)="useRecoveryCode.set(!useRecoveryCode()); twoFactorCode.set('')">
+              {{ useRecoveryCode() ? 'Use the app' : 'Use a recovery code' }}
+            </button>
+            <button type="button" class="link" (click)="twoFactorTicket.set(null)">Cancel</button>
+          </div>
+        </form>
+      } @else if (codeSentTo(); as sentTo) {
         <!-- Email login (docs/passwordless.md): the code from the email. -->
         <form (submit)="$event.preventDefault(); verifyLoginCode()">
           <label>
@@ -170,6 +188,57 @@
         }
         @if (!loginMethodsHavePassword()) {
           <p class="muted">No password yet: use "Forgot password?" on the login page to set one.</p>
+        }
+      </section>
+    }
+
+    @if (twoFactorOn()) {
+      <!-- Two-factor (docs/two-factor.md): codes from an authenticator app at login, and recovery codes. -->
+      <section class="card" data-testid="two-factor">
+        <h2>Two-factor authentication</h2>
+        @if (user()?.twoFactor) {
+          <p data-testid="two-factor-status">On: logging in asks for a code from your authenticator app.</p>
+        } @else if (!twoFactorSetup()) {
+          <p class="muted" data-testid="two-factor-status">Off: add a code from an app (Google Authenticator, 1Password…) to your logins.</p>
+        }
+        @if (recoveryCodes().length > 0) {
+          <p>Your recovery codes: each logs you in once if you lose your phone. Shown only now.</p>
+          <ul class="codes" data-testid="recovery-codes">
+            @for (recovery of recoveryCodes(); track recovery) {
+              <li><code>{{ recovery }}</code></li>
+            }
+          </ul>
+        }
+        @if (twoFactorSetup(); as setup) {
+          <p>Scan this with your authenticator app, or type the key, then enter the code it shows.</p>
+          <img class="qr" data-testid="two-factor-qr" [src]="setup.qrCode" alt="QR code for your authenticator app" />
+          <p class="muted">Key: <code data-testid="two-factor-secret">{{ setup.secret }}</code></p>
+          <form class="row" (submit)="$event.preventDefault(); enableTwoFactor()">
+            <input data-testid="two-factor-setup-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                   placeholder="Code" [value]="twoFactorCode()" (input)="twoFactorCode.set(value($event))" />
+            <button type="submit" data-testid="enable-two-factor">Turn on</button>
+            <button type="button" class="link" (click)="twoFactorSetup.set(null)">Cancel</button>
+          </form>
+        } @else {
+          <form (submit)="$event.preventDefault()">
+            @if (user()?.twoFactor) {
+              <input data-testid="two-factor-manage-code" inputmode="numeric" autocomplete="one-time-code"
+                     maxlength="6" placeholder="Code from your app"
+                     [value]="twoFactorCode()" (input)="twoFactorCode.set(value($event))" />
+            }
+            @if (loginMethodsHavePassword()) {
+              <input type="password" data-testid="two-factor-password" autocomplete="current-password"
+                     placeholder="Your password" [value]="password()" (input)="password.set(value($event))" />
+            }
+            <div class="row">
+              @if (user()?.twoFactor) {
+                <button type="button" data-testid="new-recovery-codes" (click)="newRecoveryCodes()">New recovery codes</button>
+                <button type="button" data-testid="disable-two-factor" (click)="disableTwoFactor()">Turn off</button>
+              } @else {
+                <button type="button" data-testid="set-up-two-factor" (click)="setUpTwoFactor()">Set up</button>
+              }
+            </div>
+          </form>
         }
       </section>
     }

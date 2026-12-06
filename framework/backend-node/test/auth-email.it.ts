@@ -103,7 +103,13 @@ describe('email verification', () => {
     // No login needed: the link may be opened on another device.
     const verified = await new Client(server).post('/auth/verify-email', { token: link.token });
     assert.equal(verified.status, 200);
-    assert.deepEqual(await verified.json(), { id: user.id, email: user.email, emailVerified: true, roles: [] });
+    assert.deepEqual(await verified.json(), {
+      id: user.id,
+      email: user.email,
+      emailVerified: true,
+      roles: [],
+      twoFactor: false,
+    });
     assert.equal((await (await user.api.get('/auth/me')).json()).emailVerified, true);
 
     const again = await new Client(server).post('/auth/verify-email', { token: link.token });

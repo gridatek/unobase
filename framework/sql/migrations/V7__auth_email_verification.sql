@@ -1,5 +1,5 @@
--- Email verification, password reset, rate limits and passkeys (framework migration: never edited once released, see
--- docs/migrations.md). See docs/authentication.md. Better Auth's tables (docs/better-auth.md), with our names.
+-- Email verification, password reset, rate limits, passkeys and two-factor (framework migration: never edited once
+-- released, see docs/migrations.md). See docs/authentication.md. Better Auth's tables (docs/better-auth.md), with our names.
 
 -- One-time links sent by email, with an expiry. The verification link's token is stored as its SHA-256
 -- (identifier 'verify-email:<sha256>', value {"userId", "email"}); the reset link's as Better Auth stores it
@@ -41,3 +41,16 @@ CREATE TABLE ub_auth.passkeys (
 );
 
 CREATE INDEX passkeys_user_id_idx ON ub_auth.passkeys (user_id);
+
+-- Two-factor authentication (docs/two-factor.md): Better Auth's table with our names. One row per user; verified false
+-- while being set up. The authenticator app's secret and the recovery codes are encrypted with UB_AUTH_SECRET. Failed
+-- codes count toward a lock of the account's second step.
+CREATE TABLE ub_auth.two_factors (
+    id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id                   uuid        NOT NULL UNIQUE REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    secret                    text        NOT NULL,
+    backup_codes              text        NOT NULL,
+    verified                  boolean     NOT NULL DEFAULT false,
+    failed_verification_count integer     NOT NULL DEFAULT 0,
+    locked_until              timestamptz
+);

@@ -43,7 +43,7 @@ Each is turned on by a setting, next to the password and the social providers; `
 | Storage | `ub_auth.verifications`, the code hashed (identifier `sign-in-otp-<email>`) |
 | Errors | `400 invalid_code` (wrong, used or replaced), `code_expired`, `too_many_attempts`, `invalid_email`; `404` when email login is off |
 
-With [two-factor](two-factor.md) on, the user will be asked for their second step after the email code, as after a password.
+With [two-factor](two-factor.md) on for the account, the email code is followed by the second step, as a password: `POST /auth/email-login/verify` answers `{ twoFactorRequired: true, ticket }` instead of the session.
 
 ### The email
 
@@ -86,7 +86,7 @@ Each ceremony is two calls. The first gives the **options** for the browser and 
 
 - **A confirmed email address** is needed to add one (`403 email_not_verified`): otherwise someone who opened an account with another person's address could keep a passkey after the owner takes it back by email login or a password reset.
 - **A recent login** (a session less than a day old) is needed to add one (`403 session_not_fresh`): a stolen old session can't add a lasting way in.
-- **User verification required** (Face ID, fingerprint or PIN, not just a touch), so a passkey login is worth two factors. **Discoverable** passkeys (resident keys): the device knows which ones it has, nothing to type.
+- **User verification required** (Face ID, fingerprint or PIN, not just a touch), so a passkey login is worth two factors: [two-factor](two-factor.md) doesn't ask for a code after it, and the session counts as having passed the second step (`ub_auth.two_factor()`). **Discoverable** passkeys (resident keys): the device knows which ones it has, nothing to type.
 - **The counter** (where the device keeps one): a value that goes back means a cloned key; the login is refused (`401 invalid_passkey`). Synced passkeys always send 0 and are accepted. No warning email: the library's refusal can't be told apart cleanly from the other failures, and synced passkeys, the common case, have no counter.
 - **Several passkeys per user** (phone, laptop, security key); listed, renamed and removed. Removing one is refused if it is the last way to log in (`409 last_login_method`): no other passkey, no password, no linked provider, and email login off. (The other way round, Better Auth never unlinks a user's last password or provider, even when they have passkeys.)
 - **A name:** given when adding it, else the password manager or platform that made it, when its AAGUID says (Better Auth's list: "Google Password Manager", "Windows Hello", "1Password"…), else "Passkey".

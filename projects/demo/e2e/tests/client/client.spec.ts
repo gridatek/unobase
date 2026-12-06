@@ -38,14 +38,15 @@ test('signup, me, logout, login', async () => {
   expect(await client.auth.me()).toBeNull();
 
   const again = await client.auth.login(email, PASSWORD);
-  expect(again.user.id).toBe(session.user.id);
+  expect('user' in again && again.user.id).toBe(session.user.id);
   expect(await client.auth.me()).toEqual(session.user);
 });
 
 test('the ways to log in: the password (and Keycloak when it runs); the login methods of a user', async () => {
   const client = await loggedIn();
-  const { password, passkeys, providers } = await client.auth.providers();
+  const { password, passkeys, twoFactor, providers } = await client.auth.providers();
   expect(password).toBe(true);
+  expect(twoFactor).toBe(true);
   // Passkeys are on in the demo, but outside a browser the client can't make or use one.
   expect(passkeys).toBe(true);
   expect(client.auth.passkeys.supported).toBe(false);

@@ -37,6 +37,16 @@ export interface UnobaseApp {
   live: LiveHub;
 }
 
+/** What a session that must still pass two-factor can reach (docs/two-factor.md, "Requiring it"). */
+const TWO_FACTOR_PENDING_PATHS = new Set([
+  '/auth/me',
+  '/auth/logout',
+  '/auth/providers',
+  '/auth/two-factor/setup',
+  '/auth/two-factor/enable',
+  '/auth/two-factor/verify',
+]);
+
 /**
  * Paths open without a session. Everything else, including the
  * project's own routes, requires a logged-in user: 401 otherwise.
@@ -57,6 +67,8 @@ export function isOpenPath(path: string): boolean {
     // Email login (docs/passwordless.md): asking for a code, and logging in with it.
     path === '/auth/email-login' ||
     path === '/auth/email-login/verify' ||
+    // Two-factor (docs/two-factor.md): the second step of a login, with its ticket.
+    path === '/auth/two-factor/verify' ||
     // Passkeys (docs/passwordless.md): logging in with one.
     path === '/auth/passkeys/login/options' ||
     path === '/auth/passkeys/login' ||
@@ -103,7 +115,9 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
 
   // Who is calling: the user of the session token (header or cookie), or null.
   app.use('*', async (c, next) => {
-    c.set('user', await auth.findSession(readToken(c, config.auth.cookieName)));
+    const session = await auth.session(readToken(c, config.auth.cookieName));
+    c.set('user', session?.user ?? null);
+    c.set('twoFactorPassed', session?.twoFactor ?? false);
     await next();
   });
 
@@ -114,6 +128,30 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     }
     await next();
   });
+
+  // Roles that require two-factor (docs/two-factor.md): a session of such a user that hasn't passed a second step only
+  // reaches what gets it there.
+  const requiredRoles = config.auth.twoFactor?.requiredRoles ?? [];
+  if (requiredRoles.length > 0) {
+    app.use('*', async (c, next) => {
+      const user = c.get('user');
+      if (
+        user &&
+        !c.get('twoFactorPassed') &&
+        user.roles.some((role) => requiredRoles.includes(role)) &&
+        !TWO_FACTOR_PENDING_PATHS.has(c.req.path)
+      ) {
+        throw new ApiError(
+          403,
+          'two_factor_required',
+          user.twoFactor
+            ? 'Enter a code from your authenticator app first'
+            : 'Your role requires two-factor authentication: set it up first',
+        );
+      }
+      await next();
+    });
+  }
 
   // Spring Boot Actuator's path and body, which deployment tools know.
   app.get('/actuator/health', async (c) => {

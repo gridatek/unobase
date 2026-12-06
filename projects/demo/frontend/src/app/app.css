@@ -103,3 +103,14 @@ label.button {
   text-align: center;
   margin: 1rem 0 0.5rem;
 }
+
+.qr {
+  width: 180px;
+  height: 180px;
+  image-rendering: pixelated;
+}
+
+.codes {
+  columns: 2;
+  font-family: monospace;
+}

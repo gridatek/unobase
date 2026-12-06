@@ -15,7 +15,8 @@ AS $$
     SELECT coalesce((SELECT u.email_verified FROM ub_auth.users u WHERE u.id = ub_auth.user_id()), false)
 $$;
 
--- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added'):
+-- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
+-- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
 -- the project's text when its hook returns a row with a subject for that kind, else the given default. The hook is
 -- private.auth_email(kind text, link text, code text) (code: the email login's code, else null), or the older
 -- private.auth_email(kind text, link text). It returns (subject text, body text, html text); html may be null.
@@ -105,4 +106,68 @@ AS $$
         'A passkey was added to your account',
         format(E'Hello,\n\nA passkey ("%s") was just added to your account: it can now log in without a password.\n\n'
                'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link))
+$$;
+
+-- Sent by the backend when the user turns two-factor authentication on (docs/two-factor.md).
+CREATE OR REPLACE FUNCTION ub_auth.send_two_factor_enabled_email(recipient text, link text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub_auth.send_auth_email(
+        'two_factor_enabled',
+        recipient,
+        link,
+        'Two-factor authentication is on',
+        format(E'Hello,\n\nTwo-factor authentication is now on for your account: logging in asks for a code from your '
+               'authenticator app. Keep your recovery codes somewhere safe.\n\nIf it wasn''t you, log in and check '
+               'your account:\n\n%s', link))
+$$;
+
+-- Sent when two-factor authentication is turned off: by the user, or by an administrator (ub_auth.disable_two_factor).
+CREATE OR REPLACE FUNCTION ub_auth.send_two_factor_disabled_email(recipient text, link text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub_auth.send_auth_email(
+        'two_factor_disabled',
+        recipient,
+        link,
+        'Two-factor authentication is off',
+        format(E'Hello,\n\nTwo-factor authentication was just turned off for your account: logging in no longer asks '
+               'for a code.\n\nIf it wasn''t you, log in, turn it on again and change your password:\n\n%s', link))
+$$;
+
+-- Sent when a recovery code is used to log in or to turn two-factor off: how many are left.
+CREATE OR REPLACE FUNCTION ub_auth.send_recovery_code_used_email(recipient text, link text, codes_left integer)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub_auth.send_auth_email(
+        'recovery_code_used',
+        recipient,
+        link,
+        'A recovery code was used',
+        format(E'Hello,\n\nA recovery code was just used for your account. You have %s left; you can make new ones in '
+               'your account''s settings.\n\nIf it wasn''t you, log in and change your password:\n\n%s',
+               codes_left, link))
+$$;
+
+-- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/two-factor.md). From
+-- SQL only, like ub_auth.grant_role; the user is told by email. link: the frontend, for the email.
+--   SELECT ub_auth.disable_two_factor(id, 'https://app.example.com') FROM ub_auth.users WHERE email = 'me@example.com';
+CREATE OR REPLACE FUNCTION ub_auth.disable_two_factor(user_id uuid, link text)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    address text;
+BEGIN
+    DELETE FROM ub_auth.two_factors t WHERE t.user_id = disable_two_factor.user_id;
+    UPDATE ub_auth.users u SET two_factor_enabled = false, updated_at = now()
+    WHERE u.id = disable_two_factor.user_id AND u.two_factor_enabled
+    RETURNING u.email INTO address;
+    IF address IS NOT NULL THEN
+        PERFORM ub_auth.send_two_factor_disabled_email(address, link);
+    END IF;
+END
 $$;

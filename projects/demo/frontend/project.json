@@ -19,6 +19,7 @@
         "outputPath": "dist/projects/demo/frontend",
         "browser": "projects/demo/frontend/src/main.ts",
         "tsConfig": "projects/demo/frontend/tsconfig.app.json",
+        "allowedCommonJsDependencies": ["qrcode"],
         "assets": [
           {
             "glob": "**/*",
