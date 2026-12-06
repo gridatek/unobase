@@ -68,7 +68,7 @@ await start({
 | HTTP | **Hono** (on Node with `@hono/node-server`) | Very small, almost no dependencies, web-standard `Request`/`Response`, cookies and uploads built in. Also runs on Bun, Deno and serverless platforms, which keeps cheaper hosting options open. The backend is a thin HTTP layer (the logic is in SQL), so Fastify's extra features would add little. |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. The image is `node:26-alpine` + source + `node_modules`. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
-| Passwords | **`bcryptjs`** | `{bcrypt}` + bcrypt, cost 10 |
+| Authentication | **Better Auth** (`better-auth`, version pinned) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](better-auth.md)) |
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
 | Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
 
@@ -87,15 +87,14 @@ projects/demo/backend-node/      the demo app: a few lines that start the server
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
 - **Nx targets:** `backend-node` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend-node` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
-- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (7 packages, about 3 MB). Port 8080, a health check, the storage folder, and a fixed user id (10001).
+- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
 - **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
 
 ## Database conventions
 
 | What | Rule |
 |---|---|
-| **Password hashes** | `{bcrypt}` followed by a bcrypt hash, cost 10 (the format of Spring Security's `DelegatingPasswordEncoder`); `$2a$` and `$2b$` hashes are both accepted. |
-| **Session tokens** | 32 random bytes, base64url without padding. Only the SHA-256 hash (hex) is stored. Read from `Authorization: Bearer` first, then the session cookie. |
+| **Passwords and sessions** | Better Auth's, in `ub_auth` ([authentication.md](authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
 | **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`. |
 | **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
 

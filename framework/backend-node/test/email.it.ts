@@ -91,7 +91,7 @@ const address = () => `user-${randomUUID()}@example.com`;
 
 async function newUser(): Promise<{ id: string; email: string }> {
   const user = { id: randomUUID(), email: address() };
-  await database.owner`INSERT INTO ub_auth.users (id, email, password_hash) VALUES (${user.id}, ${user.email}, 'x')`;
+  await database.owner`INSERT INTO ub_auth.users (id, email) VALUES (${user.id}, ${user.email})`;
   return user;
 }
 

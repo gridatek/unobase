@@ -1,7 +1,14 @@
 -- Local only (UB_ENV=local): an admin account to try the admin role (docs/authentication.md, "Roles"), used by the
 -- E2E tests. Log in as admin@demo.localhost with the password correct-horse-battery. Never in staging or production.
-INSERT INTO ub_auth.users (email, password_hash, email_verified_at)
-VALUES ('admin@demo.localhost', '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G', now())
+INSERT INTO ub_auth.users (email, email_verified)
+VALUES ('admin@demo.localhost', true)
 ON CONFLICT (email) DO NOTHING;
+
+-- Its password (Better Auth's scrypt format, salt:key in hex), as the 'credential' account.
+INSERT INTO ub_auth.accounts (user_id, provider_id, account_id, password)
+SELECT id, 'credential', id::text,
+       'd6415aad6d07bd615d4f132f8d2c90e2:f52fafaff82338fd22f267a89b15af852888dd94f74eec2b8df5b91438bc8324a581e0b1e17d6534906f47e5fd6e81dcbf1840b5c7bf4a671524719dc66ba26f'
+FROM ub_auth.users WHERE email = 'admin@demo.localhost'
+ON CONFLICT (provider_id, account_id) DO NOTHING;
 
 SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'admin@demo.localhost';

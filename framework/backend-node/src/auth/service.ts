@@ -1,20 +1,24 @@
+import { APIError } from 'better-auth/api';
+
 import type { UnobaseConfig } from '../config.ts';
 import type { CurrentUser } from '../context.ts';
-import type { Db, TransactionSql } from '../db.ts';
+import type { Db, Sql, TransactionSql } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { hashPassword, MAX_PASSWORD_BYTES, verifyPassword } from './passwords.ts';
-import { hashToken, newToken } from './tokens.ts';
+import { type BetterAuth, createBetterAuth } from './better-auth.ts';
+import { hashToken, newToken, sessionKey } from './tokens.ts';
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MIN_PASSWORD_LENGTH = 8;
+/** The longest password accepted, in characters (Better Auth's limit). */
+export const MAX_PASSWORD_LENGTH = 128;
 
-/** How long the links sent by email work, in hours (docs/authentication.md). */
+/** How long the verification link works, in hours (docs/authentication.md). The reset link: 1 hour. */
 const VERIFY_EMAIL_HOURS = 24;
-const RESET_PASSWORD_HOURS = 1;
 /** At most one email of each kind per user in this time (seconds): no flooding someone's inbox. */
 const EMAIL_INTERVAL_SECONDS = 60;
 
-type Purpose = 'verify_email' | 'reset_password';
+const VERIFY_PREFIX = 'verify-email:';
+const RESET_PREFIX = 'reset-password:';
 
 export interface Session {
   user: CurrentUser;
@@ -22,129 +26,137 @@ export interface Session {
   token: string | null;
 }
 
-interface UserRow {
-  id: string;
-  email: string;
-  email_verified_at: Date | null;
-  /** The user's roles (ub_auth.user_roles), sorted; left out where they don't matter. */
-  roles?: string[];
-}
-
-const userOf = (row: UserRow): CurrentUser => ({
-  id: row.id,
-  email: row.email,
-  emailVerified: row.email_verified_at !== null,
-  roles: row.roles ?? [],
-});
+const ROLES = (sql: Sql | TransactionSql, userId: string) =>
+  sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} ORDER BY role`;
 
 /**
- * Email + password authentication with server-side sessions stored in `ub_auth.sessions`, email verification and
- * password reset. Session tokens and the tokens of the links sent by email are random; only their
- * SHA-256 hash is stored.
+ * Email + password authentication on Better Auth (docs/better-auth.md): users, passwords, sessions and password reset
+ * are Better Auth's, in `ub_auth`. This class keeps today's `/auth/*` behavior on top of it: the validation and error
+ * codes, the verification link (single use, stored as its SHA-256), at most one email a minute, the emails sent from
+ * SQL (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`) with links to the frontend
+ * (`UB_APP_URL`), and logout listeners for the realtime connections.
  */
 export class AuthService {
   readonly #db: Db;
-  readonly #sessionDays: number;
+  readonly #auth: BetterAuth;
   readonly #requireVerifiedEmail: boolean;
   readonly #appUrl: string;
-  readonly #logoutListeners: ((tokenHash: string) => void)[] = [];
-  #dummyHash: Promise<string> | undefined;
+  readonly #logoutListeners: ((key: string) => void)[] = [];
 
-  constructor(db: Db, auth: UnobaseConfig['auth'], appUrl: string) {
+  constructor(db: Db, config: UnobaseConfig) {
     this.#db = db;
-    this.#sessionDays = auth.sessionDays;
-    this.#requireVerifiedEmail = auth.requireVerifiedEmail;
-    this.#appUrl = appUrl;
+    this.#requireVerifiedEmail = config.auth.requireVerifiedEmail;
+    this.#appUrl = config.appUrl;
+    this.#auth = createBetterAuth(db.sql, config, async (user, token) => {
+      const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
+      await db.sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+    });
   }
 
-  /** Creates the account and sends the verification email, in one transaction; then a session, unless one must wait. */
+  /** The Better Auth instance, for what today's endpoints don't cover. */
+  get betterAuth(): BetterAuth {
+    return this.#auth;
+  }
+
+  /** Creates the account and sends the verification email; then a session, unless one must wait. */
   async signup(email: unknown, password: unknown): Promise<Session> {
     const normalized = normalizeEmail(email);
     const valid = validatePassword(password);
-    const hash = await hashPassword(valid);
-
-    const user = await this.#db.asSystem(async (sql) => {
-      const [row] = await sql<UserRow[]>`
-        INSERT INTO ub_auth.users (email, password_hash)
-        VALUES (${normalized}, ${hash})
-        ON CONFLICT (email) DO NOTHING
-        RETURNING id, email, email_verified_at`;
-      if (!row) {
+    let result;
+    try {
+      result = await this.#auth.api.signUpEmail({ body: { email: normalized, password: valid, name: '' } });
+    } catch (e) {
+      if (e instanceof APIError && String(e.body?.code).startsWith('USER_ALREADY_EXISTS')) {
         throw new ApiError(409, 'email_taken', 'An account with this email already exists');
       }
-      await this.#sendLink(sql, row.id, row.email, 'verify_email');
-      return userOf(row);
-    });
-    return { user, token: this.#requireVerifiedEmail ? null : await this.#createSession(user.id) };
+      throw e;
+    }
+    const user: CurrentUser = { id: result.user.id, email: result.user.email, emailVerified: false, roles: [] };
+    await this.#db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
+    return { user, token: this.#requireVerifiedEmail ? null : result.token };
   }
 
   async login(email: unknown, password: unknown): Promise<Session> {
     const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const [found] = await this.#db.sql<(UserRow & { password_hash: string })[]>`
-      SELECT u.id, u.email, u.email_verified_at, u.password_hash, array(SELECT r.role FROM ub_auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
-      FROM ub_auth.users u WHERE u.email = ${normalized}`;
-
     const candidate = typeof password === 'string' ? password : '';
-    // Always run the hash check, so response time does not reveal whether the email exists.
-    const matches = await verifyPassword(candidate, found?.password_hash ?? (await this.#dummy()));
-    if (!found || !matches) {
-      throw new ApiError(401, 'invalid_credentials', 'Invalid email or password');
+    let result;
+    try {
+      result = await this.#auth.api.signInEmail({ body: { email: normalized, password: candidate } });
+    } catch (e) {
+      if (e instanceof APIError && e.body?.code === 'EMAIL_NOT_VERIFIED') {
+        throw new ApiError(403, 'email_not_verified', 'Confirm your email address first: open the link we sent you');
+      }
+      if (e instanceof APIError && (e.status === 'UNAUTHORIZED' || e.status === 'BAD_REQUEST')) {
+        throw new ApiError(401, 'invalid_credentials', 'Invalid email or password');
+      }
+      throw e;
     }
-    const user = userOf(found);
-    if (this.#requireVerifiedEmail && !user.emailVerified) {
-      throw new ApiError(403, 'email_not_verified', 'Confirm your email address first: open the link we sent you');
-    }
-    return { user, token: await this.#createSession(found.id) };
+    return { user: await this.#currentUser(result.user), token: result.token };
   }
 
-  /** The user of a valid, unexpired session token, or null. */
+  /** The user of a valid, unexpired session token (or session cookie value), or null. */
   async findSession(token: string | null): Promise<CurrentUser | null> {
     if (!token || token.trim() === '') {
       return null;
     }
-    const [row] = await this.#db.sql<UserRow[]>`
-      SELECT u.id, u.email, u.email_verified_at, array(SELECT r.role FROM ub_auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles
-      FROM ub_auth.sessions s
-      JOIN ub_auth.users u ON u.id = s.user_id
-      WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now()`;
-    return row ? userOf(row) : null;
+    const found = await this.#session(token);
+    return found ? this.#currentUser(found.user) : null;
   }
 
   async logout(token: string | null): Promise<void> {
     if (!token || token.trim() === '') {
       return;
     }
-    const tokenHash = hashToken(token);
-    await this.#db.sql`DELETE FROM ub_auth.sessions WHERE token_hash = ${tokenHash}`;
-    this.#loggedOut([tokenHash]);
+    const found = await this.#session(token);
+    if (!found) {
+      return;
+    }
+    await this.#auth.api.revokeSession({ body: { token: found.session.token }, headers: bearer(token) });
+    this.#loggedOut([found.session.token]);
   }
 
   /** `POST /auth/verify-email`: the link of the verification email. Works once; the user needn't be logged in. */
   async verifyEmail(token: unknown): Promise<CurrentUser> {
+    if (typeof token !== 'string' || token.trim() === '') {
+      throw invalidLink();
+    }
     return this.#db.asSystem(async (sql) => {
-      const link = await this.#useLink(sql, token, 'verify_email');
-      const [row] = await sql<UserRow[]>`
-        UPDATE ub_auth.users u SET email_verified_at = coalesce(u.email_verified_at, now())
-        WHERE u.id = ${link.user_id} AND u.email = ${link.email}
-        RETURNING u.id, u.email, u.email_verified_at, array(SELECT r.role FROM ub_auth.user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS roles`;
+      const [link] = await sql<{ value: string; valid: boolean }[]>`
+        DELETE FROM ub_auth.verifications WHERE identifier = ${VERIFY_PREFIX + hashToken(token)}
+        RETURNING value, expires_at > now() AS valid`;
+      if (!link?.valid) {
+        throw invalidLink();
+      }
+      const { userId, email } = JSON.parse(link.value) as { userId: string; email: string };
+      const [row] = await sql<{ id: string; email: string }[]>`
+        UPDATE ub_auth.users SET email_verified = true, updated_at = now()
+        WHERE id = ${userId} AND email = ${email}
+        RETURNING id, email`;
       if (!row) {
         throw invalidLink(); // the address changed since the link was sent
       }
-      return userOf(row);
+      return {
+        id: row.id,
+        email: row.email,
+        emailVerified: true,
+        roles: (await ROLES(sql, row.id)).map((r) => r.role),
+      };
     });
   }
 
   /** `POST /auth/resend-verification`: another verification email for the logged-in user. */
   async resendVerification(user: CurrentUser): Promise<void> {
     await this.#db.asSystem(async (sql) => {
-      const [row] = await sql<UserRow[]>`SELECT id, email, email_verified_at FROM ub_auth.users WHERE id = ${user.id}`;
+      const [row] = await sql<
+        { id: string; email: string; email_verified: boolean }[]
+      >`SELECT id, email, email_verified FROM ub_auth.users WHERE id = ${user.id}`;
       if (!row) {
         throw ApiError.unauthorized();
       }
-      if (row.email_verified_at !== null) {
+      if (row.email_verified) {
         throw new ApiError(409, 'already_verified', 'Your email address is already confirmed');
       }
-      if (!(await this.#sendLink(sql, row.id, row.email, 'verify_email'))) {
+      if (!(await this.#sendVerification(sql, row.id, row.email))) {
         throw new ApiError(429, 'too_many_requests', 'An email was just sent: wait a minute before asking again');
       }
     });
@@ -156,14 +168,22 @@ export class AuthService {
    */
   async forgotPassword(email: unknown): Promise<void> {
     const normalized = normalizeEmail(email);
-    await this.#db.asSystem(async (sql) => {
-      const [row] = await sql<
-        UserRow[]
-      >`SELECT id, email, email_verified_at FROM ub_auth.users WHERE email = ${normalized}`;
-      if (row) {
-        await this.#sendLink(sql, row.id, row.email, 'reset_password');
+    const send = await this.#db.asSystem(async (sql) => {
+      const [row] = await sql<{ id: string }[]>`SELECT id FROM ub_auth.users WHERE email = ${normalized} FOR UPDATE`;
+      if (!row) {
+        return false;
       }
+      await sql`DELETE FROM ub_auth.verifications WHERE value = ${row.id} AND identifier LIKE 'reset-password:%' AND expires_at <= now()`;
+      const [recent] = await sql`
+        SELECT 1 FROM ub_auth.verifications
+        WHERE value = ${row.id} AND identifier LIKE 'reset-password:%'
+          AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
+      return !recent;
     });
+    if (send) {
+      // Better Auth stores the token and calls back with it: the email is sent from SQL (constructor).
+      await this.#auth.api.requestPasswordReset({ body: { email: normalized } });
+    }
   }
 
   /**
@@ -172,90 +192,89 @@ export class AuthService {
    */
   async resetPassword(token: unknown, password: unknown): Promise<void> {
     const valid = validatePassword(password);
-    const hash = await hashPassword(valid);
-    const sessions = await this.#db.asSystem(async (sql) => {
-      const link = await this.#useLink(sql, token, 'reset_password');
-      await sql`
-        UPDATE ub_auth.users
-        SET password_hash = ${hash},
-            email_verified_at = coalesce(email_verified_at, CASE WHEN email = ${link.email} THEN now() END)
-        WHERE id = ${link.user_id}`;
-      await sql`DELETE FROM ub_auth.tokens WHERE user_id = ${link.user_id} AND purpose = 'reset_password'`;
-      return sql<
-        { token_hash: string }[]
-      >`DELETE FROM ub_auth.sessions WHERE user_id = ${link.user_id} RETURNING token_hash`;
-    });
-    this.#loggedOut(sessions.map((s) => s.token_hash));
+    if (typeof token !== 'string' || token.trim() === '') {
+      throw invalidLink();
+    }
+    const [link] = await this.#db.sql<{ user_id: string; valid: boolean }[]>`
+      SELECT value AS user_id, expires_at > now() AS valid FROM ub_auth.verifications
+      WHERE identifier = ${RESET_PREFIX + token}`;
+    if (!link?.valid) {
+      throw invalidLink();
+    }
+    const sessions = await this.#db.sql<{ token: string }[]>`
+      SELECT token FROM ub_auth.sessions WHERE user_id = ${link.user_id}`;
+    try {
+      await this.#auth.api.resetPassword({ body: { token, newPassword: valid } });
+    } catch (e) {
+      if (e instanceof APIError && e.status === 'BAD_REQUEST') {
+        throw invalidLink();
+      }
+      throw e;
+    }
+    await this.#db.sql`
+      UPDATE ub_auth.users SET email_verified = true, updated_at = now() WHERE id = ${link.user_id}`;
+    await this.#db.sql`
+      DELETE FROM ub_auth.verifications WHERE value = ${link.user_id} AND identifier LIKE 'reset-password:%'`;
+    this.#loggedOut(sessions.map((s) => s.token));
   }
 
-  /** Called after a logout with the SHA-256 of the session token (the realtime streams of that session close). */
-  onLogout(listener: (tokenHash: string) => void): void {
+  /** Called after a logout with the session's key ({@link sessionKey}): the realtime connections of that session close. */
+  onLogout(listener: (key: string) => void): void {
     this.#logoutListeners.push(listener);
   }
 
+  /** Better Auth's session for a token (raw, or a signed cookie value), or null. */
+  async #session(token: string) {
+    try {
+      return await this.#auth.api.getSession({ headers: bearer(token) });
+    } catch {
+      return null;
+    }
+  }
+
+  async #currentUser(user: { id: string; email: string; emailVerified: boolean }): Promise<CurrentUser> {
+    const roles = await ROLES(this.#db.sql, user.id);
+    return { id: user.id, email: user.email, emailVerified: user.emailVerified, roles: roles.map((r) => r.role) };
+  }
+
   /**
-   * Creates a link token and sends its email (SQL: ub_auth.send_verification_email / ub_auth.send_password_reset_email), in
-   * the caller's transaction. False, sending nothing, when one was sent less than a minute ago.
+   * Creates a verification link and sends its email (SQL: ub_auth.send_verification_email), in the caller's
+   * transaction. False, sending nothing, when one was sent less than a minute ago.
    */
-  async #sendLink(sql: TransactionSql, userId: string, email: string, purpose: Purpose): Promise<boolean> {
+  async #sendVerification(sql: TransactionSql, userId: string, email: string): Promise<boolean> {
     // One link request at a time per user: two at once can't both pass the check below.
     await sql`SELECT 1 FROM ub_auth.users WHERE id = ${userId} FOR UPDATE`;
-    await sql`DELETE FROM ub_auth.tokens WHERE user_id = ${userId} AND expires_at <= now()`;
+    await sql`
+      DELETE FROM ub_auth.verifications
+      WHERE identifier LIKE 'verify-email:%' AND value::jsonb ->> 'userId' = ${userId} AND expires_at <= now()`;
     const [recent] = await sql`
-      SELECT 1 FROM ub_auth.tokens
-      WHERE user_id = ${userId} AND purpose = ${purpose}
+      SELECT 1 FROM ub_auth.verifications
+      WHERE identifier LIKE 'verify-email:%' AND value::jsonb ->> 'userId' = ${userId}
         AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
     if (recent) {
       return false;
     }
     const token = newToken();
-    const hours = purpose === 'verify_email' ? VERIFY_EMAIL_HOURS : RESET_PASSWORD_HOURS;
     await sql`
-      INSERT INTO ub_auth.tokens (token_hash, user_id, purpose, email, expires_at)
-      VALUES (${hashToken(token)}, ${userId}, ${purpose}, ${email}, now() + make_interval(hours => ${hours}))`;
-    if (purpose === 'verify_email') {
-      const link = `${this.#appUrl}/verify-email?token=${token}`;
-      await sql`SELECT ub_auth.send_verification_email(${userId}, ${email}, ${link})`;
-    } else {
-      const link = `${this.#appUrl}/reset-password?token=${token}`;
-      await sql`SELECT ub_auth.send_password_reset_email(${userId}, ${email}, ${link})`;
-    }
+      INSERT INTO ub_auth.verifications (identifier, value, expires_at)
+      VALUES (${VERIFY_PREFIX + hashToken(token)}, ${JSON.stringify({ userId, email })},
+              now() + make_interval(hours => ${VERIFY_EMAIL_HOURS}))`;
+    const link = `${this.#appUrl}/verify-email?token=${token}`;
+    await sql`SELECT ub_auth.send_verification_email(${userId}, ${email}, ${link})`;
     return true;
   }
 
-  /** Uses up a link token: its user and address, or `400 invalid_token` (unknown, already used or expired). */
-  async #useLink(sql: TransactionSql, token: unknown, purpose: Purpose): Promise<{ user_id: string; email: string }> {
-    if (typeof token !== 'string' || token.trim() === '') {
-      throw invalidLink();
-    }
-    const [link] = await sql<{ user_id: string; email: string; valid: boolean }[]>`
-      DELETE FROM ub_auth.tokens WHERE token_hash = ${hashToken(token)} AND purpose = ${purpose}
-      RETURNING user_id, email, expires_at > now() AS valid`;
-    if (!link?.valid) {
-      throw invalidLink();
-    }
-    return link;
-  }
-
-  async #createSession(userId: string): Promise<string> {
-    const token = newToken();
-    await this.#db.sql`
-      INSERT INTO ub_auth.sessions (user_id, token_hash, expires_at)
-      VALUES (${userId}, ${hashToken(token)}, now() + make_interval(days => ${this.#sessionDays}))`;
-    return token;
-  }
-
-  #loggedOut(tokenHashes: string[]): void {
-    for (const tokenHash of tokenHashes) {
+  #loggedOut(tokens: string[]): void {
+    for (const token of tokens) {
       for (const listener of this.#logoutListeners) {
-        listener(tokenHash);
+        listener(sessionKey(token));
       }
     }
   }
+}
 
-  #dummy(): Promise<string> {
-    return (this.#dummyHash ??= hashPassword('unobase-dummy-password'));
-  }
+function bearer(token: string): Headers {
+  return new Headers({ authorization: `Bearer ${token}` });
 }
 
 function invalidLink(): ApiError {
@@ -274,8 +293,8 @@ function validatePassword(password: unknown): string {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
     throw ApiError.badRequest('weak_password', `The password must have at least ${MIN_PASSWORD_LENGTH} characters`);
   }
-  if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
-    throw ApiError.badRequest('password_too_long', `The password must be at most ${MAX_PASSWORD_BYTES} bytes`);
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw ApiError.badRequest('password_too_long', `The password must have at most ${MAX_PASSWORD_LENGTH} characters`);
   }
   return password;
 }

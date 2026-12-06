@@ -5,7 +5,7 @@ import type { Duplex } from 'node:stream';
 import { type WebSocket, WebSocketServer } from 'ws';
 
 import type { AuthService } from '../auth/service.ts';
-import { hashToken } from '../auth/tokens.ts';
+import { sessionKey } from '../auth/tokens.ts';
 import type { CurrentUser } from '../context.ts';
 import type { Db } from '../db.ts';
 import { isValidChannel, isValidEvent, MAX_CHANNELS, MAX_PAYLOAD_BYTES, mayUse, storedChannel } from './channels.ts';
@@ -201,7 +201,7 @@ export class LiveHub {
     if (!user) return false;
     connection.user = user;
     connection.token = token;
-    connection.tokenHash = hashToken(token);
+    connection.tokenHash = sessionKey(token);
     connection.send({ type: 'ready', user, connection: connection.id });
     return true;
   }

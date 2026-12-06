@@ -15,7 +15,6 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "aws4fetch": "^1.0.20",
-    "bcryptjs": "^3.0.3",
     "better-auth": "1.7.29",
     "hono": "^4.13.23",
     "kysely-postgres-js": "5.1.0",

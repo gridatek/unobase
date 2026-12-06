@@ -89,7 +89,7 @@ async function lastLink(address: string): Promise<{ page: string; token: string 
 
 /** Lets the next email of a kind go out now (at most one a minute per user). */
 const allowNextEmail = (userId: string) =>
-  db.owner`UPDATE ub_auth.tokens SET created_at = now() - interval '2 minutes' WHERE user_id = ${userId}`;
+  db.owner`UPDATE ub_auth.verifications SET created_at = now() - interval '2 minutes' WHERE value LIKE ${`%${userId}%`}`;
 
 describe('email verification', () => {
   test('signup queues a verification email; the link confirms the address, once', async () => {
@@ -137,7 +137,7 @@ describe('email verification', () => {
     assert.equal((await (await anon.post('/auth/verify-email', '"x"')).json()).error, 'invalid_body');
 
     const expired = await signup();
-    await db.owner`UPDATE ub_auth.tokens SET expires_at = now() - interval '1 second' WHERE user_id = ${expired.id}`;
+    await db.owner`UPDATE ub_auth.verifications SET expires_at = now() - interval '1 second' WHERE value LIKE ${`%${expired.id}%`}`;
     const late = await anon.post('/auth/verify-email', { token: (await lastLink(expired.email)).token });
     assert.equal((await late.json()).error, 'invalid_token');
 

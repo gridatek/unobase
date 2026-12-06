@@ -69,14 +69,14 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   // The project's own spec (docs/openapi.md): refuse to start when it breaks a rule, in both modes.
   loadProjectSpec(config.api.location, fixedSpec());
   const app = new Hono<UnobaseEnv>();
-  const auth = new AuthService(db, config.auth, config.appUrl);
+  const auth = new AuthService(db, config);
   // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
   const functions = new FunctionRegistry(db, { checkIntervalMs: config.devMode ? 1000 : null });
   const realtime = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
   const live = new LiveHub(db, auth, config.auth.cookieName);
-  auth.onLogout((tokenHash) => {
-    realtime.closeSession(tokenHash);
-    live.closeSession(tokenHash);
+  auth.onLogout((key) => {
+    realtime.closeSession(key);
+    live.closeSession(key);
   });
 
   live.allowOrigins(config.cors.origins);

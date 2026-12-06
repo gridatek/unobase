@@ -3,14 +3,29 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 
-/** A new session token: 32 random bytes, base64url without padding. */
+/** A new random token for a link sent by email: 32 random bytes, base64url without padding. */
 export function newToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-/** What is stored in `ub_auth.sessions.token_hash`: the SHA-256 of the token, in lowercase hex. */
+/** The SHA-256 of a token, in lowercase hex. */
 export function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/**
+ * The same key for a session whether its token came from the cookie (`<token>.<signature>`, maybe URL-encoded) or
+ * from `Authorization: Bearer <token>`: the SHA-256 of the token. Used to close the realtime connections of a session
+ * at logout.
+ */
+export function sessionKey(token: string): string {
+  let value = token;
+  try {
+    value = decodeURIComponent(token);
+  } catch {
+    // not encoded
+  }
+  return hashToken(value.split('.')[0]!);
 }
 
 /** The session token of a request: `Authorization: Bearer <token>` first, then the session cookie. */

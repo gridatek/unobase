@@ -44,6 +44,11 @@ export interface UnobaseConfig {
     location: string;
   };
   auth: {
+    /**
+     * `UB_AUTH_SECRET`: Better Auth's secret: signs its cookies and tokens (docs/better-auth.md). Required, at least 32
+     * characters. Changing it logs everyone out.
+     */
+    secret: string;
     cookieName: string;
     sessionDays: number;
     /** `UB_AUTH_COOKIE_SECURE`: HTTPS-only session cookie. Default: false in dev mode, true otherwise. */
@@ -221,6 +226,11 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     );
   }
 
+  const authSecret = get('UB_AUTH_SECRET');
+  if (authSecret && authSecret.length < 32) {
+    problems.push('UB_AUTH_SECRET must have at least 32 characters (e.g. openssl rand -base64 32)');
+  }
+
   const smtpHost = optional('UB_SMTP_HOST');
   const smtpSecurity = get('UB_SMTP_SECURITY', 'starttls');
   if (!(SMTP_SECURITY as readonly string[]).includes(smtpSecurity)) {
@@ -247,6 +257,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       location: resolve(optional('UB_API_LOCATION') || 'api'),
     },
     auth: {
+      secret: authSecret,
       cookieName: 'unobase_session',
       sessionDays: 30,
       cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),

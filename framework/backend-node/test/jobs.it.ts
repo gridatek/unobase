@@ -58,7 +58,7 @@ async function waitFor<T>(what: string, check: () => Promise<T | undefined | fal
 
 async function newUser(): Promise<string> {
   const id = randomUUID();
-  await database.owner`INSERT INTO ub_auth.users (id, email, password_hash) VALUES (${id}, ${`${id}@example.com`}, 'x')`;
+  await database.owner`INSERT INTO ub_auth.users (id, email) VALUES (${id}, ${`${id}@example.com`})`;
   return id;
 }
 

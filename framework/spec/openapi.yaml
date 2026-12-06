@@ -81,7 +81,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Signup' }
         '400':
-          description: '`invalid_body`, `invalid_email`, `weak_password` (under 8 characters) or `password_too_long` (over 72 bytes)'
+          description: '`invalid_body`, `invalid_email`, `weak_password` (under 8 characters) or `password_too_long` (over 128 characters)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

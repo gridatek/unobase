@@ -4,7 +4,7 @@
  * against this backend once it is in Docker Compose (step 4 of docs/backend.md). Needs Docker.
  */
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,8 +15,6 @@ import { type RunningServer, start } from '../src/server.ts';
 import { type Database, startDatabase } from './support.ts';
 
 const PASSWORD = 'correct-horse-battery';
-/** Made by Spring Security 7.2 DelegatingPasswordEncoder for PASSWORD (a 2a bcrypt hash). */
-const HASH_2A = '{bcrypt}$2a$10$v.xv5b9YhKH4zWJK2jESP.9sHnvmd1kRLuUii9hkrkXZbd8y3OF8G';
 
 let db: Database;
 let server: RunningServer;
@@ -111,11 +109,12 @@ describe('auth', () => {
     const body = await response.json();
     assert.equal(body.user.email, email);
     assert.match(body.user.id, /^[0-9a-f-]{36}$/);
-    assert.match(body.token, /^[A-Za-z0-9_-]{43}$/);
+    // Better Auth's session token: 32 random letters and digits.
+    assert.match(body.token, /^[A-Za-z0-9]{32}$/);
     const cookie = response.headers.get('set-cookie')!;
     assert.match(cookie, /^unobase_session=/);
     assert.match(cookie, /HttpOnly/);
-    assert.match(cookie, /SameSite=Strict/);
+    assert.match(cookie, /SameSite=Lax/);
     assert.match(cookie, /Path=\//);
     assert.match(cookie, /Max-Age=2592000/);
     // Dev mode off (the default): HTTPS-only.
@@ -127,23 +126,20 @@ describe('auth', () => {
     assert.deepEqual(await me.json(), body.user);
   });
 
-  test('passwords are stored as {bcrypt}, session tokens as their SHA-256', async () => {
+  test('the password is a credential account (scrypt), the session in ub_auth.sessions', async () => {
     const { email, token } = await signup();
-    const [user] = await db.owner`SELECT id, password_hash FROM ub_auth.users WHERE email = ${email}`;
-    assert.match(user!.password_hash, /^\{bcrypt\}\$2b\$10\$/);
-    const sessions = await db.owner`SELECT token_hash FROM ub_auth.sessions WHERE user_id = ${user!.id}`;
+    const [user] = await db.owner`SELECT id FROM ub_auth.users WHERE email = ${email}`;
+    const accounts = await db.owner`SELECT provider_id, password FROM ub_auth.accounts WHERE user_id = ${user!.id}`;
     assert.deepEqual(
-      sessions.map((s) => s.token_hash),
-      [createHash('sha256').update(token).digest('hex')],
+      accounts.map((a) => a.provider_id),
+      ['credential'],
     );
-  });
-
-  test('a user whose hash is a $2a$ bcrypt hash can log in', async () => {
-    const email = uniqueEmail();
-    await db.owner`INSERT INTO ub_auth.users (email, password_hash) VALUES (${email}, ${HASH_2A})`;
-    const response = await new Client().post('/auth/login', { email, password: PASSWORD });
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).user.email, email);
+    assert.match(accounts[0]!.password, /^[0-9a-f]{32}:[0-9a-f]{128}$/);
+    const sessions = await db.owner`SELECT token FROM ub_auth.sessions WHERE user_id = ${user!.id}`;
+    assert.deepEqual(
+      sessions.map((s) => s.token),
+      [token],
+    );
   });
 
   test('signing up twice with the same email is rejected', async () => {
@@ -162,7 +158,7 @@ describe('auth', () => {
     const short = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'short' });
     assert.equal(short.status, 400);
     assert.equal((await short.json()).error, 'weak_password');
-    const long = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'é'.repeat(40) });
+    const long = await anon.post('/auth/signup', { email: uniqueEmail(), password: 'x'.repeat(129) });
     assert.equal((await long.json()).error, 'password_too_long');
     const email = await anon.post('/auth/signup', { email: 'not-an-email', password: PASSWORD });
     assert.equal(email.status, 400);

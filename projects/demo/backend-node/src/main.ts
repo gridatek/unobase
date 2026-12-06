@@ -22,6 +22,8 @@ await start({
     UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
     // The frontend, for the links in emails (docs/authentication.md).
     UB_APP_URL: 'http://localhost:10100',
+    // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
+    UB_AUTH_SECRET: 'demo_local_auth_secret_not_for_production',
     // Mailpit from Docker Compose (docs/email.md).
     UB_SMTP_HOST: 'localhost',
     UB_SMTP_PORT: '10106',

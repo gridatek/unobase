@@ -1,8 +1,8 @@
 # Authentication on Better Auth (Node)
 
-> Status: **design, not built yet**. For review before building.
+> Status: **step 1 built** (2026-12-06): the core, under today's `/auth/*` endpoints. Steps 2–6 (the plugins) are not built yet.
 
-See also: [authentication.md](authentication.md) (today's auth, which this replaces in Node) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
+See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
 ## The decision
 
@@ -100,7 +100,7 @@ Anything that doesn't hold comes back here as a decision before building.
 
 ### Spike results (2026-12-06, Better Auth 1.7.29)
 
-Code in the `spike/better-auth` branch, `framework/backend-node/spike/` (`run.ts`: 23 checks, all pass, against a blank PostgreSQL).
+Code: commit `ad754a8`, `framework/backend-node/spike/` (`run.ts`: 23 checks, all pass, against a blank PostgreSQL); removed when step 1 was built.
 
 **Holds:**
 - **Tables:** `database.schemaName: 'ub_auth'` qualifies every statement, so no `search_path` trick. `modelName` and `fields` give our snake_case names; `generateId: 'uuid'` gives `uuid` ids (Better Auth leaves them to `gen_random_uuid()`). The driver stays postgres.js, through Kysely's `kysely-postgres-js` dialect.

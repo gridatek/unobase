@@ -12,7 +12,7 @@ test('signup returns the user, a token and an HttpOnly session cookie', async ()
   expect(body.token).toBeTruthy();
   const cookie = response.headers()['set-cookie'];
   expect(cookie).toContain('HttpOnly');
-  expect(cookie).toContain('SameSite=Strict');
+  expect(cookie).toContain('SameSite=Lax');
 
   // The cookie alone authenticates the next request.
   const me = await anon.get('/auth/me');
