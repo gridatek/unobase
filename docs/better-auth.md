@@ -32,15 +32,15 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 | `session` | `ub_auth.sessions` | `token`, `expires_at`, `ip_address`, `user_agent`, `user_id` |
 | `account` | `ub_auth.accounts` | One row per way to log in: `provider_id` (`credential` for the password, `google`, …), `account_id`, the password hash, the provider's tokens |
 | `verification` | `ub_auth.verifications` | Email links and codes, password reset |
-| Plugins | `ub_auth.passkeys`, `ub_auth.two_factors`, … | Added with each plugin, by a new migration |
+| Plugins | `ub_auth.passkeys`, `ub_auth.two_factors`, … | Added with each plugin, in the auth migrations (in place before 1.0) |
 | — | `ub_auth.user_roles` | **Ours**, unchanged: app roles stay a Unobase feature (`grant_role`, `has_role`) |
 | — | `ub_auth.rate_limits` | Better Auth's rate limits stored in the database, so they hold across instances |
 
 - **UUIDs:** Better Auth's id generator set to `crypto.randomUUID()`, so ids are `uuid` like today and foreign keys don't change.
 - **Passwords:** Better Auth's `password.hash` and `password.verify` left at Better Auth's default (scrypt). Nothing is released, so no stored hash has to keep working.
-- **The schema is ours, checked against Better Auth's:** an integration test asks Better Auth which tables and columns it expects (its migration planner, without applying anything) and fails if our database differs. Upgrading Better Auth is then: bump the pinned version, run the test, write a framework migration for what changed.
+- **The schema is ours, checked against Better Auth's:** an integration test asks Better Auth which tables and columns it expects (its migration planner, without applying anything) and fails if our database differs. Upgrading Better Auth is then: bump the pinned version, run the test, change the framework migrations for what changed (in place before 1.0, a new migration after).
 - **Better Auth's version is pinned exactly** in `@unobase/server`: an upgrade is a deliberate change with that test.
-- **No data to move:** the framework is not released, so the auth migrations (`V1__create_auth.sql`, `V7__auth_email_verification.sql`) are **rewritten in place** to Better Auth's tables, not followed by a migration that converts them. The demo's database is recreated (`unobase db-reset`). From the first release on, changes are new migrations, as for any framework migration.
+- **No data to move:** the framework is not released, so the auth migrations (`V1__create_auth.sql`, `V7__auth_email_verification.sql`) are **rewritten in place** to Better Auth's tables, not followed by a migration that converts them. The demo's database is recreated (`unobase db-reset`). Until 1.0, every change is made in place the same way; from 1.0 on, changes are new migrations ([migrations.md](migrations.md#the-frameworks-sql)).
 
 ## Sessions and requests
 
@@ -73,7 +73,7 @@ Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP a
 | 5 | `twoFactor` (TOTP, backup codes); `ub_auth.two_factor()` for SQL | [two-factor.md](two-factor.md) |
 | 6 | The company apps: one Unobase app as the login server (`oidcProvider`), or Keycloak | [external-auth.md](external-auth.md) |
 
-Each step: a framework migration for the plugin's tables, the schema test, integration tests, the client's methods, the demo, E2E.
+Each step: the plugin's tables in the auth migrations (in place), the schema test, integration tests, the client's methods, the demo, E2E.
 
 ## Settings
 

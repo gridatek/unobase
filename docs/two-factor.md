@@ -110,7 +110,9 @@ await client.auth.twoFactor.disable('123456');
 
 The demo gets the second step on its login page and a "Two-factor authentication" section in its settings (with a QR code library in the frontend, not in the client).
 
-## Database: a new framework migration
+## Database
+
+In the auth migrations, changed in place (before 1.0, [migrations.md](migrations.md#the-frameworks-sql)):
 
 | Change | Purpose |
 |---|---|
