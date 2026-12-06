@@ -152,6 +152,36 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /auth/config:
+    get:
+      tags: [auth]
+      operationId: authConfig
+      summary: How the frontend logs in (docs/external-auth.md)
+      description: >-
+        `default`: the app's own accounts, with the endpoints below. `external`: a login server (Keycloak, any OpenID
+        Connect provider) has the accounts; the frontend logs in there and sends its access token as a Bearer token. In
+        external mode, the auth endpoints but this one and `GET /auth/me` answer 404.
+      security: []
+      responses:
+        '200':
+          description: The mode, and in external mode the login server
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [mode]
+                    properties:
+                      mode: { type: string, const: default }
+                    additionalProperties: false
+                  - type: object
+                    required: [mode, issuer, clientId]
+                    properties:
+                      mode: { type: string, const: external }
+                      issuer: { type: string, description: "The login server's issuer, as browsers reach it" }
+                      clientId: { type: string, description: "The frontend's public client at the login server" }
+                    additionalProperties: false
+
   /auth/providers:
     get:
       tags: [auth]

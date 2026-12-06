@@ -70,7 +70,20 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   const store = createFileStore(config.storage);
   const publicStore = createPublicFileStore(config.storage);
   log(`storage = ${store.description}, public files: ${publicStore.description}`);
-  const { app, realtime, live } = createApp({ config, db, store, publicStore });
+  const { app, realtime, live, external } = createApp({ config, db, store, publicStore });
+  for (const warning of config.warnings) {
+    log(`warning: ${warning}`);
+  }
+  if (external) {
+    // External mode (docs/external-auth.md): no start without the login server's keys.
+    try {
+      await external.start();
+    } catch (e) {
+      await db.close();
+      throw e;
+    }
+    log(`auth = external, issuer ${external.issuer}`);
+  }
   const mailer = createMailer(config.email);
   log(`email = ${mailer.description}`);
   if (!config.email.smtp.host && config.environment !== 'local') {

@@ -49,6 +49,29 @@ export interface TwoFactor {
   requiredRoles: string[];
 }
 
+/** The ways to authenticate (docs/authentication.md; docs/external-auth.md). */
+export const AUTH_MODES = ['default', 'external'] as const;
+export type AuthMode = (typeof AUTH_MODES)[number];
+
+/** External mode's settings (docs/external-auth.md): the login server whose access tokens the backend accepts. */
+export interface ExternalAuthSettings {
+  /**
+   * `UB_AUTH_ISSUER`: where the backend reads the login server's discovery document (`/.well-known/openid-configuration`),
+   * e.g. `https://login.example.com/realms/company`. The tokens' issuer is the one the document gives (with Keycloak in
+   * Docker: the address browsers use, while the backend reaches it at `http://keycloak:8080/…`).
+   */
+  issuer: string;
+  /** `UB_AUTH_AUDIENCE`: the tokens must be made for this API (`aud`); tokens for another app are refused. */
+  audience: string;
+  /** `UB_AUTH_CLIENT_ID`: the frontend's public client at the login server, given to it by `GET /auth/config`. */
+  clientId: string;
+  /**
+   * `UB_AUTH_ROLES_CLAIM`: where the token has the user's roles, a dotted path (`realm_access.roles` for Keycloak's
+   * realm roles, or `groups`). Empty: no roles.
+   */
+  rolesClaim: string;
+}
+
 export interface UnobaseConfig {
   /**
    * `UB_DEV_MODE`: `true` for local development (the Nx serve targets); `false` (default) for everything else,
@@ -90,8 +113,16 @@ export interface UnobaseConfig {
   };
   auth: {
     /**
+     * `UB_AUTH_MODE`: `default`, the app has its accounts (docs/authentication.md); `external`, a login server has
+     * them and the backend accepts its access tokens (docs/external-auth.md). In external mode, the settings below are
+     * off and the auth endpoints but `/auth/me` and `/auth/config` answer 404.
+     */
+    mode: AuthMode;
+    /** External mode's settings; null in default mode. */
+    external: ExternalAuthSettings | null;
+    /**
      * `UB_AUTH_SECRET`: Better Auth's secret: signs its cookies and tokens (docs/better-auth.md). Required, at least 32
-     * characters. Changing it logs everyone out.
+     * characters (not needed in external mode). Changing it logs everyone out.
      */
     secret: string;
     cookieName: string;
@@ -116,6 +147,8 @@ export interface UnobaseConfig {
     /** The login providers that are on (docs/social-login.md): each one whose settings are set. */
     providers: LoginProviders;
   };
+  /** Settings that do nothing with these (a default mode setting in external mode): logged at start. */
+  warnings: string[];
   cors: {
     /**
      * `UB_CORS_ORIGINS`: frontends on another origin allowed to call the API with the session cookie, comma-separated
@@ -191,6 +224,15 @@ export class ConfigError extends Error {
 
 /** An http(s) URL without a trailing slash, query or fragment, as in UB_APP_URL. */
 const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;
+
+/** External mode's settings (docs/external-auth.md); the other UB_AUTH_* settings are default mode's. */
+const EXTERNAL_SETTINGS = new Set([
+  'UB_AUTH_MODE',
+  'UB_AUTH_ISSUER',
+  'UB_AUTH_AUDIENCE',
+  'UB_AUTH_CLIENT_ID',
+  'UB_AUTH_ROLES_CLAIM',
+]);
 
 /** `type/subtype` or `type/*`, as in UB_STORAGE_ALLOWED_TYPES. */
 const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/;
@@ -295,6 +337,12 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     return Object.fromEntries(keys.map((key, i) => [key, get(names[i]!)])) as Record<K, string>;
   };
   const oauth = ['clientId', 'clientSecret'] as const;
+  const authMode = get('UB_AUTH_MODE', 'default');
+  if (!(AUTH_MODES as readonly string[]).includes(authMode)) {
+    problems.push(`UB_AUTH_MODE must be one of ${AUTH_MODES.join(', ')}, got: ${authMode}`);
+  }
+  const external = authMode === 'external';
+
   const providers: LoginProviders = {};
   const google = provider('GOOGLE', oauth);
   if (google) providers.google = google;
@@ -315,7 +363,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
   }
   const passwordLogin = bool('UB_AUTH_PASSWORD_LOGIN', 'true');
   const emailLogin = bool('UB_AUTH_EMAIL_LOGIN', 'false');
-  if (!passwordLogin && !emailLogin && Object.keys(providers).length === 0) {
+  if (!external && !passwordLogin && !emailLogin && Object.keys(providers).length === 0) {
     problems.push(
       'UB_AUTH_PASSWORD_LOGIN=false needs another way to log in: a login provider (docs/social-login.md) or ' +
         'UB_AUTH_EMAIL_LOGIN=true (docs/passwordless.md)',
@@ -350,9 +398,37 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     problems.push('UB_AUTH_TWO_FACTOR_REQUIRED_ROLES needs UB_AUTH_TWO_FACTOR=true');
   }
 
-  const authSecret = get('UB_AUTH_SECRET');
+  const authSecret = external ? optional('UB_AUTH_SECRET') : get('UB_AUTH_SECRET');
   if (authSecret && authSecret.length < 32) {
     problems.push('UB_AUTH_SECRET must have at least 32 characters (e.g. openssl rand -base64 32)');
+  }
+
+  let externalAuth: ExternalAuthSettings | null = null;
+  const warnings: string[] = [];
+  if (external) {
+    const issuer = get('UB_AUTH_ISSUER');
+    if (issuer && !APP_URL.test(issuer)) {
+      problems.push(`UB_AUTH_ISSUER must be an http(s) URL without a trailing slash, got: ${issuer}`);
+    }
+    externalAuth = {
+      issuer,
+      audience: get('UB_AUTH_AUDIENCE'),
+      clientId: get('UB_AUTH_CLIENT_ID'),
+      rolesClaim: optional('UB_AUTH_ROLES_CLAIM'),
+    };
+    // Only what the environment sets: a project's local defaults may turn on default mode's features.
+    const ignored = Object.keys(env)
+      .filter(
+        (name) => name.startsWith('UB_AUTH_') && env[name] && !EXTERNAL_SETTINGS.has(name) && name !== 'UB_AUTH_SECRET',
+      )
+      .sort();
+    if (ignored.length > 0) {
+      warnings.push(`external mode (docs/external-auth.md) ignores ${ignored.join(', ')}`);
+    }
+  } else {
+    for (const name of EXTERNAL_SETTINGS) {
+      if (name !== 'UB_AUTH_MODE' && optional(name) !== '') problems.push(`${name} needs UB_AUTH_MODE=external`);
+    }
   }
 
   const smtpHost = optional('UB_SMTP_HOST');
@@ -382,18 +458,21 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       location: resolve(optional('UB_API_LOCATION') || 'api'),
     },
     auth: {
+      mode: external ? 'external' : 'default',
+      external: externalAuth,
       secret: authSecret,
       cookieName: 'unobase_session',
       sessionDays: 30,
       cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
-      requireVerifiedEmail: bool('UB_AUTH_REQUIRE_VERIFIED_EMAIL', 'false'),
-      passwordLogin,
-      emailLogin,
+      requireVerifiedEmail: !external && bool('UB_AUTH_REQUIRE_VERIFIED_EMAIL', 'false'),
+      passwordLogin: !external && passwordLogin,
+      emailLogin: !external && emailLogin,
       emailLoginSignup: bool('UB_AUTH_EMAIL_LOGIN_SIGNUP', 'true'),
-      passkeys,
-      twoFactor,
-      providers,
+      passkeys: external ? null : passkeys,
+      twoFactor: external ? null : twoFactor,
+      providers: external ? {} : providers,
     },
+    warnings,
     cors: { origins: corsOrigins },
     realtime: {
       retentionHours: hours('UB_REALTIME_RETENTION_HOURS', '24'),

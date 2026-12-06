@@ -14,18 +14,25 @@ export type TransactionSql = postgres.TransactionSql;
  *
  * Settings are transaction-local: they are wiped at commit or rollback, before the connection returns to the pool.
  */
+/** What SQL knows of the request's session, besides its user. */
+export interface AsUserOptions {
+  /** The session passed a second step, for `ub_auth.two_factor()` (docs/two-factor.md). */
+  twoFactor?: boolean;
+  /**
+   * External mode (docs/external-auth.md): the token's roles, for `ub_auth.has_role()` and `ub_auth.roles()`
+   * (`app.roles`, a JSON array). Null or absent: the roles of `ub_auth.user_roles`.
+   */
+  roles?: readonly string[] | null;
+}
+
 export interface Db {
   /** The connection pool (application account). */
   readonly sql: Sql;
   /**
-   * Runs `work` as the given user (`anon` if `userId` is null). `twoFactor`: the request's session passed a second
-   * step, for `ub_auth.two_factor()`.
+   * Runs `work` as the given user (`anon` if `userId` is null), with what SQL knows of the request's session
+   * ({@link AsUserOptions}; `sqlOptions(c)` gives them for a request).
    */
-  asUser<T>(
-    userId: string | null,
-    work: (sql: TransactionSql) => Promise<T>,
-    options?: { twoFactor?: boolean },
-  ): Promise<T>;
+  asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
   asSystem<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
@@ -47,8 +54,7 @@ export function createDb(config: UnobaseConfig['db']): Db {
 
 /** Wraps an existing pool (for example one created by tests). */
 export function dbFor(sql: Sql): Db {
-  const transaction = <T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> =>
-    sql.begin(work) as Promise<T>;
+  const transaction = <T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> => sql.begin(work) as Promise<T>;
 
   return {
     sql,
@@ -61,6 +67,9 @@ export function dbFor(sql: Sql): Db {
           await tx`SELECT set_config('app.user_id', ${userId}, true)`;
           if (options?.twoFactor) {
             await tx`SELECT set_config('app.two_factor', 'true', true)`;
+          }
+          if (options?.roles) {
+            await tx`SELECT set_config('app.roles', ${JSON.stringify(options.roles)}, true)`;
           }
         }
         return work(tx);

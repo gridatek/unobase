@@ -6,6 +6,7 @@ import type { UnobaseConfig } from '../config.ts';
 import type { CurrentUser } from '../context.ts';
 import type { Db, Sql, TransactionSql } from '../db.ts';
 import { ApiError } from '../errors.ts';
+import type { FoundSession, Sessions } from './sessions.ts';
 import {
   type BetterAuth,
   PASSKEY_CHALLENGE,
@@ -72,12 +73,6 @@ export interface TwoFactorChallenge {
 /** What a first step gives: a session, or a ticket for the second step. */
 export type LoginResult = Session | TwoFactorChallenge;
 
-/** A session's user, and whether the session passed a second step. */
-export interface FoundSession {
-  user: CurrentUser;
-  twoFactor: boolean;
-}
-
 /** An accepted authenticator code is refused again for this long (seconds): it covers the clock drift allowed. */
 const USED_CODE_SECONDS = 120;
 /** Wrong codes on a logged-in session before its second step locks, and for how long (as Better Auth's login lock). */
@@ -96,7 +91,7 @@ const ROLES = (sql: Sql | TransactionSql, userId: string) =>
  * SQL (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`) with links to the frontend
  * (`UB_APP_URL`), and logout listeners for the realtime connections.
  */
-export class AuthService {
+export class AuthService implements Sessions {
   readonly #db: Db;
   readonly #auth: BetterAuth;
   readonly #requireVerifiedEmail: boolean;
@@ -649,7 +644,7 @@ export class AuthService {
       return null;
     }
     const twoFactor = (found.session as { twoFactor?: boolean | null }).twoFactor === true;
-    return { user: await this.#currentUser(found.user), twoFactor };
+    return { user: await this.#currentUser(found.user), twoFactor, tokenRoles: null };
   }
 
   async logout(token: string | null): Promise<void> {

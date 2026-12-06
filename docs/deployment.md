@@ -11,11 +11,12 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 **One build for every environment.** The build doesn't contain the backend's URL. The app reads it at startup from **`config.json`**, next to `index.html`:
 
 ```json
-{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com" }
+{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "authClientId": "" }
 ```
 
 - `backendUrl` empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
 - `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend.
+- `authClientId`: in [external mode](external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`UB_AUTH_CLIENT_ID`). Empty: the backend's. The demo's image writes it from `UB_AUTH_CLIENT_ID`.
 - Each deployment writes its own file, so staging and production use the same build:
 
 | How it's deployed | Who writes `config.json` |

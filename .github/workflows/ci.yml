@@ -175,6 +175,66 @@ jobs:
         working-directory: projects/demo
         run: docker compose --profile full --profile keycloak down -v
 
+  e2e-external:
+    name: E2E (external mode, Keycloak as the login server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_KEYCLOAK_URL: http://localhost:10107
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Start the demo stack in external mode (docs/external-auth.md), with a second app
+        working-directory: projects/demo
+        run: |
+          cp .env.example .env
+          sed -i -E "s/^# (UB_AUTH_(MODE|ISSUER|AUDIENCE|CLIENT_ID|ROLES_CLAIM)=)/\1/" .env
+          docker compose --profile full --profile keycloak --profile second-app up -d --build --wait --wait-timeout 300
+          docker compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo"
+          curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
+          # Default mode's endpoints are off.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:10101/auth/login)" = 404
+          curl -fsS http://localhost:10108/config.json | tee /dev/stderr | grep -F '"authClientId": "demo-two"'
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Log in through Keycloak, single sign-on, logout
+        run: npx nx run demo-e2e:e2e
+        env:
+          CI: 'true'
+          NX_DAEMON: 'false'
+          E2E_AUTH_MODE: external
+          E2E_BASE_URL: http://localhost:10100
+          E2E_SECOND_APP_URL: http://localhost:10108
+
+      - name: Show container logs
+        if: failure()
+        working-directory: projects/demo
+        run: docker compose --profile full --profile keycloak --profile second-app logs --no-color
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-external
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop the demo stack
+        if: always()
+        working-directory: projects/demo
+        run: docker compose --profile full --profile keycloak --profile second-app down -v
+
   new-project:
     name: A new project from unobase create
     runs-on: ubuntu-latest

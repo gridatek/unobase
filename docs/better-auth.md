@@ -1,6 +1,6 @@
 # Authentication on Better Auth (Node)
 
-> Status: **steps 1 to 5 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)). Step 6 is not built yet.
+> Status: **steps 1 to 6 built** (2026-12-06): the core, under today's `/auth/*` endpoints; social login ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)); external mode, for apps whose accounts are on a login server such as Keycloak ([external-auth.md](external-auth.md)). Step 7 is not built yet.
 
 See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
@@ -71,7 +71,8 @@ Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP a
 | 3 | `emailOTP` (the email's link carries the code to a frontend page; no `magicLink`, which logs in on a `GET`) | [passwordless.md](passwordless.md#email-link-or-code) |
 | 4 | `passkey` (`@better-auth/passkey`), behind our `/auth/passkeys/*` endpoints; the challenge travels in the body | [passwordless.md](passwordless.md#passkeys) |
 | 5 | `twoFactor` (TOTP, backup codes), behind our `/auth/two-factor/*` endpoints; the login's ticket travels in the body; `ub_auth.two_factor()` for SQL | [two-factor.md](two-factor.md#how-it-is-built) |
-| 6 | The company apps: one Unobase app as the login server (`oidcProvider`), or Keycloak | [external-auth.md](external-auth.md) |
+| 6 | The company apps on Keycloak (or any OpenID Connect provider): external mode, the backend checks its access tokens (`jose`), without Better Auth | [external-auth.md](external-auth.md) |
+| 7 | One Unobase app as the company's login server instead of Keycloak: `@better-auth/oauth-provider` (the old `oidcProvider` plugin left Better Auth's core in 1.7), its `jwt` plugin, a login and a consent page | [external-auth.md](external-auth.md#later) |
 
 Each step: the plugin's tables in the auth migrations (in place), the schema test, integration tests, the client's methods, the demo, E2E.
 

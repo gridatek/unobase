@@ -176,7 +176,23 @@ type EndpointBody<
   ? []
   : [body: EndpointFor<E, M, P>['body']];
 
-export type AuthMode = 'cookie' | 'token';
+/**
+ * - `cookie`, `token`: the backend's own sessions (default mode, docs/authentication.md).
+ * - `external`: the backend's login server (docs/external-auth.md): {@link AuthApi.login} goes there and back; its
+ *   access token is sent as a Bearer token and refreshed before it expires.
+ */
+export type AuthMode = 'cookie' | 'token' | 'external';
+
+/** How to log in to the backend (`GET /auth/config`). */
+export type AuthConfig =
+  | { mode: 'default' }
+  | {
+      mode: 'external';
+      /** The login server's issuer, as browsers reach it. */
+      issuer: string;
+      /** The frontend's public client at the login server. */
+      clientId: string;
+    };
 
 export interface ClientOptions {
   /** Backend URL, e.g. `http://localhost:10101`. Default: same origin (`''`). */
@@ -186,10 +202,20 @@ export interface ClientOptions {
    * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<baseUrl>/storage/public`.
    */
   storageUrl?: string;
-  /** Default: `cookie` in a browser, `token` elsewhere. */
+  /** Default: `cookie` in a browser, `token` elsewhere. `external` for a backend in external mode. */
   auth?: AuthMode;
-  /** Initial session token (token mode), e.g. one saved from an earlier login. */
+  /**
+   * Initial session token (token mode), e.g. one saved from an earlier login. External mode: an access token got
+   * elsewhere (a script, a test), used as is, without login or refresh.
+   */
   token?: string | null;
+  /** External mode: the frontend's client at the login server. Default: the backend's (`GET /auth/config`). */
+  clientId?: string;
+  /**
+   * External mode: where the login server sends the browser back, registered at the login server. Default: the
+   * app's root, `<origin>/`; the client then goes back to the page that called {@link AuthApi.login}.
+   */
+  redirectUri?: string;
   /** Custom `fetch` implementation. Default: the global `fetch`. */
   fetch?: typeof fetch;
   /** WebSocket implementation for live channels. Default: the global `WebSocket` (browsers, Node 22+). */
@@ -227,6 +253,8 @@ interface Transport {
   request<T>(method: string, path: string, body?: RequestBody): Promise<T>;
   send(method: string, path: string, body?: RequestBody): Promise<Response>;
   setSession(session: Session | null): void;
+  /** External mode's login (docs/external-auth.md); null in the other modes. */
+  readonly external: ExternalLogin | null;
 }
 
 export class UnobaseClient<
@@ -243,6 +271,8 @@ export class UnobaseClient<
   private readonly fetchFn: typeof fetch;
   readonly mode: AuthMode;
   private sessionToken: string | null;
+  /** External mode's login and access token (docs/external-auth.md); null in the other modes. */
+  readonly external: ExternalLogin | null;
 
   constructor(options: ClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
@@ -256,6 +286,20 @@ export class UnobaseClient<
     if (!f)
       throw new Error('Unobase client: no fetch implementation available');
     this.fetchFn = f.bind(globalThis);
+    this.external =
+      this.mode === 'external'
+        ? new ExternalLogin({
+            baseUrl: this.baseUrl,
+            fetch: this.fetchFn,
+            clientId: options.clientId,
+            redirectUri: options.redirectUri,
+            token: options.token ?? null,
+            changed: (change) => {
+              if (change === 'token') this.realtime.tokenChanged();
+              else this.realtime.sessionChanged(change === 'login');
+            },
+          })
+        : null;
     this.auth = new AuthApi(this);
     this.storage = new StorageApi(this);
     const WebSocketImpl =
@@ -272,14 +316,21 @@ export class UnobaseClient<
             );
           return new WebSocketImpl(url);
         },
-        token: () => (this.mode === 'token' ? this.sessionToken : null),
+        token: () =>
+          this.external
+            ? this.external.token
+            : this.mode === 'token'
+              ? this.sessionToken
+              : null,
       },
     );
   }
 
-  /** The current session token (token mode only; always `null` in cookie mode). */
+  /**
+   * The current session token (token mode; always `null` in cookie mode), or external mode's access token.
+   */
   get token(): string | null {
-    return this.sessionToken;
+    return this.external ? this.external.token : this.sessionToken;
   }
 
   set token(value: string | null) {
@@ -389,9 +440,8 @@ export class UnobaseClient<
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
-    if (this.mode === 'token' && this.sessionToken) {
-      headers['Authorization'] = `Bearer ${this.sessionToken}`;
-    }
+    const bearer = await this.bearer();
+    if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
 
     const response = await this.fetchFn(this.baseUrl + path, {
       method,
@@ -401,6 +451,12 @@ export class UnobaseClient<
     });
     if (!response.ok) throw await toError(response);
     return response;
+  }
+
+  /** The token to send: token mode's session token, or external mode's access token (refreshed when near expiry). */
+  private async bearer(): Promise<string | null> {
+    if (this.external) return this.external.accessToken();
+    return this.mode === 'token' ? this.sessionToken : null;
   }
 
   /** Called by {@link AuthApi} after signup/login/logout. */
@@ -416,9 +472,8 @@ export class UnobaseClient<
     signal: AbortSignal,
   ): Promise<Response> {
     const headers: Record<string, string> = { ...extraHeaders };
-    if (this.mode === 'token' && this.sessionToken) {
-      headers['Authorization'] = `Bearer ${this.sessionToken}`;
-    }
+    const bearer = await this.bearer();
+    if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
     const response = await this.fetchFn(this.baseUrl + path, {
       method: 'GET',
       headers,
@@ -617,7 +672,25 @@ export class AuthApi {
    * With two-factor on for the account: a {@link TwoFactorChallenge}, no session yet (then
    * {@link verifyTwoFactor}).
    */
-  async login(email: string, password: string): Promise<LoginResult> {
+  login(email: string, password: string): Promise<LoginResult>;
+  /**
+   * External mode (docs/external-auth.md): the browser leaves for the login server's page and comes back logged in,
+   * to the current page or `redirect` (a path of the app). The login server knows the user already when another app
+   * logged them in: it sends the browser straight back. Never resolves: the page leaves.
+   */
+  login(options?: { redirect?: string }): Promise<never>;
+  async login(
+    emailOrOptions?: string | { redirect?: string },
+    password?: string,
+  ): Promise<LoginResult> {
+    if (typeof emailOrOptions !== 'string') {
+      if (!this.client.external)
+        throw new Error(
+          'Unobase client: login() without a password is for external mode (auth: "external")',
+        );
+      return this.client.external.login(emailOrOptions?.redirect);
+    }
+    const email = emailOrOptions;
     return this.#loggedIn(
       await this.client.request<LoginResult>('POST', '/auth/login', {
         email,
@@ -648,8 +721,15 @@ export class AuthApi {
     return session;
   }
 
-  /** Ends the session on the backend and forgets it locally. */
+  /**
+   * Ends the session on the backend and forgets it locally. External mode: forgets the tokens and ends the login
+   * server's session (its page, then back to the app): logged out of every app.
+   */
   async logout(): Promise<void> {
+    if (this.client.external) {
+      await this.client.external.logout();
+      return;
+    }
     try {
       await this.client.request<void>('POST', '/auth/logout');
     } finally {
@@ -712,6 +792,11 @@ export class AuthApi {
         login,
       ),
     );
+  }
+
+  /** How to log in to the backend: its own accounts (`default`), or a login server (`external`, docs/external-auth.md). */
+  config(): Promise<AuthConfig> {
+    return this.client.request<AuthConfig>('GET', '/auth/config');
   }
 
   /** The ways to log in the backend offers: email and password, and the login providers (docs/social-login.md). */
@@ -1000,6 +1085,14 @@ export class RealtimeApi {
     this.handlers.clear();
     this.disconnect();
     this.socket.close();
+  }
+
+  /**
+   * Called by the client when external mode's access token was refreshed: the socket gets it. The stream reconnects
+   * with it when the backend closes it, at the old token's expiry.
+   */
+  tokenChanged(): void {
+    this.socket.tokenChanged();
   }
 
   /** Called by the client after login and logout. */
@@ -1396,6 +1489,13 @@ class LiveSocket {
     this.disconnect();
   }
 
+  /** The same user's new access token (external mode): the socket stays open, with its channels. */
+  tokenChanged(): void {
+    const token = this.transport.token();
+    if (token && this.ws && this.ready)
+      this.ws.send(JSON.stringify({ type: 'auth', token }));
+  }
+
   sessionChanged(loggedIn: boolean): void {
     this.disconnect();
     this.loggedOut = !loggedIn;
@@ -1539,6 +1639,11 @@ export interface FrontendConfig {
   backendUrl: string;
   /** Where public files are read from (ClientOptions.storageUrl). Empty: from the backend. */
   storageUrl: string;
+  /**
+   * External mode (docs/external-auth.md): this frontend's client at the login server (ClientOptions.clientId), when
+   * it isn't the backend's. Empty: the backend's.
+   */
+  authClientId: string;
 }
 
 /**
@@ -1558,7 +1663,7 @@ export async function loadConfig(
   const response = await fetchFn(target, { cache: 'no-store' });
   const type = response.headers.get('Content-Type') ?? '';
   if (response.status === 404 || (response.ok && type.includes('text/html'))) {
-    return { backendUrl: '', storageUrl: '' };
+    return { backendUrl: '', storageUrl: '', authClientId: '' };
   }
   if (!response.ok) {
     throw new Error(`Unobase client: ${url}: HTTP ${response.status}`);
@@ -1566,16 +1671,21 @@ export async function loadConfig(
   const body = (await response.json()) as {
     backendUrl?: unknown;
     storageUrl?: unknown;
+    authClientId?: unknown;
   };
   const backendUrl = body.backendUrl ?? '';
   const storageUrl = body.storageUrl ?? '';
+  const authClientId = body.authClientId ?? '';
   if (typeof backendUrl !== 'string') {
     throw new Error(`Unobase client: ${url}: backendUrl must be a string`);
   }
   if (typeof storageUrl !== 'string') {
     throw new Error(`Unobase client: ${url}: storageUrl must be a string`);
   }
-  return { backendUrl, storageUrl };
+  if (typeof authClientId !== 'string') {
+    throw new Error(`Unobase client: ${url}: authClientId must be a string`);
+  }
+  return { backendUrl, storageUrl, authClientId };
 }
 
 /** Creates a client. See {@link ClientOptions}; the type parameters type `rpc` and the custom endpoints. */
@@ -1623,4 +1733,327 @@ async function toError(response: Response): Promise<UnobaseError> {
     // not JSON
   }
   return new UnobaseError(response.status, code, message);
+}
+
+/** The access token, how to refresh it, and the ID token for the login server's logout. */
+interface TokenSet {
+  accessToken: string;
+  refreshToken: string | null;
+  idToken: string | null;
+  /** Milliseconds since the epoch. */
+  expiresAt: number;
+}
+
+/** The login server, from the backend's `/auth/config` and the server's discovery document. */
+interface LoginServer {
+  clientId: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  endSessionEndpoint: string | null;
+}
+
+/** A login on its way to the login server and back (sessionStorage). */
+interface PendingLogin {
+  state: string;
+  verifier: string;
+  redirectUri: string;
+  /** The app's page to go back to. */
+  returnTo: string;
+}
+
+const PENDING_KEY = 'unobase.external.login';
+const TOKENS_KEY = 'unobase.external.tokens';
+/** Refresh this long before the access token expires. */
+const REFRESH_BEFORE_MS = 30_000;
+
+/**
+ * External mode's login (docs/external-auth.md): the authorization code flow with PKCE, as a public client, at the
+ * backend's login server (Keycloak, any OpenID Connect provider). The tokens are kept for the browser tab
+ * (sessionStorage), the access token refreshed before it expires. A page load checks the login server's session with a
+ * refresh: logged out of another app, logged out here.
+ */
+class ExternalLogin {
+  #tokens: TokenSet | null = null;
+  #server: Promise<LoginServer> | null = null;
+  #refreshing: Promise<void> | null = null;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  readonly #ready: Promise<void>;
+
+  constructor(
+    private readonly deps: {
+      baseUrl: string;
+      fetch: typeof fetch;
+      clientId: string | undefined;
+      redirectUri: string | undefined;
+      token: string | null;
+      changed: (change: 'login' | 'token' | 'logout') => void;
+    },
+  ) {
+    if (deps.token) {
+      // Given as is (a script, a test): no login, no refresh.
+      this.#tokens = {
+        accessToken: deps.token,
+        refreshToken: null,
+        idToken: null,
+        expiresAt: Infinity,
+      };
+      this.#ready = Promise.resolve();
+    } else {
+      this.#ready = this.#start().catch(() => this.#clear());
+    }
+  }
+
+  /** The current access token, or null. */
+  get token(): string | null {
+    return this.#tokens?.accessToken ?? null;
+  }
+
+  /** The access token for a request: after the page's login completed, refreshed when near expiry. */
+  async accessToken(): Promise<string | null> {
+    await this.#ready;
+    if (
+      this.#tokens &&
+      this.#tokens.expiresAt - Date.now() < REFRESH_BEFORE_MS / 2
+    )
+      await this.#refresh();
+    return this.#tokens?.accessToken ?? null;
+  }
+
+  async login(returnTo: string | undefined): Promise<never> {
+    const storage = sessionStorageOrNull();
+    if (!storage || typeof location === 'undefined') {
+      throw new Error(
+        'Unobase client: external mode logs in from a browser (or give it an access token: token)',
+      );
+    }
+    const server = await this.#loginServer();
+    const verifier = randomString();
+    const pending: PendingLogin = {
+      state: randomString(),
+      verifier,
+      redirectUri: this.#redirectUri(),
+      returnTo: returnTo ?? location.pathname + location.search + location.hash,
+    };
+    storage.setItem(PENDING_KEY, JSON.stringify(pending));
+    const url = new URL(server.authorizationEndpoint);
+    url.search = new URLSearchParams({
+      client_id: server.clientId,
+      response_type: 'code',
+      scope: 'openid profile email',
+      redirect_uri: pending.redirectUri,
+      state: pending.state,
+      code_challenge: await sha256(verifier),
+      code_challenge_method: 'S256',
+    }).toString();
+    location.assign(url.toString());
+    return new Promise<never>(() => undefined);
+  }
+
+  async logout(): Promise<void> {
+    await this.#ready;
+    const idToken = this.#tokens?.idToken ?? null;
+    this.#clear();
+    this.deps.changed('logout');
+    if (typeof location === 'undefined') return;
+    const server = await this.#loginServer();
+    if (!server.endSessionEndpoint) return;
+    const url = new URL(server.endSessionEndpoint);
+    url.search = new URLSearchParams({
+      client_id: server.clientId,
+      post_logout_redirect_uri: this.#redirectUri(),
+      ...(idToken ? { id_token_hint: idToken } : {}),
+    }).toString();
+    location.assign(url.toString());
+  }
+
+  /** On page load: the end of a login (`?code=…&state=…`), or the tokens kept for this tab, checked. */
+  async #start(): Promise<void> {
+    const storage = sessionStorageOrNull();
+    if (!storage || typeof location === 'undefined') return;
+    const params = new URLSearchParams(location.search);
+    const pending = parse<PendingLogin>(storage.getItem(PENDING_KEY));
+    if (pending && params.get('state') === pending.state) {
+      storage.removeItem(PENDING_KEY);
+      history.replaceState(null, '', pending.returnTo);
+      const code = params.get('code');
+      if (!code) return; // cancelled, or refused by the login server (?error=…)
+      const server = await this.#loginServer();
+      await this.#token(server, {
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: pending.redirectUri,
+        code_verifier: pending.verifier,
+      });
+      this.deps.changed('login');
+      return;
+    }
+    const saved = parse<TokenSet>(storage.getItem(TOKENS_KEY));
+    if (!saved) return;
+    this.#tokens = saved;
+    await this.#refresh();
+    if (this.#tokens) this.deps.changed('login');
+  }
+
+  /** A new access token with the refresh token; the login server's session ended: logged out. Once at a time. */
+  #refresh(): Promise<void> {
+    if (!this.#refreshing) {
+      this.#refreshing = (async () => {
+        const refreshToken = this.#tokens?.refreshToken;
+        if (!refreshToken) {
+          if (this.#tokens && this.#tokens.expiresAt <= Date.now())
+            this.#loggedOut();
+          return;
+        }
+        try {
+          await this.#token(await this.#loginServer(), {
+            grant_type: 'refresh_token',
+            refresh_token: refreshToken,
+          });
+          this.deps.changed('token');
+        } catch (e) {
+          if (e instanceof UnobaseError && e.status >= 400 && e.status < 500)
+            this.#loggedOut();
+          else this.#schedule(10_000); // the login server can't be reached: try again
+        }
+      })().finally(() => (this.#refreshing = null));
+    }
+    return this.#refreshing;
+  }
+
+  async #token(
+    server: LoginServer,
+    form: Record<string, string>,
+  ): Promise<void> {
+    const response = await this.deps.fetch(server.tokenEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: server.clientId,
+        ...form,
+      }).toString(),
+    });
+    const body = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    if (!response.ok || typeof body['access_token'] !== 'string') {
+      throw new UnobaseError(
+        response.ok ? 502 : response.status,
+        String(body['error'] ?? 'login_failed'),
+        String(
+          body['error_description'] ?? 'The login server refused the login',
+        ),
+      );
+    }
+    const expiresIn =
+      typeof body['expires_in'] === 'number' ? body['expires_in'] : 300;
+    this.#tokens = {
+      accessToken: body['access_token'],
+      refreshToken:
+        typeof body['refresh_token'] === 'string'
+          ? body['refresh_token']
+          : (this.#tokens?.refreshToken ?? null),
+      idToken:
+        typeof body['id_token'] === 'string'
+          ? body['id_token']
+          : (this.#tokens?.idToken ?? null),
+      expiresAt: Date.now() + expiresIn * 1000,
+    };
+    sessionStorageOrNull()?.setItem(TOKENS_KEY, JSON.stringify(this.#tokens));
+    this.#schedule(
+      Math.max(this.#tokens.expiresAt - Date.now() - REFRESH_BEFORE_MS, 5_000),
+    );
+  }
+
+  #schedule(delayMs: number): void {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.#refresh(), delayMs);
+  }
+
+  #loggedOut(): void {
+    this.#clear();
+    this.deps.changed('logout');
+  }
+
+  #clear(): void {
+    this.#tokens = null;
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    sessionStorageOrNull()?.removeItem(TOKENS_KEY);
+  }
+
+  #redirectUri(): string {
+    return this.deps.redirectUri ?? `${location.origin}/`;
+  }
+
+  #loginServer(): Promise<LoginServer> {
+    this.#server ??= (async () => {
+      const get = async (url: string) => {
+        const response = await this.deps.fetch(url, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw await toError(response);
+        return (await response.json()) as Record<string, unknown>;
+      };
+      const config = (await get(
+        `${this.deps.baseUrl}/auth/config`,
+      )) as AuthConfig;
+      if (config.mode !== 'external') {
+        throw new Error(
+          'Unobase client: the backend is not in external mode (auth: "external")',
+        );
+      }
+      const discovery = await get(
+        `${config.issuer}/.well-known/openid-configuration`,
+      );
+      return {
+        clientId: this.deps.clientId ?? config.clientId,
+        authorizationEndpoint: String(discovery['authorization_endpoint']),
+        tokenEndpoint: String(discovery['token_endpoint']),
+        endSessionEndpoint:
+          typeof discovery['end_session_endpoint'] === 'string'
+            ? discovery['end_session_endpoint']
+            : null,
+      };
+    })();
+    this.#server.catch(() => (this.#server = null)); // try again next time
+    return this.#server;
+  }
+}
+
+function sessionStorageOrNull(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null; // blocked (privacy settings)
+  }
+}
+
+function parse<T>(text: string | null): T | null {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
+function base64url(bytes: Uint8Array): string {
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** 32 random bytes, base64url: PKCE's verifier, the state. */
+function randomString(): string {
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/** PKCE's challenge: SHA-256 of the verifier, base64url. */
+async function sha256(text: string): Promise<string> {
+  return base64url(
+    new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
+    ),
+  );
 }
