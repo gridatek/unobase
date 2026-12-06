@@ -136,6 +136,17 @@ async function loginThroughApp(
 }
 
 describe('the login server', () => {
+  test('its signing key exists from startup: logins at once all get tokens signed with it', async () => {
+    const [before] = await db.owner`SELECT count(*)::int AS n FROM ub_auth.jwks`;
+    assert.equal(before!.n, 1);
+    const users = await Promise.all([signup(), signup(), signup()]);
+    const tokens = await Promise.all(users.map((user) => loginThroughApp(user.token)));
+    const kids = tokens.map((t) => JSON.parse(Buffer.from(t.access_token.split('.')[0]!, 'base64url').toString()).kid);
+    assert.equal(new Set(kids).size, 1);
+    const [after] = await db.owner`SELECT count(*)::int AS n FROM ub_auth.jwks`;
+    assert.equal(after!.n, 1);
+  });
+
   test('discovery: its endpoints under /auth, open to apps on other origins', async () => {
     const response = await fetch(`${base}/auth/.well-known/openid-configuration`, { headers: { Origin: APP } });
     assert.equal(response.status, 200);

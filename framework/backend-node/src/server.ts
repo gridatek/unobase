@@ -70,7 +70,7 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
   const store = createFileStore(config.storage);
   const publicStore = createPublicFileStore(config.storage);
   log(`storage = ${store.description}, public files: ${publicStore.description}`);
-  const { app, realtime, live, external } = createApp({ config, db, store, publicStore });
+  const { app, realtime, live, external, auth } = createApp({ config, db, store, publicStore });
   for (const warning of config.warnings) {
     log(`warning: ${warning}`);
   }
@@ -83,6 +83,16 @@ export async function start(options: StartOptions = {}): Promise<RunningServer> 
       throw e;
     }
     log(`auth = external, issuer ${external.issuer}`);
+  }
+  if (auth && config.auth.loginServer) {
+    // The login server (docs/login-server.md): its signing key before the first token.
+    try {
+      await auth.startLoginServer();
+    } catch (e) {
+      await db.close();
+      throw e;
+    }
+    log(`login server = on, issuer ${config.backendUrl}/auth`);
   }
   const mailer = createMailer(config.email);
   log(`email = ${mailer.description}`);

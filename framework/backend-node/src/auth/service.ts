@@ -581,6 +581,18 @@ export class AuthService implements Sessions {
     return this.#auth;
   }
 
+  /**
+   * The login server (docs/login-server.md), at startup: its signing key, made now if there is none. Better Auth would
+   * make it at the first token, once per request racing for it: tokens signed with keys the apps haven't fetched yet.
+   * Under a lock, so that instances starting together make one.
+   */
+  async startLoginServer(): Promise<void> {
+    await this.#db.asSystem(async (sql) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext('ub_auth.jwks'))`;
+      await this.#auth.api.getJwks();
+    });
+  }
+
   /** Creates the account and sends the verification email; then a session, unless one must wait. */
   async signup(email: unknown, password: unknown): Promise<Session> {
     const normalized = normalizeEmail(email);
