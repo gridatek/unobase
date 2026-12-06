@@ -119,7 +119,7 @@ The client keeps the token in memory, refreshes it before it expires, sends it w
 
 ## Database: framework migration V9
 
-The same migration as social login ([social-login.md](social-login.md#database-framework-migration-v9)): `ub_auth.identities`, `password_hash` nullable, `name`. External mode adds:
+Social login needed no migration: its accounts are rows of `ub_auth.accounts` ([social-login.md](social-login.md#one-account-several-ways-to-log-in)), which serves external mode too (one `external` account per user). External mode adds:
 
 | Change | Purpose |
 |---|---|
@@ -142,7 +142,7 @@ A new migration, not an edit: V1–V8 are released ([migrations.md](migrations.m
 
 ## Build order
 
-After [social login](social-login.md#build-order), which brings migration V9, the identities, the token checks and Keycloak in Compose:
+After [social login](better-auth.md#plugins-in-build-order), which brings the accounts, the token checks and Keycloak in Compose:
 
 1. External mode's token checks and the users copy, with integration tests.
 2. `/auth/config`, the endpoints off in external mode, roles from the token.

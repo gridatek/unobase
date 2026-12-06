@@ -32,7 +32,10 @@ test('defaults', () => {
     sessionDays: 30,
     cookieSecure: true,
     requireVerifiedEmail: false,
+    passwordLogin: true,
+    providers: {},
   });
+  assert.equal(config.backendUrl, config.appUrl);
   assert.equal(config.appUrl, 'https://app.example.com');
   assert.equal(config.storage.type, 'local');
   assert.equal(config.storage.local.path, resolve('data/storage'));
@@ -245,4 +248,64 @@ test('the app URL, for the links in emails: http(s), no trailing slash; verified
     );
   }
   assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_REQUIRE_VERIFIED_EMAIL: 'true' }).auth.requireVerifiedEmail, true);
+});
+
+test('login providers: on when their settings are set, all of them required; password login can be turned off', () => {
+  const config = loadConfig({
+    ...REQUIRED,
+    UB_BACKEND_URL: 'https://api.example.com',
+    UB_AUTH_GOOGLE_CLIENT_ID: 'g-id',
+    UB_AUTH_GOOGLE_CLIENT_SECRET: 'g-secret',
+    UB_AUTH_MICROSOFT_CLIENT_ID: 'm-id',
+    UB_AUTH_MICROSOFT_CLIENT_SECRET: 'm-secret',
+    UB_AUTH_APPLE_CLIENT_ID: 'com.example.web',
+    UB_AUTH_APPLE_TEAM_ID: 'TEAM',
+    UB_AUTH_APPLE_KEY_ID: 'KEY',
+    UB_AUTH_APPLE_PRIVATE_KEY: 'line1\nline2',
+    UB_AUTH_OIDC_ISSUER: 'https://sso.example.com/realms/app',
+    UB_AUTH_OIDC_CLIENT_ID: 'o-id',
+    UB_AUTH_OIDC_CLIENT_SECRET: 'o-secret',
+    UB_AUTH_PASSWORD_LOGIN: 'false',
+  });
+  assert.equal(config.backendUrl, 'https://api.example.com');
+  assert.equal(config.auth.passwordLogin, false);
+  assert.deepEqual(config.auth.providers, {
+    google: { clientId: 'g-id', clientSecret: 'g-secret' },
+    microsoft: { clientId: 'm-id', clientSecret: 'm-secret', tenant: 'common' },
+    apple: { clientId: 'com.example.web', teamId: 'TEAM', keyId: 'KEY', privateKey: 'line1\nline2' },
+    oidc: {
+      issuer: 'https://sso.example.com/realms/app',
+      clientId: 'o-id',
+      clientSecret: 'o-secret',
+      name: 'Single sign-on',
+    },
+  });
+
+  assert.throws(
+    () =>
+      loadConfig({
+        ...REQUIRED,
+        UB_BACKEND_URL: 'https://api.example.com/',
+        UB_AUTH_GITHUB_CLIENT_ID: 'id',
+        UB_AUTH_OIDC_ISSUER: 'https://sso.example.com/',
+      }),
+    (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [
+        'UB_BACKEND_URL must be an http(s) URL without a trailing slash, got: https://api.example.com/',
+        'UB_AUTH_GITHUB_CLIENT_SECRET is required',
+        'UB_AUTH_OIDC_CLIENT_ID is required',
+        'UB_AUTH_OIDC_CLIENT_SECRET is required',
+        'UB_AUTH_OIDC_ISSUER must be an http(s) URL without a trailing slash, got: https://sso.example.com/',
+      ]);
+      return true;
+    },
+  );
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, UB_AUTH_PASSWORD_LOGIN: 'false' }),
+    (e: unknown) =>
+      e instanceof ConfigError &&
+      e.problems[0] ===
+        'UB_AUTH_PASSWORD_LOGIN=false needs a login provider (docs/social-login.md): nobody could log in',
+  );
 });

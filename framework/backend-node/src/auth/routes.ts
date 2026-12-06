@@ -4,6 +4,7 @@ import { deleteCookie, setCookie } from 'hono/cookie';
 import type { UnobaseConfig } from '../config.ts';
 import { type UnobaseEnv, requireUser } from '../context.ts';
 import { ApiError } from '../errors.ts';
+import { providerList } from './better-auth.ts';
 import type { AuthService, Session } from './service.ts';
 import { readToken } from './tokens.ts';
 
@@ -13,7 +14,8 @@ import { readToken } from './tokens.ts';
  * Signup and login set an HttpOnly, SameSite=Lax session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
-export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: UnobaseConfig['auth']): void {
+export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: UnobaseConfig): void {
+  const config = unobase.auth;
   const withCookie = (c: Context, session: Session, status: 200 | 201) => {
     if (session.token === null) {
       // UB_AUTH_REQUIRE_VERIFIED_EMAIL: the account exists, the session comes after the email is confirmed.
@@ -31,14 +33,57 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
     return c.json({ user: session.user, token: session.token }, status);
   };
 
-  app.post('/auth/signup', async (c) => {
-    const { email, password } = await body(c, 'email and password');
-    return withCookie(c, await auth.signup(email, password), 201);
+  // The login buttons to show (docs/social-login.md).
+  app.get('/auth/providers', (c) =>
+    c.json({ password: config.passwordLogin, providers: providerList(config.providers) }),
+  );
+
+  // Starts a provider login in the browser that opens it (docs/social-login.md): the state cookie Better Auth binds the
+  // login to is set here, then the provider's page. `mode=token` (mobile, other clients): back through /finish.
+  app.get('/auth/providers/:provider/login', async (c) => {
+    const provider = c.req.param('provider');
+    if (!providerList(config.providers).some((p) => p.id === provider)) {
+      throw new ApiError(404, 'not_found', `No login provider ${provider}`);
+    }
+    const path = frontendPath(c.req.query('redirect'));
+    const callbackURL =
+      c.req.query('mode') === 'token'
+        ? `${unobase.backendUrl}/auth/providers/finish?redirect=${encodeURIComponent(path)}`
+        : `${unobase.appUrl}${path}`;
+    const started = await auth.betterAuth.api.signInSocial({
+      body: { provider, callbackURL, errorCallbackURL: `${unobase.appUrl}/login`, disableRedirect: true },
+      headers: c.req.raw.headers,
+      asResponse: true,
+    });
+    const { url } = (await started.json()) as { url: string };
+    const response = new Response(null, { status: 302, headers: { Location: url } });
+    for (const cookie of started.headers.getSetCookie()) response.headers.append('Set-Cookie', cookie);
+    return response;
   });
 
-  app.post('/auth/login', async (c) => {
-    const { email, password } = await body(c, 'email and password');
-    return withCookie(c, await auth.login(email, password), 200);
+  // Token mode (docs/social-login.md): a provider login comes back here (its callbackURL); the session it opened, from
+  // the cookie, becomes a one-time code for the frontend, which exchanges it at /auth/one-time-token/verify.
+  app.get('/auth/providers/finish', async (c) => {
+    const code = await auth.oneTimeCode(readToken(c, config.cookieName));
+    if (code === null) {
+      return c.redirect(`${unobase.appUrl}/login?error=no_session`, 302);
+    }
+    // The session goes to the client with the code: none stays in this browser.
+    deleteCookie(c, config.cookieName, { httpOnly: true, secure: config.cookieSecure, sameSite: 'Lax', path: '/' });
+    const target = new URL(`${unobase.appUrl}${frontendPath(c.req.query('redirect'))}`);
+    target.searchParams.set('login_code', code);
+    return c.redirect(target.toString(), 302);
+  });
+
+  // Email links: also for users a provider created without a verified email.
+  app.post('/auth/verify-email', async (c) => {
+    const { token } = await body(c, 'token');
+    return c.json(await auth.verifyEmail(token));
+  });
+
+  app.post('/auth/resend-verification', async (c) => {
+    await auth.resendVerification(requireUser(c));
+    return c.body(null, 204);
   });
 
   app.post('/auth/logout', async (c) => {
@@ -54,14 +99,19 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
 
   app.get('/auth/me', (c) => c.json(requireUser(c)));
 
-  app.post('/auth/verify-email', async (c) => {
-    const { token } = await body(c, 'token');
-    return c.json(await auth.verifyEmail(token));
+  // UB_AUTH_PASSWORD_LOGIN=false: no email and password; these answer 404.
+  if (!config.passwordLogin) {
+    return;
+  }
+
+  app.post('/auth/signup', async (c) => {
+    const { email, password } = await body(c, 'email and password');
+    return withCookie(c, await auth.signup(email, password), 201);
   });
 
-  app.post('/auth/resend-verification', async (c) => {
-    await auth.resendVerification(requireUser(c));
-    return c.body(null, 204);
+  app.post('/auth/login', async (c) => {
+    const { email, password } = await body(c, 'email and password');
+    return withCookie(c, await auth.login(email, password), 200);
   });
 
   app.post('/auth/forgot-password', async (c) => {
@@ -75,6 +125,11 @@ export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, config: Uno
     await auth.resetPassword(token, password);
     return c.body(null, 204);
   });
+}
+
+/** Where to go back on the frontend: a path (`/projects`), else `/`. Never another site (no open redirect). */
+export function frontendPath(redirect: string | undefined): string {
+  return redirect && /^\/(?![/\\])/.test(redirect) ? redirect : '/';
 }
 
 async function body(c: Context, fields: string): Promise<Record<string, unknown>> {

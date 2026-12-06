@@ -2,7 +2,7 @@
 
 > Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`), on [Better Auth](better-auth.md) since 2026-12-06.
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…: design) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
+See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
 
 ## Decisions
 
@@ -18,7 +18,7 @@ The auth tables come with the framework's SQL (`framework/sql/migrations/`), app
 | Table | Purpose |
 |---|---|
 | `ub_auth.users` | Email, name, `email_verified` (the address was confirmed), dates |
-| `ub_auth.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); later, social providers |
+| `ub_auth.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
 | `ub_auth.sessions` | Logged-in sessions — allows logout |
 | `ub_auth.verifications` | The links sent by email (verification, password reset): single use, with an expiry (`V7__auth_email_verification.sql`) |
 | `ub_auth.rate_limits` | Better Auth's rate limits, shared by every backend instance |

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 
 import { authRoutes } from './auth/routes.ts';
+import { SOCIAL_PATHS } from './auth/better-auth.ts';
 import { AuthService } from './auth/service.ts';
 import { readToken } from './auth/tokens.ts';
 import type { UnobaseConfig } from './config.ts';
@@ -51,6 +52,11 @@ export function isOpenPath(path: string): boolean {
     path === '/auth/verify-email' ||
     path === '/auth/forgot-password' ||
     path === '/auth/reset-password' ||
+    // Login providers (docs/social-login.md): the buttons, starting a login, coming back, token mode's code.
+    path === '/auth/providers' ||
+    path.startsWith('/auth/providers/') ||
+    (SOCIAL_PATHS.open as readonly string[]).includes(path) ||
+    SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix)) ||
     path === '/rpc' ||
     path.startsWith('/rpc/') ||
     path === '/actuator/health' ||
@@ -113,7 +119,22 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     }
   });
 
-  authRoutes(app, auth, config.auth);
+  authRoutes(app, auth, config);
+  // Better Auth's own endpoints for login providers, and only these (docs/social-login.md).
+  const social = new Set<string>([...SOCIAL_PATHS.open, ...SOCIAL_PATHS.user]);
+  app.on(['GET', 'POST'], '/auth/*', (c, next) => {
+    if (!social.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
+      return next();
+    }
+    // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token.
+    const token = readToken(c, config.auth.cookieName);
+    if (!token || c.req.header('Authorization')) {
+      return auth.betterAuth.handler(c.req.raw);
+    }
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('Authorization', `Bearer ${token}`);
+    return auth.betterAuth.handler(new Request(c.req.raw, { headers }));
+  });
   rpcRoutes(app, functions, db);
   storageRoutes(app, db, { store, publicStore, limits: config.storage });
   realtimeRoutes(app, { db, auth, hub: realtime, config });

@@ -24,6 +24,21 @@ export interface Session {
   token: string;
 }
 
+/** The ways to log in the backend offers (`GET /auth/providers`): the buttons to show. */
+export interface LoginProviders {
+  /** Email and password login is on (`UB_AUTH_PASSWORD_LOGIN`). */
+  password: boolean;
+  /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
+  providers: { id: string; name: string }[];
+}
+
+/** One way the logged-in user can log in: `credential` (the password) or a provider (`google`, `oidc`, …). */
+export interface LoginMethod {
+  id: string;
+  provider: string;
+  createdAt: string;
+}
+
 /** A signup: no `token`, and no session, when the backend requires a confirmed address first. */
 export interface Signup {
   user: User;
@@ -172,6 +187,11 @@ export type RequestBody = object | FormData | Blob | undefined;
 interface Transport {
   /** Where public files are read from (ClientOptions.storageUrl). */
   readonly storageUrl: string;
+  /** The backend's URL (ClientOptions.baseUrl), for the pages the browser opens. */
+  readonly baseUrl: string;
+  readonly mode: AuthMode;
+  /** The session token (token mode). */
+  token: string | null;
   request<T>(method: string, path: string, body?: RequestBody): Promise<T>;
   send(method: string, path: string, body?: RequestBody): Promise<Response>;
   setSession(session: Session | null): void;
@@ -186,7 +206,7 @@ export class UnobaseClient<
   /** Realtime events (SSE): `client.realtime.on('user', 'project_created', handler)`. */
   readonly realtime: RealtimeApi;
 
-  private readonly baseUrl: string;
+  readonly baseUrl: string;
   readonly storageUrl: string;
   private readonly fetchFn: typeof fetch;
   readonly mode: AuthMode;
@@ -442,6 +462,100 @@ export class AuthApi {
   forgotPassword(email: string): Promise<void> {
     return this.client.request<void>('POST', '/auth/forgot-password', {
       email,
+    });
+  }
+
+  /** The ways to log in the backend offers: email and password, and the login providers (docs/social-login.md). */
+  providers(): Promise<LoginProviders> {
+    return this.client.request<LoginProviders>('GET', '/auth/providers');
+  }
+
+  /**
+   * Logs in with a provider (`google`, `github`, `oidc`, … from {@link providers}): the browser leaves for the
+   * provider's page, then comes back to `redirect`, a path of the app (default `/`), logged in. On an error, back to
+   * the app's `/login?error=<code>` (e.g. `account_not_linked`: log in with the password, then link the provider).
+   * In token mode, the app's page gets `?login_code=`: call {@link completeLogin} there. Answers the URL it opens;
+   * without a browser (`location`), opening it is the caller's job (e.g. a mobile app's auth session).
+   */
+  loginWith(provider: string, options: { redirect?: string } = {}): string {
+    const query = new URLSearchParams({ redirect: options.redirect ?? '/' });
+    if (this.client.mode === 'token') query.set('mode', 'token');
+    const url = `${this.client.baseUrl}/auth/providers/${encodeURIComponent(provider)}/login?${query}`;
+    browserLocation()?.assign(url);
+    return url;
+  }
+
+  /**
+   * Token mode: ends a provider login on the app's page it came back to. Exchanges the one-time `login_code` of the
+   * URL (default: the current page; valid one minute, once) for the session, and removes it from the address bar.
+   * Answers null when the URL has no code.
+   */
+  async completeLogin(url?: string): Promise<Session | null> {
+    const location = browserLocation();
+    const page = new URL(url ?? location?.href ?? '', 'http://localhost');
+    const code = page.searchParams.get('login_code');
+    if (!code) return null;
+    if (url === undefined && location && typeof history !== 'undefined') {
+      page.searchParams.delete('login_code');
+      history.replaceState(
+        history.state,
+        '',
+        page.pathname + page.search + page.hash,
+      );
+    }
+    const { session } = await this.client.request<{
+      session: { token: string };
+    }>('POST', '/auth/one-time-token/verify', { token: code });
+    this.client.token = session.token;
+    const user = await this.client.request<User>('GET', '/auth/me');
+    const result = { user, token: session.token };
+    this.client.setSession(result);
+    return result;
+  }
+
+  /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
+  async loginMethods(): Promise<LoginMethod[]> {
+    const accounts = await this.client.request<
+      { id: string; providerId: string; createdAt: string }[]
+    >('GET', '/auth/list-accounts');
+    return accounts.map((a) => ({
+      id: a.id,
+      provider: a.providerId,
+      createdAt: a.createdAt,
+    }));
+  }
+
+  /**
+   * Links a provider to the logged-in user (cookie mode, in a browser): the browser leaves for the provider's page,
+   * then comes back to `redirect` (default: this page). The provider's email must be the user's; an account of that
+   * provider linked to someone else is refused (`?error=account_already_linked_to_different_user`).
+   */
+  async link(
+    provider: string,
+    options: { redirect?: string } = {},
+  ): Promise<string> {
+    const location = browserLocation();
+    const back = new URL(
+      options.redirect ?? location?.href ?? '/',
+      location?.href ?? 'http://localhost',
+    ).toString();
+    const { url } = await this.client.request<{ url: string }>(
+      'POST',
+      '/auth/link-social',
+      {
+        provider,
+        callbackURL: back,
+        errorCallbackURL: back,
+      },
+    );
+    location?.assign(url);
+    return url;
+  }
+
+  /** Removes a way to log in (a provider from {@link loginMethods}). Never the last one. */
+  async unlink(provider: string): Promise<void> {
+    await this.client.request<unknown>('POST', '/auth/unlink-account', {
+      providerId: provider,
     });
   }
 
@@ -1239,15 +1353,22 @@ function isNamed(file: Blob): file is Blob & { name: string } {
   return typeof name === 'string' && name !== '';
 }
 
+/** The browser's address, when there is one. */
+function browserLocation(): Location | null {
+  return typeof location === 'undefined' ? null : location;
+}
+
 async function toError(response: Response): Promise<UnobaseError> {
   let code = 'http_error';
   let message = `Request failed (${response.status})`;
   try {
     const body = (await response.json()) as {
       error?: string;
+      code?: string;
       message?: string;
     };
-    code = body.error || code;
+    // Unobase answers { error, message }; Better Auth's endpoints (login providers) { code, message }.
+    code = body.error || body.code?.toLowerCase() || code;
     message = body.message || message;
   } catch {
     // not JSON

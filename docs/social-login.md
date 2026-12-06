@@ -1,166 +1,139 @@
 # Social login (Google, Facebook, …)
 
-> Status: **design, not built yet**. Built on [Better Auth](better-auth.md): this page keeps **the rules** (what users get, the security choices), and [better-auth.md](better-auth.md) says how they are built. Its own flows, tables and libraries below are replaced by Better Auth's.
+> Status: **built in the backend and the client** (2026-12-06, [Better Auth](better-auth.md) step 2). Next: the demo's buttons, and Keycloak in Compose for the E2E test.
 
-See also: [authentication.md](authentication.md) (email and password) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](client.md)
+See also: [authentication.md](authentication.md) (email and password) · [better-auth.md](better-auth.md) (what it is built on) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](client.md)
 
 ## The need
 
 A public app lets people sign up and log in with Google, Facebook, Apple, Microsoft or GitHub, as well as (or instead of) an email and a password. One person can use several of them on one account.
 
-This is the **default mode** (`UB_AUTH_MODE=default`): the app owns its accounts. Internal apps that share the company's accounts use [external mode](external-auth.md); there, Keycloak itself can offer "Log in with Google" (identity brokering), with nothing to build on our side.
+This is the **default mode**: the app owns its accounts. Internal apps that share the company's accounts use [external mode](external-auth.md); there, Keycloak itself can offer "Log in with Google" (identity brokering).
 
 ## One account, several ways to log in
 
 ```text
-ub_auth.users        id (the app's own UUID), email, name, password_hash (null: no password)
-ub_auth.identities   user_id → users, provider ('google', 'facebook', …), issuer, subject (the user's id there)
+ub_auth.users      id (the app's own UUID), email, name, email_verified
+ub_auth.accounts   user_id → users, provider_id ('credential' for the password, 'google', 'oidc', …), account_id (the user's id there)
 ```
 
-- **A password is one way to log in**, an identity another. A user can have a password, Google, both, or Google and GitHub.
+- **A password is one way to log in** (`provider_id = 'credential'`), a provider another. A user can have a password, Google, both, or Google and GitHub.
 - **Everything after login is unchanged:** a Unobase session (cookie or Bearer token), RLS, `ub_auth.user_id()`, roles, project tables referencing `ub_auth.users`.
-- A user is found again by `(issuer, subject)`, never by email: an email can change, or belong to someone else at another provider.
-- The same model serves [external mode](external-auth.md#the-users-table-a-local-copy), with one identity per user (`provider = 'external'`).
+- A user is found again by `(provider_id, account_id)`, never by email: an email can change, or belong to someone else at another provider.
+- No new table: these are Better Auth's tables, created by framework migration V1. The login flows in progress are rows of `ub_auth.verifications`.
 
 ## Providers
 
-| Provider | Protocol | Notes |
+| Provider | Id | Notes |
 |---|---|---|
-| **Google** | OpenID Connect | Verified email in the ID token |
-| **Microsoft** | OpenID Connect | Personal and work accounts (`UB_AUTH_MICROSOFT_TENANT`, default `common`); the issuer contains the account's tenant, checked against the token |
-| **Apple** | OpenID Connect | Sends the user back by `POST`; its client secret is a JWT the backend signs with the app's Apple key; the name comes only on the first login; the email may be a relay address (`…@privaterelay.appleid.com`) |
-| **GitHub** | OAuth 2 + API | No ID token: the user from `/user`, the verified primary email from `/user/emails` |
-| **Facebook** | OAuth 2 + Graph API | No ID token: the user from `/me?fields=id,name,email`; gives no "verified" flag (see [Linking](#linking-accounts)) |
-| **Any OpenID Connect provider** | OpenID Connect | `UB_AUTH_OIDC_*`: a provider found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
+| **Google** | `google` | Verified email in the ID token; the account chooser is always shown |
+| **Microsoft** | `microsoft` | Personal and work accounts (`UB_AUTH_MICROSOFT_TENANT`, default `common`) |
+| **Apple** | `apple` | Sends the user back by `POST`; its client secret is a JWT the backend signs with the app's Apple key at start (valid 150 days: restart at least that often); the name comes only on the first login; the email may be a relay address (`…@privaterelay.appleid.com`) |
+| **GitHub** | `github` | No ID token: the user and their verified primary email from GitHub's API |
+| **Facebook** | `facebook` | No ID token; gives no "verified" flag (see [Linking](#linking-accounts)) |
+| **Any OpenID Connect provider** | `oidc` | `UB_AUTH_OIDC_*`: found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
 
-Google, Microsoft and Apple are presets of the generic OpenID Connect provider: one implementation, a few settings each. GitHub and Facebook are small adapters (two HTTP calls each).
+A provider is on when its settings are set; the backend refuses to start when some are missing, and names them.
 
-A provider is on when its settings are set:
-
-| Variable | Example |
+| Variable | |
 |---|---|
-| `UB_AUTH_GOOGLE_CLIENT_ID`, `UB_AUTH_GOOGLE_CLIENT_SECRET` | From Google Cloud's console |
-| `UB_AUTH_MICROSOFT_CLIENT_ID`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common`, `consumers`, `organizations` or a tenant id |
-| `UB_AUTH_APPLE_CLIENT_ID`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY` | The Services ID, and the key to sign the client secret |
+| `UB_AUTH_GOOGLE_CLIENT_ID`, `_CLIENT_SECRET` | From Google Cloud's console |
+| `UB_AUTH_MICROSOFT_CLIENT_ID`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common` (default), `consumers`, `organizations` or a tenant id |
+| `UB_AUTH_APPLE_CLIENT_ID`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
 | `UB_AUTH_GITHUB_CLIENT_ID`, `_CLIENT_SECRET` | |
 | `UB_AUTH_FACEBOOK_CLIENT_ID`, `_CLIENT_SECRET` | |
-| `UB_AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label |
-| `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password (signup, login and the password endpoints answer 404). Default `true` |
+| `UB_AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label (default `Single sign-on`) |
+| `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
+| `UB_BACKEND_URL` | The API's public URL. Default `UB_APP_URL` (the frontend forwards `/auth` to the backend) |
 
-Each provider's redirect address is `UB_BACKEND_URL` + `/auth/providers/<provider>/callback`, registered once in its console. The backend refuses to start when a provider's settings are incomplete, and names the missing one.
+Each provider's redirect address is `UB_BACKEND_URL` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
 
 ## The login flow
 
-The backend runs it (the app owns the accounts, so the provider's tokens never reach the frontend):
+The backend runs it (the app owns the accounts: the provider's tokens never reach the frontend; they are stored encrypted with `UB_AUTH_SECRET`):
 
 ```text
-frontend                     backend                                   Google
+browser                                    backend                                Google
    │  GET /auth/providers/google/login?redirect=/projects
-   │ ──────────────────────────▶ │  saves the flow, sets the flow cookie
-   │ ◀───── 302 ──────────────── │
-   │  ───────────────────────────────────────────────────────────────▶ │  the user logs in, agrees
-   │  GET /auth/providers/google/callback?code=…&state=…               │
-   │ ──────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
-   │                             │  checks the ID token, finds or creates the user,
-   │                             │  opens a Unobase session
-   │ ◀── 302 UB_APP_URL/projects │  (session cookie, or ?login_code=… in token mode)
+   │ ─────────────────────────────────────▶ │  saves the flow, sets the state cookie
+   │ ◀───── 302 ─────────────────────────── │
+   │  ──────────────────────────────────────────────────────────────────────────▶ │  log in, agree
+   │  GET /auth/callback/google?code=…&state=…                                    │
+   │ ─────────────────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
+   │                                        │  checks the ID token, finds or creates the user,
+   │                                        │  opens a session
+   │ ◀── 302 UB_APP_URL/projects ────────── │  (session cookie; token mode: through /auth/providers/finish)
 ```
 
-- **The flow is stored in the database** (`ub_auth.login_flows`: state, PKCE verifier, nonce, where to go back, expiry 10 minutes, single use), so any instance can finish what another started, and no new secret is needed.
-- **Bound to the browser that started it:** a random flow cookie (httpOnly; `SameSite=Lax`, `None` for Apple's `POST`) whose hash is in the flow. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
-- **The ID token is checked** like any token: signature (the provider's published keys), issuer, audience, expiry, nonce.
-- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `UB_APP_URL`; anything else is ignored (no open redirect).
-- **Cookie mode (browsers):** the callback sets the session cookie, as login does.
-- **Token mode (mobile, other clients):** the callback adds `?login_code=…` (single use, 60 seconds); the client exchanges it with `POST /auth/providers/exchange` for the session token. Tokens never go in a URL.
-- **Errors** go back to the frontend too: `UB_APP_URL/login?error=<code>`, with `cancelled`, `account_exists`, `email_required`, `identity_in_use`, `provider_error`.
+- **Bound to the browser that started it:** the state cookie. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
+- **Checked:** state (single use, 10 minutes), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
+- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `UB_APP_URL`; anything else gives `/` (no open redirect).
+- **Cookie mode (browsers):** the callback sets the session cookie.
+- **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `UB_APP_URL/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
+- **Errors** go back to `UB_APP_URL/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
 
 ## Finding or creating the user
 
-On the callback, in one transaction:
-
-1. **The identity is known** `(issuer, subject)`: that user. Their email and name are updated if they changed at the provider (only when the provider says the email is verified).
-2. **Unknown identity, and a user has the same email:** see [Linking](#linking-accounts).
-3. **Unknown identity, no such user:** a new user, with the identity.
+1. **The provider account is known** `(provider_id, account_id)`: that user.
+2. **Unknown, and a user has the same email:** see [Linking](#linking-accounts).
+3. **Unknown, no such user:** a new user, with the account.
    - The provider says the email is verified: the user starts verified.
-   - It doesn't (Facebook): the user starts unverified and gets the verification email, as after signup ([authentication.md](authentication.md#email-verification-and-password-reset)). With `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, no session before it is confirmed.
-   - **No email at all** (refused by the user, or a phone-only Facebook account): refused with `email_required`. Every user has an email, so email features work for all.
+   - It doesn't (Facebook): the user starts unverified and gets the verification email, as after signup ([authentication.md](authentication.md#email-verification-and-password-reset)).
+   - **No email at all:** refused with `email_not_found`. Every user has an email, so email features work for all.
 
 ## Linking accounts
 
-**Automatic, only with a verified email.** An unknown identity whose email matches an existing user is linked to that user only when the provider vouches for the email (Google, Microsoft, Apple, GitHub's verified emails, any OpenID Connect provider with `email_verified: true`). Otherwise it is refused with `account_exists` ("log in with your password, then connect Facebook in your settings"): someone could otherwise create a Facebook account with another person's email and take over their account here.
+**Automatic only when both emails are verified:** the provider vouches for the email (Google, Microsoft, Apple, GitHub's verified emails, an OpenID Connect provider with `email_verified: true`), **and** the existing user confirmed theirs. Otherwise: `account_not_linked` ("log in with your password, then link Facebook in your settings").
 
-**From the settings, while logged in:**
+- Without the first rule, someone could create a Facebook account with another person's email and take over their account here.
+- Without the second, someone could sign up here with another person's email and a password, never confirm it, and keep a way in once the real owner logs in with Google.
+
+**From the settings, while logged in** (Better Auth's endpoints):
 
 | Endpoint | |
 |---|---|
-| `GET /auth/identities` | The user's ways to log in: `[{ id, provider, email, createdAt }]`, and whether they have a password |
-| `POST /auth/providers/<provider>/link` | Answers `{ url }`: the frontend goes there; the callback adds the identity to the logged-in user. Already linked to another user: `identity_in_use` |
-| `DELETE /auth/identities/<id>` | Removes one. **Never the last way to log in** (`409 last_login_method`) |
+| `GET /auth/list-accounts` | The user's ways to log in: `[{ id, providerId, accountId, createdAt, … }]`; `credential` is the password |
+| `POST /auth/link-social` `{ provider, callbackURL }` | Answers `{ url }`: the browser goes there and comes back linked. The provider's email must be the user's; linked to another user: `account_already_linked_to_different_user` |
+| `POST /auth/unlink-account` `{ providerId }` | Removes one. **Never the last way to log in** (400) |
 
-A user with no password can set one with the existing forgot-password flow, which proves they read the email.
+A user with no password can set one with the forgot-password flow, which proves they read the email.
 
 ## Endpoints
 
 | Endpoint | |
 |---|---|
 | `GET /auth/providers` | `{ password: true, providers: [{ id: "google", name: "Google" }, …] }`: the buttons to show |
-| `GET /auth/providers/<provider>/login?redirect=…` | Starts the flow |
-| `GET` or `POST /auth/providers/<provider>/callback` | Ends it (`POST`: Apple) |
-| `POST /auth/providers/exchange` | `{ code }` → `{ token, user }` (token mode) |
-| `GET /auth/identities`, `POST …/link`, `DELETE /auth/identities/<id>` | [Linking](#linking-accounts) |
-| `GET /auth/me` | Adds `name` |
+| `GET /auth/providers/<id>/login?redirect=…[&mode=token]` | Starts a login in the browser that opens it |
+| `GET` or `POST /auth/callback/<id>` | Ends it (`POST`: Apple) |
+| `GET /auth/providers/finish` | Token mode: the session becomes `?login_code=` |
+| `POST /auth/one-time-token/verify` `{ token }` | Token mode: the code → `{ session: { token }, user }` |
+| `POST /auth/sign-in/social` `{ provider, callbackURL }` | Better Auth's own start (answers `{ url }`); with `idToken`, a native mobile sign-in |
+| `GET /auth/list-accounts`, `POST /auth/link-social`, `/auth/unlink-account` | [Linking](#linking-accounts), login required |
 
-All open, except the linking ones (login required). Rate-limited like login.
+Of Better Auth's endpoints, only these are served; the others answer 404.
 
 ## The client
 
 ```ts
 const { password, providers } = await client.auth.providers();
 client.auth.loginWith('google', { redirect: '/projects' }); // leaves the page
-// Back on the app: in token mode, the client sees ?login_code=, exchanges it and removes it from the URL.
-await client.auth.identities();
-await client.auth.link('github');            // leaves the page, comes back linked
-await client.auth.unlink(identityId);
+// Token mode, on the page it came back to:
+await client.auth.completeLogin(); // exchanges ?login_code= and removes it from the URL
+await client.auth.loginMethods(); // [{ id, provider: 'credential' | 'google' | …, createdAt }]
+await client.auth.link('github'); // cookie mode: leaves the page, comes back linked
+await client.auth.unlink('github');
 ```
-
-The demo's login page shows a button per provider that is on.
-
-## Database: framework migration V9
-
-| Change | Purpose |
-|---|---|
-| `ub_auth.identities (id, user_id → users ON DELETE CASCADE, provider, issuer, subject, email, created_at, last_login_at)`, unique `(issuer, subject)` | The ways to log in other than a password. GitHub and Facebook get a fixed issuer (`https://github.com`, `https://www.facebook.com`) |
-| `ub_auth.login_flows (state_hash, browser_hash, provider, verifier, nonce, redirect, link_user_id, code_hash, expires_at)` | Flows in progress, and the one-time codes of token mode; old rows removed by the cleanup job |
-| `ub_auth.users.password_hash` nullable | Users without a password |
-| `ub_auth.users.name` (text, nullable) | The name from the provider |
-
-A new migration, not an edit: V1–V8 are released ([migrations.md](migrations.md#the-frameworks-sql)). The same migration carries what [external mode](external-auth.md#database-framework-migration-v9) needs.
 
 ## Tests
 
 Real providers can't log in from CI. So:
 
-- **Integration tests:** a **fake provider**, a small OpenID Connect server inside the tests (discovery, keys, authorize, token), plus fake GitHub and Facebook APIs. They cover: a new user (verified, unverified, no email), the known identity, automatic linking only with a verified email, `account_exists`, linking from the settings and `identity_in_use`, never removing the last way, the flow cookie (missing, other browser), expired and reused states, bad ID tokens (signature, audience, nonce), the `redirect` rule, token mode's code (once, 60 seconds), `UB_AUTH_PASSWORD_LOGIN=false`.
-- **E2E (CI):** Keycloak, the same container as [external mode](external-auth.md#development-and-tests), set up as the generic OpenID Connect provider: a Playwright test signs up through its login page, logs out, logs in again, links it to a password account.
+- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, the `redirect` rule, token mode's code (once), linking from the settings, never removing the last way, Better Auth's other endpoints not served, `UB_AUTH_PASSWORD_LOGIN=false`.
+- **E2E (CI), next:** Keycloak as the `oidc` provider: a Playwright test signs up through its login page, logs out, logs in again, links it to a password account.
 - **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](development-and-testing.md)). Their settings never go into the repository.
-
-## Libraries
-
-- `jose` (ID tokens, key sets, Apple's client secret); `fetch` for the rest.
-- **Client:** nothing new (the flow is redirects and one `POST`).
-
-## Build order
-
-1. Migration V9; the generic OpenID Connect provider and the flow, against the fake provider.
-2. Finding, creating and linking users; the identity endpoints.
-3. Google, Microsoft and Apple presets; GitHub and Facebook adapters.
-4. The client and the demo's buttons; Keycloak in Compose and the E2E test.
-5. Docs: this page becomes the guide; the manual checklist.
-
-Then [passwordless login](passwordless.md#build-order), [two-factor](two-factor.md#build-order), and [external mode](external-auth.md#build-order), which reuses the token checks, the identities and the Keycloak setup.
 
 ## Later
 
 - A SQL hook when a user signs up (`private.on_signup(user_id, provider)`), for example to create a profile.
-- The provider's picture (`picture`) and other profile fields: today the project asks the user, or reads them at signup through the hook.
-- Native mobile sign-in (Google's and Apple's SDKs give an ID token directly: `POST /auth/providers/<provider>/token` would accept it).
+- The provider's picture (`image` is stored) shown by the demo.
+- Linking in token mode (today: cookie mode, in a browser).
