@@ -1,9 +1,10 @@
 /**
- * Builds the npm packages of the backend (@unobase/core, the pieces, the framework adapters), the admin
- * (@unobase/admin-backend) and @unobase/cli, released together with one version, into dist-packages/, ready for
- * `npm publish` (docs/cli.md, "Publishing"). Their source package.json files point at the TypeScript, which Node runs
- * in this repository but not from node_modules: the packages get the compiled JavaScript, and core the framework's SQL,
- * openapi the framework's spec, admin the admin frontend's build.
+ * Builds every npm package of Unobase, released together with one version, into dist-packages/, ready for `npm publish`
+ * (docs/cli.md, "Publishing"): the client (@unobase/client), the backend (@unobase/core, the pieces, the framework
+ * adapters), the admin (@unobase/admin-backend) and @unobase/cli. The backend's source package.json files point at the
+ * TypeScript, which Node runs in this repository but not from node_modules: those packages get the compiled JavaScript,
+ * and core the framework's SQL, openapi the framework's spec, admin the admin frontend's build. The client's
+ * package.json is the published one already.
  *
  *   node tools/stage-packages.ts          # dist-packages/<package>
  *   node tools/stage-packages.ts --pack   # and their .tgz files, as npm publish would send them
@@ -21,6 +22,7 @@ const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
  * the types of the others from their dist/ (tsconfig.build.json's paths).
  */
 const PACKAGES = [
+  'client',
   'core',
   'auth',
   'rpc',
@@ -88,7 +90,12 @@ const common = (name: Name) => ({
 function build(name: Name): void {
   const dir = dirOf(name);
   rmSync(join(dir, 'dist'), { recursive: true, force: true });
-  const result = spawnSync(process.execPath, [TSC, '-p', join(dir, 'tsconfig.build.json')], { stdio: 'inherit' });
+  // The client builds as the frontends use it (nx build client): tsconfig.lib.json.
+  const args =
+    name === 'client'
+      ? ['--build', join(dir, 'tsconfig.lib.json'), '--force']
+      : ['-p', join(dir, 'tsconfig.build.json')];
+  const result = spawnSync(process.execPath, [TSC, ...args], { stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`The build of ${relativeDir(name)} failed`);
 }
 
@@ -119,7 +126,25 @@ function dependencies(deps: Record<string, string> = {}): Record<string, string>
   );
 }
 
+/** The client as it is: its package.json, its README and LICENSE, `dist` and `src` (its `files`). */
+function stageClient(): string {
+  const dir = dirOf('client');
+  const target = join(OUT, 'client');
+  for (const file of ['package.json', 'README.md', 'LICENSE']) {
+    mkdirSync(target, { recursive: true });
+    cpSync(join(dir, file), join(target, file));
+  }
+  for (const folder of ['dist', 'src']) {
+    cpSync(join(dir, folder), join(target, folder), {
+      recursive: true,
+      filter: (path) => !path.endsWith('.tsbuildinfo'),
+    });
+  }
+  return target;
+}
+
 function stage(name: Name): string {
+  if (name === 'client') return stageClient();
   const dir = dirOf(name);
   const target = join(OUT, name);
   const extras = EXTRAS[name] ?? [];
