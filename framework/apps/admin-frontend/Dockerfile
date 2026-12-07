@@ -15,7 +15,7 @@ RUN npx nx sync && npx nx build admin-frontend --skip-nx-cache
 
 FROM nginx:1.30-alpine
 COPY framework/apps/admin-frontend/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /workspace/dist/framework/apps/admin-frontend/browser /usr/share/nginx/html
+COPY --from=build /workspace/framework/packages/admin/app /usr/share/nginx/html/admin
 # config.json from UB_BACKEND_URL, written when the container starts (docs/deployment.md).
 COPY --chmod=755 framework/apps/admin-frontend/write-config.sh /docker-entrypoint.d/40-unobase-config.sh
 EXPOSE 80

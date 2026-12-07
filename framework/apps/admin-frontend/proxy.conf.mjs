@@ -1,6 +1,7 @@
-// The dev server forwards /admin and /auth to the admin backend (docs/admin.md): framework/apps/admin-backend, which
-// `nx serve admin-frontend` starts too, on the port of the project's block ending in 08 (the demo's, or UB_ADMIN_PROJECT's,
-// e.g. UB_ADMIN_PROJECT=projects/shop npx nx serve admin-frontend). Or a project's backend with the admin piece:
+// The dev server serves the page at http://localhost:10090/admin/ and forwards /admin/api and /auth to the admin
+// backend (docs/admin.md): framework/apps/admin-backend, which `nx serve admin-frontend` starts too, on the port of the
+// project's block ending in 08 (the demo's, or UB_ADMIN_PROJECT's, e.g.
+// UB_ADMIN_PROJECT=projects/shop npx nx serve admin-frontend). Or a project's backend with the admin piece:
 // UB_ADMIN_BACKEND_URL=http://localhost:10101. In dev mode, from this machine, no login is needed.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -19,6 +20,6 @@ const target = adminBackendUrl();
 
 // /auth too: the login, on the same origin, so that the session cookie goes with the admin API's calls.
 export default {
-  '/admin': { target, secure: false },
+  '/admin/api': { target, secure: false },
   '/auth': { target, secure: false },
 };

@@ -1,12 +1,15 @@
 {
-  "name": "unobase-admin-backend",
-  "version": "0.0.0",
+  "name": "@unobase/admin-backend",
+  "version": "0.2.0",
   "private": true,
-  "description": "The admin backend: the auth and admin pieces on a project's database, apart from its backend (docs/admin.md).",
+  "description": "The admin: the admin backend and the admin frontend, on a project's database, apart from its backend (docs/admin.md).",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=26"
+  },
+  "bin": {
+    "unobase-admin-backend": "./src/main.ts"
   },
   "dependencies": {
     "@unobase/core": "*",

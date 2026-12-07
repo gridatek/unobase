@@ -8,7 +8,7 @@ import { backendChoice, FRAMEWORKS, newBackend, PIECES } from './backend.ts';
 import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
-import { apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
+import { admin, apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
@@ -22,6 +22,8 @@ Run a project (in its folder, or with --project <folder>):
   migrate [--flyway]    Apply the framework's SQL, then db/, to the database (after changing a SQL file)
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
   dev                   up, then run the backend with dev mode on, restarted on code changes
+  admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
+                        backend and the admin frontend, at http://localhost:<port ending in 08>/admin/
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.json's apiTypes,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
   down                  Stop everything; the data stays
@@ -85,6 +87,8 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case 'dev':
       return dev(project());
+    case 'admin':
+      return admin(project(), workspaceRoot(process.cwd()));
     case 'create': {
       const [name, ...extra] = rest;
       if (!name || extra.length > 0) throw new CliError('Usage: unobase create <name>');

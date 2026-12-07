@@ -42,7 +42,15 @@
       "options": {
         "command": "node --test --test-concurrency=1 \"test/**/*.it.ts\"",
         "cwd": "framework/apps/admin-backend"
-      }
+      },
+      "dependsOn": [
+        {
+          "projects": [
+            "admin-frontend"
+          ],
+          "target": "build"
+        }
+      ]
     }
   }
 }

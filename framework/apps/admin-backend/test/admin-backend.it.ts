@@ -65,7 +65,7 @@ after(async () => {
 const at = (port: number, path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${path}`, init);
 
 test('dev mode: the admin API, on its own port, from this machine without logging in', async () => {
-  const response = await at(DEV, '/admin/overview');
+  const response = await at(DEV, '/admin/api/overview');
   assert.equal(response.status, 200, await response.clone().text());
   const overview = (await response.json()) as { project: string; framework: { migration: string | null } };
   // The project is its database's name: the test database's, which wins over the demo's settings.
@@ -74,7 +74,7 @@ test('dev mode: the admin API, on its own port, from this machine without loggin
 });
 
 test('outside dev mode: a user of the project who logs in on it, with the admin role', async () => {
-  assert.equal((await at(PROD, '/admin/overview')).status, 401);
+  assert.equal((await at(PROD, '/admin/api/overview')).status, 401);
   const signedUp = await at(PROD, '/auth/signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -83,9 +83,24 @@ test('outside dev mode: a user of the project who logs in on it, with the admin 
   assert.equal(signedUp.status, 201);
   const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
   const headers = { Authorization: `Bearer ${token}` };
-  assert.equal((await at(PROD, '/admin/overview', { headers })).status, 403);
+  assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 403);
   await db.owner`SELECT ub_auth.grant_role(${user.id}::uuid, 'admin')`;
-  assert.equal((await at(PROD, '/admin/overview', { headers })).status, 200);
+  assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 200);
+});
+
+test('the admin frontend at /admin/, open to all: its build (nx build admin-frontend, before this test)', async () => {
+  for (const port of [DEV, PROD]) {
+    const page = await at(port, '/admin/users');
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<base href="\/admin\/"/);
+    assert.deepEqual(await (await at(port, '/admin/config.json')).json(), {
+      backendUrl: '',
+      storageUrl: '',
+      authClientId: '',
+    });
+    const root = await at(port, '/', { redirect: 'manual' });
+    assert.equal(root.headers.get('Location'), '/admin/');
+  }
 });
 
 test('only the auth and admin pieces: no other route of the framework', async () => {

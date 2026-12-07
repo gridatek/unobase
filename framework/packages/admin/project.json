@@ -20,6 +20,18 @@
         "cwd": "framework/packages/admin"
       }
     },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default"
+      ],
+      "options": {
+        "command": "node --test \"test/**/*.test.ts\"",
+        "cwd": "framework/packages/admin"
+      }
+    },
     "integration-test": {
       "executor": "nx:run-commands",
       "options": {

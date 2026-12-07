@@ -13,17 +13,29 @@ Every project may have two optional parts, next to its backend and frontend, on 
 
 | Part | What | Status |
 |---|---|---|
-| **`admin-frontend`** | The admin app: an Angular app of the framework (`framework/apps/admin-frontend`), the same for every project | Built |
-| **`admin-backend`** | Its own backend, apart from the project's (`framework/apps/admin-backend`): the auth and admin pieces on the project's database, in Hono, the same for every project | Built: any mode, its image |
+| **`admin-frontend`** | The admin app: an Angular app of the framework (`framework/apps/admin-frontend`), the same for every project, at `/admin/`. Its build ships in `@unobase/admin`, whose piece serves it | Built |
+| **`admin-backend`** | Its own backend, apart from the project's (`framework/apps/admin-backend`, published as `@unobase/admin-backend`): the auth and admin pieces on the project's database, in Hono, the same for every project | Built: any mode, its image |
 
 A project that doesn't want an admin uses neither: nothing changes for it.
 
-**Where the admin API comes from** (decided 2026-12-07), the builder's choice:
+**Where the admin comes from** (decided 2026-12-07), the builder's choice:
 
-1. **The admin piece in the project's backend:** `pieces: [..., admin()]`, as the examples do.
-2. **The framework's admin backend:** `framework/apps/admin-backend`, run as it is, not copied (`nx serve admin-backend` turns dev mode on; its image, off): the project's backend keeps only the app's API. A backend the builder writes for it is just another backend of theirs (`unobase new backend --with admin`).
+1. **The admin piece in the project's backend:** `pieces: [..., admin()]`, as the examples do. The backend then serves the admin at `/admin/` too (`admin({ page: false })`: the API only).
+2. **The framework's admin backend:** `npx unobase admin`, run as it is, not copied: the project's backend keeps only the app's API. A backend the builder writes for it is just another backend of theirs (`unobase new backend --with admin`).
 
 ## Running it
+
+In a builder's project (made with `npx @unobase/cli create`), nothing to install or build:
+
+```bash
+npx unobase admin       # up, then the admin on the project's database, dev mode on: http://localhost:10108/admin/
+```
+
+The admin backend comes from npm (`@unobase/admin-backend`, the project's if installed, else the CLI's version through
+`npx`), and the page with it (`@unobase/admin`'s `app/`): builders get the admin frontend's build, never its code.
+Updating them is updating the `@unobase` packages.
+
+In this repository, to work on the admin:
 
 ```bash
 npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
@@ -31,12 +43,13 @@ UB_ADMIN_PROJECT=projects/shop npx nx serve admin-frontend                 # ano
 UB_ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend    # a project's backend with the admin piece (1)
 ```
 
-Then open http://localhost:10090: in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin` and `/auth` to the admin backend (`framework/apps/admin-frontend/proxy.conf.mjs`), which `nx serve admin-frontend` starts too (`nx serve admin-backend` alone).
+Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin/api` and `/auth` to the admin backend (`framework/apps/admin-frontend/proxy.conf.mjs`), which `nx serve admin-frontend` starts too (`nx serve admin-backend` alone). `nx build admin-frontend` writes the build where the admin piece serves it from: `framework/packages/admin/app` (not in git).
 
-- **The admin backend's settings are the project's:** its `.env`, else `.env.example` (`UB_ADMIN_PROJECT`, the demo by default), environment variables winning. Its port is the one the project's block keeps for it, ending in **08** (10108 for the demo, 10308 for the shop), or `UB_ADMIN_BACKEND_PORT`.
-- **The project's database must be up** (`unobase up`), with its migrations applied. The project's backend doesn't need to run.
-- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces. Its image: `docker build -f framework/apps/admin-backend/Dockerfile .` from the repository root, run with the project's settings (database, `UB_AUTH_SECRET`, `UB_APP_URL`…), port 8080. The admin frontend is built like the project frontends: its image (`docker build -f framework/apps/admin-frontend/Dockerfile .`, nginx) forwards `/admin` and `/auth` to `admin-backend:8080`, on the same origin. Its `config.json` says where the backend is (`UB_BACKEND_URL` for the image, written at start; empty: the same origin), and in external mode its client at the login server (`UB_AUTH_CLIENT_ID`) — [deployment.md](deployment.md).
-- **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs.
+- **The admin backend's settings are the project's:** its `.env`, else `.env.example` (`UB_ADMIN_PROJECT`; the demo by default here, the current folder elsewhere), environment variables winning. Its port is the one the project's block keeps for it, ending in **08** (10108 for the demo, 10308 for the shop), or `UB_ADMIN_BACKEND_PORT`.
+- **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
+- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces. Its image, page included: `docker build -f framework/apps/admin-backend/Dockerfile .` from the repository root, run with the project's settings (database, `UB_AUTH_SECRET`, `UB_APP_URL`…), port 8080; or `unobase-admin-backend` (the npm package's command) with `UB_DEV_MODE=false`.
+- **The page apart:** the admin frontend is built like the project frontends. Its own image (`docker build -f framework/apps/admin-frontend/Dockerfile .`, nginx) serves it at `/admin/` and forwards `/admin/api` and `/auth` to `admin-backend:8080`, on the same origin. Its `config.json` (`/admin/config.json`) says where the backend is (`UB_BACKEND_URL` for the image, written at start; empty: the same origin), and in external mode its client at the login server (`UB_AUTH_CLIENT_ID`) — [deployment.md](deployment.md).
+- **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs, page included; CI's standalone-project job runs `npx unobase admin` from the packages, as builders get them.
 
 | Page | Shows | Actions |
 |---|---|---|
@@ -48,8 +61,9 @@ Then open http://localhost:10090: in dev mode, the admin opens without logging i
 
 ## The admin API
 
-The project's backend serves it (`framework/packages/admin/src/routes.ts`): `/admin/overview`, `/admin/users`,
-`/admin/users/{id}/roles`, `/admin/jobs`, `/admin/jobs/{id}/retry`, `/admin/schedules`, `/admin/files`.
+The admin piece serves it (`framework/packages/admin/src/routes.ts`), under `/admin/api/`: `overview`, `users`,
+`users/{id}/roles`, `jobs`, `jobs/{id}/retry`, `schedules`, `files`. The rest of `/admin/` is the page, open to
+all: it holds no data.
 
 - **For a user of the project with the `admin` role** (decided 2026-12-07), logged in like any user: in the admin
   frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.

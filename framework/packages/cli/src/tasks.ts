@@ -1,9 +1,9 @@
 /**
  * The commands that run things for a project (docs/cli.md): its Docker Compose services, the migrations, the
- * TypeScript types of its API, and its backend in dev mode.
+ * TypeScript types of its API, its backend in dev mode, and the framework's admin.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -221,10 +221,45 @@ export async function dev(project: Project): Promise<number> {
   return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), env);
 }
 
+/**
+ * `unobase admin`: `up`, then the framework's admin on the project's database, with dev mode on (docs/admin.md): the
+ * admin backend, which serves the admin frontend at /admin/. In the Unobase repository, framework/apps/admin-backend;
+ * elsewhere the project's @unobase/admin-backend, else the one of this version, through npx (nothing to install).
+ */
+export async function admin(project: Project, repository: string | null): Promise<number> {
+  up(project);
+  const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true', ...process.env, UB_ADMIN_PROJECT: project.dir };
+  const port = process.env['UB_ADMIN_BACKEND_PORT'] || String(Number(setting(project, 'UB_DB_PORT')) + 6);
+  console.log(`Admin: http://localhost:${port}/admin/`);
+  if (repository) {
+    const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
+    return wait(process.execPath, [main], project.dir, env);
+  }
+  const installed = installedAdmin(project);
+  if (installed) return wait(process.execPath, [installed], project.dir, env);
+  // Through a shell, where npx is npx.cmd on Windows.
+  return wait(`npx --yes @unobase/admin-backend@${VERSION}`, [], project.dir, env, true);
+}
+
+/** This command's version: the admin backend's is the same (they are released together). */
+const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string })
+  .version;
+
+/** The admin backend's command, when the project has @unobase/admin-backend installed; else null. */
+function installedAdmin(project: Project): string | null {
+  try {
+    const manifest = createRequire(join(project.dir, 'package.json')).resolve('@unobase/admin-backend/package.json');
+    const bin = (JSON.parse(readFileSync(manifest, 'utf8')) as { bin: Record<string, string> }).bin;
+    return join(dirname(manifest), bin['unobase-admin-backend']!);
+  } catch {
+    return null;
+  }
+}
+
 /** Runs a long-lived command until it exits (Ctrl+C stops it); its exit code. */
-function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
+function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, shell = false): Promise<number> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, args, { cwd, env, stdio: 'inherit' });
+    const child = spawn(command, args, { cwd, env, stdio: 'inherit', shell });
     child.on('error', reject);
     child.on('exit', (code, signal) => resolvePromise(code ?? (signal ? 1 : 0)));
   });

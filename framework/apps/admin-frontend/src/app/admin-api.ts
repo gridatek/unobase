@@ -93,32 +93,32 @@ export class AdminApi {
   private readonly client = inject(Api).client;
 
   overview(): Promise<Overview> {
-    return this.call('/admin/overview');
+    return this.call('/admin/api/overview');
   }
 
   users(search = ''): Promise<User[]> {
-    return this.call(`/admin/users?${new URLSearchParams({ search })}`);
+    return this.call(`/admin/api/users?${new URLSearchParams({ search })}`);
   }
 
   setRole(user: User, role: string, app: string | null, granted: boolean): Promise<void> {
-    return this.call(`/admin/users/${user.id}/roles`, { method: 'POST', body: { role, app, granted } });
+    return this.call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: { role, app, granted } });
   }
 
   jobs(filter: JobFilter): Promise<Job[]> {
     const query = Object.fromEntries(Object.entries(filter).filter(([, value]) => value)) as Record<string, string>;
-    return this.call(`/admin/jobs?${new URLSearchParams(query)}`);
+    return this.call(`/admin/api/jobs?${new URLSearchParams(query)}`);
   }
 
   retry(job: Job): Promise<void> {
-    return this.call(`/admin/jobs/${job.id}/retry`, { method: 'POST' });
+    return this.call(`/admin/api/jobs/${job.id}/retry`, { method: 'POST' });
   }
 
   schedules(): Promise<Schedule[]> {
-    return this.call('/admin/schedules');
+    return this.call('/admin/api/schedules');
   }
 
   files(): Promise<StoredFile[]> {
-    return this.call('/admin/files');
+    return this.call('/admin/api/files');
   }
 
   private call<T>(path: string, options: { method?: 'GET' | 'POST'; body?: object } = {}): Promise<T> {

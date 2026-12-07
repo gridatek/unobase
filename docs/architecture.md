@@ -43,7 +43,7 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase api-types` ([openapi.md](openapi.md)) | `yaml` |
-| `@unobase/admin` | The admin API ([admin.md](admin.md)) | |
+| `@unobase/admin` | The admin API, and the admin frontend at `/admin/` ([admin.md](admin.md)) | |
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify` | The adapters: the backend in the project's framework ([backend.md](backend.md#frameworks)) | the framework (a peer dependency) |
 
 - **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.

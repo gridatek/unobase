@@ -69,6 +69,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
 | `unobase migrate [--flyway]` | Applies the framework's SQL, then `db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
 | `unobase dev` | `up`, then the backend (`backend/`, or `unobase.json`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
+| `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at `http://localhost:<port ending in 08>/admin/` ([admin.md](admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
@@ -110,14 +111,16 @@ Optional, next to `compose.yaml`. The demo's:
 
 ## Publishing
 
-The backend packages (`@unobase/core`, the pieces and the framework adapters) and `@unobase/cli` are **released together, with one version** (each depends on `^` that version of the others, and the templates too). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
+The backend packages (`@unobase/core`, the pieces and the framework adapters), the admin (`@unobase/admin-backend`) and `@unobase/cli` are **released together, with one version** (each depends on `^` that version of the others, and the templates too). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
 
 | Package | Contents |
 |---|---|
 | `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (`framework/sql`, in `sql/`: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
-| `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `admin` | The compiled JavaScript and types |
+| `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` | The compiled JavaScript and types |
+| `@unobase/admin` | The same, and the admin frontend's build (`nx build admin-frontend`, in `app/`), which the piece serves at `/admin/` |
 | `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
 | `@unobase/openapi` | The same, and the framework's spec (`framework/spec`, in `spec/`) |
+| `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command); it depends on `core` (the SQL) and `openapi` (`api-types`) |
 
 ```bash
@@ -126,15 +129,8 @@ node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz 
 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
 - **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
-- **Releasing:** set the version in every `framework/packages/<package>/package.json` (the backend packages and the CLI), then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance.
-- **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub. npm only offers it on a package that exists, so the **first version** of each is published from a developer's machine with a temporary token, then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com:
-
-```bash
-node tools/stage-packages.ts
-for p in core auth rpc storage realtime jobs email openapi admin hono express fastify cli; do
-  npm publish --access public ./dist-packages/$p      # in this order: each after the ones it depends on
-done
-```
+- **Releasing:** set the version in every `framework/packages/<package>/package.json` (the backend packages and the CLI) and in `framework/apps/admin-backend/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance.
+- **Authentication:** the `NPM_TOKEN` secret of the repository, an npm access token (granular, read and write on the `@unobase` scope, allowed to publish without two-factor), with provenance (the packages say which workflow run built them). Set it with `gh secret set NPM_TOKEN`; renew it before it expires. A version already on npm is skipped: a release that failed half way runs again.
 
 ## Later
 

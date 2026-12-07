@@ -513,7 +513,7 @@ jobs:
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
           (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
-          for package in core auth rpc storage realtime jobs email openapi admin hono express fastify cli; do
+          for package in core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
               --//registry.local:4873/:_authToken=local
           done
@@ -559,10 +559,25 @@ jobs:
           npx unobase api-types --out api-types.ts --name AppFunctions
           grep -q '  hello: { args' api-types.ts
 
+      # The admin from the packages (docs/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
+      - name: The admin (npx unobase admin)
+        working-directory: ${{ runner.temp }}/my-app
+        run: |
+          set -euo pipefail
+          (npx unobase admin > admin.log 2>&1 &)
+          for i in $(seq 1 90); do curl -fsS -o /dev/null http://localhost:10108/actuator/health && break; sleep 2; done
+          curl -fsS http://localhost:10108/admin/ | grep -q '<app-root'
+          curl -fsS http://localhost:10108/admin/config.json | jq -e '.backendUrl == ""'
+          curl -fsS -o /dev/null -w '%{redirect_url}' http://localhost:10108/ | grep -q '/admin/$'
+          # Dev mode, from this machine: no login; the user signed up above.
+          curl -fsS http://localhost:10108/admin/api/overview | jq -e '.users.total >= 1'
+
       - name: Show container logs
         if: failure()
         working-directory: ${{ runner.temp }}/my-app
-        run: docker compose --profile full logs --no-color
+        run: |
+          docker compose --profile full logs --no-color
+          cat admin.log || true
 
       - name: Stop it
         if: always()
