@@ -9,7 +9,10 @@ import { CliError, type Project } from './project.ts';
 
 export type FileKind = 'migration' | 'function' | 'policy' | 'seed';
 
+/** The usual environments; a project may add its own: `--env qa` makes `db/seeds/qa` (docs/configuration.md). */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
+/** An environment's name: lowercase letters, digits and dashes (the backend's rule for `UB_ENV`). */
+export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
 
 /** A file name part: lowercase snake_case, from any words ("Add invoices" → add_invoices). */
 export function slug(name: string): string {
@@ -100,8 +103,10 @@ COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API docu
       };
     case 'seed': {
       const shared = env === 'shared';
-      if (!shared && !(ENVIRONMENTS as readonly string[]).includes(env)) {
-        throw new CliError(`--env must be shared, ${ENVIRONMENTS.join(', ')}; got: ${env}`);
+      if (!shared && !(ENVIRONMENTS as readonly string[]).includes(env) && !ENVIRONMENT_NAME.test(env)) {
+        throw new CliError(
+          `--env must be shared, ${ENVIRONMENTS.join(', ')} or the project's own (lowercase letters, digits and dashes); got: ${env}`,
+        );
       }
       const group = shared ? 3 : 4;
       return {

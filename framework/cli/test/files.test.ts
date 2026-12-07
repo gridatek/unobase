@@ -37,7 +37,11 @@ test('each kind: its folder, its group and a starting content', () => {
   assert.deepEqual([shared.folder, shared.fileName], ['seeds/shared', 'R__3_010_countries.sql']);
   const local = plan('seed', 'demo users', [], 'local');
   assert.deepEqual([local.folder, local.fileName], ['seeds/local', 'R__4_010_demo_users.sql']);
-  assert.throws(() => plan('seed', 'x', [], 'prod'), /--env must be/);
+  // The project's own environment: its folder is made.
+  const qa = plan('seed', 'testers', [], 'qa-eu');
+  assert.deepEqual([qa.folder, qa.fileName], ['seeds/qa-eu', 'R__4_010_testers.sql']);
+  assert.throws(() => plan('seed', 'x', [], 'Prod'), /--env must be/);
+  assert.throws(() => plan('seed', 'x', [], '../x'), /--env must be/);
 });
 
 test('creates the file in the project, once per name', () => {

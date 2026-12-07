@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { ConfigError, loadConfig } from '../src/config.ts';
@@ -71,7 +73,7 @@ test('dev mode: true or false; the session cookie is HTTPS-only outside dev mode
   assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_COOKIE_SECURE: 'false' }).auth.cookieSecure, false);
 });
 
-test('only true or false for dev mode, and known environments, are accepted', () => {
+test('only true or false for dev mode, and environments with seeds, are accepted', () => {
   for (const environment of ['local', 'staging', 'production']) {
     assert.equal(loadConfig({ ...REQUIRED, UB_ENV: environment }).environment, environment);
   }
@@ -81,11 +83,35 @@ test('only true or false for dev mode, and known environments, are accepted', ()
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'UB_DEV_MODE must be true or false, got: dev',
-        'UB_ENV must be one of local, staging, production, got: prod',
+        'UB_ENV: no seeds folder for the environment "prod" (' +
+          join(resolve('db'), 'seeds', 'prod') +
+          '); create it, or use local, staging or production',
       ]);
       return true;
     },
   );
+});
+
+test("a project's own environment: any lowercase name with a db/seeds/<name> folder", () => {
+  const db = mkdtempSync(join(tmpdir(), 'ub-env-'));
+  try {
+    mkdirSync(join(db, 'seeds', 'qa-eu'), { recursive: true });
+    assert.equal(loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: 'qa-eu' }).environment, 'qa-eu');
+    // Treated like staging or production, not local: turning the login limit off warns.
+    const qa = loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: 'qa-eu', UB_AUTH_RATE_LIMIT: 'false' });
+    assert.ok(qa.warnings.some((w) => w.startsWith('UB_AUTH_RATE_LIMIT=false')));
+    for (const name of ['Prod', 'qa_eu', '../x', 'shared']) {
+      assert.throws(
+        () => loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: name }),
+        (e: unknown) =>
+          e instanceof ConfigError &&
+          e.problems[0] ===
+            `UB_ENV must be local, staging, production or the project's own (lowercase letters, digits and dashes), got: ${name}`,
+      );
+    }
+  } finally {
+    rmSync(db, { recursive: true, force: true });
+  }
 });
 
 test('background jobs: concurrency and retention, with their limits', () => {
