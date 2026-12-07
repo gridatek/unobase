@@ -101,7 +101,20 @@ services:
     build:
       context: ../..
       dockerfile: projects/partner/backend-node/Dockerfile
+    # Every setting of .env reaches the backend (docs/configuration.md): one added there works in Docker too.
+    # environment: wins: what differs inside Docker (the other services' addresses, the image's port and paths), and
+    # defaults for a project without .env.
+    env_file:
+      - path: .env
+        required: false
     environment:
+      UB_BACKEND_PORT: "8080"
+      UB_DB_LOCATION: /app/db
+      UB_API_LOCATION: /app/api
+      UB_STORAGE_LOCAL_PATH: /app/data/storage
+      # The owner account runs the migrations, never the backend (docs/migrations.md).
+      UB_DB_MIGRATION_USER: ""
+      UB_DB_MIGRATION_PASSWORD: ""
       UB_DB_HOST: postgres
       UB_DB_PORT: "5432"
       UB_DB_NAME: ${UB_DB_NAME:-partner}
@@ -112,7 +125,6 @@ services:
       UB_CORS_ORIGINS: ${UB_CORS_ORIGINS:-}
       UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
       UB_APP_URL: ${UB_APP_URL:-http://localhost:10500}
-      UB_BACKEND_URL: ${UB_BACKEND_URL:-}
       UB_AUTH_REQUIRE_VERIFIED_EMAIL: ${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
       UB_AUTH_SECRET: ${UB_AUTH_SECRET:-partner_local_auth_secret_not_for_production}
       UB_AUTH_MODE: ${UB_AUTH_MODE:-default}
