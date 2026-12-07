@@ -329,7 +329,9 @@ jobs:
       - name: Sign up, log in, read the user and the API document
         run: |
           set -euo pipefail
-          base=http://localhost:10201
+          # The next free port block (the example projects have the first ones): from the project's settings.
+          base=http://localhost:$(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/.env.example)
+          echo "backend: $base"
           signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}')
           echo "$signup"
