@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 
+import { adminRoutes } from './admin/routes.ts';
 import { authRoutes } from './auth/routes.ts';
 import { LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './auth/better-auth.ts';
 import { ExternalAuth } from './auth/external.ts';
@@ -12,7 +13,7 @@ import { cors, openCors } from './cors.ts';
 import type { Db } from './db.ts';
 import { ApiError, createErrorHandler, errorBody } from './errors.ts';
 import { loadProjectSpec } from './openapi/project.ts';
-import { fixedSpec, openApiRoutes } from './openapi/routes.ts';
+import { fixedSpec, openApiRoutes, specFile } from './openapi/routes.ts';
 import { RealtimeHub } from './realtime/hub.ts';
 import { LiveHub } from './realtime/live.ts';
 import { realtimeRoutes } from './realtime/routes.ts';
@@ -117,6 +118,9 @@ export function isOpenPath(path: string): boolean {
     // Dev mode only (docs/openapi.md); open so that outside dev mode it answers 404 to everyone.
     path === '/openapi.json' ||
     path === '/docs' ||
+    // Dev mode only, from this machine (docs/admin.md): no login of its own yet.
+    path === '/admin' ||
+    path.startsWith('/admin/') ||
     path.startsWith('/actuator/health/')
   );
 }
@@ -296,6 +300,7 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   realtimeRoutes(app, { db, sessions, hub: realtime, config });
   if (config.devMode) {
     openApiRoutes(app, db, functions, config.api.location);
+    adminRoutes(app, { db, project: config.db.name, page: () => specFile('admin.html') });
   }
 
   return { app, auth, external, sessions, functions, realtime, live };
