@@ -1,9 +1,15 @@
 {
   "name": "@unobase/client",
-  "version": "0.1.1",
+  "version": "0.3.0",
   "description": "TypeScript client for a Unobase backend: auth, SQL functions (RPC), storage and custom endpoints.",
   "license": "MIT",
-  "keywords": ["unobase", "postgres", "rpc", "client", "fetch"],
+  "keywords": [
+    "unobase",
+    "postgres",
+    "rpc",
+    "client",
+    "fetch"
+  ],
   "homepage": "https://github.com/klagrida/unobase/blob/main/docs/client.md",
   "repository": {
     "type": "git",
@@ -23,10 +29,13 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "src", "!**/*.tsbuildinfo"],
+  "files": [
+    "dist",
+    "src",
+    "!**/*.tsbuildinfo"
+  ],
   "sideEffects": false,
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   }
 }

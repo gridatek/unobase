@@ -1,6 +1,6 @@
 # TypeScript Client
 
-> Status: built, published on npm as `@unobase/client` (0.1.1). Not yet published: public files (`upload(file, { public: true })`, `storageUrl`, `publicUrl(path)`), in the next version.
+> Status: built, published on npm as `@unobase/client`, with the other packages and their version (0.3.0).
 
 See also: [backend.md](backend.md) · [authentication.md](authentication.md) · [storage.md](storage.md)
 
@@ -156,13 +156,7 @@ Projects in the monorepo use the **local** client, so a change in `framework/pac
 
 ## Publishing to npm
 
-Published as **`@unobase/client`** (MIT) by GitHub Actions (`.github/workflows/publish-client.yml`), with npm provenance. Versions 0.1.0 to 0.1.2 were published under the old name, `@monobase-dev/client`.
-
-1. Bump `version` in `framework/packages/client/package.json` (0.x while the API is unstable).
-2. Push a matching tag: `git tag client-v0.1.0 && git push origin client-v0.1.0`.
-3. The workflow checks that the tag matches the version, builds, typechecks, installs the packed tarball in a clean folder and imports it, then runs `npm publish`.
-
-**Authentication: trusted publishing (OIDC).** No npm token or GitHub secret is needed. npm trusts the workflow `publish-client.yml` in `klagrida/unobase` (set in the package settings on npmjs.com → Trusted publishing) and attaches provenance automatically. npm only lets you set this up on a package that exists, so the first version of a new package is published with a temporary token, then trusted publishing is turned on. That was done for `@monobase-dev/client`, then for `@unobase/client`: 0.1.0 was published with a temporary token, and 0.1.1 by trusted publishing only.
+Published as **`@unobase/client`** (MIT), **with every other package and the same version** ([cli.md](cli.md#publishing)): the release workflow (`.github/workflows/publish-packages.yml`) builds it (`tsconfig.lib.json`), installs the packed tarball in a clean folder and imports it, then publishes it with npm provenance. Its `package.json` is the published one (`dist` and `src`). Before 0.3.0 it had its own versions: 0.1.0 and 0.1.1, and 0.1.0 to 0.1.2 under the old name, `@monobase-dev/client`.
 
 ## Tests
 

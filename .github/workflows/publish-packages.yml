@@ -1,15 +1,18 @@
-name: Publish the backend packages, the admin and the CLI
+name: Publish the packages
 
-# Publishes the backend packages (@unobase/core and the pieces), the admin (@unobase/admin-backend) and @unobase/cli
-# to npm, released together with one version (docs/cli.md, "Publishing").
-# Trigger: push a tag v<version> matching the version of each framework/<package>/package.json:
-#   git tag v0.1.0 && git push origin v0.1.0
+# Publishes every package of Unobase to npm, released together with one version (docs/cli.md, "Publishing"): the
+# client, the backend (@unobase/core, the pieces, the adapters), the admin (@unobase/admin-backend) and the CLI.
+# Trigger: push a tag v<version> matching that version (every package.json has it: tools/stage-packages.ts checks):
+#   git tag v0.3.0 && git push origin v0.3.0
+# Or by hand (Actions > Publish the packages > Run workflow), on main's versions: a version already on npm is skipped,
+# so it publishes only what is missing (a package that joined the release, a release that failed half way).
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
 # Auth: the NPM_TOKEN secret, an npm access token with write access to the @unobase scope (docs/cli.md).
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,9 +20,9 @@ permissions:
 
 jobs:
   publish:
-    name: Publish the @unobase backend packages, the admin and @unobase/cli
+    name: Publish the @unobase packages
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -40,18 +43,19 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Check the tag matches every package version
+      # The packages' version (every package.json has it); a tag must say the same.
+      - name: The version
         run: |
-          for dir in framework/packages/core framework/packages/auth framework/packages/rpc framework/packages/storage framework/packages/realtime framework/packages/jobs framework/packages/email framework/packages/openapi framework/packages/admin framework/packages/hono framework/packages/express framework/packages/fastify framework/apps/admin-backend framework/packages/cli; do
-            version=$(node -p "require('./$dir/package.json').version")
-            if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-              echo "Tag ${GITHUB_REF_NAME} does not match $dir/package.json's version ${version} (expected v${version})"
-              exit 1
-            fi
-          done
+          version=$(node -p "require('./framework/packages/cli/package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match the packages' version ${version} (expected v${version})"
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          echo "Publishing ${version}"
 
       - name: Typecheck and unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli --skip-nx-cache
+        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
@@ -68,8 +72,11 @@ jobs:
             import * as hono from '@unobase/hono';
             import * as express from '@unobase/express';
             import * as fastify from '@unobase/fastify';
+            import { createClient, UnobaseError } from '@unobase/client';
             if (typeof createBackend !== 'function' || typeof requireUser !== 'function') process.exit(1);
             for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function') process.exit(1);
+            const client = createClient({ baseUrl: 'http://localhost:1' });
+            if (client.mode !== 'token' || typeof client.rpc !== 'function' || typeof UnobaseError !== 'function') process.exit(1);
             console.log('import ok');
           "
           # The admin frontend's build, in @unobase/admin.
@@ -80,7 +87,7 @@ jobs:
           npx unobase create my-app
           test -d my-app/db/migrations
           # The project's root package.json has the versions; its backend lists them at * (docs/backend.md, "Versions").
-          grep -q '"@unobase/core": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/package.json
+          grep -q '"@unobase/core": "\^'"${VERSION}"'"' my-app/package.json
           grep -q '"@unobase/core": "\*"' my-app/backend/package.json
 
       # In order: each package after the ones it depends on (exactly this version of them). A version already on npm
@@ -89,12 +96,11 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           # Read by npm from the environment: the token itself is not written out.
           echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' >> ~/.npmrc
-          for package in core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
-            if npm view "@unobase/$package@$version" version > /dev/null 2>&1; then
-              echo "@unobase/$package@$version is on npm already"
+          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
+            if npm view "@unobase/$package@$VERSION" version > /dev/null 2>&1; then
+              echo "@unobase/$package@$VERSION is on npm already"
               continue
             fi
             npm publish --provenance --access public ./dist-packages/$package
