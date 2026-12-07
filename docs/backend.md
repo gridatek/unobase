@@ -143,6 +143,7 @@ await serve(app, backend);
 - **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` (openapi), the framework (the adapters). It is installed once, at the backend's version.
 - **The backend's `package.json` lists them**, as `unobase new backend` writes it: `^` the tested versions, for the chosen pieces and framework (`LIBRARIES` in `framework/packages/cli/src/backend.ts`; a unit test checks it against the packages' peer dependencies). The builder changes them like any other dependency (`npm update`, `npm audit fix`, `overrides`).
 - **Between the @unobase packages:** `^` their version, so that one can be updated without the others.
+- **In this repository, one version of each:** the root `package.json` lists every library, at the version we test with (a unit test checks it against `LIBRARIES`). The examples' backends, and a backend generated in the repository, list everything they use at `*`: their `@unobase/*` packages (the workspaces) and their libraries, whose one version is the root's.
 - **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](better-auth.md)).
 
 ## Layout
