@@ -48,8 +48,8 @@ test('unobase.json: its settings, or an error naming it', () => {
   });
 });
 
-test('the Unobase repository is recognized by framework/backend-node', () => {
-  withProject({ 'framework/backend-node/package.json': '{}' }, (dir) => {
+test('the Unobase repository is recognized by framework/backend', () => {
+  withProject({ 'framework/backend/package.json': '{}' }, (dir) => {
     assert.equal(workspaceRoot(join(dir, 'db')), dir);
   });
   assert.equal(workspaceRoot(tmpdir()), null);

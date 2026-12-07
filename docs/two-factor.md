@@ -126,7 +126,7 @@ The demo has the second step on its login page and a "Two-factor authentication"
 
 ## Tests
 
-- **Integration** (`framework/backend-node/test/two-factor.it.ts`, codes computed from the secret in `test/totp.ts`): setup (password needed, wrong), enable (wrong code, then right; token kept), a login's ticket (right code, used ticket, a code used twice, clock drift, 5 wrong codes), recovery codes (used once, the email, new ones), the email login asking, a passkey login not asking, a password reset still asking, turning it off (code, recovery code, password), the 15-minute lock, `ub_auth.disable_two_factor`, required roles and the second step on a session, `ub_auth.two_factor()`, off → 404.
+- **Integration** (`framework/backend/test/two-factor.it.ts`, codes computed from the secret in `test/totp.ts`): setup (password needed, wrong), enable (wrong code, then right; token kept), a login's ticket (right code, used ticket, a code used twice, clock drift, 5 wrong codes), recovery codes (used once, the email, new ones), the email login asking, a passkey login not asking, a password reset still asking, turning it off (code, recovery code, password), the 15-minute lock, `ub_auth.disable_two_factor`, required roles and the second step on a session, `ub_auth.two_factor()`, off → 404.
 - **E2E** (`projects/demo/e2e/tests/ui/two-factor.spec.ts`): the demo: turn it on (the test reads the key and computes codes), log out, log in with a code, then a recovery code, turn it off.
 
 ## Later

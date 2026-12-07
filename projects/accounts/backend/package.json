@@ -1,0 +1,13 @@
+{
+  "name": "accounts-backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The accounts backend on Node: the Unobase server plus the project's own routes.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@unobase/server": "*"
+  }
+}

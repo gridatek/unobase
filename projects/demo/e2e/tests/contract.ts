@@ -34,7 +34,7 @@ interface Spec {
 }
 
 const spec = parse(readFileSync(SPEC_FILE, 'utf8')) as Spec;
-// Merged like the backend does (framework/backend-node/src/openapi/project.ts), which also checks its rules at startup.
+// Merged like the backend does (framework/backend/src/openapi/project.ts), which also checks its rules at startup.
 const project = parse(readFileSync(PROJECT_SPEC_FILE, 'utf8')) as Partial<Spec>;
 Object.assign(spec.paths, project.paths);
 for (const [kind, entries] of Object.entries(project.components ?? {})) {

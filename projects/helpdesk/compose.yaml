@@ -100,7 +100,7 @@ services:
     profiles: [full]
     build:
       context: ../..
-      dockerfile: projects/helpdesk/backend-node/Dockerfile
+      dockerfile: projects/helpdesk/backend/Dockerfile
     # Every setting of .env reaches the backend (docs/configuration.md): one added there works in Docker too.
     # environment: wins: what differs inside Docker (the other services' addresses, the image's port and paths), and
     # defaults for a project without .env.

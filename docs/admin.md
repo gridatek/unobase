@@ -14,7 +14,7 @@ Every project may have two optional parts, next to its backend and frontend, on 
 | Part | What | Status |
 |---|---|---|
 | **`admin-frontend`** | The admin app: an Angular app of the framework (`framework/admin-frontend`), the same for every project | Built |
-| **`admin-backend`** | Its own backend, apart from the project's | Later: for now the admin frontend uses the project's backend (its `/admin/...` API) |
+| **`admin-backend`** | Its own backend, apart from the project's (`framework/admin-backend`, empty for now) | Later: for now the admin frontend uses the project's backend (its `/admin/...` API) |
 
 A project that doesn't want an admin uses neither: nothing changes for it.
 
@@ -39,7 +39,7 @@ Then open http://localhost:10090. The dev server forwards `/admin` to the backen
 
 ## The admin API
 
-The project's backend serves it (`framework/backend-node/src/admin/routes.ts`): `/admin/overview`, `/admin/users`,
+The project's backend serves it (`framework/backend/src/admin/routes.ts`): `/admin/overview`, `/admin/users`,
 `/admin/users/{id}/roles`, `/admin/jobs`, `/admin/jobs/{id}/retry`, `/admin/schedules`, `/admin/files`.
 
 - **Dev mode only, from this machine only.** It has no login of its own yet, so it answers only requests from a

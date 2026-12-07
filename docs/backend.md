@@ -1,6 +1,6 @@
 # Backend
 
-> Status: built. Code: `framework/backend-node`, the npm package `@unobase/server`; the demo's app is `projects/demo/backend-node`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
+> Status: built. Code: `framework/backend`, the npm package `@unobase/server`; the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
 See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
 
@@ -41,7 +41,7 @@ Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend-node/src/main.ts`) calls `start()` with the project's local defaults and adds its routes:
+The project's app (`projects/demo/backend/src/main.ts`) calls `start()` with the project's local defaults and adds its routes:
 
 ```ts
 await start({
@@ -81,13 +81,13 @@ Because TypeScript runs directly, only syntax that can simply be removed is allo
 A framework package, and a small app in each project.
 
 ```text
-framework/backend-node/          @unobase/server: the framework
-projects/demo/backend-node/      the demo app: a few lines that start the server, plus custom routes
+framework/backend/               @unobase/server: the framework
+projects/demo/backend/           the demo app: a few lines that start the server, plus custom routes
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** `backend-node` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend-node` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
-- **Docker image** (`projects/demo/backend-node/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
+- **Nx targets:** `backend` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
+- **Docker image** (`projects/demo/backend/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
 - **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
 
 ## Database conventions

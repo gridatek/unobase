@@ -64,7 +64,7 @@ $$;
 **Code**: in the backend, for what SQL can't do (email, HTTP calls, files). A code handler wins over a SQL one of the same name.
 
 ```ts
-// projects/demo/backend-node/src/main.ts
+// projects/demo/backend/src/main.ts
 configure: (app, { jobs }) => {
   jobs.handle('send_welcome_email', async (job) => {
     const [user] = await job.db((sql) => sql`SELECT email FROM ...`); // as the job's user, RLS applies
@@ -137,5 +137,5 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/backend-node/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
+- **Integration (real PostgreSQL):** `framework/backend/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
 - **E2E:** `tests/api/jobs.spec.ts`: a project created through the API gets its summary from the SQL handler; CI checks the code handler's log line.

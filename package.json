@@ -12,13 +12,13 @@
   "private": true,
   "workspaces": [
     "framework/client",
-    "framework/backend-node",
+    "framework/backend",
     "framework/cli",
-    "projects/demo/backend-node",
-    "projects/accounts/backend-node",
-    "projects/shop/backend-node",
-    "projects/helpdesk/backend-node",
-    "projects/partner/backend-node"
+    "projects/demo/backend",
+    "projects/accounts/backend",
+    "projects/shop/backend",
+    "projects/helpdesk/backend",
+    "projects/partner/backend"
   ],
   "devDependencies": {
     "@angular-devkit/core": "~22.3.0",

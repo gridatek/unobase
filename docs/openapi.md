@@ -2,7 +2,7 @@
 
 > Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode, and generated TypeScript types for the client.
 
-**Try it:** `unobase up`, then `nx run demo-backend:serve` (or `demo-backend-node:serve`), and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
+**Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
 Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](configuration.md#dev-mode-and-environment)).
 
@@ -156,12 +156,12 @@ export interface DemoFunctions {
 }
 ```
 
-- **How:** `framework/backend-node/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the Node framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. The project's Nx target gives it the database settings and the names: `--out`, `--name` (`DemoFunctions`).
+- **How:** `framework/backend/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the Node framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. The project's Nx target gives it the database settings and the names: `--out`, `--name` (`DemoFunctions`).
 - **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
 - **Committed, and checked by CI:** an E2E job runs `unobase api-types --check` on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
 - **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
 - **Names:** one interface per table or composite type a function uses, named after it in the singular (`private.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
-- **A small generator of our own** (`framework/backend-node/src/openapi/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
+- **A small generator of our own** (`framework/backend/src/openapi/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
 ## Custom endpoints: the project's own spec
 
@@ -238,7 +238,7 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 
 ## Tests of the document
 
-`framework/backend-node/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas.
+`framework/backend/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas.
 
 ## Implementation order
 

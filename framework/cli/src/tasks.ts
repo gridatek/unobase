@@ -207,8 +207,8 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
  * gets the project's .env (the environment wins); empty values are left out, so the defaults apply.
  */
 export async function dev(project: Project): Promise<number> {
-  if (!existsSync(join(project.dir, 'backend-node', 'package.json'))) {
-    throw new CliError('This project has no backend: no backend-node/package.json.');
+  if (!existsSync(join(project.dir, 'backend', 'package.json'))) {
+    throw new CliError('This project has no backend: no backend/package.json.');
   }
   up(project);
   const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true' };
@@ -216,7 +216,7 @@ export async function dev(project: Project): Promise<number> {
     if (value !== '') env[key] = value;
   }
   Object.assign(env, process.env);
-  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, 'backend-node'), env);
+  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, 'backend'), env);
 }
 
 /** Runs a long-lived command until it exits (Ctrl+C stops it); its exit code. */

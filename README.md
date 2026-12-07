@@ -7,14 +7,16 @@ A framework to **build apps faster** and **share code between projects**: one ba
 ## What's in the repository
 
 ```text
-framework/backend-node/          The backend library: @unobase/server (Hono, TypeScript)
+framework/backend/               The backend library: @unobase/server (Hono, TypeScript)
 framework/client/                TypeScript client (@unobase/client), browser + Node
 framework/cli/                   The unobase command (@unobase/cli): create, run and grow a project
+framework/admin-frontend/        The admin app, optional for each project (docs/admin.md)
+framework/admin-backend/         Its own backend: later, empty for now
 framework/sql/                   The framework's SQL (auth, storage, realtime, jobs, email), applied before each project's
 projects/demo/                   Example project built with Unobase
   ├── db/                        The project's SQL: migrations, functions, policies, seeds
   ├── api/                       The project's own OpenAPI spec (custom endpoints)
-  ├── backend-node/              The backend app, using @unobase/server
+  ├── backend/                   The backend app, using @unobase/server
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)
@@ -42,7 +44,7 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 npm ci
 cp projects/demo/.env.example projects/demo/.env
 npx nx run demo:up                 # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
-npx nx run demo-backend-node:serve # backend on http://localhost:10101
+npx nx run demo-backend:serve # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 

@@ -138,7 +138,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-backend"
-          docker build -f backend-node/Dockerfile -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" .
+          docker build -f backend/Dockerfile -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" .
           docker push --all-tags "$IMAGE"
       - name: Restart the backend on the VM
         env:
@@ -153,7 +153,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
             'cd /opt/myapp && docker compose pull backend && docker compose up -d --wait backend'
 ```
 
-- **The Dockerfile** is the one `unobase create` made: `backend-node/Dockerfile`, built from the project's folder. Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend-node/Dockerfile`.
+- **The Dockerfile** is the one `unobase create` made: `backend/Dockerfile`, built from the project's folder. Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend/Dockerfile`.
 - **`--wait`** waits for the image's health check (`/actuator/health`): a backend that refuses to start, for example because the database isn't migrated, fails the job.
 - **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
