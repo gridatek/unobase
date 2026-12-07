@@ -33,7 +33,7 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-  backend-node:
+  backend:
     name: Node backend (typecheck + tests, PostgreSQL + Flyway via Docker)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -55,12 +55,12 @@ jobs:
         run: node tools/check-framework-migrations.ts
 
       - name: Typecheck, unit tests, integration tests
-        run: npx nx run-many -t typecheck test integration-test -p backend-node demo-backend-node cli --output-style=static
+        run: npx nx run-many -t typecheck test integration-test -p backend demo-backend cli --output-style=static
         env:
           NX_DAEMON: 'false'
 
       - name: Build the demo's Node backend image
-        run: docker build -f projects/demo/backend-node/Dockerfile -t demo-backend-node .
+        run: docker build -f projects/demo/backend/Dockerfile -t demo-backend .
 
   e2e:
     name: E2E (Docker Compose + Playwright, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})

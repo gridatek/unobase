@@ -18,7 +18,7 @@ const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 type Manifest = Record<string, unknown> & { version: string; dependencies?: Record<string, string> };
 
 const read = (dir: string): Manifest => JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
-const server = read('framework/backend-node');
+const server = read('framework/backend');
 const cli = read('framework/cli');
 if (server.version !== cli.version) {
   throw new Error(
@@ -54,17 +54,17 @@ function stage(dir: string, name: string, manifest: Manifest, copies: [from: str
 }
 
 rmSync(OUT, { recursive: true, force: true });
-build('framework/backend-node');
+build('framework/backend');
 build('framework/cli');
 
 const { private: _p, devDependencies: _d, exports: _e, ...serverRest } = server;
 const serverDir = stage(
-  'framework/backend-node',
+  'framework/backend',
   'server',
   {
     ...serverRest,
     keywords: ['unobase', 'postgres', 'backend', 'rpc', 'auth', 'hono'],
-    ...common('framework/backend-node'),
+    ...common('framework/backend'),
     exports: {
       './package.json': './package.json',
       '.': { types: './dist/index.d.ts', default: './dist/index.js' },

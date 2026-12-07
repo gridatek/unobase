@@ -44,7 +44,7 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   const compose = read('projects/shop/compose.yaml');
   assert.match(compose, /^ {2}migrate-framework:$/m);
   assert.ok(compose.includes('- ../../framework/sql:/framework:ro'));
-  assert.match(read('projects/shop/backend-node/Dockerfile'), /^COPY framework\/sql framework\/sql$/m);
+  assert.match(read('projects/shop/backend/Dockerfile'), /^COPY framework\/sql framework\/sql$/m);
   assert.ok(existsSync(join(root, 'projects/shop/db/seeds/local/.gitkeep')));
 
   const env = parseEnv(read('projects/shop/.env.example'));
@@ -55,11 +55,11 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   );
   assert.deepEqual([env['UB_DB_NAME'], env['UB_DB_APP_USER']], ['shop', 'shop_app']);
   assert.match(read('projects/shop/compose.yaml'), /^name: shop$/m);
-  assert.match(read('projects/shop/compose.yaml'), /dockerfile: projects\/shop\/backend-node\/Dockerfile/);
-  assert.match(read('projects/shop/backend-node/src/main.ts'), /UB_DB_PORT: '10202'/);
-  assert.equal(JSON.parse(read('projects/shop/backend-node/package.json')).name, 'shop-backend-node');
+  assert.match(read('projects/shop/compose.yaml'), /dockerfile: projects\/shop\/backend\/Dockerfile/);
+  assert.match(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT: '10202'/);
+  assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
   assert.deepEqual(JSON.parse(read('projects/shop/unobase.json')), {});
-  assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend-node'));
+  assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));
 
   assert.throws(() => createProject(root, 'shop'), /already exists/);
 });
@@ -98,14 +98,14 @@ test('a standalone project: its own repository, @unobase/server from npm', () =>
   assert.ok(file('compose.yaml').includes('- ./node_modules/@unobase/server/sql:/framework:ro'));
 
   const pkg = JSON.parse(file('package.json'));
-  assert.deepEqual(pkg.workspaces, ['backend-node']);
+  assert.deepEqual(pkg.workspaces, ['backend']);
   assert.equal(pkg.devDependencies['@unobase/cli'], `^${VERSION}`);
-  assert.equal(JSON.parse(file('backend-node/package.json')).dependencies['@unobase/server'], `^${VERSION}`);
-  assert.match(file('compose.yaml'), /context: \.\n\s+dockerfile: backend-node\/Dockerfile/);
-  assert.doesNotMatch(file('backend-node/Dockerfile'), /framework\//);
+  assert.equal(JSON.parse(file('backend/package.json')).dependencies['@unobase/server'], `^${VERSION}`);
+  assert.match(file('compose.yaml'), /context: \.\n\s+dockerfile: backend\/Dockerfile/);
+  assert.doesNotMatch(file('backend/Dockerfile'), /framework\//);
   assert.equal(parseEnv(file('.env'))['UB_BACKEND_PORT'], '10101');
   assert.match(file('.gitignore'), /^\.env$/m);
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
-  assert.ok(!existsSync(join(parent, 'my-app', 'backend-node', 'project.json')), 'no Nx files');
+  assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');
   assert.throws(() => createStandalone(parent, 'my-app'), /already exists/);
 });

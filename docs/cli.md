@@ -39,7 +39,7 @@ What a project gets:
 | What | Contents |
 |---|---|
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
-| `backend-node/` | The backend: the Unobase server with the project's settings, ready for its own routes |
+| `backend/` | The backend: the Unobase server with the project's settings, ready for its own routes |
 | `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
@@ -110,7 +110,7 @@ node tools/stage-packages.ts --pack    # dist-packages/server, dist-packages/cli
 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
 - **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
-- **Releasing:** set the version in `framework/backend-node/package.json` and `framework/cli/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes both, with provenance.
+- **Releasing:** set the version in `framework/backend/package.json` and `framework/cli/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes both, with provenance.
 - **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub. npm only offers it on a package that exists, so the **first version** of each is published from a developer's machine with a temporary token, then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com:
 
 ```bash

@@ -102,7 +102,7 @@ Anything that doesn't hold comes back here as a decision before building.
 
 ### Spike results (2026-12-06, Better Auth 1.7.29)
 
-Code: commit `ad754a8`, `framework/backend-node/spike/` (`run.ts`: 23 checks, all pass, against a blank PostgreSQL); removed when step 1 was built.
+Code: commit `ad754a8`, `framework/backend/spike/` (`run.ts`: 23 checks, all pass, against a blank PostgreSQL); removed when step 1 was built.
 
 **Holds:**
 - **Tables:** `database.schemaName: 'ub_auth'` qualifies every statement, so no `search_path` trick. `modelName` and `fields` give our snake_case names; `generateId: 'uuid'` gives `uuid` ids (Better Auth leaves them to `gen_random_uuid()`). The driver stays postgres.js, through Kysely's `kysely-postgres-js` dialect.

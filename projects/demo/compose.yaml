@@ -122,12 +122,12 @@ services:
       timeout: 5s
       retries: 60
 
-  # The Node backend (backend-node/, docs/backend.md).
+  # The Node backend (backend/, docs/backend.md).
   backend:
     profiles: [full]
     build:
       context: ../..
-      dockerfile: projects/demo/backend-node/Dockerfile
+      dockerfile: projects/demo/backend/Dockerfile
     environment:
       UB_DB_HOST: postgres
       UB_DB_PORT: "5432"

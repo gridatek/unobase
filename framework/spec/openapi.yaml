@@ -5,7 +5,7 @@ info:
   summary: The HTTP API every Unobase backend implements.
   description: |
     The fixed part of the Unobase API: health, authentication, the generic SQL function endpoint and private file
-    storage. The backend (framework/backend-node) implements it, and the Playwright API tests
+    storage. The backend (framework/backend) implements it, and the Playwright API tests
     (projects/demo/e2e/tests/api) check every response against it.
 
     The exposed SQL functions of a project are added to this document by the backend, in dev mode

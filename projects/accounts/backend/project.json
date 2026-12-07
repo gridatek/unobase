@@ -1,0 +1,38 @@
+{
+  "name": "accounts-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/accounts/backend/src",
+  "tags": [
+    "project:accounts",
+    "type:backend"
+  ],
+  "implicitDependencies": [
+    "backend"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/accounts/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/accounts/backend"
+      }
+    }
+  }
+}

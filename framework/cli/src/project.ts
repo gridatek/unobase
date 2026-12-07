@@ -82,10 +82,10 @@ export function parseEnv(text: string): Record<string, string> {
   return env;
 }
 
-/** The Unobase repository's root (it has framework/backend-node) at or above `dir`; null elsewhere. */
+/** The Unobase repository's root (it has framework/backend) at or above `dir`; null elsewhere. */
 export function workspaceRoot(dir: string): string | null {
   for (let current = resolve(dir); ; current = dirname(current)) {
-    if (existsSync(join(current, 'framework', 'backend-node', 'package.json'))) return current;
+    if (existsSync(join(current, 'framework', 'backend', 'package.json'))) return current;
     if (dirname(current) === current) return null;
   }
 }

@@ -53,7 +53,7 @@ A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name
 
 - **Open like every `/rpc` function:** the framework doesn't require a login; the route decides (`requireUser`), and runs its SQL as the caller (`db.asUser`) so RLS still applies.
 - **Dev mode:** a warning when such a route and the spec differ, as for custom endpoints.
-- **In the demo:** `hello` is answered by code (`backend-node/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
+- **In the demo:** `hello` is answered by code (`backend/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
 
 ## Workspace structure
 
@@ -65,17 +65,18 @@ unobase/                           (Nx workspace)
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see The specification)
-│   ├── backend-node/               (backend library: @unobase/server — auto /rpc, auth, storage, realtime, jobs, user → PostgreSQL, see backend.md)
+│   ├── backend/                    (backend library: @unobase/server — auto /rpc, auth, storage, realtime, jobs, user → PostgreSQL, see backend.md)
 │   ├── cli/                        (the unobase command: @unobase/cli — see cli.md)
 │   ├── sql/                        (the framework's SQL, applied before each project's — see migrations.md)
 │   ├── client/                     (TypeScript client: @unobase/client — see client.md)
-│   └── admin-ui/                   (Angular admin library, included by each project — later)
+│   ├── admin-frontend/             (the admin app, optional for each project — see admin.md)
+│   └── admin-backend/              (its own backend — later, empty for now)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
 ```
 
-- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), `framework/backend-node`, `framework/cli`, `framework/sql`, `framework/client` (see [client.md](client.md)) and `projects/demo`. `framework/admin-ui` is planned, not created yet.
-- **Projects depend on the framework only through its libraries** (e.g. `backend-node` depends on `@unobase/server`, built from `framework/backend-node`), exactly as an outside user's project would.
+- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), `framework/backend`, `framework/cli`, `framework/sql`, `framework/client` (see [client.md](client.md)), `framework/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/admin-backend` is planned: the folder is there, empty.
+- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/server`, built from `framework/backend`), exactly as an outside user's project would.
 - The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](cli.md)).
 
 ## The specification
@@ -115,7 +116,7 @@ projects/
     ├── .env.example   (environment variables, committed — .env is gitignored)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     │   └── Dockerfile
-    ├── backend-node/  (the app every request goes through — Node with @unobase/server)
+    ├── backend/       (the app every request goes through — Node with @unobase/server)
     │   └── Dockerfile
     ├── api/           (the project's own OpenAPI spec: its custom endpoints, see openapi.md)
     └── db/            (SQL: migrations, functions, policies, seeds)

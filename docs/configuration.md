@@ -52,7 +52,7 @@ name: <project>
 ├── .env.example    (committed)
 ├── .env            (gitignored)
 ├── frontend/
-├── backend-node/
+├── backend/
 └── db/
 ```
 
@@ -124,7 +124,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 | How it runs | Dev mode | Environment |
 |---|---|---|
-| `nx run demo-backend:serve` or `demo-backend-node:serve` | on (set by the serve target) | `local` |
+| `nx run demo-backend:serve` | on (set by the serve target) | `local` |
 | Full Docker mode, CI and E2E (the production images) | off (set in the image) | `local` |
 | Staging server | off | `staging` |
 | Production server | off | `production` |

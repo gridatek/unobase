@@ -126,11 +126,11 @@ function writeProject(dir: string, project: NewProject): void {
   }
 }
 
-/** Adds projects/<name>/backend-node to the root package.json's npm workspaces (it links @unobase/server). */
+/** Adds projects/<name>/backend to the root package.json's npm workspaces (it links @unobase/server). */
 function addWorkspace(root: string, name: string): string {
   const file = join(root, 'package.json');
   const pkg = JSON.parse(readFileSync(file, 'utf8')) as { workspaces?: string[] };
-  const workspace = `projects/${name}/backend-node`;
+  const workspace = `projects/${name}/backend`;
   pkg.workspaces = [...(pkg.workspaces ?? []).filter((w) => w !== workspace), workspace];
   writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
   return 'package.json';
@@ -203,7 +203,7 @@ UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 }
 
 function compose(p: NewProject): string {
-  const backendDir = 'backend-node';
+  const backendDir = 'backend';
   // In the repository the image is built from its root (it has the framework); a standalone project is its own root.
   const build =
     p.layout === 'repository'
@@ -409,7 +409,7 @@ function nxProject(p: NewProject): string {
 function readme(p: NewProject): string {
   return `# ${p.name}
 
-A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`backend-node/\`, and the database in \`db/\`. Created
+A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`backend/\`, and the database in \`db/\`. Created
 by \`unobase create\` (${DOCS}/cli.md). Needs Node 26 and Docker.
 
 ## Run it
@@ -465,8 +465,8 @@ function rootPackage(p: NewProject): string {
         private: true,
         type: 'module',
         engines: { node: '>=26' },
-        workspaces: ['backend-node'],
-        scripts: { dev: 'unobase dev', typecheck: 'tsc -p backend-node' },
+        workspaces: ['backend'],
+        scripts: { dev: 'unobase dev', typecheck: 'tsc -p backend' },
         devDependencies: { '@unobase/cli': `^${VERSION}`, '@types/node': '^26.0.0', typescript: '~6.0.3' },
       },
       null,
@@ -478,10 +478,10 @@ function rootPackage(p: NewProject): string {
 function nodeBackend(p: NewProject): Record<string, string> {
   const files = p.layout === 'repository' ? nodeRepositoryFiles(p) : nodeStandaloneFiles(p);
   return {
-    'backend-node/package.json':
+    'backend/package.json':
       JSON.stringify(
         {
-          name: `${p.name}-backend-node`,
+          name: `${p.name}-backend`,
           version: '0.0.0',
           private: true,
           description: `The ${p.name} backend on Node: the Unobase server plus the project's own routes.`,
@@ -493,7 +493,7 @@ function nodeBackend(p: NewProject): Record<string, string> {
         null,
         2,
       ) + '\n',
-    'backend-node/tsconfig.json': `{
+    'backend/tsconfig.json': `{
   "compilerOptions": {
     "target": "esnext",
     "lib": ["esnext"],
@@ -515,7 +515,7 @@ function nodeBackend(p: NewProject): Record<string, string> {
   "include": ["src/**/*.ts"]
 }
 `,
-    'backend-node/src/main.ts': `/**
+    'backend/src/main.ts': `/**
  * The ${p.name} backend on Node: the Unobase server (auth, RPC, storage, realtime, jobs, email) plus the project's own
  * routes (docs/backend.md). Run: npx unobase dev
  */
@@ -558,21 +558,21 @@ await start({
 /** Standalone: an image built from the project folder, with @unobase/server from npm. */
 function nodeStandaloneFiles(p: NewProject): Record<string, string> {
   return {
-    'backend-node/Dockerfile': `# Build context: the project folder (see compose.yaml). Node runs the backend's TypeScript files directly (type
+    'backend/Dockerfile': `# Build context: the project folder (see compose.yaml). Node runs the backend's TypeScript files directly (type
 # stripping) and @unobase/server's JavaScript: no build step, only production dependencies.
 
 FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY backend-node/package.json backend-node/package.json
-RUN npm ci --omit=dev --workspace ${p.name}-backend-node --no-audit --no-fund
+COPY backend/package.json backend/package.json
+RUN npm ci --omit=dev --workspace ${p.name}-backend --no-audit --no-fund
 
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=deps /app/node_modules node_modules
-COPY backend-node/package.json backend-node/package.json
-COPY backend-node/src backend-node/src
+COPY backend/package.json backend/package.json
+COPY backend/src backend/src
 COPY db db
 COPY api api
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \\
@@ -586,7 +586,7 @@ USER app
 EXPOSE 8080
 HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \\
     CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
-CMD ["node", "backend-node/src/main.ts"]
+CMD ["node", "backend/src/main.ts"]
 `,
     '.dockerignore': '**/node_modules\n.env\n',
   };
@@ -594,17 +594,17 @@ CMD ["node", "backend-node/src/main.ts"]
 
 /** In the repository: an Nx project, and an image built from the repository root with the framework's sources. */
 function nodeRepositoryFiles(p: NewProject): Record<string, string> {
-  const dir = `projects/${p.name}/backend-node`;
+  const dir = `projects/${p.name}/backend`;
   return {
-    'backend-node/project.json':
+    'backend/project.json':
       JSON.stringify(
         {
-          name: `${p.name}-backend-node`,
+          name: `${p.name}-backend`,
           $schema: '../../../node_modules/nx/schemas/project-schema.json',
           projectType: 'application',
           sourceRoot: `${dir}/src`,
           tags: [`project:${p.name}`, 'type:backend'],
-          implicitDependencies: ['backend-node'],
+          implicitDependencies: ['backend'],
           targets: {
             serve: {
               executor: 'nx:run-commands',
@@ -622,23 +622,23 @@ function nodeRepositoryFiles(p: NewProject): Record<string, string> {
         null,
         2,
       ) + '\n',
-    'backend-node/Dockerfile': `# Build context: repository root (see projects/${p.name}/compose.yaml).
+    'backend/Dockerfile': `# Build context: repository root (see projects/${p.name}/compose.yaml).
 # Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
 
 FROM node:26-alpine AS deps
 WORKDIR /workspace
 COPY package.json package-lock.json .npmrc ./
-COPY framework/backend-node/package.json framework/backend-node/package.json
+COPY framework/backend/package.json framework/backend/package.json
 COPY ${dir}/package.json ${dir}/package.json
-RUN npm ci --omit=dev --workspace ${p.name}-backend-node --no-audit --no-fund
+RUN npm ci --omit=dev --workspace ${p.name}-backend --no-audit --no-fund
 
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@unobase/server links to framework/backend-node.
+# Same layout as the workspace: node_modules/@unobase/server links to framework/backend.
 COPY --from=deps /workspace/node_modules node_modules
-COPY framework/backend-node/package.json framework/backend-node/package.json
-COPY framework/backend-node/src framework/backend-node/src
+COPY framework/backend/package.json framework/backend/package.json
+COPY framework/backend/src framework/backend/src
 COPY framework/spec framework/spec
 COPY framework/sql framework/sql
 COPY ${dir}/package.json ${dir}/package.json
