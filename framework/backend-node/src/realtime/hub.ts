@@ -23,6 +23,8 @@ export interface Subscriber {
   deliver(event: RealtimeEvent): void;
   /** Ends the stream (the client reconnects, and gets 401 or 403 if it lost access). */
   close(): void;
+  /** Checks now that the session is still valid, closing the stream if not (otherwise done every 30 seconds). */
+  recheck?(): void;
 }
 
 interface Registration {
@@ -177,6 +179,13 @@ export class RealtimeHub {
           this.#byChannel.delete(channel);
         }
       }
+    }
+  }
+
+  /** Checks every stream's session now (a session of the login server ended: back-channel logout). */
+  recheckAll(): void {
+    for (const registration of [...this.#registrations]) {
+      registration.subscriber.recheck?.();
     }
   }
 

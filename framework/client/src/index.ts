@@ -62,6 +62,23 @@ export interface LoginMethod {
   createdAt: string;
 }
 
+/** A login server's consent page (docs/login-server.md): the app of another company asking for the user's data. */
+export interface ConsentRequest {
+  clientId: string;
+  /** The app's name, as registered. */
+  name: string;
+  /** What it asks for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). */
+  scopes: string[];
+}
+
+/** An app of another company the user allowed on a login server's consent page. */
+export interface Consent {
+  clientId: string;
+  name: string;
+  scopes: string[];
+  allowedAt: string;
+}
+
 /** One of the logged-in user's passkeys (docs/passwordless.md). */
 export interface Passkey {
   id: string;
@@ -808,9 +825,80 @@ export class AuthApi {
    * null when the page wasn't opened by one.
    */
   loginRequest(): { clientId: string } | null {
-    const params = new URLSearchParams(browserLocation()?.search ?? '');
-    const clientId = params.get('client_id');
-    return clientId && params.get('sig') ? { clientId } : null;
+    if (onConsentPage()) return null;
+    return signedRequest();
+  }
+
+  /**
+   * A login server's consent page, `/consent` (docs/login-server.md): an app of another company (registered as not
+   * trusted) asks for the user's data. Answers which app (its name) and what it asks for (`openid`, `profile`,
+   * `email`, `offline_access`), or null when the page wasn't opened by one. Needs the session cookie (cookie mode).
+   */
+  async consentRequest(): Promise<ConsentRequest | null> {
+    if (!onConsentPage()) return null;
+    const request = signedRequest();
+    if (!request) return null;
+    const app = await this.client.request<{ client_name?: string }>(
+      'GET',
+      `/auth/oauth2/public-client?${new URLSearchParams({ client_id: request.clientId })}`,
+    );
+    const scopes = (
+      new URLSearchParams(browserLocation()?.search ?? '').get('scope') ?? ''
+    )
+      .split(' ')
+      .filter((scope) => scope !== '');
+    return {
+      clientId: request.clientId,
+      name: app.client_name ?? request.clientId,
+      scopes,
+    };
+  }
+
+  /**
+   * The consent page's answer: allowed, the browser goes on to the app, logged in (and the page isn't shown again for
+   * it); refused, back to the app, which isn't logged in (`loginError()` there: `access_denied`).
+   */
+  async consent(accept: boolean): Promise<void> {
+    const page = browserLocation();
+    if (!page)
+      throw new Error('Unobase client: the consent page runs in a browser');
+    const answer = await this.client.request<{ url?: string }>(
+      'POST',
+      '/auth/oauth2/consent',
+      {
+        accept,
+        oauth_query: page.search.replace(/^\?/, ''),
+      },
+    );
+    if (typeof answer.url !== 'string') {
+      throw new UnobaseError(
+        502,
+        'login_failed',
+        'The login server gave no address to go back to',
+      );
+    }
+    page.assign(answer.url);
+  }
+
+  /** A login server: the apps of other companies the user allowed on the consent page. */
+  consents(): Promise<Consent[]> {
+    return this.client.request<Consent[]>('GET', '/auth/consents');
+  }
+
+  /** A login server: takes back what the user allowed an app; it asks again at the next login. */
+  withdrawConsent(clientId: string): Promise<void> {
+    return this.client.request<void>(
+      'DELETE',
+      `/auth/consents/${encodeURIComponent(clientId)}`,
+    );
+  }
+
+  /**
+   * External mode: why the last login came back without logging in, on the app's page it came back to (the user
+   * refused the consent page: `access_denied`), or null.
+   */
+  async loginError(): Promise<{ code: string; message: string } | null> {
+    return (await this.client.external?.loginError()) ?? null;
   }
 
   /**
@@ -1752,6 +1840,17 @@ function browserLocation(): Location | null {
   return typeof location === 'undefined' ? null : location;
 }
 
+/** A login server's page opened by an app: its signed query (`client_id`, …, `sig`). */
+function signedRequest(): { clientId: string } | null {
+  const params = new URLSearchParams(browserLocation()?.search ?? '');
+  const clientId = params.get('client_id');
+  return clientId && params.get('sig') ? { clientId } : null;
+}
+
+function onConsentPage(): boolean {
+  return /\/consent\/?$/.test(browserLocation()?.pathname ?? '');
+}
+
 async function toError(response: Response): Promise<UnobaseError> {
   let code = 'http_error';
   let message = `Request failed (${response.status})`;
@@ -1815,6 +1914,7 @@ class ExternalLogin {
   #refreshing: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
   readonly #ready: Promise<void>;
+  #loginError: { code: string; message: string } | null = null;
 
   constructor(
     private readonly deps: {
@@ -1838,6 +1938,12 @@ class ExternalLogin {
     } else {
       this.#ready = this.#start().catch(() => this.#clear());
     }
+  }
+
+  /** Why the login that came back on this page didn't log in, or null. */
+  async loginError(): Promise<{ code: string; message: string } | null> {
+    await this.#ready;
+    return this.#loginError;
   }
 
   /** The current access token, or null. */
@@ -1914,7 +2020,16 @@ class ExternalLogin {
       storage.removeItem(PENDING_KEY);
       history.replaceState(null, '', pending.returnTo);
       const code = params.get('code');
-      if (!code) return; // cancelled, or refused by the login server (?error=…)
+      if (!code) {
+        // Cancelled, or refused (?error=…): the user said no on the consent page, for example.
+        const error = params.get('error');
+        if (error)
+          this.#loginError = {
+            code: error,
+            message: params.get('error_description') ?? error,
+          };
+        return;
+      }
       const server = await this.#loginServer();
       await this.#token(server, {
         grant_type: 'authorization_code',

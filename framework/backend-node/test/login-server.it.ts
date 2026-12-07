@@ -17,6 +17,10 @@ const REDIRECT = `${APP}/`;
 const CLIENT = 'shop';
 /** The shop's API: an absolute URI, as the login server's audiences are. */
 const AUDIENCE = 'https://shop.example.com/api';
+/** An app of another company: not trusted, so its users see the consent page. */
+const PARTNER = 'partner';
+const PARTNER_AUDIENCE = 'https://partner.example.com/api';
+const LOGIN_APP = 'http://localhost:10100';
 
 let db: Database;
 let appDb: Database;
@@ -55,6 +59,12 @@ before(async () => {
     },
     handleSignals: false,
   });
+  // Now that the shop's backend listens: where it hears that a session ended (back-channel logout).
+  await db.owner`
+    SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE},
+                                   backchannel_logout_uri => ${`http://localhost:${app.port}/auth/backchannel-logout`})`;
+  await db.owner`
+    SELECT ub_auth.register_client(${PARTNER}, 'Partner', ${[REDIRECT]}, ${[REDIRECT]}, ${PARTNER_AUDIENCE}, false)`;
 });
 
 after(async () => {
@@ -112,27 +122,52 @@ function claims(jwt: string): Record<string, any> {
   return JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString());
 }
 
+type Tokens = { access_token: string; id_token: string; refresh_token: string };
+
 /** Logged in at the login server, through the app's whole login: its tokens. */
-async function loginThroughApp(
-  session: string,
-): Promise<{ access_token: string; id_token: string; refresh_token: string }> {
+async function loginThroughApp(session: string): Promise<Tokens> {
   const verifier = randomBytes(32).toString('base64url');
   const back = await browse(authorizeUrl(verifier), session);
   assert.equal(back.status, 302);
-  const location = new URL(back.headers.get('location')!);
+  return exchange(back.headers.get('location')!, verifier);
+}
+
+/** The app's page the login came back to (`?code=…`): the code for the tokens. */
+async function exchange(url: string, verifier: string, client = CLIENT, resource = AUDIENCE): Promise<Tokens> {
+  const location = new URL(url);
   assert.equal(`${location.origin}${location.pathname}`, REDIRECT);
   assert.equal(location.searchParams.get('state'), 'state-1');
   const answer = await token({
     grant_type: 'authorization_code',
     code: location.searchParams.get('code')!,
     code_verifier: verifier,
-    client_id: CLIENT,
+    client_id: client,
     redirect_uri: REDIRECT,
-    resource: AUDIENCE,
+    resource,
   });
   assert.equal(answer.status, 200);
   assert.equal(answer.headers.get('access-control-allow-origin'), '*');
   return answer.json();
+}
+
+/** A call of the login server's own frontend, with its session cookie. */
+function frontend(method: string, path: string, session: string, body?: unknown): Promise<TestResponse> {
+  return fetch(`${base}${path}`, {
+    method,
+    headers: {
+      Cookie: `unobase_session=${session}`,
+      Origin: LOGIN_APP,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }) as Promise<TestResponse>;
+}
+
+/** The shop's backend, with an access token. */
+function shop(path: string, accessToken: string): Promise<TestResponse> {
+  return fetch(`http://localhost:${app.port}${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  }) as Promise<TestResponse>;
 }
 
 describe('the login server', () => {
@@ -170,9 +205,11 @@ describe('the login server', () => {
     assert.ok(location.searchParams.get('sig'));
   });
 
-  test('logged in: a code, then tokens the app accepts, with the address and the roles', async () => {
+  test('logged in: a code, then tokens the app accepts, with the address and its roles', async () => {
     const user = await signup();
-    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin')`;
+    // A role in the shop, and one in the login server itself, which stays there.
+    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', ${CLIENT})`;
+    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'support')`;
     const tokens = await loginThroughApp(user.token);
 
     const access = claims(tokens.access_token);
@@ -209,6 +246,134 @@ describe('the login server', () => {
     });
     assert.equal(refreshed.status, 200);
     assert.equal(claims((await refreshed.json()).access_token).email, user.email);
+
+    // On the login server itself, only its own role.
+    const own = await fetch(`${base}/auth/me`, { headers: { Authorization: `Bearer ${user.token}` } });
+    assert.deepEqual(((await own.json()) as { roles: string[] }).roles, ['support']);
+  });
+
+  test('roles per app: each app gets its own, revoking one takes it away, an unknown app is refused', async () => {
+    const user = await signup();
+    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'editor', ${CLIENT})`;
+    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'viewer', ${PARTNER})`;
+    assert.deepEqual(claims((await loginThroughApp(user.token)).access_token).roles, ['editor']);
+
+    await db.owner`SELECT ub_auth.revoke_role(${user.id}, 'editor', ${CLIENT})`;
+    assert.deepEqual(claims((await loginThroughApp(user.token)).access_token).roles, []);
+    await assert.rejects(db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', 'nowhere')`, /No app nowhere/);
+  });
+
+  test('back-channel logout: logging out at the login server cuts the app at once, open streams included', async () => {
+    const user = await signup();
+    const tokens = await loginThroughApp(user.token);
+    assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
+    const stream = await shop('/realtime/events', tokens.access_token);
+    assert.equal(stream.status, 200);
+    const reader = stream.body!.getReader();
+    const ended = (async () => {
+      for (;;) if ((await reader.read()).done) return true;
+    })();
+
+    assert.equal((await frontend('POST', '/auth/logout', user.token)).status, 204);
+    // Long before the token expires (5 minutes) or the stream's next check (30 seconds).
+    assert.equal((await shop('/auth/me', tokens.access_token)).status, 401);
+    const closed = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 5000))]);
+    assert.equal(closed, true);
+    const [row] =
+      await appDb.owner`SELECT count(*)::int AS n FROM ub_auth.ended_sessions WHERE sid = ${claims(tokens.access_token).sid}`;
+    assert.equal(row!.n, 1);
+  });
+
+  test('back-channel logout: anything but a logout token for this app is refused', async () => {
+    const user = await signup();
+    const tokens = await loginThroughApp(user.token);
+    for (const logoutToken of ['', 'not-a-jwt', tokens.access_token, tokens.id_token]) {
+      const response = await fetch(`http://localhost:${app.port}/auth/backchannel-logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ logout_token: logoutToken }),
+      });
+      assert.equal(response.status, 400, logoutToken.slice(0, 20));
+    }
+    assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
+  });
+
+  test("an app of another company: the consent page once, the user's list, taking it back", async () => {
+    const user = await signup();
+    const partnerUrl = (verifier: string) =>
+      authorizeUrl(verifier, { client_id: PARTNER, resource: PARTNER_AUDIENCE, scope: 'openid email offline_access' });
+
+    // To the consent page, with the request signed.
+    const verifier = randomBytes(32).toString('base64url');
+    const asked = await browse(partnerUrl(verifier), user.token);
+    assert.equal(asked.status, 302);
+    const page = new URL(asked.headers.get('location')!);
+    assert.equal(`${page.origin}${page.pathname}`, `${LOGIN_APP}/consent`);
+    assert.equal(page.searchParams.get('client_id'), PARTNER);
+    assert.ok(page.searchParams.get('sig'));
+    const app = await frontend('GET', `/auth/oauth2/public-client?client_id=${PARTNER}`, user.token);
+    assert.equal((await app.json()).client_name, 'Partner');
+
+    // Allowed: back to the app with a code; its tokens carry no roles.
+    const oauthQuery = page.search.slice(1);
+    const allowed = await frontend('POST', '/auth/oauth2/consent', user.token, {
+      accept: true,
+      oauth_query: oauthQuery,
+    });
+    assert.equal(allowed.status, 200);
+    const tokens = await exchange((await allowed.json()).url, verifier, PARTNER, PARTNER_AUDIENCE);
+    assert.equal(claims(tokens.access_token).email, user.email);
+    assert.deepEqual(claims(tokens.access_token).roles, []);
+
+    // Not asked again.
+    const again = await browse(partnerUrl(randomBytes(32).toString('base64url')), user.token);
+    assert.ok(new URL(again.headers.get('location')!).searchParams.get('code'));
+
+    // The user's list, then taken back: asked again, the refresh token dead.
+    const list = (await (await frontend('GET', '/auth/consents', user.token)).json()) as {
+      clientId: string;
+      name: string;
+      scopes: string[];
+    }[];
+    assert.deepEqual(
+      list.map((c) => [c.clientId, c.name]),
+      [[PARTNER, 'Partner']],
+    );
+    assert.deepEqual([...list[0]!.scopes].sort(), ['email', 'offline_access', 'openid']);
+    assert.equal((await frontend('DELETE', `/auth/consents/${PARTNER}`, user.token)).status, 204);
+    assert.equal((await frontend('DELETE', `/auth/consents/${PARTNER}`, user.token)).status, 404);
+    const asksAgain = await browse(partnerUrl(randomBytes(32).toString('base64url')), user.token);
+    assert.equal(new URL(asksAgain.headers.get('location')!).pathname, '/consent');
+    const refreshed = await token({
+      grant_type: 'refresh_token',
+      refresh_token: tokens.refresh_token,
+      client_id: PARTNER,
+    });
+    assert.equal(refreshed.status, 400);
+  });
+
+  test('an app of another company, refused on the consent page: back to it with access_denied', async () => {
+    const user = await signup();
+    const asked = await browse(
+      authorizeUrl(randomBytes(32).toString('base64url'), { client_id: PARTNER, resource: PARTNER_AUDIENCE }),
+      user.token,
+    );
+    const oauthQuery = new URL(asked.headers.get('location')!).search.slice(1);
+    const refused = await frontend('POST', '/auth/oauth2/consent', user.token, {
+      accept: false,
+      oauth_query: oauthQuery,
+    });
+    const back = new URL((await refused.json()).url);
+    assert.equal(`${back.origin}${back.pathname}`, REDIRECT);
+    assert.equal(back.searchParams.get('error'), 'access_denied');
+    assert.equal(back.searchParams.get('code'), null);
+    assert.deepEqual(await (await frontend('GET', '/auth/consents', user.token)).json(), []);
+  });
+
+  test("the company's own apps aren't on the consent list", async () => {
+    const user = await signup();
+    await loginThroughApp(user.token);
+    assert.deepEqual(await (await frontend('GET', '/auth/consents', user.token)).json(), []);
   });
 
   test('refused: another redirect URI, a wrong PKCE verifier, an API the app is not registered for', async () => {
@@ -275,6 +440,10 @@ describe('the login server', () => {
     await assert.rejects(
       db.owner`SELECT ub_auth.register_client('bad', 'Bad', ${[REDIRECT]}, ${[]}, 'shop-api')`,
       /an absolute URI/,
+    );
+    await assert.rejects(
+      db.owner`SELECT ub_auth.register_client('bad', 'Bad', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, true, 'ftp://x')`,
+      /back-channel logout URI must be an http/,
     );
   });
 });

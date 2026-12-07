@@ -66,8 +66,14 @@ const LOGIN_SERVER_CORS = [
   '/auth/jwks',
 ];
 
-/** The login server's endpoints that use the login server's own session (the cookie). */
-const LOGIN_SERVER_SESSION = new Set(['/auth/oauth2/authorize', '/auth/oauth2/end-session']);
+/** The login server's pages the browser visits: their answer `{ redirect, url }` becomes the redirect itself. */
+const LOGIN_SERVER_PAGES = new Set(['/auth/oauth2/authorize', '/auth/oauth2/end-session']);
+
+/** The login server's endpoints that use the login server's own session (the cookie): its pages, and the consent page's. */
+const LOGIN_SERVER_SESSION = new Set([...LOGIN_SERVER_PAGES, '/auth/oauth2/consent', '/auth/oauth2/public-client']);
+
+/** External mode (docs/external-auth.md): where the login server says a session ended (back-channel logout). */
+const BACKCHANNEL_LOGOUT = '/auth/backchannel-logout';
 
 /**
  * Paths open without a session. Everything else, including the
@@ -101,6 +107,8 @@ export function isOpenPath(path: string): boolean {
     // page.
     path === OPENID_CONFIGURATION ||
     (LOGIN_SERVER_PATHS as readonly string[]).includes(path) ||
+    // External mode: the login server's notice that a session ended, checked by its signature.
+    path === BACKCHANNEL_LOGOUT ||
     (SOCIAL_PATHS.open as readonly string[]).includes(path) ||
     SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix)) ||
     path === '/rpc' ||
@@ -132,6 +140,11 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     realtime.closeSession(key);
     live.closeSession(key);
   });
+  // A session of the login server ended (back-channel logout, on any instance): its streams and sockets close now.
+  external?.onSessionsEnded(() => {
+    realtime.recheckAll();
+    void live.recheckAll();
+  });
 
   live.allowOrigins(config.cors.origins);
 
@@ -150,7 +163,7 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   // External mode: the login server has the accounts, so the auth endpoints but these are not served (404).
   if (external) {
     app.use('/auth/*', async (c, next) => {
-      if (c.req.path !== '/auth/me' && c.req.path !== '/auth/config') {
+      if (c.req.path !== '/auth/me' && c.req.path !== '/auth/config' && c.req.path !== BACKCHANNEL_LOGOUT) {
         throw ApiError.notFound('Not found: the login server has the accounts (docs/external-auth.md)');
       }
       await next();
@@ -211,6 +224,12 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   if (external) {
     app.get('/auth/config', (c) => c.json(external.frontendConfig));
     app.get('/auth/me', (c) => c.json(requireUser(c)));
+    app.post(BACKCHANNEL_LOGOUT, async (c) => {
+      const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+      await external.backchannelLogout(form['logout_token']);
+      c.header('Cache-Control', 'no-store');
+      return c.body(null, 200);
+    });
   } else {
     app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
     authRoutes(app, auth!, config);
@@ -218,6 +237,12 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   // The login server's discovery document (docs/login-server.md): Better Auth's, which it doesn't serve itself.
   if (auth && config.auth.loginServer) {
     app.get(OPENID_CONFIGURATION, async (c) => c.json(await auth.betterAuth.api.getOpenIdConfig()));
+    // The apps of other companies the user allowed on the consent page, and taking that back.
+    app.get('/auth/consents', async (c) => c.json(await auth.consents(requireUser(c).id)));
+    app.delete('/auth/consents/:clientId', async (c) => {
+      await auth.withdrawConsent(requireUser(c).id, c.req.param('clientId'));
+      return c.body(null, 204);
+    });
   }
   // Better Auth's own endpoints for login providers (docs/social-login.md) and the login server, and only these.
   const passed = new Set<string>([
@@ -243,8 +268,8 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
     }
     const response = await auth!.betterAuth.handler(request);
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
-    // with the cookies it sets (logging out clears the session's).
-    if (LOGIN_SERVER_SESSION.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {
+    // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.
+    if (LOGIN_SERVER_PAGES.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {
       const body = (await response
         .clone()
         .json()

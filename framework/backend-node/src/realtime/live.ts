@@ -501,6 +501,11 @@ export class LiveHub {
   }
 
   /** Still logged in, and still allowed on each channel? */
+  /** Checks every socket's session now (a session of the login server ended: back-channel logout). */
+  recheckAll(): Promise<void> {
+    return this.#checkAll();
+  }
+
   async #checkAll(): Promise<void> {
     for (const connection of [...this.#connections]) {
       const user = connection.user;

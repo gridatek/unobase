@@ -82,7 +82,7 @@ const TWO_FACTOR_LOCK_SECONDS = 15 * 60;
 const FRESH_SESSION_SECONDS = 24 * 60 * 60;
 
 const ROLES = (sql: Sql | TransactionSql, userId: string) =>
-  sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} ORDER BY role`;
+  sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app IS NULL ORDER BY role`;
 
 /**
  * Email + password authentication on Better Auth (docs/better-auth.md): users, passwords, sessions and password reset
@@ -114,9 +114,9 @@ export class AuthService implements Sessions {
       sendVerification: async (user) => {
         await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
       },
-      rolesOf: async (userId) => {
+      rolesOf: async (userId, app) => {
         const rows = await db.sql<{ role: string }[]>`
-          SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} ORDER BY role`;
+          SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app = ${app} ORDER BY role`;
         return rows.map((row) => row.role);
       },
       sendEmailLogin: async (email, code) => {
@@ -592,6 +592,42 @@ export class AuthService implements Sessions {
       await this.#auth.api.getJwks();
     });
   }
+  /** The login server: the apps of other companies the user allowed on the consent page (docs/login-server.md). */
+  async consents(userId: string): Promise<{ clientId: string; name: string; scopes: string[]; allowedAt: string }[]> {
+    const rows = await this.#db.asSystem(
+      (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Date }[]>`
+        SELECT c.client_id, c.name, cs.scopes, cs.created_at AS allowed_at
+        FROM ub_auth.oauth_consents cs JOIN ub_auth.oauth_clients c ON c.client_id = cs.client_id
+        WHERE cs.user_id = ${userId}
+        ORDER BY lower(coalesce(c.name, c.client_id))`,
+    );
+    return rows.map((row) => ({
+      clientId: row.client_id,
+      name: row.name ?? row.client_id,
+      // Better Auth stores the list as a JSON string in the jsonb column.
+      scopes: (typeof row.scopes === 'string' ? JSON.parse(row.scopes) : row.scopes) as string[],
+      allowedAt: row.allowed_at.toISOString(),
+    }));
+  }
+
+  /**
+   * The login server: takes back what the user allowed an app. It must ask again at the next login, and its refresh
+   * tokens stop working; its access tokens end within 5 minutes.
+   */
+  async withdrawConsent(userId: string, clientId: string): Promise<void> {
+    const found = await this.#db.asSystem(async (sql) => {
+      const deleted = await sql`
+        DELETE FROM ub_auth.oauth_consents WHERE user_id = ${userId} AND client_id = ${clientId} RETURNING id`;
+      if (deleted.length === 0) return false;
+      await sql`
+        UPDATE ub_auth.oauth_refresh_tokens SET revoked = now()
+        WHERE user_id = ${userId} AND client_id = ${clientId} AND revoked IS NULL`;
+      return true;
+    });
+    if (!found) {
+      throw ApiError.notFound('This app has no access to your account');
+    }
+  }
 
   /** Creates the account and sends the verification email; then a session, unless one must wait. */
   async signup(email: unknown, password: unknown): Promise<Session> {
@@ -796,7 +832,7 @@ export class AuthService implements Sessions {
 
   async #currentUser(user: { id: string; email: string; emailVerified: boolean }): Promise<CurrentUser> {
     const [row] = await this.#db.sql<{ roles: string[]; two_factor: boolean }[]>`
-      SELECT coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM ub_auth.user_roles r WHERE r.user_id = u.id), '{}')
+      SELECT coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM ub_auth.user_roles r WHERE r.user_id = u.id AND r.app IS NULL), '{}')
                AS roles,
              u.two_factor_enabled AS two_factor
       FROM ub_auth.users u WHERE u.id = ${user.id}`;
