@@ -6,6 +6,9 @@ name: Publish the packages
 #   git tag v0.3.0 && git push origin v0.3.0
 # Or by hand (Actions > Publish the packages > Run workflow), on main's versions: a version already on npm is skipped,
 # so it publishes only what is missing (a package that joined the release, a release that failed half way).
+# A test version, by hand from any branch, with no commit: the version input, a prerelease (0.4.0-test.1), published
+# under its npm tag (test), never latest: builders don't get it, unobase-tests can (its version input: test).
+#   gh workflow run publish-packages.yml --ref my-branch -f version=0.4.0-test.1
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
 # Auth: the NPM_TOKEN secret, an npm access token with write access to the @unobase scope (docs/cli.md).
 
@@ -13,6 +16,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: "A test version, a prerelease such as 0.4.0-test.1 (empty: the package.json files' version, from main)"
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -43,16 +51,32 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      # The packages' version (every package.json has it); a tag must say the same.
+      # The packages' version (every package.json has it; a tag must say the same), or the test version asked for.
+      # NPM_TAG: latest for a release; for a test version, its prerelease name (0.4.0-test.1: test).
       - name: The version
+        env:
+          TEST_VERSION: ${{ inputs.version }}
         run: |
           version=$(node -p "require('./framework/packages/cli/package.json').version")
           if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
             echo "Tag ${GITHUB_REF_NAME} does not match the packages' version ${version} (expected v${version})"
             exit 1
           fi
+          tag=latest
+          if [ -n "${TEST_VERSION}" ]; then
+            if ! echo "${TEST_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[a-z]+(\.[0-9A-Za-z-]+)*$'; then
+              echo "A test version is a prerelease such as 0.4.0-test.1: found ${TEST_VERSION}"
+              exit 1
+            fi
+            version="${TEST_VERSION}"
+            tag=$(echo "${version}" | sed -E 's/^[^-]+-([a-z]+).*/\1/')
+          elif [ "${GITHUB_REF_TYPE}" != tag ] && [ "${GITHUB_REF_NAME}" != main ]; then
+            echo "From a branch (${GITHUB_REF_NAME}), only a test version: give the version input"
+            exit 1
+          fi
           echo "VERSION=${version}" >> "$GITHUB_ENV"
-          echo "Publishing ${version}"
+          echo "NPM_TAG=${tag}" >> "$GITHUB_ENV"
+          echo "Publishing ${version}, npm tag ${tag}"
 
       - name: Typecheck and unit tests
         run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli --skip-nx-cache
@@ -60,7 +84,7 @@ jobs:
           NX_DAEMON: 'false'
 
       - name: Build the packages (tools/stage-packages.ts)
-        run: node tools/stage-packages.ts --pack
+        run: node tools/stage-packages.ts --pack --version "$VERSION"
 
       - name: Smoke test the packed packages
         run: |
@@ -103,5 +127,5 @@ jobs:
               echo "@unobase/$package@$VERSION is on npm already"
               continue
             fi
-            npm publish --provenance --access public ./dist-packages/$package
+            npm publish --provenance --access public --tag "$NPM_TAG" ./dist-packages/$package
           done
