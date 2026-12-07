@@ -137,7 +137,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 | Session cookie (`UB_AUTH_COOKIE_SECURE` unset) | Not `Secure` (plain HTTP) | `Secure` (HTTPS only) |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
 | API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](openapi.md)) | 404 |
-| Admin page (`/admin`) | Served, from this machine only ([admin.md](admin.md)) | 404 |
+| Admin API (`/admin/...`, for the admin frontend) | Served, from this machine only ([admin.md](admin.md)) | 404 |
 
 Off is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on.
 

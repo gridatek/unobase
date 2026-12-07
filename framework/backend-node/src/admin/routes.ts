@@ -1,7 +1,7 @@
 /**
- * The admin page and its API (docs/admin.md): the framework's own state of this project (users and their roles, jobs
- * and emails, schedules, files), for the builder. Dev mode only for now, and only from this machine: no login of its
- * own yet.
+ * The admin API (docs/admin.md), for the framework's admin app (framework/admin-frontend): the framework's own state
+ * of this project (users and their roles, jobs and emails, schedules, files). Dev mode only for now, and only from this
+ * machine: no login of its own yet.
  */
 import { readFileSync } from 'node:fs';
 
@@ -32,20 +32,12 @@ export interface AdminOptions {
   db: Db;
   /** The project's name, shown on the page: its database's. */
   project: string;
-  /** The page itself (framework/spec/admin.html). */
-  page: () => string;
 }
 
-/** `GET /admin` (the page) and `/admin/...` (its API). Registered in dev mode only, so otherwise they answer 404. */
-export function adminRoutes(app: Hono<UnobaseEnv>, { db, project, page }: AdminOptions): void {
+/** `/admin/...`. Registered in dev mode only, so otherwise it answers 404. */
+export function adminRoutes(app: Hono<UnobaseEnv>, { db, project }: AdminOptions): void {
   // Only from this machine: dev mode is the developer's, but its port may be reachable from the network.
-  app.use('/admin', localOnly);
   app.use('/admin/*', localOnly);
-
-  app.get('/admin', (c) => {
-    c.header('Cache-Control', 'no-store');
-    return c.html(page());
-  });
 
   // Whether everything is fine, at a glance.
   app.get('/admin/overview', async (c) => {

@@ -1,5 +1,5 @@
 /**
- * The admin page and its API (docs/admin.md): dev mode only, from this machine. Needs Docker.
+ * The admin API (docs/admin.md): dev mode only, from this machine. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -52,14 +52,11 @@ async function signup(): Promise<{ id: string; email: string }> {
   return { id: body.user.id, email };
 }
 
-test('dev mode only: outside it, the page and the API answer 404', async () => {
-  for (const path of ['/admin', '/admin/overview', '/admin/users']) {
+test('dev mode only: outside it, the API answers 404', async () => {
+  for (const path of ['/admin/overview', '/admin/users', '/admin/jobs', '/admin/schedules', '/admin/files']) {
     assert.equal((await fetch(url(prod, path))).status, 404, path);
+    assert.equal((await call(path)).status, 200, path);
   }
-  const page = await call('/admin');
-  assert.equal(page.status, 200);
-  assert.match(page.headers.get('content-type') ?? '', /text\/html/);
-  assert.match(await page.text(), /<title>Unobase admin<\/title>/);
 });
 
 test('from this machine only', () => {
