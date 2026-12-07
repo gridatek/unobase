@@ -1,11 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * The company's apps together (docs/limits.md): `accounts`, the login server, and `shop`, an app in external mode
- * that logs in there. Black-box, through the browsers, against both stacks running:
+ * The company's apps together (docs/limits.md): `accounts`, the login server, and `shop` and `helpdesk`, apps in
+ * external mode that log in there. Black-box, through the browsers, against the three stacks running:
  *
  *   cd projects/accounts && docker compose --profile full up -d --build --wait
  *   cd projects/shop && docker compose --profile full up -d --build --wait
+ *   cd projects/helpdesk && docker compose --profile full up -d --build --wait
  *
  * Each test creates its own users and data, so tests can run in parallel against the same databases.
  */

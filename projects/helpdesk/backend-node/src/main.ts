@@ -1,0 +1,35 @@
+/**
+ * The helpdesk backend on Node: the Unobase server (auth, RPC, storage, realtime, jobs, email) plus the project's own
+ * routes (docs/backend.md). Run: npx unobase dev
+ */
+import { resolve } from 'node:path';
+
+import { start } from '@unobase/server';
+
+await start({
+  // Local defaults (.env has the same values). Environment variables win.
+  defaults: {
+    UB_BACKEND_PORT: '10401',
+    UB_DB_HOST: 'localhost',
+    UB_DB_PORT: '10402',
+    UB_DB_NAME: 'helpdesk',
+    UB_DB_APP_USER: 'helpdesk_app',
+    UB_DB_APP_PASSWORD: 'helpdesk_app_local',
+    UB_ENV: 'local',
+    UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
+    UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
+    // Your frontend, for the links in emails (docs/authentication.md).
+    UB_APP_URL: 'http://localhost:10400',
+    // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
+    UB_AUTH_SECRET: 'helpdesk_local_auth_secret_not_for_production',
+    // Mailpit from Docker Compose (docs/email.md).
+    UB_SMTP_HOST: 'localhost',
+    UB_SMTP_PORT: '10406',
+    UB_SMTP_SECURITY: 'none',
+    UB_EMAIL_FROM: 'Helpdesk <no-reply@helpdesk.localhost>',
+  },
+
+  // The project's own routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), e.g.
+  //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
+  configure: () => {},
+});
