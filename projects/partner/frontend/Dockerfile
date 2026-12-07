@@ -4,10 +4,10 @@ FROM node:26-alpine AS build
 WORKDIR /workspace
 ENV NX_DAEMON=false NX_NO_CLOUD=true
 COPY package.json package-lock.json ./
-COPY framework/client/package.json framework/client/package.json
+COPY framework/packages/client/package.json framework/packages/client/package.json
 RUN npm ci --no-audit --no-fund
 COPY nx.json tsconfig.base.json tsconfig.json ./
-COPY framework/client framework/client
+COPY framework/packages/client framework/packages/client
 COPY projects/partner/frontend projects/partner/frontend
 # The image has only this frontend and the client: the root tsconfig.json's references to the other projects go.
 RUN npx nx sync && npx nx build partner-frontend --skip-nx-cache

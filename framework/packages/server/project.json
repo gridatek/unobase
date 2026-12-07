@@ -1,0 +1,28 @@
+{
+  "name": "server",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "framework/packages/server/src",
+  "tags": ["scope:framework", "type:backend"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": { "command": "tsc -p tsconfig.json", "cwd": "framework/packages/server" }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default"],
+      "options": { "command": "node --test \"test/**/*.test.ts\"", "cwd": "framework/packages/server" }
+    },
+    "integration-test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test --test-concurrency=1 \"test/**/*.it.ts\"",
+        "cwd": "framework/packages/server"
+      }
+    }
+  }
+}

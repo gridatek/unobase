@@ -137,5 +137,5 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## Tests
 
-- **Integration (real PostgreSQL):** `framework/server/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
+- **Integration (real PostgreSQL):** `framework/packages/server/test/jobs-sql.it.ts` (enqueue and identities, unique keys, claim, retries, lease, schedules and cron, cleanup, permissions) and `jobs.it.ts` (the worker: SQL and code handlers, as the job's user, retries, waiting kinds, concurrency, two instances on one queue).
 - **E2E:** `tests/api/jobs.spec.ts`: a project created through the API gets its summary from the SQL handler; CI checks the code handler's log line.

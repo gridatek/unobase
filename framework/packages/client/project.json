@@ -1,0 +1,7 @@
+{
+  "name": "client",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "framework/packages/client/src",
+  "tags": ["scope:framework", "type:client"]
+}

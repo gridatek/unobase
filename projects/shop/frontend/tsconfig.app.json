@@ -8,7 +8,7 @@
   "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"],
   "references": [
     {
-      "path": "../../../framework/client/tsconfig.lib.json"
+      "path": "../../../framework/packages/client/tsconfig.lib.json"
     }
   ]
 }

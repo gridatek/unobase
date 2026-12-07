@@ -4,7 +4,7 @@ import type { DemoEndpoints, DemoFunctions, ProjectStats } from '../../../fronte
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
- * The TypeScript client (framework/client) against the real backend, in Node (token mode).
+ * The TypeScript client (framework/packages/client) against the real backend, in Node (token mode).
  * The browser tests (tests/ui) cover cookie mode, through the Angular app.
  */
 

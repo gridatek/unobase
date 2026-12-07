@@ -1,0 +1,352 @@
+/**
+ * `unobase new backend` (docs/cli.md): a project's backend, generated once in the framework of the developer's
+ * choice, with the Unobase pieces it needs (docs/architecture.md, "The backend"). Then it's the developer's code: the
+ * framework updates the packages, never these files. `unobase create` uses it for the new project's backend.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+
+import { CliError, type Project } from './project.ts';
+import { type NewProject, pascal, port, VERSION } from './template.ts';
+
+/** The backend frameworks a backend can be generated for. */
+export const FRAMEWORKS = ['hono'] as const;
+export type Framework = (typeof FRAMEWORKS)[number];
+
+/** The pieces, each an npm package `@unobase/<piece>` (with @unobase/core), in the order the backend runs them. */
+export const PIECES = ['auth', 'rpc', 'storage', 'realtime', 'jobs', 'email', 'openapi', 'admin'] as const;
+export type PieceName = (typeof PIECES)[number];
+
+/** What a piece needs in the backend too. */
+const NEEDS: Partial<Record<PieceName, PieceName[]>> = { email: ['jobs'], openapi: ['rpc'] };
+
+/** What to generate: the framework, the pieces, and the folder (in the project). */
+export interface BackendChoice {
+  framework: Framework;
+  pieces: PieceName[];
+  dir: string;
+}
+
+export const DEFAULT_BACKEND: BackendChoice = { framework: 'hono', pieces: [...PIECES], dir: 'backend' };
+
+const DIR = /^[a-z][a-z0-9-]{0,40}$/;
+
+/** The choice from the command's options: `--framework`, `--with a,b` (or `all`, the default), `--dir`. */
+export function backendChoice(options: { framework?: string; with?: string; dir?: string }): BackendChoice {
+  const framework = options.framework ?? DEFAULT_BACKEND.framework;
+  if (!(FRAMEWORKS as readonly string[]).includes(framework)) {
+    throw new CliError(`Unknown framework: ${framework}. Supported for now: ${FRAMEWORKS.join(', ')}`);
+  }
+  const dir = options.dir ?? DEFAULT_BACKEND.dir;
+  if (!DIR.test(dir) || ['api', 'db', 'node_modules'].includes(dir)) {
+    throw new CliError(`--dir must be a folder name of lowercase letters, digits and dashes (not api or db): ${dir}`);
+  }
+  return { framework: framework as Framework, pieces: parsePieces(options.with), dir };
+}
+
+/** `auth,rpc` → the pieces in their order; `all` or nothing → every piece; `none` → none. */
+export function parsePieces(value: string | undefined): PieceName[] {
+  if (value === undefined || value.trim() === 'all') return [...PIECES];
+  if (value.trim() === 'none') return [];
+  const asked = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s !== '');
+  const unknown = asked.filter((s) => !(PIECES as readonly string[]).includes(s));
+  if (unknown.length > 0) {
+    throw new CliError(`Unknown piece(s): ${unknown.join(', ')}. The pieces: ${PIECES.join(', ')} (or all, none)`);
+  }
+  for (const piece of asked as PieceName[]) {
+    for (const needed of NEEDS[piece] ?? []) {
+      if (!asked.includes(needed)) throw new CliError(`The ${piece} piece needs the ${needed} piece: add it to --with`);
+    }
+  }
+  return PIECES.filter((piece) => asked.includes(piece));
+}
+
+/** The backend's files, by path relative to the project folder. */
+export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
+  const { dir, pieces } = choice;
+  const packages = ['core', ...pieces];
+  // In the repository, the framework's own packages (npm workspaces); else from npm.
+  const version = p.layout === 'repository' ? '*' : `^${VERSION}`;
+  return {
+    [`${dir}/package.json`]:
+      JSON.stringify(
+        {
+          name: backendName(p, dir),
+          version: '0.0.0',
+          private: true,
+          description: `The ${p.name} backend: Hono with the Unobase pieces it uses, plus the project's own routes.`,
+          type: 'module',
+          engines: { node: '>=26' },
+          dependencies: Object.fromEntries([
+            ...packages.map((name) => [`@unobase/${name}`, version]),
+            ['hono', '^4.13.23'],
+          ]),
+        },
+        null,
+        2,
+      ) + '\n',
+    [`${dir}/tsconfig.json`]: TSCONFIG,
+    [`${dir}/src/main.ts`]: honoMain(p, pieces),
+    ...(p.layout === 'repository' ? repositoryFiles(p, choice) : standaloneFiles(p, choice)),
+  };
+}
+
+/** The npm and Nx name of the backend: `<project>-backend`, or `<project>-<dir>`. */
+const backendName = (p: NewProject, dir: string) => `${p.name}-${dir}`;
+
+const TSCONFIG = `{
+  "compilerOptions": {
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    // Node runs the .ts files directly (type stripping): only erasable syntax, no output.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["src/**/*.ts"]
+}
+`;
+
+function honoMain(p: NewProject, pieces: PieceName[]): string {
+  const has = (piece: PieceName) => pieces.includes(piece);
+  const defaults = [
+    `UB_BACKEND_PORT: '${port(p, 1)}',`,
+    `UB_DB_HOST: 'localhost',`,
+    `UB_DB_PORT: '${port(p, 2)}',`,
+    `UB_DB_NAME: '${p.id}',`,
+    `UB_DB_APP_USER: '${p.id}_app',`,
+    `UB_DB_APP_PASSWORD: '${p.id}_app_local',`,
+    `UB_ENV: 'local',`,
+    `UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),`,
+    `UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),`,
+    `// Your frontend, for the links in emails (docs/authentication.md).`,
+    `UB_APP_URL: 'http://localhost:${port(p, 0)}',`,
+    ...(has('auth')
+      ? [
+          `// Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.`,
+          `UB_AUTH_SECRET: '${p.id}_local_auth_secret_not_for_production',`,
+        ]
+      : []),
+    ...(has('email')
+      ? [
+          `// Mailpit from Docker Compose (docs/email.md).`,
+          `UB_SMTP_HOST: 'localhost',`,
+          `UB_SMTP_PORT: '${port(p, 6)}',`,
+          `UB_SMTP_SECURITY: 'none',`,
+          `UB_EMAIL_FROM: '${pascal(p.name)} <no-reply@${p.name}.localhost>',`,
+        ]
+      : []),
+  ];
+  const imports = pieces.map((piece) => `import { ${piece} } from '@unobase/${piece}';`);
+  const example = has('auth')
+    ? `  //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));`
+    : `  //   app.get('/custom/hello', (c) => c.json({ hello: 'world' }));`;
+  const jobs = has('jobs')
+    ? `\n  // Job handlers (docs/jobs.md): backend.jobs.handle('kind', async (job) => { … }).`
+    : '';
+  return `/**
+ * The ${p.name} backend: Hono, with the Unobase pieces it uses, plus the project's own routes (docs/backend.md).
+ * Pieces: ${pieces.join(', ') || 'none'}. Each is an npm package, @unobase/<piece>: add or remove one here and in
+ * package.json. Generated once by \`unobase new backend\`: this file is yours. Run: npx unobase dev
+ */
+import { resolve } from 'node:path';
+
+import { start } from '@unobase/core';
+${imports.join('\n')}${imports.length > 0 ? '\n' : ''}
+await start({
+  // Local defaults (.env has the same values). Environment variables win.
+  defaults: {
+${defaults.map((line) => `    ${line}`).join('\n')}
+  },
+
+  pieces: [${pieces.map((piece) => `${piece}()`).join(', ')}],
+
+  // The project's own routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), e.g.
+${example}${jobs}
+  configure: () => {},
+});
+`;
+}
+
+/** Standalone: an image built from the project folder, with the packages from npm. */
+function standaloneFiles(p: NewProject, { dir }: BackendChoice): Record<string, string> {
+  return {
+    [`${dir}/Dockerfile`]: `# Build context: the project folder (see compose.yaml). Node runs the backend's TypeScript files directly (type
+# stripping) and the @unobase packages' JavaScript: no build step, only production dependencies.
+
+FROM node:26-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY ${dir}/package.json ${dir}/package.json
+RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund
+
+FROM node:26-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=deps /app/node_modules node_modules
+COPY ${dir}/package.json ${dir}/package.json
+COPY ${dir}/src ${dir}/src
+COPY db db
+COPY api api
+${IMAGE_END(`${dir}/src/main.ts`)}`,
+    '.dockerignore': '**/node_modules\n.env\n',
+  };
+}
+
+/** The end of every backend image: a fixed user, the settings that differ in the image, the health check. */
+const IMAGE_END = (main: string) => `# A fixed user id (10001), the owner of the storage volume (docs/backend.md).
+RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \\
+    && mkdir -p /app/data/storage && chown -R app:app /app/data
+ENV UB_DEV_MODE=false \\
+    UB_BACKEND_PORT=8080 \\
+    UB_DB_LOCATION=/app/db \\
+    UB_API_LOCATION=/app/api \\
+    UB_STORAGE_LOCAL_PATH=/app/data/storage
+USER app
+EXPOSE 8080
+HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \\
+    CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
+CMD ["node", "${main}"]
+`;
+
+/**
+ * The Dockerfile's lines that copy the framework's packages from the repository: their package.json for `npm ci`
+ * (`deps`), or their sources (`app`), with the framework's SQL and spec.
+ */
+export function frameworkCopies(packages: string[], stage: 'deps' | 'app'): string {
+  const lines = packages.flatMap((name) =>
+    stage === 'deps'
+      ? [`COPY framework/packages/${name}/package.json framework/packages/${name}/package.json`]
+      : [
+          `COPY framework/packages/${name}/package.json framework/packages/${name}/package.json`,
+          `COPY framework/packages/${name}/src framework/packages/${name}/src`,
+        ],
+  );
+  if (stage === 'app') {
+    if (packages.includes('core')) lines.push('COPY framework/sql framework/sql');
+    if (packages.includes('openapi')) lines.push('COPY framework/spec framework/spec');
+  }
+  return lines.join('\n');
+}
+
+/** In the repository: an Nx project, and an image built from the repository root with the framework's sources. */
+function repositoryFiles(p: NewProject, { dir, pieces }: BackendChoice): Record<string, string> {
+  const path = `projects/${p.name}/${dir}`;
+  const packages = ['core', ...pieces];
+  return {
+    [`${dir}/project.json`]:
+      JSON.stringify(
+        {
+          name: backendName(p, dir),
+          $schema: '../../../node_modules/nx/schemas/project-schema.json',
+          projectType: 'application',
+          sourceRoot: `${path}/src`,
+          tags: [`project:${p.name}`, 'type:backend'],
+          implicitDependencies: packages,
+          targets: {
+            serve: {
+              executor: 'nx:run-commands',
+              continuous: true,
+              options: { command: 'node --watch src/main.ts', cwd: path, env: { UB_DEV_MODE: 'true' } },
+            },
+            typecheck: {
+              executor: 'nx:run-commands',
+              cache: true,
+              inputs: ['default', '^default'],
+              options: { command: 'tsc -p tsconfig.json', cwd: path },
+            },
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    [`${dir}/Dockerfile`]: `# Build context: repository root (see projects/${p.name}/compose.yaml).
+# Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
+
+FROM node:26-alpine AS deps
+WORKDIR /workspace
+COPY package.json package-lock.json .npmrc ./
+${frameworkCopies(packages, 'deps')}
+COPY ${path}/package.json ${path}/package.json
+RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund
+
+FROM node:26-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+# Same layout as the workspace: node_modules/@unobase/<piece> links to framework/<piece>.
+COPY --from=deps /workspace/node_modules node_modules
+${frameworkCopies(packages, 'app')}
+COPY ${path}/package.json ${path}/package.json
+COPY ${path}/src ${path}/src
+COPY projects/${p.name}/db db
+COPY projects/${p.name}/api api
+${IMAGE_END(`${path}/src/main.ts`)}`,
+  };
+}
+
+export interface NewBackendResult {
+  /** The backend's folder, absolute. */
+  dir: string;
+  /** Other files changed: the npm workspaces, unobase.json. */
+  changed: string[];
+}
+
+/**
+ * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
+ * name, database and ports come from its .env.
+ */
+export function newBackend(project: Project, choice: BackendChoice, repositoryRoot: string | null): NewBackendResult {
+  const target = join(project.dir, choice.dir);
+  if (existsSync(target)) throw new CliError(`${choice.dir}/ already exists in ${project.dir}`);
+  const dbPort = Number(project.env['UB_DB_PORT']);
+  const id = project.env['UB_DB_NAME'];
+  if (!id || !(dbPort >= 10102)) throw new CliError(`UB_DB_NAME and UB_DB_PORT must be set in ${project.dir}/.env`);
+  const inRepository =
+    repositoryRoot !== null &&
+    relative(repositoryRoot, project.dir).split(sep).join('/') === `projects/${project.name}`;
+  const p: NewProject = {
+    name: project.name,
+    id,
+    number: Math.floor((dbPort - 10000) / 100),
+    layout: inRepository ? 'repository' : 'standalone',
+  };
+  const files = backendFiles(p, choice);
+  delete files['.dockerignore'];
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(project.dir, path)), { recursive: true });
+    writeFileSync(join(project.dir, path), content);
+  }
+  const changed: string[] = [];
+  // npm links the packages of the workspaces: the repository's, or the project's own.
+  const workspacesFile = inRepository ? join(repositoryRoot, 'package.json') : join(project.dir, 'package.json');
+  if (existsSync(workspacesFile)) {
+    const workspace = inRepository ? `projects/${project.name}/${choice.dir}` : choice.dir;
+    const pkg = JSON.parse(readFileSync(workspacesFile, 'utf8')) as { workspaces?: string[] };
+    if (!(pkg.workspaces ?? []).includes(workspace)) {
+      pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
+      writeFileSync(workspacesFile, JSON.stringify(pkg, null, 2) + '\n');
+      changed.push(relative(process.cwd(), workspacesFile) || 'package.json');
+    }
+  }
+  // `unobase dev` runs the backend of unobase.json, `backend/` by default.
+  if (choice.dir !== DEFAULT_BACKEND.dir) {
+    const settingsFile = join(project.dir, 'unobase.json');
+    const settings = existsSync(settingsFile) ? (JSON.parse(readFileSync(settingsFile, 'utf8')) as object) : {};
+    writeFileSync(settingsFile, JSON.stringify({ ...settings, backend: choice.dir }, null, 2) + '\n');
+    changed.push(relative(process.cwd(), settingsFile) || 'unobase.json');
+  }
+  return { dir: target, changed };
+}

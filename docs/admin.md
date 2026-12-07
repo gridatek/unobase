@@ -13,8 +13,8 @@ Every project may have two optional parts, next to its backend and frontend, on 
 
 | Part | What | Status |
 |---|---|---|
-| **`admin-frontend`** | The admin app: an Angular app of the framework (`framework/admin-frontend`), the same for every project | Built |
-| **`admin-backend`** | Its own backend, apart from the project's (`framework/admin-backend`, empty for now) | Later: for now the admin frontend uses the project's backend (its `/admin/...` API) |
+| **`admin-frontend`** | The admin app: an Angular app of the framework (`framework/apps/admin-frontend`), the same for every project | Built |
+| **`admin-backend`** | Its own backend, apart from the project's (`framework/apps/admin-backend`, empty for now) | Later: for now the admin frontend uses the project's backend (its `/admin/...` API) |
 
 A project that doesn't want an admin uses neither: nothing changes for it.
 
@@ -27,7 +27,7 @@ npx nx serve admin-frontend                                          # the demo'
 UB_ADMIN_BACKEND_URL=http://localhost:10301 npx nx serve admin-frontend  # another project's, e.g. the shop
 ```
 
-Then open http://localhost:10090. The dev server forwards `/admin` to the backend (`framework/admin-frontend/proxy.conf.mjs`).
+Then open http://localhost:10090. The dev server forwards `/admin` to the backend (`framework/apps/admin-frontend/proxy.conf.mjs`).
 
 | Page | Shows | Actions |
 |---|---|---|
@@ -39,7 +39,7 @@ Then open http://localhost:10090. The dev server forwards `/admin` to the backen
 
 ## The admin API
 
-The project's backend serves it (`framework/admin/src/routes.ts`): `/admin/overview`, `/admin/users`,
+The project's backend serves it (`framework/packages/admin/src/routes.ts`): `/admin/overview`, `/admin/users`,
 `/admin/users/{id}/roles`, `/admin/jobs`, `/admin/jobs/{id}/retry`, `/admin/schedules`, `/admin/files`.
 
 - **Dev mode only, from this machine only.** It has no login of its own yet, so it answers only requests from a

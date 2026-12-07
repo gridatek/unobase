@@ -16,7 +16,7 @@
       "path": "../frontend"
     },
     {
-      "path": "../../../framework/client"
+      "path": "../../../framework/packages/client"
     }
   ]
 }

@@ -1,0 +1,92 @@
+{
+  "name": "admin-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "framework/apps/admin-frontend/src",
+  "tags": [
+    "scope:framework",
+    "type:admin-frontend"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/framework/apps/admin-frontend",
+        "browser": "framework/apps/admin-frontend/src/main.ts",
+        "tsConfig": "framework/apps/admin-frontend/tsconfig.app.json",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "framework/apps/admin-frontend/public"
+          }
+        ],
+        "styles": [
+          "framework/apps/admin-frontend/src/styles.css"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 10090,
+        "proxyConfig": "framework/apps/admin-frontend/proxy.conf.mjs"
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "admin-frontend:build:production"
+        },
+        "development": {
+          "buildTarget": "admin-frontend:build:development"
+        }
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": [
+        "build"
+      ],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "admin-frontend:build",
+        "port": 10090,
+        "staticFilePath": "dist/framework/apps/admin-frontend/browser",
+        "spa": true
+      }
+    }
+  }
+}

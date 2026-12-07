@@ -7,7 +7,7 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 ## Decisions
 
 - **One command for everything a project needs**, so Nx is optional: in this repository the demo's Nx targets just call it (`nx run demo:up` runs `unobase up`).
-- **An npm package**, `@unobase/cli` (`framework/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
+- **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
 - **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `compose.yaml` and `db/`.
 - **Settings come from the project's files**, never from the command's own config: `.env` (or `.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase.json` for what the commands can't guess.
 

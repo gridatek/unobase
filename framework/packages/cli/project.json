@@ -1,0 +1,21 @@
+{
+  "name": "cli",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "framework/packages/cli/src",
+  "tags": ["scope:framework", "type:tool"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": { "command": "tsc -p tsconfig.json", "cwd": "framework/packages/cli" }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default"],
+      "options": { "command": "node --test \"test/**/*.test.ts\"", "cwd": "framework/packages/cli" }
+    }
+  }
+}

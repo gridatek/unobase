@@ -54,7 +54,7 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 | Path | What |
 |---|---|
 | `POST /auth/signup`, `/auth/login`, `/auth/logout`, `GET /auth/me`, `POST /auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` | **Today's endpoints, kept** with the same requests and answers, implemented by calling Better Auth on the server (`auth.api.signInEmail(…)`, …). The client and the E2E tests keep one API |
-| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …; later `/auth/email-otp/…`, `/auth/passkey/…`, …) | **New features**, served by Better Auth directly (its handler, after ours). Only the paths a step turns on are served (`SOCIAL_PATHS` in `framework/auth/src/better-auth.ts`); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
+| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …; later `/auth/email-otp/…`, `/auth/passkey/…`, …) | **New features**, served by Better Auth directly (its handler, after ours). Only the paths a step turns on are served (`SOCIAL_PATHS` in `framework/packages/auth/src/better-auth.ts`); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
 
 The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours appear in the API document ([openapi.md](openapi.md)); Better Auth's are described in the pages of their step ([social-login.md](social-login.md#endpoints)).
 

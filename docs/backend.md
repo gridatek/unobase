@@ -1,6 +1,6 @@
 # Backend
 
-> Status: built. Code: `framework/core` and the pieces (`framework/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), and `framework/server` (`@unobase/server`, every piece); the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
+> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), and `framework/packages/server` (`@unobase/server`, every piece); the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
 See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
 
@@ -105,9 +105,9 @@ await start({
 The framework's packages, and a small app in each project.
 
 ```text
-framework/core/                  @unobase/core: settings, database, request user, start() with the pieces
-framework/<piece>/               @unobase/<piece>: auth, rpc, storage, realtime, jobs, email, openapi, admin
-framework/server/                @unobase/server: every piece; the backend's tests
+framework/packages/core/         @unobase/core: settings, database, request user, start() with the pieces
+framework/packages/<piece>/      @unobase/<piece>: auth, rpc, storage, realtime, jobs, email, openapi, admin
+framework/packages/server/       @unobase/server: every piece; the backend's tests
 projects/demo/backend/           the demo app: a few lines that start the server, plus custom routes
 ```
 
@@ -126,7 +126,7 @@ projects/demo/backend/           the demo app: a few lines that start the server
 
 ## Startup check rules
 
-The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/core/src/migrations/check.ts`):
+The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/packages/core/src/migrations/check.ts`):
 
 | Found | Result |
 |---|---|
