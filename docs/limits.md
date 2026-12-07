@@ -63,11 +63,12 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 - **Fix:** Flyway placeholders from settings (e.g. `${UB_SHOP_URL}`), as `${app_user}` already is.
 
-### The generated Compose file passes a fixed list of settings
+### The generated Compose file passed a fixed list of settings (fixed)
 
-`unobase create`'s `compose.yaml` passes the backend a list of settings. `UB_BACKEND_URL` (the login server's issuer) wasn't in it, so it was added to both projects by hand; the passkey, two-factor and email login settings aren't either. A setting in `.env` that isn't in the list silently does nothing in Docker.
+`unobase create`'s `compose.yaml` passed the backend a list of settings: `UB_BACKEND_URL` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
 
-- **Fix:** pass the whole `.env` (`env_file:`) and keep only the Docker-specific values in `environment:`.
+- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#environment-variables)). accounts and shop have it too.
+- **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
 
 ### No frontend from `unobase create`
 

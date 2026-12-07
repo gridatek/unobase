@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { parse } from 'yaml';
+
 import { createProject, createStandalone, newProject, nextProjectNumber, VERSION } from '../src/create.ts';
 import { CliError, parseEnv } from '../src/project.ts';
 
@@ -60,6 +62,22 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend-node'));
 
   assert.throws(() => createProject(root, 'shop'), /already exists/);
+});
+
+test('the backend in Docker gets every setting of .env, with what differs inside Docker on top', () => {
+  const backend = parse(read('projects/shop/compose.yaml')).services.backend;
+  assert.deepEqual(backend.env_file, [{ path: '.env', required: false }]);
+  const env = parseEnv(read('projects/shop/.env.example'));
+  // .env has the host's ports (10201, 10202, 10206): inside Docker, the image's port and the services' own.
+  assert.equal(env['UB_BACKEND_PORT'], '10201');
+  assert.equal(backend.environment.UB_BACKEND_PORT, '8080');
+  assert.deepEqual([backend.environment.UB_DB_HOST, backend.environment.UB_DB_PORT], ['postgres', '5432']);
+  assert.deepEqual([backend.environment.UB_SMTP_HOST, backend.environment.UB_SMTP_PORT], ['mailpit', '1025']);
+  assert.equal(backend.environment.UB_S3_ENDPOINT, 'http://rustfs:9000');
+  assert.equal(backend.environment.UB_STORAGE_LOCAL_PATH, '/app/data/storage');
+  // Not the owner account: it is for the migrations.
+  assert.deepEqual([backend.environment.UB_DB_MIGRATION_USER, backend.environment.UB_DB_MIGRATION_PASSWORD], ['', '']);
+  assert.deepEqual(backend.ports, ['${UB_BACKEND_PORT:-10201}:8080']);
 });
 
 test('the next project gets the next port block', () => {
