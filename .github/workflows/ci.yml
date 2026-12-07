@@ -394,9 +394,9 @@ jobs:
           cd ../..
           npm install --no-audit --no-fund
           (cd projects/ci-app/backend-rpc && npx tsc -p tsconfig.json)
-          # Its own port; the database's settings are its defaults (the project's local ones).
+          # Its own port; the rest is the project's settings, from infra/.env (Node reads it, as nx serve does).
           port=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/infra/.env.example) + 50 ))
-          (cd projects/ci-app/backend-rpc && UB_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
+          (cd projects/ci-app/backend-rpc && UB_BACKEND_PORT=$port UB_DEV_MODE=true node --env-file=../infra/.env src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
           grep -q 'pieces: rpc' "$RUNNER_TEMP/backend-rpc.log"
@@ -445,7 +445,7 @@ jobs:
             port=$base; base=$(( base + 1 ))
             dir=projects/ci-app/backend-$framework
             (cd $dir && npx tsc -p tsconfig.json)
-            (cd $dir && UB_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-$framework.log" 2>&1 &)
+            (cd $dir && UB_BACKEND_PORT=$port UB_DEV_MODE=true node --env-file=../infra/.env src/main.ts > "$RUNNER_TEMP/backend-$framework.log" 2>&1 &)
             for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
             cat "$RUNNER_TEMP/backend-$framework.log"
             grep -q 'pieces: auth, rpc' "$RUNNER_TEMP/backend-$framework.log"
