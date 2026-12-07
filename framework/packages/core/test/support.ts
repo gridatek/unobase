@@ -17,7 +17,7 @@ import type { Sql } from '../../core/src/db.ts';
 
 export const FLYWAY_IMAGE = 'flyway/flyway:13.13.0-alpine';
 export const DEMO_DB = resolve(import.meta.dirname, '../../../../projects/demo/db');
-export const FRAMEWORK_SQL = resolve(import.meta.dirname, '../../../sql');
+export const FRAMEWORK_SQL = resolve(import.meta.dirname, '../sql');
 export const APP_USER = 'demo_app';
 export const APP_PASSWORD = 'demo_app_test';
 export const ENVIRONMENT = 'local';
