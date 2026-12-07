@@ -97,7 +97,7 @@ What stays in the database whichever language the logic is in:
 A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
 1. Write the route: `app.post('/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
-2. Describe it in the project's `api/openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase api-types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
+2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase api-types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
 - **Open like every `/rpc` function:** the framework doesn't require a login; the route decides (`requireUser`), and runs its SQL as the caller (`db.asUser`) so RLS still applies.
@@ -167,14 +167,13 @@ projects/
     ├── frontend/      (client app — Angular by default; any framework can be used)
     │   └── Dockerfile
     ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
+    │   ├── openapi.yaml   (its own OpenAPI spec: its custom endpoints, see openapi.md)
     │   └── Dockerfile
-    ├── api/           (the project's own OpenAPI spec: its custom endpoints, see openapi.md)
     └── db/            (SQL: migrations, functions, policies, seeds)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.
-- `backend` — see [backend.md](backend.md).
-- `api` — see [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
+- `backend` — see [backend.md](backend.md); its `openapi.yaml`, [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 - `db` — see [database-structure.md](database-structure.md).
 
 - `compose.yaml` and `Dockerfile`s — see [Docker](development-and-testing.md#docker).

@@ -142,8 +142,8 @@ export function backendChoice(options: { framework?: string; with?: string; dir?
     throw new CliError(`Unknown framework: ${framework}. Supported: ${FRAMEWORKS.join(', ')}`);
   }
   const dir = options.dir ?? DEFAULT_BACKEND.dir;
-  if (!DIR.test(dir) || ['api', 'db', 'node_modules'].includes(dir)) {
-    throw new CliError(`--dir must be a folder name of lowercase letters, digits and dashes (not api or db): ${dir}`);
+  if (!DIR.test(dir) || ['db', 'node_modules'].includes(dir)) {
+    throw new CliError(`--dir must be a folder name of lowercase letters, digits and dashes (not db): ${dir}`);
   }
   return { framework: framework as Framework, pieces: parsePieces(options.with), dir };
 }
@@ -196,11 +196,18 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
         2,
       ) + '\n',
     [`${dir}/tsconfig.json`]: framework === 'nestjs' ? NEST_TSCONFIG : TSCONFIG,
+    [`${dir}/openapi.yaml`]: BACKEND_SPEC,
     [`${dir}/src/main.ts`]: backendMain(p, framework, pieces),
     ...(framework === 'nestjs' ? nestFiles(dir) : {}),
     ...(p.layout === 'repository' ? repositoryFiles(p, choice) : standaloneFiles(p, choice)),
   };
 }
+
+/** The backend's own spec: its custom endpoints, empty to start with (docs/openapi.md, "Custom endpoints"). */
+const BACKEND_SPEC = `# This backend's own endpoints (docs/openapi.md, "Custom endpoints"): describe them here, API first, then write them
+# in src/. The SQL functions in the public schema are documented automatically.
+paths: {}
+`;
 
 /** The npm and Nx name of the backend: `<project>-backend`, or `<project>-<dir>`. */
 const backendName = (p: NewProject, dir: string) => `${p.name}-${dir}`;
@@ -371,7 +378,8 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
     `UB_DB_APP_PASSWORD: '${p.id}_app_local',`,
     `UB_ENV: 'local',`,
     `UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),`,
-    `UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),`,
+    `// This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").`,
+    `UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),`,
     `// Your frontend, for the links in emails (docs/authentication.md).`,
     `UB_APP_URL: 'http://localhost:${port(p, 0)}',`,
     ...(has('auth')
@@ -414,8 +422,8 @@ ${defaults.map((line) => `    ${line}`).join('\n')}
   pieces: [${pieces.map((piece) => `${piece}()`).join(', ')}],
 });
 
-// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
-// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints")${
+// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
+// ../openapi.yaml (docs/openapi.md, "Custom endpoints")${
     template.example
       ? `. E.g., with requireUser from @unobase/${adapter}:
 //   ${template.example(has('auth'))}`
@@ -445,8 +453,8 @@ ENV NODE_ENV=production
 COPY --from=deps /app/node_modules node_modules
 COPY ${dir}/package.json ${dir}/package.json
 COPY ${dir}/src ${dir}/src
+COPY ${dir}/openapi.yaml ${dir}/openapi.yaml
 COPY db db
-COPY api api
 ${IMAGE_END(`${dir}/src/main.ts`)}`,
     '.dockerignore': '**/node_modules\n.env\n',
   };
@@ -459,7 +467,6 @@ RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \\
 ENV UB_DEV_MODE=false \\
     UB_BACKEND_PORT=8080 \\
     UB_DB_LOCATION=/app/db \\
-    UB_API_LOCATION=/app/api \\
     UB_STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080
@@ -538,8 +545,8 @@ COPY --from=deps /workspace/node_modules node_modules
 ${frameworkCopies(packages, 'app')}
 COPY ${path}/package.json ${path}/package.json
 COPY ${path}/src ${path}/src
+COPY ${path}/openapi.yaml ${path}/openapi.yaml
 COPY projects/${p.name}/db db
-COPY projects/${p.name}/api api
 ${IMAGE_END(`${path}/src/main.ts`)}`,
   };
 }

@@ -51,7 +51,7 @@ test('rejects responses that break it', async () => {
   await rejects('GET', '/auth/me', response(200, { ...USER, extra: 1 }), /must NOT have additional properties/);
   await rejects('GET', '/auth/me', response(200, { id: 'not-a-uuid', email: USER.email }), /must match format "uuid"/);
   await rejects('GET', '/auth/me', response(418, {}), /status 418 is not documented/);
-  // The demo's own endpoints are checked too (projects/demo/api/openapi.yaml).
+  // The demo's own endpoints are checked too (projects/demo/backend/openapi.yaml).
   await rejects('GET', '/custom/project-stats', response(200, { projectCount: 'three' }), /must be integer/);
   await rejects('GET', '/custom/project-stats', response(200, { projectCount: 1, extra: 1 }), /additional properties/);
   await rejects('GET', '/custom/whatever', response(200, { free: 'form' }), /must answer 401 or 404/);

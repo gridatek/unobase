@@ -40,6 +40,9 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   // The framework's SQL is not copied (it comes with the framework, docs/migrations.md): db/ starts with a hook.
   assert.ok(!existsSync(join(root, 'projects/shop/db/callbacks')));
   assert.ok(existsSync(join(root, 'projects/shop/db/migrations/.gitkeep')));
+  // The custom endpoints' spec is the backend's: no api/ folder.
+  assert.ok(existsSync(join(root, 'projects/shop/backend/openapi.yaml')));
+  assert.ok(!existsSync(join(root, 'projects/shop/api')));
   assert.match(read('projects/shop/db/functions/R__1_010_realtime_authorize.sql'), /private\.realtime_authorize/);
   const compose = read('projects/shop/compose.yaml');
   assert.match(compose, /^ {2}migrate-framework:$/m);

@@ -29,7 +29,8 @@ const backend = await createBackend({
     UB_DB_APP_PASSWORD: 'demo_app_local',
     UB_ENV: 'local',
     UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
-    UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
+    // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
+    UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
     // The frontend, for the links in emails (docs/authentication.md).
     UB_APP_URL: 'http://localhost:10100',
     // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
@@ -51,13 +52,13 @@ const backend = await createBackend({
 });
 const { db } = backend;
 
-// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
-// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints").
+// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
+// ../openapi.yaml (docs/openapi.md, "Custom endpoints").
 const app = new Hono();
 app.use(unobase(backend));
 
 // An RPC function moved to code (docs/architecture.md, "Where the logic lives"): it
-// replaces the SQL function public.hello, with the same request and response (api/openapi.yaml). Open like every
+// replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Open like every
 // /rpc function: the route decides who may call it.
 app.post('/rpc/hello', async (c) => {
   const text = await c.req.text();

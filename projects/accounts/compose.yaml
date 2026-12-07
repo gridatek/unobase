@@ -110,7 +110,6 @@ services:
     environment:
       UB_BACKEND_PORT: "8080"
       UB_DB_LOCATION: /app/db
-      UB_API_LOCATION: /app/api
       UB_STORAGE_LOCAL_PATH: /app/data/storage
       # The owner account runs the migrations, never the backend (docs/migrations.md).
       UB_DB_MIGRATION_USER: ""

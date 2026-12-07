@@ -4,7 +4,7 @@ import { createClient, UnobaseClient } from '@unobase/client';
 import type { DemoEndpoints, DemoFunctions } from './api-types';
 
 export type { LoginMethod, Passkey, StoredFile, User } from '@unobase/client';
-// Generated from the database's functions and the project spec (api/openapi.yaml): unobase api-types.
+// Generated from the database's functions and the backend's spec (backend/openapi.yaml): unobase api-types.
 export type {
   DemoEndpoints,
   DemoFunctions,

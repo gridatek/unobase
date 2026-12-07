@@ -20,7 +20,7 @@ The API comes from places that are not route code, so the document comes from th
 |---|---|---|
 | **Fixed** | `/auth/*`, `/storage/*`, `/actuator/health` | A hand-written spec in the framework: `framework/spec/openapi.yaml` |
 | **Functions** | `POST /rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
-| **Custom endpoints** | The project's own routes, e.g. `/custom/...` | A hand-written spec in the project: `api/openapi.yaml` |
+| **Custom endpoints** | The project's own routes, e.g. `/custom/...` | A hand-written spec in the backend: `backend/openapi.yaml` |
 
 ## The fixed spec: `framework/spec/openapi.yaml`
 
@@ -170,7 +170,7 @@ export interface DemoFunctions {
 A project's own routes (like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
 
 ```yaml
-# projects/demo/api/openapi.yaml
+# projects/demo/backend/openapi.yaml
 paths:
   /custom/project-stats:
     get:
@@ -193,7 +193,7 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** `<project>/api/openapi.yaml`, found through `UB_API_LOCATION` (a folder, like `UB_DB_LOCATION`). Optional: without the file, a project simply has no documented custom endpoints. The Docker images copy the folder.
+- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `UB_OPENAPI_FILE` (the generated `main.ts` sets it). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types` reads the project's backend (`unobase.json`'s `backend`). Optional: without the file, a backend simply has no documented custom endpoints. The Docker image copies it with the backend.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
@@ -212,7 +212,7 @@ export interface ProjectStats {
   projectCount: number;
 }
 
-/** The project's own endpoints (api/openapi.yaml), to type client.get/post/put/patch/delete. */
+/** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */
 export interface DemoEndpoints {
   'GET /custom/project-stats': { path: '/custom/project-stats'; body: never; returns: ProjectStats };
   'GET /custom/projects/{id}': { path: `/custom/projects/${string}`; body: never; returns: ProjectSummary };
@@ -245,4 +245,4 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it.
 2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode.
 3. **TypeScript types** *(built)*: `unobase api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.
-4. **Custom endpoints:** the project's `api/openapi.yaml`, merged and checked by the backend, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.
+4. **Custom endpoints:** the backend's `openapi.yaml`, merged and checked by the backend, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.

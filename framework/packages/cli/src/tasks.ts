@@ -164,7 +164,7 @@ export interface ApiTypesOptions {
 
 /**
  * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
- * endpoints (api/openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase.json's apiTypes.
+ * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase.json's apiTypes.
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const settings = project.settings.apiTypes ?? {};
@@ -173,7 +173,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const endpoints = options.endpoints ?? settings.endpoints;
   if (!out || !name) {
     throw new CliError(
-      'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for api/openapi.yaml), ' +
+      'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for the backend spec, openapi.yaml), ' +
         'or set them in unobase.json: { "apiTypes": { "out": "...", "name": "...", "endpoints": "..." } }',
     );
   }
@@ -194,7 +194,8 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
       UB_DB_NAME: setting(project, 'UB_DB_NAME'),
       UB_DB_APP_USER: setting(project, 'UB_DB_APP_USER'),
       UB_DB_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
-      UB_API_LOCATION: join(project.dir, 'api'),
+      // The spec of the project's backend (unobase.json's backend, backend/ by default).
+      UB_OPENAPI_FILE: join(project.dir, project.settings.backend ?? 'backend', 'openapi.yaml'),
     },
   });
   if (result.status !== 0) {

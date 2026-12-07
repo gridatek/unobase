@@ -54,7 +54,6 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
       ? { 'project.json': nxProject(p) }
       : { 'package.json': rootPackage(p, backend), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
     'README.md': readme(p, backend),
-    'api/openapi.yaml': API_SPEC,
     'db/migrations/.gitkeep': '',
     'db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
     'db/policies/.gitkeep': '',
@@ -301,7 +300,6 @@ services:
     environment:
       UB_BACKEND_PORT: "8080"
       UB_DB_LOCATION: /app/db
-      UB_API_LOCATION: /app/api
       UB_STORAGE_LOCAL_PATH: /app/data/storage
       # The owner account runs the migrations, never the backend (docs/migrations.md).
       UB_DB_MIGRATION_USER: ""
@@ -407,16 +405,11 @@ ${p.layout === 'standalone' ? 'npm install\n' : ''}npx unobase dev        # Post
 - A table: \`npx unobase new migration create_invoices\`, then \`npx unobase migrate\`.
 - An API function: \`npx unobase new function list_invoices\` (exposed at \`POST /rpc/list_invoices\`).
 - Row-level security: \`npx unobase new policy invoices\`.
-- Your own endpoints: describe them in \`api/openapi.yaml\`, write them in the backend.
+- Your own endpoints: describe them in the backend's \`openapi.yaml\`, write them in its \`src/\`.
 
 The backend is yours too: generated once, the framework updates its packages (\`@unobase/core\`, \`@unobase/<piece>\`), never its files. The SQL in \`db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/core\` and is applied first (${DOCS}/migrations.md).
 `;
 }
-
-const API_SPEC = `# The project's own endpoints (docs/openapi.md, "Custom endpoints"): describe them here, API first, then write them in
-# the backend. The SQL functions in the public schema are documented automatically.
-paths: {}
-`;
 
 const REALTIME_AUTHORIZE = `-- Who may subscribe to which realtime channel (docs/realtime.md, "Channels"). Run by the backend as the user, so RLS
 -- applies. The \`user\` channel (the user's own events) is handled by the backend and always allowed; anything this

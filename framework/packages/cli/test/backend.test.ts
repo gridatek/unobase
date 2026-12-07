@@ -42,7 +42,7 @@ test('the framework and the folder are checked', () => {
     () => backendChoice({ framework: 'koa' }),
     /Unknown framework: koa. Supported: hono, express, fastify, nestjs/,
   );
-  for (const dir of ['Backend', 'my/backend', '../x', 'db', 'api']) {
+  for (const dir of ['Backend', 'my/backend', '../x', 'db', 'node_modules']) {
     assert.throws(() => backendChoice({ dir }), CliError, dir);
   }
 });
@@ -78,6 +78,11 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   assert.match(main, /^ {2}pieces: \[rpc\(\), storage\(\)\],$/m);
   assert.doesNotMatch(main, /@unobase\/auth|UB_AUTH_SECRET|UB_SMTP_HOST/);
   assert.match(main, /UB_DB_PORT: '10202'/);
+  // Its own spec, next to its code: the image copies it, main.ts points at it.
+  assert.match(files['api-server/openapi.yaml']!, /^paths: \{\}$/m);
+  assert.match(main, /^ {4}UB_OPENAPI_FILE: resolve\(import\.meta\.dirname, '\.\.\/openapi\.yaml'\),$/m);
+  assert.match(files['api-server/Dockerfile']!, /^COPY api-server\/openapi\.yaml api-server\/openapi\.yaml$/m);
+  assert.doesNotMatch(files['api-server/Dockerfile']!, /COPY api |UB_API_LOCATION/);
   assert.match(files['api-server/Dockerfile']!, /--workspace shop-api-server/);
   assert.match(files['api-server/Dockerfile']!, /^CMD \["node", "api-server\/src\/main\.ts"\]$/m);
 });
