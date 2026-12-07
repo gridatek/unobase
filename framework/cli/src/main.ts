@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
-import { apiTypes, dbReset, dev, down, migrate, up } from './tasks.ts';
+import { apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
@@ -18,7 +18,8 @@ Create a project:
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
-  migrate               Apply the framework's SQL, then db/, to the database (after changing a SQL file)
+  migrate [--flyway]    Apply the framework's SQL, then db/, to the database (after changing a SQL file)
+                        (--flyway: with the Flyway command line on the PATH, instead of Docker)
   dev                   up, then run the backend with dev mode on, restarted on code changes
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.json's apiTypes,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
@@ -44,6 +45,7 @@ async function main(argv: string[]): Promise<number> {
       name: { type: 'string' },
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
+      flyway: { type: 'boolean', default: false },
       env: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -60,7 +62,8 @@ async function main(argv: string[]): Promise<number> {
       up(project(), values.full);
       return 0;
     case 'migrate':
-      migrate(project());
+      if (values.flyway) migrateWithFlyway(project());
+      else migrate(project());
       return 0;
     case 'down':
       down(project());
