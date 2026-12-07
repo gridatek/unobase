@@ -22,7 +22,7 @@ Three kinds of things, with different owners:
 | Kind | What | Who changes it |
 |---|---|---|
 | **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-and-a-generator-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
-| **Working apps** | The admin (`admin-frontend`, later `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
+| **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
 | **Generated code** | What the CLI creates once: the project's backend, `db/`, `compose.yaml`, `.env` | The builder, from then on: we never update it |
 
 The frontend is the builder's, in any technology: the framework doesn't generate it ([cli.md](cli.md)).
@@ -123,7 +123,7 @@ unobase/                           (Nx workspace)
 │   │   └── cli/                    (the unobase command: @unobase/cli — see cli.md)
 │   ├── apps/                       (the working apps the framework provides, optional for each project)
 │   │   ├── admin-frontend/         (the admin app — see admin.md)
-│   │   └── admin-backend/          (its own backend — later, empty for now)
+│   │   └── admin-backend/          (its own backend: the admin piece on a project's database, in Hono)
 │   ├── sql/                        (the framework's SQL, applied before each project's — see migrations.md)
 │   └── spec/                       (the contract: HTTP API + Postgres conventions — see The specification)
 └── projects/                       ← projects built with the framework
@@ -153,7 +153,7 @@ Only `backend` is code: `db/`, the schema rules, passing the user to PostgreSQL 
 
 ### Admin: working apps, one admin per project
 
-There is **no central admin** for all projects. The admin is made of **working apps** the framework provides (`admin-frontend`, later `admin-backend`): a project may run them, on its own database, and gets **its own admin**, managing only that project. They are not generated into the project. See [admin.md](admin.md).
+There is **no central admin** for all projects. The admin is made of **working apps** the framework provides (`admin-frontend`, `admin-backend`): a project may run them, on its own database, and gets **its own admin**, managing only that project. They are not generated into the project. See [admin.md](admin.md).
 
 ## Project structure
 
@@ -181,5 +181,5 @@ projects/
 
 ## Later
 
-- **Admin outside dev mode** ([admin.md](admin.md)): `admin-backend` and a login of its own. Until then, outside dev mode, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
+- **Admin accounts apart from the app's users** ([admin.md](admin.md#next-steps)), if the `admin` role proves too little.
 - **Backends in other frameworks** (Koa…): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono, Express, Fastify and NestJS.

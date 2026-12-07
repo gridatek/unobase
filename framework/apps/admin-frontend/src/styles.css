@@ -213,3 +213,51 @@ tr:last-child td {
 code {
   font-size: 12px;
 }
+
+/* The login (docs/admin.md): outside dev mode, a user of the project with the admin role. */
+form.login {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+form.login h2 {
+  margin: 0;
+}
+
+form.login label {
+  display: grid;
+  gap: 4px;
+}
+
+form.login input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+form.login button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+header button.link {
+  margin-left: auto;
+  font: inherit;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}

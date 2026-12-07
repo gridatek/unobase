@@ -1,8 +1,10 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
+
+import { Api } from './api';
 
 /**
- * The project backend's admin API (docs/admin.md): dev mode only, from this machine. In development the dev server
- * forwards /admin to the backend (proxy.conf.json).
+ * The admin API (docs/admin.md): the admin backend's, or a project backend's with the admin piece, at the backend of
+ * config.json. In development the dev server forwards /admin and /auth to it (proxy.conf.mjs).
  */
 export interface Overview {
   project: string;
@@ -81,8 +83,15 @@ export interface JobFilter {
   exclude?: string;
 }
 
+/**
+ * The admin API, through the app's client: with the session cookie, or the login server's token in external mode. An
+ * error is an UnobaseError: 401, log in; 403, the account lacks the admin role. In dev mode, from this machine, no login
+ * is needed.
+ */
 @Injectable({ providedIn: 'root' })
 export class AdminApi {
+  private readonly client = inject(Api).client;
+
   overview(): Promise<Overview> {
     return this.call('/admin/overview');
   }
@@ -112,17 +121,8 @@ export class AdminApi {
     return this.call('/admin/files');
   }
 
-  private async call<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
-    const response = await fetch(path, {
-      method: options.method ?? 'GET',
-      headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as { message?: string };
-      throw new Error(body.message ?? `${response.status} ${response.statusText}`);
-    }
-    return (response.status === 204 ? undefined : await response.json()) as T;
+  private call<T>(path: string, options: { method?: 'GET' | 'POST'; body?: object } = {}): Promise<T> {
+    return options.method === 'POST' ? this.client.post<T>(path, options.body) : this.client.get<T>(path);
   }
 }
 

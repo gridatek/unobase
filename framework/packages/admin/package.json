@@ -2,7 +2,7 @@
   "name": "@unobase/admin",
   "version": "0.2.0",
   "private": true,
-  "description": "Unobase admin piece: the admin API for the admin frontend (dev mode, this machine only).",
+  "description": "Unobase admin piece: the admin API for the admin frontend, for users with the admin role.",
   "license": "MIT",
   "type": "module",
   "engines": {

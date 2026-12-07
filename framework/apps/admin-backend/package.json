@@ -1,0 +1,25 @@
+{
+  "name": "unobase-admin-backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The admin backend: the auth and admin pieces on a project's database, apart from its backend (docs/admin.md).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/auth": "*",
+    "@unobase/admin": "*",
+    "@unobase/hono": "*",
+    "@better-auth/oauth-provider": "*",
+    "@better-auth/passkey": "*",
+    "@hono/node-server": "*",
+    "better-auth": "*",
+    "hono": "*",
+    "jose": "*",
+    "kysely-postgres-js": "*",
+    "postgres": "*"
+  }
+}

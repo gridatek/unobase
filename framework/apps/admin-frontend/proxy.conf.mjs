@@ -1,6 +1,24 @@
-// The dev server forwards /admin to the project's backend (docs/admin.md): the demo's by default, another with
-// UB_ADMIN_BACKEND_URL, e.g. UB_ADMIN_BACKEND_URL=http://localhost:10301 npx nx serve admin-frontend for the shop.
-// The backend answers only in dev mode, and only from this machine.
+// The dev server forwards /admin and /auth to the admin backend (docs/admin.md): framework/apps/admin-backend, which
+// `nx serve admin-frontend` starts too, on the port of the project's block ending in 08 (the demo's, or UB_ADMIN_PROJECT's,
+// e.g. UB_ADMIN_PROJECT=projects/shop npx nx serve admin-frontend). Or a project's backend with the admin piece:
+// UB_ADMIN_BACKEND_URL=http://localhost:10101. In dev mode, from this machine, no login is needed.
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+
+function adminBackendUrl() {
+  if (process.env.UB_ADMIN_BACKEND_URL) return process.env.UB_ADMIN_BACKEND_URL;
+  if (process.env.UB_ADMIN_BACKEND_PORT) return `http://localhost:${process.env.UB_ADMIN_BACKEND_PORT}`;
+  const project = resolve(import.meta.dirname, '../../..', process.env.UB_ADMIN_PROJECT ?? 'projects/demo');
+  const file = [join(project, '.env'), join(project, '.env.example')].find((f) => existsSync(f));
+  const dbPort = Number(file ? parseEnv(readFileSync(file, 'utf8')).UB_DB_PORT : 10102);
+  return `http://localhost:${dbPort + 6}`;
+}
+
+const target = adminBackendUrl();
+
+// /auth too: the login, on the same origin, so that the session cookie goes with the admin API's calls.
 export default {
-  '/admin': { target: process.env.UB_ADMIN_BACKEND_URL || 'http://localhost:10101', secure: false },
+  '/admin': { target, secure: false },
+  '/auth': { target, secure: false },
 };

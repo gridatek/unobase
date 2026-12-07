@@ -1,0 +1,34 @@
+import { inject, Injectable, InjectionToken } from '@angular/core';
+import { createClient, UnobaseClient } from '@unobase/client';
+
+/**
+ * The backend's URL, from `config.json` (read in main.ts, docs/deployment.md): the admin backend's, or a project
+ * backend's with the admin piece. Empty: the same origin, where nginx or the dev server forwards /admin and /auth.
+ */
+export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
+  factory: () => '',
+});
+
+/** The backend is in external mode (docs/external-auth.md): the admin logs in at its login server. */
+export const EXTERNAL_AUTH = new InjectionToken<boolean>('EXTERNAL_AUTH', {
+  factory: () => false,
+});
+
+/** External mode: this frontend's client at the login server, from `config.json`. Empty: the backend's. */
+export const AUTH_CLIENT_ID = new InjectionToken<string>('AUTH_CLIENT_ID', {
+  factory: () => '',
+});
+
+/**
+ * The Unobase client for this app, as in the project frontends. Cookie mode: the session is an HttpOnly cookie set by
+ * the backend (a backend on another origin must be on the same site, e.g. api.example.com for admin.example.com).
+ * External mode: the login server's access token, kept for the tab and refreshed by the client.
+ */
+@Injectable({ providedIn: 'root' })
+export class Api {
+  readonly client: UnobaseClient = createClient({
+    auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
+    baseUrl: inject(BACKEND_URL),
+    clientId: inject(AUTH_CLIENT_ID) || undefined,
+  });
+}

@@ -1,14 +1,15 @@
 # @unobase/admin
 
-The admin API for the admin frontend: dev mode only, from this machine only. A piece of a [Unobase](https://github.com/klagrida/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
+The admin API for the admin frontend: for a logged-in user with the `admin` role; in dev mode, from this machine, without logging in. With the auth piece. A piece of a [Unobase](https://github.com/klagrida/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';
 import { serve, unobase } from '@unobase/hono';
 import { admin } from '@unobase/admin';
+import { auth } from '@unobase/auth';
 import { Hono } from 'hono';
 
-const backend = await createBackend({ pieces: [admin()] });
+const backend = await createBackend({ pieces: [auth(), admin()] });
 const app = new Hono();
 app.use(unobase(backend));
 await serve(app, backend);
