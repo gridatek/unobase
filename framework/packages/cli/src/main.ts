@@ -7,6 +7,14 @@ import { parseArgs } from 'node:util';
 import { backendChoice, FRAMEWORKS, newBackend, PIECES } from './backend.ts';
 import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
+import {
+  command as pmCommand,
+  packageManagerOption,
+  PACKAGE_MANAGERS,
+  projectPackageManager,
+  runningPackageManager,
+  unobaseCommand,
+} from './package-manager.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
 import { admin, apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
 
@@ -15,7 +23,8 @@ const USAGE = `Usage: unobase <command> [options]
 Create a project:
   create <name>         <name>/: the database (db/), the backend (as new backend makes it), compose.yaml and .env.
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
-                        ports; elsewhere: its own repository. Takes new backend's options
+                        ports; elsewhere: its own repository. Takes new backend's options, and
+                        --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it, pnpm for pnpm dlx)
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
@@ -56,6 +65,7 @@ async function main(argv: string[]): Promise<number> {
       flyway: { type: 'boolean', default: false },
       framework: { type: 'string' },
       with: { type: 'string' },
+      'package-manager': { type: 'string' },
       dir: { type: 'string' },
       env: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
@@ -103,10 +113,15 @@ async function main(argv: string[]): Promise<number> {
         console.log('  npm install');
         console.log(`  cd projects/${name} && npx unobase dev`);
       } else {
-        createStandalone(process.cwd(), name, backend);
-        console.log(`Created ${name}/ (ports 10100-10199, in its .env).`);
+        const running = runningPackageManager();
+        const pm = values['package-manager'] ? packageManagerOption(values['package-manager']) : running;
+        if (!values['package-manager'] && running.unsupported) {
+          console.log(`${running.unsupported} isn't supported yet: the project uses npm (--package-manager npm|pnpm).`);
+        }
+        createStandalone(process.cwd(), name, backend, pm);
+        console.log(`Created ${name}/ (ports 10100-10199, in its .env; package manager: ${pm.name}).`);
         console.log('Next:');
-        console.log(`  cd ${name} && npm install && npx unobase dev`);
+        console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
       }
       return 0;
     }
@@ -122,7 +137,8 @@ async function main(argv: string[]): Promise<number> {
             `compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
           );
         }
-        console.log('Next: npm install, then npx unobase dev');
+        const pm = projectPackageManager(project().dir);
+        console.log(`Next: ${pmCommand(pm, 'install')}, then ${unobaseCommand(pm)} dev`);
         return 0;
       }
       if (!['migration', 'function', 'policy', 'seed'].includes(kind ?? '') || words.length === 0) {

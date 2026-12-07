@@ -7,7 +7,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { type BackendChoice, backendFiles, DEFAULT_BACKEND, projectVersions, withVersions } from './backend.ts';
+import {
+  type BackendChoice,
+  backendFiles,
+  DEFAULT_BACKEND,
+  FRAMEWORK_NAMES,
+  projectVersions,
+  withVersions,
+} from './backend.ts';
+import { command, NPM, type PackageManager, PNPM_VERSION, unobaseCommand } from './package-manager.ts';
 import { CliError, parseEnv } from './project.ts';
 import { DOCS, type Layout, type NewProject, pascal, port, VERSION } from './template.ts';
 
@@ -15,13 +23,18 @@ export { type Layout, type NewProject, VERSION } from './template.ts';
 
 const NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 
-export function newProject(name: string, number: number, layout: Layout = 'repository'): NewProject {
+export function newProject(
+  name: string,
+  number: number,
+  layout: Layout = 'repository',
+  packageManager: PackageManager = NPM,
+): NewProject {
   if (!NAME.test(name) || name.includes('--')) {
     throw new CliError(
       `The project name must be 2 to 32 lowercase letters, digits and single dashes, starting with a letter: ${name}`,
     );
   }
-  return { name, id: name.replaceAll('-', '_'), number, layout };
+  return { name, id: name.replaceAll('-', '_'), number, layout, packageManager };
 }
 
 /**
@@ -52,7 +65,12 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
       backend.dir === DEFAULT_BACKEND.dir ? '{}\n' : JSON.stringify({ backend: backend.dir }, null, 2) + '\n',
     ...(p.layout === 'repository'
       ? { 'project.json': nxProject(p) }
-      : { 'package.json': rootPackage(p, backend), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
+      : {
+          'package.json': rootPackage(p, backend),
+          '.gitignore': 'node_modules/\ndist/\n.env\n',
+          // pnpm's workspaces are in their own file, not in package.json.
+          ...(p.packageManager.name === 'pnpm' ? { 'pnpm-workspace.yaml': pnpmWorkspace([backend.dir]) } : {}),
+        }),
     'README.md': readme(p, backend),
     'db/migrations/.gitkeep': '',
     'db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
@@ -86,10 +104,15 @@ export function createProject(root: string, name: string, backend: BackendChoice
  * Creates <name>/ in `parent`: a project in its own repository, using the @unobase packages from npm. Port block 1
  * (10100-10199), as nothing tells which blocks the developer's other projects use; .env changes them.
  */
-export function createStandalone(parent: string, name: string, backend: BackendChoice = DEFAULT_BACKEND): CreateResult {
+export function createStandalone(
+  parent: string,
+  name: string,
+  backend: BackendChoice = DEFAULT_BACKEND,
+  packageManager: PackageManager = NPM,
+): CreateResult {
   const dir = join(parent, name);
   if (existsSync(dir)) throw new CliError(`${name} already exists.`);
-  const project = newProject(name, 1, 'standalone');
+  const project = newProject(name, 1, 'standalone', packageManager);
   writeProject(dir, project, backend);
   return { dir, project, changed: [] };
 }
@@ -104,6 +127,14 @@ function writeProject(dir: string, project: NewProject, backend: BackendChoice):
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
   }
+}
+
+/** pnpm's workspaces (pnpm-workspace.yaml): its backends. pnpm links the @unobase packages for them. */
+export function pnpmWorkspace(workspaces: string[]): string {
+  return `# pnpm's workspaces: the project's backends (unobase new backend adds one here).
+packages:
+${workspaces.map((workspace) => `  - ${workspace}`).join('\n')}
+`;
 }
 
 /** Adds the backend to the root package.json's npm workspaces: npm links the @unobase packages for it. */
@@ -384,27 +415,30 @@ function nxProject(p: NewProject): string {
 }
 
 function readme(p: NewProject, backend: BackendChoice): string {
+  // The project's package manager runs unobase: npx unobase, pnpm exec unobase.
+  const ub = unobaseCommand(p.packageManager);
+  const install = p.layout === 'standalone' ? `${command(p.packageManager, 'install')}\n` : '';
   return `# ${p.name}
 
-A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`${backend.dir}/\` (Hono, with the pieces ${backend.pieces.join(', ') || 'none'}), and the database in \`db/\`. Created
+A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`${backend.dir}/\` (${FRAMEWORK_NAMES[backend.framework]}, with the pieces ${backend.pieces.join(', ') || 'none'}), and the database in \`db/\`. Created
 by \`unobase create\` (${DOCS}/cli.md). Needs Node 26 and Docker.
 
 ## Run it
 
 \`\`\`bash
-${p.layout === 'standalone' ? 'npm install\n' : ''}npx unobase dev        # PostgreSQL, storage and Mailpit in Docker, the migrations, then the backend
+${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migrations, then the backend
 \`\`\`
 
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
 - Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
-- Everything in Docker, the backend from its image: \`npx unobase up --full\`.
+- Everything in Docker, the backend from its image: \`${ub} up --full\`.
 
 ## Add to it
 
-- A table: \`npx unobase new migration create_invoices\`, then \`npx unobase migrate\`.
-- An API function: \`npx unobase new function list_invoices\` (exposed at \`POST /rpc/list_invoices\`).
-- Row-level security: \`npx unobase new policy invoices\`.
+- A table: \`${ub} new migration create_invoices\`, then \`${ub} migrate\`.
+- An API function: \`${ub} new function list_invoices\` (exposed at \`POST /rpc/list_invoices\`).
+- Row-level security: \`${ub} new policy invoices\`.
 - Your own endpoints: describe them in the backend's \`openapi.yaml\`, write them in its \`src/\`.
 
 The backend is yours too: generated once, the framework updates its packages (\`@unobase/core\`, \`@unobase/<piece>\`), never its files. The SQL in \`db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/core\` and is applied first (${DOCS}/migrations.md).
@@ -428,11 +462,13 @@ $$;
 `;
 
 /**
- * A standalone project's package.json: its backend is an npm workspace, and the unobase command a dev tool. It has the
- * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions").
+ * A standalone project's package.json: its backend is a workspace, and the unobase command a dev tool. It has the
+ * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions"). npm's workspaces are
+ * here, pnpm's in pnpm-workspace.yaml; with pnpm, `packageManager` says which (its version, when known, is the image's).
  */
 function rootPackage(p: NewProject, backend: BackendChoice): string {
   const versions = projectVersions(backend);
+  const pm = p.packageManager;
   return (
     JSON.stringify(
       {
@@ -441,7 +477,9 @@ function rootPackage(p: NewProject, backend: BackendChoice): string {
         private: true,
         type: 'module',
         engines: { node: '>=26' },
-        workspaces: [backend.dir],
+        ...(pm.name === 'pnpm'
+          ? { packageManager: `pnpm@${pm.version && /^\d+\.\d+\.\d+$/.test(pm.version) ? pm.version : PNPM_VERSION}` }
+          : { workspaces: [backend.dir] }),
         scripts: { dev: 'unobase dev', typecheck: `tsc -p ${backend.dir}` },
         dependencies: versions.dependencies,
         devDependencies: withVersions(versions.devDependencies, {

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
+import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
@@ -224,7 +225,8 @@ export async function dev(project: Project): Promise<number> {
 /**
  * `unobase admin`: `up`, then the framework's admin on the project's database, with dev mode on (docs/admin.md): the
  * admin backend, which serves the admin frontend at /admin/. In the Unobase repository, framework/apps/admin-backend;
- * elsewhere the project's @unobase/admin-backend, else the one of this version, through npx (nothing to install).
+ * elsewhere the project's @unobase/admin-backend, else the one of this version, through the project's package manager
+ * (npx, pnpm dlx: nothing to install).
  */
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
@@ -237,8 +239,10 @@ export async function admin(project: Project, repository: string | null): Promis
   }
   const installed = installedAdmin(project);
   if (installed) return wait(process.execPath, [installed], project.dir, env);
-  // Through a shell, where npx is npx.cmd on Windows.
-  return wait(`npx --yes @unobase/admin-backend@${VERSION}`, [], project.dir, env, true);
+  // Through a shell, where npx is npx.cmd on Windows. npx asks before installing: --yes.
+  const pm = projectPackageManager(project.dir);
+  const run = command(pm, 'execute', [`@unobase/admin-backend@${VERSION}`]).replace(/^npx /, 'npx --yes ');
+  return wait(run, [], project.dir, env, true);
 }
 
 /** This command's version: the admin backend's is the same (they are released together). */
@@ -277,6 +281,6 @@ function installedPackage(name: 'core' | 'openapi'): string {
   try {
     return dirname(createRequire(import.meta.url).resolve(`@unobase/${name}/package.json`));
   } catch {
-    throw new CliError(`@unobase/${name} is not installed: npm install @unobase/${name}`);
+    throw new CliError(`@unobase/${name} is not installed: npm install @unobase/${name} (pnpm add @unobase/${name})`);
   }
 }

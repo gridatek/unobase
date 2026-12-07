@@ -25,7 +25,13 @@ after(() => rmSync(root, { recursive: true, force: true }));
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
 test('names are checked', () => {
-  assert.deepEqual(newProject('my-shop', 2), { name: 'my-shop', id: 'my_shop', number: 2, layout: 'repository' });
+  assert.deepEqual(newProject('my-shop', 2), {
+    name: 'my-shop',
+    id: 'my_shop',
+    number: 2,
+    layout: 'repository',
+    packageManager: { name: 'npm' },
+  });
   for (const bad of ['Shop', 'x', '1shop', 'my_shop', 'shop-', 'my--shop', 'a'.repeat(33)]) {
     assert.throws(() => newProject(bad, 2), CliError, bad);
   }
@@ -118,4 +124,44 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
   assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');
   assert.throws(() => createStandalone(parent, 'my-app'), /already exists/);
+  // npm's: its lockfile in the image, npx in the README.
+  assert.ok(file('backend/Dockerfile').includes('COPY package.json package-lock.json ./\n'));
+  assert.ok(file('backend/Dockerfile').includes('RUN npm ci --omit=dev --workspace my-app-backend'));
+  assert.ok(!existsSync(join(parent, 'my-app', 'pnpm-workspace.yaml')));
+  assert.ok(file('README.md').includes('npm install\nnpx unobase dev'));
+});
+
+test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm in the image and the README', () => {
+  const parent = join(root, 'with-pnpm');
+  mkdirSync(parent);
+  const created = createStandalone(parent, 'my-app', undefined, { name: 'pnpm', version: '10.15.0' });
+  assert.equal(created.project.packageManager.name, 'pnpm');
+  const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
+
+  const pkg = JSON.parse(file('package.json'));
+  assert.equal(pkg.workspaces, undefined, "pnpm's workspaces are in pnpm-workspace.yaml");
+  assert.equal(pkg.packageManager, 'pnpm@10.15.0');
+  assert.deepEqual(parse(file('pnpm-workspace.yaml')), { packages: ['backend'] });
+  // The same versions as with npm: the root has them, the backend lists them at *.
+  assert.equal(pkg.dependencies['@unobase/core'], `^${VERSION}`);
+  assert.ok(Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === '*'));
+
+  const dockerfile = file('backend/Dockerfile');
+  assert.ok(dockerfile.includes('RUN npm install --global pnpm@10.15.0'));
+  assert.ok(dockerfile.includes('COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./'));
+  assert.ok(dockerfile.includes('RUN pnpm install --frozen-lockfile --prod --filter my-app-backend'));
+  assert.ok(dockerfile.includes('COPY --from=deps /app/backend/node_modules backend/node_modules'));
+  assert.doesNotMatch(dockerfile, /package-lock|npm ci/);
+
+  const readme = file('README.md');
+  assert.ok(readme.includes('pnpm install\npnpm exec unobase dev'), readme);
+  assert.doesNotMatch(readme, /npx /);
+  assert.match(file('backend/src/main.ts'), /Run: pnpm exec unobase dev/);
+
+  // Its version unknown (created through npx with --package-manager pnpm): the latest tested.
+  const unknown = createStandalone(parent, 'other', undefined, { name: 'pnpm' });
+  assert.match(
+    JSON.parse(readFileSync(join(unknown.dir, 'package.json'), 'utf8')).packageManager,
+    /^pnpm@\d+\.\d+\.\d+$/,
+  );
 });

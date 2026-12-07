@@ -1,6 +1,8 @@
 /** What the files the CLI generates share: the project's name, number and layout, its ports, the version. */
 import { readFileSync } from 'node:fs';
 
+import type { PackageManager } from './package-manager.ts';
+
 export type Layout = 'repository' | 'standalone';
 
 /** This package's folder: src/ in this repository, dist/ in the npm package, both one level down. */
@@ -21,6 +23,8 @@ export interface NewProject {
   /** Its number: ports 10000 + 100 × number + 0…99. */
   number: number;
   layout: Layout;
+  /** The builder's (standalone): npm or pnpm. In the repository, npm. */
+  packageManager: PackageManager;
 }
 
 export const port = (p: NewProject, offset: number) => 10000 + p.number * 100 + offset;
