@@ -882,6 +882,7 @@ paths:
         '204':
           description: The function returns `void`
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: '`not_found`: no exposed function with this name'
@@ -1134,7 +1135,7 @@ components:
 
   responses:
     Unauthorized:
-      description: '`unauthorized`: not logged in'
+      description: '`unauthorized`: not logged in, or a Bearer token the backend refuses (expired, invalid, or of a session that ended)'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

@@ -276,6 +276,8 @@ interface Transport {
   setSession(session: Session | null): void;
   /** External mode's login (docs/external-auth.md); null in the other modes. */
   readonly external: ExternalLogin | null;
+  /** A handler for a session that ends without logout(); returns a remover. */
+  onLoggedOut(handler: () => void): () => void;
 }
 
 export class UnobaseClient<
@@ -318,6 +320,7 @@ export class UnobaseClient<
             changed: (change) => {
               if (change === 'token') this.realtime.tokenChanged();
               else this.realtime.sessionChanged(change === 'login');
+              if (change === 'ended') this.#ended();
             },
           })
         : null;
@@ -452,6 +455,7 @@ export class UnobaseClient<
     method: string,
     path: string,
     body?: RequestBody,
+    retried = false,
   ): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     let payload: BodyInit | undefined;
@@ -470,8 +474,37 @@ export class UnobaseClient<
       body: payload,
       credentials: this.mode === 'cookie' ? 'include' : 'omit',
     });
+    // The backend refused the token (expired, or its session ended: docs/authentication.md). /auth/* answers 401 for
+    // other reasons (a wrong password, /auth/me logged out): not a refused token.
+    if (response.status === 401 && bearer && !path.startsWith('/auth/')) {
+      if (this.external) {
+        if (!retried && (await this.external.refused(bearer)))
+          return this.send(method, path, body, true);
+      } else if (this.sessionToken === bearer) {
+        this.setSession(null);
+        this.#ended();
+      }
+    }
     if (!response.ok) throw await toError(response);
     return response;
+  }
+
+  readonly #loggedOutHandlers = new Set<() => void>();
+
+  /** Called when the session ends without logout(): see {@link AuthApi.onLoggedOut}. */
+  onLoggedOut(handler: () => void): () => void {
+    this.#loggedOutHandlers.add(handler);
+    return () => this.#loggedOutHandlers.delete(handler);
+  }
+
+  #ended(): void {
+    for (const handler of [...this.#loggedOutHandlers]) {
+      try {
+        handler();
+      } catch (e) {
+        console.error('Unobase client: an onLoggedOut handler failed', e);
+      }
+    }
   }
 
   /** The token to send: token mode's session token, or external mode's access token (refreshed when near expiry). */
@@ -756,6 +789,22 @@ export class AuthApi {
     } finally {
       this.client.setSession(null);
     }
+  }
+
+  /**
+   * Called when the session ends without {@link logout}: the backend refused the token (the user logged out on another
+   * device or, in external mode, on the login server: docs/external-auth.md), or the refresh was refused. Show the
+   * login. Returns a remover.
+   *
+   * ```ts
+   * client.auth.onLoggedOut(() => user.set(null));
+   * ```
+   *
+   * Token and external modes; in cookie mode the backend can't tell a stale cookie from no login, so calls just
+   * answer as for a visitor.
+   */
+  onLoggedOut(handler: () => void): () => void {
+    return this.client.onLoggedOut(handler);
   }
 
   /** The logged-in user, or `null` when not logged in. */
@@ -1923,7 +1972,8 @@ class ExternalLogin {
       clientId: string | undefined;
       redirectUri: string | undefined;
       token: string | null;
-      changed: (change: 'login' | 'token' | 'logout') => void;
+      /** 'ended': logged out without logout(): the login server's session ended, or the refresh was refused. */
+      changed: (change: 'login' | 'token' | 'logout' | 'ended') => void;
     },
   ) {
     if (deps.token) {
@@ -2126,7 +2176,23 @@ class ExternalLogin {
 
   #loggedOut(): void {
     this.#clear();
-    this.deps.changed('logout');
+    this.deps.changed('ended');
+  }
+
+  /**
+   * The backend refused the access token (401): a new one with the refresh token, or logged out. True when there is a
+   * new token to try again with.
+   */
+  async refused(token: string): Promise<boolean> {
+    await this.#ready;
+    if (!this.#tokens || this.#tokens.accessToken !== token)
+      return this.#tokens !== null; // refreshed meanwhile
+    if (!this.#tokens.refreshToken) {
+      this.#loggedOut();
+      return false;
+    }
+    await this.#refresh();
+    return this.#tokens !== null && this.#tokens.accessToken !== token;
   }
 
   #clear(): void {

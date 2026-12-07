@@ -37,7 +37,7 @@ Single sign-on comes from the login server's own session: the second app sends t
 1. The **frontend** logs in at the login server, through the client (`auth: 'external'`): the authorization code flow with PKCE, as a public client. It gets an access token (Keycloak: 5 minutes) and refreshes it before it expires.
 2. It calls the backend with `Authorization: Bearer <access token>`.
 3. The **backend** checks the token without asking the login server (`src/auth/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`UB_AUTH_AUDIENCE`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
-4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub_auth.user_id()` and everything built on them work unchanged. No token, or an invalid one: `anon`.
+4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub_auth.user_id()` and everything built on them work unchanged. No token: `anon`. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
 
 Nothing is stored per request, and no Unobase session exists in this mode: the token is the session.
 
@@ -93,7 +93,7 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 **Back-channel logout: at once.** When the login server knows the app's `/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
 - The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`UB_AUTH_CLIENT_ID`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
-- It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401**, and the session's event streams and live sockets close. A token naming only the user ends every token of that user issued before it.
+- It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
 - **Keycloak:** the client's "Backchannel logout URL" (Settings → Logout settings), with "Backchannel logout session required" on, so the token names the session.

@@ -25,6 +25,11 @@ export class ApiError extends Error {
   static unauthorized(): ApiError {
     return new ApiError(401, 'unauthorized', 'Not logged in');
   }
+
+  /** A Bearer token the backend refuses: expired, invalid, for another app, or of a session that ended. */
+  static refusedToken(): ApiError {
+    return new ApiError(401, 'unauthorized', 'Your session ended or the token is invalid: log in again');
+  }
 }
 
 /** The error body for a status and code. */

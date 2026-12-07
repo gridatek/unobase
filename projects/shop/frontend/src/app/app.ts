@@ -35,6 +35,14 @@ export class App implements OnInit, OnDestroy {
   protected readonly productPicture = signal<File | null>(null);
 
   async ngOnInit(): Promise<void> {
+    // Logged out on the login server: the backend refuses the token at once (back-channel logout,
+    // docs/external-auth.md), and the client tells us.
+    this.client.auth.onLoggedOut(() => {
+      this.stopEvents?.();
+      this.user.set(null);
+      this.notice.set(null);
+      this.error.set('You were logged out.');
+    });
     try {
       // Back from the login server without logging in (the user refused, for example).
       const refused = await this.client.auth.loginError();
@@ -137,17 +145,8 @@ export class App implements OnInit, OnDestroy {
   }
 
   private async showError(e: unknown): Promise<void> {
-    // Refused: logged out on the login server (back-channel logout, docs/external-auth.md)? The backend runs a request
-    // with an ended session's token as anonymous, so the function's own error comes back (docs/limits.md).
-    if (e instanceof UnobaseError && (e.status === 401 || e.status === 403) && this.user()) {
-      const user = await this.client.auth.me().catch(() => this.user());
-      if (user === null) {
-        this.stopEvents?.();
-        this.user.set(null);
-        this.error.set('You were logged out.');
-        return;
-      }
-    }
+    // A refused token: onLoggedOut (above) shows it.
+    if (e instanceof UnobaseError && e.status === 401 && this.user() === null) return;
     this.error.set(e instanceof Error ? e.message : String(e));
   }
 }

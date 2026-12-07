@@ -28,6 +28,12 @@ export function sessionKey(token: string): string {
   return hashToken(value.split('.')[0]!);
 }
 
+/** Whether the request carries `Authorization: Bearer <token>`: a token the caller chose to send. */
+export function hasBearer(c: Context): boolean {
+  const header = c.req.header('Authorization');
+  return !!header && header.slice(0, 7).toLowerCase() === 'bearer ' && header.slice(7).trim() !== '';
+}
+
 /** The session token of a request: `Authorization: Bearer <token>` first, then the session cookie. */
 export function readToken(c: Context, cookieName: string): string | null {
   const header = c.req.header('Authorization');
