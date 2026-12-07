@@ -8,6 +8,8 @@ import {
   ADAPTERS,
   backendChoice,
   backendFiles,
+  FRAMEWORK_LIBRARIES,
+  FRAMEWORK_TYPES,
   frameworkCopies,
   LIBRARIES,
   newBackend,
@@ -35,7 +37,10 @@ test('the framework and the folder are checked', () => {
   assert.deepEqual(backendChoice({}), { framework: 'hono', pieces: [...PIECES], dir: 'backend' });
   assert.equal(backendChoice({ framework: 'express' }).framework, 'express');
   assert.equal(backendChoice({ framework: 'fastify' }).framework, 'fastify');
-  assert.throws(() => backendChoice({ framework: 'koa' }), /Unknown framework: koa. Supported: hono, express, fastify, nestjs/);
+  assert.throws(
+    () => backendChoice({ framework: 'koa' }),
+    /Unknown framework: koa. Supported: hono, express, fastify, nestjs/,
+  );
   for (const dir of ['Backend', 'my/backend', '../x', 'db', 'api']) {
     assert.throws(() => backendChoice({ dir }), CliError, dir);
   }
@@ -153,7 +158,20 @@ test('NestJS: the Express adapter, Nest and SWC, a module, its decorators compil
 
 test('in the repository: the packages from the workspaces, their sources in the image', () => {
   const files = backendFiles(newProject('shop', 2), { framework: 'hono', pieces: ['rpc', 'openapi'], dir: 'backend' });
-  assert.equal(JSON.parse(files['backend/package.json']!).dependencies['@unobase/openapi'], '*');
+  const pkg = JSON.parse(files['backend/package.json']!);
+  // Every library it uses, at `*`: the root package.json has the one version of each for the whole repository.
+  assert.deepEqual(pkg.dependencies, {
+    '@unobase/core': '*',
+    '@unobase/rpc': '*',
+    '@unobase/openapi': '*',
+    '@unobase/hono': '*',
+    '@hono/node-server': '*',
+    hono: '*',
+    postgres: '*',
+    yaml: '*',
+  });
+  const nest = backendFiles(newProject('shop', 2), { framework: 'nestjs', pieces: ['rpc'], dir: 'backend' });
+  assert.deepEqual(JSON.parse(nest['backend/package.json']!).devDependencies, { '@types/express': '*' });
   assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, ['core', 'rpc', 'openapi', 'hono']);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
@@ -200,5 +218,21 @@ test('the libraries the backend lists are the peer dependencies of the packages,
     }
     const expected = Object.fromEntries(Object.entries(LIBRARIES[name] ?? {}).map(([lib, v]) => [lib, `>=${v}`]));
     assert.deepEqual(manifest.peerDependencies ?? {}, expected, name);
+  }
+});
+
+test('the root package.json has every library at its tested version: the examples list them at *', () => {
+  const root = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const listed = { ...root.dependencies, ...root.devDependencies };
+  for (const versions of [...Object.values(LIBRARIES), ...Object.values(FRAMEWORK_LIBRARIES)]) {
+    for (const [library, version] of Object.entries(versions ?? {})) {
+      assert.equal(listed[library], `^${version}`, library);
+    }
+  }
+  for (const types of Object.values(FRAMEWORK_TYPES)) {
+    for (const [library, range] of Object.entries(types ?? {})) assert.equal(listed[library], range, library);
   }
 });

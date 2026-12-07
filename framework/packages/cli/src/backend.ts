@@ -48,7 +48,7 @@ export const LIBRARIES: Record<string, Record<string, string>> = {
  * What a framework needs besides its adapter's libraries, at the versions we test with. NestJS: Nest itself, and SWC,
  * which compiles its decorators as Node loads the backend's files (the generated src/decorators.ts).
  */
-const FRAMEWORK_LIBRARIES: Partial<Record<Framework, Record<string, string>>> = {
+export const FRAMEWORK_LIBRARIES: Partial<Record<Framework, Record<string, string>>> = {
   nestjs: {
     '@nestjs/common': '12.6.3',
     '@nestjs/core': '12.6.3',
@@ -60,7 +60,7 @@ const FRAMEWORK_LIBRARIES: Partial<Record<Framework, Record<string, string>>> = 
 };
 
 /** Types for the typecheck, for a framework without its own. */
-const FRAMEWORK_TYPES: Partial<Record<Framework, Record<string, string>>> = {
+export const FRAMEWORK_TYPES: Partial<Record<Framework, Record<string, string>>> = {
   express: { '@types/express': '^5.0.6' },
   nestjs: { '@types/express': '^5.0.6' },
 };
@@ -145,9 +145,12 @@ export function parsePieces(value: string | undefined): PieceName[] {
 export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const { dir, framework, pieces } = choice;
   const packages = backendPackages(choice);
+  // In the repository: the framework's own packages (npm workspaces), and every library at `*`: the root package.json
+  // has their versions, one for every project there. Else the packages from npm, the libraries at the tested versions.
+  const inRepository = p.layout === 'repository';
+  const version = inRepository ? '*' : `^${VERSION}`;
+  const range = (entries: [string, string][]) => entries.map(([name, v]) => [name, inRepository ? '*' : v]);
   const types = FRAMEWORK_TYPES[framework];
-  // In the repository, the framework's own packages (npm workspaces); else from npm.
-  const version = p.layout === 'repository' ? '*' : `^${VERSION}`;
   return {
     [`${dir}/package.json`]:
       JSON.stringify(
@@ -160,9 +163,9 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
           engines: { node: '>=26' },
           dependencies: Object.fromEntries([
             ...packages.map((name) => [`@unobase/${name}`, version]),
-            ...libraries(packages, framework),
+            ...range(libraries(packages, framework)),
           ]),
-          ...(types ? { devDependencies: types } : {}),
+          ...(types ? { devDependencies: Object.fromEntries(range(Object.entries(types))) } : {}),
         },
         null,
         2,
