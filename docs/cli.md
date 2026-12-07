@@ -40,7 +40,7 @@ What a project gets:
 |---|---|
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend-node/` | The backend: the Unobase server with the project's settings, ready for its own routes |
-| `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile) |
+| `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
 | `unobase.json`, `README.md` | The project's CLI settings (empty at first); how to run and grow it |

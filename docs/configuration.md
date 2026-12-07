@@ -40,6 +40,7 @@ name: <project>
 ## Environment variables
 
 - **One `.env` file per project**, next to `compose.yaml`. Docker Compose reads it automatically.
+- **In Docker, the backend gets every setting of `.env`** (`env_file:` in the projects `unobase create` makes): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
 - **`.env.example` is committed** to Git: every variable, with safe local defaults.
 - **`.env` is gitignored**: secrets never go into Git.
 - **The project generator writes the first `.env`**, including the project's port block.
