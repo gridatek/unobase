@@ -4,10 +4,10 @@
   "files": [],
   "references": [
     {
-      "path": "./framework/client"
+      "path": "./framework/packages/client"
     },
     {
-      "path": "./framework/admin-frontend"
+      "path": "./framework/apps/admin-frontend"
     },
     {
       "path": "./projects/demo/frontend"

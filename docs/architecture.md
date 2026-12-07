@@ -46,8 +46,8 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 | `@unobase/admin` | The admin API ([admin.md](admin.md)) | |
 | `@unobase/server` | **Everything**: every piece above, assembled (`start()`, as before the split). The example projects use it | The pieces |
 
-- **Flat folders:** `framework/core`, `framework/auth`, … next to `framework/client`; `framework/server` keeps `@unobase/server`.
-- **A piece** is a function returning an object with hooks (`framework/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `start({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's `configure`; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
+- **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`; `server` keeps `@unobase/server`. The working apps are in `framework/apps/`.
+- **A piece** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `start({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's `configure`; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some pieces still has all of it: unused tables cost nothing.
 
@@ -113,22 +113,24 @@ unobase/                           (Nx workspace)
 ├── nx.json
 ├── package.json
 ├── framework/                      ← the framework itself
-│   ├── spec/                       (the contract: HTTP API + Postgres conventions — see The specification)
-│   ├── core/                       (backend library: @unobase/core — settings, database, the request's user, start() with the pieces, see backend.md)
-│   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
-│   │                               (the backend's pieces: @unobase/auth, … — see above)
-│   ├── server/                     (every piece assembled: @unobase/server)
-│   ├── cli/                        (the unobase command: @unobase/cli — see cli.md)
+│   ├── packages/                   (the libraries, each an npm package: we update them through new versions)
+│   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, start() with the pieces, see backend.md)
+│   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
+│   │   │                           (the backend's pieces: @unobase/auth, … — see above)
+│   │   ├── server/                 (every piece assembled: @unobase/server)
+│   │   ├── client/                 (TypeScript client: @unobase/client — see client.md)
+│   │   └── cli/                    (the unobase command: @unobase/cli — see cli.md)
+│   ├── apps/                       (the working apps the framework provides, optional for each project)
+│   │   ├── admin-frontend/         (the admin app — see admin.md)
+│   │   └── admin-backend/          (its own backend — later, empty for now)
 │   ├── sql/                        (the framework's SQL, applied before each project's — see migrations.md)
-│   ├── client/                     (TypeScript client: @unobase/client — see client.md)
-│   ├── admin-frontend/             (the admin app, optional for each project — see admin.md)
-│   └── admin-backend/              (its own backend — later, empty for now)
+│   └── spec/                       (the contract: HTTP API + Postgres conventions — see The specification)
 └── projects/                       ← projects built with the framework
     └── demo/                       (example project — see below)
 ```
 
-- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/core`, its pieces and `framework/server`), `framework/cli`, `framework/sql`, `framework/client` (see [client.md](client.md)), `framework/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/admin-backend` is planned: the folder is there, empty.
-- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/server`, built from `framework/server`), exactly as an outside user's project would.
+- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, its pieces and `framework/packages/server`), `framework/packages/cli`, `framework/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
+- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/server`, built from `framework/packages/server`), exactly as an outside user's project would.
 - The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](cli.md)).
 
 ## The specification

@@ -7,14 +7,19 @@ A framework to **build apps faster** and **share code between projects**: one ba
 ## What's in the repository
 
 ```text
-framework/core/                  The backend library: @unobase/core (settings, database, start() with the pieces)
-framework/<piece>/               The backend's pieces, each a package: auth, rpc, storage, realtime, jobs, email, openapi, admin
-framework/server/                Every piece assembled: @unobase/server (Hono, TypeScript)
-framework/client/                TypeScript client (@unobase/client), browser + Node
-framework/cli/                   The unobase command (@unobase/cli): create, run and grow a project
-framework/admin-frontend/        The admin app, optional for each project (docs/admin.md)
-framework/admin-backend/         Its own backend: later, empty for now
-framework/sql/                   The framework's SQL (auth, storage, realtime, jobs, email), applied before each project's
+framework/
+  ├── packages/                  The libraries, each an npm package (we update them through new versions)
+  │   ├── core/                  The backend library: @unobase/core (settings, database, start() with the pieces)
+  │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
+  │   │                          The backend's pieces, each a package: @unobase/auth, …
+  │   ├── server/                Every piece assembled: @unobase/server (Hono, TypeScript)
+  │   ├── client/                TypeScript client (@unobase/client), browser + Node
+  │   └── cli/                   The unobase command (@unobase/cli): create, run and grow a project
+  ├── apps/                      The working apps the framework provides, optional for each project
+  │   ├── admin-frontend/        The admin app (docs/admin.md)
+  │   └── admin-backend/         Its own backend: later, empty for now
+  ├── sql/                       The framework's SQL (auth, storage, realtime, jobs, email), applied before each project's
+  └── spec/                      The OpenAPI document of the framework's endpoints
 projects/demo/                   Example project built with Unobase
   ├── db/                        The project's SQL: migrations, functions, policies, seeds
   ├── api/                       The project's own OpenAPI spec (custom endpoints)
@@ -70,7 +75,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [External authentication](docs/external-auth.md) — one Keycloak account for several apps (`UB_AUTH_MODE=external`) (built)
 - [Login server](docs/login-server.md) — a Unobase app as the company's login server, instead of Keycloak (`UB_AUTH_LOGIN_SERVER=true`) (built)
 - [Storage](docs/storage.md) — private and public files (e.g. a profile picture, read straight from the storage), size and type limits, local disk or S3-compatible
-- [Admin](docs/admin.md) — the admin frontend (`framework/admin-frontend`, optional): users and roles, jobs, emails, files of a project
+- [Admin](docs/admin.md) — the admin frontend (`framework/apps/admin-frontend`, optional): users and roles, jobs, emails, files of a project
 - [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo:api-types`)
 - [Realtime](docs/realtime.md) — events from SQL over SSE (stored, resumable) and live channels over WebSocket (broadcast, presence) (built)
 - [Background jobs](docs/jobs.md) — enqueued from SQL with the change, handlers in SQL or code, retries, cron schedules, run by every instance; PostgreSQL only (built)

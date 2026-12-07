@@ -209,7 +209,7 @@ Realtime adds a `ub_realtime` schema to each project's database (a migration of 
 | `ub_realtime.publish()`, `ub_realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
 | `private.realtime_authorize()` | Written by the project: who may subscribe to which channel |
 
-In the framework's SQL: `framework/sql/migrations/V4__create_realtime.sql` (tables) and `framework/sql/functions/R__1_015_realtime_publish.sql` (publishing). In the demo's `db/functions/`: `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/server/test/realtime-sql.it.ts`.
+In the framework's SQL: `framework/sql/migrations/V4__create_realtime.sql` (tables) and `framework/sql/functions/R__1_015_realtime_publish.sql` (publishing). In the demo's `db/functions/`: `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/packages/server/test/realtime-sql.it.ts`.
 
 **Order:** each event records its transaction (`tx`, a `xid8`); the backends read events in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 
@@ -225,13 +225,13 @@ In the framework's SQL: `framework/sql/migrations/V4__create_realtime.sql` (tabl
 
 1. ✅ **SQL foundation:** the `ub_realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `private.realtime_authorize` for `project:<id>`.
 2. ✅ **Events (SSE):** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
-   - Code: `framework/realtime/src/` (hub, route, positions).
-   - Tests: `framework/server/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
+   - Code: `framework/packages/realtime/src/` (hub, route, positions).
+   - Tests: `framework/packages/server/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
 3. ✅ **Live channels (WebSocket):** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).
-   - Code: `framework/realtime/src/live.ts` and `channels.ts` (shared with SSE).
-   - Tests: `framework/server/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).
+   - Code: `framework/packages/realtime/src/live.ts` and `channels.ts` (shared with SSE).
+   - Tests: `framework/packages/server/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).
 4. ✅ **Presence:** `track`, presence table and expiry; the demo shows who is in the lobby.
-   - Tests: `framework/server/test/live.it.ts` (members with joined, changes on both instances, untrack, leave and close, errors, ghost expiry, members added back); E2E in `tests/client/live.spec.ts` (members, state, leave, tracking again after a reconnect) and `tests/ui/demo.spec.ts` (two users in the lobby, one logs out).
+   - Tests: `framework/packages/server/test/live.it.ts` (members with joined, changes on both instances, untrack, leave and close, errors, ghost expiry, members added back); E2E in `tests/client/live.spec.ts` (members, state, leave, tracking again after a reconnect) and `tests/ui/demo.spec.ts` (two users in the lobby, one logs out).
 
 ## To decide
 

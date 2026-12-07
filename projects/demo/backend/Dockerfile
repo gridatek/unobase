@@ -4,17 +4,17 @@
 FROM node:26-alpine AS deps
 WORKDIR /workspace
 COPY package.json package-lock.json .npmrc ./
-COPY framework/client/package.json framework/client/package.json
-COPY framework/core/package.json framework/core/package.json
-COPY framework/auth/package.json framework/auth/package.json
-COPY framework/rpc/package.json framework/rpc/package.json
-COPY framework/storage/package.json framework/storage/package.json
-COPY framework/realtime/package.json framework/realtime/package.json
-COPY framework/jobs/package.json framework/jobs/package.json
-COPY framework/email/package.json framework/email/package.json
-COPY framework/openapi/package.json framework/openapi/package.json
-COPY framework/admin/package.json framework/admin/package.json
-COPY framework/server/package.json framework/server/package.json
+COPY framework/packages/client/package.json framework/packages/client/package.json
+COPY framework/packages/core/package.json framework/packages/core/package.json
+COPY framework/packages/auth/package.json framework/packages/auth/package.json
+COPY framework/packages/rpc/package.json framework/packages/rpc/package.json
+COPY framework/packages/storage/package.json framework/packages/storage/package.json
+COPY framework/packages/realtime/package.json framework/packages/realtime/package.json
+COPY framework/packages/jobs/package.json framework/packages/jobs/package.json
+COPY framework/packages/email/package.json framework/packages/email/package.json
+COPY framework/packages/openapi/package.json framework/packages/openapi/package.json
+COPY framework/packages/admin/package.json framework/packages/admin/package.json
+COPY framework/packages/server/package.json framework/packages/server/package.json
 COPY projects/demo/backend/package.json projects/demo/backend/package.json
 # Only this app's dependencies (hono, postgres, ...): not the frontend's or the test tools.
 RUN npm ci --omit=dev --workspace demo-backend --no-audit --no-fund
@@ -24,26 +24,26 @@ WORKDIR /app
 ENV NODE_ENV=production
 # Same layout as the workspace: node_modules/@unobase/<package> links to framework/<package>.
 COPY --from=deps /workspace/node_modules node_modules
-COPY framework/core/package.json framework/core/package.json
-COPY framework/core/src framework/core/src
-COPY framework/auth/package.json framework/auth/package.json
-COPY framework/auth/src framework/auth/src
-COPY framework/rpc/package.json framework/rpc/package.json
-COPY framework/rpc/src framework/rpc/src
-COPY framework/storage/package.json framework/storage/package.json
-COPY framework/storage/src framework/storage/src
-COPY framework/realtime/package.json framework/realtime/package.json
-COPY framework/realtime/src framework/realtime/src
-COPY framework/jobs/package.json framework/jobs/package.json
-COPY framework/jobs/src framework/jobs/src
-COPY framework/email/package.json framework/email/package.json
-COPY framework/email/src framework/email/src
-COPY framework/openapi/package.json framework/openapi/package.json
-COPY framework/openapi/src framework/openapi/src
-COPY framework/admin/package.json framework/admin/package.json
-COPY framework/admin/src framework/admin/src
-COPY framework/server/package.json framework/server/package.json
-COPY framework/server/src framework/server/src
+COPY framework/packages/core/package.json framework/packages/core/package.json
+COPY framework/packages/core/src framework/packages/core/src
+COPY framework/packages/auth/package.json framework/packages/auth/package.json
+COPY framework/packages/auth/src framework/packages/auth/src
+COPY framework/packages/rpc/package.json framework/packages/rpc/package.json
+COPY framework/packages/rpc/src framework/packages/rpc/src
+COPY framework/packages/storage/package.json framework/packages/storage/package.json
+COPY framework/packages/storage/src framework/packages/storage/src
+COPY framework/packages/realtime/package.json framework/packages/realtime/package.json
+COPY framework/packages/realtime/src framework/packages/realtime/src
+COPY framework/packages/jobs/package.json framework/packages/jobs/package.json
+COPY framework/packages/jobs/src framework/packages/jobs/src
+COPY framework/packages/email/package.json framework/packages/email/package.json
+COPY framework/packages/email/src framework/packages/email/src
+COPY framework/packages/openapi/package.json framework/packages/openapi/package.json
+COPY framework/packages/openapi/src framework/packages/openapi/src
+COPY framework/packages/admin/package.json framework/packages/admin/package.json
+COPY framework/packages/admin/src framework/packages/admin/src
+COPY framework/packages/server/package.json framework/packages/server/package.json
+COPY framework/packages/server/src framework/packages/server/src
 COPY framework/sql framework/sql
 COPY framework/spec framework/spec
 COPY projects/demo/backend/package.json projects/demo/backend/package.json

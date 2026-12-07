@@ -47,7 +47,7 @@ const KEYWORDS: Partial<Record<(typeof PACKAGES)[number], string[]>> = {
 type Manifest = Record<string, unknown> & { version: string; dependencies?: Record<string, string> };
 
 const read = (name: string): Manifest =>
-  JSON.parse(readFileSync(join(ROOT, 'framework', name, 'package.json'), 'utf8'));
+  JSON.parse(readFileSync(join(ROOT, 'framework', 'packages', name, 'package.json'), 'utf8'));
 const manifests = Object.fromEntries(PACKAGES.map((name) => [name, read(name)])) as Record<string, Manifest>;
 const version = manifests['cli']!.version;
 for (const name of PACKAGES) {
@@ -62,16 +62,16 @@ for (const name of PACKAGES) {
 const common = (name: string) => ({
   license: 'MIT',
   homepage: 'https://github.com/klagrida/unobase#readme',
-  repository: { type: 'git', url: 'git+https://github.com/klagrida/unobase.git', directory: `framework/${name}` },
+  repository: { type: 'git', url: 'git+https://github.com/klagrida/unobase.git', directory: `framework/packages/${name}` },
   bugs: 'https://github.com/klagrida/unobase/issues',
   publishConfig: { access: 'public' },
 });
 
 function build(name: string): void {
-  const dir = join(ROOT, 'framework', name);
+  const dir = join(ROOT, 'framework', 'packages', name);
   rmSync(join(dir, 'dist'), { recursive: true, force: true });
   const result = spawnSync(process.execPath, [TSC, '-p', join(dir, 'tsconfig.build.json')], { stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`The build of framework/${name} failed`);
+  if (result.status !== 0) throw new Error(`The build of framework/packages/${name} failed`);
 }
 
 /** The released dependencies: the other @unobase packages at exactly this version. */
@@ -82,7 +82,7 @@ function dependencies(deps: Record<string, string> = {}): Record<string, string>
 }
 
 function stage(name: (typeof PACKAGES)[number]): string {
-  const dir = join(ROOT, 'framework', name);
+  const dir = join(ROOT, 'framework', 'packages', name);
   const target = join(OUT, name);
   const extras = EXTRAS[name] ?? [];
   for (const [from, to] of [...extras, [join(dir, 'dist'), 'dist'], [join(ROOT, 'LICENSE'), 'LICENSE']] as const) {
