@@ -98,6 +98,7 @@ name: <project>
 | `UB_AUTH_CLIENT_ID` | External mode: the frontend's public client at the login server (given by `GET /auth/config`) | (empty) |
 | `UB_AUTH_SCOPE` | External mode: what the frontend asks the login server for. `openid email profile offline_access` with a Unobase login server (refresh tokens) | `openid email profile` |
 | `UB_AUTH_LOGIN_SERVER` | `true`: this app is the company's login server too, signing tokens for the apps registered with `ub_auth.register_client` ([login-server.md](login-server.md)). Default mode only | `false` |
+| `UB_AUTH_RATE_LIMIT` | `false` turns off Better Auth's limits per address (login attempts, and on a login server 30 logins from apps a minute). For end-to-end tests whose browsers all share one address; never in production (the backend warns outside `local`). See [limits.md](limits.md) | `true` |
 | `UB_AUTH_ROLES_CLAIM` | External mode: where the token has the roles, e.g. `realm_access.roles`. Empty: no roles | (empty) |
 | `UB_AUTH_GOOGLE_*`, `_MICROSOFT_*`, `_APPLE_*`, `_GITHUB_*`, `_FACEBOOK_*`, `_OIDC_*` | Login providers, each on when its settings are set ([social-login.md](social-login.md#providers)) | unset |
 | `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |

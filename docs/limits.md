@@ -76,6 +76,13 @@ Withdrawn on the account page, the partner's open tab kept working: its access t
 - **The partner:** nothing to do; documented in its README ([login-server.md](login-server.md#apps-of-other-companies-the-consent-page) says "within 5 minutes").
 - **Fix:** send the app a back-channel logout for the user's sessions when access is withdrawn (when it has one); a shorter access token lifetime per app (`register_client`), for apps without one.
 
+### The login server's limits count per address
+
+Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
+
+- **The examples:** CI sets `UB_AUTH_RATE_LIMIT=false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
+- **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
+
 ### Apps reach each other only through the host
 
 Each project is its own Compose stack, on its own network. The shop's backend reaches accounts at `http://host.docker.internal:10201/auth`, and accounts reaches the shop's back-channel logout at `http://host.docker.internal:10301/…`, with `extra_hosts: host.docker.internal:host-gateway` in both `compose.yaml` files. That works in Docker, and in dev mode with Docker Desktop. On Linux in dev mode, without Docker Desktop, `host.docker.internal` doesn't resolve from the host.

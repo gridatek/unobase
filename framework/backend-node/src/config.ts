@@ -132,6 +132,11 @@ export interface UnobaseConfig {
      */
     loginServer: boolean;
     /**
+     * `UB_AUTH_RATE_LIMIT` (default true): Better Auth's limits per address (e.g. 30 logins from apps a minute,
+     * docs/limits.md). `false` turns them off: for end-to-end tests whose browsers share one address, never in production.
+     */
+    rateLimit: boolean;
+    /**
      * `UB_AUTH_SECRET`: Better Auth's secret: signs its cookies and tokens (docs/better-auth.md). Required, at least 32
      * characters (not needed in external mode). Changing it logs everyone out.
      */
@@ -455,6 +460,11 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     }
   }
 
+  const rateLimit = bool('UB_AUTH_RATE_LIMIT', 'true');
+  if (!rateLimit && environment !== 'local') {
+    warnings.push('UB_AUTH_RATE_LIMIT=false: no limit on login attempts (for tests only)');
+  }
+
   const smtpHost = optional('UB_SMTP_HOST');
   const smtpSecurity = get('UB_SMTP_SECURITY', 'starttls');
   if (!(SMTP_SECURITY as readonly string[]).includes(smtpSecurity)) {
@@ -485,6 +495,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       mode: external ? 'external' : 'default',
       external: externalAuth,
       loginServer: !external && bool('UB_AUTH_LOGIN_SERVER', 'false'),
+      rateLimit,
       secret: authSecret,
       cookieName: 'unobase_session',
       sessionDays: 30,

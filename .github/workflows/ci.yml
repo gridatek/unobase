@@ -254,6 +254,8 @@ jobs:
         working-directory: projects/accounts
         run: |
           cp .env.example .env
+          # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
+          echo UB_AUTH_RATE_LIMIT=false >> .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 

@@ -30,6 +30,7 @@ test('defaults', () => {
     mode: 'default',
     external: null,
     loginServer: false,
+    rateLimit: true,
     secret: 'a-test-secret-of-at-least-32-characters',
     cookieName: 'unobase_session',
     sessionDays: 30,
@@ -450,4 +451,13 @@ test('external mode (docs/external-auth.md): its settings required; default mode
         ].join(' | '),
   );
   assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_LOGIN_SERVER: 'true' }).auth.loginServer, true);
+});
+
+test('UB_AUTH_RATE_LIMIT: on by default; off on request, with a warning outside local', () => {
+  assert.equal(loadConfig(REQUIRED).auth.rateLimit, true);
+  const off = loadConfig({ ...REQUIRED, UB_AUTH_RATE_LIMIT: 'false' });
+  assert.equal(off.auth.rateLimit, false);
+  assert.ok(!off.warnings.some((w) => w.includes('UB_AUTH_RATE_LIMIT')), 'local: no warning');
+  const staging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', UB_AUTH_RATE_LIMIT: 'false' });
+  assert.ok(staging.warnings.some((w) => w.includes('UB_AUTH_RATE_LIMIT=false')));
 });
