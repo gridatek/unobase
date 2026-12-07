@@ -54,7 +54,7 @@ Inside this repository, the backend joins the npm workspaces (`package.json`), s
 |---|---|
 | `unobase up` | Starts the development services (every service of `compose.yaml` without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
 | `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
-| `unobase migrate` | Applies the framework's SQL, then `db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file |
+| `unobase migrate [--flyway]` | Applies the framework's SQL, then `db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
 | `unobase dev` | `up`, then the backend with dev mode on, restarted on code changes (`node --watch`) |
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase down` | Stops everything; the data stays |

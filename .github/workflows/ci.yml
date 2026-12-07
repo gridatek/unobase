@@ -347,6 +347,11 @@ jobs:
         working-directory: projects/ci-app
         run: npx unobase up --full
 
+      - name: Install the Flyway command line (unobase migrate --flyway)
+        run: |
+          curl -fsSL https://github.com/flyway/flyway/releases/download/flyway-13.13.0/flyway-commandline-13.13.0-linux-x64.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flyway-13.13.0" >> "$GITHUB_PATH"
+
       - name: Sign up, log in, read the user and the API document
         run: |
           set -euo pipefail
@@ -367,9 +372,13 @@ jobs:
           echo "CREATE TABLE private.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V1__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
+          # The same migrate with the Flyway command line instead of Docker (docs/migrations.md, "Without Docker").
+          npx unobase new function bye_notes
+          npx unobase migrate --flyway
           # The image has db/ as it was built: a new image, with the new files (a restart would refuse to start).
           npx unobase up --full
           curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+          curl -fsS -X POST $base/rpc/bye_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
 
       - name: Show container logs
         if: failure()

@@ -49,7 +49,7 @@ framework/sql/
 | **CI tests** | The same `migrate` service (E2E), or a Flyway container in Testcontainers (backend integration tests) | `flyway/flyway` |
 | **Production** | A GitHub Actions step, **before** the deploy | `flyway/flyway` |
 
-The same image, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside the Flyway image: not on the developer's machine, not in the app image, not on the production server.
+The same image, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside the Flyway image: not on the developer's machine, not in the app image, not on the production server (unless you choose the Flyway command line, [without Docker](#without-docker-unobase-migrate---flyway), which brings its own).
 
 ### Local and CI: the migrate services
 
@@ -57,6 +57,20 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 - Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for both to finish successfully.
+
+### Without Docker: `unobase migrate --flyway`
+
+An option, for a machine or a CI job without Docker: the same two runs with the Flyway command line instead of the image.
+
+- **Install it yourself:** the `flyway-commandline-13.13.0-<system>` download from [Flyway's releases](https://github.com/flyway/flyway/releases) (free, open source), with its own Java runtime and the PostgreSQL driver. Put its folder on the `PATH`. Use the same version as the image.
+- **The same settings** as the migrate services ([below](#flyway-configuration)): the locations, schemas, history tables and placeholders, passed as `FLYWAY_*` environment variables (the password is not on the command line). The framework's SQL comes from `@unobase/server`.
+- **The database from this machine:** `UB_DB_HOST` (default `localhost`), `UB_DB_PORT`, `UB_DB_NAME`, the migration account (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`) and `UB_ENV`. Environment variables win over the project's `.env`, so a CI job can point it at another database:
+
+```bash
+UB_DB_HOST=db.example.com UB_DB_PORT=5432 UB_ENV=production UB_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" npx unobase migrate --flyway
+```
+
+- **The PostgreSQL itself is yours**, already running: `unobase up` starts it in Docker.
 
 ### Production: migrate in CI, then deploy
 

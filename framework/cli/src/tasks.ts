@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
+import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { CliError, type Project } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
@@ -48,6 +49,92 @@ export function migrate(project: Project, all = services(project)): void {
   for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) {
     compose(project, 'run', '--rm', '--no-deps', step);
   }
+}
+
+/**
+ * The two Flyway runs of `unobase migrate`, as the Flyway command line's settings (environment variables): the same as
+ * the migrate services of compose.yaml, with the database at its address from this machine (UB_DB_HOST, default
+ * localhost, and UB_DB_PORT).
+ */
+export function flywayRuns(project: Project, frameworkSql: string): Record<string, string>[] {
+  const get = (key: string, fallback?: string) => process.env[key] || project.env[key] || fallback;
+  const environment = get('UB_ENV', 'local')!;
+  if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
+    // As the backend: the project's own environment needs its seeds folder (docs/configuration.md).
+    if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.dir, 'db', 'seeds', environment))) {
+      throw new CliError(`UB_ENV=${environment}: no db/seeds/${environment} folder`);
+    }
+  }
+  const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
+  const shared = {
+    FLYWAY_URL: `jdbc:postgresql://${get('UB_DB_HOST', 'localhost')}:${setting(project, 'UB_DB_PORT')}/${setting(project, 'UB_DB_NAME')}`,
+    FLYWAY_USER: setting(project, 'UB_DB_MIGRATION_USER'),
+    FLYWAY_PASSWORD: setting(project, 'UB_DB_MIGRATION_PASSWORD'),
+    FLYWAY_CREATE_SCHEMAS: 'true',
+    FLYWAY_PLACEHOLDERS_APP_USER: setting(project, 'UB_DB_APP_USER'),
+    FLYWAY_PLACEHOLDERS_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
+    REDGATE_DISABLE_TELEMETRY: 'true',
+  };
+  const callbacks = location(frameworkSql, 'callbacks');
+  return [
+    {
+      ...shared,
+      FLYWAY_LOCATIONS: [callbacks, location(frameworkSql, 'migrations'), location(frameworkSql, 'functions')].join(
+        ',',
+      ),
+      FLYWAY_DEFAULT_SCHEMA: 'ub_flyway',
+      FLYWAY_SCHEMAS: 'ub_flyway',
+      FLYWAY_TABLE: 'schema_history',
+    },
+    {
+      ...shared,
+      FLYWAY_LOCATIONS: [
+        callbacks,
+        ...['migrations', 'functions', 'policies', 'seeds/shared', `seeds/${environment}`].map((f) =>
+          location(project.dir, 'db', f),
+        ),
+      ].join(','),
+      FLYWAY_DEFAULT_SCHEMA: 'private',
+      FLYWAY_SCHEMAS: 'private',
+    },
+  ];
+}
+
+/**
+ * `unobase migrate --flyway`: the same two runs with the Flyway command line (`flyway` on the PATH) instead of Docker,
+ * for a machine or a CI job without Docker (docs/migrations.md, "Without Docker").
+ */
+export function migrateWithFlyway(project: Project): void {
+  const runs = flywayRuns(project, frameworkSql());
+  // Windows runs it through the shell, where a missing command is only an exit code: look for it first.
+  if (process.platform === 'win32' && spawnSync('where', ['flyway'], { stdio: 'ignore' }).status !== 0) {
+    throw new CliError(MISSING_FLYWAY);
+  }
+  for (const settings of runs) {
+    // Only these settings: none of this shell's FLYWAY_* variables (one run's history table would leak into the other).
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
+    // On Windows the command is flyway.cmd, which Node runs only through the shell; the arguments are fixed.
+    const result = spawnSync('flyway', ['migrate'], {
+      cwd: project.dir,
+      stdio: 'inherit',
+      env: { ...env, ...settings },
+      shell: process.platform === 'win32',
+    });
+    if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') throw new CliError(MISSING_FLYWAY);
+    if (result.error) throw new CliError(`flyway: ${result.error.message}`);
+    if (result.status !== 0) throw new CliError(`flyway migrate failed (exit code ${result.status ?? result.signal})`);
+  }
+}
+
+const MISSING_FLYWAY =
+  'flyway is not installed, or not on the PATH: https://github.com/flyway/flyway/releases (docs/migrations.md, "Without Docker")';
+
+/** The framework's SQL: sql/ in the npm package of @unobase/server, framework/sql in this repository. */
+function frameworkSql(): string {
+  const server = serverPackage();
+  const sql = [join(server, 'sql'), join(server, '..', 'sql')].find((dir) => existsSync(join(dir, 'migrations')));
+  if (!sql) throw new CliError(`The framework's SQL is missing: no sql/ folder in ${server}`);
+  return sql;
 }
 
 /** The services of the project's compose.yaml. */
