@@ -11,7 +11,8 @@ One cheap stack, each piece on its own service:
 ```text
 browser ──> https://app.example.com   Cloudflare: the frontend's static files
         └─> https://api.example.com   Cloudflare Tunnel ──> Oracle Cloud VM: the backend's image
-                                                               └──> hosted PostgreSQL (Neon, …)
+                                                               ├──> hosted PostgreSQL (Neon, …)
+                                                               └──> email provider over SMTP (Brevo, …)
 ```
 
 | Guide | Covers |
@@ -19,6 +20,7 @@ browser ──> https://app.example.com   Cloudflare: the frontend's static file
 | [PostgreSQL on a hosted database](guides/hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups |
 | [The backend on an Oracle Cloud VM](guides/backend-oracle-cloud.md) | The free Arm VM, Docker, HTTPS with a Cloudflare Tunnel, the settings, files on R2, building and restarting from GitHub Actions |
 | [The frontend on Cloudflare](guides/frontend-cloudflare.md) | Static assets on a Worker, `config.json`, the custom domain, deploying from GitHub Actions |
+| [The mail server](guides/email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones, so the running version keeps working. The guides are a starting point: another host for any piece changes only that piece.
 
