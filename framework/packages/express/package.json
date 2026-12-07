@@ -16,6 +16,6 @@
     "@unobase/core": "*"
   },
   "peerDependencies": {
-    "express": "^5.3.0"
+    "express": ">=5.3.0"
   }
 }

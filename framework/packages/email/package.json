@@ -12,12 +12,14 @@
     "./package.json": "./package.json",
     ".": "./src/index.ts"
   },
-  "dependencies": {
-    "@unobase/core": "*",
-    "@unobase/jobs": "*",
-    "nodemailer": "^10.6.3"
-  },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/jobs": "*"
+  },
+  "peerDependencies": {
+    "nodemailer": ">=10.6.3"
   }
 }

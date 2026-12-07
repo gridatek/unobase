@@ -16,6 +16,6 @@
     "@unobase/core": "*"
   },
   "peerDependencies": {
-    "fastify": "^5.12.8"
+    "fastify": ">=5.12.8"
   }
 }

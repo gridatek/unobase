@@ -19,7 +19,17 @@
     "@unobase/openapi": "*",
     "@unobase/admin": "*",
     "@unobase/hono": "*",
+    "@better-auth/oauth-provider": "^1.7.29",
+    "@better-auth/passkey": "^1.7.29",
     "@hono/node-server": "^2.1.11",
-    "hono": "^4.13.23"
+    "aws4fetch": "^1.0.20",
+    "better-auth": "^1.7.29",
+    "hono": "^4.13.23",
+    "jose": "^6.3.0",
+    "kysely-postgres-js": "^5.1.0",
+    "nodemailer": "^10.6.3",
+    "postgres": "^4.2.0",
+    "ws": "^8.23.1",
+    "yaml": "^2.9.1"
   }
 }

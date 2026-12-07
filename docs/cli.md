@@ -110,7 +110,7 @@ Optional, next to `compose.yaml`. The demo's:
 
 ## Publishing
 
-The backend packages (`@unobase/core`, the pieces and the framework adapters) and `@unobase/cli` are **released together, with one version** (each depends on exactly the others released with it, and the templates on `^` that version). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
+The backend packages (`@unobase/core`, the pieces and the framework adapters) and `@unobase/cli` are **released together, with one version** (each depends on `^` that version of the others, and the templates too). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
 
 | Package | Contents |
 |---|---|

@@ -75,10 +75,14 @@ function build(name: string): void {
   if (result.status !== 0) throw new Error(`The build of framework/packages/${name} failed`);
 }
 
-/** The released dependencies: the other @unobase packages at exactly this version. */
+/**
+ * The released dependencies: the other @unobase packages, from this version on (`^`), so that one can be updated
+ * without the others. The libraries they use are peer dependencies: their versions are the builder's (docs/backend.md,
+ * "Versions").
+ */
 function dependencies(deps: Record<string, string> = {}): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(deps).map(([dep, range]) => [dep, dep.startsWith('@unobase/') ? version : range]),
+    Object.entries(deps).map(([dep, range]) => [dep, dep.startsWith('@unobase/') ? `^${version}` : range]),
   );
 }
 

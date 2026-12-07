@@ -13,7 +13,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@unobase/core": "*",
-    "aws4fetch": "^1.0.20"
+    "@unobase/core": "*"
+  },
+  "peerDependencies": {
+    "aws4fetch": ">=1.0.20"
   }
 }

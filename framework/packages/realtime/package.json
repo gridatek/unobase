@@ -12,11 +12,13 @@
     "./package.json": "./package.json",
     ".": "./src/index.ts"
   },
-  "dependencies": {
-    "@unobase/core": "*",
-    "ws": "^8.23.1"
-  },
   "devDependencies": {
     "@types/ws": "^8.18.2"
+  },
+  "dependencies": {
+    "@unobase/core": "*"
+  },
+  "peerDependencies": {
+    "ws": ">=8.23.1"
   }
 }
