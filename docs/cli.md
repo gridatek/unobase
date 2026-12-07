@@ -110,14 +110,13 @@ Optional, next to `compose.yaml`. The demo's:
 
 ## Publishing
 
-The backend packages (`@unobase/core`, the pieces, `@unobase/server`) and `@unobase/cli` are **released together, with one version** (each depends on exactly the others released with it, and the templates on `^` that version). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
+The backend packages (`@unobase/core` and the pieces) and `@unobase/cli` are **released together, with one version** (each depends on exactly the others released with it, and the templates on `^` that version). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
 
 | Package | Contents |
 |---|---|
 | `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (`framework/sql`, in `sql/`: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
 | `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `admin` | The compiled JavaScript and types |
 | `@unobase/openapi` | The same, and the framework's spec (`framework/spec`, in `spec/`) |
-| `@unobase/server` | The compiled JavaScript and types: every piece |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command); it depends on `core` (the SQL) and `openapi` (`api-types`) |
 
 ```bash
@@ -131,7 +130,7 @@ node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz 
 
 ```bash
 node tools/stage-packages.ts
-for p in core auth rpc storage realtime jobs email openapi admin server cli; do
+for p in core auth rpc storage realtime jobs email openapi admin cli; do
   npm publish --access public ./dist-packages/$p      # in this order: each after the ones it depends on
 done
 ```

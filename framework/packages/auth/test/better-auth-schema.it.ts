@@ -11,7 +11,7 @@ import { getMigrations } from 'better-auth/db/migration';
 
 import { createBetterAuth } from '../../auth/src/better-auth.ts';
 import { loadConfig } from '../../core/src/config.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 const NO_EMAILS = {

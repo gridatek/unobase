@@ -9,7 +9,7 @@ import { after, before, test } from 'node:test';
 
 import { dbFor } from '../../core/src/db.ts';
 import { FunctionRegistry } from '../../rpc/src/registry.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 /** One db/ folder for the file: Flyway refuses to migrate if a script it applied is missing. */

@@ -7,8 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
 import { requireRole } from '../../core/src/context.ts';
-import { type RunningServer, start } from '../src/server.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type RunningServer, start } from '../../core/test/server.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 const PASSWORD = 'correct-horse-battery';
 

@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
-import { type RunningServer, start } from '../src/server.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type RunningServer, start } from '../../core/test/server.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 let dev: RunningServer;

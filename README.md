@@ -12,7 +12,6 @@ framework/
   │   ├── core/                  The backend library: @unobase/core (settings, database, start() with the pieces)
   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
   │   │                          The backend's pieces, each a package: @unobase/auth, …
-  │   ├── server/                Every piece assembled: @unobase/server (Hono, TypeScript)
   │   ├── client/                TypeScript client (@unobase/client), browser + Node
   │   └── cli/                   The unobase command (@unobase/cli): create, run and grow a project
   ├── apps/                      The working apps the framework provides, optional for each project
@@ -23,7 +22,7 @@ framework/
 projects/demo/                   Example project built with Unobase
   ├── db/                        The project's SQL: migrations, functions, policies, seeds
   ├── api/                       The project's own OpenAPI spec (custom endpoints)
-  ├── backend/                   The backend app, using @unobase/server
+  ├── backend/                   The backend app: Hono with @unobase/core and the pieces
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)

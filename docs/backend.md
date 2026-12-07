@@ -1,6 +1,6 @@
 # Backend
 
-> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), and `framework/packages/server` (`@unobase/server`, every piece); the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
+> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…); the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
 See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
 
@@ -98,7 +98,7 @@ await start({
 
 - **`backend`** has what every piece made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its piece is.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
-- **`@unobase/server`** has every piece, with the same `start()` as before the split: its `configure` gets `{ db, jobs, store, mailer, … }` without the `?`. The example projects use it.
+- **The example projects** use every piece. The backend's tests start it with every piece too (`framework/packages/core/test/server.ts`).
 
 ## Layout
 
@@ -107,12 +107,11 @@ The framework's packages, and a small app in each project.
 ```text
 framework/packages/core/         @unobase/core: settings, database, request user, start() with the pieces
 framework/packages/<piece>/      @unobase/<piece>: auth, rpc, storage, realtime, jobs, email, openapi, admin
-framework/packages/server/       @unobase/server: every piece; the backend's tests
 projects/demo/backend/           the demo app: a few lines that start the server, plus custom routes
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** each package (`core`, `auth`…): `typecheck`. `server`: `typecheck`, `test` (unit tests of every piece, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
+- **Nx targets:** each package (`core`, `auth`…): `typecheck`. and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `framework/packages/core/test/support.ts` (the database) and `server.ts` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
 - **Docker image** (`projects/demo/backend/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
 - **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
 

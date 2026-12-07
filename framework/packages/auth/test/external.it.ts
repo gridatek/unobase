@@ -8,9 +8,9 @@ import { after, before, describe, test } from 'node:test';
 
 import WebSocket from 'ws';
 
-import { type RunningServer, start } from '../src/server.ts';
+import { type RunningServer, start } from '../../core/test/server.ts';
 import { FakeOidcProvider } from './fake-oidc.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 const AUDIENCE = 'demo-api';
 

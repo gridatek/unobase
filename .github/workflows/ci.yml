@@ -54,8 +54,14 @@ jobs:
       - name: Released framework migrations are unchanged (docs/migrations.md)
         run: node tools/check-framework-migrations.ts
 
-      - name: Typecheck, unit tests, integration tests
-        run: npx nx run-many -t typecheck test integration-test -p core auth rpc storage realtime jobs email openapi admin server demo-backend cli --output-style=static
+      - name: Typecheck, unit tests
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin demo-backend cli --output-style=static
+        env:
+          NX_DAEMON: 'false'
+
+      # One package at a time: each starts its own PostgreSQL (and Flyway, Mailpit, RustFS) containers.
+      - name: Integration tests
+        run: npx nx run-many -t integration-test --parallel=1 --output-style=static
         env:
           NX_DAEMON: 'false'
 
@@ -453,7 +459,7 @@ jobs:
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
           (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
-          for package in core auth rpc storage realtime jobs email openapi admin server cli; do
+          for package in core auth rpc storage realtime jobs email openapi admin cli; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
               --//registry.local:4873/:_authToken=local
           done

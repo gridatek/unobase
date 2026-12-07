@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { Hono } from 'hono';
 
-import { isOpenPath } from '../src/pieces.ts';
+import { isOpenPath } from './server.ts';
 import { createErrorHandler } from '../../core/src/errors.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
 import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../../rpc/src/function.ts';

@@ -15,4 +15,4 @@ await start({
 });
 ```
 
-`npx @unobase/cli create my-app` (or `new backend --with <pieces>` in a project) generates such a backend. `@unobase/server` has every piece. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).
+`npx @unobase/cli create my-app` (or `new backend --with <pieces>` in a project) generates such a backend. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).
