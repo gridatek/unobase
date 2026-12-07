@@ -72,6 +72,8 @@ To keep emails out of spam, the sending domain needs three DNS records, given by
 - **DKIM** — a cryptographic signature on each email
 - **DMARC** — what receivers should do with emails that fail the checks
 
+Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](guides/email-provider.md).
+
 ## How it works
 
 - **SQL:** the `ub_email` schema (framework migration `V6__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
