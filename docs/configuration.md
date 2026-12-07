@@ -68,7 +68,7 @@ name: <project>
 | `UB_DB_HOST` | The database server the backend connects to, on port `UB_DB_PORT` (`5432` by default; Compose sets both for the backend's container) | `localhost` (`postgres` in Compose) |
 | `PGSSLMODE` | TLS to the database, read by the driver (postgres.js): `verify-full` encrypts and checks the server's certificate, `require` only encrypts. Unset: no TLS. Hosted databases need it ([the guide](guides/hosted-postgres.md#3-the-backends-settings)) | unset |
 | `UB_DEV_MODE` | Dev mode: `true` or `false` (default `false`). See [Dev mode and environment](#dev-mode-and-environment) | `true` with Nx serve, `false` in Docker |
-| `UB_ENV` | Environment — which deployment: `local`, `staging` or `production` (anything else stops the backend); selects `db/seeds/<env>` | `local` |
+| `UB_ENV` | Environment — which deployment: `local`, `staging`, `production` or [the project's own](#dev-mode-and-environment); selects `db/seeds/<env>` | `local` |
 | `UB_STORAGE_TYPE` | `local` or `s3` | `local` |
 | `UB_STORAGE_MAX_FILE_SIZE_MB` | The largest file accepted, from 1 to 1024 MB ([storage.md](storage.md#limits)) | `10` |
 | `UB_STORAGE_ALLOWED_TYPES` | The content types accepted, comma-separated, `type/subtype` or `type/*` (e.g. `image/*,application/pdf`). Empty: any | empty |
@@ -118,7 +118,7 @@ Two separate settings, because they answer different questions:
 | Setting | Question | Values |
 |---|---|---|
 | **Dev mode** (`UB_DEV_MODE`) | Is a developer running this on their machine, with the dev tools? | `true`, `false` (default) |
-| **Environment** (`UB_ENV`) | Which deployment, with which data? | `local`, `staging`, `production` |
+| **Environment** (`UB_ENV`) | Which deployment, with which data? | `local`, `staging`, `production`, or the project's own |
 
 There is no "dev" environment, by design: dev mode is a switch, not a place. The local environment runs with dev mode on or off, which is why they're separate:
 
@@ -140,7 +140,12 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 Off is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on.
 
-**Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets). Only the three names are accepted, so a typo can't silently skip the seeds.
+**Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets).
+
+**Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `db/seeds/<name>` folder.
+
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders, and the Docker image copies `db/`). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder.
+- **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `UB_AUTH_RATE_LIMIT=false`).
 
 Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers). The backend reads only environment variables.
 

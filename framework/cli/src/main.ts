@@ -29,7 +29,7 @@ Create a SQL file with the next number:
   new migration <name>  db/migrations/V<next>__<name>.sql
   new function <name>   db/functions/R__1_<next>_<name>.sql
   new policy <name>     db/policies/R__2_<next>_<name>.sql
-  new seed <name> [--env shared|local|staging|production]
+  new seed <name> [--env shared|local|staging|production|<your own>]
                         db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
 `;
 

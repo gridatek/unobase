@@ -71,7 +71,7 @@ Each command creates a file with the next number ([database-structure.md](databa
 | `unobase new migration <name>` | `db/migrations/V<next>__<name>.sql` |
 | `unobase new function <name>` | `db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
 | `unobase new policy <name>` | `db/policies/R__2_<next>_<name>.sql`, an example policy in comments |
-| `unobase new seed <name> [--env …]` | `db/seeds/shared/R__3_<next>_<name>.sql`, or `db/seeds/<env>/R__4_…` with `--env local\|staging\|production` |
+| `unobase new seed <name> [--env …]` | `db/seeds/shared/R__3_<next>_<name>.sql`, or `db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made) |
 
 `<next>` is one more than the highest migration version, or the next multiple of 10 in the folder (`010`, `020`, …). A name already used in the folder is refused.
 

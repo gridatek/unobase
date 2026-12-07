@@ -55,6 +55,7 @@ projects/
 | `local/` | local development | Dev fixtures |
 | `staging/` | staging | QA / test data |
 | `production/` | production | Essential production defaults |
+| `<your own>/` | that environment | Any other environment of the project (`qa/`, `demo/`…): [configuration.md](configuration.md#dev-mode-and-environment) |
 
 - Each migration run loads `shared/`, then the folder matching the active environment (`UB_ENV`).
 - Seeds are repeatable, so they re-run when changed and must be safe to run more than once.

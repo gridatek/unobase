@@ -9,6 +9,7 @@ export {
   ConfigError,
   type Env,
   type Environment,
+  ENVIRONMENT_NAME,
   ENVIRONMENTS,
   type ExternalAuthSettings,
   loadConfig,

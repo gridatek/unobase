@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { isOrigin } from './cors.ts';
 
@@ -24,9 +25,16 @@ export interface LoginProviders {
   oidc?: OAuthClient & { issuer: string; name: string };
 }
 
-/** The deployments, matching the `db/seeds/<environment>` folders. */
+/**
+ * The usual deployments, made by `unobase create` (one `db/seeds/<environment>` folder each). A project may add its
+ * own: any other name that has a `db/seeds/<name>` folder (docs/configuration.md#dev-mode-and-environment).
+ */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
-export type Environment = (typeof ENVIRONMENTS)[number];
+/** A deployment's name: one of {@link ENVIRONMENTS}, or the project's own. */
+export type Environment = string;
+
+/** An environment's name: lowercase letters, digits and dashes, a folder name on every system. */
+export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
 
 /** Passkeys' settings (docs/passwordless.md, "The app's identity"). */
 export interface Passkeys {
@@ -84,7 +92,7 @@ export interface UnobaseConfig {
    * including Docker images in the local environment (docs/configuration.md#dev-mode-and-environment).
    */
   devMode: boolean;
-  /** `UB_ENV`: which deployment (local, staging or production); selects `db/seeds/<environment>`. */
+  /** `UB_ENV`: which deployment (local, staging, production or the project's own); selects `db/seeds/<environment>`. */
   environment: Environment;
   /** `UB_BACKEND_PORT`: HTTP port. */
   port: number;
@@ -315,8 +323,18 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
     }
   }
   const environment = get('UB_ENV', 'local');
+  const dbLocation = resolve(get('UB_DB_LOCATION', 'db'));
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
-    problems.push(`UB_ENV must be one of ${ENVIRONMENTS.join(', ')}, got: ${environment}`);
+    // The project's own: a seeds folder must exist, so a typo can't silently skip the seeds.
+    if (!ENVIRONMENT_NAME.test(environment) || environment === 'shared') {
+      problems.push(
+        `UB_ENV must be local, staging, production or the project's own (lowercase letters, digits and dashes), got: ${environment}`,
+      );
+    } else if (!existsSync(join(dbLocation, 'seeds', environment))) {
+      problems.push(
+        `UB_ENV: no seeds folder for the environment "${environment}" (${join(dbLocation, 'seeds', environment)}); create it, or use local, staging or production`,
+      );
+    }
   }
 
   const storageType = get('UB_STORAGE_TYPE', 'local');
@@ -475,7 +493,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
 
   const config: UnobaseConfig = {
     devMode,
-    environment: environment as Environment,
+    environment,
     port: int('UB_BACKEND_PORT', '8080'),
     appUrl,
     backendUrl,
@@ -485,7 +503,7 @@ export function loadConfig(env: Env = process.env, defaults: Env = {}): UnobaseC
       name: get('UB_DB_NAME'),
       user: get('UB_DB_APP_USER'),
       password: get('UB_DB_APP_PASSWORD'),
-      location: resolve(get('UB_DB_LOCATION', 'db')),
+      location: dbLocation,
       poolMax: 10,
     },
     api: {
