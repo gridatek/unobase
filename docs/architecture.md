@@ -162,7 +162,7 @@ Each project in `projects/` has the same layout:
 ```text
 projects/
 └── <project>/
-    ├── unobase.json   (where its parts are, for the unobase command)
+    ├── unobase.json   (optional: what the unobase command can't guess)
     ├── infra/         (the environment every part shares)
     │   ├── compose.yaml   (Docker Compose for this project)
     │   └── .env.example   (environment variables, committed — .env is gitignored)

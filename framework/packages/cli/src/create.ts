@@ -64,9 +64,10 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
     // The environment: Docker Compose and the settings every part of the project shares.
     'infra/.env.example': envExample(p),
     'infra/compose.yaml': compose(p, backend.dir),
-    // `unobase dev` runs the backend in backend/, or in the folder named here.
-    'unobase.json':
-      backend.dir === DEFAULT_BACKEND.dir ? '{}\n' : JSON.stringify({ backend: backend.dir }, null, 2) + '\n',
+    // `unobase dev` runs the backend in backend/, or in the folder named here (unobase.json: only when needed).
+    ...(backend.dir === DEFAULT_BACKEND.dir
+      ? {}
+      : { 'unobase.json': JSON.stringify({ backend: backend.dir }, null, 2) + '\n' }),
     ...(p.layout === 'repository'
       ? { 'infra/project.json': nxInfraProject(p), 'db/project.json': nxDbProject(p) }
       : {

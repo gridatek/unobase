@@ -89,7 +89,8 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   assert.match(read('projects/shop/infra/compose.yaml'), /dockerfile: projects\/shop\/backend\/Dockerfile/);
   assert.doesNotMatch(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT/);
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
-  assert.deepEqual(JSON.parse(read('projects/shop/unobase.json')), {});
+  // Nothing to say: no unobase.json.
+  assert.ok(!existsSync(join(root, 'projects/shop/unobase.json')));
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));
 
   assert.throws(() => createProject(root, 'shop'), /already exists/);
