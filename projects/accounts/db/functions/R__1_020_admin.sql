@@ -5,7 +5,7 @@
 -- Exposed at POST /rpc/admin_apps — admins only.
 DROP FUNCTION IF EXISTS public.admin_apps();
 CREATE FUNCTION public.admin_apps()
-RETURNS SETOF private.app
+RETURNS TABLE (client_id text, name text, trusted boolean, disabled boolean)
 LANGUAGE plpgsql
 STABLE
 -- Reads ub_auth's tables: allowed by the check below.
@@ -28,7 +28,8 @@ COMMENT ON FUNCTION public.admin_apps() IS 'Admins: the apps that log in here.';
 -- Exposed at POST /rpc/admin_users — admins only.
 DROP FUNCTION IF EXISTS public.admin_users(text);
 CREATE FUNCTION public.admin_users(search text DEFAULT '')
-RETURNS SETOF private.user_app_roles
+-- app_roles: [{"app": "shop", "role": "admin"}, …]
+RETURNS TABLE (id uuid, email text, app_roles jsonb)
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER

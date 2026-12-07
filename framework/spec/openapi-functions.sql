@@ -10,14 +10,34 @@
 --   smallint, integer, bigint -> integer; numeric, real, double precision -> number; boolean -> boolean;
 --   json, jsonb -> any; T[] -> array of T; enum -> string enum; domain -> its base type;
 --   table or composite type -> a $ref to its schema under components.schemas; anything else -> string.
+-- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
+-- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
 WITH RECURSIVE
   fn AS (
     SELECT p.oid,
            p.proname                                       AS name,
            p.proretset                                     AS returns_set,
            p.prorettype                                    AS ret,
-           coalesce(p.proargnames, CAST(ARRAY[] AS text[])) AS arg_names,
+           -- Input arguments only: with RETURNS TABLE or OUT arguments, proargnames names every argument, in the
+           -- order of proallargtypes and proargmodes.
+           CASE WHEN p.proargmodes IS NULL THEN coalesce(p.proargnames, CAST(ARRAY[] AS text[]))
+                ELSE ARRAY(SELECT m.name
+                           FROM unnest(p.proargnames, CAST(p.proargmodes AS text[])) WITH ORDINALITY AS m(name, mode, pos)
+                           WHERE m.mode = 'i' ORDER BY m.pos)
+           END                                             AS arg_names,
            CAST(p.proargtypes AS oid[])                    AS arg_types,
+           -- The columns of RETURNS TABLE (…), in order; empty otherwise.
+           CASE WHEN p.proargmodes IS NULL THEN CAST(ARRAY[] AS text[])
+                ELSE ARRAY(SELECT m.name
+                           FROM unnest(p.proargnames, CAST(p.proargmodes AS text[])) WITH ORDINALITY AS m(name, mode, pos)
+                           WHERE m.mode = 't' ORDER BY m.pos)
+           END                                             AS out_names,
+           CASE WHEN p.proargmodes IS NULL THEN CAST(ARRAY[] AS oid[])
+                ELSE ARRAY(SELECT m.type_oid
+                           FROM unnest(CAST(p.proallargtypes AS oid[]), CAST(p.proargmodes AS text[]))
+                                WITH ORDINALITY AS m(type_oid, mode, pos)
+                           WHERE m.mode = 't' ORDER BY m.pos)
+           END                                             AS out_types,
            p.pronargs                                      AS arg_count,
            p.pronargdefaults                               AS default_count,
            obj_description(p.oid, 'pg_proc')               AS comment
@@ -33,6 +53,8 @@ WITH RECURSIVE
     SELECT ret FROM fn
     UNION
     SELECT unnest(arg_types) FROM fn
+    UNION
+    SELECT unnest(out_types) FROM fn
     UNION
     SELECT x.type_oid
     FROM needed nd
@@ -124,6 +146,23 @@ WITH RECURSIVE
     CROSS JOIN LATERAL unnest(fn.arg_names, fn.arg_types) WITH ORDINALITY AS a(name, type_oid, pos)
     JOIN schema_of s ON s.type_oid = a.type_oid
   ),
+  -- RETURNS TABLE (…) of several columns (a record): the row, inline.
+  out_rows AS (
+    SELECT fn.oid,
+           jsonb_build_object(
+             'type', 'object',
+             'properties', jsonb_object_agg(o.name,
+               CASE WHEN s.schema = CAST('{}' AS jsonb) THEN s.schema
+                    ELSE jsonb_build_object('anyOf', jsonb_build_array(s.schema, jsonb_build_object('type', 'null')))
+               END),
+             'required', jsonb_agg(o.name ORDER BY o.pos),
+             'additionalProperties', false) AS schema
+    FROM fn
+    CROSS JOIN LATERAL unnest(fn.out_names, fn.out_types) WITH ORDINALITY AS o(name, type_oid, pos)
+    JOIN schema_of s ON s.type_oid = o.type_oid
+    WHERE fn.ret = CAST('record' AS regtype)
+    GROUP BY fn.oid
+  ),
   operations AS (
     SELECT fn.name,
            jsonb_strip_nulls(jsonb_build_object(
@@ -150,6 +189,7 @@ WITH RECURSIVE
                    'content', jsonb_build_object('application/json', jsonb_build_object('schema',
                      CASE
                        -- SETOF: an array; rows are never null, single values may be.
+                       WHEN fn.returns_set AND o.schema IS NOT NULL THEN jsonb_build_object('type', 'array', 'items', o.schema)
                        WHEN fn.returns_set THEN jsonb_build_object('type', 'array', 'items',
                          CASE WHEN rt.typtype = 'c' OR r.schema = CAST('{}' AS jsonb) THEN r.schema
                               ELSE jsonb_build_object('anyOf', jsonb_build_array(r.schema, jsonb_build_object('type', 'null')))
@@ -165,6 +205,7 @@ WITH RECURSIVE
     FROM fn
     JOIN pg_type rt ON rt.oid = fn.ret
     LEFT JOIN schema_of r ON r.type_oid = fn.ret
+    LEFT JOIN out_rows o ON o.oid = fn.oid
   )
 SELECT CAST(jsonb_build_object(
          'paths', coalesce(

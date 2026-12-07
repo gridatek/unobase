@@ -3,25 +3,12 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
-export interface App {
-  client_id: string | null;
-  name: string | null;
-  trusted: boolean | null;
-  disabled: boolean | null;
-}
-
-export interface UserAppRole {
-  id: string | null;
-  email: string | null;
-  app_roles: unknown;
-}
-
 /** The exposed SQL functions, to type `client.rpc` (createClient<AccountsFunctions>). */
 export interface AccountsFunctions {
   /** Admins: the apps that log in here. */
-  admin_apps: { args: {}; returns: App[] };
+  admin_apps: { args: {}; returns: ({ name: string | null; trusted: boolean | null; disabled: boolean | null; client_id: string | null })[] };
   /** Admins: gives (granted true) or takes away a role in one app; it reaches the app at its next token. */
   admin_set_app_role: { args: { app: string; granted: boolean; role_name: string; user_id: string }; returns: void };
   /** Admins: up to 50 users (search: part of the address), with their roles in the apps. */
-  admin_users: { args: { search?: string }; returns: UserAppRole[] };
+  admin_users: { args: { search?: string }; returns: ({ id: string | null; email: string | null; app_roles: unknown })[] };
 }
