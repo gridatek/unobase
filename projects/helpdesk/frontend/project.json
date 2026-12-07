@@ -4,16 +4,11 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "projects/helpdesk/frontend/src",
-  "tags": [
-    "project:helpdesk",
-    "type:frontend"
-  ],
+  "tags": ["project:helpdesk", "type:frontend"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/projects/helpdesk/frontend",
@@ -25,9 +20,7 @@
             "input": "projects/helpdesk/frontend/public"
           }
         ],
-        "styles": [
-          "projects/helpdesk/frontend/src/styles.css"
-        ]
+        "styles": ["projects/helpdesk/frontend/src/styles.css"]
       },
       "configurations": {
         "production": {
@@ -76,9 +69,7 @@
       "readyWhen": {
         "signal": true
       },
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "executor": "@nx/web:file-server",
       "options": {
         "buildTarget": "helpdesk-frontend:build",
@@ -90,14 +81,14 @@
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types",
+        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name HelpdeskFunctions",
         "cwd": "projects/helpdesk"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --check",
+        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name HelpdeskFunctions --check",
         "cwd": "projects/helpdesk"
       }
     }

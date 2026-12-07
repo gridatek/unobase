@@ -66,7 +66,7 @@ What a project gets:
 | `infra/compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `infra/.env.example` and `infra/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
-| `unobase.json`, `README.md` | The project's CLI settings (empty at first); how to run and grow it |
+| `README.md` | How to run and grow it. (`unobase.json`, the CLI's settings, only when a choice needs one: `--dir`) |
 | `infra/project.json`, `db/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-infra`: `up`, `up-full`, `down`, and the backends depend on it (they run with its `.env`); `my-shop-db`: `migrate`, `db-reset`, and the backends depend on it (a change to its SQL affects them in `nx affected`); the backend: `dev` (`nx run my-shop-backend:dev`) |
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
@@ -114,15 +114,14 @@ Each command creates a file with the next number ([database-structure.md](databa
 
 ## `unobase.json`
 
-Optional, at the top of the project's folder. The demo's:
+Optional, at the top of the project's folder: what the commands can't guess, so that they run without flags. A project
+that keeps the defaults has none; with Nx, a target's flags do the same (the examples' frontends:
+`unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions`). For instance:
 
 ```json
 {
-  "apiTypes": {
-    "out": "frontend/src/app/api-types.ts",
-    "name": "DemoFunctions",
-    "endpoints": "DemoEndpoints"
-  }
+  "backend": "api-server",
+  "apiTypes": { "out": "frontend/src/app/api-types.ts", "name": "AppFunctions" }
 }
 ```
 
@@ -131,6 +130,7 @@ Optional, at the top of the project's folder. The demo's:
 | `apiTypes.out`, `apiTypes.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
 | `apiTypes.endpoints` | `api-types`: the name of the endpoint map, from the backend's `openapi.yaml` (flag `--endpoints`) |
 | `backend` | `dev`: the backend's folder, when it isn't `backend` (`new backend --dir`) |
+| `infra` | Every command: the folder of `compose.yaml` and `.env`, when it isn't `infra` |
 
 ## Publishing
 

@@ -4,33 +4,24 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "projects/demo/frontend/src",
-  "tags": [
-    "project:demo",
-    "type:frontend"
-  ],
+  "tags": ["project:demo", "type:frontend"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/projects/demo/frontend",
         "browser": "projects/demo/frontend/src/main.ts",
         "tsConfig": "projects/demo/frontend/tsconfig.app.json",
-        "allowedCommonJsDependencies": [
-          "qrcode"
-        ],
+        "allowedCommonJsDependencies": ["qrcode"],
         "assets": [
           {
             "glob": "**/*",
             "input": "projects/demo/frontend/public"
           }
         ],
-        "styles": [
-          "projects/demo/frontend/src/styles.css"
-        ]
+        "styles": ["projects/demo/frontend/src/styles.css"]
       },
       "configurations": {
         "production": {
@@ -80,9 +71,7 @@
       "readyWhen": {
         "signal": true
       },
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "executor": "@nx/web:file-server",
       "options": {
         "buildTarget": "demo-frontend:build",
@@ -94,14 +83,14 @@
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types",
+        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints",
         "cwd": "projects/demo"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --check",
+        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --check",
         "cwd": "projects/demo"
       }
     }

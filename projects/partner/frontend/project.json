@@ -4,16 +4,11 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "projects/partner/frontend/src",
-  "tags": [
-    "project:partner",
-    "type:frontend"
-  ],
+  "tags": ["project:partner", "type:frontend"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/projects/partner/frontend",
@@ -25,9 +20,7 @@
             "input": "projects/partner/frontend/public"
           }
         ],
-        "styles": [
-          "projects/partner/frontend/src/styles.css"
-        ]
+        "styles": ["projects/partner/frontend/src/styles.css"]
       },
       "configurations": {
         "production": {
@@ -76,9 +69,7 @@
       "readyWhen": {
         "signal": true
       },
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "executor": "@nx/web:file-server",
       "options": {
         "buildTarget": "partner-frontend:build",
@@ -90,14 +81,14 @@
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types",
+        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name PartnerFunctions",
         "cwd": "projects/partner"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --check",
+        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name PartnerFunctions --check",
         "cwd": "projects/partner"
       }
     }

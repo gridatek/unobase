@@ -133,7 +133,7 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 
 The types of `client.rpc` are generated from the database, so they can't drift from the SQL functions.
 
-**After changing a SQL function or a table it returns:** `unobase migrate`, then **`unobase api-types`**, and commit `projects/demo/frontend/src/app/api-types.ts` with the SQL change.
+**After changing a SQL function or a table it returns:** `unobase migrate`, then **`nx run demo-frontend:api-types`** (`unobase api-types` with the file and type names: `--out`, `--name`, `--endpoints`, or `unobase.json`'s `apiTypes`), and commit `projects/demo/frontend/src/app/api-types.ts` with the SQL change.
 
 ```ts
 // projects/demo/frontend/src/app/api-types.ts (generated)
@@ -158,7 +158,7 @@ export interface DemoFunctions {
 
 - **How:** `framework/packages/openapi/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the Node framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. The project's Nx target gives it the database settings and the names: `--out`, `--name` (`DemoFunctions`).
 - **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
-- **Committed, and checked by CI:** an E2E job runs `unobase api-types --check` on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
+- **Committed, and checked by CI:** an E2E job runs `api-types-check` (`unobase api-types --check`) on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
 - **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
 - **Names:** one interface per table or composite type a function uses, named after it in the singular (`private.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
 - **A small generator of our own** (`framework/packages/openapi/src/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
