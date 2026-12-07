@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@unobase/core": "*",
-    "@unobase/openapi": "*"
+    "@unobase/openapi": "*",
+    "package-manager-detector": "*"
   }
 }

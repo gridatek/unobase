@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
+import { NPM, PNPM_VERSION, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
 import { type NewProject, pascal, port, VERSION } from './template.ts';
 
@@ -105,7 +106,7 @@ export function withVersions(
 }
 
 /** The display name of a framework. */
-const FRAMEWORK_NAMES: Record<Framework, string> = {
+export const FRAMEWORK_NAMES: Record<Framework, string> = {
   hono: 'Hono',
   express: 'Express',
   fastify: 'Fastify',
@@ -405,7 +406,7 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
   return `/**
  * The ${p.name} backend: ${FRAMEWORK_NAMES[framework]}, with the Unobase pieces it uses, plus the project's own routes
  * (docs/backend.md). Pieces: ${pieces.join(', ') || 'none'}. Each is an npm package, @unobase/<piece>: add or remove one
- * here and in package.json. Generated once by \`unobase new backend\`: this file is yours. Run: npx unobase dev
+ * here and in package.json. Generated once by \`unobase new backend\`: this file is yours. Run: ${unobaseCommand(p.packageManager)} dev
  */
 import { resolve } from 'node:path';
 
@@ -435,22 +436,48 @@ await serve(app, backend);
 `;
 }
 
+/**
+ * The image's dependencies stage, and the lines of the final one that copy them: with the project's package manager
+ * and its lockfile, only the backend's production dependencies.
+ */
+function standaloneDependencies(p: NewProject, dir: string): { stage: string; copy: string } {
+  if (p.packageManager.name === 'pnpm') {
+    return {
+      stage: `FROM node:26-alpine AS deps
+WORKDIR /app
+# The project's pnpm (packageManager in package.json): Node 26 has no corepack.
+RUN npm install --global pnpm@${p.packageManager.version ?? PNPM_VERSION} --no-audit --no-fund
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY ${dir}/package.json ${dir}/package.json
+RUN pnpm install --frozen-lockfile --prod --filter ${backendName(p, dir)}`,
+      // pnpm's layout: the packages in node_modules/.pnpm, the backend's node_modules links to them.
+      copy: `COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/${dir}/node_modules ${dir}/node_modules`,
+    };
+  }
+  return {
+    stage: `FROM node:26-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY ${dir}/package.json ${dir}/package.json
+RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund`,
+    copy: 'COPY --from=deps /app/node_modules node_modules',
+  };
+}
+
 /** Standalone: an image built from the project folder, with the packages from npm. */
 function standaloneFiles(p: NewProject, { dir }: BackendChoice): Record<string, string> {
+  const dependencies = standaloneDependencies(p, dir);
   return {
     [`${dir}/Dockerfile`]: `# Build context: the project folder (see compose.yaml). Node runs the backend's TypeScript files directly (type
 # stripping) and the @unobase packages' JavaScript: no build step, only production dependencies.
 
-FROM node:26-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY ${dir}/package.json ${dir}/package.json
-RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund
+${dependencies.stage}
 
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules node_modules
+${dependencies.copy}
 COPY ${dir}/package.json ${dir}/package.json
 COPY ${dir}/src ${dir}/src
 COPY ${dir}/openapi.yaml ${dir}/openapi.yaml
@@ -559,6 +586,31 @@ export interface NewBackendResult {
 }
 
 /**
+ * Adds a workspace to pnpm-workspace.yaml's `packages` list, keeping the rest of the file (comments, settings), or
+ * writes the file. False when it is there already.
+ */
+export function addPnpmWorkspace(file: string, workspace: string): boolean {
+  const entry = `  - ${workspace}`;
+  if (!existsSync(file)) {
+    writeFileSync(file, `packages:\n${entry}\n`);
+    return true;
+  }
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const start = lines.findIndex((line) => /^packages:\s*$/.test(line));
+  if (start === -1) {
+    writeFileSync(file, `packages:\n${entry}\n${lines.join('\n')}`);
+    return true;
+  }
+  let end = start + 1;
+  while (end < lines.length && /^\s+-\s/.test(lines[end]!)) end++;
+  const listed = lines.slice(start + 1, end).map((line) => line.replace(/^\s+-\s+/, '').replace(/^['"]|['"]$/g, ''));
+  if (listed.includes(workspace)) return false;
+  lines.splice(end, 0, entry);
+  writeFileSync(file, lines.join('\n'));
+  return true;
+}
+
+/**
  * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
  * name, database and ports come from its .env.
  */
@@ -576,15 +628,15 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     id,
     number: Math.floor((dbPort - 10000) / 100),
     layout: inRepository ? 'repository' : 'standalone',
+    packageManager: inRepository ? NPM : projectPackageManager(project.dir),
   };
-  // npm links the packages of the workspaces: the repository's, or the project's own. The project's also has the
-  // versions of what its backends use.
+  // The package manager links the packages of the workspaces: the repository's, or the project's own. The project's
+  // package.json also has the versions of what its backends use.
   const workspacesFile = inRepository ? join(repositoryRoot, 'package.json') : join(project.dir, 'package.json');
   if (!existsSync(workspacesFile)) {
-    throw new CliError(
-      `${workspacesFile} is missing: the backend is one of its npm workspaces (unobase create writes it)`,
-    );
+    throw new CliError(`${workspacesFile} is missing: the backend is one of its workspaces (unobase create writes it)`);
   }
+  const pnpmWorkspaces = p.packageManager.name === 'pnpm' ? join(project.dir, 'pnpm-workspace.yaml') : null;
   const files = backendFiles(p, choice);
   delete files['.dockerignore'];
   for (const [path, content] of Object.entries(files)) {
@@ -599,7 +651,12 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     devDependencies?: Record<string, string>;
   };
   const workspace = inRepository ? `projects/${project.name}/${choice.dir}` : choice.dir;
-  if (!(pkg.workspaces ?? []).includes(workspace)) pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
+  if (pnpmWorkspaces) {
+    // pnpm's are in pnpm-workspace.yaml: the backend is added to its packages, the rest of the file kept.
+    if (addPnpmWorkspace(pnpmWorkspaces, workspace)) changed.push(relative(process.cwd(), pnpmWorkspaces));
+  } else if (!(pkg.workspaces ?? []).includes(workspace)) {
+    pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
+  }
   // The repository's root has every library already (a unit test checks it).
   if (!inRepository) {
     const versions = projectVersions(choice);
