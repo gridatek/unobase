@@ -14,6 +14,7 @@
   "dependencies": {
     "@unobase/core": "*",
     "@unobase/openapi": "*",
-    "package-manager-detector": "*"
+    "package-manager-detector": "*",
+    "yaml": "*"
   }
 }

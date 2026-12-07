@@ -24,7 +24,7 @@ Create a project:
   create <name>         <name>/: the database (db/), the backend (as new backend makes it), compose.yaml and .env.
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
-                        --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it, pnpm for pnpm dlx)
+                        --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
@@ -116,7 +116,9 @@ async function main(argv: string[]): Promise<number> {
         const running = runningPackageManager();
         const pm = values['package-manager'] ? packageManagerOption(values['package-manager']) : running;
         if (!values['package-manager'] && running.unsupported) {
-          console.log(`${running.unsupported} isn't supported yet: the project uses npm (--package-manager npm|pnpm).`);
+          console.log(
+            `${running.unsupported} isn't supported yet: the project uses npm (--package-manager ${PACKAGE_MANAGERS.join('|')}).`,
+          );
         }
         createStandalone(process.cwd(), name, backend, pm);
         console.log(`Created ${name}/ (ports 10100-10199, in its .env; package manager: ${pm.name}).`);

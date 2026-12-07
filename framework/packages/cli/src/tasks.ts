@@ -281,6 +281,6 @@ function installedPackage(name: 'core' | 'openapi'): string {
   try {
     return dirname(createRequire(import.meta.url).resolve(`@unobase/${name}/package.json`));
   } catch {
-    throw new CliError(`@unobase/${name} is not installed: npm install @unobase/${name} (pnpm add @unobase/${name})`);
+    throw new CliError(`@unobase/${name} is not installed: npm install @unobase/${name} (pnpm add, yarn add)`);
   }
 }

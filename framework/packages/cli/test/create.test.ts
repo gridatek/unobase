@@ -141,10 +141,22 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
   const pkg = JSON.parse(file('package.json'));
   assert.equal(pkg.workspaces, undefined, "pnpm's workspaces are in pnpm-workspace.yaml");
   assert.equal(pkg.packageManager, 'pnpm@10.15.0');
-  assert.deepEqual(parse(file('pnpm-workspace.yaml')), { packages: ['backend'] });
-  // The same versions as with npm: the root has them, the backend lists them at *.
-  assert.equal(pkg.dependencies['@unobase/core'], `^${VERSION}`);
-  assert.ok(Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === '*'));
+  // The versions are in pnpm's catalog, every one the root lists; the root and the backend list them at catalog:.
+  const settings = parse(file('pnpm-workspace.yaml'));
+  assert.deepEqual(settings.packages, ['backend']);
+  assert.equal(settings.catalog['@unobase/core'], `^${VERSION}`);
+  assert.equal(settings.catalog['@unobase/cli'], `^${VERSION}`);
+  assert.equal(settings.catalog['better-auth'], '^1.7.29');
+  assert.deepEqual(
+    Object.keys(settings.catalog).sort(),
+    Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).sort(),
+  );
+  for (const range of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
+    assert.equal(range, 'catalog:');
+  }
+  assert.ok(
+    Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === 'catalog:'),
+  );
 
   const dockerfile = file('backend/Dockerfile');
   assert.ok(dockerfile.includes('RUN npm install --global pnpm@10.15.0'));
@@ -164,4 +176,38 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
     JSON.parse(readFileSync(join(unknown.dir, 'package.json'), 'utf8')).packageManager,
     /^pnpm@\d+\.\d+\.\d+$/,
   );
+});
+
+test('a standalone project with Yarn: workspaces, packageManager, node_modules, Yarn in the image and the README', () => {
+  const parent = join(root, 'with-yarn');
+  mkdirSync(parent);
+  createStandalone(parent, 'my-app', undefined, { name: 'yarn', version: '4.19.0' });
+  const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
+
+  const pkg = JSON.parse(file('package.json'));
+  assert.deepEqual(pkg.workspaces, ['backend'], "Yarn's workspaces are npm's");
+  assert.equal(pkg.packageManager, 'yarn@4.19.0');
+  assert.ok(!existsSync(join(parent, 'my-app', 'pnpm-workspace.yaml')));
+  // node_modules, not Plug'n'Play: Node runs the backend, Compose mounts the framework's SQL from node_modules.
+  // The @unobase packages are exempt from Yarn's minimum age; the versions are in its catalog.
+  const settings = parse(file('.yarnrc.yml'));
+  assert.equal(settings.nodeLinker, 'node-modules');
+  assert.deepEqual(settings.npmPreapprovedPackages, ['@unobase/*']);
+  assert.equal(settings.catalog['@unobase/core'], `^${VERSION}`);
+  assert.equal(pkg.dependencies['@unobase/core'], 'catalog:');
+  assert.ok(
+    Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === 'catalog:'),
+  );
+  assert.match(file('.gitignore'), /^\.yarn\/$/m);
+
+  const dockerfile = file('backend/Dockerfile');
+  assert.ok(dockerfile.includes('RUN npm install --global @yarnpkg/cli-dist@4.19.0'));
+  assert.ok(dockerfile.includes('COPY package.json yarn.lock .yarnrc.yml ./'));
+  assert.ok(dockerfile.includes('RUN yarn workspaces focus my-app-backend --production'));
+  assert.ok(dockerfile.includes('COPY --from=deps /app/backend/node_modules backend/node_modules'));
+  assert.doesNotMatch(dockerfile, /package-lock|npm ci|pnpm/);
+
+  const readme = file('README.md');
+  assert.ok(readme.includes('yarn install\nyarn exec unobase dev'), readme);
+  assert.doesNotMatch(readme, /npx |pnpm/);
 });
