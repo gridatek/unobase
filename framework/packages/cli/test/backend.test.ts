@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 import {
+  ADAPTERS,
   backendChoice,
   backendFiles,
-  FRAMEWORKS,
   frameworkCopies,
   LIBRARIES,
   newBackend,
@@ -35,7 +35,7 @@ test('the framework and the folder are checked', () => {
   assert.deepEqual(backendChoice({}), { framework: 'hono', pieces: [...PIECES], dir: 'backend' });
   assert.equal(backendChoice({ framework: 'express' }).framework, 'express');
   assert.equal(backendChoice({ framework: 'fastify' }).framework, 'fastify');
-  assert.throws(() => backendChoice({ framework: 'koa' }), /Unknown framework: koa. Supported: hono, express, fastify/);
+  assert.throws(() => backendChoice({ framework: 'koa' }), /Unknown framework: koa. Supported: hono, express, fastify, nestjs/);
   for (const dir of ['Backend', 'my/backend', '../x', 'db', 'api']) {
     assert.throws(() => backendChoice({ dir }), CliError, dir);
   }
@@ -119,6 +119,38 @@ test('Express and Fastify: their adapter, their packages, their app', () => {
   assert.match(fastify['backend/src/main.ts']!, /hello: 'world'/);
 });
 
+test('NestJS: the Express adapter, Nest and SWC, a module, its decorators compiled as Node loads them', () => {
+  const p = newProject('shop', 2, 'standalone');
+  const files = backendFiles(p, { framework: 'nestjs', pieces: ['rpc'], dir: 'backend' });
+  const pkg = JSON.parse(files['backend/package.json']!);
+  assert.deepEqual(Object.keys(pkg.dependencies), [
+    '@unobase/core',
+    '@unobase/rpc',
+    '@unobase/express',
+    '@nestjs/common',
+    '@nestjs/core',
+    '@nestjs/platform-express',
+    '@swc/core',
+    'express',
+    'postgres',
+    'reflect-metadata',
+    'rxjs',
+  ]);
+  assert.deepEqual(Object.keys(pkg.devDependencies), ['@types/express']);
+  const main = files['backend/src/main.ts']!;
+  assert.match(main, /^import \{ serve, unobase \} from '@unobase\/express';$/m);
+  // The hook first, then the decorated files: imported after it, so that SWC compiles them.
+  assert.ok(main.indexOf("import './decorators.ts';") < main.indexOf("await import('./app.module.ts')"));
+  assert.match(main, /^app\.use\(unobase\(backend\)\);$/m);
+  assert.doesNotMatch(main, /@(Module|Controller)\(/, 'main.ts stays erasable: Node strips its types');
+  assert.match(files['backend/src/decorators.ts']!, /registerHooks\(/);
+  assert.match(files['backend/src/app.module.ts']!, /^export class AppModule \{\}$/m);
+  const tsconfig = files['backend/tsconfig.json']!;
+  assert.match(tsconfig, /"experimentalDecorators": true/);
+  assert.doesNotMatch(tsconfig, /erasableSyntaxOnly/);
+  assert.match(files['backend/Dockerfile']!, /^CMD \["node", "backend\/src\/main\.ts"\]$/m);
+});
+
 test('in the repository: the packages from the workspaces, their sources in the image', () => {
   const files = backendFiles(newProject('shop', 2), { framework: 'hono', pieces: ['rpc', 'openapi'], dir: 'backend' });
   assert.equal(JSON.parse(files['backend/package.json']!).dependencies['@unobase/openapi'], '*');
@@ -157,7 +189,7 @@ test('unobase new backend needs the project settings', () => {
 });
 
 test('the libraries the backend lists are the peer dependencies of the packages, at their tested versions', () => {
-  for (const name of ['core', ...PIECES, ...FRAMEWORKS]) {
+  for (const name of ['core', ...PIECES, ...new Set(Object.values(ADAPTERS))]) {
     const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', name, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       peerDependencies?: Record<string, string>;

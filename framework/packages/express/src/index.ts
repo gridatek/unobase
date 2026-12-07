@@ -6,6 +6,9 @@
  *   app.use(unobase(backend));
  *   app.get('/custom/hello', (req, res) => { res.json({ hello: requireUser(req).email }); });
  *   await serve(app, backend);
+ *
+ * A NestJS app on Express works the same way (docs/backend.md, "NestJS"): `app.use(unobase(backend))` after
+ * `NestFactory.create`, `requireUser(req)` with `@Req() req`, and `serve(app, backend)`.
  */
 import type { Server as HttpServer } from 'node:http';
 
@@ -38,10 +41,24 @@ export function unobase(backend: Unobase): RequestHandler {
 }
 
 /**
- * Serves the app on `UB_BACKEND_PORT`, after the project's routes: unknown paths and errors answer the framework's JSON
- * (`{error, message}`), then the pieces start (WebSockets on the server, workers).
+ * A NestJS app on Express (`NestFactory.create(AppModule)`): what {@link serve} uses of it. Nest's own types aren't
+ * needed: this package doesn't depend on Nest.
  */
-export async function serve(app: Express, backend: Unobase): Promise<RunningBackend> {
+export interface NestExpressApp {
+  getHttpAdapter(): { getInstance(): unknown };
+  useGlobalFilters(...filters: never[]): unknown;
+  init(): Promise<unknown>;
+  listen(port: number): Promise<unknown>;
+  getHttpServer(): unknown;
+}
+
+/**
+ * Serves the app on `UB_BACKEND_PORT`, after the project's routes: unknown paths and errors answer the framework's JSON
+ * (`{error, message}`), then the pieces start (WebSockets on the server, workers). An Express app, or a NestJS app on
+ * Express: its errors go through {@link errorFilter}.
+ */
+export async function serve(app: Express | NestExpressApp, backend: Unobase): Promise<RunningBackend> {
+  if (isNest(app)) return serveNest(app, backend);
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'not_found', message: 'Not found' } satisfies core.ErrorBody);
   });
@@ -62,6 +79,44 @@ export async function serve(app: Express, backend: Unobase): Promise<RunningBack
         server.once('error', reject);
       }),
   });
+}
+
+function isNest(app: Express | NestExpressApp): app is NestExpressApp {
+  return typeof (app as Partial<NestExpressApp>).getHttpAdapter === 'function';
+}
+
+/** A NestJS app: its routes are registered (`init`) before the pieces start, so the backend knows them. */
+async function serveNest(app: NestExpressApp, backend: Unobase): Promise<RunningBackend> {
+  app.useGlobalFilters(errorFilter(backend) as never);
+  await app.init();
+  const instance = app.getHttpAdapter().getInstance() as Express;
+  return backend.serve({
+    routes: () => routesOf(instance),
+    listen: async (port) => {
+      await app.listen(port);
+      return app.getHttpServer() as HttpServer;
+    },
+  });
+}
+
+/** What a NestJS exception filter gets: the response of the request that failed. */
+interface ArgumentsHost {
+  switchToHttp(): { getResponse<T>(): T };
+}
+
+/**
+ * A NestJS exception filter for every error (`app.useGlobalFilters(errorFilter(backend))`, which {@link serve} does): the
+ * framework's JSON, `{error, message}`. An `ApiError` keeps its status, Nest's own (`NotFoundException`…) theirs.
+ */
+export function errorFilter(backend: Unobase): { catch(exception: unknown, host: ArgumentsHost): void } {
+  return {
+    catch(exception, host) {
+      const res = host.switchToHttp().getResponse<Response>();
+      if (res.headersSent) return;
+      const { status, body } = core.errorJson(exception, backend.config.devMode);
+      res.status(status).json(body);
+    },
+  };
 }
 
 /** The app's routes, from its router. */

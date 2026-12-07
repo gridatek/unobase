@@ -39,7 +39,7 @@ What a project gets:
 | What | Contents |
 |---|---|
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
-| `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
+| `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
 | `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
@@ -51,12 +51,12 @@ Inside this repository, the backend joins the npm workspaces (`package.json`), s
 ## Generating the backend
 
 ```bash
-unobase new backend [--framework hono|express|fastify] [--with auth,rpc,…] [--dir backend]
+unobase new backend [--framework hono|express|fastify|nestjs] [--with auth,rpc,…] [--dir backend]
 ```
 
 Generates the project's backend **once**: then it's the developer's code, and the framework updates its packages, never its files ([architecture.md](architecture.md#the-backend-split-into-packages-and-a-generator-per-framework)).
 
-- **`--framework`:** `hono` (the default), `express` or `fastify`: the app in that framework, with its adapter (`@unobase/<framework>`, [backend.md](backend.md#frameworks)).
+- **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
 - **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `compose.yaml`'s backend image keeps building `backend/`, to change by hand.
 - It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the npm workspaces. The folder must not exist. Then: `npm install`.
