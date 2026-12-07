@@ -143,7 +143,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` | The compiled JavaScript and types |
 | `@unobase/admin` | The same, and the admin frontend's build (`nx build admin-frontend`, in `app/`), which the piece serves at `/admin/` |
 | `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
-| `@unobase/openapi` | The same, and the framework's spec (`framework/spec`, in `spec/`) |
+| `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command); it depends on `core` (the SQL) and `openapi` (`api-types`) |
 

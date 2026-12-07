@@ -4,7 +4,7 @@
  * project spec (docs/openapi.md, "Custom endpoints"), also one type per schema of the spec, and the endpoint map that
  * types `client.get/post/put/patch/delete` (`{ path, body, returns }` per operation).
  *
- * The JSON Schema produced by framework/spec/openapi-functions.sql is handled, plus what a hand-written spec usually
+ * The JSON Schema produced by framework/packages/openapi/spec/openapi-functions.sql is handled, plus what a hand-written spec usually
  * has: `type` (also a list with 'null'), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`,
  * `anyOf`, `oneOf`, `allOf`, `$ref`.
  */

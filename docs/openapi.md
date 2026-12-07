@@ -18,11 +18,11 @@ The API comes from places that are not route code, so the document comes from th
 
 | Part | Endpoints | Source |
 |---|---|---|
-| **Fixed** | `/auth/*`, `/storage/*`, `/actuator/health` | A hand-written spec in the framework: `framework/spec/openapi.yaml` |
+| **Fixed** | `/auth/*`, `/storage/*`, `/actuator/health` | A hand-written spec in the framework: `framework/packages/openapi/spec/openapi.yaml` |
 | **Functions** | `POST /rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
 | **Custom endpoints** | The project's own routes, e.g. `/custom/...` | A hand-written spec in the backend: `backend/openapi.yaml` |
 
-## The fixed spec: `framework/spec/openapi.yaml`
+## The fixed spec: `framework/packages/openapi/spec/openapi.yaml`
 
 - Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
 - The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
@@ -68,8 +68,8 @@ becomes:
 - **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
-- **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
-- **How the backend gets the files:** it reads them from `framework/spec` next to its source; the npm package and the Docker image carry a copy.
+- **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
+- **How the backend gets the files:** the openapi piece reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package and the Docker image carry.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema
@@ -167,7 +167,7 @@ export interface DemoFunctions {
 
 > An RPC function moved to code is described here too, at `/rpc/<name>`: see [architecture.md](architecture.md#moving-an-rpc-function-to-code).
 
-A project's own routes (like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
+A project's own routes (like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/packages/openapi/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
 
 ```yaml
 # projects/demo/backend/openapi.yaml
@@ -242,7 +242,7 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 
 ## Implementation order
 
-1. **Fixed spec** *(built)*: `framework/spec/openapi.yaml`, and the Playwright API tests check responses against it.
+1. **Fixed spec** *(built)*: `framework/packages/openapi/spec/openapi.yaml`, and the Playwright API tests check responses against it.
 2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode.
 3. **TypeScript types** *(built)*: `unobase api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.
 4. **Custom endpoints:** the backend's `openapi.yaml`, merged and checked by the backend, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.
