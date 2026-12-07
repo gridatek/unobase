@@ -407,15 +407,41 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/storage/files)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/rpc/hello_notes -H 'Authorization: Bearer x')" = 401
 
-      - name: Backends in Express and Fastify (unobase new backend --framework), on the same database
+      - name: Backends in Express, Fastify and NestJS (unobase new backend --framework), on the same database
         run: |
           set -euo pipefail
           base=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/.env.example) + 51 ))
-          for framework in express fastify; do
+          for framework in express fastify nestjs; do
             (cd projects/ci-app && npx unobase new backend --framework $framework --with auth,rpc --dir backend-$framework)
           done
+          # NestJS: a controller with a service it gets by dependency injection, compiled by the generated hook (SWC).
+          cat > projects/ci-app/backend-nestjs/src/app.module.ts <<'EOF'
+          import { Controller, Get, Injectable, Module, Req } from '@nestjs/common';
+          import { requireUser } from '@unobase/express';
+          import type { Request } from 'express';
+
+          @Injectable()
+          export class Greeter {
+            greet(email: string) {
+              return `Hello, ${email}`;
+            }
+          }
+
+          @Controller('custom')
+          export class HelloController {
+            constructor(private readonly greeter: Greeter) {}
+
+            @Get('hello')
+            hello(@Req() req: Request) {
+              return { hello: this.greeter.greet(requireUser(req).email) };
+            }
+          }
+
+          @Module({ controllers: [HelloController], providers: [Greeter] })
+          export class AppModule {}
+          EOF
           npm install --no-audit --no-fund
-          for framework in express fastify; do
+          for framework in express fastify nestjs; do
             port=$base; base=$(( base + 1 ))
             dir=projects/ci-app/backend-$framework
             (cd $dir && npx tsc -p tsconfig.json)
@@ -430,6 +456,9 @@ jobs:
             # The access rule, and the framework's JSON for a path no route answers.
             test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/custom/hello)" = 401
             curl -s http://localhost:$port/custom/nothing -H "Authorization: Bearer $token" | jq -e '.error == "not_found"'
+            if [ $framework = nestjs ]; then
+              curl -fsS http://localhost:$port/custom/hello -H "Authorization: Bearer $token" | jq -e '.hello | startswith("Hello, nestjs-")'
+            fi
           done
 
       - name: Show container logs

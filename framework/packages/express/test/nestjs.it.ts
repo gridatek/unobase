@@ -1,0 +1,59 @@
+/**
+ * The framework scenario (core/test/frameworks.ts) in a NestJS app on Express, through @unobase/express. Needs Docker.
+ *
+ * Node runs these tests from their .ts files, which can't hold decorator syntax: Nest's decorators are applied here as
+ * the functions they are. A project's NestJS backend uses them as usual (`@Controller()`…) and is compiled.
+ */
+import 'reflect-metadata';
+
+import { Controller, Get, Header, HttpCode, Module, Post, Req } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { Request } from 'express';
+
+import { ApiError } from '../../core/src/index.ts';
+import { frameworkTests } from '../../core/test/frameworks.ts';
+import { startDatabase } from '../../core/test/support.ts';
+import { requireUser, serve, unobase } from '../src/index.ts';
+
+class ProjectController {
+  me(req: Request) {
+    return { email: requireUser(req).email };
+  }
+
+  echo(req: Request) {
+    return { email: requireUser(req).email, body: req.body as unknown };
+  }
+
+  hello() {
+    return JSON.stringify('Hello from NestJS');
+  }
+
+  boom() {
+    throw new ApiError(409, 'conflict', 'Boom');
+  }
+}
+
+/** `@decorator` on a method of the controller. */
+function on(method: keyof ProjectController, ...decorators: MethodDecorator[]): void {
+  const prototype = ProjectController.prototype;
+  for (const decorator of decorators) {
+    decorator(prototype, method, Object.getOwnPropertyDescriptor(prototype, method)!);
+  }
+}
+
+on('me', Get('/custom/me'));
+on('echo', Post('/custom/echo'), HttpCode(200));
+on('hello', Post('/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
+on('boom', Get('/custom/boom'));
+Req()(ProjectController.prototype, 'me', 0);
+Req()(ProjectController.prototype, 'echo', 0);
+Controller()(ProjectController);
+
+class AppModule {}
+Module({ controllers: [ProjectController] })(AppModule);
+
+frameworkTests('NestJS', startDatabase, async (backend) => {
+  const app = await NestFactory.create(AppModule, { logger: false });
+  app.use(unobase(backend));
+  return serve(app, backend);
+});

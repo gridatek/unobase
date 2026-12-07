@@ -80,13 +80,22 @@ export function errorJson(error: unknown, devMode: boolean): { status: number; b
   }
   const status = clientStatus(e);
   if (status !== null) {
-    const code = status === 413 ? 'payload_too_large' : status === 400 ? 'bad_request' : 'http_error';
+    const code = CLIENT_CODES[status] ?? 'http_error';
     return json(status, code, e.message || (status === 413 ? 'The request body is too large' : 'Bad request'));
   }
   console.error('Unobase: request failed', e);
   // Dev mode shows the cause to help debugging; otherwise internals are never sent to the client.
   return json(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
 }
+
+/** The codes of the frameworks' own client errors, by status. */
+const CLIENT_CODES: Record<number, string> = {
+  400: 'bad_request',
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  413: 'payload_too_large',
+};
 
 /** The 4xx status of a framework's error (`status` or `statusCode`), or null. */
 function clientStatus(e: Error): number | null {

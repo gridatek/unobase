@@ -9,9 +9,17 @@ import { dirname, join, relative, sep } from 'node:path';
 import { CliError, type Project } from './project.ts';
 import { type NewProject, pascal, port, VERSION } from './template.ts';
 
-/** The backend frameworks a backend can be generated for: each has its adapter, `@unobase/<framework>`. */
-export const FRAMEWORKS = ['hono', 'express', 'fastify'] as const;
+/** The backend frameworks a backend can be generated for, each with its adapter ({@link ADAPTERS}). */
+export const FRAMEWORKS = ['hono', 'express', 'fastify', 'nestjs'] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
+
+/** The adapter of each framework, `@unobase/<adapter>`: NestJS runs on Express, and uses Express's. */
+export const ADAPTERS = {
+  hono: 'hono',
+  express: 'express',
+  fastify: 'fastify',
+  nestjs: 'express',
+} as const satisfies Record<Framework, string>;
 
 /**
  * The libraries each @unobase package uses, at the versions we test with. The packages take them as peer dependencies
@@ -36,24 +44,50 @@ export const LIBRARIES: Record<string, Record<string, string>> = {
   fastify: { fastify: '5.12.8' },
 };
 
-/** Types for the typecheck, for a framework without its own. */
-const FRAMEWORK_TYPES: Partial<Record<Framework, Record<string, string>>> = { express: { '@types/express': '^5.0.6' } };
+/**
+ * What a framework needs besides its adapter's libraries, at the versions we test with. NestJS: Nest itself, and SWC,
+ * which compiles its decorators as Node loads the backend's files (the generated src/decorators.ts).
+ */
+const FRAMEWORK_LIBRARIES: Partial<Record<Framework, Record<string, string>>> = {
+  nestjs: {
+    '@nestjs/common': '12.6.3',
+    '@nestjs/core': '12.6.3',
+    '@nestjs/platform-express': '12.6.3',
+    '@swc/core': '1.16.30',
+    'reflect-metadata': '0.2.2',
+    rxjs: '7.8.2',
+  },
+};
 
-/** The libraries of these @unobase packages, for the backend's package.json: `^` the tested versions, sorted. */
-export function libraries(packages: string[]): [string, string][] {
+/** Types for the typecheck, for a framework without its own. */
+const FRAMEWORK_TYPES: Partial<Record<Framework, Record<string, string>>> = {
+  express: { '@types/express': '^5.0.6' },
+  nestjs: { '@types/express': '^5.0.6' },
+};
+
+/**
+ * The libraries of these @unobase packages, and of the framework, for the backend's package.json: `^` the tested
+ * versions, sorted.
+ */
+export function libraries(packages: string[], framework?: Framework): [string, string][] {
   const all = new Map<string, string>();
-  for (const name of packages) {
-    for (const [library, version] of Object.entries(LIBRARIES[name] ?? {})) all.set(library, `^${version}`);
+  for (const versions of [...packages.map((name) => LIBRARIES[name]), framework && FRAMEWORK_LIBRARIES[framework]]) {
+    for (const [library, version] of Object.entries(versions ?? {})) all.set(library, `^${version}`);
   }
   return [...all].sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** The display name of a framework. */
-const FRAMEWORK_NAMES: Record<Framework, string> = { hono: 'Hono', express: 'Express', fastify: 'Fastify' };
+const FRAMEWORK_NAMES: Record<Framework, string> = {
+  hono: 'Hono',
+  express: 'Express',
+  fastify: 'Fastify',
+  nestjs: 'NestJS',
+};
 
 /** The @unobase packages of a backend: core, the pieces, the framework's adapter. */
 export function backendPackages({ framework, pieces }: Pick<BackendChoice, 'framework' | 'pieces'>): string[] {
-  return ['core', ...pieces, framework];
+  return ['core', ...pieces, ADAPTERS[framework]];
 }
 
 /** The pieces, each an npm package `@unobase/<piece>` (with @unobase/core), in the order the backend runs them. */
@@ -126,15 +160,16 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
           engines: { node: '>=26' },
           dependencies: Object.fromEntries([
             ...packages.map((name) => [`@unobase/${name}`, version]),
-            ...libraries(packages),
+            ...libraries(packages, framework),
           ]),
           ...(types ? { devDependencies: types } : {}),
         },
         null,
         2,
       ) + '\n',
-    [`${dir}/tsconfig.json`]: TSCONFIG,
+    [`${dir}/tsconfig.json`]: framework === 'nestjs' ? NEST_TSCONFIG : TSCONFIG,
     [`${dir}/src/main.ts`]: backendMain(p, framework, pieces),
+    ...(framework === 'nestjs' ? nestFiles(dir) : {}),
     ...(p.layout === 'repository' ? repositoryFiles(p, choice) : standaloneFiles(p, choice)),
   };
 }
@@ -165,14 +200,88 @@ const TSCONFIG = `{
 }
 `;
 
+/**
+ * NestJS: decorators, and parameter properties in constructors (dependency injection), which Node's type stripping
+ * doesn't run. src/decorators.ts compiles them with SWC; main.ts itself stays erasable.
+ */
+const NEST_TSCONFIG = TSCONFIG.replace(
+  `    // Node runs the .ts files directly (type stripping): only erasable syntax, no output.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,`,
+  `    // Node runs the .ts files directly, no output: main.ts by type stripping, the files it imports after
+    // ./decorators.ts compiled by SWC (decorators, and the types Nest's dependency injection reads).
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,`,
+);
+
+/** A NestJS backend's own files: the hook that compiles its decorators, and its module. */
+function nestFiles(dir: string): Record<string, string> {
+  return {
+    [`${dir}/src/decorators.ts`]: `/**
+ * NestJS's decorators, and the types its dependency injection reads (emitDecoratorMetadata), compiled by SWC as Node
+ * loads the backend's TypeScript files: no build step. Node's own type stripping runs main.ts and this file; the files
+ * main.ts imports after this one come through here. Generated once by \`unobase new backend\`: this file is yours.
+ */
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+import { transformSync } from '@swc/core';
+
+registerHooks({
+  load(url, context, nextLoad) {
+    if (!url.startsWith('file:') || !url.endsWith('.ts') || url.includes('/node_modules/')) {
+      return nextLoad(url, context);
+    }
+    const filename = fileURLToPath(url);
+    const { code } = transformSync(readFileSync(filename, 'utf8'), {
+      filename,
+      sourceMaps: 'inline',
+      module: { type: 'es6' },
+      jsc: {
+        target: 'es2024',
+        keepClassNames: true,
+        parser: { syntax: 'typescript', decorators: true },
+        transform: { legacyDecorator: true, decoratorMetadata: true },
+      },
+    });
+    return { format: 'module', source: code, shortCircuit: true };
+  },
+});
+`,
+    [`${dir}/src/app.module.ts`]: `/**
+ * The project's NestJS module: its controllers answer the project's own routes, after the framework's (main.ts).
+ * Generated once by \`unobase new backend\`: this file is yours.
+ */
+import { Module } from '@nestjs/common';
+
+// E.g., with requireUser from @unobase/express (and Controller, Get, Req from @nestjs/common, the type Request from
+// express):
+//   @Controller('custom')
+//   export class HelloController {
+//     @Get('hello')
+//     hello(@Req() req: Request) {
+//       return { hello: requireUser(req).email };
+//     }
+//   }
+// then @Module({ controllers: [HelloController] }).
+@Module({ controllers: [] })
+export class AppModule {}
+`,
+  };
+}
+
 /** What the generated main.ts says and does in each framework. */
 interface FrameworkTemplate {
   /** Imports of the framework itself. */
   imports: string[];
   /** The app, with the adapter's middleware first. */
   app: string[];
-  /** A project route, as an example: with a logged-in user, or without. */
-  example: (withUser: boolean) => string;
+  /** A project route, as an example: with a logged-in user, or without. None: the project's routes are elsewhere. */
+  example?: (withUser: boolean) => string;
 }
 
 const TEMPLATES: Record<Framework, FrameworkTemplate> = {
@@ -205,11 +314,26 @@ const TEMPLATES: Record<Framework, FrameworkTemplate> = {
         ? `app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));`
         : `app.get('/custom/hello', async () => ({ hello: 'world' }));`,
   },
+  nestjs: {
+    imports: [
+      `import { NestFactory } from '@nestjs/core';`,
+      `import 'reflect-metadata';`,
+      ``,
+      `// From here on, SWC compiles the backend's files: NestJS's decorators (./decorators.ts).`,
+      `import './decorators.ts';`,
+    ],
+    app: [
+      `const { AppModule } = await import('./app.module.ts');`,
+      `const app = await NestFactory.create(AppModule);`,
+      `app.use(unobase(backend));`,
+    ],
+  },
 };
 
 function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): string {
   const has = (piece: PieceName) => pieces.includes(piece);
   const template = TEMPLATES[framework];
+  const adapter = ADAPTERS[framework];
   const defaults = [
     `UB_BACKEND_PORT: '${port(p, 1)}',`,
     `UB_DB_HOST: 'localhost',`,
@@ -250,7 +374,7 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
 import { resolve } from 'node:path';
 
 import { createBackend } from '@unobase/core';
-import { serve, unobase } from '@unobase/${framework}';
+import { serve, unobase } from '@unobase/${adapter}';
 ${imports.join('\n')}${imports.length > 0 ? '\n' : ''}${template.imports.join('\n')}
 
 const backend = await createBackend({
@@ -263,8 +387,12 @@ ${defaults.map((line) => `    ${line}`).join('\n')}
 });
 
 // The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
-// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/${framework}:
-//   ${template.example(has('auth'))}
+// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints")${
+    template.example
+      ? `. E.g., with requireUser from @unobase/${adapter}:
+//   ${template.example(has('auth'))}`
+      : ': the controllers of ./app.module.ts.'
+  }
 ${template.app.join('\n')}
 ${jobs}
 await serve(app, backend);

@@ -65,7 +65,7 @@ await serve(app, backend);
 
 | Need | Choice | Why |
 |---|---|---|
-| HTTP | **The project's choice: Hono, Express or Fastify** ([Frameworks](#frameworks)); the pieces need none of them | The pieces' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the pieces' dependencies. Hono is the default (very small, web-standard itself). |
+| HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the pieces need none of them | The pieces' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the pieces' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. The image is `node:26-alpine` + source + `node_modules`. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
 | Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](better-auth.md)) |
@@ -105,7 +105,7 @@ await serve(app, backend);
 
 ## Frameworks
 
-The project's backend is an app of its framework: **Hono, Express or Fastify** (`unobase new backend --framework hono|express|fastify`, Hono by default). The pieces don't depend on any of them (decided 2026-12-07): their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
+The project's backend is an app of its framework: **Hono, Express, Fastify or NestJS** (`unobase new backend --framework hono|express|fastify|nestjs`, Hono by default). The pieces don't depend on any of them (decided 2026-12-07): their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
 
 | | Hono | Express | Fastify |
 |---|---|---|---|
@@ -117,7 +117,24 @@ The project's backend is an app of its framework: **Hono, Express or Fastify** (
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the pieces, listens on `UB_BACKEND_PORT`, then attaches what needs the HTTP server (realtime's WebSockets).
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
-- **Tests:** one scenario for the three adapters (`framework/packages/core/test/frameworks.ts`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test`. The company's E2E tests run helpdesk in Fastify and partner in Express.
+- **Tests:** one scenario for the three adapters and NestJS (`framework/packages/core/test/frameworks.ts`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a generated backend in Express, Fastify and NestJS.
+
+### NestJS
+
+**NestJS runs on Express, and uses `@unobase/express`: no adapter of its own** (decided 2026-12-07).
+
+```ts
+const { AppModule } = await import('./app.module.ts');
+const app = await NestFactory.create(AppModule);
+app.use(unobase(backend)); // before Nest's body parsers, which it adds when the app starts
+await serve(app, backend);
+```
+
+- **In a controller:** `hello(@Req() req: Request) { return requireUser(req).email; }` (with `requireUser` from `@unobase/express`, `import type { Request } from 'express'`).
+- **`serve(app, backend)`** recognizes a Nest app: it adds `errorFilter(backend)` as a global exception filter (the framework's JSON for every error: an `ApiError` keeps its status, Nest's own exceptions theirs, `NotFoundException` is `not_found`), starts the app (`init`) so that the backend knows its routes, then listens.
+- **No build step, like the other backends.** Node's type stripping doesn't run decorators, nor the type metadata Nest's dependency injection reads. The generated `src/decorators.ts` registers a module hook (`registerHooks`) that compiles the backend's `.ts` files with **SWC** as Node loads them (legacy decorators, `emitDecoratorMetadata`). `main.ts` stays plain TypeScript: it imports `./decorators.ts`, then the decorated files with `await import(…)`, after the hook. `node --watch` restarts on their changes too. The image runs `node src/main.ts`, like the others.
+- **Its `tsconfig.json`:** `experimentalDecorators` and `emitDecoratorMetadata`, without `erasableSyntaxOnly` (constructor parameter properties, for injection).
+- **Its libraries:** `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` and `@swc/core`, in its `package.json` ([Versions](#versions)).
 
 ## Versions
 

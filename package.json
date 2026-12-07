@@ -38,13 +38,16 @@
     "@angular/cli": "~22.3.0",
     "@angular/compiler-cli": "~22.3.0",
     "@angular/language-service": "~22.3.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
     "@nx/angular": "^24.1.0",
     "@nx/js": "24.1.0",
     "@nx/web": "24.1.0",
     "@playwright/test": "^1.65.2",
     "@schematics/angular": "~22.3.0",
     "@swc-node/register": "1.11.1",
-    "@swc/core": "1.15.8",
+    "@swc/core": "^1.16.30",
     "@swc/helpers": "0.5.18",
     "@testcontainers/postgresql": "^12.2.2",
     "@types/express": "^5.0.6",
@@ -58,6 +61,8 @@
     "fastify": "^5.12.8",
     "nx": "24.1.0",
     "prettier": "^3.8.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
     "testcontainers": "^12.2.2",
     "tslib": "^2.3.0",
     "typescript": "~6.0.3",
@@ -72,7 +77,6 @@
     "@angular/platform-browser": "~22.3.0",
     "@angular/router": "~22.3.0",
     "@unobase/client": "*",
-    "qrcode": "^1.5.4",
-    "rxjs": "~7.8.0"
+    "qrcode": "^1.5.4"
   }
 }

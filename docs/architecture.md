@@ -58,7 +58,7 @@ unobase new backend --framework hono --with auth,rpc,storage,realtime,jobs,email
 ```
 
 - It writes a `main.ts` that assembles only those pieces, and a `package.json` with only those packages. Default: every piece, in `backend/` ([cli.md](cli.md#generating-the-backend)).
-- **Hono, Express or Fastify** (decided 2026-12-07). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](backend.md#frameworks)). Another framework is another adapter, about 100 lines, and a template.
+- **Hono, Express, Fastify or NestJS** (decided 2026-12-07; NestJS uses the Express adapter). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](backend.md#frameworks)). Another framework is another adapter, about 100 lines, and a template.
 - `unobase create` uses it for the project's backend (it takes the same options).
 - Generated code is the builder's afterwards: a new version of the packages brings the fixes, not the template's.
 
@@ -183,4 +183,4 @@ projects/
 ## Later
 
 - **Admin outside dev mode** ([admin.md](admin.md)): `admin-backend` and a login of its own. Until then, outside dev mode, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
-- **Backends in other frameworks** (NestJS…): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono, Express and Fastify.
+- **Backends in other frameworks** (Koa…): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono, Express, Fastify and NestJS.
