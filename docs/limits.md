@@ -64,11 +64,11 @@ A presence member carries its user id, checked by the backend, and a state the p
 - **The helpdesk:** the state is only a label; nothing relies on it. Who wrote a message comes from SQL (`from_agent`, set by `reply`).
 - **Fix:** the backend adds checked facts to each member (its roles, as `ub_auth.roles()` gives them), or a hook such as `private.realtime_presence_state(channel, state)`, run as the user, that may change or refuse the state.
 
-### `unobase api-types` doesn't create its output folder
+### `unobase api-types` didn't create its output folder (fixed)
 
 The first `npx unobase api-types` of a project without its frontend yet failed with `ENOENT` on `frontend/src/app/api-types.ts`.
 
-- **Fix:** create the folder (a one-line change), or say which folder is missing.
+- **Fixed:** it makes the folder (0.4.0).
 
 ### Taking an app's access back doesn't end its open session
 

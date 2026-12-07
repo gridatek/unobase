@@ -11,8 +11,8 @@
  * running.
  * With --check, writes nothing and fails if the file is not up to date (CI).
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createDb, loadConfig } from '@unobase/core';
@@ -82,6 +82,8 @@ if (values.check) {
   }
   console.log(`${values.out} is up to date.`);
 } else {
+  // The frontend may not exist yet: its folder is made.
+  mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, source);
   console.log(`Wrote ${values.out}`);
 }

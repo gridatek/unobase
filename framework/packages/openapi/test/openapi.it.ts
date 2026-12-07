@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -323,6 +324,22 @@ test('a project spec that breaks a rule stops the backend from starting', async 
       }),
       /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
     );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('unobase api-types writes its file, making a folder that is not there yet (the frontend not made yet)', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
+  try {
+    const out = join(folder, 'frontend', 'src', 'app', 'api-types.ts');
+    const script = fileURLToPath(new URL('../src/cli/api-types.ts', import.meta.url));
+    const result = spawnSync(process.execPath, [script, '--out', out, '--name', 'Functions'], {
+      env: { ...process.env, ...db.env(), UB_OPENAPI_FILE: DEMO_SPEC },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(readFileSync(out, 'utf8'), /export (interface|type) Functions/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
