@@ -25,6 +25,7 @@
     "framework/packages/express",
     "framework/packages/fastify",
     "framework/packages/cli",
+    "framework/apps/admin-backend",
     "projects/demo/backend",
     "projects/accounts/backend",
     "projects/shop/backend",

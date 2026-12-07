@@ -1,5 +1,5 @@
 /**
- * The admin API (docs/admin.md): dev mode only, from this machine. Needs Docker.
+ * The admin API (docs/admin.md): a user with the admin role; in dev mode, this machine without logging in. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -52,11 +52,26 @@ async function signup(): Promise<{ id: string; email: string }> {
   return { id: body.user.id, email };
 }
 
-test('dev mode only: outside it, the API answers 404', async () => {
-  for (const path of ['/admin/overview', '/admin/users', '/admin/jobs', '/admin/schedules', '/admin/files']) {
-    assert.equal((await fetch(url(prod, path))).status, 404, path);
-    assert.equal((await call(path)).status, 200, path);
+test('outside dev mode: a logged-in user with the admin role; in dev mode, this machine without logging in', async () => {
+  const paths = ['/admin/overview', '/admin/users', '/admin/jobs', '/admin/schedules', '/admin/files'];
+  // A user of the project, logged in on the backend outside dev mode.
+  const email = `staff-${randomUUID()}@example.com`;
+  const signedUp = await fetch(url(prod, '/auth/signup'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: 'correct-horse-battery' }),
+  });
+  assert.equal(signedUp.status, 201);
+  const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
+  const as = (path: string) => fetch(url(prod, path), { headers: { Authorization: `Bearer ${token}` } });
+
+  for (const path of paths) {
+    assert.equal((await fetch(url(prod, path))).status, 401, `${path}, not logged in`);
+    assert.equal((await as(path)).status, 403, `${path}, without the admin role`);
+    assert.equal((await call(path)).status, 200, `${path}, dev mode from this machine`);
   }
+  await db.owner`SELECT ub_auth.grant_role(${user.id}::uuid, 'admin')`;
+  for (const path of paths) assert.equal((await as(path)).status, 200, `${path}, with the admin role`);
 });
 
 test('from this machine only', () => {

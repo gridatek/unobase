@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 
 /**
- * The project backend's admin API (docs/admin.md): dev mode only, from this machine. In development the dev server
- * forwards /admin to the backend (proxy.conf.json).
+ * The admin API (docs/admin.md): the admin backend's, or a project backend's with the admin piece. In development the
+ * dev server forwards /admin and /auth to it (proxy.conf.mjs).
  */
 export interface Overview {
   project: string;
@@ -81,6 +81,20 @@ export interface JobFilter {
   exclude?: string;
 }
 
+/** An answer of the admin API other than 2xx: 401, log in; 403, the account lacks the admin role. */
+export class AdminError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * The admin API, on this app's origin (the dev server's proxy, or the same host): the session cookie of the login goes
+ * with every call. In dev mode, from this machine, no login is needed.
+ */
 @Injectable({ providedIn: 'root' })
 export class AdminApi {
   overview(): Promise<Overview> {
@@ -120,7 +134,7 @@ export class AdminApi {
     });
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { message?: string };
-      throw new Error(body.message ?? `${response.status} ${response.statusText}`);
+      throw new AdminError(response.status, body.message ?? `${response.status} ${response.statusText}`);
     }
     return (response.status === 204 ? undefined : await response.json()) as T;
   }

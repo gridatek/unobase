@@ -55,7 +55,7 @@ jobs:
         run: node tools/check-framework-migrations.ts
 
       - name: Typecheck, unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin hono express fastify demo-backend cli --output-style=static
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin admin-backend hono express fastify demo-backend cli --output-style=static
         env:
           NX_DAEMON: 'false'
 

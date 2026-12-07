@@ -1,11 +1,14 @@
 /**
  * The admin API (docs/admin.md), for the framework's admin app (framework/apps/admin-frontend): the framework's own state
- * of this project (users and their roles, jobs and emails, schedules, files). Dev mode only for now, and only from this
- * machine: no login of its own yet.
+ * of this project (users and their roles, jobs and emails, schedules, files). For a logged-in user with the `admin`
+ * role; in dev mode, from this machine, without logging in.
  */
 import { readFileSync } from 'node:fs';
 
-import { ApiError, type Context, type Db, type Router } from '@unobase/core';
+import { ApiError, type Context, type Db, requireRole, type Router } from '@unobase/core';
+
+/** The role the admin API needs outside dev mode (docs/admin.md). */
+export const ADMIN_ROLE = 'admin';
 
 /** How many rows a list answers at most: the newest. */
 const LIMIT = 100;
@@ -26,12 +29,17 @@ export interface AdminOptions {
   db: Db;
   /** The project's name, shown on the page: its database's. */
   project: string;
+  /** Dev mode: open to requests from this machine, without logging in. */
+  devMode: boolean;
 }
 
-/** `/admin/...`. Registered in dev mode only, so otherwise it answers 404. */
-export function adminRoutes(app: Router, { db, project }: AdminOptions): void {
-  // Only from this machine: dev mode is the developer's, but its port may be reachable from the network.
-  app.use('/admin/*', localOnly);
+/** `/admin/...`, for a user with the admin role, or in dev mode from this machine. */
+export function adminRoutes(app: Router, { db, project, devMode }: AdminOptions): void {
+  app.use('/admin/*', async (c, next) => {
+    // Dev mode is the developer's, on their machine; its port may be reachable from the network: not from there.
+    if (!(devMode && isLoopback(c.remoteAddress))) requireRole(c.state, ADMIN_ROLE);
+    await next();
+  });
 
   // Whether everything is fine, at a glance.
   app.get('/admin/overview', async (c) => {
@@ -171,13 +179,6 @@ export function adminRoutes(app: Router, { db, project }: AdminOptions): void {
       LIMIT ${LIMIT}`,
     );
   });
-}
-
-async function localOnly(c: Context, next: () => Promise<void>): Promise<void> {
-  if (!isLoopback(c.remoteAddress)) {
-    throw new ApiError(403, 'forbidden', 'The admin page answers only on this machine (docs/admin.md)');
-  }
-  await next();
 }
 
 function uuid(value: string): string {

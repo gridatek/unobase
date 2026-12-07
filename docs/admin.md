@@ -1,7 +1,7 @@
 # Admin
 
-> Status: first step — the admin frontend, for one project, on the developer's machine. Decided 2026-12-07; the next
-> steps below.
+> Status: built — the admin frontend and the admin backend, for one project, in any mode: a user of the project with
+> the admin role, or the developer's machine in dev mode. Decided 2026-12-07; the next steps below.
 
 The framework keeps state of its own in every project: users and their roles, background jobs, emails, schedules,
 files. Reading it with SQL works, but the builder needs to see at a glance that each app is fine, and fix what isn't,
@@ -14,20 +14,29 @@ Every project may have two optional parts, next to its backend and frontend, on 
 | Part | What | Status |
 |---|---|---|
 | **`admin-frontend`** | The admin app: an Angular app of the framework (`framework/apps/admin-frontend`), the same for every project | Built |
-| **`admin-backend`** | Its own backend, apart from the project's (`framework/apps/admin-backend`, empty for now) | Later: for now the admin frontend uses the project's backend (its `/admin/...` API) |
+| **`admin-backend`** | Its own backend, apart from the project's (`framework/apps/admin-backend`): the auth and admin pieces on the project's database, in Hono, the same for every project | Built: any mode, its image |
 
 A project that doesn't want an admin uses neither: nothing changes for it.
 
+**Where the admin API comes from** (decided 2026-12-07), the builder's choice:
+
+1. **The admin piece in the project's backend:** `pieces: [..., admin()]`, as the examples do.
+2. **The framework's admin backend:** `framework/apps/admin-backend`, run as it is, not copied (`nx serve admin-backend` turns dev mode on; its image, off): the project's backend keeps only the app's API. A backend the builder writes for it is just another backend of theirs (`unobase new backend --with admin`).
+
 ## Running it
 
-With the project's backend in dev mode (`unobase dev`, or its Nx serve target):
-
 ```bash
-npx nx serve admin-frontend                                          # the demo's backend (port 10101)
-UB_ADMIN_BACKEND_URL=http://localhost:10301 npx nx serve admin-frontend  # another project's, e.g. the shop
+npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
+UB_ADMIN_PROJECT=projects/shop npx nx serve admin-frontend                 # another project's
+UB_ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend    # a project's backend with the admin piece (1)
 ```
 
-Then open http://localhost:10090. The dev server forwards `/admin` to the backend (`framework/apps/admin-frontend/proxy.conf.mjs`).
+Then open http://localhost:10090: in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin` and `/auth` to the admin backend (`framework/apps/admin-frontend/proxy.conf.mjs`), which `nx serve admin-frontend` starts too (`nx serve admin-backend` alone).
+
+- **The admin backend's settings are the project's:** its `.env`, else `.env.example` (`UB_ADMIN_PROJECT`, the demo by default), environment variables winning. Its port is the one the project's block keeps for it, ending in **08** (10108 for the demo, 10308 for the shop), or `UB_ADMIN_BACKEND_PORT`.
+- **The project's database must be up** (`unobase up`), with its migrations applied. The project's backend doesn't need to run.
+- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces. Its image: `docker build -f framework/apps/admin-backend/Dockerfile .` from the repository root, run with the project's settings (database, `UB_AUTH_SECRET`, `UB_APP_URL`…), port 8080. Serve the admin frontend's build on the same host, `/admin` and `/auth` going to it, so that the session cookie goes with the calls.
+- **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs.
 
 | Page | Shows | Actions |
 |---|---|---|
@@ -42,9 +51,12 @@ Then open http://localhost:10090. The dev server forwards `/admin` to the backen
 The project's backend serves it (`framework/packages/admin/src/routes.ts`): `/admin/overview`, `/admin/users`,
 `/admin/users/{id}/roles`, `/admin/jobs`, `/admin/jobs/{id}/retry`, `/admin/schedules`, `/admin/files`.
 
-- **Dev mode only, from this machine only.** It has no login of its own yet, so it answers only requests from a
-  loopback address (`127.0.0.1`, `::1`): dev mode's port may be reachable from the network. With dev mode off (Docker
-  images, servers) it answers 404, like `/docs`.
+- **For a user of the project with the `admin` role** (decided 2026-12-07), logged in like any user: in the admin
+  frontend (email and password, then two-factor if on), or with a token. Not logged in: 401; without the role: 403.
+  Give the role like any other ([authentication.md](authentication.md#roles)):
+  `SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';`
+- **In dev mode, from this machine, without logging in:** requests from a loopback address (`127.0.0.1`, `::1`).
+  Dev mode's port may be reachable from the network: from there, the role is needed.
 - **Reads the framework's tables directly** (the application account owns them): no SQL of its own.
 - **Not in the OpenAPI document yet:** it may change while the admin takes shape.
 
@@ -52,9 +64,9 @@ The project's backend serves it (`framework/packages/admin/src/routes.ts`): `/ad
 
 Decided with the first step, built when it has proven useful:
 
-1. **`admin-backend`:** the admin's own backend on the project's database, so the admin works outside dev mode and
-   the project's backend keeps only the app's API.
-2. **A login for the admin.** The builder is not a user of their apps (a builder of games may not play them, and must
-   not appear as a player): the admin has its own account, and each action knows who did it.
-3. **App roles stay the project's** ([authentication.md](authentication.md#roles)): admin access is not a role in the
-   project. Staff of an app (support, moderators) get the project's own pages, built on its roles.
+1. **Admin accounts apart from the app's users**, if the `admin` role proves too little: the builder of a game may
+   not want to be one of its players. Until then (decided 2026-12-07), the admin is a user of the project with the
+   `admin` role, and each action is done as that user.
+2. **External mode in the admin frontend:** its login is email and password; a project logging in on a login server
+   (the shop) uses the admin in dev mode for now.
+3. **Staff of an app** (support, moderators) get the project's own pages, built on its roles.

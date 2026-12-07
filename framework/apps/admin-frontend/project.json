@@ -54,6 +54,9 @@
     },
     "serve": {
       "continuous": true,
+      "dependsOn": [
+        "admin-backend:serve"
+      ],
       "readyWhen": {
         "signal": true
       },

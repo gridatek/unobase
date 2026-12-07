@@ -18,7 +18,7 @@ framework/
   │   └── cli/                   The unobase command (@unobase/cli): create, run and grow a project
   ├── apps/                      The working apps the framework provides, optional for each project
   │   ├── admin-frontend/        The admin app (docs/admin.md)
-  │   └── admin-backend/         Its own backend: later, empty for now
+  │   └── admin-backend/         Its own backend: the admin piece on a project's database (Hono)
   ├── sql/                       The framework's SQL (auth, storage, realtime, jobs, email), applied before each project's
   └── spec/                      The OpenAPI document of the framework's endpoints
 projects/demo/                   Example project built with Unobase
