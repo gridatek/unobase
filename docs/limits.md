@@ -105,9 +105,9 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 ### No frontend from `unobase create`
 
-`unobase create` makes the backend and the database only (a decision: the frontend is yours). Both apps copied the demo's Angular scaffolding: `Dockerfile`, `nginx.conf`, `write-config.sh`, `project.json`, `main.ts` with `loadConfig`. About ten files of boilerplate per app.
+`unobase create` makes the backend and the database only (a decision: the frontend is yours). The example apps copied the demo's Angular scaffolding: `Dockerfile`, `nginx.conf`, `write-config.sh`, `project.json`, `main.ts` with `loadConfig`. About ten files of boilerplate per app.
 
-- **Fix:** `unobase create --frontend angular`, or a documented template to copy.
+- **Out of scope:** the frontend is the project's own. The example apps share their scaffolding by copy.
 
 ### Roles reach an app at its next token
 
