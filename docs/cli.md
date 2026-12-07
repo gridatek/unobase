@@ -24,24 +24,30 @@ npm install                                 # the @unobase packages and the unob
 npx unobase dev
 ```
 
-`my-app/` gets a `package.json` (the backend is a workspace, `@unobase/cli` a dev dependency; it has the versions of everything the backend uses, which lists them at `*`: [Versions](backend.md#versions)), a `.gitignore`, and a Dockerfile built from the project folder. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them.
+`my-app/` gets a `package.json` (the backend is a workspace, `@unobase/cli` a dev dependency; with npm it has the versions of everything the backend uses, which lists them at `*`; with pnpm and Yarn, their catalog: [Versions](backend.md#versions)), a `.gitignore`, and a Dockerfile built from the project folder. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them.
 
-**Package managers: npm and pnpm.** The project is made for the one that runs `create`, or the one `--package-manager npm|pnpm` names:
+**Package managers: npm, pnpm and Yarn** (2 and later: Yarn 1 has no `dlx`). The project is made for the one that runs `create`, or the one `--package-manager npm|pnpm|yarn` names:
 
 ```bash
-pnpm dlx @unobase/cli create my-app
+pnpm dlx @unobase/cli create my-app        # or: yarn dlx @unobase/cli create my-app
 cd my-app
 pnpm install
 pnpm exec unobase dev
 ```
 
-| | npm | pnpm |
-|---|---|---|
-| Workspaces | `workspaces` in `package.json` | `pnpm-workspace.yaml` (`unobase new backend` adds to it); `package.json`'s `packageManager` says pnpm and its version (the one that ran `create`, else 12.26.0) |
-| The backend's image | `npm ci` from `package-lock.json` | pnpm of that version (Node 26 has no corepack), `pnpm install --frozen-lockfile --prod` from `pnpm-lock.yaml`, the backend's dependencies only |
-| The commands it is told (README, next steps) | `npm install`, `npx unobase …` | `pnpm install`, `pnpm exec unobase …` |
+| | npm | pnpm | Yarn |
+|---|---|---|---|
+| Workspaces | `workspaces` in `package.json` | `pnpm-workspace.yaml` | `workspaces` in `package.json` |
+| The versions ([backend.md](backend.md#versions)) | The root `package.json`; the backends list everything at `*` | The catalog of `pnpm-workspace.yaml`; the root and the backends list everything at `catalog:` | The catalog of `.yarnrc.yml`, the same way |
+| Its own settings | | `packageManager: pnpm@<version>` (the one that ran `create`, else 12.26.0) | `packageManager: yarn@<version>` (else 4.19.0); `.yarnrc.yml`: `nodeLinker: node-modules` (Node runs the backend, Compose mounts the framework's SQL from `node_modules`), and `@unobase/*` exempt from Yarn's one-day minimum age (`npmPreapprovedPackages`) |
+| The backend's image | `npm ci` from `package-lock.json` | pnpm of that version (Node 26 has no corepack), `pnpm install --frozen-lockfile --prod` from `pnpm-lock.yaml` | Yarn of that version (`@yarnpkg/cli-dist`), `yarn workspaces focus <backend> --production` from `yarn.lock` |
+| The commands it is told (README, next steps) | `npm install`, `npx unobase …` | `pnpm install`, `pnpm exec unobase …` | `yarn install`, `yarn exec unobase …` |
 
-The other commands read it from the project (`packageManager`, else its lockfile): `unobase admin` runs an admin backend that isn't installed with `npx` or `pnpm dlx`. Another package manager (yarn, bun) gets npm's project, and `create` says so. Which one runs, and each one's commands, come from [package-manager-detector](https://github.com/antfu-collective/package-manager-detector). Tested as builders get it by [unobase-tests](https://github.com/klagrida/unobase-tests) (testcase2: pnpm).
+`unobase new backend` adds to the workspaces and the catalog, keeping the versions already there. The other commands read the package manager from the project (`packageManager`, else its files): `unobase admin` runs an admin backend that isn't installed with `npx`, `pnpm dlx` or `yarn dlx`. Another package manager (Yarn 1, bun) gets npm's project, and `create` says so. Which one runs, and each one's commands, come from [package-manager-detector](https://github.com/antfu-collective/package-manager-detector).
+
+**Yarn's minimum age:** Yarn holds back a version published less than a day ago (`npmMinimalAgeGate`). The project exempts the `@unobase` packages, but `yarn dlx @unobase/cli create` runs outside it: on a release's first day, `YARN_NPM_MINIMAL_AGE_GATE=0 yarn dlx @unobase/cli create my-app`.
+
+Tested as builders get it by [unobase-tests](https://github.com/klagrida/unobase-tests): npm (testcase1, 3, 4), pnpm (testcase2), Yarn (testcase5).
 
 **Inside this repository** (`projects/<name>`):
 
@@ -76,7 +82,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 - **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
 - **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `compose.yaml`'s backend image keeps building `backend/`, to change by hand.
-- It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the workspaces (npm's in `package.json`, or the project's `pnpm-workspace.yaml`). Outside this repository, the project's `package.json` also gets the versions of what the backend uses and it lacked (those already there are kept); the backend lists them at `*`. The folder must not exist. Then: `npm install` (`pnpm install`).
+- It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the workspaces (`package.json`'s, or `pnpm-workspace.yaml`). Outside this repository, the project also gets the versions of what the backend uses and it lacked (those already there are kept): in the root `package.json` (npm, the backend lists them at `*`) or the catalog (pnpm, Yarn, at `catalog:`). The folder must not exist. Then: `npm install` (`pnpm install`, `yarn install`).
 
 ## Running a project
 

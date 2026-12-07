@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { NPM, PNPM_VERSION, projectPackageManager, unobaseCommand } from './package-manager.ts';
+import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
+import { NPM, projectPackageManager, unobaseCommand, versionOf } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
 import { type NewProject, pascal, port, VERSION } from './template.ts';
 
@@ -173,9 +174,11 @@ export function parsePieces(value: string | undefined): PieceName[] {
 export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const { dir, framework, pieces } = choice;
   const packages = backendPackages(choice);
-  // Everything it uses at `*`: the root package.json has the versions, one of each for every backend there (the
-  // repository's, or the project's: projectVersions). In the repository, the @unobase packages are its workspaces.
-  const star = (names: string[]) => names.map((name) => [name, '*']);
+  // Everything it uses at `*` (npm: the root package.json has the versions), or at `catalog:` (pnpm, Yarn: their
+  // catalog has them): one of each for every backend (src/catalog.ts). In the repository, the @unobase packages are its
+  // workspaces.
+  const spec = versionSpec(p.packageManager);
+  const star = (names: string[]) => names.map((name) => [name, spec]);
   const types = FRAMEWORK_TYPES[framework];
   return {
     [`${dir}/package.json`]:
@@ -446,11 +449,25 @@ function standaloneDependencies(p: NewProject, dir: string): { stage: string; co
       stage: `FROM node:26-alpine AS deps
 WORKDIR /app
 # The project's pnpm (packageManager in package.json): Node 26 has no corepack.
-RUN npm install --global pnpm@${p.packageManager.version ?? PNPM_VERSION} --no-audit --no-fund
+RUN npm install --global pnpm@${versionOf('pnpm', p.packageManager.version)} --no-audit --no-fund
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY ${dir}/package.json ${dir}/package.json
 RUN pnpm install --frozen-lockfile --prod --filter ${backendName(p, dir)}`,
       // pnpm's layout: the packages in node_modules/.pnpm, the backend's node_modules links to them.
+      copy: `COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/${dir}/node_modules ${dir}/node_modules`,
+    };
+  }
+  if (p.packageManager.name === 'yarn') {
+    return {
+      stage: `FROM node:26-alpine AS deps
+WORKDIR /app
+# The project's Yarn (packageManager in package.json), from npm: Node 26 has no corepack.
+RUN npm install --global @yarnpkg/cli-dist@${versionOf('yarn', p.packageManager.version)} --no-audit --no-fund
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY ${dir}/package.json ${dir}/package.json
+# Only the backend's production dependencies, from yarn.lock. Yarn may put them all in the root's node_modules.
+RUN yarn workspaces focus ${backendName(p, dir)} --production && mkdir -p ${dir}/node_modules`,
       copy: `COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/${dir}/node_modules ${dir}/node_modules`,
     };
@@ -586,31 +603,6 @@ export interface NewBackendResult {
 }
 
 /**
- * Adds a workspace to pnpm-workspace.yaml's `packages` list, keeping the rest of the file (comments, settings), or
- * writes the file. False when it is there already.
- */
-export function addPnpmWorkspace(file: string, workspace: string): boolean {
-  const entry = `  - ${workspace}`;
-  if (!existsSync(file)) {
-    writeFileSync(file, `packages:\n${entry}\n`);
-    return true;
-  }
-  const lines = readFileSync(file, 'utf8').split('\n');
-  const start = lines.findIndex((line) => /^packages:\s*$/.test(line));
-  if (start === -1) {
-    writeFileSync(file, `packages:\n${entry}\n${lines.join('\n')}`);
-    return true;
-  }
-  let end = start + 1;
-  while (end < lines.length && /^\s+-\s/.test(lines[end]!)) end++;
-  const listed = lines.slice(start + 1, end).map((line) => line.replace(/^\s+-\s+/, '').replace(/^['"]|['"]$/g, ''));
-  if (listed.includes(workspace)) return false;
-  lines.splice(end, 0, entry);
-  writeFileSync(file, lines.join('\n'));
-  return true;
-}
-
-/**
  * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
  * name, database and ports come from its .env.
  */
@@ -636,7 +628,6 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
   if (!existsSync(workspacesFile)) {
     throw new CliError(`${workspacesFile} is missing: the backend is one of its workspaces (unobase create writes it)`);
   }
-  const pnpmWorkspaces = p.packageManager.name === 'pnpm' ? join(project.dir, 'pnpm-workspace.yaml') : null;
   const files = backendFiles(p, choice);
   delete files['.dockerignore'];
   for (const [path, content] of Object.entries(files)) {
@@ -651,18 +642,28 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     devDependencies?: Record<string, string>;
   };
   const workspace = inRepository ? `projects/${project.name}/${choice.dir}` : choice.dir;
-  if (pnpmWorkspaces) {
-    // pnpm's are in pnpm-workspace.yaml: the backend is added to its packages, the rest of the file kept.
-    if (addPnpmWorkspace(pnpmWorkspaces, workspace)) changed.push(relative(process.cwd(), pnpmWorkspaces));
-  } else if (!(pkg.workspaces ?? []).includes(workspace)) {
+  // pnpm's workspaces are in pnpm-workspace.yaml, npm's and Yarn's in package.json.
+  if (p.packageManager.name !== 'pnpm' && !(pkg.workspaces ?? []).includes(workspace)) {
     pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
   }
-  // The repository's root has every library already (a unit test checks it).
+  // The repository's root has every library already (a unit test checks it). A project's gets what the backend uses
+  // and it lacks: the versions (npm), or `catalog:` and the versions in the catalog (pnpm, Yarn: src/catalog.ts).
+  const catalog = catalogFile(p.packageManager);
   if (!inRepository) {
     const versions = projectVersions(choice);
-    pkg.dependencies = withVersions(pkg.dependencies, versions.dependencies);
+    const spec = (wanted: Record<string, string>) => (catalog ? at(wanted, 'catalog:') : wanted);
+    pkg.dependencies = withVersions(pkg.dependencies, spec(versions.dependencies));
     if (Object.keys(versions.devDependencies).length > 0) {
-      pkg.devDependencies = withVersions(pkg.devDependencies, versions.devDependencies);
+      pkg.devDependencies = withVersions(pkg.devDependencies, spec(versions.devDependencies));
+    }
+    if (
+      catalog &&
+      updateYaml(project.dir, catalog, {
+        ...(p.packageManager.name === 'pnpm' ? { workspace } : {}),
+        catalog: { ...versions.dependencies, ...versions.devDependencies },
+      })
+    ) {
+      changed.push(relative(process.cwd(), join(project.dir, catalog)));
     }
   }
   const after = JSON.stringify(pkg, null, 2) + '\n';

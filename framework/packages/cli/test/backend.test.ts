@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
+import { parse } from 'yaml';
+
 import {
   ADAPTERS,
   backendChoice,
@@ -218,6 +220,28 @@ test('unobase new backend in a project: another folder, the workspaces and unoba
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'unobase.json'), 'utf8')), { backend: 'api-server' });
   assert.equal(loadProject(dir).settings.backend, 'api-server');
   assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_BACKEND_PORT: '10101'/);
+});
+
+test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the workspace and the versions missing', () => {
+  createStandalone(temp, 'pnpm-app', undefined, { name: 'pnpm', version: '10.15.0' });
+  const dir = join(temp, 'pnpm-app');
+  const settingsFile = join(dir, 'pnpm-workspace.yaml');
+  // The builder chose another version of a library, in the catalog: the new backend keeps it.
+  writeFileSync(settingsFile, readFileSync(settingsFile, 'utf8').replace(/postgres: \S+/, 'postgres: ^4.3.0'));
+
+  const created = newBackend(loadProject(dir), backendChoice({ framework: 'express', with: 'rpc', dir: 'api' }), null);
+  assert.ok(created.changed.some((file) => file.endsWith('pnpm-workspace.yaml')));
+  const settings = parse(readFileSync(settingsFile, 'utf8'));
+  assert.deepEqual(settings.packages, ['backend', 'api']);
+  assert.equal(settings.catalog['express'], '^5.3.0');
+  assert.equal(settings.catalog['@unobase/express'], `^${VERSION}`);
+  assert.equal(settings.catalog['postgres'], '^4.3.0');
+  const root = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  assert.equal(root.workspaces, undefined);
+  assert.equal(root.dependencies['express'], 'catalog:');
+  assert.equal(root.devDependencies['@types/express'], 'catalog:');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'api', 'package.json'), 'utf8')).dependencies['express'], 'catalog:');
+  assert.match(readFileSync(join(dir, 'api', 'Dockerfile'), 'utf8'), /pnpm install --frozen-lockfile/);
 });
 
 test('unobase new backend needs the project settings', () => {

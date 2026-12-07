@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { addPnpmWorkspace } from '../src/backend.ts';
+import { parse } from 'yaml';
+
+import { addToYaml, updateYaml, versionSpec } from '../src/catalog.ts';
 import {
   command,
   packageManagerOption,
@@ -22,9 +24,15 @@ test('the package manager running the command: from the user agent; another one 
   assert.deepEqual(agent('pnpm/10.15.0 npm/? node/v26.5.0 linux x64'), { name: 'pnpm', version: '10.15.0' });
   assert.deepEqual(agent('npm/11.6.0 node/v26.5.0 win32 x64 workspaces/false'), { name: 'npm' });
   assert.deepEqual(agent(), { name: 'npm' });
-  assert.deepEqual(agent('yarn/4.10.3 npm/? node/v26.5.0 linux x64'), { name: 'npm', unsupported: 'yarn' });
+  assert.deepEqual(agent('yarn/4.19.0 npm/? node/v26.5.0 linux x64'), { name: 'yarn', version: '4.19.0' });
+  assert.deepEqual(agent('yarn/1.22.22 npm/? node/v26.5.0 linux x64'), {
+    name: 'npm',
+    unsupported: 'Yarn 1.22.22 (Yarn 2 and later are)',
+  });
+  assert.deepEqual(agent('bun/1.3.0 npm/? node/v26.5.0 linux x64'), { name: 'npm', unsupported: 'bun' });
   assert.deepEqual(packageManagerOption('pnpm'), { name: 'pnpm' });
-  assert.throws(() => packageManagerOption('yarn'), CliError);
+  assert.deepEqual(packageManagerOption('yarn'), { name: 'yarn' });
+  assert.throws(() => packageManagerOption('bun'), CliError);
 });
 
 test("a project's package manager: packageManager, else its lockfile, else npm", () => {
@@ -42,6 +50,12 @@ test("a project's package manager: packageManager, else its lockfile, else npm",
   });
   assert.deepEqual(project('locked', { 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }), { name: 'pnpm' });
   assert.deepEqual(project('plain', { 'package-lock.json': '{}' }), { name: 'npm' });
+  assert.deepEqual(project('yarn', { 'package.json': '{"packageManager":"yarn@4.19.0+sha512.abc"}' }), {
+    name: 'yarn',
+    version: '4.19.0',
+  });
+  assert.deepEqual(project('berry', { '.yarnrc.yml': 'nodeLinker: node-modules\n' }), { name: 'yarn' });
+  assert.deepEqual(project('classic', { 'package.json': '{"packageManager":"yarn@1.22.22"}' }), { name: 'npm' });
 });
 
 test('the commands, as each package manager spells them', () => {
@@ -52,18 +66,35 @@ test('the commands, as each package manager spells them', () => {
   assert.equal(unobaseCommand(npm), 'npx unobase');
   assert.equal(unobaseCommand(pnpm), 'pnpm exec unobase');
   assert.equal(command(pnpm, 'execute', ['@unobase/admin-backend@1.0.0']), 'pnpm dlx @unobase/admin-backend@1.0.0');
+  const yarn = { name: 'yarn' } as const;
+  assert.equal(command(yarn, 'install'), 'yarn install');
+  assert.equal(unobaseCommand(yarn), 'yarn exec unobase');
+  assert.equal(command(yarn, 'execute', ['@unobase/admin-backend@1.0.0']), 'yarn dlx @unobase/admin-backend@1.0.0');
 });
 
-test('pnpm-workspace.yaml: the backend added to packages, the rest of the file kept, once', () => {
-  const file = join(dir, 'pnpm-workspace.yaml');
-  writeFileSync(file, '# mine\npackages:\n  - backend\n\nonlyBuiltDependencies:\n  - esbuild\n');
-  assert.equal(addPnpmWorkspace(file, 'api'), true);
-  assert.equal(
-    readFileSync(file, 'utf8'),
-    '# mine\npackages:\n  - backend\n  - api\n\nonlyBuiltDependencies:\n  - esbuild\n',
-  );
-  assert.equal(addPnpmWorkspace(file, 'api'), false);
-  rmSync(file);
-  assert.equal(addPnpmWorkspace(file, 'api'), true);
-  assert.equal(readFileSync(file, 'utf8'), 'packages:\n  - api\n');
+test('the catalog file: a workspace and the versions missing added, the rest of the file kept, once', () => {
+  const mine =
+    '# mine\npackages:\n  - backend\ncatalog:\n  hono: ^4.0.0 # pinned\nonlyBuiltDependencies:\n  - esbuild\n';
+  const added = addToYaml(mine, { workspace: 'api', catalog: { hono: '^4.9.0', '@unobase/core': '^1.0.0' } });
+  assert.equal(added.changed, true);
+  assert.deepEqual(parse(added.text), {
+    packages: ['backend', 'api'],
+    // A version there is the builder's: kept. The others are added, sorted.
+    catalog: { '@unobase/core': '^1.0.0', hono: '^4.0.0' },
+    onlyBuiltDependencies: ['esbuild'],
+  });
+  assert.match(added.text, /^# mine$/m);
+  assert.match(added.text, /hono: \^4\.0\.0 # pinned/);
+  assert.equal(addToYaml(added.text, { workspace: 'api', catalog: { hono: '^5.0.0' } }).changed, false);
+
+  // A new file (Yarn: no packages).
+  assert.deepEqual(parse(addToYaml('', { catalog: { yaml: '^2.9.1' } }).text), { catalog: { yaml: '^2.9.1' } });
+
+  const file = 'pnpm-workspace.yaml';
+  writeFileSync(join(dir, file), mine);
+  assert.equal(updateYaml(dir, file, { workspace: 'api' }), true);
+  assert.deepEqual(parse(readFileSync(join(dir, file), 'utf8')).packages, ['backend', 'api']);
+  assert.equal(updateYaml(dir, file, { workspace: 'api' }), false);
+  assert.equal(versionSpec({ name: 'npm' }), '*');
+  assert.equal(versionSpec({ name: 'pnpm' }), 'catalog:');
 });

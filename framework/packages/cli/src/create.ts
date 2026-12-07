@@ -15,7 +15,8 @@ import {
   projectVersions,
   withVersions,
 } from './backend.ts';
-import { command, NPM, type PackageManager, PNPM_VERSION, unobaseCommand } from './package-manager.ts';
+import { addToYaml, at, catalogFile } from './catalog.ts';
+import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
 import { CliError, parseEnv } from './project.ts';
 import { DOCS, type Layout, type NewProject, pascal, port, VERSION } from './template.ts';
 
@@ -67,9 +68,18 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
       ? { 'project.json': nxProject(p) }
       : {
           'package.json': rootPackage(p, backend),
-          '.gitignore': 'node_modules/\ndist/\n.env\n',
-          // pnpm's workspaces are in their own file, not in package.json.
-          ...(p.packageManager.name === 'pnpm' ? { 'pnpm-workspace.yaml': pnpmWorkspace([backend.dir]) } : {}),
+          // Yarn's own files: its install state, its cache when local.
+          '.gitignore': `node_modules/\ndist/\n.env\n${p.packageManager.name === 'yarn' ? '.yarn/\n' : ''}`,
+          // pnpm's workspaces are in their own file, not in package.json; pnpm's and Yarn's catalog has the versions.
+          ...(p.packageManager.name === 'pnpm'
+            ? {
+                'pnpm-workspace.yaml': addToYaml(PNPM_WORKSPACE, { workspace: backend.dir, catalog: catalog(backend) })
+                  .text,
+              }
+            : {}),
+          ...(p.packageManager.name === 'yarn'
+            ? { '.yarnrc.yml': addToYaml(YARNRC, { catalog: catalog(backend) }).text }
+            : {}),
         }),
     'README.md': readme(p, backend),
     'db/migrations/.gitkeep': '',
@@ -129,13 +139,25 @@ function writeProject(dir: string, project: NewProject, backend: BackendChoice):
   }
 }
 
-/** pnpm's workspaces (pnpm-workspace.yaml): its backends. pnpm links the @unobase packages for them. */
-export function pnpmWorkspace(workspaces: string[]): string {
-  return `# pnpm's workspaces: the project's backends (unobase new backend adds one here).
-packages:
-${workspaces.map((workspace) => `  - ${workspace}`).join('\n')}
+/**
+ * Yarn's settings: node_modules, not Plug'n'Play (the backend runs with plain `node` and `tsc`, and Docker Compose
+ * mounts the framework's SQL from node_modules/@unobase/core). The @unobase packages are exempt from Yarn's minimum
+ * age (npmMinimalAgeGate, a day by default): a release installs the day it is out, the other libraries still wait.
+ */
+const YARNRC = `# Yarn (unobase create). node_modules, as Node and Docker Compose read them.
+nodeLinker: node-modules
+
+# Versions younger than a day are held back (npmMinimalAgeGate), except Unobase's: a release installs the day it is out.
+npmPreapprovedPackages:
+  - '@unobase/*'
 `;
-}
+
+/**
+ * pnpm's settings (pnpm-workspace.yaml): its workspaces, the backends (pnpm links the @unobase packages for them), and
+ * its catalog, the versions (src/catalog.ts). unobase new backend adds to both.
+ */
+const PNPM_WORKSPACE = `# pnpm (unobase create): the workspaces, the project's backends; the catalog, one version of each library.
+`;
 
 /** Adds the backend to the root package.json's npm workspaces: npm links the @unobase packages for it. */
 function addWorkspace(root: string, workspace: string): string {
@@ -463,12 +485,34 @@ $$;
 
 /**
  * A standalone project's package.json: its backend is a workspace, and the unobase command a dev tool. It has the
- * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions"). npm's workspaces are
- * here, pnpm's in pnpm-workspace.yaml; with pnpm, `packageManager` says which (its version, when known, is the image's).
+ * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions"). npm's and Yarn's
+ * workspaces are here, pnpm's in pnpm-workspace.yaml; with pnpm and Yarn, `packageManager` says which (its version is
+ * the image's).
  */
-function rootPackage(p: NewProject, backend: BackendChoice): string {
+/** What a standalone project's root has: the backend's @unobase packages and libraries, and its dev tools. */
+function rootVersions(backend: BackendChoice) {
   const versions = projectVersions(backend);
+  return {
+    dependencies: versions.dependencies,
+    devDependencies: withVersions(versions.devDependencies, {
+      '@unobase/cli': `^${VERSION}`,
+      '@types/node': '^26.0.0',
+      typescript: '~6.0.3',
+    }),
+  };
+}
+
+/** pnpm's and Yarn's catalog: every version the root has. */
+function catalog(backend: BackendChoice): Record<string, string> {
+  const { dependencies, devDependencies } = rootVersions(backend);
+  return { ...dependencies, ...devDependencies };
+}
+
+function rootPackage(p: NewProject, backend: BackendChoice): string {
   const pm = p.packageManager;
+  const versions = rootVersions(backend);
+  // With a catalog (pnpm, Yarn), every version is there: the root lists catalog:.
+  const spec = (wanted: Record<string, string>) => (catalogFile(pm) ? at(wanted, 'catalog:') : wanted);
   return (
     JSON.stringify(
       {
@@ -477,16 +521,11 @@ function rootPackage(p: NewProject, backend: BackendChoice): string {
         private: true,
         type: 'module',
         engines: { node: '>=26' },
-        ...(pm.name === 'pnpm'
-          ? { packageManager: `pnpm@${pm.version && /^\d+\.\d+\.\d+$/.test(pm.version) ? pm.version : PNPM_VERSION}` }
-          : { workspaces: [backend.dir] }),
+        ...(pm.name === 'npm' ? {} : { packageManager: `${pm.name}@${versionOf(pm.name, pm.version)}` }),
+        ...(pm.name === 'pnpm' ? {} : { workspaces: [backend.dir] }),
         scripts: { dev: 'unobase dev', typecheck: `tsc -p ${backend.dir}` },
-        dependencies: versions.dependencies,
-        devDependencies: withVersions(versions.devDependencies, {
-          '@unobase/cli': `^${VERSION}`,
-          '@types/node': '^26.0.0',
-          typescript: '~6.0.3',
-        }),
+        dependencies: spec(versions.dependencies),
+        devDependencies: spec(versions.devDependencies),
       },
       null,
       2,
