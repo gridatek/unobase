@@ -70,5 +70,5 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [TypeScript client](docs/client.md) — `@unobase/client`: auth, typed SQL functions, storage
 - [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
 - [Configuration](docs/configuration.md) — ports and environment variables
-- [Deployment](docs/deployment.md) — guides, not tooling: the frontend's `config.json` and the API on the same origin or its own (CORS); guides for [hosted PostgreSQL](docs/guides/hosted-postgres.md), [the backend on Oracle Cloud](docs/guides/backend-oracle-cloud.md), [the frontend on Cloudflare](docs/guides/frontend-cloudflare.md) and [the mail server](docs/guides/email-provider.md)
+- [Deployment](docs/deployment.md) — guides, not tooling: the frontend's `config.json` and the API on the same origin or its own (CORS); guides for [hosted PostgreSQL](docs/guides/hosted-postgres.md), [the backend on Oracle Cloud](docs/guides/backend-oracle-cloud.md), [the frontend on Cloudflare](docs/guides/frontend-cloudflare.md), [files on R2](docs/guides/storage-r2.md) and [the mail server](docs/guides/email-provider.md)
 - [Email](docs/email.md) — from SQL or code, as background jobs, over SMTP; Mailpit catches them locally (built)

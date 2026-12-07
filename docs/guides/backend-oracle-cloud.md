@@ -103,7 +103,7 @@ UB_EMAIL_FROM=My App <no-reply@example.com>
 ```
 
 - **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](../deployment.md#b-the-api-on-its-own-origin)).
-- **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage.md](../storage.md#setting-up-the-public-bucket)).
+- **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage-r2.md](storage-r2.md)).
 - **Email:** Oracle Cloud blocks outgoing port 25; providers take 587 (`starttls`) or 465 (`tls`). Setting up the provider and the sending domain: [email-provider.md](email-provider.md).
 - **Dev mode is off** in the image (`UB_DEV_MODE=false`): no API docs, secure cookie, no internals in errors.
 - Keep both files readable only by you: `chmod 600 /opt/myapp/.env /opt/myapp/backend.env`.

@@ -73,6 +73,8 @@ const url = client.storage.publicUrl(profile.avatar_path); // https://files.exam
 
 ### Setting up the public bucket
 
+Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](guides/storage-r2.md).
+
 | Storage | What to do | `storageUrl` |
 |---|---|---|
 | Cloudflare R2 | A second bucket with public access (an `r2.dev` address or a custom domain): R2 makes a whole bucket public, not a folder | `https://files.example.com` |
