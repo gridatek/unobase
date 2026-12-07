@@ -2,37 +2,37 @@
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
 
-name: accounts
+name: partner
 
 # Flyway's settings, shared by the two migrate services below. The framework's SQL comes with its package.
 x-flyway: &flyway
   image: flyway/flyway:13.13.0-alpine
   command: migrate
   volumes:
-    - ../../framework/packages/core/sql:/framework:ro
-    - ./db:/db:ro
+    - ../../../framework/packages/core/sql:/framework:ro
+    - ../db:/db:ro
   depends_on:
     postgres:
       condition: service_healthy
 
 x-flyway-env: &flyway-env
-  FLYWAY_URL: jdbc:postgresql://postgres:5432/${UB_DB_NAME:-accounts}
-  FLYWAY_USER: ${UB_DB_MIGRATION_USER:-accounts_owner}
-  FLYWAY_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-accounts_owner_local}
+  FLYWAY_URL: jdbc:postgresql://postgres:5432/${UB_DB_NAME:-partner}
+  FLYWAY_USER: ${UB_DB_MIGRATION_USER:-partner_owner}
+  FLYWAY_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-partner_owner_local}
   FLYWAY_CREATE_SCHEMAS: "true"
-  FLYWAY_PLACEHOLDERS_APP_USER: ${UB_DB_APP_USER:-accounts_app}
-  FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-accounts_app_local}
+  FLYWAY_PLACEHOLDERS_APP_USER: ${UB_DB_APP_USER:-partner_app}
+  FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-partner_app_local}
   REDGATE_DISABLE_TELEMETRY: "true"
 
 services:
   postgres:
     image: postgres:19
     environment:
-      POSTGRES_DB: ${UB_DB_NAME:-accounts}
-      POSTGRES_USER: ${UB_DB_MIGRATION_USER:-accounts_owner}
-      POSTGRES_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-accounts_owner_local}
+      POSTGRES_DB: ${UB_DB_NAME:-partner}
+      POSTGRES_USER: ${UB_DB_MIGRATION_USER:-partner_owner}
+      POSTGRES_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-partner_owner_local}
     ports:
-      - "${UB_DB_PORT:-10202}:5432"
+      - "${UB_DB_PORT:-10502}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -69,12 +69,12 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-accounts_s3_local}
-      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY:-accounts_s3_local_secret}
+      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-partner_s3_local}
+      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY:-partner_s3_local_secret}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "${UB_S3_PORT:-10203}:9000"
-      - "${UB_S3_CONSOLE_PORT:-10204}:9001"
+      - "${UB_S3_PORT:-10503}:9000"
+      - "${UB_S3_CONSOLE_PORT:-10504}:9001"
     volumes:
       - s3-data:/data
     healthcheck:
@@ -88,8 +88,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
-      - "${UB_MAIL_PORT:-10205}:8025"
-      - "${UB_SMTP_PORT:-10206}:1025"
+      - "${UB_MAIL_PORT:-10505}:8025"
+      - "${UB_SMTP_PORT:-10506}:1025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
@@ -99,8 +99,8 @@ services:
   backend:
     profiles: [full]
     build:
-      context: ../..
-      dockerfile: projects/accounts/backend/Dockerfile
+      context: ../../..
+      dockerfile: projects/partner/backend/Dockerfile
     # Every setting of .env reaches the backend (docs/configuration.md): one added there works in Docker too.
     # environment: wins: what differs inside Docker (the other services' addresses, the image's port and paths), and
     # defaults for a project without .env.
@@ -116,16 +116,16 @@ services:
       UB_DB_MIGRATION_PASSWORD: ""
       UB_DB_HOST: postgres
       UB_DB_PORT: "5432"
-      UB_DB_NAME: ${UB_DB_NAME:-accounts}
-      UB_DB_APP_USER: ${UB_DB_APP_USER:-accounts_app}
-      UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-accounts_app_local}
+      UB_DB_NAME: ${UB_DB_NAME:-partner}
+      UB_DB_APP_USER: ${UB_DB_APP_USER:-partner_app}
+      UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-partner_app_local}
       UB_ENV: ${UB_ENV:-local}
       UB_DEV_MODE: ${UB_DEV_MODE:-false}
       UB_CORS_ORIGINS: ${UB_CORS_ORIGINS:-}
       UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
-      UB_APP_URL: ${UB_APP_URL:-http://localhost:10200}
+      UB_APP_URL: ${UB_APP_URL:-http://localhost:10500}
       UB_AUTH_REQUIRE_VERIFIED_EMAIL: ${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
-      UB_AUTH_SECRET: ${UB_AUTH_SECRET:-accounts_local_auth_secret_not_for_production}
+      UB_AUTH_SECRET: ${UB_AUTH_SECRET:-partner_local_auth_secret_not_for_production}
       UB_AUTH_MODE: ${UB_AUTH_MODE:-default}
       UB_AUTH_ISSUER: ${UB_AUTH_ISSUER:-}
       UB_AUTH_AUDIENCE: ${UB_AUTH_AUDIENCE:-}
@@ -138,19 +138,19 @@ services:
       UB_STORAGE_ALLOWED_TYPES: ${UB_STORAGE_ALLOWED_TYPES:-}
       UB_S3_ENDPOINT: http://rustfs:9000
       UB_S3_REGION: us-east-1
-      UB_S3_BUCKET: ${UB_S3_BUCKET:-accounts}
-      UB_S3_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-accounts_s3_local}
-      UB_S3_SECRET_KEY: ${UB_S3_SECRET_KEY:-accounts_s3_local_secret}
+      UB_S3_BUCKET: ${UB_S3_BUCKET:-partner}
+      UB_S3_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-partner_s3_local}
+      UB_S3_SECRET_KEY: ${UB_S3_SECRET_KEY:-partner_s3_local_secret}
       UB_S3_CREATE_BUCKET: "true"
       UB_SMTP_HOST: mailpit
       UB_SMTP_PORT: "1025"
       UB_SMTP_SECURITY: none
-      UB_EMAIL_FROM: ${UB_EMAIL_FROM:-Accounts <no-reply@accounts.localhost>}
+      UB_EMAIL_FROM: ${UB_EMAIL_FROM:-Partner <no-reply@partner.localhost>}
     # The company's other apps, through the host: another project's ports (docs/login-server.md).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${UB_BACKEND_PORT:-10201}:8080"
+      - "${UB_BACKEND_PORT:-10501}:8080"
     volumes:
       - storage-data:/app/data/storage
     depends_on:
@@ -165,12 +165,12 @@ services:
   frontend:
     profiles: [full]
     build:
-      context: ../..
-      dockerfile: projects/accounts/frontend/Dockerfile
+      context: ../../..
+      dockerfile: projects/partner/frontend/Dockerfile
     environment:
-      UB_BACKEND_URL: http://localhost:${UB_BACKEND_PORT:-10201}
+      UB_BACKEND_URL: http://localhost:${UB_BACKEND_PORT:-10501}
     ports:
-      - "${UB_FRONTEND_PORT:-10200}:80"
+      - "${UB_FRONTEND_PORT:-10500}:80"
     depends_on:
       backend:
         condition: service_healthy

@@ -18,6 +18,7 @@ trusted. Each user allows it first, on the consent page there, and can take that
 Start `accounts` first, then:
 
 ```bash
+cd infra
 cp .env.example .env
 docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve partner-frontend
 ```

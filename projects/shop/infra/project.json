@@ -1,0 +1,32 @@
+{
+  "name": "shop-infra",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "tags": [
+    "project:shop",
+    "type:infra"
+  ],
+  "targets": {
+    "up": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase up",
+        "cwd": "projects/shop"
+      }
+    },
+    "up-full": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase up --full",
+        "cwd": "projects/shop"
+      }
+    },
+    "down": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase down",
+        "cwd": "projects/shop"
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Black-box tests against a running stack (frontend + backend + PostgreSQL), e.g. started with
- * `docker compose --profile full up` in projects/demo.
+ * `docker compose --profile full up` in projects/demo/infra.
  *
  * - api: HTTP tests of the backend contract.
  * - client: the TypeScript client (framework/packages/client) in Node, token mode, against the same backend.

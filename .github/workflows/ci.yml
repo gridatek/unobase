@@ -100,7 +100,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Start the demo stack (PostgreSQL + RustFS + Mailpit + Keycloak + backend + frontend)
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: |
           cp .env.example .env
           sed -i "s/^UB_STORAGE_TYPE=.*/UB_STORAGE_TYPE=${{ matrix.storage }}/" .env
@@ -121,7 +121,7 @@ jobs:
 
       - name: The unobase command runs the project's services (docs/cli.md)
         if: matrix.storage == 'local'
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: |
           npx unobase up
           npx unobase migrate
@@ -129,7 +129,7 @@ jobs:
       - name: The generated TypeScript types match the database's functions
         # Once is enough: the types come from the database, not from the backend (docs/openapi.md).
         if: matrix.storage == 'local'
-        run: npx nx run demo:api-types-check
+        run: npx nx run demo-frontend:api-types-check
         env:
           NX_DAEMON: 'false'
 
@@ -145,7 +145,7 @@ jobs:
           E2E_CORS_ORIGIN: http://localhost:10100
 
       - name: The demo's code job handler ran (docs/jobs.md)
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         # announce_project, enqueued by each project the tests created, logs this line.
         run: |
           docker compose logs backend | grep -F 'Demo: project "Background job" created'
@@ -164,7 +164,7 @@ jobs:
 
       - name: Show container logs
         if: failure()
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: docker compose --profile full --profile keycloak logs --no-color
 
       - name: Upload Playwright report
@@ -178,7 +178,7 @@ jobs:
 
       - name: Stop the demo stack
         if: always()
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: docker compose --profile full --profile keycloak down -v
 
   e2e-external:
@@ -199,7 +199,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Start the demo stack in external mode (docs/external-auth.md), with a second app
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: |
           cp .env.example .env
           sed -i -E "s/^# (UB_AUTH_(MODE|ISSUER|AUDIENCE|CLIENT_ID|ROLES_CLAIM)=)/\1/" .env
@@ -224,7 +224,7 @@ jobs:
 
       - name: Show container logs
         if: failure()
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: docker compose --profile full --profile keycloak --profile second-app logs --no-color
 
       - name: Upload Playwright report
@@ -238,7 +238,7 @@ jobs:
 
       - name: Stop the demo stack
         if: always()
-        working-directory: projects/demo
+        working-directory: projects/demo/infra
         run: docker compose --profile full --profile keycloak --profile second-app down -v
 
   e2e-company:
@@ -257,7 +257,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Start accounts, the login server (docs/login-server.md)
-        working-directory: projects/accounts
+        working-directory: projects/accounts/infra
         run: |
           cp .env.example .env
           # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
@@ -266,7 +266,7 @@ jobs:
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 
       - name: Start the shop, in external mode, reaching accounts through the host
-        working-directory: projects/shop
+        working-directory: projects/shop/infra
         run: |
           cp .env.example .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
@@ -276,21 +276,21 @@ jobs:
           curl -fsS http://localhost:10301/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"shop","audience":"http://localhost:10301"'
 
       - name: Start the helpdesk, the same way
-        working-directory: projects/helpdesk
+        working-directory: projects/helpdesk/infra
         run: |
           cp .env.example .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10401/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"helpdesk","audience":"http://localhost:10401"'
 
       - name: Start the partner, an app of another company (not trusted on accounts)
-        working-directory: projects/partner
+        working-directory: projects/partner/infra
         run: |
           cp .env.example .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10501/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"partner","audience":"http://localhost:10501"'
 
       - name: The generated TypeScript types match the databases' functions
-        run: npx nx run-many -t api-types-check -p accounts,shop,helpdesk,partner
+        run: npx nx run-many -t api-types-check -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
         env:
           NX_DAEMON: 'false'
 
@@ -306,10 +306,10 @@ jobs:
       - name: Show container logs
         if: failure()
         run: |
-          (cd projects/accounts && docker compose --profile full logs --no-color)
-          (cd projects/shop && docker compose --profile full logs --no-color)
-          (cd projects/helpdesk && docker compose --profile full logs --no-color)
-          (cd projects/partner && docker compose --profile full logs --no-color)
+          (cd projects/accounts/infra && docker compose --profile full logs --no-color)
+          (cd projects/shop/infra && docker compose --profile full logs --no-color)
+          (cd projects/helpdesk/infra && docker compose --profile full logs --no-color)
+          (cd projects/partner/infra && docker compose --profile full logs --no-color)
 
       - name: Upload Playwright report
         if: always()
@@ -323,10 +323,10 @@ jobs:
       - name: Stop the stacks
         if: always()
         run: |
-          (cd projects/partner && docker compose --profile full down -v)
-          (cd projects/helpdesk && docker compose --profile full down -v)
-          (cd projects/shop && docker compose --profile full down -v)
-          (cd projects/accounts && docker compose --profile full down -v)
+          (cd projects/partner/infra && docker compose --profile full down -v)
+          (cd projects/helpdesk/infra && docker compose --profile full down -v)
+          (cd projects/shop/infra && docker compose --profile full down -v)
+          (cd projects/accounts/infra && docker compose --profile full down -v)
 
   new-project:
     name: A new project from unobase create
@@ -362,7 +362,7 @@ jobs:
         run: |
           set -euo pipefail
           # The next free port block (the example projects have the first ones): from the project's settings.
-          base=http://localhost:$(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/.env.example)
+          base=http://localhost:$(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/infra/.env.example)
           echo "backend: $base"
           signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}')
@@ -395,7 +395,7 @@ jobs:
           npm install --no-audit --no-fund
           (cd projects/ci-app/backend-rpc && npx tsc -p tsconfig.json)
           # Its own port; the database's settings are its defaults (the project's local ones).
-          port=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/.env.example) + 50 ))
+          port=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/infra/.env.example) + 50 ))
           (cd projects/ci-app/backend-rpc && UB_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
@@ -410,7 +410,7 @@ jobs:
       - name: Backends in Express, Fastify and NestJS (unobase new backend --framework), on the same database
         run: |
           set -euo pipefail
-          base=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/.env.example) + 51 ))
+          base=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/infra/.env.example) + 51 ))
           for framework in express fastify nestjs; do
             (cd projects/ci-app && npx unobase new backend --framework $framework --with auth,rpc --dir backend-$framework)
           done
@@ -463,12 +463,12 @@ jobs:
 
       - name: Show container logs
         if: failure()
-        working-directory: projects/ci-app
+        working-directory: projects/ci-app/infra
         run: docker compose --profile full logs --no-color
 
       - name: Stop it
         if: always()
-        working-directory: projects/ci-app
+        working-directory: projects/ci-app/infra
         run: docker compose --profile full down -v || true
 
   standalone-project:
@@ -536,7 +536,7 @@ jobs:
           # The project's backend stays backend/ for the steps below.
           echo '{}' > unobase.json
           # The image's npm ci reads the local registry: registry.local is the host, seen from the build (CI only).
-          printf 'services:\n  backend:\n    build:\n      extra_hosts:\n        - "registry.local:host-gateway"\n' > compose.override.yaml
+          printf 'services:\n  backend:\n    build:\n      extra_hosts:\n        - "registry.local:host-gateway"\n' > infra/compose.override.yaml
 
       - name: Start it in Docker, the backend from its image
         working-directory: ${{ runner.temp }}/my-app
@@ -576,10 +576,10 @@ jobs:
         if: failure()
         working-directory: ${{ runner.temp }}/my-app
         run: |
-          docker compose --profile full logs --no-color
+          (cd infra && docker compose --profile full logs --no-color)
           cat admin.log || true
 
       - name: Stop it
         if: always()
         working-directory: ${{ runner.temp }}/my-app
-        run: docker compose --profile full down -v || true
+        run: (cd infra && docker compose --profile full down -v) || true

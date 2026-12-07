@@ -21,7 +21,7 @@ import { admin, apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } f
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: the database (db/), the backend (as new backend makes it), compose.yaml and .env.
+  create <name>         <name>/: the database (db/), the backend (as new backend makes it), infra/ (compose.yaml, .env).
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
@@ -121,7 +121,7 @@ async function main(argv: string[]): Promise<number> {
           );
         }
         createStandalone(process.cwd(), name, backend, pm);
-        console.log(`Created ${name}/ (ports 10100-10199, in its .env; package manager: ${pm.name}).`);
+        console.log(`Created ${name}/ (ports 10100-10199, in its infra/.env; package manager: ${pm.name}).`);
         console.log('Next:');
         console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
       }
@@ -136,7 +136,7 @@ async function main(argv: string[]): Promise<number> {
         if (created.changed.length > 0) console.log(`Changed ${created.changed.join(', ')}.`);
         if (choice.dir !== 'backend') {
           console.log(
-            `compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
+            `infra/compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
           );
         }
         const pm = projectPackageManager(project().dir);

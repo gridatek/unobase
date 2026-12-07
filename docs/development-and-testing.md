@@ -55,7 +55,8 @@ Docker files live **in each project**, since each project has its own database a
 ```text
 projects/
 └── <project>/
-    ├── compose.yaml      ← Docker Compose for this project
+    ├── infra/
+    │   └── compose.yaml  ← Docker Compose for this project (and its .env)
     ├── frontend/
     │   └── Dockerfile    ← builds the frontend image
     ├── backend/
@@ -63,7 +64,7 @@ projects/
     └── db/
 ```
 
-- **`compose.yaml`** — the current standard name; Docker Compose finds it automatically, so `docker compose up` works without `-f`. (`docker-compose.yml` is the older, legacy name.)
+- **`compose.yaml`** — the current standard name; Docker Compose finds it automatically, so `docker compose up` in `infra/` works without `-f` (or `unobase up` from anywhere in the project). (`docker-compose.yml` is the older, legacy name.)
 - **`Dockerfile`** — one inside each app folder.
 
 ### One file, two modes (Compose profiles)

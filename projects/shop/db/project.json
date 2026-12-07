@@ -5,5 +5,21 @@
   "tags": [
     "project:shop",
     "type:db"
-  ]
+  ],
+  "targets": {
+    "migrate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase migrate",
+        "cwd": "projects/shop"
+      }
+    },
+    "db-reset": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase db-reset",
+        "cwd": "projects/shop"
+      }
+    }
+  }
 }

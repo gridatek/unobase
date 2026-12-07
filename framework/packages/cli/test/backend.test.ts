@@ -254,7 +254,7 @@ test('unobase new backend needs the project settings', () => {
   const dir = join(temp, 'bare');
   mkdirSync(join(dir, 'db'), { recursive: true });
   assert.throws(
-    () => newBackend({ dir, name: 'bare', env: {}, settings: {} }, backendChoice({}), null),
+    () => newBackend({ dir, infra: join(dir, 'infra'), name: 'bare', env: {}, settings: {} }, backendChoice({}), null),
     /UB_DB_NAME and UB_DB_PORT must be set/,
   );
 });

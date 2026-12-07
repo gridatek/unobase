@@ -50,6 +50,14 @@
         "command": "docker build -f projects/demo/backend/Dockerfile -t demo-backend .",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "npx unobase dev",
+        "cwd": "projects/demo"
+      }
     }
   }
 }

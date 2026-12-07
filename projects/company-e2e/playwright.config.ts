@@ -5,10 +5,10 @@ import { defineConfig, devices } from '@playwright/test';
  * mode that log in there; `partner`, an app of another company, allowed on the consent page. Black-box, through the
  * browsers, against the four stacks running:
  *
- *   cd projects/accounts && docker compose --profile full up -d --build --wait
- *   cd projects/shop && docker compose --profile full up -d --build --wait
- *   cd projects/helpdesk && docker compose --profile full up -d --build --wait
- *   cd projects/partner && docker compose --profile full up -d --build --wait
+ *   cd projects/accounts/infra && docker compose --profile full up -d --build --wait
+ *   cd projects/shop/infra && docker compose --profile full up -d --build --wait
+ *   cd projects/helpdesk/infra && docker compose --profile full up -d --build --wait
+ *   cd projects/partner/infra && docker compose --profile full up -d --build --wait
  *
  * Each test creates its own users and data, so tests can run in parallel against the same databases.
  */

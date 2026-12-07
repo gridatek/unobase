@@ -1,6 +1,6 @@
 /**
- * A Unobase project folder: `compose.yaml` and `db/` side by side (docs/cli.md), with its `.env` and optional
- * `unobase.json`.
+ * A Unobase project folder (docs/cli.md): `db/`, and `infra/` with `compose.yaml` and `.env` (Docker Compose
+ * runs there), side by side; its `unobase.json` says where the other parts are.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -15,21 +15,38 @@ export interface ProjectSettings {
   };
   /** The backend's folder, which `unobase dev` runs: `backend` by default (`unobase new backend --dir`). */
   backend?: string;
+  /** The folder of `compose.yaml` and `.env`: `infra` by default. */
+  infra?: string;
 }
 
 export interface Project {
   /** The project folder, absolute. */
   dir: string;
+  /** Its `infra/` folder, absolute: `compose.yaml` and `.env`, where Docker Compose runs. */
+  infra: string;
   /** The project's name: UB_PROJECT_NAME, else the folder name. */
   name: string;
-  /** `.env`, or `.env.example` when there is no `.env` yet (Compose falls back to the defaults in compose.yaml). */
+  /** `infra/.env`, or `.env.example` when there is no `.env` yet (Compose falls back to compose.yaml's defaults). */
   env: Record<string, string>;
   settings: ProjectSettings;
 }
 
 export class CliError extends Error {}
 
-export const isProject = (dir: string): boolean => existsSync(join(dir, 'compose.yaml')) && existsSync(join(dir, 'db'));
+/** A project's infra folder: unobase.json's `infra`, else `infra/`. */
+function infraOf(dir: string): string {
+  const settingsFile = join(dir, 'unobase.json');
+  let infra: unknown;
+  try {
+    if (existsSync(settingsFile)) infra = (JSON.parse(readFileSync(settingsFile, 'utf8')) as ProjectSettings).infra;
+  } catch {
+    // Invalid JSON: loadProject says so.
+  }
+  return join(dir, typeof infra === 'string' ? infra : 'infra');
+}
+
+export const isProject = (dir: string): boolean =>
+  existsSync(join(dir, 'db')) && existsSync(join(infraOf(dir), 'compose.yaml'));
 
 /** The project at `start` or in a folder above it. */
 export function findProject(start: string): Project {
@@ -38,8 +55,12 @@ export function findProject(start: string): Project {
     const parent = dirname(dir);
     if (parent === dir) {
       throw new CliError(
-        `Not in a Unobase project: no compose.yaml and db/ folder in ${resolve(start)} or above. ` +
-          'Run the command in a project folder, or pass --project <folder>.',
+        `Not in a Unobase project: no db/ and infra/compose.yaml in ${resolve(start)} or above. ` +
+          'Run the command in a project folder, or pass --project <folder>.' +
+          // Before 0.5, compose.yaml and .env were in the project folder itself.
+          (existsSync(join(resolve(start), 'compose.yaml'))
+            ? ' A project made before 0.5: move compose.yaml, .env and .env.example into infra/ (docs/cli.md).'
+            : ''),
       );
     }
     dir = parent;
@@ -48,7 +69,8 @@ export function findProject(start: string): Project {
 }
 
 export function loadProject(dir: string): Project {
-  const envFile = [join(dir, '.env'), join(dir, '.env.example')].find((f) => existsSync(f));
+  const infra = infraOf(dir);
+  const envFile = [join(infra, '.env'), join(infra, '.env.example')].find((f) => existsSync(f));
   const env = envFile ? parseEnv(readFileSync(envFile, 'utf8')) : {};
   const settingsFile = join(dir, 'unobase.json');
   let settings: ProjectSettings = {};
@@ -59,7 +81,7 @@ export function loadProject(dir: string): Project {
       throw new CliError(`${settingsFile} is not valid JSON: ${(e as Error).message}`);
     }
   }
-  return { dir, name: env['UB_PROJECT_NAME'] || dir.split(/[\\/]/).pop()!, env, settings };
+  return { dir, infra, name: env['UB_PROJECT_NAME'] || dir.split(/[\\/]/).pop()!, env, settings };
 }
 
 /**

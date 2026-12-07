@@ -19,7 +19,7 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  // Local defaults, matching ../.env.example. Environment variables win.
+  // Local defaults, matching ../infra/.env.example. Environment variables win.
   defaults: {
     UB_BACKEND_PORT: '10101',
     UB_DB_HOST: 'localhost',
@@ -33,7 +33,7 @@ const backend = await createBackend({
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
     // The frontend, for the links in emails (docs/authentication.md).
     UB_APP_URL: 'http://localhost:10100',
-    // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
+    // Signs the session cookie (docs/better-auth.md): local only, like ../infra/.env.example.
     UB_AUTH_SECRET: 'demo_local_auth_secret_not_for_production',
     // Login with a code by email (docs/passwordless.md), read in Mailpit.
     UB_AUTH_EMAIL_LOGIN: 'true',

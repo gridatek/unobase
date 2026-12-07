@@ -391,7 +391,7 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
     `UB_APP_URL: 'http://localhost:${port(p, 0)}',`,
     ...(has('auth')
       ? [
-          `// Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.`,
+          `// Signs the session cookie (docs/better-auth.md): local only, like ../infra/.env.example.`,
           `UB_AUTH_SECRET: '${p.id}_local_auth_secret_not_for_production',`,
         ]
       : []),
@@ -489,7 +489,7 @@ RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund`,
 function standaloneFiles(p: NewProject, { dir }: BackendChoice): Record<string, string> {
   const dependencies = standaloneDependencies(p, dir);
   return {
-    [`${dir}/Dockerfile`]: `# Build context: the project folder (see compose.yaml). Node runs the backend's TypeScript files directly (type
+    [`${dir}/Dockerfile`]: `# Build context: the project folder (see infra/compose.yaml). Node runs the backend's TypeScript files directly (type
 # stripping) and the @unobase packages' JavaScript: no build step, only production dependencies.
 
 ${dependencies.stage}
@@ -503,7 +503,7 @@ COPY ${dir}/src ${dir}/src
 COPY ${dir}/openapi.yaml ${dir}/openapi.yaml
 COPY db db
 ${IMAGE_END(`${dir}/src/main.ts`)}`,
-    '.dockerignore': '**/node_modules\n.env\n',
+    '.dockerignore': '**/node_modules\n**/.env\n',
   };
 }
 
@@ -576,7 +576,7 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
         null,
         2,
       ) + '\n',
-    [`${dir}/Dockerfile`]: `# Build context: repository root (see projects/${p.name}/compose.yaml).
+    [`${dir}/Dockerfile`]: `# Build context: repository root (see projects/${p.name}/infra/compose.yaml).
 # Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
 
 FROM node:26-alpine AS deps
@@ -609,14 +609,15 @@ export interface NewBackendResult {
 
 /**
  * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
- * name, database and ports come from its .env.
+ * name, database and ports come from its infra/.env.
  */
 export function newBackend(project: Project, choice: BackendChoice, repositoryRoot: string | null): NewBackendResult {
   const target = join(project.dir, choice.dir);
   if (existsSync(target)) throw new CliError(`${choice.dir}/ already exists in ${project.dir}`);
   const dbPort = Number(project.env['UB_DB_PORT']);
   const id = project.env['UB_DB_NAME'];
-  if (!id || !(dbPort >= 10102)) throw new CliError(`UB_DB_NAME and UB_DB_PORT must be set in ${project.dir}/.env`);
+  if (!id || !(dbPort >= 10102))
+    throw new CliError(`UB_DB_NAME and UB_DB_PORT must be set in ${join(project.infra, '.env')}`);
   const inRepository =
     repositoryRoot !== null &&
     relative(repositoryRoot, project.dir).split(sep).join('/') === `projects/${project.name}`;

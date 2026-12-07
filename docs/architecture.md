@@ -23,7 +23,7 @@ Three kinds of things, with different owners:
 |---|---|---|
 | **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-and-a-generator-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
 | **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
-| **Generated code** | What the CLI creates once: the project's backend, `db/`, `compose.yaml`, `.env` | The builder, from then on: we never update it |
+| **Generated code** | What the CLI creates once: the project's backend, `db/`, `infra/` (`compose.yaml`, `.env`) | The builder, from then on: we never update it |
 
 The frontend is the builder's, in any technology: the framework doesn't generate it ([cli.md](cli.md)).
 
@@ -162,8 +162,10 @@ Each project in `projects/` has the same layout:
 ```text
 projects/
 └── <project>/
-    ├── compose.yaml   (Docker Compose for this project)
-    ├── .env.example   (environment variables, committed — .env is gitignored)
+    ├── unobase.json   (where its parts are, for the unobase command)
+    ├── infra/         (the environment every part shares)
+    │   ├── compose.yaml   (Docker Compose for this project)
+    │   └── .env.example   (environment variables, committed — .env is gitignored)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     │   └── Dockerfile
     ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
@@ -176,8 +178,8 @@ projects/
 - `backend` — see [backend.md](backend.md); its `openapi.yaml`, [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 - `db` — see [database-structure.md](database-structure.md).
 
-- `compose.yaml` and `Dockerfile`s — see [Docker](development-and-testing.md#docker).
-- `.env` / `.env.example` and ports — see [configuration.md](configuration.md).
+- `infra/compose.yaml` and the `Dockerfile`s — see [Docker](development-and-testing.md#docker).
+- `infra/.env` / `infra/.env.example` and ports — see [configuration.md](configuration.md).
 
 ## Later
 
