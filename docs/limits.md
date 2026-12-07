@@ -94,7 +94,7 @@ Each project is its own Compose stack, on its own network. The shop's backend re
 
 A seed is plain SQL: the shop's registration on accounts (`register_client`) writes its addresses once. The back-channel URL differs between Docker and a backend in dev mode, and between environments; the local seed uses `host.docker.internal`, and other environments need their own seed.
 
-- **Fix:** Flyway placeholders from settings (e.g. `${UB_SHOP_URL}`), as `${app_user}` already is.
+- **Out of scope:** how a project gets each environment's addresses into SQL is its own choice. The example apps use plain seeds.
 
 ### The generated Compose file passed a fixed list of settings (fixed)
 
