@@ -59,6 +59,8 @@ export class App implements OnInit, OnDestroy {
   });
 
   async ngOnInit(): Promise<void> {
+    // A call refused with 401: the session ended (logged out on the login server, back-channel logout).
+    this.client.auth.onLoggedOut(() => this.loggedOut());
     try {
       // Back from the login server without logging in (the user refused, for example).
       const refused = await this.client.auth.loginError();
@@ -227,14 +229,20 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
+  private loggedOut(): void {
+    this.stopAll();
+    this.user.set(null);
+    this.notice.set(null);
+    this.error.set('You were logged out.');
+  }
+
   private async showError(e: unknown): Promise<void> {
-    // Refused: logged out on the login server (back-channel logout, docs/external-auth.md)? Ask who is logged in.
-    if (e instanceof UnobaseError && (e.status === 401 || e.status === 403) && this.user()) {
-      const user = await this.client.auth.me().catch(() => this.user());
-      if (user === null) {
-        this.stopAll();
-        this.user.set(null);
-        this.error.set('You were logged out.');
+    if (e instanceof UnobaseError && e.status === 401) {
+      // A refused call: onLoggedOut (above) shows it.
+      if (this.user() === null) return;
+      // The live connection closed (4401) without a call: ask who is logged in.
+      if ((await this.client.auth.me().catch(() => this.user())) === null) {
+        this.loggedOut();
         return;
       }
     }
