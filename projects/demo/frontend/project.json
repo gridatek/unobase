@@ -19,7 +19,9 @@
         "outputPath": "dist/projects/demo/frontend",
         "browser": "projects/demo/frontend/src/main.ts",
         "tsConfig": "projects/demo/frontend/tsconfig.app.json",
-        "allowedCommonJsDependencies": ["qrcode"],
+        "allowedCommonJsDependencies": [
+          "qrcode"
+        ],
         "assets": [
           {
             "glob": "**/*",
@@ -87,6 +89,20 @@
         "port": 10100,
         "staticFilePath": "dist/projects/demo/frontend/browser",
         "spa": true
+      }
+    },
+    "api-types": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types",
+        "cwd": "projects/demo"
+      }
+    },
+    "api-types-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types --check",
+        "cwd": "projects/demo"
       }
     }
   }

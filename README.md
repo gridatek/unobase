@@ -9,25 +9,27 @@ A framework to **build apps faster** and **share code between projects**: one ba
 ```text
 framework/
   ├── packages/                  The libraries, each an npm package (we update them through new versions)
-  │   ├── core/                  The backend library: @unobase/core (settings, database, createBackend() with the pieces)
+  │   ├── core/                  The backend library: @unobase/core (settings, database, createBackend() with the pieces),
+  │   │                          and the framework's SQL (sql/: auth, storage, realtime, jobs, email), applied first
   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
-  │   │                          The backend's pieces, each a package: @unobase/auth, …
+  │   │                          The backend's pieces, each a package: @unobase/auth, … (openapi/spec: the OpenAPI
+  │   │                          document of the framework's endpoints)
   │   ├── hono/ express/ fastify/
   │   │                          The adapters: the backend in the project's framework, @unobase/hono, …
   │   ├── client/                TypeScript client (@unobase/client), browser + Node
-  │   └── cli/                   The unobase command (@unobase/cli): create, run and grow a project
-  ├── apps/                      The working apps the framework provides, optional for each project
-  │   ├── admin-frontend/        The admin app (docs/admin.md)
-  │   └── admin-backend/         Its own backend: the admin piece on a project's database (Hono)
-  ├── sql/                       The framework's SQL (auth, storage, realtime, jobs, email), applied before each project's
-  └── spec/                      The OpenAPI document of the framework's endpoints
-projects/demo/                   Example project built with Unobase
+  │   ├── cli/                   The unobase command (@unobase/cli): create, run and grow a project
+  │   └── testing/               The framework's test helpers (@unobase/testing, never published)
+  └── apps/                      The working apps the framework provides, optional for each project
+      ├── admin-frontend/        The admin app (docs/admin.md)
+      └── admin-backend/         Its own backend: the admin piece on a project's database (Hono)
+projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
+  ├── infra/                     compose.yaml (PostgreSQL + RustFS (S3) + Mailpit, + backend + frontend with
+  │                              --profile full) and .env: the environment every part shares
   ├── db/                        The project's SQL: migrations, functions, policies, seeds
   ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces,
   │                              and its own OpenAPI spec (openapi.yaml: its custom endpoints)
   ├── frontend/                  Angular app
-  ├── e2e/                       Playwright API, client + browser tests
-  └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)
+  └── e2e/                       Playwright API, client + browser tests
 projects/accounts/               The company's login server (an example of apps built together, docs/limits.md)
 projects/shop/                   One of the company's apps, logging in on accounts: products, orders, its admins
 projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents (backend in Fastify)
@@ -50,15 +52,15 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 
 ```bash
 npm ci
-cp projects/demo/.env.example projects/demo/.env
-npx nx run demo:up                 # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
+cp projects/demo/infra/.env.example projects/demo/infra/.env
+npx nx run demo-infra:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
 npx nx run demo-backend:serve # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
-After changing SQL files: `npx nx run demo:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
+After changing SQL files: `npx nx run demo-db:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
 
-Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:10100.
+Or everything in Docker: `npx nx run demo-infra:up-full`, then open http://localhost:10100.
 
 ## Docs
 
@@ -77,7 +79,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [Login server](docs/login-server.md) — a Unobase app as the company's login server, instead of Keycloak (`UB_AUTH_LOGIN_SERVER=true`) (built)
 - [Storage](docs/storage.md) — private and public files (e.g. a profile picture, read straight from the storage), size and type limits, local disk or S3-compatible
 - [Admin](docs/admin.md) — `npx unobase admin` (optional): users and roles, jobs, emails, files of a project
-- [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo:api-types`)
+- [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo-frontend:api-types`)
 - [Realtime](docs/realtime.md) — events from SQL over SSE (stored, resumable) and live channels over WebSocket (broadcast, presence) (built)
 - [Background jobs](docs/jobs.md) — enqueued from SQL with the change, handlers in SQL or code, retries, cron schedules, run by every instance; PostgreSQL only (built)
 - [TypeScript client](docs/client.md) — `@unobase/client`: auth, typed SQL functions, storage

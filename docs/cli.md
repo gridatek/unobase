@@ -6,10 +6,10 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 ## Decisions
 
-- **One command for everything a project needs**, so Nx is optional: in this repository the demo's Nx targets just call it (`nx run demo:up` runs `unobase up`).
+- **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-infra:up` runs `unobase up`).
 - **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
-- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `compose.yaml` and `db/`.
-- **Settings come from the project's files**, never from the command's own config: `.env` (or `.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase.json` for what the commands can't guess.
+- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `db/` and `infra/compose.yaml` (`unobase.json`'s `infra` names another folder).
+- **Settings come from the project's files**, never from the command's own config: `infra/.env` (or `infra/.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase.json` for what the commands can't guess.
 
 ## Creating a project
 
@@ -63,11 +63,11 @@ What a project gets:
 |---|---|
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
-| `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
-| `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
+| `infra/compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
+| `infra/.env.example` and `infra/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `unobase.json`, `README.md` | The project's CLI settings (empty at first); how to run and grow it |
-| `project.json`, `db/project.json` | Inside this repository: the Nx targets (`nx run my-shop:dev`, …); `db/` is an Nx project too (`my-shop-db`), which the backends and the project depend on: a change to its SQL affects them (`nx affected`) |
+| `infra/project.json`, `db/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-infra`: `up`, `up-full`, `down`, linked to nothing; `my-shop-db`: `migrate`, `db-reset`, and the backends depend on it (a change to its SQL affects them in `nx affected`); the backend: `dev` (`nx run my-shop-backend:dev`) |
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
 
@@ -81,7 +81,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 
 - **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
-- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `compose.yaml`'s backend image keeps building `backend/`, to change by hand.
+- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `infra/compose.yaml`'s backend image keeps building `backend/`, to change by hand.
 - It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the workspaces (`package.json`'s, or `pnpm-workspace.yaml`). Outside this repository, the project also gets the versions of what the backend uses and it lacked (those already there are kept): in the root `package.json` (npm, the backend lists them at `*`) or the catalog (pnpm, Yarn, at `catalog:`). The folder must not exist. Then: `npm install` (`pnpm install`, `yarn install`).
 
 ## Running a project
@@ -114,7 +114,7 @@ Each command creates a file with the next number ([database-structure.md](databa
 
 ## `unobase.json`
 
-Optional, next to `compose.yaml`. The demo's:
+Optional, at the top of the project's folder. The demo's:
 
 ```json
 {

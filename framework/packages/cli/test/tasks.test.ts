@@ -19,7 +19,13 @@ const ENV = {
 const slash = (path: string) => path.replaceAll('\\', '/');
 
 test('migrate --flyway: the same two runs as the migrate services, at the database from this machine', () => {
-  const project: Project = { dir: join('/p', 'shop'), name: 'shop', env: ENV, settings: {} };
+  const project: Project = {
+    dir: join('/p', 'shop'),
+    infra: join('/p', 'shop', 'infra'),
+    name: 'shop',
+    env: ENV,
+    settings: {},
+  };
   const [framework, own] = flywayRuns(project, join('/fw', 'sql'));
   const shared = {
     FLYWAY_URL: 'jdbc:postgresql://localhost:10302/shop',
@@ -55,6 +61,7 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
   try {
     const project = (env: Record<string, string>): Project => ({
       dir,
+      infra: join(dir, 'infra'),
       name: 'p',
       env: { ...ENV, ...env },
       settings: {},

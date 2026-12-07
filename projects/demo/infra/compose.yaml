@@ -11,8 +11,8 @@ x-flyway: &flyway
   image: flyway/flyway:13.13.0-alpine
   command: migrate
   volumes:
-    - ../../framework/packages/core/sql:/framework:ro
-    - ./db:/db:ro
+    - ../../../framework/packages/core/sql:/framework:ro
+    - ../db:/db:ro
   depends_on:
     postgres:
       condition: service_healthy
@@ -126,7 +126,7 @@ services:
   backend:
     profiles: [full]
     build:
-      context: ../..
+      context: ../../..
       dockerfile: projects/demo/backend/Dockerfile
     environment:
       UB_DB_HOST: postgres
@@ -209,7 +209,7 @@ services:
   frontend:
     profiles: [full]
     build:
-      context: ../..
+      context: ../../..
       dockerfile: projects/demo/frontend/Dockerfile
     ports:
       - "${UB_FRONTEND_PORT:-10100}:80"
@@ -228,7 +228,7 @@ services:
   frontend-two:
     profiles: [second-app]
     build:
-      context: ../..
+      context: ../../..
       dockerfile: projects/demo/frontend/Dockerfile
     ports:
       - "${UB_SECOND_APP_PORT:-10108}:80"

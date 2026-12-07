@@ -32,7 +32,7 @@ const backend = await createBackend({
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
     // Your frontend, for the links in emails (docs/authentication.md).
     UB_APP_URL: 'http://localhost:10400',
-    // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
+    // Signs the session cookie (docs/better-auth.md): local only, like ../infra/.env.example.
     UB_AUTH_SECRET: 'helpdesk_local_auth_secret_not_for_production',
     // Mailpit from Docker Compose (docs/email.md).
     UB_SMTP_HOST: 'localhost',

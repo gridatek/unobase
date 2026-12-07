@@ -11,7 +11,8 @@ function adminBackendUrl() {
   if (process.env.UB_ADMIN_BACKEND_URL) return process.env.UB_ADMIN_BACKEND_URL;
   if (process.env.UB_ADMIN_BACKEND_PORT) return `http://localhost:${process.env.UB_ADMIN_BACKEND_PORT}`;
   const project = resolve(import.meta.dirname, '../../..', process.env.UB_ADMIN_PROJECT ?? 'projects/demo');
-  const file = [join(project, '.env'), join(project, '.env.example')].find((f) => existsSync(f));
+  // The project's settings: its infra/.env, else infra/.env.example.
+  const file = [join(project, 'infra', '.env'), join(project, 'infra', '.env.example')].find((f) => existsSync(f));
   const dbPort = Number(file ? parseEnv(readFileSync(file, 'utf8')).UB_DB_PORT : 10102);
   return `http://localhost:${dbPort + 6}`;
 }

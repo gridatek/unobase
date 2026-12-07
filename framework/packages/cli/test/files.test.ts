@@ -47,7 +47,8 @@ test('each kind: its folder, its group and a starting content', () => {
 test('creates the file in the project, once per name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
-    writeFileSync(join(dir, 'compose.yaml'), 'services: {}\n');
+    mkdirSync(join(dir, 'infra'));
+    writeFileSync(join(dir, 'infra', 'compose.yaml'), 'services: {}\n');
     mkdirSync(join(dir, 'db', 'migrations'), { recursive: true });
     writeFileSync(join(dir, 'db', 'migrations', 'V1__create_auth.sql'), '');
     const project = loadProject(dir);

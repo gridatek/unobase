@@ -26,7 +26,9 @@ function run(project: Project, command: string, args: string[], options: { cwd?:
   }
 }
 
-const compose = (project: Project, ...args: string[]) => run(project, 'docker', ['compose', ...args]);
+// Docker Compose runs in infra/: compose.yaml and its .env.
+const compose = (project: Project, ...args: string[]) =>
+  run(project, 'docker', ['compose', ...args], { cwd: project.infra });
 
 /**
  * `unobase up`: the services for development (every service of compose.yaml without a profile: PostgreSQL, storage,
@@ -141,7 +143,7 @@ function frameworkSql(): string {
 
 /** The services of the project's compose.yaml. */
 function services(project: Project): string[] {
-  const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.dir, encoding: 'utf8' });
+  const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.infra, encoding: 'utf8' });
   if ((listed.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
     throw new CliError('docker is not installed, or not on the PATH (unobase runs the services with Docker Compose)');
   }
@@ -274,7 +276,7 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
 function setting(project: Project, key: string): string {
   const value = process.env[key] || project.env[key];
   if (value) return value;
-  throw new CliError(`${key} is not set in ${join(project.dir, '.env')} (or .env.example)`);
+  throw new CliError(`${key} is not set in ${join(project.infra, '.env')} (or .env.example)`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

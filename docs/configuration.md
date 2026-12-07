@@ -40,7 +40,7 @@ name: <project>
 
 ## Environment variables
 
-- **One `.env` file per project**, next to `compose.yaml`. Docker Compose reads it automatically.
+- **One `.env` file per project**, in its `infra/` folder next to `compose.yaml`. Docker Compose reads it automatically.
 - **In Docker, the backend gets every setting of `.env`** (`env_file:` in the projects `unobase create` makes): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
 - **`.env.example` is committed** to Git: every variable, with safe local defaults.
 - **`.env` is gitignored**: secrets never go into Git.
@@ -49,9 +49,10 @@ name: <project>
 
 ```text
 <project>/
-├── compose.yaml
-├── .env.example    (committed)
-├── .env            (gitignored)
+├── infra/
+│   ├── compose.yaml
+│   ├── .env.example    (committed)
+│   └── .env            (gitignored)
 ├── frontend/
 ├── backend/
 └── db/
@@ -110,7 +111,7 @@ name: <project>
 | `UB_EMAIL_FROM` | The sender of emails; required with an SMTP server | `Unobase Demo <no-reply@demo.localhost>` |
 | `UB_MAIL_PORT` | Host port of Mailpit's web page (the SMTP port is `UB_SMTP_PORT`) | `10105` |
 
-See `projects/demo/.env.example` for a complete example.
+See `projects/demo/infra/.env.example` for a complete example.
 
 ## Dev mode and environment
 

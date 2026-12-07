@@ -16,6 +16,7 @@ accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase 
 Start `accounts` first, then:
 
 ```bash
+cd infra
 cp .env.example .env
 docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve shop-frontend
 ```

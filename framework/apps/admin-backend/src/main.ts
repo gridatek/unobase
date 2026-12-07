@@ -10,8 +10,8 @@
  *   UB_ADMIN_PROJECT=projects/shop npx nx serve admin-backend    # another project's
  *
  * The project: UB_ADMIN_PROJECT, else the demo in this repository, else the current folder. Its settings: the
- * environment's, then the project's (its .env, else .env.example) when it has the project's folder. Its port:
- * UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
+ * environment's, then the project's (its infra/.env, else infra/.env.example) when it has the project's folder. Its
+ * port: UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -30,11 +30,19 @@ const inRepository = existsSync(join(REPOSITORY, 'framework', 'packages', 'core'
 const asked = process.env['UB_ADMIN_PROJECT'];
 const project = inRepository ? resolve(REPOSITORY, asked ?? 'projects/demo') : resolve(asked ?? '.');
 
-/** The project's settings: its .env, else its .env.example; none without its folder (an image, a server). */
+/**
+ * The project's settings: its infra/.env, else its infra/.env.example (unobase.json's `infra` names another folder);
+ * none without its folder (an image, a server).
+ */
 function projectSettings(dir: string): Record<string, string> {
-  const file = [join(dir, '.env'), join(dir, '.env.example')].find((f) => existsSync(f));
+  const settingsFile = join(dir, 'unobase.json');
+  const infra = existsSync(settingsFile)
+    ? ((JSON.parse(readFileSync(settingsFile, 'utf8')) as { infra?: string }).infra ?? 'infra')
+    : 'infra';
+  const file = [join(dir, infra, '.env'), join(dir, infra, '.env.example')].find((f) => existsSync(f));
   if (!file) {
-    if (asked) throw new Error(`No .env or .env.example in ${dir}: set UB_ADMIN_PROJECT to a project's folder`);
+    if (asked)
+      throw new Error(`No ${infra}/.env or .env.example in ${dir}: set UB_ADMIN_PROJECT to a project's folder`);
     return {};
   }
   return Object.fromEntries(

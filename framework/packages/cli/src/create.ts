@@ -41,13 +41,13 @@ export function newProject(
 
 /**
  * The next free project number: one more than the highest used by projects/* (read from the ports of their
- * .env.example, as the demo's 10102 is number 1).
+ * infra/.env.example, as the demo's 10102 is number 1).
  */
 export function nextProjectNumber(projectsDir: string): number {
   let max = 0;
   if (existsSync(projectsDir)) {
     for (const entry of readdirSync(projectsDir)) {
-      const example = join(projectsDir, entry, '.env.example');
+      const example = join(projectsDir, entry, 'infra', '.env.example');
       if (!existsSync(example)) continue;
       const port = Number(parseEnv(readFileSync(example, 'utf8'))['UB_DB_PORT']);
       if (port >= 10100) max = Math.max(max, Math.floor((port - 10000) / 100));
@@ -60,13 +60,14 @@ export function nextProjectNumber(projectsDir: string): number {
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
-    '.env.example': envExample(p),
-    'compose.yaml': compose(p, backend.dir),
+    // The environment: Docker Compose and the settings every part of the project shares.
+    'infra/.env.example': envExample(p),
+    'infra/compose.yaml': compose(p, backend.dir),
     // `unobase dev` runs the backend in backend/, or in the folder named here.
     'unobase.json':
       backend.dir === DEFAULT_BACKEND.dir ? '{}\n' : JSON.stringify({ backend: backend.dir }, null, 2) + '\n',
     ...(p.layout === 'repository'
-      ? { 'project.json': nxProject(p), 'db/project.json': nxDbProject(p) }
+      ? { 'infra/project.json': nxInfraProject(p), 'db/project.json': nxDbProject(p) }
       : {
           'package.json': rootPackage(p, backend),
           // Yarn's own files: its install state, its cache when local.
@@ -91,7 +92,15 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
     'db/seeds/staging/.gitkeep': '',
     'db/seeds/production/.gitkeep': '',
   };
-  return { ...files, ...backendFiles(p, backend) };
+  const backendSide = backendFiles(p, backend);
+  if (p.layout === 'repository') {
+    // The backend `create` makes runs the project in dev mode: `nx run <project>-backend:dev` (unobase dev).
+    const path = `${backend.dir}/project.json`;
+    const nx = JSON.parse(backendSide[path]!) as { targets: Record<string, unknown> };
+    nx.targets = { ...nx.targets, dev: unobaseTarget(p, 'dev', true) };
+    backendSide[path] = JSON.stringify(nx, null, 2) + '\n';
+  }
+  return { ...files, ...backendSide };
 }
 
 export interface CreateResult {
@@ -133,7 +142,7 @@ export function createStandalone(
 function writeProject(dir: string, project: NewProject, backend: BackendChoice): void {
   const files = projectFiles(project, backend);
   // The local .env, like .env.example (gitignored: secrets go there).
-  files['.env'] = files['.env.example']!;
+  files['infra/.env'] = files['infra/.env.example']!;
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
@@ -236,14 +245,15 @@ UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 }
 
 function compose(p: NewProject, backendDir: string): string {
-  // In the repository the image is built from its root (it has the framework); a standalone project is its own root.
+  // Its paths are relative to infra/. In the repository the image is built from its root (it has the framework); a
+  // standalone project is its own root.
   const build =
     p.layout === 'repository'
-      ? `context: ../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
-      : `context: .\n      dockerfile: ${backendDir}/Dockerfile`;
+      ? `context: ../../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
+      : `context: ..\n      dockerfile: ${backendDir}/Dockerfile`;
   // The framework's SQL: in the repository, framework/packages/core/sql; else in @unobase/core (installed by npm install).
   const frameworkSql =
-    p.layout === 'repository' ? '../../framework/packages/core/sql' : './node_modules/@unobase/core/sql';
+    p.layout === 'repository' ? '../../../framework/packages/core/sql' : '../node_modules/@unobase/core/sql';
   return `# Dev mode:         unobase up      (PostgreSQL + migrate + RustFS + Mailpit; run the backend with unobase dev)
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
@@ -256,7 +266,7 @@ x-flyway: &flyway
   command: migrate
   volumes:
     - ${frameworkSql}:/framework:ro
-    - ./db:/db:ro
+    - ../db:/db:ro
   depends_on:
     postgres:
       condition: service_healthy
@@ -410,53 +420,51 @@ volumes:
 `;
 }
 
-function nxProject(p: NewProject): string {
-  const target = (command: string, continuous = false) => ({
+/** A `unobase` command as an Nx target, run in the project's folder. */
+function unobaseTarget(p: NewProject, command: string, continuous = false) {
+  return {
     executor: 'nx:run-commands',
     ...(continuous ? { continuous: true } : {}),
     options: { command: `npx unobase ${command}`, cwd: `projects/${p.name}` },
+  };
+}
+
+const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
+
+/**
+ * The project's environment as an Nx project (`<project>-infra`, in this repository): compose.yaml and .env, and the
+ * targets that start and stop it. Nothing depends on it, and it depends on nothing. The project's folder is no Nx
+ * project: its parts are (infra, db, the backends).
+ */
+function nxInfraProject(p: NewProject): string {
+  return nxJson({
+    name: `${p.name}-infra`,
+    $schema: '../../../node_modules/nx/schemas/project-schema.json',
+    projectType: 'application',
+    tags: [`project:${p.name}`, 'type:infra'],
+    targets: {
+      up: unobaseTarget(p, 'up'),
+      'up-full': unobaseTarget(p, 'up --full'),
+      down: unobaseTarget(p, 'down'),
+    },
   });
-  return (
-    JSON.stringify(
-      {
-        name: p.name,
-        $schema: '../../node_modules/nx/schemas/project-schema.json',
-        projectType: 'application',
-        tags: [`project:${p.name}`],
-        // Its targets run the database's SQL (migrate, api-types --check): a change to it affects them.
-        implicitDependencies: [dbProjectName(p)],
-        targets: {
-          up: target('up'),
-          'up-full': target('up --full'),
-          migrate: target('migrate'),
-          dev: target('dev', true),
-          down: target('down'),
-          'db-reset': target('db-reset'),
-        },
-      },
-      null,
-      2,
-    ) + '\n'
-  );
 }
 
 /**
  * The project's database as an Nx project (`<project>-db`, in this repository): its SQL, which its backends depend on
- * (a change to it affects them). No targets of its own: the project's run them (`nx run <project>:migrate`).
+ * (a change to it affects them), and the targets that apply it.
  */
 function nxDbProject(p: NewProject): string {
-  return (
-    JSON.stringify(
-      {
-        name: dbProjectName(p),
-        $schema: '../../../node_modules/nx/schemas/project-schema.json',
-        projectType: 'library',
-        tags: [`project:${p.name}`, 'type:db'],
-      },
-      null,
-      2,
-    ) + '\n'
-  );
+  return nxJson({
+    name: dbProjectName(p),
+    $schema: '../../../node_modules/nx/schemas/project-schema.json',
+    projectType: 'library',
+    tags: [`project:${p.name}`, 'type:db'],
+    targets: {
+      migrate: unobaseTarget(p, 'migrate'),
+      'db-reset': unobaseTarget(p, 'db-reset'),
+    },
+  });
 }
 
 function readme(p: NewProject, backend: BackendChoice): string {
@@ -476,7 +484,7 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
-- Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
+- Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`infra/.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
 - Everything in Docker, the backend from its image: \`${ub} up --full\`.
 
 ## Add to it

@@ -1,4 +1,4 @@
-# Build context: repository root (see projects/shop/compose.yaml).
+# Build context: repository root (see projects/shop/infra/compose.yaml).
 # Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
 
 FROM node:26-alpine AS deps

@@ -12,10 +12,10 @@ import { CliError, parseEnv } from '../src/project.ts';
 const REPO = resolve(import.meta.dirname, '../../../..');
 let root: string;
 
-/** A copy of what create reads and changes: package.json and the demo's .env.example. */
+/** A copy of what create reads and changes: package.json and the demo's infra/.env.example. */
 before(() => {
   root = mkdtempSync(join(tmpdir(), 'unobase-create-'));
-  for (const file of ['package.json', 'projects/demo/.env.example']) {
+  for (const file of ['package.json', 'projects/demo/infra/.env.example']) {
     cpSync(join(REPO, file), join(root, file));
   }
 });
@@ -50,29 +50,38 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   assert.ok(existsSync(join(root, 'projects/shop/backend/openapi.yaml')));
   assert.ok(!existsSync(join(root, 'projects/shop/api')));
   assert.match(read('projects/shop/db/functions/R__1_010_realtime_authorize.sql'), /private\.realtime_authorize/);
-  const compose = read('projects/shop/compose.yaml');
+  const compose = read('projects/shop/infra/compose.yaml');
   assert.match(compose, /^ {2}migrate-framework:$/m);
-  assert.ok(compose.includes('- ../../framework/packages/core/sql:/framework:ro'));
+  assert.ok(compose.includes('- ../../../framework/packages/core/sql:/framework:ro'));
   assert.match(
     read('projects/shop/backend/Dockerfile'),
     /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m,
   );
   assert.ok(existsSync(join(root, 'projects/shop/db/seeds/local/.gitkeep')));
-  // db/ is an Nx project, which the backend depends on: a change to the SQL affects it.
+  // The project's folder is no Nx project: its parts are. db/, which the backend depends on (a change to the SQL
+  // affects it), with migrate and db-reset; infra/, linked to nothing, with up, up-full and down; the backend runs dev.
+  assert.ok(!existsSync(join(root, 'projects/shop/project.json')));
   const db = JSON.parse(read('projects/shop/db/project.json'));
   assert.deepEqual([db.name, db.tags], ['shop-db', ['project:shop', 'type:db']]);
-  assert.ok(JSON.parse(read('projects/shop/backend/project.json')).implicitDependencies.includes('shop-db'));
-  assert.deepEqual(JSON.parse(read('projects/shop/project.json')).implicitDependencies, ['shop-db']);
+  assert.deepEqual(Object.keys(db.targets), ['migrate', 'db-reset']);
+  const infra = JSON.parse(read('projects/shop/infra/project.json'));
+  assert.deepEqual([infra.name, infra.tags], ['shop-infra', ['project:shop', 'type:infra']]);
+  assert.deepEqual(Object.keys(infra.targets), ['up', 'up-full', 'down']);
+  assert.equal(infra.implicitDependencies, undefined);
+  assert.equal(infra.targets['up'].options.cwd, 'projects/shop');
+  const backendNx = JSON.parse(read('projects/shop/backend/project.json'));
+  assert.ok(backendNx.implicitDependencies.includes('shop-db'));
+  assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
-  const env = parseEnv(read('projects/shop/.env.example'));
-  assert.equal(read('projects/shop/.env'), read('projects/shop/.env.example'));
+  const env = parseEnv(read('projects/shop/infra/.env.example'));
+  assert.equal(read('projects/shop/infra/.env'), read('projects/shop/infra/.env.example'));
   assert.deepEqual(
     [env['UB_BACKEND_PORT'], env['UB_DB_PORT'], env['UB_SMTP_PORT'], env['UB_APP_URL'], env['UB_CORS_ORIGINS']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
   assert.deepEqual([env['UB_DB_NAME'], env['UB_DB_APP_USER']], ['shop', 'shop_app']);
-  assert.match(read('projects/shop/compose.yaml'), /^name: shop$/m);
-  assert.match(read('projects/shop/compose.yaml'), /dockerfile: projects\/shop\/backend\/Dockerfile/);
+  assert.match(read('projects/shop/infra/compose.yaml'), /^name: shop$/m);
+  assert.match(read('projects/shop/infra/compose.yaml'), /dockerfile: projects\/shop\/backend\/Dockerfile/);
   assert.match(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT: '10202'/);
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
   assert.deepEqual(JSON.parse(read('projects/shop/unobase.json')), {});
@@ -82,9 +91,9 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
 });
 
 test('the backend in Docker gets every setting of .env, with what differs inside Docker on top', () => {
-  const backend = parse(read('projects/shop/compose.yaml')).services.backend;
+  const backend = parse(read('projects/shop/infra/compose.yaml')).services.backend;
   assert.deepEqual(backend.env_file, [{ path: '.env', required: false }]);
-  const env = parseEnv(read('projects/shop/.env.example'));
+  const env = parseEnv(read('projects/shop/infra/.env.example'));
   // .env has the host's ports (10201, 10202, 10206): inside Docker, the image's port and the services' own.
   assert.equal(env['UB_BACKEND_PORT'], '10201');
   assert.equal(backend.environment.UB_BACKEND_PORT, '8080');
@@ -100,8 +109,8 @@ test('the backend in Docker gets every setting of .env, with what differs inside
 test('the next project gets the next port block', () => {
   const created = createProject(root, 'my-books');
   assert.equal(created.project.number, 3);
-  assert.equal(parseEnv(read('projects/my-books/.env'))['UB_DB_PORT'], '10302');
-  assert.equal(parseEnv(read('projects/my-books/.env'))['UB_DB_MIGRATION_USER'], 'my_books_owner');
+  assert.equal(parseEnv(read('projects/my-books/infra/.env'))['UB_DB_PORT'], '10302');
+  assert.equal(parseEnv(read('projects/my-books/infra/.env'))['UB_DB_MIGRATION_USER'], 'my_books_owner');
 });
 
 test('a standalone project: its own repository, the @unobase packages from npm', () => {
@@ -112,7 +121,7 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
   // The framework's SQL comes with @unobase/core.
-  assert.ok(file('compose.yaml').includes('- ./node_modules/@unobase/core/sql:/framework:ro'));
+  assert.ok(file('infra/compose.yaml').includes('- ../node_modules/@unobase/core/sql:/framework:ro'));
 
   const pkg = JSON.parse(file('package.json'));
   assert.deepEqual(pkg.workspaces, ['backend']);
@@ -125,9 +134,9 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   const deps = JSON.parse(file('backend/package.json')).dependencies;
   assert.deepEqual(Object.keys(deps).sort(), Object.keys(pkg.dependencies).sort());
   assert.ok(Object.values(deps).every((range) => range === '*'));
-  assert.match(file('compose.yaml'), /context: \.\n\s+dockerfile: backend\/Dockerfile/);
+  assert.match(file('infra/compose.yaml'), /context: \.\.\n\s+dockerfile: backend\/Dockerfile/);
   assert.doesNotMatch(file('backend/Dockerfile'), /framework\//);
-  assert.equal(parseEnv(file('.env'))['UB_BACKEND_PORT'], '10101');
+  assert.equal(parseEnv(file('infra/.env'))['UB_BACKEND_PORT'], '10101');
   assert.match(file('.gitignore'), /^\.env$/m);
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
   assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');

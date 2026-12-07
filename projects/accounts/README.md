@@ -15,6 +15,7 @@ Unobase ([docs/limits.md](../../docs/limits.md)).
 ## Run it
 
 ```bash
+cd infra
 cp .env.example .env
 docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve accounts-frontend
 ```

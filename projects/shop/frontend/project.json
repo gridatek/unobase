@@ -86,6 +86,20 @@
         "staticFilePath": "dist/projects/shop/frontend/browser",
         "spa": true
       }
+    },
+    "api-types": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types",
+        "cwd": "projects/shop"
+      }
+    },
+    "api-types-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types --check",
+        "cwd": "projects/shop"
+      }
     }
   }
 }

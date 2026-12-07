@@ -43,6 +43,14 @@
         "command": "tsc -p tsconfig.json",
         "cwd": "projects/accounts/backend"
       }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "npx unobase dev",
+        "cwd": "projects/accounts"
+      }
     }
   }
 }
