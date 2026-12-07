@@ -5,8 +5,9 @@ name: Publish the backend packages, the admin and the CLI
 # Trigger: push a tag v<version> matching the version of each framework/<package>/package.json:
 #   git tag v0.1.0 && git push origin v0.1.0
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
-# Auth: npm trusted publishing (OIDC), set up in each package's settings on npmjs.com. The first version of a new
-# package name is published with a temporary token instead (docs/cli.md).
+# Auth: npm trusted publishing (OIDC), set up in each package's settings on npmjs.com. npm offers it only on a package
+# that exists: the first version of a new package name is published with the NPM_TOKEN secret, an npm token with
+# write access to @unobase (docs/cli.md). Without the secret, trusted publishing only.
 
 on:
   push:
@@ -75,9 +76,21 @@ jobs:
           test -f my-app/db/migrations/V8__create_user_roles.sql
           grep -q '"@unobase/core": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/backend/package.json
 
-      # In order: each package after the ones it depends on (exactly this version of them).
+      # In order: each package after the ones it depends on (exactly this version of them). A version already on npm
+      # is skipped, so that a release that failed half way can run again.
       - name: Publish to npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ -n "$NPM_TOKEN" ]; then
+            # Read by npm from the environment (not written out): used where trusted publishing isn't set up yet.
+            echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' >> ~/.npmrc
+          fi
           for package in core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
+            if npm view "@unobase/$package@$version" version > /dev/null 2>&1; then
+              echo "@unobase/$package@$version is on npm already"
+              continue
+            fi
             npm publish --provenance --access public ./dist-packages/$package
           done

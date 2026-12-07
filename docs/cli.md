@@ -130,14 +130,7 @@ node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
 - **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
 - **Releasing:** set the version in every `framework/packages/<package>/package.json` (the backend packages and the CLI) and in `framework/apps/admin-backend/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance.
-- **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub. npm only offers it on a package that exists, so the **first version** of each is published from a developer's machine with a temporary token, then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com:
-
-```bash
-node tools/stage-packages.ts
-for p in core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
-  npm publish --access public ./dist-packages/$p      # in this order: each after the ones it depends on
-done
-```
+- **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub once it is set up. npm only offers it on a package that exists, so the **first version** of a new package is published by the same workflow with the `NPM_TOKEN` secret: an npm access token (granular, read and write on the `@unobase` scope, allowed to publish without two-factor). Then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com, and the secret can go. A version already on npm is skipped: a release that failed half way runs again.
 
 ## Later
 
