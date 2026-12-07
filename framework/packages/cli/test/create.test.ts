@@ -58,6 +58,11 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
     /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m,
   );
   assert.ok(existsSync(join(root, 'projects/shop/db/seeds/local/.gitkeep')));
+  // db/ is an Nx project, which the backend depends on: a change to the SQL affects it.
+  const db = JSON.parse(read('projects/shop/db/project.json'));
+  assert.deepEqual([db.name, db.tags], ['shop-db', ['project:shop', 'type:db']]);
+  assert.ok(JSON.parse(read('projects/shop/backend/project.json')).implicitDependencies.includes('shop-db'));
+  assert.deepEqual(JSON.parse(read('projects/shop/project.json')).implicitDependencies, ['shop-db']);
 
   const env = parseEnv(read('projects/shop/.env.example'));
   assert.equal(read('projects/shop/.env'), read('projects/shop/.env.example'));

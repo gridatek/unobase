@@ -1,0 +1,9 @@
+{
+  "name": "demo-db",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "tags": [
+    "project:demo",
+    "type:db"
+  ]
+}

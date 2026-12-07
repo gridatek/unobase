@@ -17,7 +17,8 @@
     "email",
     "openapi",
     "admin",
-    "fastify"
+    "fastify",
+    "helpdesk-db"
   ],
   "targets": {
     "serve": {

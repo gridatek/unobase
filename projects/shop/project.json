@@ -5,6 +5,9 @@
   "tags": [
     "project:shop"
   ],
+  "implicitDependencies": [
+    "shop-db"
+  ],
   "targets": {
     "up": {
       "executor": "nx:run-commands",

@@ -5,6 +5,9 @@
   "tags": [
     "project:demo"
   ],
+  "implicitDependencies": [
+    "demo-db"
+  ],
   "targets": {
     "up": {
       "executor": "nx:run-commands",
