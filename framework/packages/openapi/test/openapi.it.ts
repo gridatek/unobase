@@ -21,7 +21,7 @@ let dev: RunningServer;
 let prod: RunningServer;
 
 /** The demo's own spec (docs/openapi.md, "Custom endpoints"). */
-const DEMO_API = fileURLToPath(new URL('../../../../projects/demo/api', import.meta.url));
+const DEMO_SPEC = fileURLToPath(new URL('../../../../projects/demo/backend/openapi.yaml', import.meta.url));
 
 before(async () => {
   db = await startDatabase();
@@ -49,7 +49,7 @@ before(async () => {
   );
   await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_API_LOCATION: DEMO_API }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_OPENAPI_FILE: DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
 
@@ -317,7 +317,10 @@ test('a project spec that breaks a rule stops the backend from starting', async 
   try {
     writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /auth/me: { get: { responses: {} } }', ''].join('\n'));
     await assert.rejects(
-      start({ env: { ...db.env(), UB_DEV_MODE: 'false', UB_API_LOCATION: folder }, handleSignals: false }),
+      start({
+        env: { ...db.env(), UB_DEV_MODE: 'false', UB_OPENAPI_FILE: join(folder, 'openapi.yaml') },
+        handleSignals: false,
+      }),
       /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
     );
   } finally {

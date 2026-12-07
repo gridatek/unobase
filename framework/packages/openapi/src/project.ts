@@ -1,15 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { parse } from 'yaml';
 
 /**
- * The project's own spec (docs/openapi.md, "Custom endpoints"): `<UB_API_LOCATION>/openapi.yaml`, written by
- * hand, describing the project's routes. Checked when the backend starts and merged into `/openapi.json`, with the
+ * The project's own spec (docs/openapi.md, "Custom endpoints"): the backend's `openapi.yaml` (`UB_OPENAPI_FILE`),
+ * written by hand, describing its routes. Checked when the backend starts and merged into `/openapi.json`, with the
  * rules below.
  */
-
-export const PROJECT_SPEC_FILE = 'openapi.yaml';
 
 /**
  * `/rpc/<name>`: an RPC function moved to the backend's code (docs/architecture.md, "Where the logic lives"). The only
@@ -74,8 +71,7 @@ function refs(value: unknown, out: string[] = []): string[] {
  * Reads and checks the project's spec against the framework's fixed spec. Returns null when the file doesn't exist
  * (a project without documented custom endpoints); throws {@link ProjectSpecError} when it breaks a rule.
  */
-export function loadProjectSpec(location: string, framework: Document): ProjectSpec | null {
-  const file = join(location, PROJECT_SPEC_FILE);
+export function loadProjectSpec(file: string, framework: Document): ProjectSpec | null {
   if (!existsSync(file)) return null;
   let raw: unknown;
   try {
@@ -201,8 +197,7 @@ export function compareRoutes(project: ProjectSpec | null, routes: { method: str
   }
   const warnings: string[] = [];
   for (const [key, route] of actual) {
-    if (!described.has(key))
-      warnings.push(`route ${route} is not described in the project spec (api/${PROJECT_SPEC_FILE})`);
+    if (!described.has(key)) warnings.push(`route ${route} is not described in the project spec (openapi.yaml)`);
   }
   for (const key of described) {
     if (!actual.has(key))

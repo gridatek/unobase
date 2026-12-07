@@ -16,15 +16,15 @@ export function openapi(): Piece {
     isOpen: (path) => path === '/openapi.json' || path === '/docs',
     setup({ config }) {
       // The project's own spec: refuse to start when it breaks a rule, in both modes.
-      loadProjectSpec(config.api.location, fixedSpec());
+      loadProjectSpec(config.api.spec, fixedSpec());
     },
     routes({ app, config, db, functions }) {
-      if (config.devMode) openApiRoutes(app, db, functions!, config.api.location);
+      if (config.devMode) openApiRoutes(app, db, functions!, config.api.spec);
     },
     start({ config, log, projectRoutes }) {
       // The project's routes and its spec in step: only warnings.
       if (!config.devMode) return;
-      for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), projectRoutes())) {
+      for (const warning of compareRoutes(loadProjectSpec(config.api.spec, fixedSpec()), projectRoutes())) {
         log(`warning: ${warning}`);
       }
     },

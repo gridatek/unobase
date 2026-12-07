@@ -32,12 +32,12 @@ export function fixedSpec(): Document {
 
 /**
  * The OpenAPI document: the framework's fixed spec (framework/spec/openapi.yaml), one path per exposed SQL function,
- * built by framework/spec/openapi-functions.sql, and the project's own spec (`<apiLocation>/openapi.yaml`, when it
+ * built by framework/spec/openapi-functions.sql, and the backend's own spec (its `openapi.yaml`, when it
  * exists).
  */
-export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLocation?: string): Promise<Document> {
+export async function openApiDocument(db: Db, functions: FunctionRegistry, backendSpec?: string): Promise<Document> {
   const document = fixedSpec();
-  const project = apiLocation ? loadProjectSpec(apiLocation, document) : null;
+  const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
   const names = [...(await functions.all()).keys()].sort();
   const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(names)])) as unknown as [
     { document: string },
@@ -54,7 +54,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLo
  * `GET /openapi.json` and `GET /docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
  * Built on every request: it always matches the current functions.
  */
-export function openApiRoutes(app: Router, db: Db, functions: FunctionRegistry, apiLocation: string): void {
-  app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, apiLocation)));
+export function openApiRoutes(app: Router, db: Db, functions: FunctionRegistry, backendSpec: string): void {
+  app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, backendSpec)));
   app.get('/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

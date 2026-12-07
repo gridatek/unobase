@@ -42,7 +42,7 @@ What a project gets:
 | `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
 | `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
-| `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
+| `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `unobase.json`, `README.md` | The project's CLI settings (empty at first); how to run and grow it |
 | `project.json` | Inside this repository: the Nx targets (`nx run my-shop:dev`, …) |
 
@@ -105,7 +105,7 @@ Optional, next to `compose.yaml`. The demo's:
 | Field | Used by |
 |---|---|
 | `apiTypes.out`, `apiTypes.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
-| `apiTypes.endpoints` | `api-types`: the name of the endpoint map, from `api/openapi.yaml` (flag `--endpoints`) |
+| `apiTypes.endpoints` | `api-types`: the name of the endpoint map, from the backend's `openapi.yaml` (flag `--endpoints`) |
 | `backend` | `dev`: the backend's folder, when it isn't `backend` (`new backend --dir`) |
 
 ## Publishing

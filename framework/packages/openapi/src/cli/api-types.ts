@@ -1,13 +1,13 @@
 /**
  * Writes the TypeScript types of a project's exposed SQL functions (docs/openapi.md, "TypeScript types for the
  * client"), from its local database, and with --endpoints the types of its own endpoints, from its spec
- * (UB_API_LOCATION/openapi.yaml, docs/openapi.md, "Custom endpoints"):
+ * (the backend's openapi.yaml, UB_OPENAPI_FILE, docs/openapi.md, "Custom endpoints"):
  *
  *   node framework/packages/openapi/src/cli/api-types.ts --out <file.ts> --name <FunctionMapName>
  *     [--endpoints <EndpointMapName>] [--command "<how to rerun>"]
  *
  * The database comes from the usual variables (UB_DB_HOST, UB_DB_PORT, UB_DB_NAME, UB_DB_APP_USER, UB_DB_APP_PASSWORD); a project's
- * Nx target sets them and UB_API_LOCATION (projects/demo/project.json: demo:api-types). No backend has to be
+ * Nx target sets them and UB_OPENAPI_FILE (projects/demo/project.json: demo:api-types). No backend has to be
  * running.
  * With --check, writes nothing and fails if the file is not up to date (CI).
  */
@@ -47,15 +47,15 @@ const config = loadConfig({
 const db = createDb(config.db);
 let source: string;
 try {
-  const spec = values.endpoints ? loadProjectSpec(config.api.location, fixedSpec()) : null;
+  const spec = values.endpoints ? loadProjectSpec(config.api.spec, fixedSpec()) : null;
   if (values.endpoints && !spec) {
-    throw new Error(`--endpoints: no project spec at ${config.api.location}/openapi.yaml (UB_API_LOCATION)`);
+    throw new Error(`--endpoints: no spec at ${config.api.spec} (UB_OPENAPI_FILE)`);
   }
   const functions = new FunctionRegistry(db, { checkIntervalMs: null });
   const document = (await openApiDocument(
     db,
     functions,
-    values.endpoints ? config.api.location : undefined,
+    values.endpoints ? config.api.spec : undefined,
   )) as ApiDocument;
   source = generateApiTypes(document, {
     name: values.name,

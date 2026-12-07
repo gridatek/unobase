@@ -136,7 +136,7 @@ test('untyped client calls any function by name', async () => {
   expect((error as UnobaseError).status).toBe(404);
 });
 
-test('custom endpoints, typed by the project spec (api/openapi.yaml)', async () => {
+test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async () => {
   const client = await loggedIn();
   const one = await client.rpc('create_project', { project_name: 'one' });
   await client.rpc('create_project', { project_name: 'two' });

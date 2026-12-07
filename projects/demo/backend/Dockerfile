@@ -48,15 +48,14 @@ COPY framework/sql framework/sql
 COPY framework/spec framework/spec
 COPY projects/demo/backend/package.json projects/demo/backend/package.json
 COPY projects/demo/backend/src projects/demo/backend/src
+COPY projects/demo/backend/openapi.yaml projects/demo/backend/openapi.yaml
 COPY projects/demo/db db
-COPY projects/demo/api api
 # A fixed user id (10001), the owner of the storage volume (docs/backend.md).
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
     && mkdir -p /app/data/storage && chown -R app:app /app/data
 ENV UB_DEV_MODE=false \
     UB_BACKEND_PORT=8080 \
     UB_DB_LOCATION=/app/db \
-    UB_API_LOCATION=/app/api \
     UB_STORAGE_LOCAL_PATH=/app/data/storage
 USER app
 EXPOSE 8080
