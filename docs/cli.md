@@ -24,7 +24,7 @@ npm install                                 # the @unobase packages and the unob
 npx unobase dev
 ```
 
-`my-app/` gets a `package.json` (the backend is an npm workspace, `@unobase/cli` a dev dependency), a `.gitignore`, and a Dockerfile built from the project folder. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them.
+`my-app/` gets a `package.json` (the backend is an npm workspace, `@unobase/cli` a dev dependency; it has the versions of everything the backend uses, which lists them at `*`: [Versions](backend.md#versions)), a `.gitignore`, and a Dockerfile built from the project folder. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them.
 
 **Inside this repository** (`projects/<name>`):
 
@@ -59,7 +59,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 - **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
 - **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `compose.yaml`'s backend image keeps building `backend/`, to change by hand.
-- It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the npm workspaces. The folder must not exist. Then: `npm install`.
+- It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the npm workspaces. Outside this repository, the project's `package.json` also gets the versions of what the backend uses and it lacked (those already there are kept); the backend lists them at `*`. The folder must not exist. Then: `npm install`.
 
 ## Running a project
 

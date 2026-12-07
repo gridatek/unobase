@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -14,6 +14,7 @@ import {
   LIBRARIES,
   newBackend,
   parsePieces,
+  projectVersions,
   PIECES,
 } from '../src/backend.ts';
 import { createStandalone, newProject, VERSION } from '../src/create.ts';
@@ -56,14 +57,18 @@ test('a backend with some pieces: only their packages, imports and settings', ()
     '@unobase/rpc',
     '@unobase/storage',
     '@unobase/hono',
-    // The libraries of these packages, sorted: the builder's versions.
+    // The libraries of these packages, sorted.
     '@hono/node-server',
     'aws4fetch',
     'hono',
     'postgres',
   ]);
-  assert.equal(pkg.dependencies['postgres'], '^4.2.0');
-  assert.equal(pkg.dependencies['@unobase/rpc'], `^${VERSION}`);
+  // At `*`: the versions are the project's root package.json's, the builder's.
+  assert.ok(Object.values(pkg.dependencies).every((range) => range === '*'));
+  const versions = projectVersions({ framework: 'hono', pieces: ['rpc', 'storage'] });
+  assert.equal(versions.dependencies['postgres'], '^4.2.0');
+  assert.equal(versions.dependencies['@unobase/rpc'], `^${VERSION}`);
+  assert.deepEqual(Object.keys(versions.dependencies), Object.keys(pkg.dependencies));
   const main = files['api-server/src/main.ts']!;
   assert.match(main, /^import \{ createBackend \} from '@unobase\/core';$/m);
   assert.match(main, /^import \{ serve, unobase \} from '@unobase\/hono';$/m);
@@ -187,11 +192,24 @@ test('unobase new backend in a project: another folder, the workspaces and unoba
   const project = loadProject(dir);
   assert.throws(() => newBackend(project, backendChoice({}), null), /backend\/ already exists/);
 
-  const created = newBackend(project, backendChoice({ with: 'rpc', dir: 'api-server' }), null);
+  // The builder chose another version of a library: the new backend keeps it.
+  const rootFile = join(dir, 'package.json');
+  const root = JSON.parse(readFileSync(rootFile, 'utf8'));
+  root.dependencies['postgres'] = '^4.3.0';
+  writeFileSync(rootFile, JSON.stringify(root, null, 2) + '\n');
+
+  const created = newBackend(project, backendChoice({ framework: 'express', with: 'rpc', dir: 'api-server' }), null);
   assert.equal(created.dir, join(dir, 'api-server'));
   assert.ok(existsSync(join(dir, 'api-server', 'src', 'main.ts')));
   assert.ok(!existsSync(join(dir, 'api-server', 'project.json')), 'no Nx files outside the repository');
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).workspaces, ['backend', 'api-server']);
+  const after = JSON.parse(readFileSync(rootFile, 'utf8'));
+  assert.deepEqual(after.workspaces, ['backend', 'api-server']);
+  // What the new backend uses and the root didn't have: its versions, at the root.
+  assert.equal(after.dependencies['@unobase/express'], `^${VERSION}`);
+  assert.equal(after.dependencies['express'], '^5.3.0');
+  assert.equal(after.devDependencies['@types/express'], '^5.0.6');
+  assert.equal(after.dependencies['postgres'], '^4.3.0');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'api-server', 'package.json'), 'utf8')).dependencies['express'], '*');
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'unobase.json'), 'utf8')), { backend: 'api-server' });
   assert.equal(loadProject(dir).settings.backend, 'api-server');
   assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_BACKEND_PORT: '10101'/);

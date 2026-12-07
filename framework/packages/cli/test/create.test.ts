@@ -100,8 +100,14 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   const pkg = JSON.parse(file('package.json'));
   assert.deepEqual(pkg.workspaces, ['backend']);
   assert.equal(pkg.devDependencies['@unobase/cli'], `^${VERSION}`);
+  // The versions are the project's root package.json's; the backend lists what it uses at `*`.
+  assert.deepEqual(
+    [pkg.dependencies['@unobase/core'], pkg.dependencies['@unobase/admin'], pkg.dependencies['better-auth']],
+    [`^${VERSION}`, `^${VERSION}`, '^1.7.29'],
+  );
   const deps = JSON.parse(file('backend/package.json')).dependencies;
-  assert.deepEqual([deps['@unobase/core'], deps['@unobase/admin']], [`^${VERSION}`, `^${VERSION}`]);
+  assert.deepEqual(Object.keys(deps).sort(), Object.keys(pkg.dependencies).sort());
+  assert.ok(Object.values(deps).every((range) => range === '*'));
   assert.match(file('compose.yaml'), /context: \.\n\s+dockerfile: backend\/Dockerfile/);
   assert.doesNotMatch(file('backend/Dockerfile'), /framework\//);
   assert.equal(parseEnv(file('.env'))['UB_BACKEND_PORT'], '10101');
