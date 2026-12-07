@@ -3,22 +3,24 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
+/** A message of a ticket. */
 export interface MessageRow {
-  id: string | null;
-  ticket_id: string | null;
-  from_agent: boolean | null;
-  mine: boolean | null;
-  body: string | null;
-  created_at: string | null;
+  id: string;
+  ticket_id: string;
+  from_agent: boolean;
+  mine: boolean;
+  body: string;
+  created_at: string;
 }
 
+/** A ticket. */
 export interface TicketRow {
-  id: string | null;
-  subject: string | null;
-  status: string | null;
+  id: string;
+  subject: string;
+  status: string;
   customer_email: string | null;
-  created_at: string | null;
-  updated_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<HelpdeskFunctions>). */

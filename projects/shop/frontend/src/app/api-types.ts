@@ -3,25 +3,27 @@
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
+/** An order, with its product. */
 export interface OrderLine {
-  id: string | null;
-  product_id: string | null;
-  product_name: string | null;
-  quantity: number | null;
-  total_cents: number | null;
-  status: string | null;
+  id: string;
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  total_cents: number;
+  status: string;
   buyer_email: string | null;
-  created_at: string | null;
-  updated_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
+/** A product, with its picture's path. */
 export interface Product {
-  id: string | null;
-  name: string | null;
-  description: string | null;
-  price_cents: number | null;
+  id: string;
+  name: string;
+  description: string;
+  price_cents: number;
   image_path: string | null;
-  created_at: string | null;
+  created_at: string;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<ShopFunctions>). */

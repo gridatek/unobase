@@ -156,7 +156,7 @@ export class App implements OnInit, OnDestroy {
     const ticket = this.ticket();
     if (!ticket) return;
     await this.run(async () => {
-      await this.client.rpc('reply', { ticket_id: ticket.id!, body: this.replyBody() });
+      await this.client.rpc('reply', { ticket_id: ticket.id, body: this.replyBody() });
       this.replyBody.set('');
       await this.loadMessages();
     });
@@ -166,7 +166,7 @@ export class App implements OnInit, OnDestroy {
     const ticket = this.ticket();
     if (!ticket) return;
     await this.run(async () => {
-      this.ticket.set(await this.client.rpc('close_ticket', { ticket_id: ticket.id! }));
+      this.ticket.set(await this.client.rpc('close_ticket', { ticket_id: ticket.id }));
       await this.loadTickets();
     });
   }
@@ -190,7 +190,7 @@ export class App implements OnInit, OnDestroy {
 
   private async loadMessages(): Promise<void> {
     const ticket = this.ticket();
-    if (ticket) this.messages.set(await this.client.rpc('ticket_messages', { ticket_id: ticket.id! }));
+    if (ticket) this.messages.set(await this.client.rpc('ticket_messages', { ticket_id: ticket.id }));
   }
 
   private async reloadTicket(): Promise<void> {

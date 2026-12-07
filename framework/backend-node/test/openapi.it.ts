@@ -31,6 +31,24 @@ before(async () => {
   await db.owner`CREATE FUNCTION public.numbers() RETURNS TABLE (num integer)
     LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
   await db.owner`CREATE FUNCTION public.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
+  // Hints in comments (docs/openapi.md): @not-null and @schema, on a composite type, its columns, and functions.
+  await db.owner`CREATE TYPE private.hinted AS (id uuid, label text, tags jsonb, note text)`;
+  await db.owner`COMMENT ON TYPE private.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
+  await db.owner`COMMENT ON COLUMN private.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
+  await db.owner`CREATE FUNCTION public.hinted() RETURNS private.hinted LANGUAGE sql
+    AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::private.hinted $$`;
+  await db.owner`CREATE FUNCTION public.tagged() RETURNS TABLE (name text, tags jsonb, note text) LANGUAGE sql
+    AS $$ SELECT 'b', CAST('["y"]' AS jsonb), NULL $$`;
+  await db.owner`COMMENT ON FUNCTION public.tagged() IS
+    E'Tagged rows.\\n@not-null name, tags\\n@schema tags {"type": "array", "items": {"type": "string"}}'`;
+  await db.owner`CREATE FUNCTION public.settings() RETURNS jsonb LANGUAGE sql
+    AS $$ SELECT CAST('{"theme": "dark"}' AS jsonb) $$`;
+  const settings = '{"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
+  await db.owner.unsafe(
+    `COMMENT ON FUNCTION public.settings() IS E'The settings.\\n\\nOne object.\\n@schema ${settings}'`,
+  );
+  await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
+  await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_API_LOCATION: DEMO_API }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -78,15 +96,61 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
   const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
   assert.deepEqual(functions.sort(), [
     '/rpc/admin_overview',
+    '/rpc/broken',
     '/rpc/create_project',
     '/rpc/delete_project',
     '/rpc/hello',
+    '/rpc/hinted',
     '/rpc/list_my_projects',
     '/rpc/my_profile',
     '/rpc/numbered',
     '/rpc/numbers',
     '/rpc/set_avatar',
+    '/rpc/settings',
+    '/rpc/tagged',
   ]);
+});
+
+test('hints in comments: @not-null and @schema, removed from the descriptions', async () => {
+  const doc = await document();
+  const operation = (name: string) => doc.paths[`/rpc/${name}`].post;
+  const result = (name: string) => operation(name).responses['200'].content['application/json'].schema;
+  const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
+  const tags = { type: 'array', items: { type: 'string' } };
+
+  // A composite type: @not-null on the type, @schema on a jsonb field.
+  assert.deepEqual(doc.components.schemas['private.hinted'], {
+    type: 'object',
+    description: 'A hinted row.',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      label: { type: 'string' },
+      tags: { ...tags, description: 'Its tags.' },
+      note: nullable({ type: 'string' }),
+    },
+    required: ['id', 'label', 'tags', 'note'],
+    additionalProperties: false,
+  });
+  // RETURNS TABLE: @not-null and @schema col on the function.
+  assert.deepEqual(result('tagged'), {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { name: { type: 'string' }, tags, note: nullable({ type: 'string' }) },
+      required: ['name', 'tags', 'note'],
+      additionalProperties: false,
+    },
+  });
+  assert.equal(operation('tagged').description, 'Tagged rows.');
+  // A jsonb result: @schema on the function.
+  assert.deepEqual(
+    result('settings'),
+    nullable({ type: 'object', properties: { theme: { type: 'string' } }, required: ['theme'] }),
+  );
+  assert.equal(operation('settings').summary, 'The settings.');
+  assert.equal(operation('settings').description, 'The settings.\n\nOne object.');
+  // Not JSON: said, without breaking the document.
+  assert.deepEqual(result('broken'), nullable({ description: 'Not JSON: the @schema in this comment' }));
 });
 
 test('RETURNS TABLE: an array of rows of its columns (each may be null), or of values for one column', async () => {
@@ -223,6 +287,9 @@ test('the generated schemas are valid and match what the functions return', asyn
     ['delete_project', { project_id: randomUUID() }],
     ['numbered', {}],
     ['numbers', {}],
+    ['hinted', {}],
+    ['tagged', {}],
+    ['settings', {}],
   ] as const) {
     const check = resultSchema(name);
     const value = await call(name, args);

@@ -78,8 +78,8 @@ export class App implements OnInit, OnDestroy {
     return this.client.storage.publicUrl(path);
   }
 
-  protected price(cents: number | null): string {
-    return `${((cents ?? 0) / 100).toFixed(2)} €`;
+  protected price(cents: number): string {
+    return `${(cents / 100).toFixed(2)} €`;
   }
 
   protected async login(): Promise<void> {
@@ -92,7 +92,7 @@ export class App implements OnInit, OnDestroy {
 
   protected async order(product: Product): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('place_order', { product_id: product.id!, quantity: 1 });
+      await this.client.rpc('place_order', { product_id: product.id, quantity: 1 });
       this.notice.set(`Ordered: ${product.name}. A confirmation email is on its way.`);
       await this.loadOrders();
     });
@@ -116,7 +116,7 @@ export class App implements OnInit, OnDestroy {
 
   protected async setStatus(order: OrderLine, status: string): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('set_order_status', { order_id: order.id!, status });
+      await this.client.rpc('set_order_status', { order_id: order.id, status });
       await this.loadOrders();
     });
   }

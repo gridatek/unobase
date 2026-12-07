@@ -44,11 +44,12 @@ A request whose token the backend refused (expired, forged, or of a session ende
 - **Fixed:** `RETURNS TABLE (…)` is exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types` ([backend.md](backend.md)). accounts' admin functions use it, without a migration.
 - **Still:** OUT arguments aren't exposed (a single OUT argument returns a bare value, several a record): use `RETURNS TABLE`, or a row type.
 
-### Generated types: every field of a composite type may be null
+### Generated types: every field of a composite type was nullable (fixed)
 
-PostgreSQL has no `NOT NULL` on a composite type's fields, so `unobase api-types` types them all `| null`, and `jsonb` as `unknown`. The frontends fill with `!`, `?? 0` and casts (`order.id!`, `user.app_roles as AppRole[]`).
+PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns, so `unobase api-types` typed them all `| null`, and `jsonb` as `unknown`. The frontends filled in with `!`, `?? 0` and casts (`order.id!`, `user.app_roles as AppRole[]`).
 
-- **Fix:** a way to say a field is never null, e.g. a comment on the type's field (`COMMENT ON COLUMN private.product.name IS '@not-null …'`) read by `api-types`; and a JSON schema for a `jsonb` result, the same way.
+- **Fixed:** hints in the comments, `@not-null` and `@schema` ([openapi.md](openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them; their frontends have no `!` or casts left for API values.
+- **Still:** a hint is a promise; nothing checks that the function keeps it.
 
 ### Reading a user's email address needed `SECURITY DEFINER` (fixed)
 
