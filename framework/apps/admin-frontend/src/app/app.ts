@@ -1,8 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { UnobaseError } from '@unobase/client';
 
-import { AdminApi, AdminError } from './admin-api';
-import { auth, Login } from './login';
+import { AdminApi } from './admin-api';
+import { Api } from './api';
+import { Login } from './login';
 
 /** What the backend says of this visitor: the admin, a login to do, an account without the admin role… */
 type Access = 'checking' | 'admin' | 'login' | 'forbidden' | 'unreachable';
@@ -58,24 +60,26 @@ export class App {
   /** Logged in on this app (not just dev mode from this machine): the logout button. */
   protected readonly loggedIn = signal(false);
   private readonly api = inject(AdminApi);
+  private readonly auth = inject(Api).client.auth;
 
   constructor() {
     void this.check();
   }
 
   protected async check(): Promise<void> {
+    // First: back from the login server (external mode), the client takes its token; else, the session cookie's user.
+    this.loggedIn.set((await this.auth.me().catch(() => null)) !== null);
     try {
       this.project.set((await this.api.overview()).project);
       this.access.set('admin');
     } catch (e) {
-      const status = e instanceof AdminError ? e.status : 0;
+      const status = e instanceof UnobaseError ? e.status : 0;
       this.access.set(status === 401 ? 'login' : status === 403 ? 'forbidden' : 'unreachable');
     }
-    this.loggedIn.set((await auth.me().catch(() => null)) !== null);
   }
 
   protected async logout(): Promise<void> {
-    await auth.logout();
+    await this.auth.logout();
     this.project.set('');
     await this.check();
   }

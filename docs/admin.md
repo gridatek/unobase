@@ -35,7 +35,7 @@ Then open http://localhost:10090: in dev mode, the admin opens without logging i
 
 - **The admin backend's settings are the project's:** its `.env`, else `.env.example` (`UB_ADMIN_PROJECT`, the demo by default), environment variables winning. Its port is the one the project's block keeps for it, ending in **08** (10108 for the demo, 10308 for the shop), or `UB_ADMIN_BACKEND_PORT`.
 - **The project's database must be up** (`unobase up`), with its migrations applied. The project's backend doesn't need to run.
-- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces. Its image: `docker build -f framework/apps/admin-backend/Dockerfile .` from the repository root, run with the project's settings (database, `UB_AUTH_SECRET`, `UB_APP_URL`…), port 8080. Serve the admin frontend's build on the same host, `/admin` and `/auth` going to it, so that the session cookie goes with the calls.
+- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces. Its image: `docker build -f framework/apps/admin-backend/Dockerfile .` from the repository root, run with the project's settings (database, `UB_AUTH_SECRET`, `UB_APP_URL`…), port 8080. The admin frontend is built like the project frontends: its image (`docker build -f framework/apps/admin-frontend/Dockerfile .`, nginx) forwards `/admin` and `/auth` to `admin-backend:8080`, on the same origin. Its `config.json` says where the backend is (`UB_BACKEND_URL` for the image, written at start; empty: the same origin), and in external mode its client at the login server (`UB_AUTH_CLIENT_ID`) — [deployment.md](deployment.md).
 - **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs.
 
 | Page | Shows | Actions |
@@ -52,7 +52,7 @@ The project's backend serves it (`framework/packages/admin/src/routes.ts`): `/ad
 `/admin/users/{id}/roles`, `/admin/jobs`, `/admin/jobs/{id}/retry`, `/admin/schedules`, `/admin/files`.
 
 - **For a user of the project with the `admin` role** (decided 2026-12-07), logged in like any user: in the admin
-  frontend (email and password, then two-factor if on), or with a token. Not logged in: 401; without the role: 403.
+  frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.
   Give the role like any other ([authentication.md](authentication.md#roles)):
   `SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';`
 - **In dev mode, from this machine, without logging in:** requests from a loopback address (`127.0.0.1`, `::1`).
@@ -67,6 +67,4 @@ Decided with the first step, built when it has proven useful:
 1. **Admin accounts apart from the app's users**, if the `admin` role proves too little: the builder of a game may
    not want to be one of its players. Until then (decided 2026-12-07), the admin is a user of the project with the
    `admin` role, and each action is done as that user.
-2. **External mode in the admin frontend:** its login is email and password; a project logging in on a login server
-   (the shop) uses the admin in dev mode for now.
-3. **Staff of an app** (support, moderators) get the project's own pages, built on its roles.
+2. **Staff of an app** (support, moderators) get the project's own pages, built on its roles.

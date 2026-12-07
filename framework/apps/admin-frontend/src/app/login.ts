@@ -1,11 +1,13 @@
-import { Component, output, signal } from '@angular/core';
+import { Component, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { createClient, type LoginResult } from '@unobase/client';
+import type { LoginResult } from '@unobase/client';
 
-/** The backend's auth, on this app's origin: the session is a cookie, sent with the admin API's calls. */
-export const auth = createClient().auth;
+import { Api, EXTERNAL_AUTH } from './api';
 
-/** The login of a project's user with the admin role (docs/admin.md): email and password, then two-factor if on. */
+/**
+ * The login of a project's user with the admin role (docs/admin.md): email and password, then two-factor if on; in
+ * external mode (docs/external-auth.md), at the login server.
+ */
 @Component({
   selector: 'app-login',
   imports: [FormsModule],
@@ -13,7 +15,9 @@ export const auth = createClient().auth;
     <form class="login" (ngSubmit)="submit()">
       <h2>Log in</h2>
       <p class="muted">A user of the project with the admin role.</p>
-      @if (ticket()) {
+      @if (externalAuth) {
+        <!-- The login server's page, then back here. -->
+      } @else if (ticket()) {
         <label
           >Code from the authenticator app <input name="code" [(ngModel)]="code" autocomplete="one-time-code"
         /></label>
@@ -32,22 +36,29 @@ export const auth = createClient().auth;
 })
 export class Login {
   readonly loggedIn = output<void>();
+  protected readonly externalAuth = inject(EXTERNAL_AUTH);
   protected email = '';
   protected password = '';
   protected code = '';
   protected readonly ticket = signal<string | null>(null);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
+  private readonly auth = inject(Api).client.auth;
 
   protected async submit(): Promise<void> {
     this.busy.set(true);
     this.error.set('');
     try {
+      if (this.externalAuth) {
+        // The page leaves for the login server, and comes back logged in.
+        await this.auth.login();
+        return;
+      }
       const ticket = this.ticket();
       if (ticket) {
-        await auth.verifyTwoFactor(ticket, { code: this.code.trim() });
+        await this.auth.verifyTwoFactor(ticket, { code: this.code.trim() });
       } else {
-        const result: LoginResult = await auth.login(this.email.trim(), this.password);
+        const result: LoginResult = await this.auth.login(this.email.trim(), this.password);
         if ('ticket' in result) {
           this.ticket.set(result.ticket);
           return;
