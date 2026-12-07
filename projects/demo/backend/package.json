@@ -18,6 +18,8 @@
     "@unobase/email": "*",
     "@unobase/openapi": "*",
     "@unobase/admin": "*",
+    "@unobase/hono": "*",
+    "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23"
   }
 }

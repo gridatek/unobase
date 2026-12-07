@@ -22,8 +22,8 @@ export function rpc(): Piece {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
     },
-    routes({ app, db, functions }) {
-      rpcRoutes(app, functions!, db);
+    routes({ app, db, functions, projectRoutes }) {
+      rpcRoutes(app, functions!, db, projectRoutes);
     },
   };
 }

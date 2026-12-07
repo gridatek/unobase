@@ -1,0 +1,92 @@
+/**
+ * Node's HTTP requests and responses ↔ the web's standard `Request` and `Response`: for the adapters of frameworks
+ * built on Node's server (`@unobase/express`, `@unobase/fastify`).
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { TLSSocket } from 'node:tls';
+
+/**
+ * The standard `Request` of a Node request. Its body is read only if a route of the framework reads it: otherwise the
+ * project's app reads it as usual. Its signal aborts when the client goes away before the response ends.
+ */
+export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: ServerResponse): Request {
+  const protocol = (req.socket as TLSSocket | undefined)?.encrypted ? 'https' : 'http';
+  const url = new URL(req.originalUrl ?? req.url ?? '/', `${protocol}://${req.headers.host ?? 'localhost'}`);
+  const headers = new Headers();
+  for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
+    const name = req.rawHeaders[i]!;
+    if (!name.startsWith(':')) headers.append(name, req.rawHeaders[i + 1]!);
+  }
+  const aborts = new AbortController();
+  res.once('close', () => {
+    if (!res.writableFinished) aborts.abort();
+  });
+  const method = (req.method ?? 'GET').toUpperCase();
+  const init: RequestInit & { duplex?: 'half' } = { method, headers, signal: aborts.signal };
+  if (method !== 'GET' && method !== 'HEAD') {
+    init.body = lazyBody(req);
+    init.duplex = 'half';
+  }
+  return new Request(url, init);
+}
+
+/** The Node request's body as a stream that starts reading only when it is read. */
+function lazyBody(req: IncomingMessage): ReadableStream<Uint8Array> {
+  let chunks: AsyncIterator<Buffer> | undefined;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      chunks ??= req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+      const { done, value } = await chunks.next();
+      if (done) controller.close();
+      else controller.enqueue(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    },
+    async cancel() {
+      await chunks?.return?.();
+    },
+  });
+}
+
+/** Writes a standard `Response` to a Node response, streaming its body (Server-Sent Events) until it ends. */
+export async function sendResponse(res: ServerResponse, response: Response, method = 'GET'): Promise<void> {
+  res.statusCode = response.status;
+  const cookies = response.headers.getSetCookie();
+  for (const [name, value] of response.headers) {
+    if (name !== 'set-cookie') res.setHeader(name, value);
+  }
+  if (cookies.length > 0) res.setHeader('Set-Cookie', cookies);
+  if (!response.body || method.toUpperCase() === 'HEAD') {
+    await response.body?.cancel().catch(() => {});
+    res.end();
+    return;
+  }
+  const reader = response.body.getReader();
+  const cancel = () => void reader.cancel().catch(() => {});
+  res.once('close', cancel);
+  res.flushHeaders();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (res.destroyed) {
+        cancel();
+        return;
+      }
+      if (!res.write(value)) {
+        await new Promise<void>((resolve) => {
+          const go = () => {
+            res.off('drain', go);
+            res.off('close', go);
+            resolve();
+          };
+          res.on('drain', go);
+          res.on('close', go);
+        });
+      }
+    }
+    res.end();
+  } catch {
+    if (!res.destroyed) res.destroy();
+  } finally {
+    res.off('close', cancel);
+  }
+}

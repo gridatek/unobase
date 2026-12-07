@@ -3,11 +3,16 @@
 The API's OpenAPI document (`/openapi.json`, `/docs` in dev mode), built from the exposed SQL functions and the project's own spec, and the TypeScript types for the client (`unobase api-types`). A piece of a [Unobase](https://github.com/klagrida/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs. Needs the rpc piece.
 
 ```ts
-import { start } from '@unobase/core';
+import { createBackend } from '@unobase/core';
+import { serve, unobase } from '@unobase/hono';
 import { openapi } from '@unobase/openapi';
 import { rpc } from '@unobase/rpc';
+import { Hono } from 'hono';
 
-await start({ pieces: [rpc(), openapi()] });
+const backend = await createBackend({ pieces: [rpc(), openapi()] });
+const app = new Hono();
+app.use(unobase(backend));
+await serve(app, backend);
 ```
 
 Needs Node 26 or later. Documentation: [OpenAPI](https://github.com/klagrida/unobase/blob/main/docs/openapi.md).

@@ -1,0 +1,15 @@
+// The npm package's JavaScript (tools/stage-packages.ts): Node runs .ts files in this repository, but not from
+// node_modules, so the published package is compiled. The other @unobase packages' types come from their dist/, built
+// before this one.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "paths": { "@unobase/*": ["../*/dist/index.d.ts"] }
+  },
+  "include": ["src/**/*.ts"]
+}

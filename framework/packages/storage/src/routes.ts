@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, type Db, requireUser, type UnobaseEnv } from '@unobase/core';
-import type { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import { ApiError, bodyLimit, type Db, requireUser, type Router } from '@unobase/core';
 
 import type { FileStore } from './store.ts';
 
@@ -47,17 +45,12 @@ const COLUMNS = `id, name, path, size, content_type, public,
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
-export function storageRoutes(app: Hono<UnobaseEnv>, db: Db, { store, publicStore, limits }: StorageOptions): void {
+export function storageRoutes(app: Router, db: Db, { store, publicStore, limits }: StorageOptions): void {
   const maxBytes = limits.maxFileSizeMb * 1024 * 1024;
   const tooLarge = () =>
     new ApiError(413, 'payload_too_large', `The file is too large (at most ${limits.maxFileSizeMb} MB)`);
   // The whole request: the file plus the multipart framing and the other fields.
-  const limit = bodyLimit({
-    maxSize: maxBytes + 1024 * 1024,
-    onError: () => {
-      throw tooLarge();
-    },
-  });
+  const limit = bodyLimit(maxBytes + 1024 * 1024, tooLarge);
   const storeOf = (row: FileRow) => (row.public ? publicStore : store);
 
   app.post('/storage/files', limit, async (c) => {

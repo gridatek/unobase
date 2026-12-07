@@ -41,31 +41,31 @@ Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend/src/main.ts`) calls `start()` with the project's local defaults and adds its routes:
+The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend with the project's local defaults, then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
 
 ```ts
-await start({
-  defaults: { UB_DB_PORT: '10102' /* … */ },
-  configure: (app, { db, jobs }) => {
-    app.get('/custom/project-stats', async (c) => {
-      const user = requireUser(c); // 401 without a session; requireRole(c, 'admin') also checks an app role
-      const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM private.projects`); // RLS applies
-      if (!stats) throw ApiError.notFound('No such project'); // the usual {"error", "message"} answer
-      return c.json(stats);
-    });
-  },
+const backend = await createBackend({ defaults: { UB_DB_PORT: '10102' /* … */ }, pieces: [auth(), rpc() /* … */] });
+const { db } = backend;
+const app = new Hono();
+app.use(unobase(backend));
+app.get('/custom/project-stats', async (c) => {
+  const user = requireUser(c); // 401 without a session; requireRole(c, 'admin') also checks an app role
+  const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM private.projects`); // RLS applies
+  if (!stats) throw ApiError.notFound('No such project'); // the usual {"error", "message"} answer
+  return c.json(stats);
 });
+await serve(app, backend);
 ```
 
 - `db.asUser(id, …)` runs as that user (RLS applies); `db.asSystem(…)` runs without a user, as an explicit opt-in.
-- `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](authentication.md#roles)).
+- `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
 - Describe each custom endpoint in the project spec, `projects/<project>/api/openapi.yaml` (`UB_API_LOCATION`, default `api`): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 
 ## Technology
 
 | Need | Choice | Why |
 |---|---|---|
-| HTTP | **Hono** (on Node with `@hono/node-server`) | Very small, almost no dependencies, web-standard `Request`/`Response`, cookies and uploads built in. Also runs on Bun, Deno and serverless platforms, which keeps cheaper hosting options open. The backend is a thin HTTP layer (the logic is in SQL), so Fastify's extra features would add little. |
+| HTTP | **The project's choice: Hono, Express or Fastify** ([Frameworks](#frameworks)); the pieces need none of them | The pieces' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the pieces' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. The image is `node:26-alpine` + source + `node_modules`. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
 | Authentication | **Better Auth** (`better-auth`, version pinned) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](better-auth.md)) |
@@ -81,37 +81,57 @@ Because TypeScript runs directly, only syntax that can simply be removed is allo
 The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](architecture.md#the-backend-split-into-packages-and-a-generator-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A project's backend is generated once with the pieces it needs (`unobase new backend --with …`, [cli.md](cli.md#generating-the-backend)), and is then its own code:
 
 ```ts
-import { requireUser, start } from '@unobase/core';
+import { createBackend } from '@unobase/core';
 import { auth } from '@unobase/auth';
+import { requireUser, serve, unobase } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
+import { Hono } from 'hono';
 
-await start({
+const backend = await createBackend({
   defaults: { UB_BACKEND_PORT: '10101' /* … the project's local settings */ },
   pieces: [auth(), rpc(), jobs()],
-  configure: (app, backend) => {
-    app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-    backend.jobs?.handle('announce', async (job) => console.log(job.payload));
-  },
 });
+const app = new Hono();
+app.use(unobase(backend));
+app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
+backend.jobs!.handle('announce', async (job) => console.log(job.payload));
+await serve(app, backend);
 ```
 
 - **`backend`** has what every piece made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its piece is.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
-- **The example projects** use every piece. The backend's tests start it with every piece too (`framework/packages/core/test/server.ts`).
+- **The example projects** use every piece: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every piece too, in Hono (`framework/packages/core/test/server.ts`).
+
+## Frameworks
+
+The project's backend is an app of its framework: **Hono, Express or Fastify** (`unobase new backend --framework hono|express|fastify`, Hono by default). The pieces don't depend on any of them (decided 2026-12-07): their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
+
+| | Hono | Express | Fastify |
+|---|---|---|---|
+| First in the app | `app.use(unobase(backend))` | `app.use(unobase(backend))`, before `express.json()` | `await app.register(unobase(backend))` |
+| The user in a route | `requireUser(c)` | `requireUser(req)` | `requireUser(request)` |
+| Serving | `await serve(app, backend)` | `await serve(app, backend)` | `await serve(app, backend)` |
+
+- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the pieces' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
+- **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
+- **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the pieces, listens on `UB_BACKEND_PORT`, then attaches what needs the HTTP server (realtime's WebSockets).
+- **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
+- **Tests:** one scenario for the three adapters (`framework/packages/core/test/frameworks.ts`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test`. The company's E2E tests run helpdesk in Fastify and partner in Express.
 
 ## Layout
 
 The framework's packages, and a small app in each project.
 
 ```text
-framework/packages/core/         @unobase/core: settings, database, request user, start() with the pieces
+framework/packages/core/         @unobase/core: settings, database, request user, createBackend() with the pieces, the HTTP layer
 framework/packages/<piece>/      @unobase/<piece>: auth, rpc, storage, realtime, jobs, email, openapi, admin
-projects/demo/backend/           the demo app: a few lines that start the server, plus custom routes
+framework/packages/<framework>/  @unobase/<framework>: the adapters, hono, express, fastify
+projects/demo/backend/           the demo app: the backend in a Hono app, plus custom routes
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** each package (`core`, `auth`…): `typecheck`. and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `framework/packages/core/test/support.ts` (the database) and `server.ts` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
+- **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `framework/packages/core/test/support.ts` (the database) and `server.ts` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
 - **Docker image** (`projects/demo/backend/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
 - **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
 

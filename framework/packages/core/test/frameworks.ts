@@ -1,0 +1,175 @@
+/**
+ * One scenario for every framework adapter (docs/backend.md, "Frameworks"): the framework's routes answer through the
+ * adapter, and the project's routes, in the framework's own app, get who is calling, the CORS headers, their bodies and
+ * the framework's errors. Each adapter's test gives its app with the same project routes:
+ *
+ * - `GET /custom/me`: `{ email }` of `requireUser`;
+ * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
+ * - `POST /rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
+ * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+
+import { auth } from '../../auth/src/index.ts';
+import { realtime } from '../../realtime/src/index.ts';
+import { rpc } from '../../rpc/src/index.ts';
+import { storage } from '../../storage/src/index.ts';
+import { createBackend, type RunningBackend, type Unobase } from '../src/index.ts';
+import type { Database } from './support.ts';
+
+const ORIGIN = 'https://app.example.com';
+
+export function frameworkTests(
+  framework: string,
+  startDatabase: () => Promise<Database>,
+  serveApp: (backend: Unobase) => Promise<RunningBackend>,
+): void {
+  let db: Database;
+  let server: RunningBackend;
+  let storageDir: string;
+  let token: string;
+
+  before(async () => {
+    db = await startDatabase();
+    storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
+    const backend = await createBackend({
+      env: { ...db.env(), UB_BACKEND_PORT: '0', UB_STORAGE_LOCAL_PATH: storageDir, UB_CORS_ORIGINS: ORIGIN },
+      pieces: [auth(), rpc(), storage(), realtime()],
+      handleSignals: false,
+    });
+    try {
+      server = await serveApp(backend);
+    } catch (e) {
+      await backend.close();
+      throw e;
+    }
+  });
+
+  after(async () => {
+    await server?.close();
+    await db?.stop();
+    if (storageDir) rmSync(storageDir, { recursive: true, force: true });
+  });
+
+  const call = (path: string, init: RequestInit & { auth?: boolean } = {}) => {
+    const headers = new Headers(init.headers);
+    if (init.auth !== false && token) headers.set('Authorization', `Bearer ${token}`);
+    return fetch(`http://localhost:${server.port}${path}`, { ...init, headers });
+  };
+  const json = async (response: Response) => (await response.json()) as any;
+
+  test(`${framework}: health, and the access rule on the project's routes`, async () => {
+    assert.deepEqual(await json(await call('/actuator/health')), { status: 'UP' });
+    const anonymous = await call('/custom/me', { auth: false });
+    assert.equal(anonymous.status, 401);
+    assert.equal((await json(anonymous)).error, 'unauthorized');
+  });
+
+  test(`${framework}: signup through the adapter, then the user in a project route`, async () => {
+    const email = `frameworks-${randomUUID()}@example.com`;
+    const signup = await call('/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'correct-horse-battery' }),
+    });
+    assert.equal(signup.status, 201);
+    assert.match(signup.headers.get('Set-Cookie') ?? '', /HttpOnly/);
+    token = (await json(signup)).token;
+    assert.deepEqual(await json(await call('/custom/me')), { email });
+    // The cookie works as well as the token.
+    const cookie = signup.headers.get('Set-Cookie')!.split(';')[0]!;
+    assert.deepEqual(await json(await call('/custom/me', { auth: false, headers: { Cookie: cookie } })), { email });
+  });
+
+  test(`${framework}: the project's route reads its own body`, async () => {
+    const echo = await call('/custom/echo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ a: [1, 2] }),
+    });
+    assert.equal(echo.status, 200);
+    assert.deepEqual((await json(echo)).body, { a: [1, 2] });
+  });
+
+  test(`${framework}: a project route replaces an SQL function; other functions are the rpc piece's`, async () => {
+    const hello = await call('/rpc/hello', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"name":"x"}',
+    });
+    assert.equal(await json(hello), `Hello from ${framework}`);
+    const missing = await call('/rpc/no_such_function', { method: 'POST' });
+    assert.equal(missing.status, 404);
+    assert.match((await json(missing)).message, /Function not found/);
+  });
+
+  test(`${framework}: errors and unknown paths answer the framework's JSON`, async () => {
+    const boom = await call('/custom/boom');
+    assert.equal(boom.status, 409);
+    assert.deepEqual(await json(boom), { error: 'conflict', message: 'Boom' });
+    const unknown = await call('/custom/nothing');
+    assert.equal(unknown.status, 404);
+    assert.equal((await json(unknown)).error, 'not_found');
+  });
+
+  test(`${framework}: CORS on the framework's and the project's routes`, async () => {
+    for (const path of ['/custom/me', '/auth/me']) {
+      const response = await call(path, { headers: { Origin: ORIGIN } });
+      assert.equal(response.status, 200, path);
+      assert.equal(response.headers.get('Access-Control-Allow-Origin'), ORIGIN, path);
+      assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true', path);
+    }
+    const preflight = await call('/custom/me', {
+      method: 'OPTIONS',
+      auth: false,
+      headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'GET' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  });
+
+  test(`${framework}: a file up and down`, async () => {
+    const form = new FormData();
+    form.set('file', new File(['hello file'], 'hello.txt', { type: 'text/plain' }));
+    const upload = await call('/storage/files', { method: 'POST', body: form });
+    assert.equal(upload.status, 201);
+    const { id } = await json(upload);
+    const download = await call(`/storage/files/${id}`);
+    assert.equal(download.status, 200);
+    assert.equal(await download.text(), 'hello file');
+  });
+
+  test(`${framework}: realtime events stream (Server-Sent Events)`, async () => {
+    const aborts = new AbortController();
+    const response = await call('/realtime/events', { signal: aborts.signal });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('Content-Type') ?? '', /text\/event-stream/);
+    const reader = response.body!.getReader();
+    let text = '';
+    while (!text.includes('event: ready')) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    assert.match(text, /retry: 2000/);
+    assert.match(text, /event: ready/);
+    aborts.abort();
+    await reader.cancel().catch(() => {});
+  });
+
+  test(`${framework}: live channels (WebSocket on the framework's server)`, async () => {
+    const socket = new WebSocket(`ws://localhost:${server.port}/realtime/socket`);
+    const first = await new Promise<unknown>((resolve, reject) => {
+      socket.addEventListener('open', () => socket.send(JSON.stringify({ type: 'auth', token })));
+      socket.addEventListener('message', (event) => resolve(JSON.parse(String(event.data))));
+      socket.addEventListener('error', () => reject(new Error('WebSocket error')));
+    });
+    socket.close();
+    assert.equal((first as { type: string }).type, 'ready');
+  });
+}

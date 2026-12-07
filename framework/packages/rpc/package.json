@@ -13,7 +13,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@unobase/core": "*",
-    "hono": "^4.13.23"
+    "@unobase/core": "*"
   }
 }

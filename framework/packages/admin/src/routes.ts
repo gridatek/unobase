@@ -5,9 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { getConnInfo } from '@hono/node-server/conninfo';
-import { ApiError, type Db, type UnobaseEnv } from '@unobase/core';
-import type { Context, Hono } from 'hono';
+import { ApiError, type Context, type Db, type Router } from '@unobase/core';
 
 /** How many rows a list answers at most: the newest. */
 const LIMIT = 100;
@@ -31,7 +29,7 @@ export interface AdminOptions {
 }
 
 /** `/admin/...`. Registered in dev mode only, so otherwise it answers 404. */
-export function adminRoutes(app: Hono<UnobaseEnv>, { db, project }: AdminOptions): void {
+export function adminRoutes(app: Router, { db, project }: AdminOptions): void {
   // Only from this machine: dev mode is the developer's, but its port may be reachable from the network.
   app.use('/admin/*', localOnly);
 
@@ -175,8 +173,8 @@ export function adminRoutes(app: Hono<UnobaseEnv>, { db, project }: AdminOptions
   });
 }
 
-async function localOnly(c: Context<UnobaseEnv>, next: () => Promise<void>): Promise<void> {
-  if (!isLoopback(getConnInfo(c).remote.address)) {
+async function localOnly(c: Context, next: () => Promise<void>): Promise<void> {
+  if (!isLoopback(c.remoteAddress)) {
     throw new ApiError(403, 'forbidden', 'The admin page answers only on this machine (docs/admin.md)');
   }
   await next();

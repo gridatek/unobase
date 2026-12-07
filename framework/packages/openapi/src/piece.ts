@@ -21,10 +21,10 @@ export function openapi(): Piece {
     routes({ app, config, db, functions }) {
       if (config.devMode) openApiRoutes(app, db, functions!, config.api.location);
     },
-    start({ app, config, log }) {
+    start({ config, log, projectRoutes }) {
       // The project's routes and its spec in step: only warnings.
       if (!config.devMode) return;
-      for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), app.routes)) {
+      for (const warning of compareRoutes(loadProjectSpec(config.api.location, fixedSpec()), projectRoutes())) {
         log(`warning: ${warning}`);
       }
     },

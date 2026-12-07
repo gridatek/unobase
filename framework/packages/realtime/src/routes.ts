@@ -4,14 +4,13 @@ import {
   type Db,
   readToken,
   requireUser,
+  type Router,
   sessionKey,
   type Sessions,
   sqlOptions,
+  streamSSE,
   type UnobaseConfig,
-  type UnobaseEnv,
 } from '@unobase/core';
-import type { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 
 import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
 import type { RealtimeEvent, RealtimeHub, Subscriber } from './hub.ts';
@@ -32,7 +31,7 @@ export interface RealtimeTiming {
  * Login required; `?channels=user,project:42` (default `user`); `Last-Event-ID` resumes.
  */
 export function realtimeRoutes(
-  app: Hono<UnobaseEnv>,
+  app: Router,
   deps: { db: Db; sessions: Sessions; hub: RealtimeHub; config: UnobaseConfig },
   timing: RealtimeTiming = {},
 ): void {

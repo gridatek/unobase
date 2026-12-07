@@ -1,0 +1,102 @@
+/**
+ * @unobase/fastify: a Unobase backend in a Fastify app (docs/backend.md, "Frameworks").
+ *
+ *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
+ *   const app = Fastify();
+ *   await app.register(unobase(backend));
+ *   app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
+ *   await serve(app, backend);
+ */
+import type { Server as HttpServer } from 'node:http';
+
+import * as core from '@unobase/core';
+import type { AsUserOptions, CurrentUser, RequestState, RouteInfo, RunningBackend, Unobase } from '@unobase/core';
+import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+
+const states = new WeakMap<FastifyRequest, RequestState>();
+const routes = new WeakMap<Unobase, RouteInfo[]>();
+
+/**
+ * The plugin, registered first (`await app.register(unobase(backend))`), on the whole app. The framework's routes
+ * (`/auth`, `/rpc`, `/storage`…) answer in an `onRequest` hook, before Fastify reads the body; for the project's
+ * routes it puts who is calling on the request (`requireUser(request)`) and the CORS headers on the reply. Errors and
+ * unknown paths answer the framework's JSON (`{error, message}`).
+ */
+export function unobase(backend: Unobase): FastifyPluginAsync {
+  const plugin: FastifyPluginAsync = async (app) => {
+    const list: RouteInfo[] = [];
+    routes.set(backend, list);
+    app.addHook('onRoute', (route) => {
+      const methods = Array.isArray(route.method) ? route.method : [route.method];
+      for (const method of methods) {
+        // The HEAD routes Fastify adds for GET ones are left out.
+        if (method !== 'HEAD') list.push({ method, path: route.url });
+      }
+    });
+    app.addHook('onRequest', async (request, reply) => {
+      const handled = await backend.handle(core.toRequest(request.raw, reply.raw), { remoteAddress: request.ip });
+      if (handled.response) {
+        reply.hijack();
+        void core.sendResponse(reply.raw, handled.response, request.method);
+        return;
+      }
+      states.set(request, handled.state);
+      for (const [name, value] of handled.headers) reply.header(name, value);
+    });
+    app.setErrorHandler((error, _request, reply) => {
+      const { status, body } = core.errorJson(error, backend.config.devMode);
+      return reply.status(status).send(body);
+    });
+    app.setNotFoundHandler((_request, reply) =>
+      reply.status(404).send({ error: 'not_found', message: 'Not found' } satisfies core.ErrorBody),
+    );
+  };
+  // Like fastify-plugin: the hooks apply to the whole app, not only inside the plugin.
+  (plugin as unknown as Record<symbol, boolean>)[Symbol.for('skip-override')] = true;
+  return plugin;
+}
+
+/**
+ * Serves the app on `UB_BACKEND_PORT`, after the project's routes, then the pieces start (WebSockets on the server,
+ * workers).
+ */
+export async function serve(app: FastifyInstance, backend: Unobase): Promise<RunningBackend> {
+  return backend.serve({
+    routes: () => routes.get(backend) ?? [],
+    listen: async (port) => {
+      // Every address, like Node's own server (Fastify's default is localhost only): IPv6 and IPv4, else IPv4.
+      await app.listen({ port, host: '::' }).catch((e: unknown) => {
+        if ((e as { code?: unknown }).code !== 'EAFNOSUPPORT') throw e;
+        return app.listen({ port, host: '0.0.0.0' });
+      });
+      return app.server as HttpServer;
+    },
+  });
+}
+
+/** Who is calling (set by {@link unobase}). */
+export function stateOf(request: FastifyRequest): RequestState {
+  const state = states.get(request);
+  if (!state) throw new Error('Unobase: app.register(unobase(backend)) must come before the routes');
+  return state;
+}
+
+/** The logged-in user, or null. */
+export function userOf(request: FastifyRequest): CurrentUser | null {
+  return stateOf(request).user;
+}
+
+/** The logged-in user, or a 401 `unauthorized` error. */
+export function requireUser(request: FastifyRequest): CurrentUser {
+  return core.requireUser(stateOf(request));
+}
+
+/** The logged-in user if they have this role: else 401 `unauthorized` or 403 `forbidden`. */
+export function requireRole(request: FastifyRequest, role: string): CurrentUser {
+  return core.requireRole(stateOf(request), role);
+}
+
+/** What SQL knows of the session besides its user, for `db.asUser(user.id, …, sqlOptions(request))`. */
+export function sqlOptions(request: FastifyRequest): AsUserOptions {
+  return core.sqlOptions(stateOf(request));
+}

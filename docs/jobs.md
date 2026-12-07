@@ -64,13 +64,11 @@ $$;
 **Code**: in the backend, for what SQL can't do (email, HTTP calls, files). A code handler wins over a SQL one of the same name.
 
 ```ts
-// projects/demo/backend/src/main.ts
-configure: (app, { jobs }) => {
-  jobs.handle('send_welcome_email', async (job) => {
-    const [user] = await job.db((sql) => sql`SELECT email FROM ...`); // as the job's user, RLS applies
-    await mailer.send(user.email, ...);
-  });
-},
+// projects/demo/backend/src/main.ts, after createBackend()
+backend.jobs!.handle('send_welcome_email', async (job) => {
+  const [user] = await job.db((sql) => sql`SELECT email FROM ...`); // as the job's user, RLS applies
+  await backend.mailer!.send(user.email, ...);
+});
 ```
 
 - `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anon` or `system`), `attempt` (from 1), `maxAttempts`.

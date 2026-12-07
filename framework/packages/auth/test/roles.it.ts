@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
-import { requireRole } from '../../core/src/context.ts';
+import { requireRole } from '../../hono/src/index.ts';
 import { type RunningServer, start } from '../../core/test/server.ts';
 import { type Database, startDatabase } from '../../core/test/support.ts';
 

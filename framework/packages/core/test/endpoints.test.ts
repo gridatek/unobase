@@ -4,10 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { Hono } from 'hono';
-
+import { TestApp } from './router-app.ts';
 import { isOpenPath } from './server.ts';
-import { createErrorHandler } from '../../core/src/errors.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
 import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../../rpc/src/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';
@@ -47,8 +45,7 @@ test('open paths', () => {
 
 test('unexpected errors show their cause only in dev mode', async () => {
   const response = async (devMode: boolean) => {
-    const app = new Hono();
-    app.onError(createErrorHandler(devMode));
+    const app = new TestApp(devMode);
     app.get('/boom', () => {
       throw new Error('connection lost');
     });

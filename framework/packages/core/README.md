@@ -1,18 +1,21 @@
 # @unobase/core
 
-What every [Unobase](https://github.com/klagrida/unobase) backend needs: settings, the database (run as the user, so row-level security applies), errors, the user of a request, CORS, the startup check of migrations, and `start()` with the pieces the backend uses, each a package of its own: `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`. The framework's SQL comes with it (`sql/`).
+What every [Unobase](https://github.com/klagrida/unobase) backend needs: settings, the database (run as the user, so row-level security applies), errors, the user of a request, CORS, the startup check of migrations, and `createBackend()` with the pieces the backend uses, each a package of its own: `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`. The framework's SQL comes with it (`sql/`).
+
+The pieces' routes run on the web's standard `Request` and `Response`, so that the backend's own app can be in any of the supported frameworks, through its adapter: `@unobase/hono`, `@unobase/express` or `@unobase/fastify`.
 
 ```ts
-import { requireUser, start } from '@unobase/core';
+import { createBackend } from '@unobase/core';
 import { auth } from '@unobase/auth';
+import { requireUser, serve, unobase } from '@unobase/hono';
 import { rpc } from '@unobase/rpc';
+import { Hono } from 'hono';
 
-await start({
-  pieces: [auth(), rpc()],
-  configure: (app) => {
-    app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-  },
-});
+const backend = await createBackend({ pieces: [auth(), rpc()] });
+const app = new Hono();
+app.use(unobase(backend));
+app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
+await serve(app, backend);
 ```
 
-`npx @unobase/cli create my-app` (or `new backend --with <pieces>` in a project) generates such a backend. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).
+`npx @unobase/cli create my-app` (or `new backend --framework hono|express|fastify --with <pieces>` in a project) generates such a backend. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).

@@ -13,13 +13,14 @@ COPY framework/packages/jobs/package.json framework/packages/jobs/package.json
 COPY framework/packages/email/package.json framework/packages/email/package.json
 COPY framework/packages/openapi/package.json framework/packages/openapi/package.json
 COPY framework/packages/admin/package.json framework/packages/admin/package.json
+COPY framework/packages/fastify/package.json framework/packages/fastify/package.json
 COPY projects/helpdesk/backend/package.json projects/helpdesk/backend/package.json
 RUN npm ci --omit=dev --workspace helpdesk-backend --no-audit --no-fund
 
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@unobase/<package> links to framework/<package>.
+# Same layout as the workspace: node_modules/@unobase/<package> links to framework/packages/<package>.
 COPY --from=deps /workspace/node_modules node_modules
 COPY framework/packages/core/package.json framework/packages/core/package.json
 COPY framework/packages/core/src framework/packages/core/src
@@ -39,12 +40,15 @@ COPY framework/packages/openapi/package.json framework/packages/openapi/package.
 COPY framework/packages/openapi/src framework/packages/openapi/src
 COPY framework/packages/admin/package.json framework/packages/admin/package.json
 COPY framework/packages/admin/src framework/packages/admin/src
+COPY framework/packages/fastify/package.json framework/packages/fastify/package.json
+COPY framework/packages/fastify/src framework/packages/fastify/src
 COPY framework/sql framework/sql
 COPY framework/spec framework/spec
 COPY projects/helpdesk/backend/package.json projects/helpdesk/backend/package.json
 COPY projects/helpdesk/backend/src projects/helpdesk/backend/src
 COPY projects/helpdesk/db db
 COPY projects/helpdesk/api api
+# A fixed user id (10001), the owner of the storage volume (docs/backend.md).
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
     && mkdir -p /app/data/storage && chown -R app:app /app/data
 ENV UB_DEV_MODE=false \
