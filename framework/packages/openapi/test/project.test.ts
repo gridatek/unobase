@@ -18,8 +18,9 @@ after(() => folders.forEach((f) => rmSync(f, { recursive: true, force: true })))
 function project(yaml?: string): string {
   const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
   folders.push(folder);
-  if (yaml !== undefined) writeFileSync(join(folder, 'openapi.yaml'), yaml);
-  return folder;
+  const file = join(folder, 'openapi.yaml');
+  if (yaml !== undefined) writeFileSync(file, yaml);
+  return file;
 }
 
 const VALID = `
@@ -133,7 +134,7 @@ paths:
       { method: 'POST', path: '/rpc/hello' },
       { method: 'POST', path: '/rpc/goodbye' },
     ]),
-    ['route POST /rpc/goodbye is not described in the project spec (api/openapi.yaml)'],
+    ['route POST /rpc/goodbye is not described in the project spec (openapi.yaml)'],
   );
 });
 
@@ -150,11 +151,11 @@ test('routes and the spec compared: undescribed routes, operations without a rou
     { method: 'GET', path: '/custom/things/:thingId' }, // described, another parameter name
     { method: 'POST', path: '/custom/things' },
   ]);
-  assert.deepEqual(warnings, ['route POST /custom/things is not described in the project spec (api/openapi.yaml)']);
+  assert.deepEqual(warnings, ['route POST /custom/things is not described in the project spec (openapi.yaml)']);
   assert.deepEqual(compareRoutes(spec, []), [
     'the project spec describes GET /custom/things/{…}, but no route answers it',
   ]);
   assert.deepEqual(compareRoutes(null, [{ method: 'GET', path: '/custom/x' }]), [
-    'route GET /custom/x is not described in the project spec (api/openapi.yaml)',
+    'route GET /custom/x is not described in the project spec (openapi.yaml)',
   ]);
 });

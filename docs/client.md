@@ -105,7 +105,7 @@ In a Unobase project the map is **generated from the database**, with the row ty
 
 ## Typed custom endpoints
 
-A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the project spec (`api/openapi.yaml`, see [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
+A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
 
 ```ts
 const client = createClient<DemoFunctions, DemoEndpoints>();

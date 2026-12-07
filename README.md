@@ -23,8 +23,8 @@ framework/
   └── spec/                      The OpenAPI document of the framework's endpoints
 projects/demo/                   Example project built with Unobase
   ├── db/                        The project's SQL: migrations, functions, policies, seeds
-  ├── api/                       The project's own OpenAPI spec (custom endpoints)
-  ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces
+  ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces,
+  │                              and its own OpenAPI spec (openapi.yaml: its custom endpoints)
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)

@@ -120,10 +120,10 @@ export interface UnobaseConfig {
   };
   api: {
     /**
-     * Absolute path of the project's `api/` folder (`UB_API_LOCATION`), with its own OpenAPI file for its custom
-     * endpoints (docs/openapi.md). Optional: the folder or the file may not exist.
+     * Absolute path of the backend's OpenAPI file, its custom endpoints (`UB_OPENAPI_FILE`, docs/openapi.md): the
+     * generated backend's `openapi.yaml`. Optional: the file may not exist.
      */
-    location: string;
+    spec: string;
   };
   auth: {
     /**
@@ -512,7 +512,7 @@ export function loadConfig(
       poolMax: 10,
     },
     api: {
-      location: resolve(optional('UB_API_LOCATION') || 'api'),
+      spec: resolve(optional('UB_OPENAPI_FILE') || 'openapi.yaml'),
     },
     auth: {
       mode: external ? 'external' : 'default',

@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 
 /**
  * Checks HTTP responses against the OpenAPI document (docs/openapi.md): the framework's fixed spec
- * (framework/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/api/openapi.yaml, its custom
+ * (framework/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/backend/openapi.yaml, its custom
  * endpoints). The status code must be documented for the path and method, and a JSON body must match its schema.
  *
  * The API tests' clients (helpers.ts) check every response, so each test also proves the backend follows the spec.
@@ -15,7 +15,7 @@ import { parse } from 'yaml';
  */
 
 const SPEC_FILE = join(__dirname, '../../../../framework/spec/openapi.yaml');
-const PROJECT_SPEC_FILE = join(__dirname, '../../api/openapi.yaml');
+const PROJECT_SPEC_FILE = join(__dirname, '../../backend/openapi.yaml');
 const SPEC_ID = 'openapi';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head'] as const;
 

@@ -28,7 +28,8 @@ const backend = await createBackend({
     UB_DB_APP_PASSWORD: 'accounts_app_local',
     UB_ENV: 'local',
     UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
-    UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
+    // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
+    UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
     // Your frontend, for the links in emails (docs/authentication.md).
     UB_APP_URL: 'http://localhost:10200',
     // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
@@ -43,8 +44,8 @@ const backend = await createBackend({
   pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 
-// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
-// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/hono:
+// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
+// ../openapi.yaml (docs/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/hono:
 //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
 const app = new Hono();
 app.use(unobase(backend));
