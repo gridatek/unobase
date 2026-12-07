@@ -5,9 +5,7 @@ name: Publish the backend packages, the admin and the CLI
 # Trigger: push a tag v<version> matching the version of each framework/<package>/package.json:
 #   git tag v0.1.0 && git push origin v0.1.0
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
-# Auth: npm trusted publishing (OIDC), set up in each package's settings on npmjs.com. npm offers it only on a package
-# that exists: the first version of a new package name is published with the NPM_TOKEN secret, an npm token with
-# write access to @unobase (docs/cli.md). Without the secret, trusted publishing only.
+# Auth: the NPM_TOKEN secret, an npm access token with write access to the @unobase scope (docs/cli.md).
 
 on:
   push:
@@ -15,7 +13,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # OIDC: trusted publishing to npm, and provenance
+  id-token: write # npm provenance: the packages say which workflow run built them
 
 jobs:
   publish:
@@ -30,10 +28,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - name: Check npm supports trusted publishing (11.5.1+)
+      - name: Check the npm token is set
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          npm -v
-          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm -v)"
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "The NPM_TOKEN secret is not set (docs/cli.md, Publishing)"
+            exit 1
+          fi
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -83,10 +85,8 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          if [ -n "$NPM_TOKEN" ]; then
-            # Read by npm from the environment (not written out): used where trusted publishing isn't set up yet.
-            echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' >> ~/.npmrc
-          fi
+          # Read by npm from the environment: the token itself is not written out.
+          echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' >> ~/.npmrc
           for package in core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
             if npm view "@unobase/$package@$version" version > /dev/null 2>&1; then
               echo "@unobase/$package@$version is on npm already"
