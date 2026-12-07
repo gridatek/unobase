@@ -132,7 +132,7 @@ const MISSING_FLYWAY =
 /** The framework's SQL: sql/ in the npm package of @unobase/core, framework/sql in this repository. */
 function frameworkSql(): string {
   const core = installedPackage('core');
-  const sql = [join(core, 'sql'), join(core, '..', 'sql')].find((dir) => existsSync(join(dir, 'migrations')));
+  const sql = [join(core, 'sql'), join(core, '..', '..', 'sql')].find((dir) => existsSync(join(dir, 'migrations')));
   if (!sql) throw new CliError(`The framework's SQL is missing: no sql/ folder in ${core}`);
   return sql;
 }
