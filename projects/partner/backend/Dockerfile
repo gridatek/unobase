@@ -43,7 +43,7 @@ COPY framework/packages/admin/src framework/packages/admin/src
 COPY framework/packages/express/package.json framework/packages/express/package.json
 COPY framework/packages/express/src framework/packages/express/src
 COPY framework/packages/core/sql framework/packages/core/sql
-COPY framework/spec framework/spec
+COPY framework/packages/openapi/spec framework/packages/openapi/spec
 COPY projects/partner/backend/package.json projects/partner/backend/package.json
 COPY projects/partner/backend/src projects/partner/backend/src
 COPY projects/partner/backend/openapi.yaml projects/partner/backend/openapi.yaml

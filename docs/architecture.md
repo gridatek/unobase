@@ -130,7 +130,7 @@ unobase/                           (Nx workspace)
     └── demo/                       (example project — see below)
 ```
 
-- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, and its pieces), `framework/packages/cli`, `framework/packages/core/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
+- **Built:** `framework/packages/openapi/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, and its pieces), `framework/packages/cli`, `framework/packages/core/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/core` and the pieces, built from `framework/packages/`), exactly as an outside user's project would.
 - The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](cli.md)).
 
@@ -138,7 +138,7 @@ unobase/                           (Nx workspace)
 
 The backend's behavior is written down, not only coded, so the backend could be rewritten (another language, another library) without the database or the frontend changing:
 
-1. **A written specification** (`framework/spec/`) defines the HTTP endpoints and their JSON (in OpenAPI, see [openapi.md](openapi.md)), the Postgres conventions (roles, settings, schemas) and the folder layout.
+1. **A written specification** (`framework/packages/openapi/spec/`) defines the HTTP endpoints and their JSON (in OpenAPI, see [openapi.md](openapi.md)), the Postgres conventions (roles, settings, schemas) and the folder layout.
 2. **A black-box test suite:** API and E2E tests are HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they don't depend on its code.
 3. **Migrations outside the app:** Flyway runs **before** the app starts: `migrate` services in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in Flyway SQL callbacks. The app only checks that nothing is pending. See [migrations.md](migrations.md).
 

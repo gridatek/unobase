@@ -43,7 +43,7 @@ COPY framework/packages/admin/src framework/packages/admin/src
 COPY framework/packages/fastify/package.json framework/packages/fastify/package.json
 COPY framework/packages/fastify/src framework/packages/fastify/src
 COPY framework/packages/core/sql framework/packages/core/sql
-COPY framework/spec framework/spec
+COPY framework/packages/openapi/spec framework/packages/openapi/spec
 COPY projects/helpdesk/backend/package.json projects/helpdesk/backend/package.json
 COPY projects/helpdesk/backend/src projects/helpdesk/backend/src
 COPY projects/helpdesk/backend/openapi.yaml projects/helpdesk/backend/openapi.yaml

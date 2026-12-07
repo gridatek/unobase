@@ -534,7 +534,7 @@ export function frameworkCopies(packages: string[], stage: 'deps' | 'app'): stri
   );
   if (stage === 'app') {
     if (packages.includes('core')) lines.push('COPY framework/packages/core/sql framework/packages/core/sql');
-    if (packages.includes('openapi')) lines.push('COPY framework/spec framework/spec');
+    if (packages.includes('openapi')) lines.push('COPY framework/packages/openapi/spec framework/packages/openapi/spec');
   }
   return lines.join('\n');
 }

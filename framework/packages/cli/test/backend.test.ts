@@ -187,10 +187,10 @@ test('in the repository: the packages from the workspaces, their sources in the 
   assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, ['core', 'rpc', 'openapi', 'hono']);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
-  assert.ok(dockerfile.includes('\nCOPY framework/packages/core/sql framework/packages/core/sql\n'));
-  assert.match(dockerfile, /^COPY framework\/spec framework\/spec$/m);
+  assert.match(dockerfile, /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m);
+  assert.match(dockerfile, /^COPY framework\/packages\/openapi\/spec framework\/packages\/openapi\/spec$/m);
   assert.doesNotMatch(dockerfile, /framework\/auth/);
-  assert.doesNotMatch(frameworkCopies(['core', 'rpc'], 'app'), /framework\/spec/);
+  assert.doesNotMatch(frameworkCopies(['core', 'rpc'], 'app'), /openapi\/spec/);
 });
 
 test('unobase new backend in a project: another folder, the workspaces and unobase.json', () => {

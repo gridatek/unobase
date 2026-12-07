@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { type ApiDocument, generateApiTypes } from '../../openapi/src/types.ts';
 
-/** A path as framework/spec/openapi-functions.sql writes it. */
+/** A path as framework/packages/openapi/spec/openapi-functions.sql writes it. */
 function fn(name: string, args: object, result: object | null, description?: string) {
   return {
     [`/rpc/${name}`]: {

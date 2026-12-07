@@ -1,6 +1,6 @@
 /**
  * GET /openapi.json and GET /docs (docs/openapi.md): served in dev mode only, with the demo project's functions
- * generated from PostgreSQL (framework/spec/openapi-functions.sql). Needs Docker.
+ * generated from PostgreSQL (framework/packages/openapi/spec/openapi-functions.sql). Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
