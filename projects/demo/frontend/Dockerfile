@@ -9,7 +9,8 @@ RUN npm ci --no-audit --no-fund
 COPY nx.json tsconfig.base.json tsconfig.json ./
 COPY framework/client framework/client
 COPY projects/demo/frontend projects/demo/frontend
-RUN npx nx build demo-frontend --skip-nx-cache
+# The image has only this frontend and the client: the root tsconfig.json's references to the other projects go.
+RUN npx nx sync && npx nx build demo-frontend --skip-nx-cache
 
 FROM nginx:1.30-alpine
 COPY projects/demo/frontend/nginx.conf /etc/nginx/conf.d/default.conf

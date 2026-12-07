@@ -1,0 +1,116 @@
+main {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.card {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.spread {
+  justify-content: space-between;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+input {
+  display: block;
+  padding: 0.4rem;
+  margin-top: 0.25rem;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  padding: 0.25rem 0;
+}
+
+.error {
+  color: #b00020;
+}
+
+.notice {
+  color: #1b5e20;
+}
+
+.warning {
+  background: #fff8e1;
+}
+
+button.link {
+  border: none;
+  background: none;
+  color: #1a5fb4;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.muted {
+  color: #777;
+}
+
+/* The profile picture, read straight from the storage (docs/storage.md). */
+.avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar.placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #eee;
+  color: #777;
+}
+
+label.button {
+  display: inline-block;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #767676;
+  border-radius: 3px;
+  background: #efefef;
+  cursor: pointer;
+}
+
+/* The login providers' buttons (docs/social-login.md), above the email and password form. */
+.providers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.or {
+  text-align: center;
+  margin: 1rem 0 0.5rem;
+}
+
+.qr {
+  width: 180px;
+  height: 180px;
+  image-rendering: pixelated;
+}
+
+.codes {
+  columns: 2;
+  font-family: monospace;
+}

@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test';
+
+import { ACCOUNTS, ADMIN, shopInbox, shopLogin, uniqueEmail } from './apps';
+
+test('a new user signs up on the login server for the shop, orders, and gets the email', async ({ page }) => {
+  const email = uniqueEmail();
+  await shopLogin(page, email, true);
+  // Not an admin in the shop: a role is given per app.
+  await expect(page.getByTestId('admin')).toHaveCount(0);
+
+  await page.getByTestId('product-Notebook').getByTestId('order').click();
+  await expect(page.getByTestId('notice')).toContainText('Ordered: Notebook');
+  await expect(page.getByTestId('order-Notebook').getByTestId('order-status')).toHaveText('placed');
+  // The shop's copy of the user is the login server's user: the email goes to their address.
+  expect(await shopInbox(email)).toContain('Your order: Notebook');
+
+  // Logged in on the login server too: its own page shows the account.
+  await page.goto(ACCOUNTS);
+  await expect(page.getByTestId('current-user')).toContainText(email);
+});
+
+test("the shop's admin adds a product with a picture, read straight from the storage", async ({ page }) => {
+  await shopLogin(page, ADMIN);
+  await expect(page.getByTestId('admin')).toBeVisible();
+
+  const name = `Poster ${Date.now()}`;
+  await page.getByTestId('product-name').fill(name);
+  await page.getByTestId('product-price').fill('19.90');
+  await page.getByTestId('product-picture').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByTestId('add-product').click();
+
+  const product = page.getByTestId(`product-${name}`);
+  await expect(product).toContainText('19.90 €');
+  const image = product.getByTestId('product-image');
+  await expect(image).toBeVisible();
+  // The public file loads, without the login.
+  const src = await image.getAttribute('src');
+  const response = await fetch(src!);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('image/png');
+});
+
+test("an order's status changed by the admin shows at once on the buyer's page, and by email", async ({ browser }) => {
+  const email = uniqueEmail();
+  const buyer = await (await browser.newContext()).newPage();
+  await shopLogin(buyer, email, true);
+  await buyer.getByTestId('product-Hoodie').getByTestId('order').click();
+  await expect(buyer.getByTestId('order-Hoodie').getByTestId('order-status')).toHaveText('placed');
+
+  const admin = await (await browser.newContext()).newPage();
+  await shopLogin(admin, ADMIN);
+  await admin.getByTestId(`all-order-${email}`).getByTestId('set-status').selectOption('shipped');
+
+  // No reload: the event on the buyer's channel.
+  await expect(buyer.getByTestId('order-Hoodie').getByTestId('order-status')).toHaveText('shipped');
+  expect(await shopInbox(email, 2)).toContain('Your order is shipped');
+});
+
+// A 1×1 PNG.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);

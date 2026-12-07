@@ -1,6 +1,6 @@
 # A Unobase app as the login server
 
-> Status: **built** (2026-12-06): step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins. Since 2026-12-07: a consent page for apps of other companies, roles per app, and back-channel logout.
+> Status: **built** (2026-12-06): step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins. Since 2026-12-07: a consent page for apps of other companies, roles per app, and back-channel logout; the example apps `projects/accounts` and `projects/shop`.
 
 See also: [external-auth.md](external-auth.md) (the other apps' side) · [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md)
 
@@ -146,15 +146,15 @@ const request = client.auth.loginRequest();   // { clientId } when an app sent t
 if (client.auth.continueLogin()) return;       // the browser goes back to the app
 ```
 
-`loginWith(provider)` comes back to the same page when an app sent the user, so a provider login continues too. The demo's `app.ts` does all of it, and shows "To continue to demo-two". On `/consent`, `loginRequest()` answers null: that page is the [consent page](#apps-of-other-companies-the-consent-page).
+`loginWith(provider)` comes back to the same page when an app sent the user, so a provider login continues too. `projects/accounts` (`frontend/src/app/app.ts`) does it, and shows "To continue to shop". On `/consent`, `loginRequest()` answers null: that page is the [consent page](#apps-of-other-companies-the-consent-page).
 
 ## Development and tests
 
-- **Compose:** `UB_AUTH_LOGIN_SERVER=true` (`.env.example`) and `--profile full --profile company-app`: the demo is the login server of a second app, with its own backend in external mode (port `…09`) and its own database (`demo_two`), and its frontend (port `…08`). The local seed registers it (`db/seeds/local/R__4_020_company_apps.sql`, client `demo-two`, with back-channel logout to `backend-two`, and makes the demo's admin an admin in it). Log in with `admin@demo.localhost` / `correct-horse-battery` (an admin) or sign up.
+- **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`db/functions/R__1_020_admin.sql`, over `ub_auth.grant_role`). `projects/shop` logs in there. Each runs as its own project, its own Compose stack and database, on its own ports (`102xx`, `103xx`); the shop's backend reaches accounts through the host (`host.docker.internal`), and accounts reaches the shop's back-channel logout the same way. Their local seeds register the shop and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of both. What building them showed: [limits.md](limits.md).
 - **Integration tests** (`framework/backend-node/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its roles and not the login app's; roles per app granted and revoked; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
-- **E2E** (CI job "login server", `projects/demo/e2e/tests/login-server`, `E2E_AUTH_MODE=login-server`): the second app logging in on the demo's login page, its API, roles and live channel; signing up there; single sign-on from the demo; logging out of the second app logs out of the demo.
+- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop at once.
 
 ## Later
 
-- The consent page in a frontend: none of the example apps has one yet (planned: `projects/accounts`, with the list of allowed apps).
+- An app of another company in the examples (planned: `projects/partner`), through the consent page end to end.
 - Choosing scopes on the consent page (allowing `email` but not `profile`): the client sends them all.

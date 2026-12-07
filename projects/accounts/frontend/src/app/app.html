@@ -1,0 +1,110 @@
+<main>
+  <h1>Company accounts</h1>
+
+  @if (error(); as message) {
+    <p class="error" data-testid="error">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else if (!user()) {
+    <section class="card">
+      <h2>Log in</h2>
+      @if (loginRequest) {
+        <p class="muted" data-testid="login-request">To continue to {{ loginRequest.clientId }}.</p>
+      }
+      <form (submit)="$event.preventDefault(); login()">
+        <label>
+          Email
+          <input type="email" data-testid="email" autocomplete="username"
+                 [value]="email()" (input)="email.set(value($event))" />
+        </label>
+        <label>
+          Password
+          <input type="password" data-testid="password" autocomplete="current-password"
+                 [value]="password()" (input)="password.set(value($event))" />
+        </label>
+        <div class="row">
+          <button type="submit" data-testid="login">Log in</button>
+          <button type="button" data-testid="signup" (click)="signup()">Sign up</button>
+        </div>
+      </form>
+    </section>
+  } @else if (consentRequest(); as request) {
+    <!-- An app of another company asks for the user's data (docs/login-server.md). -->
+    <section class="card" data-testid="consent">
+      <h2>{{ request.name }} wants to use your company account</h2>
+      <p>It will be able to:</p>
+      <ul data-testid="consent-scopes">
+        @for (scope of request.scopes; track scope) {
+          <li>{{ scopeLabel(scope) }}</li>
+        }
+      </ul>
+      <div class="row">
+        <button type="button" data-testid="consent-allow" (click)="consent(true)">Allow</button>
+        <button type="button" data-testid="consent-deny" (click)="consent(false)">Refuse</button>
+      </div>
+    </section>
+  } @else {
+    <section class="card">
+      <div class="row spread">
+        <span data-testid="current-user">{{ user()!.email }}</span>
+        <button type="button" data-testid="logout" (click)="logout()">Log out</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Apps of other companies</h2>
+      @if (consents().length === 0) {
+        <p class="muted" data-testid="no-consents">You haven't allowed any.</p>
+      } @else {
+        <ul data-testid="consents">
+          @for (app of consents(); track app.clientId) {
+            <li class="row spread">
+              <span>{{ app.name }}</span>
+              <button type="button" (click)="withdraw(app.clientId)" [attr.data-testid]="'withdraw-' + app.clientId">
+                Remove access
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    @if (isAdmin()) {
+      <!-- The login server's own admin role (not given to any app): the users' roles in each app. -->
+      <section class="card" data-testid="admin">
+        <h2>Roles in the apps</h2>
+        <form class="row" (submit)="$event.preventDefault(); findUsers()">
+          <input type="search" placeholder="Part of an address" data-testid="user-search"
+                 [value]="search()" (input)="search.set(value($event))" />
+          <button type="submit" data-testid="find-users">Find</button>
+        </form>
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              @for (app of apps(); track app.client_id) {
+                <th>{{ app.name }} admin</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of users(); track u.id) {
+              <tr [attr.data-testid]="'user-' + u.email">
+                <td>{{ u.email }}</td>
+                @for (app of apps(); track app.client_id) {
+                  <td>
+                    <input type="checkbox" [attr.data-testid]="'role-' + app.client_id + '-admin'"
+                           [checked]="hasRole(u, app.client_id, 'admin')"
+                           (change)="setRole(u, app.client_id, 'admin', $any($event.target).checked)" />
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+</main>
