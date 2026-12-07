@@ -262,7 +262,8 @@ jobs:
         run: |
           cp .env.example .env
           docker compose --profile full up -d --build --wait --wait-timeout 300
-          docker compose logs backend | grep -F "Unobase: auth = external, issuer http://host.docker.internal:10201/auth"
+          # Read at host.docker.internal: the discovery document names the issuer browsers see.
+          docker compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10201/auth"
           # Its API as the audience; the browsers' issuer, from the discovery document.
           curl -fsS http://localhost:10301/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"shop","audience":"http://localhost:10301"'
 
