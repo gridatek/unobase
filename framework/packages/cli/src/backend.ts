@@ -13,18 +13,40 @@ import { type NewProject, pascal, port, VERSION } from './template.ts';
 export const FRAMEWORKS = ['hono', 'express', 'fastify'] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
 
-/** Each framework's own packages: dependencies, and types for the typecheck. */
-const FRAMEWORK_PACKAGES: Record<Framework, { dependencies: [string, string][]; dev: [string, string][] }> = {
-  hono: {
-    dependencies: [
-      ['@hono/node-server', '^2.1.11'],
-      ['hono', '^4.13.23'],
-    ],
-    dev: [],
+/**
+ * The libraries each @unobase package uses, at the versions we test with. The packages take them as peer dependencies
+ * (`>=` these versions): the backend's package.json lists them, so their versions are the builder's to choose
+ * (security fixes, the same versions as other projects; docs/backend.md, "Versions").
+ */
+export const LIBRARIES: Record<string, Record<string, string>> = {
+  core: { postgres: '4.2.0' },
+  auth: {
+    'better-auth': '1.7.29',
+    '@better-auth/oauth-provider': '1.7.29',
+    '@better-auth/passkey': '1.7.29',
+    jose: '6.3.0',
+    'kysely-postgres-js': '5.1.0',
   },
-  express: { dependencies: [['express', '^5.3.0']], dev: [['@types/express', '^5.0.6']] },
-  fastify: { dependencies: [['fastify', '^5.12.8']], dev: [] },
+  storage: { aws4fetch: '1.0.20' },
+  realtime: { ws: '8.23.1' },
+  email: { nodemailer: '10.6.3' },
+  openapi: { yaml: '2.9.1' },
+  hono: { '@hono/node-server': '2.1.11', hono: '4.13.23' },
+  express: { express: '5.3.0' },
+  fastify: { fastify: '5.12.8' },
 };
+
+/** Types for the typecheck, for a framework without its own. */
+const FRAMEWORK_TYPES: Partial<Record<Framework, Record<string, string>>> = { express: { '@types/express': '^5.0.6' } };
+
+/** The libraries of these @unobase packages, for the backend's package.json: `^` the tested versions, sorted. */
+export function libraries(packages: string[]): [string, string][] {
+  const all = new Map<string, string>();
+  for (const name of packages) {
+    for (const [library, version] of Object.entries(LIBRARIES[name] ?? {})) all.set(library, `^${version}`);
+  }
+  return [...all].sort(([a], [b]) => a.localeCompare(b));
+}
 
 /** The display name of a framework. */
 const FRAMEWORK_NAMES: Record<Framework, string> = { hono: 'Hono', express: 'Express', fastify: 'Fastify' };
@@ -89,7 +111,7 @@ export function parsePieces(value: string | undefined): PieceName[] {
 export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const { dir, framework, pieces } = choice;
   const packages = backendPackages(choice);
-  const own = FRAMEWORK_PACKAGES[framework];
+  const types = FRAMEWORK_TYPES[framework];
   // In the repository, the framework's own packages (npm workspaces); else from npm.
   const version = p.layout === 'repository' ? '*' : `^${VERSION}`;
   return {
@@ -104,9 +126,9 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
           engines: { node: '>=26' },
           dependencies: Object.fromEntries([
             ...packages.map((name) => [`@unobase/${name}`, version]),
-            ...own.dependencies,
+            ...libraries(packages),
           ]),
-          ...(own.dev.length > 0 ? { devDependencies: Object.fromEntries(own.dev) } : {}),
+          ...(types ? { devDependencies: types } : {}),
         },
         null,
         2,

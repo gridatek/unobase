@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { backendChoice, backendFiles, frameworkCopies, newBackend, parsePieces, PIECES } from '../src/backend.ts';
+import {
+  backendChoice,
+  backendFiles,
+  FRAMEWORKS,
+  frameworkCopies,
+  LIBRARIES,
+  newBackend,
+  parsePieces,
+  PIECES,
+} from '../src/backend.ts';
 import { createStandalone, newProject, VERSION } from '../src/create.ts';
 import { CliError, loadProject } from '../src/project.ts';
 
@@ -42,9 +51,13 @@ test('a backend with some pieces: only their packages, imports and settings', ()
     '@unobase/rpc',
     '@unobase/storage',
     '@unobase/hono',
+    // The libraries of these packages, sorted: the builder's versions.
     '@hono/node-server',
+    'aws4fetch',
     'hono',
+    'postgres',
   ]);
+  assert.equal(pkg.dependencies['postgres'], '^4.2.0');
   assert.equal(pkg.dependencies['@unobase/rpc'], `^${VERSION}`);
   const main = files['api-server/src/main.ts']!;
   assert.match(main, /^import \{ createBackend \} from '@unobase\/core';$/m);
@@ -79,7 +92,13 @@ test('Express and Fastify: their adapter, their packages, their app', () => {
     '@unobase/auth',
     '@unobase/rpc',
     '@unobase/express',
+    '@better-auth/oauth-provider',
+    '@better-auth/passkey',
+    'better-auth',
     'express',
+    'jose',
+    'kysely-postgres-js',
+    'postgres',
   ]);
   assert.deepEqual(Object.keys(expressPkg.devDependencies), ['@types/express']);
   const expressMain = express['backend/src/main.ts']!;
@@ -94,6 +113,7 @@ test('Express and Fastify: their adapter, their packages, their app', () => {
     '@unobase/rpc',
     '@unobase/fastify',
     'fastify',
+    'postgres',
   ]);
   assert.match(fastify['backend/src/main.ts']!, /^await app\.register\(unobase\(backend\)\);$/m);
   assert.match(fastify['backend/src/main.ts']!, /hello: 'world'/);
@@ -134,4 +154,19 @@ test('unobase new backend needs the project settings', () => {
     () => newBackend({ dir, name: 'bare', env: {}, settings: {} }, backendChoice({}), null),
     /UB_DB_NAME and UB_DB_PORT must be set/,
   );
+});
+
+test('the libraries the backend lists are the peer dependencies of the packages, at their tested versions', () => {
+  for (const name of ['core', ...PIECES, ...FRAMEWORKS]) {
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', name, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    };
+    // No version of a library is the package's: every one is a peer dependency, at least the tested version.
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+      assert.match(dependency, /^@unobase\//, `${name} depends on ${dependency}: a peer dependency instead`);
+    }
+    const expected = Object.fromEntries(Object.entries(LIBRARIES[name] ?? {}).map(([lib, v]) => [lib, `>=${v}`]));
+    assert.deepEqual(manifest.peerDependencies ?? {}, expected, name);
+  }
 });

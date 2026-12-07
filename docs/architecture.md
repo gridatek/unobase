@@ -33,7 +33,7 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 
 **Why split.** The client is one package with everything, and that's fine: a frontend's build drops the code it doesn't use. A backend has no such step: a package brings all its code and all its dependencies (Better Auth, an S3 client, a mail library…), used or not. So the backend takes **only the pieces it needs**:
 
-| Package | What | Its own dependencies |
+| Package | What | The libraries it uses (peer dependencies: [their versions are the builder's](backend.md#versions)) |
 |---|---|---|
 | `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the startup check of migrations, the framework's SQL, `createBackend()` with the pieces, and the small HTTP layer their routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](authentication.md)) | `better-auth` and its plugins, `jose` |
