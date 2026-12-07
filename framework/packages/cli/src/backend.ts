@@ -77,6 +77,33 @@ export function libraries(packages: string[], framework?: Framework): [string, s
   return [...all].sort(([a], [b]) => a.localeCompare(b));
 }
 
+/**
+ * The versions a standalone project's root package.json has for a backend: its @unobase packages (`^` this release) and
+ * their libraries (`^` the tested versions), types for the typecheck. The backend lists them at `*` (docs/backend.md,
+ * "Versions").
+ */
+export function projectVersions(choice: Pick<BackendChoice, 'framework' | 'pieces'>): {
+  dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
+} {
+  const packages = backendPackages(choice);
+  return {
+    dependencies: Object.fromEntries([
+      ...packages.map((name) => [`@unobase/${name}`, `^${VERSION}`]),
+      ...libraries(packages, choice.framework),
+    ]),
+    devDependencies: { ...FRAMEWORK_TYPES[choice.framework] },
+  };
+}
+
+/** Adds what's missing of `wanted` to `current`, sorted: a version already there is the builder's, kept. */
+export function withVersions(
+  current: Record<string, string> = {},
+  wanted: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries({ ...wanted, ...current }).sort(([a], [b]) => a.localeCompare(b)));
+}
+
 /** The display name of a framework. */
 const FRAMEWORK_NAMES: Record<Framework, string> = {
   hono: 'Hono',
@@ -145,11 +172,9 @@ export function parsePieces(value: string | undefined): PieceName[] {
 export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const { dir, framework, pieces } = choice;
   const packages = backendPackages(choice);
-  // In the repository: the framework's own packages (npm workspaces), and every library at `*`: the root package.json
-  // has their versions, one for every project there. Else the packages from npm, the libraries at the tested versions.
-  const inRepository = p.layout === 'repository';
-  const version = inRepository ? '*' : `^${VERSION}`;
-  const range = (entries: [string, string][]) => entries.map(([name, v]) => [name, inRepository ? '*' : v]);
+  // Everything it uses at `*`: the root package.json has the versions, one of each for every backend there (the
+  // repository's, or the project's: projectVersions). In the repository, the @unobase packages are its workspaces.
+  const star = (names: string[]) => names.map((name) => [name, '*']);
   const types = FRAMEWORK_TYPES[framework];
   return {
     [`${dir}/package.json`]:
@@ -162,10 +187,10 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
           type: 'module',
           engines: { node: '>=26' },
           dependencies: Object.fromEntries([
-            ...packages.map((name) => [`@unobase/${name}`, version]),
-            ...range(libraries(packages, framework)),
+            ...star(packages.map((name) => `@unobase/${name}`)),
+            ...star(libraries(packages, framework).map(([name]) => name)),
           ]),
-          ...(types ? { devDependencies: Object.fromEntries(range(Object.entries(types))) } : {}),
+          ...(types ? { devDependencies: Object.fromEntries(star(Object.keys(types))) } : {}),
         },
         null,
         2,
@@ -545,6 +570,14 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     number: Math.floor((dbPort - 10000) / 100),
     layout: inRepository ? 'repository' : 'standalone',
   };
+  // npm links the packages of the workspaces: the repository's, or the project's own. The project's also has the
+  // versions of what its backends use.
+  const workspacesFile = inRepository ? join(repositoryRoot, 'package.json') : join(project.dir, 'package.json');
+  if (!existsSync(workspacesFile)) {
+    throw new CliError(
+      `${workspacesFile} is missing: the backend is one of its npm workspaces (unobase create writes it)`,
+    );
+  }
   const files = backendFiles(p, choice);
   delete files['.dockerignore'];
   for (const [path, content] of Object.entries(files)) {
@@ -552,16 +585,26 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     writeFileSync(join(project.dir, path), content);
   }
   const changed: string[] = [];
-  // npm links the packages of the workspaces: the repository's, or the project's own.
-  const workspacesFile = inRepository ? join(repositoryRoot, 'package.json') : join(project.dir, 'package.json');
-  if (existsSync(workspacesFile)) {
-    const workspace = inRepository ? `projects/${project.name}/${choice.dir}` : choice.dir;
-    const pkg = JSON.parse(readFileSync(workspacesFile, 'utf8')) as { workspaces?: string[] };
-    if (!(pkg.workspaces ?? []).includes(workspace)) {
-      pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
-      writeFileSync(workspacesFile, JSON.stringify(pkg, null, 2) + '\n');
-      changed.push(relative(process.cwd(), workspacesFile) || 'package.json');
+  const before = readFileSync(workspacesFile, 'utf8');
+  const pkg = JSON.parse(before) as {
+    workspaces?: string[];
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const workspace = inRepository ? `projects/${project.name}/${choice.dir}` : choice.dir;
+  if (!(pkg.workspaces ?? []).includes(workspace)) pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
+  // The repository's root has every library already (a unit test checks it).
+  if (!inRepository) {
+    const versions = projectVersions(choice);
+    pkg.dependencies = withVersions(pkg.dependencies, versions.dependencies);
+    if (Object.keys(versions.devDependencies).length > 0) {
+      pkg.devDependencies = withVersions(pkg.devDependencies, versions.devDependencies);
     }
+  }
+  const after = JSON.stringify(pkg, null, 2) + '\n';
+  if (after !== before) {
+    writeFileSync(workspacesFile, after);
+    changed.push(relative(process.cwd(), workspacesFile) || 'package.json');
   }
   // `unobase dev` runs the backend of unobase.json, `backend/` by default.
   if (choice.dir !== DEFAULT_BACKEND.dir) {

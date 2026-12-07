@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { type BackendChoice, backendFiles, DEFAULT_BACKEND } from './backend.ts';
+import { type BackendChoice, backendFiles, DEFAULT_BACKEND, projectVersions, withVersions } from './backend.ts';
 import { CliError, parseEnv } from './project.ts';
 import { DOCS, type Layout, type NewProject, pascal, port, VERSION } from './template.ts';
 
@@ -52,7 +52,7 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
       backend.dir === DEFAULT_BACKEND.dir ? '{}\n' : JSON.stringify({ backend: backend.dir }, null, 2) + '\n',
     ...(p.layout === 'repository'
       ? { 'project.json': nxProject(p) }
-      : { 'package.json': rootPackage(p, backend.dir), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
+      : { 'package.json': rootPackage(p, backend), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
     'README.md': readme(p, backend),
     'api/openapi.yaml': API_SPEC,
     'db/migrations/.gitkeep': '',
@@ -434,8 +434,12 @@ AS $$
 $$;
 `;
 
-/** A standalone project's package.json: its backend is an npm workspace, and the unobase command a dev tool. */
-function rootPackage(p: NewProject, backendDir: string): string {
+/**
+ * A standalone project's package.json: its backend is an npm workspace, and the unobase command a dev tool. It has the
+ * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions").
+ */
+function rootPackage(p: NewProject, backend: BackendChoice): string {
+  const versions = projectVersions(backend);
   return (
     JSON.stringify(
       {
@@ -444,9 +448,14 @@ function rootPackage(p: NewProject, backendDir: string): string {
         private: true,
         type: 'module',
         engines: { node: '>=26' },
-        workspaces: [backendDir],
-        scripts: { dev: 'unobase dev', typecheck: `tsc -p ${backendDir}` },
-        devDependencies: { '@unobase/cli': `^${VERSION}`, '@types/node': '^26.0.0', typescript: '~6.0.3' },
+        workspaces: [backend.dir],
+        scripts: { dev: 'unobase dev', typecheck: `tsc -p ${backend.dir}` },
+        dependencies: versions.dependencies,
+        devDependencies: withVersions(versions.devDependencies, {
+          '@unobase/cli': `^${VERSION}`,
+          '@types/node': '^26.0.0',
+          typescript: '~6.0.3',
+        }),
       },
       null,
       2,

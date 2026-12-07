@@ -525,6 +525,16 @@ jobs:
           cd my-app
           npm install --no-audit --no-fund
           npm run typecheck
+          # The versions are the root package.json's; a backend lists what it uses at *.
+          jq -e '.dependencies["better-auth"] | startswith("^")' package.json
+          jq -e '.dependencies["better-auth"] == "*"' backend/package.json
+          # Another backend, in Express: its versions join the root's, then it installs and typechecks.
+          npx unobase new backend --framework express --with rpc --dir api-server
+          jq -e '.dependencies.express | startswith("^")' package.json
+          npm install --no-audit --no-fund
+          (cd api-server && npx tsc -p tsconfig.json)
+          # The project's backend stays backend/ for the steps below.
+          echo '{}' > unobase.json
           # The image's npm ci reads the local registry: registry.local is the host, seen from the build (CI only).
           printf 'services:\n  backend:\n    build:\n      extra_hosts:\n        - "registry.local:host-gateway"\n' > compose.override.yaml
 
