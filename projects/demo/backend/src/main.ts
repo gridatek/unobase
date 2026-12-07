@@ -1,12 +1,20 @@
 /**
- * The demo backend on Node: the Unobase server (auth, RPC, storage) plus the project's own routes.
- * See docs/backend.md.
+ * The demo backend on Node: Hono with every Unobase piece (auth, rpc, storage, realtime, jobs, email, openapi,
+ * admin), plus the project's own routes. See docs/backend.md.
  *
  * Run: nx run demo-backend:serve (after unobase up)
  */
 import { resolve } from 'node:path';
 
-import { ApiError, requireUser, start } from '@unobase/server';
+import { ApiError, requireUser, start } from '@unobase/core';
+import { auth } from '@unobase/auth';
+import { rpc } from '@unobase/rpc';
+import { storage } from '@unobase/storage';
+import { realtime } from '@unobase/realtime';
+import { jobs } from '@unobase/jobs';
+import { email } from '@unobase/email';
+import { openapi } from '@unobase/openapi';
+import { admin } from '@unobase/admin';
 
 await start({
   // Local defaults, matching ../.env.example. Environment variables win.
@@ -37,8 +45,10 @@ await start({
     UB_EMAIL_FROM: 'Unobase Demo <no-reply@demo.localhost>',
   },
 
+  pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
+
   // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints").
-  configure: (app, { db, jobs }) => {
+  configure: (app, { db, jobs: worker }) => {
     // An RPC function moved to code (docs/architecture.md, "Where the logic lives"): it
     // replaces the SQL function public.hello, with the same request and response (api/openapi.yaml). Open like every
     // /rpc function: the route decides who may call it.
@@ -64,7 +74,8 @@ await start({
 
     // A code handler (docs/jobs.md): enqueued when a project is created
     // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
-    jobs.handle('announce_project', async (job) => {
+    // The worker is there: the jobs piece is in the list.
+    worker!.handle('announce_project', async (job) => {
       const { id } = job.payload as { id: string };
       const [project] = await job.db((sql) => sql`SELECT name FROM private.projects WHERE id = ${id}`);
       if (project) console.log(`Demo: project "${project.name}" created`);

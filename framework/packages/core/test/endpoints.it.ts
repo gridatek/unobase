@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { requireUser } from '../../core/src/context.ts';
-import { type RunningServer, start } from '../src/server.ts';
+import { type RunningServer, start } from './server.ts';
 import { type Database, startDatabase } from './support.ts';
 
 const PASSWORD = 'correct-horse-battery';

@@ -14,7 +14,6 @@ COPY framework/packages/jobs/package.json framework/packages/jobs/package.json
 COPY framework/packages/email/package.json framework/packages/email/package.json
 COPY framework/packages/openapi/package.json framework/packages/openapi/package.json
 COPY framework/packages/admin/package.json framework/packages/admin/package.json
-COPY framework/packages/server/package.json framework/packages/server/package.json
 COPY projects/demo/backend/package.json projects/demo/backend/package.json
 # Only this app's dependencies (hono, postgres, ...): not the frontend's or the test tools.
 RUN npm ci --omit=dev --workspace demo-backend --no-audit --no-fund
@@ -42,8 +41,6 @@ COPY framework/packages/openapi/package.json framework/packages/openapi/package.
 COPY framework/packages/openapi/src framework/packages/openapi/src
 COPY framework/packages/admin/package.json framework/packages/admin/package.json
 COPY framework/packages/admin/src framework/packages/admin/src
-COPY framework/packages/server/package.json framework/packages/server/package.json
-COPY framework/packages/server/src framework/packages/server/src
 COPY framework/sql framework/sql
 COPY framework/spec framework/spec
 COPY projects/demo/backend/package.json projects/demo/backend/package.json

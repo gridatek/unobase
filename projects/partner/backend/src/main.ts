@@ -1,10 +1,18 @@
 /**
- * The partner backend on Node: the Unobase server (auth, RPC, storage, realtime, jobs, email) plus the project's own
- * routes (docs/backend.md). Run: npx unobase dev
+ * The partner backend on Node: Hono with every Unobase piece (auth, rpc, storage, realtime, jobs, email, openapi,
+ * admin), plus the project's own routes (docs/backend.md). Run: npx unobase dev
  */
 import { resolve } from 'node:path';
 
-import { start } from '@unobase/server';
+import { start } from '@unobase/core';
+import { auth } from '@unobase/auth';
+import { rpc } from '@unobase/rpc';
+import { storage } from '@unobase/storage';
+import { realtime } from '@unobase/realtime';
+import { jobs } from '@unobase/jobs';
+import { email } from '@unobase/email';
+import { openapi } from '@unobase/openapi';
+import { admin } from '@unobase/admin';
 
 await start({
   // Local defaults (.env has the same values). Environment variables win.
@@ -28,6 +36,8 @@ await start({
     UB_SMTP_SECURITY: 'none',
     UB_EMAIL_FROM: 'Partner <no-reply@partner.localhost>',
   },
+
+  pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 
   // The project's own routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), e.g.
   //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));

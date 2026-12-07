@@ -19,6 +19,26 @@
         "command": "tsc -p tsconfig.json",
         "cwd": "framework/packages/openapi"
       }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/framework/packages/*/src/**/*",
+        "{workspaceRoot}/framework/packages/core/test/**/*"
+      ],
+      "options": {
+        "command": "node --test \"test/**/*.test.ts\"",
+        "cwd": "framework/packages/openapi"
+      }
+    },
+    "integration-test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test --test-concurrency=1 \"test/**/*.it.ts\"",
+        "cwd": "framework/packages/openapi"
+      }
     }
   }
 }

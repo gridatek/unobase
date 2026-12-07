@@ -11,7 +11,7 @@ import { after, before, describe, test } from 'node:test';
 import { dbFor } from '../../core/src/db.ts';
 import { DatabaseNotUpToDateError, verifyDatabase } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
-import { start } from '../src/server.ts';
+import { start } from './server.ts';
 import {
   APP_PASSWORD,
   APP_USER,

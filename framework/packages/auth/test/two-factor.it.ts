@@ -7,9 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { dbFor } from '../../core/src/db.ts';
-import { type RunningServer, start } from '../src/server.ts';
+import { type RunningServer, start } from '../../core/test/server.ts';
 import { SoftAuthenticator } from './soft-authenticator.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 import { totp } from './totp.ts';
 
 const PASSWORD = 'correct-horse-battery';

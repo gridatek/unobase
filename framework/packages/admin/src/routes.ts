@@ -14,7 +14,7 @@ const LIMIT = 100;
 
 const JOB_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
 
-/** The framework's version, from its package.json (the npm package, or framework/packages/server here). */
+/** The framework's version, from its package.json (the npm package, or framework/packages/admin here). */
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string })
   .version;
 

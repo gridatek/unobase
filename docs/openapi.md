@@ -238,7 +238,7 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 
 ## Tests of the document
 
-`framework/packages/server/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas.
+`framework/packages/openapi/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas.
 
 ## Implementation order
 

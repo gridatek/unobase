@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
-import { type RunningServer, start } from '../src/server.ts';
+import { type RunningServer, start } from '../../core/test/server.ts';
 import { type Bend, SoftAuthenticator } from './soft-authenticator.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 const PASSWORD = 'correct-horse-battery';
 const APP = 'http://localhost:10100';

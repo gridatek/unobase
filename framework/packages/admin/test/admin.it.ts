@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
 import { isLoopback } from '../../admin/src/routes.ts';
-import { type RunningServer, start } from '../src/server.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type RunningServer, start } from '../../core/test/server.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 let dev: RunningServer;

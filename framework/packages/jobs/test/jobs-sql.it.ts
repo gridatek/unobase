@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 
 import { type Db, dbFor } from '../../core/src/db.ts';
-import { type Database, startDatabase } from './support.ts';
+import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let database: Database;
 let db: Db;

@@ -19,6 +19,13 @@
         "command": "tsc -p tsconfig.json",
         "cwd": "framework/packages/storage"
       }
+    },
+    "integration-test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test --test-concurrency=1 \"test/**/*.it.ts\"",
+        "cwd": "framework/packages/storage"
+      }
     }
   }
 }

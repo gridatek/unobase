@@ -6,7 +6,7 @@ See also: [backend.md](backend.md) · [database-structure.md](database-structure
 
 ## Vision
 
-> **Name:** Unobase ("uno": one base), domain **unobase.dev** (bought 2026-12-04). npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/server`). The working name was **Monobase**, renamed because its domains were taken: the client versions 0.1.0 to 0.1.2 were published as `@monobase-dev/client`, and the GitHub repository was `klagrida/monobase` (now `klagrida/unobase`; GitHub redirects the old URLs).
+> **Name:** Unobase ("uno": one base), domain **unobase.dev** (bought 2026-12-04). npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/core`). The working name was **Monobase**, renamed because its domains were taken: the client versions 0.1.0 to 0.1.2 were published as `@monobase-dev/client`, and the GitHub repository was `klagrida/monobase` (now `klagrida/unobase`; GitHub redirects the old URLs).
 
 Unobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
 
@@ -29,7 +29,7 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 
 ## The backend: split into packages, and a generator per framework
 
-> Built (decided 2026-12-07). The rest of this document describes the backend as a whole: `@unobase/server`, every piece.
+> Built (decided 2026-12-07). The rest of this document describes the backend with every piece, as the example projects use it.
 
 **Why split.** The client is one package with everything, and that's fine: a frontend's build drops the code it doesn't use. A backend has no such step: a package brings all its code and all its dependencies (Better Auth, an S3 client, a mail library…), used or not. So the backend takes **only the pieces it needs**:
 
@@ -44,9 +44,8 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase api-types` ([openapi.md](openapi.md)) | `yaml` |
 | `@unobase/admin` | The admin API ([admin.md](admin.md)) | |
-| `@unobase/server` | **Everything**: every piece above, assembled (`start()`, as before the split). The example projects use it | The pieces |
 
-- **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`; `server` keeps `@unobase/server`. The working apps are in `framework/apps/`.
+- **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
 - **A piece** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `start({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's `configure`; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some pieces still has all of it: unused tables cost nothing.
@@ -117,7 +116,6 @@ unobase/                           (Nx workspace)
 │   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, start() with the pieces, see backend.md)
 │   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
 │   │   │                           (the backend's pieces: @unobase/auth, … — see above)
-│   │   ├── server/                 (every piece assembled: @unobase/server)
 │   │   ├── client/                 (TypeScript client: @unobase/client — see client.md)
 │   │   └── cli/                    (the unobase command: @unobase/cli — see cli.md)
 │   ├── apps/                       (the working apps the framework provides, optional for each project)
@@ -129,8 +127,8 @@ unobase/                           (Nx workspace)
     └── demo/                       (example project — see below)
 ```
 
-- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, its pieces and `framework/packages/server`), `framework/packages/cli`, `framework/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
-- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/server`, built from `framework/packages/server`), exactly as an outside user's project would.
+- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, and its pieces), `framework/packages/cli`, `framework/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
+- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/core` and the pieces, built from `framework/packages/`), exactly as an outside user's project would.
 - The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](cli.md)).
 
 ## The specification
@@ -165,7 +163,7 @@ projects/
     ├── .env.example   (environment variables, committed — .env is gitignored)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     │   └── Dockerfile
-    ├── backend/       (the app every request goes through — Node with @unobase/server)
+    ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
     │   └── Dockerfile
     ├── api/           (the project's own OpenAPI spec: its custom endpoints, see openapi.md)
     └── db/            (SQL: migrations, functions, policies, seeds)

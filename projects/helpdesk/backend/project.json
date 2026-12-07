@@ -8,7 +8,15 @@
     "type:backend"
   ],
   "implicitDependencies": [
-    "server"
+    "core",
+    "auth",
+    "rpc",
+    "storage",
+    "realtime",
+    "jobs",
+    "email",
+    "openapi",
+    "admin"
   ],
   "targets": {
     "serve": {

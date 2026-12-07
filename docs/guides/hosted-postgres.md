@@ -55,7 +55,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 26
-      - run: npm ci   # the framework's SQL comes with @unobase/server
+      - run: npm ci   # the framework's SQL comes with @unobase/core
       - name: Migrate the framework's SQL, then the project's db/
         env:
           DB_HOST: ${{ secrets.DB_HOST }}
@@ -67,7 +67,7 @@ jobs:
         run: |
           flyway() {
             docker run --rm \
-              -v "$PWD/node_modules/@unobase/server/sql:/framework:ro" -v "$PWD/db:/db:ro" \
+              -v "$PWD/node_modules/@unobase/core/sql:/framework:ro" -v "$PWD/db:/db:ro" \
               -e FLYWAY_URL="jdbc:postgresql://$DB_HOST:5432/$DB_NAME?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory" \
               -e FLYWAY_USER -e FLYWAY_PASSWORD -e FLYWAY_CREATE_SCHEMAS=true \
               -e FLYWAY_PLACEHOLDERS_APP_USER -e FLYWAY_PLACEHOLDERS_APP_PASSWORD \
