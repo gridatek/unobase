@@ -1,0 +1,91 @@
+{
+  "name": "accounts-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/accounts/frontend/src",
+  "tags": [
+    "project:accounts",
+    "type:frontend"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/accounts/frontend",
+        "browser": "projects/accounts/frontend/src/main.ts",
+        "tsConfig": "projects/accounts/frontend/tsconfig.app.json",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "projects/accounts/frontend/public"
+          }
+        ],
+        "styles": [
+          "projects/accounts/frontend/src/styles.css"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 10200
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "accounts-frontend:build:production"
+        },
+        "development": {
+          "buildTarget": "accounts-frontend:build:development"
+        }
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": [
+        "build"
+      ],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "accounts-frontend:build",
+        "port": 10200,
+        "staticFilePath": "dist/projects/accounts/frontend/browser",
+        "spa": true
+      }
+    }
+  }
+}

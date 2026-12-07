@@ -1,0 +1,96 @@
+<main>
+  <h1>Shop</h1>
+
+  @if (error(); as message) {
+    <p class="error" data-testid="error">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="notice" data-testid="notice">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else if (!user()) {
+    <section class="card">
+      <h2>Log in</h2>
+      <p class="muted">With your company account.</p>
+      <button type="button" data-testid="login" (click)="login()">Log in</button>
+    </section>
+  } @else {
+    <section class="card">
+      <div class="row spread">
+        <span data-testid="current-user">{{ user()!.email }}</span>
+        <button type="button" data-testid="logout" (click)="logout()">Log out</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Products</h2>
+      <div class="products" data-testid="products">
+        @for (product of products(); track product.id) {
+          <div class="product card" [attr.data-testid]="'product-' + product.name">
+            @if (product.image_path) {
+              <img [src]="imageUrl(product.image_path)" [alt]="product.name" data-testid="product-image" />
+            }
+            <strong>{{ product.name }}</strong>
+            <p class="muted">{{ price(product.price_cents) }}</p>
+            <button type="button" data-testid="order" (click)="order(product)">Order</button>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>My orders</h2>
+      @if (orders().length === 0) {
+        <p class="muted" data-testid="no-orders">None yet.</p>
+      } @else {
+        <ul data-testid="orders">
+          @for (order of orders(); track order.id) {
+            <li class="row spread" [attr.data-testid]="'order-' + order.product_name">
+              <span>{{ order.quantity }} × {{ order.product_name }}, {{ price(order.total_cents) }}</span>
+              <span data-testid="order-status">{{ order.status }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    @if (isAdmin()) {
+      <!-- The shop's admins: the admin role given in the shop on the login server. -->
+      <section class="card" data-testid="admin">
+        <h2>Admin</h2>
+        <form (submit)="$event.preventDefault(); addProduct()">
+          <label>
+            Name
+            <input data-testid="product-name" [value]="productName()" (input)="productName.set(value($event))" />
+          </label>
+          <label>
+            Price (€)
+            <input type="number" min="0.01" step="0.01" data-testid="product-price"
+                   [value]="productPrice()" (input)="productPrice.set(value($event))" />
+          </label>
+          <label>
+            Picture
+            <input type="file" accept="image/*" data-testid="product-picture" (change)="picture($event)" />
+          </label>
+          <button type="submit" data-testid="add-product">Add the product</button>
+        </form>
+
+        <h3>Every order</h3>
+        <ul data-testid="all-orders">
+          @for (order of allOrders(); track order.id) {
+            <li class="row spread" [attr.data-testid]="'all-order-' + order.buyer_email">
+              <span>{{ order.buyer_email }}: {{ order.quantity }} × {{ order.product_name }}</span>
+              <select data-testid="set-status" [value]="order.status" (change)="setStatus(order, value($event))">
+                @for (status of statuses; track status) {
+                  <option [value]="status">{{ status }}</option>
+                }
+              </select>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</main>

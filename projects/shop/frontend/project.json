@@ -1,0 +1,91 @@
+{
+  "name": "shop-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/shop/frontend/src",
+  "tags": [
+    "project:shop",
+    "type:frontend"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/shop/frontend",
+        "browser": "projects/shop/frontend/src/main.ts",
+        "tsConfig": "projects/shop/frontend/tsconfig.app.json",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "projects/shop/frontend/public"
+          }
+        ],
+        "styles": [
+          "projects/shop/frontend/src/styles.css"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 10300
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "shop-frontend:build:production"
+        },
+        "development": {
+          "buildTarget": "shop-frontend:build:development"
+        }
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": [
+        "build"
+      ],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "shop-frontend:build",
+        "port": 10300,
+        "staticFilePath": "dist/projects/shop/frontend/browser",
+        "spa": true
+      }
+    }
+  }
+}

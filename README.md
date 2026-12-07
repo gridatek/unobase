@@ -18,6 +18,9 @@ projects/demo/                   Example project built with Unobase
   ├── frontend/                  Angular app
   ├── e2e/                       Playwright API, client + browser tests
   └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)
+projects/accounts/               The company's login server (an example of apps built together, docs/limits.md)
+projects/shop/                   One of the company's apps, logging in on accounts: products, orders, its admins
+projects/company-e2e/            Playwright tests of the two together
 ```
 
 ## Tests
@@ -26,7 +29,8 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 
 - **TypeScript:** builds and typechecks the client and the tests.
 - **Backend:** typecheck, unit tests, and integration tests (startup check, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
-- **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs).
+- **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
+- **Company apps:** `accounts` and `shop`, each its own stack, then the browser through both: login on the login server, orders and their emails, a product picture, live order status, roles per app given on the login server's page, back-channel logout.
 - **New project:** `unobase create`, started in Docker; signup, login, and a migration and function added with `unobase new`.
 - **Standalone project:** the npm packages as published, from a local registry: `npx @unobase/cli create` outside the repository, its image built and started, then used.
 
@@ -47,6 +51,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 ## Docs
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
+- [Limits](docs/limits.md) — what building example apps together (accounts, shop) showed Unobase lacks, and what would fix it
 - [The unobase command](docs/cli.md) — create a project (`npx @unobase/cli create my-app`), run it (up, migrate, dev, api-types) and create SQL files with the next number
 - [Backend](docs/backend.md) — Node, Hono, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's; startup check

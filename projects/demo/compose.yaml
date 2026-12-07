@@ -2,8 +2,6 @@
 # Full Docker mode: docker compose --profile full up -d --build   (everything; used by CI and E2E)
 # Keycloak:         add --profile keycloak, a login provider for "Continue with Keycloak" (docs/social-login.md), or the
 #                   login server of external mode (docs/external-auth.md; add --profile second-app for a second frontend)
-# Company app:      add --profile company-app with UB_AUTH_LOGIN_SERVER=true: the demo is the login server of a second
-#                   app, with its own backend and database (docs/login-server.md)
 # See docs/development-and-testing.md and docs/configuration.md.
 
 name: demo
@@ -190,7 +188,7 @@ services:
       UB_AUTH_CLIENT_ID: ${UB_AUTH_CLIENT_ID:-}
       UB_AUTH_ROLES_CLAIM: ${UB_AUTH_ROLES_CLAIM:-}
       UB_AUTH_SCOPE: ${UB_AUTH_SCOPE:-}
-      # The login server (docs/login-server.md): tokens for the company's other apps (--profile company-app).
+      # The login server (docs/login-server.md): tokens for the company's other apps, as projects/accounts does.
       UB_AUTH_LOGIN_SERVER: ${UB_AUTH_LOGIN_SERVER:-false}
     ports:
       - "${UB_BACKEND_PORT:-10101}:8080"
@@ -238,103 +236,6 @@ services:
       UB_AUTH_CLIENT_ID: demo-two
     depends_on:
       backend:
-        condition: service_healthy
-
-  # The login server (docs/login-server.md): the demo (UB_AUTH_LOGIN_SERVER=true) signs tokens for a second app of the
-  # company, which has its own backend in external mode and its own database, demo_two, on the same PostgreSQL. Its
-  # frontend at http://localhost:${UB_SECOND_APP_PORT}, its API at http://localhost:${UB_SECOND_APP_BACKEND_PORT}.
-  # With --profile full.
-  create-db-two:
-    profiles: [company-app]
-    image: postgres:19
-    environment:
-      PGHOST: postgres
-      PGUSER: ${UB_DB_MIGRATION_USER:-demo_owner}
-      PGPASSWORD: ${UB_DB_MIGRATION_PASSWORD:-demo_owner_local}
-      PGDATABASE: ${UB_DB_NAME:-demo}
-    command:
-      - sh
-      - -c
-      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'demo_two'" | grep -q 1 || psql -c 'CREATE DATABASE demo_two'
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  migrate-two-framework:
-    <<: *flyway
-    profiles: [company-app]
-    environment:
-      <<: *flyway-env
-      FLYWAY_URL: jdbc:postgresql://postgres:5432/demo_two
-      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions
-      FLYWAY_DEFAULT_SCHEMA: ub_flyway
-      FLYWAY_SCHEMAS: ub_flyway
-      FLYWAY_TABLE: schema_history
-    depends_on:
-      create-db-two:
-        condition: service_completed_successfully
-
-  # Another deployment (staging, no seeds): its users are the login server's, copied when they first call it.
-  migrate-two:
-    <<: *flyway
-    profiles: [company-app]
-    environment:
-      <<: *flyway-env
-      FLYWAY_URL: jdbc:postgresql://postgres:5432/demo_two
-      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/staging
-      FLYWAY_DEFAULT_SCHEMA: private
-      FLYWAY_SCHEMAS: private
-    depends_on:
-      migrate-two-framework:
-        condition: service_completed_successfully
-
-  backend-two:
-    profiles: [company-app]
-    build:
-      context: ../..
-      dockerfile: projects/demo/backend-node/Dockerfile
-    environment:
-      UB_DB_HOST: postgres
-      UB_DB_PORT: "5432"
-      UB_DB_NAME: demo_two
-      UB_DB_APP_USER: ${UB_DB_APP_USER:-demo_app}
-      UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-demo_app_local}
-      UB_ENV: staging
-      UB_APP_URL: http://localhost:${UB_SECOND_APP_PORT:-10108}
-      # Its frontend calls it from another origin, with the access token (no cookie).
-      UB_CORS_ORIGINS: http://localhost:${UB_SECOND_APP_PORT:-10108}
-      # External mode (docs/external-auth.md), the demo as its login server: read at backend:8080, browsers reach it at
-      # http://localhost:10100/auth (the tokens' issuer). The audience is this API's URL.
-      UB_AUTH_MODE: external
-      UB_AUTH_ISSUER: http://backend:8080/auth
-      UB_AUTH_AUDIENCE: http://localhost:${UB_SECOND_APP_BACKEND_PORT:-10109}
-      UB_AUTH_CLIENT_ID: demo-two
-      UB_AUTH_ROLES_CLAIM: roles
-      UB_AUTH_SCOPE: openid email profile offline_access
-      UB_STORAGE_TYPE: local
-      UB_SMTP_HOST: mailpit
-      UB_SMTP_PORT: "1025"
-      UB_SMTP_SECURITY: none
-      UB_EMAIL_FROM: Demo two <no-reply@demo.localhost>
-    ports:
-      - "${UB_SECOND_APP_BACKEND_PORT:-10109}:8080"
-    depends_on:
-      migrate-two:
-        condition: service_completed_successfully
-      backend:
-        condition: service_healthy
-
-  frontend-company:
-    profiles: [company-app]
-    build:
-      context: ../..
-      dockerfile: projects/demo/frontend/Dockerfile
-    ports:
-      - "${UB_SECOND_APP_PORT:-10108}:80"
-    environment:
-      UB_BACKEND_URL: http://localhost:${UB_SECOND_APP_BACKEND_PORT:-10109}
-    depends_on:
-      backend-two:
         condition: service_healthy
 
 volumes:

@@ -1,0 +1,67 @@
+{
+  "name": "accounts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "tags": [
+    "project:accounts"
+  ],
+  "targets": {
+    "up": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase up",
+        "cwd": "projects/accounts"
+      }
+    },
+    "up-full": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase up --full",
+        "cwd": "projects/accounts"
+      }
+    },
+    "migrate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase migrate",
+        "cwd": "projects/accounts"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "npx unobase dev",
+        "cwd": "projects/accounts"
+      }
+    },
+    "down": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase down",
+        "cwd": "projects/accounts"
+      }
+    },
+    "db-reset": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase db-reset",
+        "cwd": "projects/accounts"
+      }
+    },
+    "api-types": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types",
+        "cwd": "projects/accounts"
+      }
+    },
+    "api-types-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types --check",
+        "cwd": "projects/accounts"
+      }
+    }
+  }
+}

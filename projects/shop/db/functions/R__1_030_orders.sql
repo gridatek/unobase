@@ -1,0 +1,99 @@
+-- Orders: placing one sends a confirmation email (a background job, docs/email.md); an admin changing its status
+-- tells the buyer at once (an event on their own channel, docs/realtime.md) and by email.
+
+CREATE OR REPLACE FUNCTION private.order_line(o private.orders)
+RETURNS private.order_line
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+    SELECT ROW(o.id, o.product_id, p.name, o.quantity, o.quantity * p.price_cents, o.status, u.email, o.created_at,
+               o.updated_at)::private.order_line
+    FROM private.products p, ub_auth.users u
+    WHERE p.id = o.product_id AND u.id = o.user_id
+$$;
+
+-- Exposed at POST /rpc/place_order
+CREATE OR REPLACE FUNCTION public.place_order(product_id uuid, quantity integer DEFAULT 1)
+RETURNS private.order_line
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    placed private.orders;
+    line private.order_line;
+BEGIN
+    IF ub_auth.user_id() IS NULL THEN
+        RAISE EXCEPTION 'You must be logged in to order' USING ERRCODE = '42501';
+    END IF;
+    INSERT INTO private.orders (user_id, product_id, quantity)
+    VALUES (ub_auth.user_id(), place_order.product_id, place_order.quantity)
+    RETURNING * INTO placed;
+    line := private.order_line(placed);
+    PERFORM ub_email.send_to_user(placed.user_id, 'Your order: ' || line.product_name,
+        format('Thank you! %s × %s, %s.%s €. We will tell you when it ships.', line.quantity, line.product_name,
+               line.total_cents / 100, lpad((line.total_cents % 100)::text, 2, '0')));
+    RETURN line;
+END;
+$$;
+
+COMMENT ON FUNCTION public.place_order(uuid, integer) IS 'Orders a product; a confirmation email follows.';
+
+-- Exposed at POST /rpc/my_orders
+CREATE OR REPLACE FUNCTION public.my_orders()
+RETURNS SETOF private.order_line
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT l.* FROM private.orders o, LATERAL private.order_line(o) l
+    WHERE o.user_id = ub_auth.user_id()
+    ORDER BY o.created_at DESC
+$$;
+
+COMMENT ON FUNCTION public.my_orders() IS 'My orders, newest first.';
+
+-- Exposed at POST /rpc/all_orders — admins only.
+CREATE OR REPLACE FUNCTION public.all_orders()
+RETURNS SETOF private.order_line
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    IF NOT ub_auth.has_role('admin') THEN
+        RAISE EXCEPTION 'Only the shop''s admins can see every order' USING ERRCODE = '42501';
+    END IF;
+    RETURN QUERY SELECT l.* FROM private.orders o, LATERAL private.order_line(o) l ORDER BY o.created_at DESC LIMIT 200;
+END;
+$$;
+
+COMMENT ON FUNCTION public.all_orders() IS 'Admins: the last 200 orders, newest first.';
+
+-- Exposed at POST /rpc/set_order_status — admins only.
+CREATE OR REPLACE FUNCTION public.set_order_status(order_id uuid, status text)
+RETURNS private.order_line
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    changed private.orders;
+    line private.order_line;
+BEGIN
+    IF NOT ub_auth.has_role('admin') THEN
+        RAISE EXCEPTION 'Only the shop''s admins can change an order' USING ERRCODE = '42501';
+    END IF;
+    UPDATE private.orders o SET status = set_order_status.status, updated_at = now()
+    WHERE o.id = order_id
+    RETURNING * INTO changed;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No order %', order_id USING ERRCODE = 'P0002';
+    END IF;
+    line := private.order_line(changed);
+    PERFORM ub_realtime.notify_user(changed.user_id, 'order_status',
+        jsonb_build_object('order_id', changed.id, 'status', changed.status));
+    PERFORM ub_email.send_to_user(changed.user_id, 'Your order is ' || changed.status,
+        format('%s × %s: %s.', line.quantity, line.product_name, changed.status));
+    RETURN line;
+END;
+$$;
+
+COMMENT ON FUNCTION public.set_order_status(uuid, text) IS
+    'Admins: placed, shipped, delivered or cancelled; the buyer is told at once and by email.';

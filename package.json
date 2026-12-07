@@ -14,7 +14,9 @@
     "framework/client",
     "framework/backend-node",
     "framework/cli",
-    "projects/demo/backend-node"
+    "projects/demo/backend-node",
+    "projects/accounts/backend-node",
+    "projects/shop/backend-node"
   ],
   "devDependencies": {
     "@angular-devkit/core": "~22.3.0",

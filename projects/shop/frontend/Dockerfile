@@ -1,0 +1,20 @@
+# Build context: repository root (see projects/shop/compose.yaml).
+
+FROM node:26-alpine AS build
+WORKDIR /workspace
+ENV NX_DAEMON=false NX_NO_CLOUD=true
+COPY package.json package-lock.json ./
+COPY framework/client/package.json framework/client/package.json
+RUN npm ci --no-audit --no-fund
+COPY nx.json tsconfig.base.json tsconfig.json ./
+COPY framework/client framework/client
+COPY projects/shop/frontend projects/shop/frontend
+RUN npx nx build shop-frontend --skip-nx-cache
+
+FROM nginx:1.30-alpine
+COPY projects/shop/frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /workspace/dist/projects/shop/frontend/browser /usr/share/nginx/html
+# config.json from UB_BACKEND_URL, written when the container starts (docs/deployment.md).
+COPY --chmod=755 projects/shop/frontend/write-config.sh /docker-entrypoint.d/40-unobase-config.sh
+EXPOSE 80
+HEALTHCHECK --interval=3s --timeout=3s --retries=20 CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

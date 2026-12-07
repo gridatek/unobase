@@ -1,0 +1,88 @@
+# The limits of Unobase, found by building apps
+
+> Status: started 2026-12-07 with `projects/accounts` and `projects/shop`. Filled as more example apps are built (planned: `helpdesk`, live channels and logging out at once across apps; `partner`, an app of another company through the consent page).
+
+See also: [login-server.md](login-server.md) · [external-auth.md](external-auth.md) · [architecture.md](architecture.md)
+
+## Why
+
+The demo (`projects/demo`) shows each feature on its own. Real companies have several apps that share their users, roles given per app, and data that lives in one app and matters in another. Example apps built as a user would build them, each as its own project, show where Unobase stops helping, and what that costs the app's code.
+
+| Project | What it is | What it uses |
+|---|---|---|
+| `projects/accounts` | The company's login server | `UB_AUTH_LOGIN_SERVER`, login and consent pages, the allowed apps, an admin page for roles per app |
+| `projects/shop` | An app of the company, logging in on accounts | External mode, roles from the token, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
+| `projects/company-e2e` | Playwright through both | CI job "company apps" |
+
+## What worked as is
+
+- **Single sign-on and roles per app:** the shop runs in external mode with six settings, and its SQL checks `ub_auth.has_role('admin')` as in default mode; the role comes from accounts, given there on a page.
+- **Logging out everywhere at once:** logging out on accounts cut the shop's token within the same second (back-channel logout), with no code in the shop's backend.
+- **The framework's SQL from the app's functions:** `ub_email.send_to_user`, `ub_realtime.notify_user`, `ub_storage.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
+- **Two projects side by side:** each project from `unobase create` has its own port block (`102xx`, `103xx`), so both stacks run at once.
+
+## Limits found
+
+Each with what the example does about it, and what would fix it.
+
+### A refused token runs as anonymous, not as a 401
+
+A request whose token the backend refuses (expired, forged, or of a session ended on the login server) is run **as anonymous**. Nothing tells the frontend it was logged out: it gets the function's own error ("You must be logged in to order", a 403), or an anonymous answer.
+
+- **The shop:** on a 401 or 403, it asks `client.auth.me()`; null means logged out (`projects/shop/frontend/src/app/app.ts`, `showError`).
+- **Fix:** answer **401** when a request carries a token that is refused, and run as anonymous only a request without one. The client would then know at once, in every app.
+
+### Functions returning `TABLE` aren't exposed
+
+`RETURNS TABLE (…)` (like OUT arguments) isn't exposed at `/rpc`; only `SETOF <type>` is. A function returning a few columns needs a composite type, and a type is a migration.
+
+- **accounts:** `db/migrations/V1__admin_types.sql` holds two types only for this.
+- **Fix:** expose `RETURNS TABLE` as `SETOF` a record of its columns: the columns are in the catalog.
+
+### Generated types: every field of a composite type may be null
+
+PostgreSQL has no `NOT NULL` on a composite type's fields, so `unobase api-types` types them all `| null`, and `jsonb` as `unknown`. The frontends fill with `!`, `?? 0` and casts (`order.id!`, `user.app_roles as AppRole[]`).
+
+- **Fix:** a way to say a field is never null, e.g. a comment on the type's field (`COMMENT ON COLUMN private.product.name IS '@not-null …'`) read by `api-types`; and a JSON schema for a `jsonb` result, the same way.
+
+### Reading a user's email address needs `SECURITY DEFINER`
+
+Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `private.order_line` is `SECURITY DEFINER`, and must be written carefully.
+
+- **Fix:** a framework function such as `ub_auth.user_email(user_id)`, answering for the user themselves or a caller with a given role.
+
+### Apps reach each other only through the host
+
+Each project is its own Compose stack, on its own network. The shop's backend reaches accounts at `http://host.docker.internal:10201/auth`, and accounts reaches the shop's back-channel logout at `http://host.docker.internal:10301/…`, with `extra_hosts: host.docker.internal:host-gateway` in both `compose.yaml` files. That works in Docker, and in dev mode with Docker Desktop. On Linux in dev mode, without Docker Desktop, `host.docker.internal` doesn't resolve from the host.
+
+- **Fix:** close to what production does (public addresses), so acceptable. A `unobase` setting for "the company's other projects" could write it for you.
+
+### Seeds can't read settings
+
+A seed is plain SQL: the shop's registration on accounts (`register_client`) writes its addresses once. The back-channel URL differs between Docker and a backend in dev mode, and between environments; the local seed uses `host.docker.internal`, and other environments need their own seed.
+
+- **Fix:** Flyway placeholders from settings (e.g. `${UB_SHOP_URL}`), as `${app_user}` already is.
+
+### The generated Compose file passes a fixed list of settings
+
+`unobase create`'s `compose.yaml` passes the backend a list of settings. `UB_BACKEND_URL` (the login server's issuer) wasn't in it, so it was added to both projects by hand; the passkey, two-factor and email login settings aren't either. A setting in `.env` that isn't in the list silently does nothing in Docker.
+
+- **Fix:** pass the whole `.env` (`env_file:`) and keep only the Docker-specific values in `environment:`.
+
+### No frontend from `unobase create`
+
+`unobase create` makes the backend and the database only (a decision: the frontend is yours). Both apps copied the demo's Angular scaffolding: `Dockerfile`, `nginx.conf`, `write-config.sh`, `project.json`, `main.ts` with `loadConfig`. About ten files of boilerplate per app.
+
+- **Fix:** `unobase create --frontend angular`, or a documented template to copy.
+
+### Roles reach an app at its next token
+
+A role given on accounts reaches the shop when its next token is made: the user logs out and in, or waits up to 5 minutes. Documented ([login-server.md](login-server.md#roles-per-app)), but felt in the app: the admin page can't say "now".
+
+- **Fix:** when a role in an app changes, end that user's tokens for the app (like a back-channel logout, but only a refresh), or let the app refresh at once.
+
+### A removed seed breaks existing local databases
+
+Removing a repeatable seed that already ran (the demo's `R__4_020_company_apps.sql`, now in accounts) makes Flyway refuse the database ("applied migration not resolved locally"). Locally: `npx unobase db-reset`.
+
+- **Fix:** none needed before v1; after, a documented way to retire a seed (`ignoreMigrationPatterns: *:missing` for seeds).

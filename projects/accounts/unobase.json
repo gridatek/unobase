@@ -1,0 +1,6 @@
+{
+  "apiTypes": {
+    "out": "frontend/src/app/api-types.ts",
+    "name": "AccountsFunctions"
+  }
+}

@@ -29,7 +29,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Build and typecheck
-        run: npx nx run-many -t build typecheck -p client demo-e2e demo-frontend
+        run: npx nx run-many -t build typecheck -p client demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend
         env:
           NX_DAEMON: 'false'
 
@@ -235,8 +235,8 @@ jobs:
         working-directory: projects/demo
         run: docker compose --profile full --profile keycloak --profile second-app down -v
 
-  e2e-login-server:
-    name: E2E (the demo as the login server of a second app)
+  e2e-company:
+    name: E2E (the company's apps, accounts as the login server of the shop)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -250,46 +250,56 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo as the login server (docs/login-server.md), with a second app in external mode
-        working-directory: projects/demo
+      - name: Start accounts, the login server (docs/login-server.md)
+        working-directory: projects/accounts
         run: |
           cp .env.example .env
-          sed -i -E "s/^# (UB_AUTH_LOGIN_SERVER=)/\1/" .env
-          docker compose --profile full --profile company-app up -d --build --wait --wait-timeout 300
-          curl -fsS http://localhost:10100/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10100/auth"'
-          # The second app: external mode, the demo as its login server, its API as the audience.
-          curl -fsS http://localhost:10109/auth/config | tee /dev/stderr             | grep -F '"mode":"external","issuer":"http://localhost:10100/auth","clientId":"demo-two","audience":"http://localhost:10109"'
+          docker compose --profile full up -d --build --wait --wait-timeout 300
+          curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
+
+      - name: Start the shop, in external mode, reaching accounts through the host
+        working-directory: projects/shop
+        run: |
+          cp .env.example .env
+          docker compose --profile full up -d --build --wait --wait-timeout 300
+          docker compose logs backend | grep -F "Unobase: auth = external, issuer http://host.docker.internal:10201/auth"
+          # Its API as the audience; the browsers' issuer, from the discovery document.
+          curl -fsS http://localhost:10301/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"shop","audience":"http://localhost:10301"'
+
+      - name: The generated TypeScript types match the databases' functions
+        run: npx nx run-many -t api-types-check -p accounts,shop
+        env:
+          NX_DAEMON: 'false'
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Log in to the second app on the demo's login page, single sign-on, logout
-        run: npx nx run demo-e2e:e2e
+      - name: Log in, order, roles per app, live status, back-channel logout
+        run: npx nx run company-e2e:e2e
         env:
           CI: 'true'
           NX_DAEMON: 'false'
-          E2E_AUTH_MODE: login-server
-          E2E_BASE_URL: http://localhost:10100
-          E2E_SECOND_APP_URL: http://localhost:10108
 
       - name: Show container logs
         if: failure()
-        working-directory: projects/demo
-        run: docker compose --profile full --profile company-app logs --no-color
+        run: |
+          (cd projects/accounts && docker compose --profile full logs --no-color)
+          (cd projects/shop && docker compose --profile full logs --no-color)
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-login-server
+          name: playwright-report-company
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Stop the demo stack
+      - name: Stop the stacks
         if: always()
-        working-directory: projects/demo
-        run: docker compose --profile full --profile company-app down -v
+        run: |
+          (cd projects/shop && docker compose --profile full down -v)
+          (cd projects/accounts && docker compose --profile full down -v)
 
   new-project:
     name: A new project from unobase create

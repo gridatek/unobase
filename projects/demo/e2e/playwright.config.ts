@@ -9,8 +9,8 @@ import { defineConfig, devices } from '@playwright/test';
  * - ui: real browser tests through the Angular app (which uses the client in cookie mode).
  * - external: with E2E_AUTH_MODE=external, instead of the others: the stack in external mode (docs/external-auth.md),
  *   Keycloak as its login server, and a second app (E2E_SECOND_APP_URL).
- * - login-server: with E2E_AUTH_MODE=login-server, instead of the others: the demo as the login server of a second app
- *   with its own backend in external mode (docs/login-server.md, E2E_SECOND_APP_URL).
+ *
+ * The company's apps together (accounts as the login server of the shop) have their own tests: projects/company-e2e.
  *
  * Each test creates its own users and data, and reads only that data, so tests can run in parallel
  * against the same database without resetting it.
@@ -30,11 +30,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects:
-    process.env['E2E_AUTH_MODE'] === 'external' || process.env['E2E_AUTH_MODE'] === 'login-server'
+    process.env['E2E_AUTH_MODE'] === 'external'
       ? [
           {
-            name: process.env['E2E_AUTH_MODE'],
-            testDir: `./tests/${process.env['E2E_AUTH_MODE']}`,
+            name: 'external',
+            testDir: './tests/external',
             use: { ...devices['Desktop Chrome'] },
           },
         ]
