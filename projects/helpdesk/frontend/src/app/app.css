@@ -1,0 +1,90 @@
+main {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.card {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.spread {
+  justify-content: space-between;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+input,
+textarea {
+  display: block;
+  padding: 0.4rem;
+  margin-top: 0.25rem;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  padding: 0.25rem 0;
+}
+
+.error {
+  color: #b00020;
+}
+
+.notice {
+  color: #1b5e20;
+}
+
+.warning {
+  background: #fff8e1;
+}
+
+button.link {
+  border: none;
+  background: none;
+  color: #1a5fb4;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.muted {
+  color: #777;
+}
+
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.messages li {
+  display: flex;
+  flex-direction: column;
+  border-left: 3px solid #ddd;
+  padding-left: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.messages li.agent {
+  border-left-color: #1a5fb4;
+}
+
+.messages li.mine {
+  border-left-color: #1b5e20;
+}

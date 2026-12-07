@@ -14,6 +14,9 @@
     },
     {
       "path": "./projects/shop/frontend"
+    },
+    {
+      "path": "./projects/helpdesk/frontend"
     }
   ],
   "compilerOptions": {}

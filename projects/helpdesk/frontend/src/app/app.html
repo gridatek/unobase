@@ -1,0 +1,114 @@
+<main>
+  <h1>Helpdesk</h1>
+
+  @if (error(); as message) {
+    <p class="error" data-testid="error">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="notice" data-testid="notice">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <p>Loading…</p>
+  } @else if (!user()) {
+    <section class="card">
+      <h2>Log in</h2>
+      <p class="muted">With your company account.</p>
+      <button type="button" data-testid="login" (click)="login()">Log in</button>
+    </section>
+  } @else {
+    <section class="card">
+      <div class="row spread">
+        <span data-testid="current-user">{{ user()!.email }}@if (isAgent()) { (agent)}</span>
+        <button type="button" data-testid="logout" (click)="logout()">Log out</button>
+      </div>
+    </section>
+
+    @if (ticket(); as current) {
+      <section class="card" data-testid="ticket">
+        <div class="row spread">
+          <h2 data-testid="ticket-subject">{{ current.subject }}</h2>
+          <button type="button" data-testid="back" (click)="back()">Back</button>
+        </div>
+        <p class="muted">
+          <span data-testid="ticket-status">{{ current.status }}</span>
+          @if (current.customer_email) { · {{ current.customer_email }} }
+        </p>
+        <p class="muted" data-testid="here">
+          @if (here()) { Here now: {{ here() }} } @else { Nobody else here }
+        </p>
+
+        <ul class="messages" data-testid="messages">
+          @for (message of messages(); track message.id) {
+            <li data-testid="message" [class.mine]="message.mine" [class.agent]="message.from_agent">
+              <span class="muted">{{ message.mine ? 'You' : message.from_agent ? 'Support' : 'Customer' }}</span>
+              <span data-testid="message-body">{{ message.body }}</span>
+            </li>
+          }
+        </ul>
+        @if (typing()) {
+          <p class="muted" data-testid="typing">Typing…</p>
+        }
+
+        @if (current.status === 'open') {
+          <form (submit)="$event.preventDefault(); reply()">
+            <label>
+              Your message
+              <textarea data-testid="reply-body" rows="3" [value]="replyBody()" (input)="typed(value($event))"></textarea>
+            </label>
+            <div class="row">
+              <button type="submit" data-testid="send-reply">Send</button>
+              <button type="button" data-testid="close-ticket" (click)="closeTicket()">Close the ticket</button>
+            </div>
+          </form>
+        }
+      </section>
+    } @else {
+      <section class="card">
+        <h2>New ticket</h2>
+        <form (submit)="$event.preventDefault(); openTicket()">
+          <label>
+            Subject
+            <input data-testid="new-subject" [value]="subject()" (input)="subject.set(value($event))" />
+          </label>
+          <label>
+            Message
+            <textarea data-testid="new-body" rows="3" [value]="body()" (input)="body.set(value($event))"></textarea>
+          </label>
+          <button type="submit" data-testid="open-ticket">Open the ticket</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>My tickets</h2>
+        @if (myTickets().length === 0) {
+          <p class="muted" data-testid="no-tickets">None yet.</p>
+        } @else {
+          <ul data-testid="my-tickets">
+            @for (t of myTickets(); track t.id) {
+              <li class="row spread" [attr.data-testid]="'my-ticket-' + t.subject">
+                <button type="button" class="link" (click)="show(t)">{{ t.subject }}</button>
+                <span>{{ t.status }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      @if (isAgent()) {
+        <!-- The agents: the agent role given in the helpdesk on the login server. -->
+        <section class="card" data-testid="agent">
+          <h2>Every ticket</h2>
+          <ul data-testid="all-tickets">
+            @for (t of allTickets(); track t.id) {
+              <li class="row spread" [attr.data-testid]="'all-ticket-' + t.subject">
+                <button type="button" class="link" (click)="show(t)">{{ t.subject }}</button>
+                <span class="muted">{{ t.customer_email }} · {{ t.status }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  }
+</main>

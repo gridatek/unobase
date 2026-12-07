@@ -20,7 +20,8 @@ projects/demo/                   Example project built with Unobase
   └── compose.yaml               PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)
 projects/accounts/               The company's login server (an example of apps built together, docs/limits.md)
 projects/shop/                   One of the company's apps, logging in on accounts: products, orders, its admins
-projects/company-e2e/            Playwright tests of the two together
+projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents
+projects/company-e2e/            Playwright tests of the three together
 ```
 
 ## Tests

@@ -1,15 +1,15 @@
 # accounts
 
 The company's login server (docs/login-server.md): its users log in here for every app of the company, here
-[`shop`](../shop). An example project, with the shop and [`company-e2e`](../company-e2e), of apps built together on
-Unobase ([docs/limits.md](../../docs/limits.md)).
+[`shop`](../shop) and [`helpdesk`](../helpdesk). An example project, with those and [`company-e2e`](../company-e2e), of
+apps built together on Unobase ([docs/limits.md](../../docs/limits.md)).
 
 - `UB_AUTH_LOGIN_SERVER=true`: it signs the apps' tokens.
 - **Its page** (`frontend/`): the login page the apps send their users to, the consent page for apps of other
   companies, the apps the user allowed, and for the admins, the users' roles in each app.
 - **Its SQL**: the admins' functions (`db/functions/R__1_020_admin.sql`); locally, its admin
-  (`admin@accounts.localhost` / `correct-horse-battery`) and the shop's registration, with back-channel logout
-  (`db/seeds/local`).
+  (`admin@accounts.localhost` / `correct-horse-battery`, an admin of the shop and an agent of the helpdesk) and the
+  apps' registrations, with back-channel logout (`db/seeds/local`).
 
 ## Run it
 
@@ -22,4 +22,4 @@ docker compose --profile full up -d --build --wait     # or: npx unobase dev, an
 - API: http://localhost:10201 (its issuer for the apps: http://localhost:10201/auth)
 - Emails: http://localhost:10205 (Mailpit)
 
-Then start the shop (`../shop`): it logs in here.
+Then start the shop (`../shop`) and the helpdesk (`../helpdesk`): they log in here.

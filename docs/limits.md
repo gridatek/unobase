@@ -1,6 +1,6 @@
 # The limits of Unobase, found by building apps
 
-> Status: started 2026-12-07 with `projects/accounts` and `projects/shop`. Filled as more example apps are built (planned: `helpdesk`, live channels and logging out at once across apps; `partner`, an app of another company through the consent page).
+> Status: started 2026-12-07 with `projects/accounts` and `projects/shop`, then `projects/helpdesk` (live channels, logging out at once across apps). Filled as more example apps are built (planned: `partner`, an app of another company through the consent page).
 
 See also: [login-server.md](login-server.md) · [external-auth.md](external-auth.md) · [architecture.md](architecture.md)
 
@@ -12,14 +12,17 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 |---|---|---|
 | `projects/accounts` | The company's login server | `UB_AUTH_LOGIN_SERVER`, login and consent pages, the allowed apps, an admin page for roles per app |
 | `projects/shop` | An app of the company, logging in on accounts | External mode, roles from the token, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
-| `projects/company-e2e` | Playwright through both | CI job "company apps" |
+| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, roles from the token (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub_auth.user_email`, back-channel logout |
+| `projects/company-e2e` | Playwright through the three | CI job "company apps" |
 
 ## What worked as is
 
 - **Single sign-on and roles per app:** the shop runs in external mode with six settings, and its SQL checks `ub_auth.has_role('admin')` as in default mode; the role comes from accounts, given there on a page.
 - **Logging out everywhere at once:** logging out on accounts cut the shop's token within the same second (back-channel logout), with no code in the shop's backend.
 - **The framework's SQL from the app's functions:** `ub_email.send_to_user`, `ub_realtime.notify_user`, `ub_storage.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
-- **Two projects side by side:** each project from `unobase create` has its own port block (`102xx`, `103xx`), so both stacks run at once.
+- **Several projects side by side:** each project from `unobase create` has its own port block (`102xx`, `103xx`, `104xx`), so the stacks run at once.
+- **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
+- **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `private.realtime_authorize`. Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
 
 ## Limits found
 
@@ -50,6 +53,19 @@ PostgreSQL has no `NOT NULL` on a composite type's fields, so `unobase api-types
 Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `private.order_line` was `SECURITY DEFINER`, and had to be written carefully.
 
 - **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](authentication.md#a-users-email-address)). `private.order_line` is a plain function again.
+
+### Presence state is what the browser says
+
+A presence member carries its user id, checked by the backend, and a state the page sends. The helpdesk's page sends `{ "agent": true }` for an agent, to show "an agent is here": any customer's page could send the same. The channel itself is protected (`private.realtime_authorize`), the state isn't.
+
+- **The helpdesk:** the state is only a label; nothing relies on it. Who wrote a message comes from SQL (`from_agent`, set by `reply`).
+- **Fix:** the backend adds checked facts to each member (its roles, as `ub_auth.roles()` gives them), or a hook such as `private.realtime_presence_state(channel, state)`, run as the user, that may change or refuse the state.
+
+### `unobase api-types` doesn't create its output folder
+
+The first `npx unobase api-types` of a project without its frontend yet failed with `ENOENT` on `frontend/src/app/api-types.ts`.
+
+- **Fix:** create the folder (a one-line change), or say which folder is missing.
 
 ### Apps reach each other only through the host
 

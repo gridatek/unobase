@@ -1,0 +1,67 @@
+{
+  "name": "helpdesk",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "tags": [
+    "project:helpdesk"
+  ],
+  "targets": {
+    "up": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase up",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "up-full": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase up --full",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "migrate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase migrate",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "npx unobase dev",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "down": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase down",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "db-reset": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase db-reset",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "api-types": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "api-types-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase api-types --check",
+        "cwd": "projects/helpdesk"
+      }
+    }
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "name": "helpdesk-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "projects/helpdesk/frontend/src",
+  "tags": [
+    "project:helpdesk",
+    "type:frontend"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/projects/helpdesk/frontend",
+        "browser": "projects/helpdesk/frontend/src/main.ts",
+        "tsConfig": "projects/helpdesk/frontend/tsconfig.app.json",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "projects/helpdesk/frontend/public"
+          }
+        ],
+        "styles": [
+          "projects/helpdesk/frontend/src/styles.css"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 10400
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "helpdesk-frontend:build:production"
+        },
+        "development": {
+          "buildTarget": "helpdesk-frontend:build:development"
+        }
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": [
+        "build"
+      ],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "helpdesk-frontend:build",
+        "port": 10400,
+        "staticFilePath": "dist/projects/helpdesk/frontend/browser",
+        "spa": true
+      }
+    }
+  }
+}
