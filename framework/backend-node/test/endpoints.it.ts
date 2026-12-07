@@ -195,11 +195,32 @@ describe('auth', () => {
     assert.equal((await user.api.get('/auth/me')).status, 401);
   });
 
-  test('requests without a session, or with an unknown token, are anonymous', async () => {
+  test('requests without a session, or with an unknown cookie, are anonymous', async () => {
     const me = await new Client().get('/auth/me');
     assert.equal(me.status, 401);
     assert.deepEqual(await me.json(), { error: 'unauthorized', message: 'Not logged in' });
-    assert.equal((await new Client('not-a-real-token').get('/auth/me')).status, 401);
+    assert.equal((await new Client().post('/rpc/hello', {})).status, 200);
+    // A stale session cookie, which browsers keep sending: still anonymous.
+    const stale = new Client();
+    stale.cookie = 'unobase_session=not-a-real-token.signature';
+    assert.equal((await stale.post('/rpc/hello', {})).status, 200);
+    assert.equal((await stale.get('/auth/me')).status, 401);
+  });
+
+  test('a refused Bearer token is a 401, not an anonymous call; /auth/* still works with it', async () => {
+    const refused = new Client('not-a-real-token');
+    const hello = await refused.post('/rpc/hello', {});
+    assert.equal(hello.status, 401);
+    assert.equal((await hello.json()).error, 'unauthorized');
+    assert.equal((await refused.get('/auth/me')).status, 401);
+    // Logging in again, with the old token still sent.
+    assert.equal((await refused.post('/auth/signup', { email: uniqueEmail(), password: PASSWORD })).status, 201);
+
+    // A token that worked, after logout: refused at once.
+    const user = await signup();
+    assert.equal((await user.api.post('/rpc/hello', {})).status, 200);
+    assert.equal((await user.api.post('/auth/logout')).status, 204);
+    assert.equal((await user.api.post('/rpc/hello', {})).status, 401);
   });
 });
 

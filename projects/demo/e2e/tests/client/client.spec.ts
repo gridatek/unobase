@@ -22,6 +22,25 @@ test('defaults to token mode outside a browser', () => {
   expect(newClient().mode).toBe('token');
 });
 
+test('a session ended elsewhere: the next call is a 401, onLoggedOut fires, the token is dropped', async () => {
+  const client = await loggedIn();
+  let loggedOut = 0;
+  client.auth.onLoggedOut(() => loggedOut++);
+  expect(await client.rpc('hello', {})).toBe('Hello, world!');
+
+  // The same session, logged out from another device.
+  const elsewhere = createClient({ baseUrl: baseURL(), token: client.token! });
+  await elsewhere.auth.logout();
+
+  const refused = await client.rpc('hello', {}).catch((e: unknown) => e);
+  expect(refused).toBeInstanceOf(UnobaseError);
+  expect((refused as UnobaseError).status).toBe(401);
+  expect(loggedOut).toBe(1);
+  expect(client.token).toBeNull();
+  // Now a visitor: the public function answers.
+  expect(await client.rpc('hello', {})).toBe('Hello, world!');
+});
+
 test('signup, me, logout, login', async () => {
   const client = newClient();
   const email = uniqueEmail();

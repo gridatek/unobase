@@ -5,7 +5,7 @@ import { LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './auth/better-auth.ts';
 import { ExternalAuth } from './auth/external.ts';
 import { AuthService } from './auth/service.ts';
 import type { Sessions } from './auth/sessions.ts';
-import { readToken } from './auth/tokens.ts';
+import { hasBearer, readToken } from './auth/tokens.ts';
 import type { UnobaseConfig } from './config.ts';
 import { requireUser, type UnobaseEnv } from './context.ts';
 import { cors, openCors } from './cors.ts';
@@ -173,6 +173,12 @@ export function createApp({ config, db, store, publicStore }: AppOptions): Unoba
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use('*', async (c, next) => {
     const session = await sessions.session(readToken(c, config.auth.cookieName));
+    // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/authentication.md) is a 401,
+    // not an anonymous call, so the client knows it was logged out. Not on /auth/*, where logging in again must work,
+    // nor on public files; nor for a stale cookie, which browsers keep sending: that one stays anonymous.
+    if (!session && hasBearer(c) && !c.req.path.startsWith('/auth/') && !c.req.path.startsWith('/storage/public/')) {
+      throw ApiError.refusedToken();
+    }
     c.set('user', session?.user ?? null);
     c.set('twoFactorPassed', session?.twoFactor ?? false);
     c.set('tokenRoles', session?.tokenRoles ?? null);

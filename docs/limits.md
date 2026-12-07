@@ -25,12 +25,12 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 
 Each with what the example does about it, and what would fix it.
 
-### A refused token runs as anonymous, not as a 401
+### A refused token ran as anonymous, not as a 401 (fixed)
 
-A request whose token the backend refuses (expired, forged, or of a session ended on the login server) is run **as anonymous**. Nothing tells the frontend it was logged out: it gets the function's own error ("You must be logged in to order", a 403), or an anonymous answer.
+A request whose token the backend refused (expired, forged, or of a session ended on the login server) ran **as anonymous**: the shop got the function's own error ("You must be logged in to order") and had to ask `auth.me()` to tell.
 
-- **The shop:** on a 401 or 403, it asks `client.auth.me()`; null means logged out (`projects/shop/frontend/src/app/app.ts`, `showError`).
-- **Fix:** answer **401** when a request carries a token that is refused, and run as anonymous only a request without one. The client would then know at once, in every app.
+- **Fixed:** a refused Bearer token is now a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](authentication.md#a-refused-token)). The shop uses that.
+- **Still:** a stale session **cookie** stays anonymous (browsers send it to public files and the login page), so cookie mode can't tell.
 
 ### Functions returning `TABLE` aren't exposed
 

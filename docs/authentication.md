@@ -64,6 +64,14 @@ SQL functions are **exposed automatically** (like Supabase): the developer only 
 
    Needed because the account that **owns** the tables bypasses RLS entirely. `anon` and `authenticated` have limited rights, so RLS always applies.
 
+### A refused token
+
+A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/auth/*` and public files (`/storage/public/*`). It does **not** run as `anon`: otherwise a logged-out user would get the function's own error ("You must be logged in…") or a visitor's answer, and the app couldn't tell.
+
+- **`/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/auth/me` answers 401 anyway.
+- **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). Cookie mode logs in again on the login page.
+- **The client** ([client.md](client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.auth.onLoggedOut`.
+
 ### Request flow
 
 ```text

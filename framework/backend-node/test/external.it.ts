@@ -129,6 +129,8 @@ describe('tokens', () => {
     };
     for (const [what, token] of Object.entries(tokens)) {
       assert.equal((await call('/auth/me', { token })).status, 401, what);
+      // Not an anonymous call either: the client knows it must log in again.
+      assert.equal((await call('/rpc/hello', { token, body: {} })).status, 401, what);
     }
     // A few seconds of clock difference are allowed.
     assert.equal((await call('/auth/me', { token: provider.accessToken({ ...claims, exp: now - 2 }) })).status, 200);
