@@ -3,10 +3,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "projects/partner/backend/src",
-  "tags": [
-    "project:partner",
-    "type:backend"
-  ],
+  "tags": ["project:partner", "type:backend"],
   "implicitDependencies": [
     "core",
     "auth",
@@ -18,14 +15,15 @@
     "openapi",
     "admin",
     "express",
-    "partner-db"
+    "partner-db",
+    "partner-infra"
   ],
   "targets": {
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "node --watch src/main.ts",
+        "command": "node --env-file=../infra/.env --watch src/main.ts",
         "cwd": "projects/partner/backend",
         "env": {
           "UB_DEV_MODE": "true"
@@ -35,10 +33,7 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": [
-        "default",
-        "^default"
-      ],
+      "inputs": ["default", "^default"],
       "options": {
         "command": "tsc -p tsconfig.json",
         "cwd": "projects/partner/backend"

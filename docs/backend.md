@@ -41,10 +41,10 @@ Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend with the project's local defaults, then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
+The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the environment ([configuration.md](configuration.md#environment-variables)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
 
 ```ts
-const backend = await createBackend({ defaults: { UB_DB_PORT: '10102' /* … */ }, pieces: [auth(), rpc() /* … */] });
+const backend = await createBackend({ pieces: [auth(), rpc() /* … */] });
 const { db } = backend;
 const app = new Hono();
 app.use(unobase(backend));
@@ -88,10 +88,7 @@ import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
-const backend = await createBackend({
-  defaults: { UB_BACKEND_PORT: '10101' /* … the project's local settings */ },
-  pieces: [auth(), rpc(), jobs()],
-});
+const backend = await createBackend({ pieces: [auth(), rpc(), jobs()] });
 const app = new Hono();
 app.use(unobase(backend));
 app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));

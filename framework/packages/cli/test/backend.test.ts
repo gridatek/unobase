@@ -78,8 +78,10 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   assert.match(main, /^await serve\(app, backend\);$/m);
   assert.match(main, /^import \{ rpc \} from '@unobase\/rpc';$/m);
   assert.match(main, /^ {2}pieces: \[rpc\(\), storage\(\)\],$/m);
-  assert.doesNotMatch(main, /@unobase\/auth|UB_AUTH_SECRET|UB_SMTP_HOST/);
-  assert.match(main, /UB_DB_PORT: '10202'/);
+  assert.doesNotMatch(main, /@unobase\/auth/);
+  // Its settings come from the environment: main.ts only says where its own files are.
+  assert.doesNotMatch(main, /UB_DB_PORT|UB_BACKEND_PORT|UB_AUTH_SECRET|UB_SMTP_HOST/);
+  assert.match(main, /^ {4}UB_DB_LOCATION: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/db'\),$/m);
   // Its own spec, next to its code: the image copies it, main.ts points at it.
   assert.match(files['api-server/openapi.yaml']!, /^paths: \{\}$/m);
   assert.match(main, /^ {4}UB_OPENAPI_FILE: resolve\(import\.meta\.dirname, '\.\.\/openapi\.yaml'\),$/m);
@@ -89,14 +91,12 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   assert.match(files['api-server/Dockerfile']!, /^CMD \["node", "api-server\/src\/main\.ts"\]$/m);
 });
 
-test('every piece: the auth and email settings, the jobs hint', () => {
+test('every piece, the jobs hint', () => {
   const main = backendFiles(newProject('shop', 2))['backend/src/main.ts']!;
   assert.match(
     main,
     /pieces: \[auth\(\), rpc\(\), storage\(\), realtime\(\), jobs\(\), email\(\), openapi\(\), admin\(\)\]/,
   );
-  assert.match(main, /UB_AUTH_SECRET: 'shop_local_auth_secret_not_for_production'/);
-  assert.match(main, /UB_SMTP_PORT: '10206'/);
   assert.match(main, /backend\.jobs!\.handle/);
 });
 
@@ -190,6 +190,7 @@ test('in the repository: the packages from the workspaces, their sources in the 
     'openapi',
     'hono',
     'shop-db',
+    'shop-infra',
   ]);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
@@ -225,7 +226,7 @@ test('unobase new backend in a project: another folder, the workspaces and unoba
   assert.equal(JSON.parse(readFileSync(join(dir, 'api-server', 'package.json'), 'utf8')).dependencies['express'], '*');
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'unobase.json'), 'utf8')), { backend: 'api-server' });
   assert.equal(loadProject(dir).settings.backend, 'api-server');
-  assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_BACKEND_PORT: '10101'/);
+  assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_OPENAPI_FILE/);
 });
 
 test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the workspace and the versions missing', () => {

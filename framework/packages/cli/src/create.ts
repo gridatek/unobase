@@ -11,6 +11,7 @@ import {
   type BackendChoice,
   backendFiles,
   dbProjectName,
+  infraProjectName,
   DEFAULT_BACKEND,
   FRAMEWORK_NAMES,
   projectVersions,
@@ -237,9 +238,12 @@ UB_S3_BUCKET=${p.name}
 UB_S3_ACCESS_KEY=${p.id}_s3_local
 UB_S3_SECRET_KEY=${p.id}_s3_local_secret
 
-# Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}.
+# Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}. The backend on this
+# machine sends to it here (in Docker: mailpit:1025, compose.yaml).
 UB_MAIL_PORT=${port(p, 5)}
+UB_SMTP_HOST=localhost
 UB_SMTP_PORT=${port(p, 6)}
+UB_SMTP_SECURITY=none
 UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 `;
 }
@@ -433,12 +437,12 @@ const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
  * The project's environment as an Nx project (`<project>-infra`, in this repository): compose.yaml and .env, and the
- * targets that start and stop it. Nothing depends on it, and it depends on nothing. The project's folder is no Nx
- * project: its parts are (infra, db, the backends).
+ * targets that start and stop it. Its backends depend on it (they run with its .env); it depends on nothing. The
+ * project's folder is no Nx project: its parts are (infra, db, the backends).
  */
 function nxInfraProject(p: NewProject): string {
   return nxJson({
-    name: `${p.name}-infra`,
+    name: infraProjectName(p),
     $schema: '../../../node_modules/nx/schemas/project-schema.json',
     projectType: 'application',
     tags: [`project:${p.name}`, 'type:infra'],

@@ -209,7 +209,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
 
 /**
  * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (`node --watch`). The backend
- * gets the project's .env (the environment wins); empty values are left out, so the defaults apply.
+ * reads only its environment: it gets the project's (see {@link projectEnv}).
  */
 export async function dev(project: Project): Promise<number> {
   const backend = project.settings.backend ?? 'backend';
@@ -217,12 +217,19 @@ export async function dev(project: Project): Promise<number> {
     throw new CliError(`This project has no backend: no ${backend}/package.json (unobase new backend makes one).`);
   }
   up(project);
-  const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true' };
+  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), projectEnv(project));
+}
+
+/**
+ * What a backend started here gets: dev mode on, the project's settings (its infra/.env; empty values left out, so the
+ * backend's own defaults apply), the environment winning.
+ */
+function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true', ...extra };
   for (const [key, value] of Object.entries(project.env)) {
     if (value !== '') env[key] = value;
   }
-  Object.assign(env, process.env);
-  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), env);
+  return Object.assign(env, process.env);
 }
 
 /**
@@ -233,8 +240,10 @@ export async function dev(project: Project): Promise<number> {
  */
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
-  const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true', ...process.env, UB_ADMIN_PROJECT: project.dir };
+  // Like a project's backend, the admin backend reads only its environment: the project's settings, its db/, and its
+  // own port (the one of the project's block ending in 08), which UB_ADMIN_BACKEND_PORT changes.
   const port = process.env['UB_ADMIN_BACKEND_PORT'] || String(Number(setting(project, 'UB_DB_PORT')) + 6);
+  const env = { ...projectEnv(project, { UB_DB_LOCATION: join(project.dir, 'db') }), UB_ADMIN_BACKEND_PORT: port };
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');

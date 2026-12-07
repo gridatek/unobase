@@ -3,35 +3,25 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "framework/apps/admin-backend/src",
-  "tags": [
-    "scope:framework",
-    "type:admin-backend"
-  ],
-  "implicitDependencies": [
-    "core",
-    "auth",
-    "admin",
-    "hono"
-  ],
+  "tags": ["scope:framework", "type:admin-backend"],
+  "implicitDependencies": ["core", "auth", "admin", "hono"],
   "targets": {
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "node --watch src/main.ts",
+        "command": "node --env-file=../../../projects/demo/infra/.env --watch src/main.ts",
         "cwd": "framework/apps/admin-backend",
         "env": {
-          "UB_DEV_MODE": "true"
+          "UB_DEV_MODE": "true",
+          "UB_DB_LOCATION": "../../../projects/demo/db"
         }
       }
     },
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": [
-        "default",
-        "^default"
-      ],
+      "inputs": ["default", "^default"],
       "options": {
         "command": "tsc -p tsconfig.json",
         "cwd": "framework/apps/admin-backend"
@@ -45,9 +35,7 @@
       },
       "dependsOn": [
         {
-          "projects": [
-            "admin-frontend"
-          ],
+          "projects": ["admin-frontend"],
           "target": "build"
         }
       ]

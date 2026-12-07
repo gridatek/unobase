@@ -67,7 +67,7 @@ What a project gets:
 | `infra/.env.example` and `infra/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `unobase.json`, `README.md` | The project's CLI settings (empty at first); how to run and grow it |
-| `infra/project.json`, `db/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-infra`: `up`, `up-full`, `down`, linked to nothing; `my-shop-db`: `migrate`, `db-reset`, and the backends depend on it (a change to its SQL affects them in `nx affected`); the backend: `dev` (`nx run my-shop-backend:dev`) |
+| `infra/project.json`, `db/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-infra`: `up`, `up-full`, `down`, and the backends depend on it (they run with its `.env`); `my-shop-db`: `migrate`, `db-reset`, and the backends depend on it (a change to its SQL affects them in `nx affected`); the backend: `dev` (`nx run my-shop-backend:dev`) |
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
 
@@ -97,7 +97,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 
-- `dev` gives the backend the project's `.env`, and environment variables win over it. Empty values are left out, so the backend's defaults apply.
+- `dev` gives the backend the project's `infra/.env`, and environment variables win over it: the backend reads only its environment ([configuration.md](configuration.md#environment-variables)). Empty values are left out. `admin` does the same for the admin backend, with the project's `db/`.
 
 ## Creating SQL files
 
