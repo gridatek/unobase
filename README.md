@@ -66,6 +66,7 @@ Or everything in Docker: `npx nx run demo:up-full`, then open http://localhost:1
 - [External authentication](docs/external-auth.md) — one Keycloak account for several apps (`UB_AUTH_MODE=external`) (built)
 - [Login server](docs/login-server.md) — a Unobase app as the company's login server, instead of Keycloak (`UB_AUTH_LOGIN_SERVER=true`) (built)
 - [Storage](docs/storage.md) — private and public files (e.g. a profile picture, read straight from the storage), size and type limits, local disk or S3-compatible
+- [Admin](docs/admin.md) — the admin frontend (`framework/admin-frontend`, optional): users and roles, jobs, emails, files of a project
 - [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo:api-types`)
 - [Realtime](docs/realtime.md) — events from SQL over SSE (stored, resumable) and live channels over WebSocket (broadcast, presence) (built)
 - [Background jobs](docs/jobs.md) — enqueued from SQL with the change, handlers in SQL or code, retries, cron schedules, run by every instance; PostgreSQL only (built)

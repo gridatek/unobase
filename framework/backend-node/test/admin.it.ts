@@ -1,0 +1,154 @@
+/**
+ * The admin API (docs/admin.md): dev mode only, from this machine. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+
+import { isLoopback } from '../src/admin/routes.ts';
+import { type RunningServer, start } from '../src/server.ts';
+import { type Database, startDatabase } from './support.ts';
+
+let db: Database;
+let dev: RunningServer;
+let prod: RunningServer;
+
+before(async () => {
+  db = await startDatabase();
+  // No job worker: the jobs stay as the tests leave them.
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_JOBS_CONCURRENCY: '0' }, handleSignals: false });
+  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false', UB_JOBS_CONCURRENCY: '0' }, handleSignals: false });
+});
+
+after(async () => {
+  await dev?.close();
+  await prod?.close();
+  await db?.stop();
+});
+
+const url = (server: RunningServer, path: string) => `http://localhost:${server.port}${path}`;
+
+async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url(dev, path), {
+    ...init,
+    headers: init.body ? { 'Content-Type': 'application/json' } : {},
+  });
+}
+
+async function json<T = any>(path: string): Promise<T> {
+  const response = await call(path);
+  assert.equal(response.status, 200, `${path}: ${response.status} ${await response.clone().text()}`);
+  return (await response.json()) as T;
+}
+
+async function signup(): Promise<{ id: string; email: string }> {
+  const email = `admin-${randomUUID()}@example.com`;
+  const response = await call('/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password: 'correct-horse-battery' }),
+  });
+  assert.equal(response.status, 201);
+  const body = (await response.json()) as { user: { id: string } };
+  return { id: body.user.id, email };
+}
+
+test('dev mode only: outside it, the API answers 404', async () => {
+  for (const path of ['/admin/overview', '/admin/users', '/admin/jobs', '/admin/schedules', '/admin/files']) {
+    assert.equal((await fetch(url(prod, path))).status, 404, path);
+    assert.equal((await call(path)).status, 200, path);
+  }
+});
+
+test('from this machine only', () => {
+  for (const address of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.1.1']) assert.ok(isLoopback(address), address);
+  for (const address of [undefined, '', '10.0.0.2', '192.168.1.4', '::ffff:10.0.0.2', 'fe80::1']) {
+    assert.ok(!isLoopback(address), String(address));
+  }
+});
+
+test('overview: the counts and the versions', async () => {
+  await signup();
+  const o = await json('/admin/overview');
+  assert.equal(o.project, db.env()['UB_DB_NAME']);
+  assert.match(o.framework.version, /^\d+\.\d+\.\d+/);
+  assert.match(o.framework.migration, /^\d+$/);
+  assert.ok(o.users.total >= 1 && o.users.lastSevenDays >= 1);
+  assert.deepEqual(Object.keys(o.jobs).sort(), ['done', 'failed', 'pending', 'running']);
+  assert.deepEqual(Object.keys(o.emails).sort(), ['done', 'failed', 'pending', 'running']);
+  assert.equal(typeof o.files.total, 'number');
+  assert.equal(typeof o.schedules, 'number');
+});
+
+test('users: search, and give and take away a role', async () => {
+  const user = await signup();
+  const [found] = await json(`/admin/users?search=${encodeURIComponent(user.email)}`);
+  assert.equal(found.id, user.id);
+  assert.equal(found.email_verified, false);
+  assert.equal(found.external, false);
+  assert.deepEqual(found.roles, []);
+  // A % in the search is a character, not a wildcard.
+  assert.deepEqual(await json('/admin/users?search=%25%25nobody%25%25'), []);
+
+  const role = (body: unknown) => call(`/admin/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
+  assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
+  const [granted] = await json(`/admin/users?search=${encodeURIComponent(user.email)}`);
+  assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }]);
+  const [{ count }] = await db.owner`SELECT count(*)::int AS count FROM ub_auth.user_roles WHERE user_id = ${user.id}`;
+  assert.equal(count, 1);
+  assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
+  const [revoked] = await json(`/admin/users?search=${encodeURIComponent(user.email)}`);
+  assert.deepEqual(revoked.roles, []);
+
+  // Refused: a bad body, a role name SQL refuses, an app that isn't registered, a user that doesn't exist.
+  assert.equal((await role({ role: 'moderator' })).status, 400);
+  assert.equal((await role({ role: 'Not A Role', granted: true })).status, 400);
+  assert.equal((await role({ role: 'admin', app: 'nowhere', granted: true })).status, 404);
+  const missing = await call(`/admin/users/${randomUUID()}/roles`, {
+    method: 'POST',
+    body: JSON.stringify({ role: 'admin', granted: true }),
+  });
+  assert.equal(missing.status, 404);
+  assert.equal((await call('/admin/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
+});
+
+test('jobs and emails: listed apart, an email without its body; a failed job runs again', async () => {
+  const [{ id: failed }] = await db.owner`
+    INSERT INTO ub_jobs.jobs (kind, run_as, status, attempts, last_error, finished_at)
+    VALUES ('admin_test', 'system', 'failed', 5, 'it broke', now()) RETURNING id`;
+  const [{ id: email }] = await db.owner`
+    INSERT INTO ub_jobs.jobs (kind, payload, run_as)
+    VALUES ('send_email', '{"to": "a@example.com", "subject": "Hello", "text": "secret body"}', 'system') RETURNING id`;
+
+  const jobs = await json('/admin/jobs?exclude=send_email');
+  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.last_error === 'it broke'));
+  assert.ok(!jobs.some((j: any) => j.kind === 'send_email'));
+  const emails = await json('/admin/jobs?kind=send_email');
+  const sent = emails.find((j: any) => j.id === Number(email));
+  assert.deepEqual(sent.payload, { to: 'a@example.com', subject: 'Hello' });
+  assert.deepEqual(
+    (await json('/admin/jobs?status=failed')).map((j: any) => j.status).filter((s: string) => s !== 'failed'),
+    [],
+  );
+  assert.equal((await call('/admin/jobs?status=lost')).status, 400);
+
+  assert.equal((await call(`/admin/jobs/${failed}/retry`, { method: 'POST' })).status, 204);
+  const [job] = await db.owner`SELECT status, attempts, finished_at FROM ub_jobs.jobs WHERE id = ${failed}`;
+  assert.deepEqual({ ...job }, { status: 'pending', attempts: 0, finished_at: null });
+  // Only a failed job.
+  assert.equal((await call(`/admin/jobs/${failed}/retry`, { method: 'POST' })).status, 404);
+  assert.equal((await call('/admin/jobs/abc/retry', { method: 'POST' })).status, 400);
+});
+
+test('schedules and files', async () => {
+  await db.owner`SELECT ub_jobs.schedule('admin_nightly', '0 3 * * *', 'admin_test')`;
+  const schedules = await json('/admin/schedules');
+  assert.ok(schedules.some((s: any) => s.name === 'admin_nightly' && s.cron === '0 3 * * *'));
+
+  const user = await signup();
+  await db.owner`INSERT INTO ub_storage.files (owner_id, name, path, size, content_type)
+    VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
+  const files = await json('/admin/files');
+  const file = files.find((f: any) => f.owner_email === user.email);
+  assert.equal(file.name, 'report.pdf');
+  assert.equal(file.size, 2048);
+});

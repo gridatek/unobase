@@ -16,7 +16,7 @@ const SPEC_DIR = [new URL('../../spec/', import.meta.url), new URL('../../../spe
   existsSync(new URL('openapi.yaml', dir)),
 )!;
 
-function read(name: string): string {
+export function specFile(name: string): string {
   return readFileSync(new URL(name, SPEC_DIR), 'utf8');
 }
 
@@ -29,7 +29,7 @@ interface Document {
 
 /** The framework's fixed spec, framework/spec/openapi.yaml (a new copy each time: callers change it). */
 export function fixedSpec(): Document {
-  return parse(read('openapi.yaml')) as Document;
+  return parse(specFile('openapi.yaml')) as Document;
 }
 
 /**
@@ -41,7 +41,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLo
   const document = fixedSpec();
   const project = apiLocation ? loadProjectSpec(apiLocation, document) : null;
   const names = [...(await functions.all()).keys()].sort();
-  const [row] = (await db.sql.unsafe(read('openapi-functions.sql'), [JSON.stringify(names)])) as unknown as [
+  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(names)])) as unknown as [
     { document: string },
   ];
   const generated = JSON.parse(row.document) as { paths: Record<string, unknown>; schemas: Record<string, unknown> };
@@ -58,5 +58,5 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, apiLo
  */
 export function openApiRoutes(app: Hono<UnobaseEnv>, db: Db, functions: FunctionRegistry, apiLocation: string): void {
   app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, apiLocation)));
-  app.get('/docs', (c) => c.html(read('swagger-ui.html')));
+  app.get('/docs', (c) => c.html(specFile('swagger-ui.html')));
 }
