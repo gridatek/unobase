@@ -1,8 +1,9 @@
 # accounts
 
 The company's login server (docs/login-server.md): its users log in here for every app of the company, here
-[`shop`](../shop) and [`helpdesk`](../helpdesk). An example project, with those and [`company-e2e`](../company-e2e), of
-apps built together on Unobase ([docs/limits.md](../../docs/limits.md)).
+[`shop`](../shop) and [`helpdesk`](../helpdesk), and apps of other companies the users allow, here
+[`partner`](../partner). An example project, with those and [`company-e2e`](../company-e2e), of apps built together on
+Unobase ([docs/limits.md](../../docs/limits.md)).
 
 - `UB_AUTH_LOGIN_SERVER=true`: it signs the apps' tokens.
 - **Its page** (`frontend/`): the login page the apps send their users to, the consent page for apps of other
@@ -22,4 +23,4 @@ docker compose --profile full up -d --build --wait     # or: npx unobase dev, an
 - API: http://localhost:10201 (its issuer for the apps: http://localhost:10201/auth)
 - Emails: http://localhost:10205 (Mailpit)
 
-Then start the shop (`../shop`) and the helpdesk (`../helpdesk`): they log in here.
+Then start the shop (`../shop`), the helpdesk (`../helpdesk`) and the partner (`../partner`): they log in here.

@@ -1,6 +1,6 @@
 # A Unobase app as the login server
 
-> Status: **built** (2026-12-06): step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins. Since 2026-12-07: a consent page for apps of other companies, roles per app, and back-channel logout; the example apps `projects/accounts`, `projects/shop` and `projects/helpdesk`.
+> Status: **built** (2026-12-06): step 7 of [better-auth.md](better-auth.md). On Better Auth's `@better-auth/oauth-provider` and `jwt` plugins. Since 2026-12-07: a consent page for apps of other companies, roles per app, and back-channel logout; the example apps `projects/accounts`, `projects/shop`, `projects/helpdesk` and `projects/partner`.
 
 See also: [external-auth.md](external-auth.md) (the other apps' side) · [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md)
 
@@ -150,11 +150,10 @@ if (client.auth.continueLogin()) return;       // the browser goes back to the a
 
 ## Development and tests
 
-- **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`db/functions/R__1_020_admin.sql`, over `ub_auth.grant_role`). `projects/shop` logs in there. Each runs as its own project, its own Compose stack and database, on its own ports (`102xx`, `103xx`); the shop's backend reaches accounts through the host (`host.docker.internal`), and accounts reaches the shop's back-channel logout the same way. Their local seeds register the shop and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of both. What building them showed: [limits.md](limits.md).
+- **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`db/functions/R__1_020_admin.sql`, over `ub_auth.grant_role`). `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts through the host (`host.docker.internal`), and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts and the shop, and an agent of the helpdesk. What building them showed: [limits.md](limits.md).
 - **Integration tests** (`framework/backend-node/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its roles and not the login app's; roles per app granted and revoked; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
-- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop at once.
+- **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
 
 ## Later
 
-- An app of another company in the examples (planned: `projects/partner`), through the consent page end to end.
 - Choosing scopes on the consent page (allowing `email` but not `profile`): the client sends them all.

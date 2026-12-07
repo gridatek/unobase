@@ -26,3 +26,15 @@ SELECT ub_auth.register_client(
 );
 
 SELECT ub_auth.grant_role(id, 'agent', 'helpdesk') FROM ub_auth.users WHERE email = 'admin@accounts.localhost';
+
+-- An app of another company: the partner, projects/partner (frontend 10500, backend 10501). Not trusted: each user
+-- allows it first, on the consent page here, and can take that back (docs/login-server.md). No back-channel logout:
+-- another company's app may not offer one.
+SELECT ub_auth.register_client(
+    'partner',
+    'Partner Rewards',
+    ARRAY['http://localhost:10500/'],
+    ARRAY['http://localhost:10500/'],
+    'http://localhost:10501',
+    trusted => false
+);

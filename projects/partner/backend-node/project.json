@@ -1,0 +1,38 @@
+{
+  "name": "partner-backend-node",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/partner/backend-node/src",
+  "tags": [
+    "project:partner",
+    "type:backend"
+  ],
+  "implicitDependencies": [
+    "backend-node"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/partner/backend-node",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/partner/backend-node"
+      }
+    }
+  }
+}

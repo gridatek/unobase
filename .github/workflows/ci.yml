@@ -29,7 +29,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Build and typecheck
-        run: npx nx run-many -t build typecheck -p client demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend
+        run: npx nx run-many -t build typecheck -p client demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend partner-frontend
         env:
           NX_DAEMON: 'false'
 
@@ -236,7 +236,7 @@ jobs:
         run: docker compose --profile full --profile keycloak --profile second-app down -v
 
   e2e-company:
-    name: E2E (the company's apps, accounts as the login server of the shop and the helpdesk)
+    name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk and a partner)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -274,15 +274,22 @@ jobs:
           docker compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10401/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"helpdesk","audience":"http://localhost:10401"'
 
+      - name: Start the partner, an app of another company (not trusted on accounts)
+        working-directory: projects/partner
+        run: |
+          cp .env.example .env
+          docker compose --profile full up -d --build --wait --wait-timeout 300
+          curl -fsS http://localhost:10501/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"partner","audience":"http://localhost:10501"'
+
       - name: The generated TypeScript types match the databases' functions
-        run: npx nx run-many -t api-types-check -p accounts,shop,helpdesk
+        run: npx nx run-many -t api-types-check -p accounts,shop,helpdesk,partner
         env:
           NX_DAEMON: 'false'
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Log in, order, roles per app, live status, tickets and live channels, back-channel logout across apps
+      - name: Log in, order, roles per app, live status, tickets and live channels, back-channel logout across apps, the consent page
         run: npx nx run company-e2e:e2e
         env:
           CI: 'true'
@@ -294,6 +301,7 @@ jobs:
           (cd projects/accounts && docker compose --profile full logs --no-color)
           (cd projects/shop && docker compose --profile full logs --no-color)
           (cd projects/helpdesk && docker compose --profile full logs --no-color)
+          (cd projects/partner && docker compose --profile full logs --no-color)
 
       - name: Upload Playwright report
         if: always()
@@ -307,6 +315,7 @@ jobs:
       - name: Stop the stacks
         if: always()
         run: |
+          (cd projects/partner && docker compose --profile full down -v)
           (cd projects/helpdesk && docker compose --profile full down -v)
           (cd projects/shop && docker compose --profile full down -v)
           (cd projects/accounts && docker compose --profile full down -v)
