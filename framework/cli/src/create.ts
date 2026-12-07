@@ -2,34 +2,16 @@
  * `unobase create <name>` (docs/cli.md): a new project, backend only. The frontend is the developer's, with the
  * TypeScript client. Two layouts:
  * - in the Unobase repository: projects/<name>, with the next free port block, built with the repository's framework;
- * - anywhere else (standalone): <name>/, its own repository, using @unobase/server from npm.
+ * - anywhere else (standalone): <name>/, its own repository, using the @unobase packages from npm.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { type BackendChoice, backendFiles, DEFAULT_BACKEND } from './backend.ts';
 import { CliError, parseEnv } from './project.ts';
+import { DOCS, type Layout, type NewProject, pascal, port, VERSION } from './template.ts';
 
-export type Layout = 'repository' | 'standalone';
-
-/** This package's folder: src/ in this repository, dist/ in the npm package, both one level down. */
-const PACKAGE_DIR = new URL('..', import.meta.url);
-
-/** The version of @unobase/cli, and of @unobase/server (released together): a standalone project depends on it. */
-export const VERSION = (JSON.parse(readFileSync(new URL('package.json', PACKAGE_DIR), 'utf8')) as { version: string })
-  .version;
-
-const DOCS = 'https://github.com/klagrida/unobase/blob/main/docs';
-
-/** Everything about the new project that its files depend on. */
-export interface NewProject {
-  /** Folder and Compose name, e.g. `my-shop`. */
-  name: string;
-  /** For PostgreSQL names (database, accounts, bucket): `my_shop`. */
-  id: string;
-  /** Its number: ports 10000 + 100 × number + 0…99. */
-  number: number;
-  layout: Layout;
-}
+export { type Layout, type NewProject, VERSION } from './template.ts';
 
 const NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 
@@ -60,19 +42,18 @@ export function nextProjectNumber(projectsDir: string): number {
   return max + 1;
 }
 
-const port = (p: NewProject, offset: number) => 10000 + p.number * 100 + offset;
-const pascal = (name: string) => name.replace(/(^|-)([a-z0-9])/g, (_, __, c: string) => c.toUpperCase());
-
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
-export function projectFiles(p: NewProject): Record<string, string> {
+export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
     '.env.example': envExample(p),
-    'compose.yaml': compose(p),
-    'unobase.json': '{}\n',
+    'compose.yaml': compose(p, backend.dir),
+    // `unobase dev` runs the backend in backend/, or in the folder named here.
+    'unobase.json':
+      backend.dir === DEFAULT_BACKEND.dir ? '{}\n' : JSON.stringify({ backend: backend.dir }, null, 2) + '\n',
     ...(p.layout === 'repository'
       ? { 'project.json': nxProject(p) }
-      : { 'package.json': rootPackage(p), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
-    'README.md': readme(p),
+      : { 'package.json': rootPackage(p, backend.dir), '.gitignore': 'node_modules/\ndist/\n.env\n' }),
+    'README.md': readme(p, backend),
     'api/openapi.yaml': API_SPEC,
     'db/migrations/.gitkeep': '',
     'db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
@@ -82,7 +63,7 @@ export function projectFiles(p: NewProject): Record<string, string> {
     'db/seeds/staging/.gitkeep': '',
     'db/seeds/production/.gitkeep': '',
   };
-  return { ...files, ...nodeBackend(p) };
+  return { ...files, ...backendFiles(p, backend) };
 }
 
 export interface CreateResult {
@@ -92,32 +73,32 @@ export interface CreateResult {
   changed: string[];
 }
 
-/** Creates projects/<name> in the repository at `root`. */
-export function createProject(root: string, name: string): CreateResult {
+/** Creates projects/<name> in the repository at `root`, with its backend (as `unobase new backend` makes it). */
+export function createProject(root: string, name: string, backend: BackendChoice = DEFAULT_BACKEND): CreateResult {
   const projectsDir = join(root, 'projects');
   const dir = join(projectsDir, name);
   if (existsSync(dir)) throw new CliError(`projects/${name} already exists.`);
   const project = newProject(name, nextProjectNumber(projectsDir));
-  writeProject(dir, project);
-  return { dir, project, changed: [addWorkspace(root, name)] };
+  writeProject(dir, project, backend);
+  return { dir, project, changed: [addWorkspace(root, `projects/${name}/${backend.dir}`)] };
 }
 
 /**
- * Creates <name>/ in `parent`: a project in its own repository, using @unobase/server from npm. Port block 1
+ * Creates <name>/ in `parent`: a project in its own repository, using the @unobase packages from npm. Port block 1
  * (10100-10199), as nothing tells which blocks the developer's other projects use; .env changes them.
  */
-export function createStandalone(parent: string, name: string): CreateResult {
+export function createStandalone(parent: string, name: string, backend: BackendChoice = DEFAULT_BACKEND): CreateResult {
   const dir = join(parent, name);
   if (existsSync(dir)) throw new CliError(`${name} already exists.`);
   const project = newProject(name, 1, 'standalone');
-  writeProject(dir, project);
+  writeProject(dir, project, backend);
   return { dir, project, changed: [] };
 }
 
 /** Writes the project's files. Its db/ starts with its own SQL only: the framework's is applied first, from the
  * framework's package (docs/migrations.md). */
-function writeProject(dir: string, project: NewProject): void {
-  const files = projectFiles(project);
+function writeProject(dir: string, project: NewProject, backend: BackendChoice): void {
+  const files = projectFiles(project, backend);
   // The local .env, like .env.example (gitignored: secrets go there).
   files['.env'] = files['.env.example']!;
   for (const [path, content] of Object.entries(files)) {
@@ -126,11 +107,10 @@ function writeProject(dir: string, project: NewProject): void {
   }
 }
 
-/** Adds projects/<name>/backend to the root package.json's npm workspaces (it links @unobase/server). */
-function addWorkspace(root: string, name: string): string {
+/** Adds the backend to the root package.json's npm workspaces: npm links the @unobase packages for it. */
+function addWorkspace(root: string, workspace: string): string {
   const file = join(root, 'package.json');
   const pkg = JSON.parse(readFileSync(file, 'utf8')) as { workspaces?: string[] };
-  const workspace = `projects/${name}/backend`;
   pkg.workspaces = [...(pkg.workspaces ?? []).filter((w) => w !== workspace), workspace];
   writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
   return 'package.json';
@@ -202,15 +182,14 @@ UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 `;
 }
 
-function compose(p: NewProject): string {
-  const backendDir = 'backend';
+function compose(p: NewProject, backendDir: string): string {
   // In the repository the image is built from its root (it has the framework); a standalone project is its own root.
   const build =
     p.layout === 'repository'
       ? `context: ../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
       : `context: .\n      dockerfile: ${backendDir}/Dockerfile`;
-  // The framework's SQL: in the repository, framework/sql; else in @unobase/server (installed by npm install).
-  const frameworkSql = p.layout === 'repository' ? '../../framework/sql' : './node_modules/@unobase/server/sql';
+  // The framework's SQL: in the repository, framework/sql; else in @unobase/core (installed by npm install).
+  const frameworkSql = p.layout === 'repository' ? '../../framework/sql' : './node_modules/@unobase/core/sql';
   return `# Dev mode:         unobase up      (PostgreSQL + migrate + RustFS + Mailpit; run the backend with unobase dev)
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
@@ -406,10 +385,10 @@ function nxProject(p: NewProject): string {
   );
 }
 
-function readme(p: NewProject): string {
+function readme(p: NewProject, backend: BackendChoice): string {
   return `# ${p.name}
 
-A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`backend/\`, and the database in \`db/\`. Created
+A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`${backend.dir}/\` (Hono, with the pieces ${backend.pieces.join(', ') || 'none'}), and the database in \`db/\`. Created
 by \`unobase create\` (${DOCS}/cli.md). Needs Node 26 and Docker.
 
 ## Run it
@@ -430,7 +409,7 @@ ${p.layout === 'standalone' ? 'npm install\n' : ''}npx unobase dev        # Post
 - Row-level security: \`npx unobase new policy invoices\`.
 - Your own endpoints: describe them in \`api/openapi.yaml\`, write them in the backend.
 
-The SQL in \`db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/server\` and is applied first (${DOCS}/migrations.md).
+The backend is yours too: generated once, the framework updates its packages (\`@unobase/core\`, \`@unobase/<piece>\`), never its files. The SQL in \`db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/core\` and is applied first (${DOCS}/migrations.md).
 `;
 }
 
@@ -456,7 +435,7 @@ $$;
 `;
 
 /** A standalone project's package.json: its backend is an npm workspace, and the unobase command a dev tool. */
-function rootPackage(p: NewProject): string {
+function rootPackage(p: NewProject, backendDir: string): string {
   return (
     JSON.stringify(
       {
@@ -465,198 +444,12 @@ function rootPackage(p: NewProject): string {
         private: true,
         type: 'module',
         engines: { node: '>=26' },
-        workspaces: ['backend'],
-        scripts: { dev: 'unobase dev', typecheck: 'tsc -p backend' },
+        workspaces: [backendDir],
+        scripts: { dev: 'unobase dev', typecheck: `tsc -p ${backendDir}` },
         devDependencies: { '@unobase/cli': `^${VERSION}`, '@types/node': '^26.0.0', typescript: '~6.0.3' },
       },
       null,
       2,
     ) + '\n'
   );
-}
-
-function nodeBackend(p: NewProject): Record<string, string> {
-  const files = p.layout === 'repository' ? nodeRepositoryFiles(p) : nodeStandaloneFiles(p);
-  return {
-    'backend/package.json':
-      JSON.stringify(
-        {
-          name: `${p.name}-backend`,
-          version: '0.0.0',
-          private: true,
-          description: `The ${p.name} backend on Node: the Unobase server plus the project's own routes.`,
-          type: 'module',
-          engines: { node: '>=26' },
-          // In the repository, the framework's own (an npm workspace); else from npm.
-          dependencies: { '@unobase/server': p.layout === 'repository' ? '*' : `^${VERSION}` },
-        },
-        null,
-        2,
-      ) + '\n',
-    'backend/tsconfig.json': `{
-  "compilerOptions": {
-    "target": "esnext",
-    "lib": ["esnext"],
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "types": ["node"],
-    "strict": true,
-    "noImplicitOverride": true,
-    "noImplicitReturns": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "skipLibCheck": true,
-    // Node runs the .ts files directly (type stripping): only erasable syntax, no output.
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true
-  },
-  "include": ["src/**/*.ts"]
-}
-`,
-    'backend/src/main.ts': `/**
- * The ${p.name} backend on Node: the Unobase server (auth, RPC, storage, realtime, jobs, email) plus the project's own
- * routes (docs/backend.md). Run: npx unobase dev
- */
-import { resolve } from 'node:path';
-
-import { start } from '@unobase/server';
-
-await start({
-  // Local defaults (.env has the same values). Environment variables win.
-  defaults: {
-    UB_BACKEND_PORT: '${port(p, 1)}',
-    UB_DB_HOST: 'localhost',
-    UB_DB_PORT: '${port(p, 2)}',
-    UB_DB_NAME: '${p.id}',
-    UB_DB_APP_USER: '${p.id}_app',
-    UB_DB_APP_PASSWORD: '${p.id}_app_local',
-    UB_ENV: 'local',
-    UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
-    UB_API_LOCATION: resolve(import.meta.dirname, '../../api'),
-    // Your frontend, for the links in emails (docs/authentication.md).
-    UB_APP_URL: 'http://localhost:${port(p, 0)}',
-    // Signs the session cookie (docs/better-auth.md): local only, like ../.env.example.
-    UB_AUTH_SECRET: '${p.id}_local_auth_secret_not_for_production',
-    // Mailpit from Docker Compose (docs/email.md).
-    UB_SMTP_HOST: 'localhost',
-    UB_SMTP_PORT: '${port(p, 6)}',
-    UB_SMTP_SECURITY: 'none',
-    UB_EMAIL_FROM: '${pascal(p.name)} <no-reply@${p.name}.localhost>',
-  },
-
-  // The project's own routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), e.g.
-  //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-  configure: () => {},
-});
-`,
-    ...files,
-  };
-}
-
-/** Standalone: an image built from the project folder, with @unobase/server from npm. */
-function nodeStandaloneFiles(p: NewProject): Record<string, string> {
-  return {
-    'backend/Dockerfile': `# Build context: the project folder (see compose.yaml). Node runs the backend's TypeScript files directly (type
-# stripping) and @unobase/server's JavaScript: no build step, only production dependencies.
-
-FROM node:26-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY backend/package.json backend/package.json
-RUN npm ci --omit=dev --workspace ${p.name}-backend --no-audit --no-fund
-
-FROM node:26-alpine
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=deps /app/node_modules node_modules
-COPY backend/package.json backend/package.json
-COPY backend/src backend/src
-COPY db db
-COPY api api
-RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \\
-    && mkdir -p /app/data/storage && chown -R app:app /app/data
-ENV UB_DEV_MODE=false \\
-    UB_BACKEND_PORT=8080 \\
-    UB_DB_LOCATION=/app/db \\
-    UB_API_LOCATION=/app/api \\
-    UB_STORAGE_LOCAL_PATH=/app/data/storage
-USER app
-EXPOSE 8080
-HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \\
-    CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
-CMD ["node", "backend/src/main.ts"]
-`,
-    '.dockerignore': '**/node_modules\n.env\n',
-  };
-}
-
-/** In the repository: an Nx project, and an image built from the repository root with the framework's sources. */
-function nodeRepositoryFiles(p: NewProject): Record<string, string> {
-  const dir = `projects/${p.name}/backend`;
-  return {
-    'backend/project.json':
-      JSON.stringify(
-        {
-          name: `${p.name}-backend`,
-          $schema: '../../../node_modules/nx/schemas/project-schema.json',
-          projectType: 'application',
-          sourceRoot: `${dir}/src`,
-          tags: [`project:${p.name}`, 'type:backend'],
-          implicitDependencies: ['backend'],
-          targets: {
-            serve: {
-              executor: 'nx:run-commands',
-              continuous: true,
-              options: { command: 'node --watch src/main.ts', cwd: dir, env: { UB_DEV_MODE: 'true' } },
-            },
-            typecheck: {
-              executor: 'nx:run-commands',
-              cache: true,
-              inputs: ['default', '^default'],
-              options: { command: 'tsc -p tsconfig.json', cwd: dir },
-            },
-          },
-        },
-        null,
-        2,
-      ) + '\n',
-    'backend/Dockerfile': `# Build context: repository root (see projects/${p.name}/compose.yaml).
-# Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
-
-FROM node:26-alpine AS deps
-WORKDIR /workspace
-COPY package.json package-lock.json .npmrc ./
-COPY framework/backend/package.json framework/backend/package.json
-COPY ${dir}/package.json ${dir}/package.json
-RUN npm ci --omit=dev --workspace ${p.name}-backend --no-audit --no-fund
-
-FROM node:26-alpine
-WORKDIR /app
-ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@unobase/server links to framework/backend.
-COPY --from=deps /workspace/node_modules node_modules
-COPY framework/backend/package.json framework/backend/package.json
-COPY framework/backend/src framework/backend/src
-COPY framework/spec framework/spec
-COPY framework/sql framework/sql
-COPY ${dir}/package.json ${dir}/package.json
-COPY ${dir}/src ${dir}/src
-COPY projects/${p.name}/db db
-COPY projects/${p.name}/api api
-RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \\
-    && mkdir -p /app/data/storage && chown -R app:app /app/data
-ENV UB_DEV_MODE=false \\
-    UB_BACKEND_PORT=8080 \\
-    UB_DB_LOCATION=/app/db \\
-    UB_API_LOCATION=/app/api \\
-    UB_STORAGE_LOCAL_PATH=/app/data/storage
-USER app
-EXPOSE 8080
-HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \\
-    CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
-CMD ["node", "${dir}/src/main.ts"]
-`,
-  };
 }

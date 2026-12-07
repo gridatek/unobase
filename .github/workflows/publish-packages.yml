@@ -1,7 +1,8 @@
-name: Publish server and CLI
+name: Publish the backend packages and the CLI
 
-# Publishes @unobase/server and @unobase/cli to npm, released together with one version (docs/cli.md, "Publishing").
-# Trigger: push a tag v<version> matching both framework/backend/package.json and framework/cli/package.json:
+# Publishes the backend packages (@unobase/core, the pieces, @unobase/server) and @unobase/cli to npm, released together
+# with one version (docs/cli.md, "Publishing").
+# Trigger: push a tag v<version> matching the version of each framework/<package>/package.json:
 #   git tag v0.1.0 && git push origin v0.1.0
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
 # Auth: npm trusted publishing (OIDC), set up in each package's settings on npmjs.com. The first version of a new
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish @unobase/server and @unobase/cli
+    name: Publish the @unobase backend packages and @unobase/cli
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,9 +37,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Check the tag matches both package versions
+      - name: Check the tag matches every package version
         run: |
-          for dir in framework/backend framework/cli; do
+          for dir in framework/core framework/auth framework/rpc framework/storage framework/realtime framework/jobs framework/email framework/openapi framework/admin framework/server framework/cli; do
             version=$(node -p "require('./$dir/package.json').version")
             if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
               echo "Tag ${GITHUB_REF_NAME} does not match $dir/package.json's version ${version} (expected v${version})"
@@ -47,7 +48,7 @@ jobs:
           done
 
       - name: Typecheck and unit tests
-        run: npx nx run-many -t typecheck test -p backend cli --skip-nx-cache
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin server cli --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
@@ -66,10 +67,11 @@ jobs:
           "
           npx unobase create my-app
           test -f my-app/db/migrations/V8__create_user_roles.sql
-          grep -q '"@unobase/server": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/backend/package.json
+          grep -q '"@unobase/core": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/backend/package.json
 
-      # The server first: the CLI depends on exactly this version of it.
+      # In order: each package after the ones it depends on (exactly this version of them).
       - name: Publish to npm
         run: |
-          npm publish --provenance --access public ./dist-packages/server
-          npm publish --provenance --access public ./dist-packages/cli
+          for package in core auth rpc storage realtime jobs email openapi admin server cli; do
+            npm publish --provenance --access public ./dist-packages/$package
+          done

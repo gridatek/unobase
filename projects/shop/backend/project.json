@@ -8,7 +8,7 @@
     "type:backend"
   ],
   "implicitDependencies": [
-    "backend"
+    "server"
   ],
   "targets": {
     "serve": {

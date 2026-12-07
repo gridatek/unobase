@@ -26,7 +26,7 @@ There is one migration path, and it doesn't depend on the backend's code.
 
 ## The framework's SQL
 
-The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/sql/`, and come with it (in the npm package `@unobase/server` as `sql/`). A project's `db/` holds only its own SQL.
+The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `db/` holds only its own SQL.
 
 ```text
 framework/sql/
@@ -53,7 +53,7 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 
 ### Local and CI: the migrate services
 
-- `compose.yaml` has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The framework's SQL is `../../framework/sql` in this repository, `./node_modules/@unobase/server/sql` in a standalone project.
+- `compose.yaml` has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The framework's SQL is `../../framework/sql` in this repository, `./node_modules/@unobase/core/sql` in a standalone project.
 - Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for both to finish successfully.
@@ -63,7 +63,7 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 An option, for a machine or a CI job without Docker: the same two runs with the Flyway command line instead of the image.
 
 - **Install it yourself:** the `flyway-commandline-13.13.0-<system>` download from [Flyway's releases](https://github.com/flyway/flyway/releases) (free, open source), with its own Java runtime and the PostgreSQL driver. Put its folder on the `PATH`. Use the same version as the image.
-- **The same settings** as the migrate services ([below](#flyway-configuration)): the locations, schemas, history tables and placeholders, passed as `FLYWAY_*` environment variables (the password is not on the command line). The framework's SQL comes from `@unobase/server`.
+- **The same settings** as the migrate services ([below](#flyway-configuration)): the locations, schemas, history tables and placeholders, passed as `FLYWAY_*` environment variables (the password is not on the command line). The framework's SQL comes from `@unobase/core`.
 - **The database from this machine:** `UB_DB_HOST` (default `localhost`), `UB_DB_PORT`, `UB_DB_NAME`, the migration account (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`) and `UB_ENV`. Environment variables win over the project's `.env`, so a CI job can point it at another database:
 
 ```bash

@@ -129,11 +129,11 @@ export function migrateWithFlyway(project: Project): void {
 const MISSING_FLYWAY =
   'flyway is not installed, or not on the PATH: https://github.com/flyway/flyway/releases (docs/migrations.md, "Without Docker")';
 
-/** The framework's SQL: sql/ in the npm package of @unobase/server, framework/sql in this repository. */
+/** The framework's SQL: sql/ in the npm package of @unobase/core, framework/sql in this repository. */
 function frameworkSql(): string {
-  const server = serverPackage();
-  const sql = [join(server, 'sql'), join(server, '..', 'sql')].find((dir) => existsSync(join(dir, 'migrations')));
-  if (!sql) throw new CliError(`The framework's SQL is missing: no sql/ folder in ${server}`);
+  const core = installedPackage('core');
+  const sql = [join(core, 'sql'), join(core, '..', 'sql')].find((dir) => existsSync(join(dir, 'migrations')));
+  if (!sql) throw new CliError(`The framework's SQL is missing: no sql/ folder in ${core}`);
   return sql;
 }
 
@@ -178,9 +178,9 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
-  const server = serverPackage();
-  const source = join(server, 'src', 'cli', 'api-types.ts');
-  const script = existsSync(source) ? source : join(server, 'dist', 'cli', 'api-types.js');
+  const openapi = installedPackage('openapi');
+  const source = join(openapi, 'src', 'cli', 'api-types.ts');
+  const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'api-types.js');
   const args = [script, '--out', out, '--name', name, '--command', 'unobase api-types'];
   if (endpoints) args.push('--endpoints', endpoints);
   if (options.check) args.push('--check');
@@ -207,8 +207,9 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
  * gets the project's .env (the environment wins); empty values are left out, so the defaults apply.
  */
 export async function dev(project: Project): Promise<number> {
-  if (!existsSync(join(project.dir, 'backend', 'package.json'))) {
-    throw new CliError('This project has no backend: no backend/package.json.');
+  const backend = project.settings.backend ?? 'backend';
+  if (!existsSync(join(project.dir, backend, 'package.json'))) {
+    throw new CliError(`This project has no backend: no ${backend}/package.json (unobase new backend makes one).`);
   }
   up(project);
   const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true' };
@@ -216,7 +217,7 @@ export async function dev(project: Project): Promise<number> {
     if (value !== '') env[key] = value;
   }
   Object.assign(env, process.env);
-  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, 'backend'), env);
+  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), env);
 }
 
 /** Runs a long-lived command until it exits (Ctrl+C stops it); its exit code. */
@@ -235,11 +236,11 @@ function setting(project: Project, key: string): string {
   throw new CliError(`${key} is not set in ${join(project.dir, '.env')} (or .env.example)`);
 }
 
-/** The folder of the installed @unobase/server package. */
-function serverPackage(): string {
+/** The folder of an installed @unobase package (a dependency of this one). */
+function installedPackage(name: 'core' | 'openapi'): string {
   try {
-    return dirname(createRequire(import.meta.url).resolve('@unobase/server/package.json'));
+    return dirname(createRequire(import.meta.url).resolve(`@unobase/${name}/package.json`));
   } catch {
-    throw new CliError('@unobase/server is not installed: npm install @unobase/server');
+    throw new CliError(`@unobase/${name} is not installed: npm install @unobase/${name}`);
   }
 }

@@ -12,6 +12,7 @@
     "unobase": "./src/main.ts"
   },
   "dependencies": {
-    "@unobase/server": "*"
+    "@unobase/core": "*",
+    "@unobase/openapi": "*"
   }
 }

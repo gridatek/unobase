@@ -39,7 +39,7 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 - **UUIDs:** Better Auth's id generator set to `crypto.randomUUID()`, so ids are `uuid` like today and foreign keys don't change.
 - **Passwords:** Better Auth's `password.hash` and `password.verify` left at Better Auth's default (scrypt). Nothing is released, so no stored hash has to keep working.
 - **The schema is ours, checked against Better Auth's:** an integration test asks Better Auth which tables and columns it expects (its migration planner, without applying anything) and fails if our database differs. Upgrading Better Auth is then: bump the pinned version, run the test, change the framework migrations for what changed (in place before 1.0, a new migration after).
-- **Better Auth's version is pinned exactly** in `@unobase/server`: an upgrade is a deliberate change with that test.
+- **Better Auth's version is pinned exactly** in `@unobase/auth`: an upgrade is a deliberate change with that test.
 - **No data to move:** the framework is not released, so the auth migrations (`V1__create_auth.sql`, `V7__auth_email_verification.sql`) are **rewritten in place** to Better Auth's tables, not followed by a migration that converts them. The demo's database is recreated (`unobase db-reset`). Until 1.0, every change is made in place the same way; from 1.0 on, changes are new migrations ([migrations.md](migrations.md#the-frameworks-sql)).
 
 ## Sessions and requests
@@ -54,7 +54,7 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 | Path | What |
 |---|---|
 | `POST /auth/signup`, `/auth/login`, `/auth/logout`, `GET /auth/me`, `POST /auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` | **Today's endpoints, kept** with the same requests and answers, implemented by calling Better Auth on the server (`auth.api.signInEmail(…)`, …). The client and the E2E tests keep one API |
-| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …; later `/auth/email-otp/…`, `/auth/passkey/…`, …) | **New features**, served by Better Auth directly (its handler, after ours). Only the paths a step turns on are served (`SOCIAL_PATHS` in `src/auth/better-auth.ts`); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
+| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …; later `/auth/email-otp/…`, `/auth/passkey/…`, …) | **New features**, served by Better Auth directly (its handler, after ours). Only the paths a step turns on are served (`SOCIAL_PATHS` in `framework/auth/src/better-auth.ts`); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
 
 The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours appear in the API document ([openapi.md](openapi.md)); Better Auth's are described in the pages of their step ([social-login.md](social-login.md#endpoints)).
 

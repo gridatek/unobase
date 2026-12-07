@@ -1,0 +1,573 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
+
+import {
+  type AsUserOptions,
+  type CurrentUser,
+  type Db,
+  type FoundSession,
+  sessionKey,
+  type Sessions,
+} from '@unobase/core';
+import { type WebSocket, WebSocketServer } from 'ws';
+
+import { isValidChannel, isValidEvent, MAX_CHANNELS, MAX_PAYLOAD_BYTES, mayUse, storedChannel } from './channels.ts';
+
+/** The notification that relays broadcasts between backend instances (it carries the message). */
+export const LIVE_CHANNEL = 'unobase_realtime_live';
+export const SOCKET_PATH = '/realtime/socket';
+
+/** Closing codes (docs/realtime.md, "Live channels"). */
+export const CLOSE_UNAUTHORIZED = 4401;
+export const CLOSE_IDLE = 4408;
+
+const MAX_MESSAGE_BYTES = 16 * 1024;
+const MAX_MESSAGES_PER_SECOND = 30;
+/** A connection with this much unsent data is too slow: closed (it reconnects). */
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+
+export interface LiveTiming {
+  /** Time to log in with an `auth` message. */
+  authMs?: number;
+  /** A connection that sent nothing for this long is closed (clients ping every 25 seconds). */
+  idleMs?: number;
+  /** How often sessions and channels are checked again. */
+  checkMs?: number;
+  /** How often this instance refreshes its presence members; members not seen for 3 times this are removed. */
+  presenceMs?: number;
+}
+
+/** A presence member (docs/realtime.md, "Presence"): a connection that tracked, with its state. */
+interface Member {
+  key: string;
+  user: string;
+  state: unknown;
+}
+
+type Leave = Omit<Member, 'state'>;
+
+/**
+ * Relayed through NOTIFY to the other instances (short keys: the payload limit is 8000 bytes): a broadcast, or a
+ * presence change (`t: 'p'`). `i` is the sending instance, which already delivered it to its own connections.
+ */
+type Relay =
+  | { i: string; t?: undefined; c: string; e: string; p: unknown; f: string }
+  | { i: string; t: 'p'; c: string; j: Member[]; l: Leave[] };
+
+/** Below PostgreSQL's 8000 bytes, with room for the rest of the relay. */
+const MAX_RELAY_BYTES = 7000;
+
+class Connection {
+  readonly id = randomUUID();
+  user: CurrentUser | null = null;
+  token: string | null = null;
+  /** What SQL knows of the session (two-factor, external mode's roles), for the channels' checks. */
+  options: AsUserOptions = {};
+  tokenHash: string | null = null;
+  /** Stored channel name → the name the client used. */
+  readonly channels = new Map<string, string>();
+  /** Stored channel name → presence state, for the channels it tracked. */
+  readonly tracked = new Map<string, unknown>();
+  lastSeen = Date.now();
+  windowStart = 0;
+  windowCount = 0;
+  /** Messages are handled one after the other, in order (some wait for the database). */
+  queue: Promise<void> = Promise.resolve();
+  readonly ws: WebSocket;
+
+  constructor(ws: WebSocket) {
+    this.ws = ws;
+  }
+
+  send(message: object): void {
+    if (this.ws.readyState !== this.ws.OPEN) return;
+    if (this.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      this.ws.terminate(); // too slow: it reconnects
+      return;
+    }
+    this.ws.send(JSON.stringify(message));
+  }
+
+  close(code: number, reason: string): void {
+    if (this.ws.readyState === this.ws.OPEN || this.ws.readyState === this.ws.CONNECTING) {
+      this.ws.close(code, reason);
+    }
+  }
+}
+
+/**
+ * Live channels over WebSocket, docs/realtime.md: join, leave and broadcast, not stored. Broadcasts are
+ * delivered right away to this instance's connections and relayed to the other instances through NOTIFY.
+ */
+export class LiveHub {
+  readonly #db: Db;
+  readonly #sessions: Sessions;
+  readonly #cookieName: string;
+  readonly #authMs: number;
+  readonly #idleMs: number;
+  readonly #checkMs: number;
+  readonly #presenceMs: number;
+  readonly #instance = randomUUID();
+  readonly #wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  readonly #connections = new Set<Connection>();
+  readonly #byChannel = new Map<string, Set<Connection>>();
+  #timers: NodeJS.Timeout[] = [];
+  #unlisten: (() => Promise<void>) | undefined;
+  #allowedOrigins = new Set<string>();
+
+  constructor(db: Db, sessions: Sessions, cookieName: string, timing: LiveTiming = {}) {
+    this.#db = db;
+    this.#sessions = sessions;
+    this.#cookieName = cookieName;
+    this.#authMs = timing.authMs ?? 10_000;
+    this.#idleMs = timing.idleMs ?? 60_000;
+    this.#checkMs = timing.checkMs ?? 30_000;
+    this.#presenceMs = timing.presenceMs ?? 20_000;
+  }
+
+  /**
+   * Frontends on another origin (`UB_CORS_ORIGINS`, docs/deployment.md) whose sockets may log in with the session
+   * cookie, besides the backend's own origin.
+   */
+  allowOrigins(origins: readonly string[]): void {
+    this.#allowedOrigins = new Set(origins);
+  }
+
+  /** Accepts WebSocket upgrades on `/realtime/socket`; other upgrade requests are refused. */
+  attach(server: Server): void {
+    server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+      const path = (request.url ?? '').split('?')[0];
+      if (path !== SOCKET_PATH) {
+        socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
+      this.#wss.handleUpgrade(request, socket, head, (ws) => this.#open(ws, request));
+    });
+  }
+
+  async start(): Promise<void> {
+    const listener = await this.#db.sql.listen(LIVE_CHANNEL, (payload) => this.#relayed(payload));
+    this.#unlisten = () => listener.unlisten();
+    this.#timers.push(setInterval(() => this.#closeIdle(), Math.min(10_000, this.#idleMs / 2)));
+    this.#timers.push(setInterval(() => void this.#checkAll(), this.#checkMs));
+    this.#timers.push(setInterval(() => void this.refreshPresence(), this.#presenceMs));
+    for (const timer of this.#timers) timer.unref();
+  }
+
+  /** Removes this instance's presence members, closes every connection (1001: the backend is stopping) and stops. */
+  async stop(): Promise<void> {
+    for (const timer of this.#timers) clearInterval(timer);
+    this.#timers = [];
+    const tracked = [...this.#connections].flatMap((c) => [...c.tracked.keys()].map((stored) => ({ c, stored })));
+    for (const { c, stored } of tracked) c.tracked.delete(stored);
+    await Promise.all(tracked.map(({ c, stored }) => this.#announceUntrack(c, stored))).catch(() => undefined);
+    for (const connection of this.#connections) connection.close(1001, 'The backend is stopping');
+    await this.#unlisten?.().catch(() => undefined);
+    this.#unlisten = undefined;
+    await new Promise<void>((resolve) => this.#wss.close(() => resolve()));
+  }
+
+  /** Closes the sockets of a session (logout through this instance). */
+  closeSession(tokenHash: string): void {
+    for (const connection of this.#connections) {
+      if (connection.tokenHash === tokenHash) connection.close(CLOSE_UNAUTHORIZED, 'Logged out');
+    }
+  }
+
+  async #open(ws: WebSocket, request: IncomingMessage): Promise<void> {
+    const connection = new Connection(ws);
+    this.#connections.add(connection);
+    ws.on('close', () => this.#remove(connection));
+    ws.on('error', () => ws.terminate());
+    ws.on('message', (data, isBinary) => {
+      connection.lastSeen = Date.now();
+      connection.queue = connection.queue
+        .then(() => this.#handle(connection, isBinary ? null : data.toString()))
+        .catch((e: unknown) => {
+          console.error('Unobase: realtime socket:', e);
+          connection.send({ type: 'error', code: 'internal_error', message: 'Unexpected error' });
+        });
+    });
+
+    // Logged in when it opens: Authorization header (non-browser clients), or the session cookie from the same origin
+    // or an allowed frontend.
+    connection.queue = connection.queue.then(async () => {
+      const token =
+        bearer(request) ?? (cookieOrigin(request, this.#allowedOrigins) ? cookie(request, this.#cookieName) : null);
+      if (token && (await this.#login(connection, token))) return;
+      setTimeout(() => {
+        if (!connection.user) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
+      }, this.#authMs).unref();
+    });
+  }
+
+  async #login(connection: Connection, token: string): Promise<boolean> {
+    const session = await this.#sessions.session(token);
+    if (!session) return false;
+    connection.user = session.user;
+    this.#useToken(connection, token, session);
+    connection.send({ type: 'ready', user: session.user, connection: connection.id });
+    return true;
+  }
+
+  #useToken(connection: Connection, token: string, session: FoundSession): void {
+    connection.token = token;
+    connection.tokenHash = sessionKey(token);
+    connection.options = { twoFactor: session.twoFactor, roles: session.tokenRoles };
+  }
+
+  async #handle(connection: Connection, text: string | null): Promise<void> {
+    const now = Date.now();
+    if (now - connection.windowStart >= 1000) {
+      connection.windowStart = now;
+      connection.windowCount = 0;
+    }
+    if (++connection.windowCount > MAX_MESSAGES_PER_SECOND) {
+      connection.send({ type: 'error', code: 'rate_limited', message: 'Too many messages: this one was dropped' });
+      return;
+    }
+
+    let message: Record<string, unknown>;
+    try {
+      message = text === null ? null : JSON.parse(text);
+    } catch {
+      message = null as never;
+    }
+    if (
+      typeof message !== 'object' ||
+      message === null ||
+      Array.isArray(message) ||
+      typeof message['type'] !== 'string'
+    ) {
+      connection.send({ type: 'error', code: 'invalid_message', message: 'Messages are JSON objects with a type' });
+      return;
+    }
+    const ref = typeof message['ref'] === 'string' && message['ref'].length <= 50 ? message['ref'] : undefined;
+    const reply = (body: Record<string, unknown>) => connection.send(ref === undefined ? body : { ...body, ref });
+    const error = (code: string, text: string, channel?: string) =>
+      reply(
+        channel === undefined
+          ? { type: 'error', code, message: text }
+          : { type: 'error', code, message: text, channel },
+      );
+
+    const type = message['type'];
+    if (type === 'ping') {
+      reply({ type: 'pong' });
+      return;
+    }
+    if (type === 'auth') {
+      const token = message['token'];
+      if (connection.user) {
+        // A new token of the same user (external mode's access tokens expire, docs/external-auth.md): the socket
+        // keeps its channels.
+        const session = typeof token === 'string' ? await this.#sessions.session(token) : null;
+        if (!session || session.user.id !== connection.user.id) {
+          error('unauthorized', 'Invalid or expired token, or another user');
+          connection.close(CLOSE_UNAUTHORIZED, 'Invalid or expired session');
+          return;
+        }
+        connection.user = session.user;
+        this.#useToken(connection, token as string, session);
+        reply({ type: 'authenticated' });
+        return;
+      }
+      if (typeof token !== 'string' || !(await this.#login(connection, token))) {
+        error('unauthorized', 'Invalid or expired session');
+        connection.close(CLOSE_UNAUTHORIZED, 'Invalid or expired session');
+      }
+      return;
+    }
+    const user = connection.user;
+    if (!user) {
+      error('unauthorized', 'Not logged in: send {"type": "auth", "token": …} first');
+      return;
+    }
+
+    const channel = message['channel'];
+    if (['join', 'leave', 'broadcast', 'track', 'untrack'].includes(type as string)) {
+      if (!isValidChannel(channel)) {
+        error('invalid_channel', 'Invalid channel name');
+        return;
+      }
+    }
+    switch (type) {
+      case 'join': {
+        const name = channel as string;
+        const stored = storedChannel(name, user.id);
+        if (!connection.channels.has(stored)) {
+          if (connection.channels.size >= MAX_CHANNELS) {
+            error('too_many_channels', `At most ${MAX_CHANNELS} channels per socket`, name);
+            return;
+          }
+          if (!(await mayUse(this.#db, user.id, name, connection.options))) {
+            error('channel_forbidden', 'Not allowed to join this channel', name);
+            return;
+          }
+          if (connection.ws.readyState !== connection.ws.OPEN) return;
+          connection.channels.set(stored, name);
+          let set = this.#byChannel.get(stored);
+          if (!set) this.#byChannel.set(stored, (set = new Set()));
+          set.add(connection);
+        }
+        // Read after joining: a change made meanwhile is in the members or arrives after (the client applies by key).
+        reply({ type: 'joined', channel: name, presence: await this.#members(stored) });
+        return;
+      }
+      case 'leave': {
+        this.#leave(connection, storedChannel(channel as string, user.id));
+        reply({ type: 'left', channel });
+        return;
+      }
+      case 'broadcast': {
+        const name = channel as string;
+        const stored = storedChannel(name, user.id);
+        if (!connection.channels.has(stored)) {
+          error('not_joined', 'Join the channel before broadcasting to it', name);
+          return;
+        }
+        const event = message['event'];
+        if (!isValidEvent(event)) {
+          error('invalid_message', 'Invalid event name', name);
+          return;
+        }
+        const payload = message['payload'] === undefined ? {} : message['payload'];
+        if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > MAX_PAYLOAD_BYTES) {
+          error('payload_too_large', `Payloads are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          return;
+        }
+        this.#deliver(stored, event, payload, user.id, connection);
+        const relay: Relay = { i: this.#instance, c: stored, e: event, p: payload, f: user.id };
+        await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify(relay));
+        return;
+      }
+      case 'track': {
+        const name = channel as string;
+        const stored = storedChannel(name, user.id);
+        if (!connection.channels.has(stored)) {
+          error('not_joined', 'Join the channel before tracking presence in it', name);
+          return;
+        }
+        const state = message['state'] === undefined ? {} : message['state'];
+        if (Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_PAYLOAD_BYTES) {
+          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          return;
+        }
+        await this.#db.sql`
+          INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state)
+          VALUES (${stored}, ${connection.id}, ${user.id}, CAST(${JSON.stringify(state)} AS text)::jsonb)
+          ON CONFLICT (channel, connection_id) DO UPDATE SET state = EXCLUDED.state, seen_at = now()`;
+        if (!this.#connections.has(connection) || !connection.channels.has(stored)) {
+          // Left or closed while writing: remove what was just written.
+          await this.#db
+            .sql`DELETE FROM ub_realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
+          return;
+        }
+        connection.tracked.set(stored, state);
+        await this.#presence(stored, [{ key: connection.id, user: user.id, state }], []);
+        return;
+      }
+      case 'untrack': {
+        this.#untrack(connection, storedChannel(channel as string, user.id));
+        return;
+      }
+      default:
+        error('invalid_message', `Unknown message type: ${String(type).slice(0, 50)}`);
+    }
+  }
+
+  /** To this instance's connections in the channel, except the sender. */
+  #deliver(stored: string, event: string, payload: unknown, from: string, except: Connection | null): void {
+    for (const connection of this.#byChannel.get(stored) ?? []) {
+      if (connection === except) continue;
+      connection.send({ type: 'broadcast', channel: connection.channels.get(stored), event, payload, from });
+    }
+  }
+
+  #relayed(text: string): void {
+    try {
+      const relay = JSON.parse(text) as Relay;
+      if (relay.i === this.#instance) return;
+      if (relay.t === 'p') this.#deliverPresence(relay.c, relay.j, relay.l);
+      else this.#deliver(relay.c, relay.e, relay.p, relay.f, null);
+    } catch (e) {
+      console.error('Unobase: realtime relay:', e);
+    }
+  }
+
+  /** The members of a channel, on every instance. */
+  async #members(stored: string): Promise<Member[]> {
+    const rows = await this.#db.sql<Member[]>`
+      SELECT connection_id::text AS key, user_id::text AS user, state FROM ub_realtime.presence
+      WHERE channel = ${stored} AND seen_at > now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
+      ORDER BY seen_at`;
+    return rows.map((r) => ({ key: r.key, user: r.user, state: r.state }));
+  }
+
+  /** To every connection of this instance in the channel (the one that tracked included), then to the others. */
+  async #presence(stored: string, joins: Member[], leaves: Leave[]): Promise<void> {
+    this.#deliverPresence(stored, joins, leaves);
+    // In several notifications when it doesn't fit in one (many leaves at once, or large states).
+    let chunk: Relay & { t: 'p' } = { i: this.#instance, t: 'p', c: stored, j: [], l: [] };
+    const relays = [chunk];
+    for (const [list, items] of [['j', joins] as const, ['l', leaves] as const]) {
+      for (const item of items) {
+        const size = Buffer.byteLength(JSON.stringify(chunk), 'utf8') + Buffer.byteLength(JSON.stringify(item), 'utf8');
+        if (size > MAX_RELAY_BYTES && chunk.j.length + chunk.l.length > 0) {
+          chunk = { i: this.#instance, t: 'p', c: stored, j: [], l: [] };
+          relays.push(chunk);
+        }
+        (chunk[list] as unknown[]).push(item);
+      }
+    }
+    for (const relay of relays) await this.#db.sql.notify(LIVE_CHANNEL, JSON.stringify(relay));
+  }
+
+  #deliverPresence(stored: string, joins: Member[], leaves: Leave[]): void {
+    for (const connection of this.#byChannel.get(stored) ?? []) {
+      connection.send({ type: 'presence', channel: connection.channels.get(stored), joins, leaves });
+    }
+  }
+
+  /** Removes the connection's presence in a channel, if it tracked there; announced once removed. */
+  #untrack(connection: Connection, stored: string): void {
+    if (!connection.tracked.delete(stored)) return;
+    this.#announceUntrack(connection, stored).catch((e: unknown) => console.error('Unobase: realtime presence:', e));
+  }
+
+  async #announceUntrack(connection: Connection, stored: string): Promise<void> {
+    try {
+      await this.#db
+        .sql`DELETE FROM ub_realtime.presence WHERE channel = ${stored} AND connection_id = ${connection.id}`;
+    } finally {
+      // Even when the database is unreachable: the row then expires (and is announced again, which is harmless).
+      await this.#presence(stored, [], [{ key: connection.id, user: connection.user!.id }]);
+    }
+  }
+
+  /**
+   * Refreshes the last seen of this instance's members (adding back, and announcing, any removed meanwhile), then
+   * removes the members of every instance not seen for 3 refresh periods, and announces them. Runs on a timer.
+   */
+  async refreshPresence(): Promise<void> {
+    try {
+      const mine = [...this.#connections].flatMap((c) =>
+        [...c.tracked].map(([stored, state]) => ({ stored, key: c.id, user: c.user!.id, state })),
+      );
+      if (mine.length > 0) {
+        const added = await this.#db.sql<(Member & { channel: string })[]>`
+          INSERT INTO ub_realtime.presence (channel, connection_id, user_id, state)
+          SELECT t.channel, t.connection_id, t.user_id, t.state::jsonb
+          FROM unnest(${mine.map((m) => m.stored)}::text[], ${mine.map((m) => m.key)}::uuid[],
+                      ${mine.map((m) => m.user)}::uuid[], ${mine.map((m) => JSON.stringify(m.state))}::text[])
+               AS t(channel, connection_id, user_id, state)
+          WHERE EXISTS (SELECT 1 FROM ub_auth.users u WHERE u.id = t.user_id)
+          ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
+          RETURNING channel, connection_id::text AS key, user_id::text AS user, state, (xmax = 0) AS inserted`;
+        for (const row of added.filter((r) => (r as unknown as { inserted: boolean }).inserted)) {
+          await this.#presence(row.channel, [{ key: row.key, user: row.user, state: row.state }], []);
+        }
+      }
+      const expired = await this.#db.sql<(Leave & { channel: string })[]>`
+        DELETE FROM ub_realtime.presence
+        WHERE seen_at < now() - make_interval(secs => ${(this.#presenceMs * 3) / 1000})
+        RETURNING channel, connection_id::text AS key, user_id::text AS user`;
+      const byChannel = new Map<string, Leave[]>();
+      for (const row of expired) {
+        if (!byChannel.has(row.channel)) byChannel.set(row.channel, []);
+        byChannel.get(row.channel)!.push({ key: row.key, user: row.user });
+      }
+      for (const [stored, leaves] of byChannel) await this.#presence(stored, [], leaves);
+    } catch (e) {
+      console.error('Unobase: realtime presence refresh:', e);
+    }
+  }
+
+  #leave(connection: Connection, stored: string): void {
+    this.#untrack(connection, stored);
+    connection.channels.delete(stored);
+    const set = this.#byChannel.get(stored);
+    set?.delete(connection);
+    if (set?.size === 0) this.#byChannel.delete(stored);
+  }
+
+  #remove(connection: Connection): void {
+    this.#connections.delete(connection);
+    for (const stored of [...connection.channels.keys()]) this.#leave(connection, stored);
+  }
+
+  #closeIdle(): void {
+    const limit = Date.now() - this.#idleMs;
+    for (const connection of this.#connections) {
+      if (connection.lastSeen < limit) connection.close(CLOSE_IDLE, 'Nothing received for too long');
+    }
+  }
+
+  /** Still logged in, and still allowed on each channel? */
+  /** Checks every socket's session now (a session of the login server ended: back-channel logout). */
+  recheckAll(): Promise<void> {
+    return this.#checkAll();
+  }
+
+  async #checkAll(): Promise<void> {
+    for (const connection of [...this.#connections]) {
+      const user = connection.user;
+      if (!user || !connection.token) continue;
+      try {
+        const current = await this.#sessions.session(connection.token);
+        if (!current || current.user.id !== user.id) {
+          connection.close(CLOSE_UNAUTHORIZED, 'The session ended');
+          continue;
+        }
+        for (const [stored, name] of [...connection.channels]) {
+          if (!(await mayUse(this.#db, user.id, name, connection.options))) {
+            this.#leave(connection, stored);
+            connection.send({
+              type: 'error',
+              code: 'channel_forbidden',
+              message: 'No longer allowed in this channel',
+              channel: name,
+            });
+          }
+        }
+      } catch (e) {
+        console.error('Unobase: realtime socket check:', e);
+      }
+    }
+  }
+}
+
+function bearer(request: IncomingMessage): string | null {
+  const header = request.headers.authorization;
+  return header && header.slice(0, 7).toLowerCase() === 'bearer ' ? header.slice(7).trim() : null;
+}
+
+function cookie(request: IncomingMessage, name: string): string | null {
+  for (const part of (request.headers.cookie ?? '').split(';')) {
+    const index = part.indexOf('=');
+    if (index > 0 && part.slice(0, index).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(index + 1).trim());
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * A browser sends the cookie from any site that opens a socket: accept it only from the backend's own origin and the
+ * allowed frontends.
+ */
+function cookieOrigin(request: IncomingMessage, allowed: ReadonlySet<string>): boolean {
+  const origin = request.headers.origin;
+  if (!origin) return true; // not a browser
+  if (allowed.has(origin)) return true;
+  try {
+    return new URL(origin).host === request.headers.host;
+  } catch {
+    return false;
+  }
+}

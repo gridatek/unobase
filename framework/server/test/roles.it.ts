@@ -1,0 +1,185 @@
+/**
+ * App roles (docs/authentication.md, "Roles") on a real server, PostgreSQL migrated by Flyway with the demo's db/
+ * folder (its local seed makes admin@demo.localhost an admin). Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+
+import { requireRole } from '../../core/src/context.ts';
+import { type RunningServer, start } from '../src/server.ts';
+import { type Database, startDatabase } from './support.ts';
+
+const PASSWORD = 'correct-horse-battery';
+
+let db: Database;
+let server: RunningServer;
+
+before(async () => {
+  db = await startDatabase();
+  server = await start({
+    env: db.env(),
+    handleSignals: false,
+    configure: (app) => {
+      // A project route for one role.
+      app.get('/custom/moderation', (c) => c.json({ moderator: requireRole(c, 'moderator').email }));
+    },
+  });
+});
+
+after(async () => {
+  await server?.close();
+  await db?.stop();
+});
+
+type TestResponse = Omit<Response, 'json'> & { json(): Promise<any> };
+
+function call(method: string, path: string, token?: string, body?: unknown): Promise<TestResponse> {
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  return fetch(`http://localhost:${server.port}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }) as Promise<TestResponse>;
+}
+
+async function login(email: string): Promise<string> {
+  const response = await call('POST', '/auth/login', undefined, { email, password: PASSWORD });
+  assert.equal(response.status, 200);
+  return (await response.json()).token;
+}
+
+async function signup(): Promise<{ id: string; email: string; token: string }> {
+  const email = `user-${randomUUID()}@example.com`;
+  const response = await call('POST', '/auth/signup', undefined, { email, password: PASSWORD });
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  return { id: body.user.id, email, token: body.token };
+}
+
+const grant = (userId: string, role: string) => db.owner`SELECT ub_auth.grant_role(${userId}, ${role})`;
+
+describe('roles', () => {
+  test('/auth/me lists the roles, given from SQL; a session sees a new role at once', async () => {
+    const user = await signup();
+    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, []);
+    await grant(user.id, 'moderator');
+    await grant(user.id, 'editor');
+    await grant(user.id, 'editor'); // already has it: nothing
+    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, ['editor', 'moderator']);
+
+    const login = await call('POST', '/auth/login', undefined, { email: user.email, password: PASSWORD });
+    assert.deepEqual((await login.json()).user.roles, ['editor', 'moderator']);
+
+    await db.owner`SELECT ub_auth.revoke_role(${user.id}, 'editor')`;
+    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, ['moderator']);
+  });
+
+  test('ub_auth.has_role() and ub_auth.roles() in SQL, for the current user', async () => {
+    const user = await signup();
+    await grant(user.id, 'moderator');
+    const [row] = await server.db.asUser(
+      user.id,
+      (sql) =>
+        sql`SELECT ub_auth.has_role('moderator') AS moderator, ub_auth.has_role('admin') AS admin, ub_auth.roles() AS roles`,
+    );
+    assert.deepEqual({ ...row }, { moderator: true, admin: false, roles: ['moderator'] });
+    const [anonymous] = await server.db.asUser(
+      null,
+      (sql) => sql`SELECT ub_auth.has_role('moderator') AS moderator, ub_auth.roles() AS roles`,
+    );
+    assert.deepEqual({ ...anonymous }, { moderator: false, roles: [] });
+  });
+
+  test('request roles cannot give themselves a role', async () => {
+    const user = await signup();
+    await assert.rejects(
+      server.db.asUser(user.id, (sql) => sql`SELECT ub_auth.grant_role(${user.id}, 'admin')`),
+      /permission denied/,
+    );
+    await assert.rejects(
+      server.db.asUser(user.id, (sql) => sql`INSERT INTO ub_auth.user_roles VALUES (${user.id}, 'admin')`),
+      /permission denied/,
+    );
+    // Not exposed at /rpc either: only the public schema is.
+    assert.equal(
+      (await call('POST', '/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
+      404,
+    );
+    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, []);
+  });
+
+  test('role names are lowercase words', async () => {
+    const user = await signup();
+    await assert.rejects(grant(user.id, 'Admin'), /user_roles_role_check/);
+    await assert.rejects(grant(user.id, ''), /user_roles_role_check/);
+  });
+
+  test('requireRole in a project route: 401, 403, then allowed', async () => {
+    assert.equal((await call('GET', '/custom/moderation')).status, 401);
+    const user = await signup();
+    const refused = await call('GET', '/custom/moderation', user.token);
+    assert.equal(refused.status, 403);
+    assert.deepEqual(await refused.json(), { error: 'forbidden', message: 'This needs the moderator role' });
+    await grant(user.id, 'moderator');
+    assert.deepEqual(await (await call('GET', '/custom/moderation', user.token)).json(), { moderator: user.email });
+  });
+
+  test("the demo's admin-only function, and its local admin account", async () => {
+    const user = await signup();
+    const refused = await call('POST', '/rpc/admin_overview', user.token, {});
+    assert.equal(refused.status, 403);
+    assert.equal((await refused.json()).message, 'Only admins can see the overview');
+    assert.equal((await call('POST', '/rpc/admin_overview', undefined, {})).status, 403);
+
+    const admin = await login('admin@demo.localhost');
+    const me = await (await call('GET', '/auth/me', admin)).json();
+    assert.deepEqual([me.roles, me.emailVerified], [['admin'], true]);
+    const overview = await call('POST', '/rpc/admin_overview', admin, {});
+    assert.equal(overview.status, 200);
+    const figures = await overview.json();
+    const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub_auth.users)::int AS users,
+      (SELECT count(*) FROM private.projects)::int AS projects`;
+    assert.deepEqual(figures, { users: counts!.users, projects: counts!.projects });
+  });
+
+  test('ub_auth.user_email(): for the user themselves, a caller with the role, or outside a request', async () => {
+    const buyer = await signup();
+    const other = await signup();
+    const admin = await signup();
+    await grant(admin.id, 'admin');
+    const email = (as: string | null, role: string | null = null) =>
+      server.db
+        .asUser(as, (sql) => sql`SELECT ub_auth.user_email(${buyer.id}, ${role}) AS email`)
+        .then(([row]) => row!.email);
+
+    assert.equal(await email(buyer.id), buyer.email);
+    assert.equal(await email(other.id), null);
+    assert.equal(await email(other.id, 'admin'), null, 'another user, without the role');
+    assert.equal(await email(admin.id), null, 'the role only counts when asked for');
+    assert.equal(await email(admin.id, 'admin'), buyer.email);
+    assert.equal(await email(null, 'admin'), null, 'anonymous');
+    // Outside a request: the backend's own account (a job without a user).
+    const [system] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${buyer.id}) AS email`);
+    assert.equal(system!.email, buyer.email);
+    // From a project's SECURITY DEFINER function, the request's role still counts.
+    await db.owner`CREATE FUNCTION private.email_as_owner(id uuid) RETURNS text LANGUAGE sql SECURITY DEFINER
+      AS $$ SELECT ub_auth.user_email(id) $$`;
+    const [nested] = await server.db.asUser(
+      other.id,
+      (sql) => sql`SELECT private.email_as_owner(${buyer.id}) AS email`,
+    );
+    assert.equal(nested!.email, null);
+    const [unknown] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${randomUUID()}) AS email`);
+    assert.equal(unknown!.email, null);
+  });
+
+  test('deleting a user deletes their roles', async () => {
+    const user = await signup();
+    await grant(user.id, 'moderator');
+    await db.owner`DELETE FROM ub_auth.users WHERE id = ${user.id}`;
+    assert.deepEqual([...(await db.owner`SELECT 1 FROM ub_auth.user_roles WHERE user_id = ${user.id}`)], []);
+  });
+});

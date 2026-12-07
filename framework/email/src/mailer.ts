@@ -1,0 +1,73 @@
+import nodemailer from 'nodemailer';
+
+import type { UnobaseConfig } from '@unobase/core';
+import type { JobHandler } from '@unobase/jobs';
+
+/** The job kind of an email (docs/email.md): enqueued by `ub_email.send()` in SQL, sent by the backend. */
+export const SEND_EMAIL = 'send_email';
+
+/** One email, as `ub_email.send()` puts it in the job's payload. */
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+/** Sends emails: over SMTP, or to the log when no SMTP server is set (local development). */
+export interface Mailer {
+  /** For the startup log, e.g. `smtp (smtp.example.com:587)` or `log (no UB_SMTP_HOST)`. */
+  readonly description: string;
+  send(message: EmailMessage): Promise<void>;
+}
+
+export function createMailer(email: UnobaseConfig['email'], log: (line: string) => void = console.log): Mailer {
+  const { smtp, from } = email;
+  if (!smtp.host) {
+    return {
+      description: 'log (no UB_SMTP_HOST)',
+      send: async (message) => {
+        log(`Unobase: email to ${message.to}: ${message.subject}\n${message.text}`);
+      },
+    };
+  }
+  const transport = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.security === 'tls',
+    requireTLS: smtp.security === 'starttls',
+    ignoreTLS: smtp.security === 'none',
+    auth: smtp.username ? { user: smtp.username, pass: smtp.password } : undefined,
+  });
+  return {
+    description: `smtp (${smtp.host}:${smtp.port}, ${smtp.security})`,
+    send: async (message) => {
+      await transport.sendMail({
+        from,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+      });
+    },
+  };
+}
+
+/** The `send_email` job handler: reads the payload `ub_email.send()` wrote, and sends it. */
+export function sendEmailHandler(mailer: Mailer): JobHandler {
+  return async (job) => {
+    await mailer.send(emailMessage(job.payload));
+  };
+}
+
+/** Checks a `send_email` payload: ub_email.send() writes it, but a job can also be enqueued by hand. */
+export function emailMessage(payload: unknown): EmailMessage {
+  const { to, subject, text, html } = (payload ?? {}) as Record<string, unknown>;
+  if (typeof to !== 'string' || typeof subject !== 'string' || typeof text !== 'string') {
+    throw new Error('A send_email job needs "to", "subject" and "text" strings: enqueue it with ub_email.send()');
+  }
+  if (html !== undefined && typeof html !== 'string') {
+    throw new Error('A send_email job\'s "html" must be a string');
+  }
+  return { to, subject, text, ...(html === undefined ? {} : { html }) };
+}

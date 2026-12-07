@@ -1,0 +1,4 @@
+/** @unobase/storage: `/storage`, files on local disk or S3 (docs/storage.md). */
+export { storage } from './piece.ts';
+export { storageRoutes, type StorageLimits, type StorageOptions } from './routes.ts';
+export { createFileStore, createPublicFileStore, type FileStore, LocalFileStore, S3FileStore } from './store.ts';

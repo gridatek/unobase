@@ -1,0 +1,209 @@
+/**
+ * Startup check, request roles and the public schema rule, on a real PostgreSQL migrated by the real Flyway image.
+ * Needs Docker. Run: nx run backend:integration-test.
+ */
+import assert from 'node:assert/strict';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+
+import { dbFor } from '../../core/src/db.ts';
+import { DatabaseNotUpToDateError, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
+import { start } from '../src/server.ts';
+import {
+  APP_PASSWORD,
+  APP_USER,
+  type Database,
+  DEMO_DB,
+  ENVIRONMENT,
+  FRAMEWORK_SQL,
+  startDatabase,
+} from './support.ts';
+
+let db: Database;
+const temp: string[] = [];
+
+/** A copy of the framework's SQL, to change files without touching the real ones. */
+function copyFrameworkSql(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-sql-'));
+  temp.push(dir);
+  cpSync(FRAMEWORK_SQL, dir, { recursive: true });
+  return dir;
+}
+
+before(async () => {
+  db = await startDatabase();
+});
+
+after(async () => {
+  await db?.stop();
+  for (const dir of temp) rmSync(dir, { recursive: true, force: true });
+});
+
+async function assertNotUpToDate(folder: string, pattern: RegExp, frameworkSql = FRAMEWORK_SQL): Promise<void> {
+  await assert.rejects(verifyDatabase(db.app, folder, ENVIRONMENT, frameworkSql), (e: unknown) => {
+    assert.ok(e instanceof DatabaseNotUpToDateError, String(e));
+    assert.match(e.message, /not up to date/);
+    assert.match(e.message, pattern);
+    return true;
+  });
+}
+
+describe('checksums', () => {
+  test("Node's checksum equals the one Flyway stored, for every script in db/", async () => {
+    const stored = await db.owner<{ script: string; checksum: number }[]>`
+      SELECT DISTINCT ON (script) script, checksum
+      FROM private.flyway_schema_history
+      WHERE type = 'SQL' AND success
+      ORDER BY script, installed_rank DESC`;
+    const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
+
+    const scripts = findScripts(locations(DEMO_DB, ENVIRONMENT));
+    assert.ok(scripts.length > 0);
+    for (const script of scripts) {
+      assert.equal(script.checksum, byScript.get(script.script), script.script);
+    }
+    assert.equal(scripts.length, byScript.size);
+  });
+
+  test("the same for the framework's SQL, in its own history table", async () => {
+    const stored = await db.owner<{ script: string; checksum: number }[]>`
+      SELECT DISTINCT ON (script) script, checksum
+      FROM ub_flyway.schema_history
+      WHERE type = 'SQL' AND success
+      ORDER BY script, installed_rank DESC`;
+    const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
+
+    const scripts = findScripts([join(FRAMEWORK_SQL, 'migrations'), join(FRAMEWORK_SQL, 'functions')]);
+    assert.ok(scripts.length > 0);
+    for (const script of scripts) {
+      assert.equal(script.checksum, byScript.get(script.script), script.script);
+    }
+    assert.equal(scripts.length, byScript.size);
+  });
+});
+
+describe('startup check', () => {
+  test('an up-to-date database passes', async () => {
+    assert.ok((await verifyDatabase(db.app, DEMO_DB, ENVIRONMENT)) > 0);
+  });
+
+  test('a pending migration is reported', async () => {
+    const folder = db.copyDb();
+    writeFileSync(join(folder, 'migrations', 'V999__pending_change.sql'), 'SELECT 1;\n');
+    await assertNotUpToDate(folder, /V999__pending_change\.sql: pending migration/);
+  });
+
+  test('a changed function is reported', async () => {
+    const folder = db.copyDb();
+    appendFileSync(join(folder, 'functions', 'R__1_020_hello.sql'), '-- edited\n');
+    await assertNotUpToDate(folder, /R__1_020_hello\.sql: changed since it was applied/);
+  });
+
+  test('an edited applied migration is reported', async () => {
+    const folder = db.copyDb();
+    appendFileSync(join(folder, 'migrations', 'V1__create_projects.sql'), '-- edited\n');
+    await assertNotUpToDate(folder, /V1__create_projects\.sql: changed after it was applied/);
+  });
+
+  test("a pending migration of the framework's SQL (a newer server) is reported", async () => {
+    const sql = copyFrameworkSql();
+    writeFileSync(join(sql, 'migrations', 'V999__framework_change.sql'), 'SELECT 1;\n');
+    await assertNotUpToDate(DEMO_DB, /framework SQL, V999__framework_change\.sql: pending migration/, sql);
+  });
+
+  test("an edited framework migration is reported, not mixed up with the project's V1", async () => {
+    const sql = copyFrameworkSql();
+    appendFileSync(join(sql, 'migrations', 'V1__create_auth.sql'), '-- edited\n');
+    await assertNotUpToDate(DEMO_DB, /framework SQL, V1__create_auth\.sql: changed after it was applied/, sql);
+  });
+
+  test('a deleted function is reported', async () => {
+    const folder = db.copyDb();
+    rmSync(join(folder, 'functions', 'R__1_020_hello.sql'));
+    await assertNotUpToDate(folder, /R__1_020_hello\.sql: applied to the database but not found locally/);
+  });
+
+  test('a line ending change is not a change (like Flyway)', async () => {
+    const folder = db.copyDb();
+    const file = join(folder, 'functions', 'R__1_020_hello.sql');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n'));
+    assert.ok((await verifyDatabase(db.app, folder, ENVIRONMENT)) > 0);
+  });
+
+  test('a database that was never migrated is reported', async () => {
+    await db.owner.unsafe('CREATE DATABASE never_migrated');
+    const empty = db.pool(APP_USER, APP_PASSWORD, 1, 'never_migrated');
+    try {
+      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /ub_flyway\.schema_history does not exist/);
+    } finally {
+      await empty.end();
+    }
+  });
+});
+
+describe('request roles', () => {
+  test('anon, authenticated with the user id, or the app account; nothing leaks between transactions', async () => {
+    const roles = dbFor(db.pool(APP_USER, APP_PASSWORD, 1));
+    try {
+      const userId = '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01';
+      const asAnon = await roles.asUser(null, async (tx) => (await tx`SELECT current_user AS role`)[0]!.role);
+      assert.equal(asAnon, 'anon');
+
+      const asUser = await roles.asUser(
+        userId,
+        async (tx) => (await tx`SELECT current_user AS role, current_setting('app.user_id', true) AS id`)[0]!,
+      );
+      assert.deepEqual({ ...asUser }, { role: 'authenticated', id: userId });
+
+      // Same (single) connection afterwards: back to the app account, no user id.
+      const asSystem = await roles.asSystem(
+        async (tx) =>
+          (await tx`SELECT current_user AS role, coalesce(current_setting('app.user_id', true), '') AS id`)[0]!,
+      );
+      assert.deepEqual({ ...asSystem }, { role: APP_USER, id: '' });
+    } finally {
+      await roles.close();
+    }
+  });
+});
+
+describe('server', () => {
+  test('starts on an up-to-date database and reports healthy', async () => {
+    const server = await start({ env: db.env(), handleSignals: false });
+    try {
+      const response = await fetch(`http://localhost:${server.port}/actuator/health`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { status: 'UP' });
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('refuses to start when the database is not up to date', async () => {
+    const folder = db.copyDb();
+    writeFileSync(join(folder, 'migrations', 'V999__pending_change.sql'), 'SELECT 1;\n');
+    await assert.rejects(
+      start({ env: { ...db.env(), UB_DB_LOCATION: folder }, handleSignals: false }),
+      /V999__pending_change\.sql/,
+    );
+  });
+});
+
+describe('the public schema rule', () => {
+  test('a table in public makes the migration fail and the app refuse to start', async () => {
+    const table = `oops_${crypto.randomUUID().replaceAll('-', '')}`;
+    await db.owner.unsafe(`CREATE TABLE public.${table} (id int)`);
+    try {
+      await assert.rejects(db.migrate(), (e: unknown) => {
+        assert.match(String(e), new RegExp(table));
+        return true;
+      });
+      await assert.rejects(verifyDatabase(db.app, DEMO_DB, ENVIRONMENT), new RegExp(`public.*${table}`));
+    } finally {
+      await db.owner.unsafe(`DROP TABLE public.${table}`);
+    }
+  });
+});

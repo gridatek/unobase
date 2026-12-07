@@ -1,0 +1,20 @@
+{
+  "name": "@unobase/core",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Unobase core: settings, the database run as the user, errors, the request's user, CORS, the startup check of migrations, start() with the pieces, and the framework's SQL.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "postgres": "^4.2.0"
+  }
+}

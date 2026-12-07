@@ -1,0 +1,160 @@
+/**
+ * The project's own spec (docs/openapi.md, "Custom endpoints"): its rules, the merge into the document, and the
+ * warnings comparing it with the app's routes.
+ */
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+
+import { compareRoutes, loadProjectSpec, mergeProjectSpec, ProjectSpecError } from '../../openapi/src/project.ts';
+import { fixedSpec } from '../../openapi/src/routes.ts';
+
+const folders: string[] = [];
+after(() => folders.forEach((f) => rmSync(f, { recursive: true, force: true })));
+
+/** A project folder with this openapi.yaml (or none). */
+function project(yaml?: string): string {
+  const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
+  folders.push(folder);
+  if (yaml !== undefined) writeFileSync(join(folder, 'openapi.yaml'), yaml);
+  return folder;
+}
+
+const VALID = `
+tags: [{ name: custom }]
+paths:
+  /custom/things/{id}:
+    get:
+      operationId: thing
+      responses:
+        '200': { description: A thing, content: { application/json: { schema: { $ref: '#/components/schemas/Thing' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  schemas:
+    Thing: { type: object, properties: { owner: { $ref: '#/components/schemas/User' } } }
+`;
+
+function problems(yaml: string): string {
+  try {
+    loadProjectSpec(project(yaml), fixedSpec());
+  } catch (e) {
+    assert.ok(e instanceof ProjectSpecError);
+    return e.message;
+  }
+  assert.fail('expected the spec to be refused');
+}
+
+test('no file: no project spec', () => {
+  assert.equal(loadProjectSpec(project(), fixedSpec()), null);
+});
+
+test('a valid spec, merged after the framework', () => {
+  const spec = loadProjectSpec(project(VALID), fixedSpec())!;
+  const document = fixedSpec();
+  mergeProjectSpec(document, spec);
+  assert.ok(document.paths!['/auth/me']);
+  assert.ok(document.paths!['/custom/things/{id}']);
+  assert.ok(document.components!['schemas']!['Thing']);
+  assert.ok(document.components!['schemas']!['User']);
+  assert.deepEqual(document.tags!.at(-1), { name: 'custom' });
+});
+
+test('framework paths, names and unknown refs are refused, all problems at once', () => {
+  const message = problems(`
+info: { title: nope }
+paths:
+  /auth/me: { get: { responses: {} } }
+  /rpc/hello/more: { post: { responses: {} } }
+  /docs: { get: { responses: {} } }
+  custom: { get: { responses: {} } }
+  /custom/x: { fetch: {} }
+components:
+  schemas:
+    User: { type: object }
+    private.things: { type: object }
+  examples: {}
+  responses:
+    Broken: { $ref: '#/components/schemas/Missing' }
+`);
+  for (const expected of [
+    'unknown key "info"',
+    'path "/auth/me" is the framework\'s',
+    'path "/rpc/hello/more" is the framework\'s',
+    'path "/docs" is the framework\'s',
+    'path "custom" must start with /',
+    'path "/custom/x": unknown method "fetch"',
+    'schemas name "User" is the framework\'s',
+    'schemas name "private.things" must match',
+    'unknown component kind "examples"',
+    '$ref "#/components/schemas/Missing" points to no schema',
+  ]) {
+    assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
+  }
+});
+
+test('/rpc/<name>: an RPC function moved to code, described like the generated ones', () => {
+  const spec = loadProjectSpec(
+    project(`
+paths:
+  /rpc/hello:
+    post:
+      tags: [functions]
+      operationId: hello
+      responses: { '200': { description: A greeting, content: { application/json: { schema: { type: string } } } } }
+`),
+    fixedSpec(),
+  )!;
+  const document = fixedSpec();
+  mergeProjectSpec(document, spec);
+  assert.ok(document.paths!['/rpc/hello'], 'it replaces the generated path of the SQL function');
+
+  const message = problems(`
+paths:
+  /rpc/one: { get: { responses: {} } }
+  /rpc/two: { post: { operationId: other, responses: {} } }
+  /rpc/three: { post: { operationId: three, tags: [custom], responses: {} } }
+`);
+  for (const expected of [
+    'path "/rpc/one" is an RPC function: only post, got get',
+    'path "/rpc/one" is an RPC function: it needs post',
+    'path "/rpc/two": operationId must be "two"',
+    'path "/rpc/two": tags must include "functions"',
+    'path "/rpc/three": tags must include "functions"',
+  ]) {
+    assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
+  }
+
+  // Dev mode: its route is compared with the spec, unlike the framework's generic /rpc/:name.
+  assert.deepEqual(
+    compareRoutes(spec, [
+      { method: 'POST', path: '/rpc/:name' },
+      { method: 'POST', path: '/rpc/hello' },
+      { method: 'POST', path: '/rpc/goodbye' },
+    ]),
+    ['route POST /rpc/goodbye is not described in the project spec (api/openapi.yaml)'],
+  );
+});
+
+test('not YAML, or not an object', () => {
+  assert.match(problems('paths: [unclosed'), /not valid YAML/);
+  assert.match(problems('- a list'), /must be a YAML object/);
+});
+
+test('routes and the spec compared: undescribed routes, operations without a route', () => {
+  const spec = loadProjectSpec(project(VALID), fixedSpec());
+  const warnings = compareRoutes(spec, [
+    { method: 'ALL', path: '*' }, // middleware
+    { method: 'GET', path: '/auth/me' }, // the framework's
+    { method: 'GET', path: '/custom/things/:thingId' }, // described, another parameter name
+    { method: 'POST', path: '/custom/things' },
+  ]);
+  assert.deepEqual(warnings, ['route POST /custom/things is not described in the project spec (api/openapi.yaml)']);
+  assert.deepEqual(compareRoutes(spec, []), [
+    'the project spec describes GET /custom/things/{…}, but no route answers it',
+  ]);
+  assert.deepEqual(compareRoutes(null, [{ method: 'GET', path: '/custom/x' }]), [
+    'route GET /custom/x is not described in the project spec (api/openapi.yaml)',
+  ]);
+});

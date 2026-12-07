@@ -1,0 +1,20 @@
+{
+  "name": "@unobase/storage",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Unobase storage piece: /storage, files on local disk or S3, their rights in SQL.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "aws4fetch": "^1.0.20",
+    "hono": "^4.13.23"
+  }
+}

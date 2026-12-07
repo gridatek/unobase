@@ -1,0 +1,20 @@
+{
+  "name": "@unobase/admin",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Unobase admin piece: the admin API for the admin frontend (dev mode, this machine only).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@unobase/core": "*",
+    "hono": "^4.13.23"
+  }
+}

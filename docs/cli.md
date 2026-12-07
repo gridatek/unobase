@@ -1,6 +1,6 @@
 # The `unobase` command
 
-> Status: built — creating a project (`create`: in its own repository, or inside this one), running it (`up`, `migrate`, `dev`, `api-types`, `down`, `db-reset`) and creating SQL files (`new …`). `@unobase/cli` and `@unobase/server` are ready to publish to npm ([Publishing](#publishing));
+> Status: built — creating a project (`create`: in its own repository, or inside this one), running it (`up`, `migrate`, `dev`, `api-types`, `down`, `db-reset`), creating SQL files (`new …`) and generating the backend (`new backend`, Hono for now). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
 
 See also: [development-and-testing.md](development-and-testing.md) · [migrations.md](migrations.md) · [database-structure.md](database-structure.md)
 
@@ -20,7 +20,7 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 ```bash
 npx @unobase/cli create my-app
 cd my-app
-npm install                                 # @unobase/server and the unobase command, from npm
+npm install                                 # the @unobase packages and the unobase command, from npm
 npx unobase dev
 ```
 
@@ -30,7 +30,7 @@ npx unobase dev
 
 ```bash
 npx unobase create my-shop
-npm install                                 # links the new backend to @unobase/server
+npm install                                 # links the new backend to the @unobase packages
 cd projects/my-shop && npx unobase dev
 ```
 
@@ -39,7 +39,7 @@ What a project gets:
 | What | Contents |
 |---|---|
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
-| `backend/` | The backend: the Unobase server with the project's settings, ready for its own routes |
+| `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
 | `compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `api/openapi.yaml` | Empty: the project's own endpoints go there ([openapi.md](openapi.md)) |
@@ -48,6 +48,19 @@ What a project gets:
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
 
+## Generating the backend
+
+```bash
+unobase new backend [--framework hono] [--with auth,rpc,…] [--dir backend]
+```
+
+Generates the project's backend **once**: then it's the developer's code, and the framework updates its packages, never its files ([architecture.md](architecture.md#the-backend-split-into-packages-and-a-generator-per-framework)).
+
+- **`--framework`:** `hono` (the default, and the only one for now).
+- **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
+- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `compose.yaml`'s backend image keeps building `backend/`, to change by hand.
+- It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the npm workspaces. The folder must not exist. Then: `npm install`.
+
 ## Running a project
 
 | Command | What it does |
@@ -55,7 +68,7 @@ Inside this repository, the backend joins the npm workspaces (`package.json`), s
 | `unobase up` | Starts the development services (every service of `compose.yaml` without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
 | `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
 | `unobase migrate [--flyway]` | Applies the framework's SQL, then `db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
-| `unobase dev` | `up`, then the backend with dev mode on, restarted on code changes (`node --watch`) |
+| `unobase dev` | `up`, then the backend (`backend/`, or `unobase.json`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
@@ -81,7 +94,6 @@ Optional, next to `compose.yaml`. The demo's:
 
 ```json
 {
-  "backend": "node",
   "apiTypes": {
     "out": "frontend/src/app/api-types.ts",
     "name": "DemoFunctions",
@@ -94,29 +106,34 @@ Optional, next to `compose.yaml`. The demo's:
 |---|---|
 | `apiTypes.out`, `apiTypes.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
 | `apiTypes.endpoints` | `api-types`: the name of the endpoint map, from `api/openapi.yaml` (flag `--endpoints`) |
+| `backend` | `dev`: the backend's folder, when it isn't `backend` (`new backend --dir`) |
 
 ## Publishing
 
-`@unobase/server` and `@unobase/cli` are **released together, with one version** (the CLI depends on exactly the server released with it, and its templates on `^` that version). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`:
+The backend packages (`@unobase/core`, the pieces, `@unobase/server`) and `@unobase/cli` are **released together, with one version** (each depends on exactly the others released with it, and the templates on `^` that version). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
 
 | Package | Contents |
 |---|---|
-| `@unobase/server` | The compiled JavaScript and types (`tsconfig.build.json`), the framework's spec (`framework/spec`, in `spec/`) and SQL (`framework/sql`, in `sql/`: a project's migrate step reads it from `node_modules/@unobase/server/sql`) |
-| `@unobase/cli` | The compiled JavaScript (the `unobase` command) |
+| `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (`framework/sql`, in `sql/`: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
+| `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `admin` | The compiled JavaScript and types |
+| `@unobase/openapi` | The same, and the framework's spec (`framework/spec`, in `spec/`) |
+| `@unobase/server` | The compiled JavaScript and types: every piece |
+| `@unobase/cli` | The compiled JavaScript (the `unobase` command); it depends on `core` (the SQL) and `openapi` (`api-types`) |
 
 ```bash
-node tools/stage-packages.ts --pack    # dist-packages/server, dist-packages/cli and their .tgz files
+node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz files
 ```
 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
 - **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
-- **Releasing:** set the version in `framework/backend/package.json` and `framework/cli/package.json`, then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes both, with provenance.
+- **Releasing:** set the version in every `framework/<package>/package.json` (the backend packages and the CLI), then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance.
 - **Authentication:** npm trusted publishing (OIDC), as for the [client](client.md#publishing-to-npm): no token in GitHub. npm only offers it on a package that exists, so the **first version** of each is published from a developer's machine with a temporary token, then trusted publishing is turned on for the workflow `publish-packages.yml` in each package's settings on npmjs.com:
 
 ```bash
 node tools/stage-packages.ts
-npm publish --access public ./dist-packages/server    # first: the CLI depends on it
-npm publish --access public ./dist-packages/cli
+for p in core auth rpc storage realtime jobs email openapi admin server cli; do
+  npm publish --access public ./dist-packages/$p      # in this order: each after the ones it depends on
+done
 ```
 
 ## Later
