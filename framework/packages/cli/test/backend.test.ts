@@ -184,7 +184,13 @@ test('in the repository: the packages from the workspaces, their sources in the 
   });
   const nest = backendFiles(newProject('shop', 2), { framework: 'nestjs', pieces: ['rpc'], dir: 'backend' });
   assert.deepEqual(JSON.parse(nest['backend/package.json']!).devDependencies, { '@types/express': '*' });
-  assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, ['core', 'rpc', 'openapi', 'hono']);
+  assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, [
+    'core',
+    'rpc',
+    'openapi',
+    'hono',
+    'shop-db',
+  ]);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
   assert.match(dockerfile, /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m);

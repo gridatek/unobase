@@ -17,7 +17,8 @@
     "email",
     "openapi",
     "admin",
-    "hono"
+    "hono",
+    "shop-db"
   ],
   "targets": {
     "serve": {

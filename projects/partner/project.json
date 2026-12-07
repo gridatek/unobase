@@ -5,6 +5,9 @@
   "tags": [
     "project:partner"
   ],
+  "implicitDependencies": [
+    "partner-db"
+  ],
   "targets": {
     "up": {
       "executor": "nx:run-commands",

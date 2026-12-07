@@ -67,7 +67,7 @@ What a project gets:
 | `.env.example` and `.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `unobase.json`, `README.md` | The project's CLI settings (empty at first); how to run and grow it |
-| `project.json` | Inside this repository: the Nx targets (`nx run my-shop:dev`, …) |
+| `project.json`, `db/project.json` | Inside this repository: the Nx targets (`nx run my-shop:dev`, …); `db/` is an Nx project too (`my-shop-db`), which the backends and the project depend on: a change to its SQL affects them (`nx affected`) |
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
 

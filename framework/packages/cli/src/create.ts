@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import {
   type BackendChoice,
   backendFiles,
+  dbProjectName,
   DEFAULT_BACKEND,
   FRAMEWORK_NAMES,
   projectVersions,
@@ -65,7 +66,7 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
     'unobase.json':
       backend.dir === DEFAULT_BACKEND.dir ? '{}\n' : JSON.stringify({ backend: backend.dir }, null, 2) + '\n',
     ...(p.layout === 'repository'
-      ? { 'project.json': nxProject(p) }
+      ? { 'project.json': nxProject(p), 'db/project.json': nxDbProject(p) }
       : {
           'package.json': rootPackage(p, backend),
           // Yarn's own files: its install state, its cache when local.
@@ -241,7 +242,8 @@ function compose(p: NewProject, backendDir: string): string {
       ? `context: ../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
       : `context: .\n      dockerfile: ${backendDir}/Dockerfile`;
   // The framework's SQL: in the repository, framework/packages/core/sql; else in @unobase/core (installed by npm install).
-  const frameworkSql = p.layout === 'repository' ? '../../framework/packages/core/sql' : './node_modules/@unobase/core/sql';
+  const frameworkSql =
+    p.layout === 'repository' ? '../../framework/packages/core/sql' : './node_modules/@unobase/core/sql';
   return `# Dev mode:         unobase up      (PostgreSQL + migrate + RustFS + Mailpit; run the backend with unobase dev)
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
@@ -421,6 +423,8 @@ function nxProject(p: NewProject): string {
         $schema: '../../node_modules/nx/schemas/project-schema.json',
         projectType: 'application',
         tags: [`project:${p.name}`],
+        // Its targets run the database's SQL (migrate, api-types --check): a change to it affects them.
+        implicitDependencies: [dbProjectName(p)],
         targets: {
           up: target('up'),
           'up-full': target('up --full'),
@@ -429,6 +433,25 @@ function nxProject(p: NewProject): string {
           down: target('down'),
           'db-reset': target('db-reset'),
         },
+      },
+      null,
+      2,
+    ) + '\n'
+  );
+}
+
+/**
+ * The project's database as an Nx project (`<project>-db`, in this repository): its SQL, which its backends depend on
+ * (a change to it affects them). No targets of its own: the project's run them (`nx run <project>:migrate`).
+ */
+function nxDbProject(p: NewProject): string {
+  return (
+    JSON.stringify(
+      {
+        name: dbProjectName(p),
+        $schema: '../../../node_modules/nx/schemas/project-schema.json',
+        projectType: 'library',
+        tags: [`project:${p.name}`, 'type:db'],
       },
       null,
       2,

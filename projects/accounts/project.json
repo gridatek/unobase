@@ -5,6 +5,9 @@
   "tags": [
     "project:accounts"
   ],
+  "implicitDependencies": [
+    "accounts-db"
+  ],
   "targets": {
     "up": {
       "executor": "nx:run-commands",

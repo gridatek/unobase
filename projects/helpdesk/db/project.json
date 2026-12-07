@@ -1,0 +1,9 @@
+{
+  "name": "helpdesk-db",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "tags": [
+    "project:helpdesk",
+    "type:db"
+  ]
+}
