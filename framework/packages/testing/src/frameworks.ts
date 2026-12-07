@@ -15,12 +15,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { auth } from '../../auth/src/index.ts';
-import { realtime } from '../../realtime/src/index.ts';
-import { rpc } from '../../rpc/src/index.ts';
-import { storage } from '../../storage/src/index.ts';
-import { createBackend, type RunningBackend, type Unobase } from '../src/index.ts';
-import type { Database } from './support.ts';
+import { auth } from '@unobase/auth';
+import { realtime } from '@unobase/realtime';
+import { rpc } from '@unobase/rpc';
+import { storage } from '@unobase/storage';
+import { createBackend, type RunningBackend, type Unobase } from '@unobase/core';
+import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
 

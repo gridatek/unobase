@@ -25,8 +25,7 @@
       "cache": true,
       "inputs": [
         "default",
-        "{workspaceRoot}/framework/packages/*/src/**/*",
-        "{workspaceRoot}/framework/packages/core/test/**/*"
+        "{workspaceRoot}/framework/packages/*/src/**/*"
       ],
       "options": {
         "command": "node --test \"test/**/*.test.ts\"",

@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
+import { type Database, startDatabase } from '@unobase/testing';
+
 import { type Db, dbFor } from '../../core/src/db.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let database: Database;
 let db: Db;
@@ -48,22 +49,12 @@ async function events(...channels: string[]): Promise<EventRow[]> {
 }
 
 const createProject = (user: string, name: string) =>
-  db.asUser(
-    user,
-    async (sql) =>
-      (
-        await sql<
-          { id: string }[]
-        >`SELECT * FROM public.create_project(${name})`
-      )[0]!,
-  );
+  db.asUser(user, async (sql) => (await sql<{ id: string }[]>`SELECT * FROM public.create_project(${name})`)[0]!);
 
 test('creating a project stores an event for its owner, sent once after the commit', async () => {
   const user = await newUser();
   const woken: string[] = [];
-  const listener = await database.app.listen('unobase_realtime', (payload) =>
-    woken.push(payload),
-  );
+  const listener = await database.app.listen('unobase_realtime', (payload) => woken.push(payload));
   try {
     const project = await createProject(user, 'Hello');
     const stored = await events(`user:${user}`);
@@ -72,8 +63,7 @@ test('creating a project stores an event for its owner, sent once after the comm
     assert.deepEqual(stored[0]!.payload, { id: project.id });
 
     // NOTIFY wakes the backends after the commit; it carries no data.
-    for (let i = 0; i < 50 && woken.length === 0; i++)
-      await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 50 && woken.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
     assert.deepEqual(woken, ['']);
   } finally {
     await listener.unlisten();
@@ -95,23 +85,14 @@ test('a change that rolls back stores no event', async () => {
 test("deleting a project notifies its owner and the project's channel, in one transaction", async () => {
   const user = await newUser();
   const project = await createProject(user, 'To delete');
-  await db.asUser(
-    user,
-    (sql) => sql`SELECT public.delete_project(${project.id})`,
-  );
+  await db.asUser(user, (sql) => sql`SELECT public.delete_project(${project.id})`);
 
-  const deleted = (
-    await events(`user:${user}`, `project:${project.id}`)
-  ).filter((e) => e.event === 'project_deleted');
+  const deleted = (await events(`user:${user}`, `project:${project.id}`)).filter((e) => e.event === 'project_deleted');
   assert.deepEqual(
     deleted.map((e) => e.channel),
     [`user:${user}`, `project:${project.id}`],
   );
-  assert.equal(
-    deleted[0]!.tx,
-    deleted[1]!.tx,
-    'same transaction: delivered together',
-  );
+  assert.equal(deleted[0]!.tx, deleted[1]!.tx, 'same transaction: delivered together');
 });
 
 test('private.realtime_authorize decides who may subscribe, as the user (RLS)', async () => {
@@ -121,26 +102,13 @@ test('private.realtime_authorize decides who may subscribe, as the user (RLS)', 
   const may = (user: string | null, channel: string) =>
     db.asUser(
       user,
-      async (sql) =>
-        (
-          await sql<
-            { ok: boolean }[]
-          >`SELECT private.realtime_authorize(${channel}) AS ok`
-        )[0]!.ok,
+      async (sql) => (await sql<{ ok: boolean }[]>`SELECT private.realtime_authorize(${channel}) AS ok`)[0]!.ok,
     );
 
   assert.equal(await may(alice, `project:${project.id}`), true);
-  assert.equal(
-    await may(bob, `project:${project.id}`),
-    false,
-    "another user's project",
-  );
+  assert.equal(await may(bob, `project:${project.id}`), false, "another user's project");
   assert.equal(await may(null, `project:${project.id}`), false, 'anonymous');
-  assert.equal(
-    await may(alice, `user:${bob}`),
-    false,
-    "someone else's user channel",
-  );
+  assert.equal(await may(alice, `user:${bob}`), false, "someone else's user channel");
   assert.equal(await may(alice, 'project:not-a-uuid'), false);
   assert.equal(await may(alice, 'anything'), false);
 });
@@ -156,17 +124,12 @@ test('request roles publish only through the functions, and never read events', 
       /permission denied for table events/,
     );
   }
-  await db.asUser(
-    user,
-    (sql) => sql`SELECT ub_realtime.publish('room:general', 'hello', '{"x": 1}')`,
-  );
+  await db.asUser(user, (sql) => sql`SELECT ub_realtime.publish('room:general', 'hello', '{"x": 1}')`);
   const [stored] = await events('room:general');
   assert.equal(stored?.event, 'hello');
 
   // The application account can delete (retention).
-  const deleted = await db.asSystem(
-    (sql) => sql`DELETE FROM ub_realtime.events WHERE channel = 'room:general'`,
-  );
+  const deleted = await db.asSystem((sql) => sql`DELETE FROM ub_realtime.events WHERE channel = 'room:general'`);
   assert.equal(deleted.count, 1);
 });
 
@@ -184,8 +147,5 @@ test('channels, event names and payloads are checked (22023: invalid input)', as
     );
   }
   // No user: nothing to do, and the change it belongs to is not failed.
-  await db.asUser(
-    user,
-    (sql) => sql`SELECT ub_realtime.notify_user(NULL, 'ignored')`,
-  );
+  await db.asUser(user, (sql) => sql`SELECT ub_realtime.notify_user(NULL, 'ignored')`);
 });

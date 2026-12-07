@@ -1,9 +1,9 @@
-/** The framework scenario (core/test/frameworks.ts) in an Express app. Needs Docker. */
+/** The framework scenario (@unobase/testing, src/frameworks.ts) in an Express app. Needs Docker. */
 import express from 'express';
 
+import { frameworkTests, startDatabase } from '@unobase/testing';
+
 import { ApiError } from '../../core/src/index.ts';
-import { frameworkTests } from '../../core/test/frameworks.ts';
-import { startDatabase } from '../../core/test/support.ts';
 import { requireUser, serve, unobase } from '../src/index.ts';
 
 frameworkTests('Express', startDatabase, (backend) => {
