@@ -12,6 +12,14 @@
 --   table or composite type -> a $ref to its schema under components.schemas; anything else -> string.
 -- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
 -- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
+--
+-- Hints in comments (docs/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
+--   @not-null [a, b]  on a composite type (or table): every field, or those, is never null. On a function: its
+--                     RETURNS TABLE columns.
+--   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a
+--                     function: of its json/jsonb result.
+--   @schema col {…}   on a function: of its RETURNS TABLE column col.
+-- A @schema that isn't JSON becomes {} with a description saying so.
 WITH RECURSIVE
   fn AS (
     SELECT p.oid,
@@ -40,7 +48,7 @@ WITH RECURSIVE
            END                                             AS out_types,
            p.pronargs                                      AS arg_count,
            p.pronargdefaults                               AS default_count,
-           obj_description(p.oid, 'pg_proc')               AS comment
+           obj_description(p.oid, 'pg_proc')               AS raw_comment
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
@@ -111,20 +119,65 @@ WITH RECURSIVE
     JOIN pg_type tt ON tt.oid = r.target
     LEFT JOIN base b ON b.type_oid = r.target
   ),
+  -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
+  hints AS (
+    SELECT c.comment,
+           nullif(btrim(regexp_replace(c.comment, '(^|\n)@(not-null|schema)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+                  '') AS description,
+           CASE
+             WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
+             WHEN coalesce(btrim(nn[2]), '') = '' THEN ARRAY['*']
+             ELSE string_to_array(regexp_replace(nn[2], '\s', '', 'g'), ',')
+           END AS not_null,
+           CASE
+             WHEN sc IS NULL THEN NULL
+             WHEN pg_input_is_valid(sc[2], 'jsonb') THEN CAST(sc[2] AS jsonb)
+             ELSE jsonb_build_object('description', 'Not JSON: the @schema in this comment')
+           END AS schema,
+           -- @schema col {…}: {"col": {…}, …}
+           (SELECT jsonb_object_agg(m[2],
+                     CASE WHEN pg_input_is_valid(m[3], 'jsonb') THEN CAST(m[3] AS jsonb)
+                          ELSE jsonb_build_object('description', 'Not JSON: the @schema in this comment')
+                     END)
+            FROM regexp_matches(c.comment, '(^|\n)@schema[ \t]+([a-z_][a-z0-9_]*)[ \t]+(\{[^\n]*)', 'g') AS m
+           ) AS column_schemas
+    FROM (
+      SELECT raw_comment AS comment FROM fn
+      UNION
+      SELECT coalesce(obj_description(t.typrelid, 'pg_class'), obj_description(t.oid, 'pg_type'))
+      FROM pg_type t WHERE t.typtype = 'c' AND t.oid IN (SELECT type_oid FROM needed)
+      UNION
+      SELECT col_description(a.attrelid, a.attnum)
+      FROM pg_type t
+      JOIN pg_attribute a ON a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
+      WHERE t.typtype = 'c' AND t.oid IN (SELECT type_oid FROM needed)
+    ) c
+    CROSS JOIN LATERAL regexp_match(c.comment, '(^|\n)@not-null([ \t][^\n]*)?(\n|$)') AS nn
+    CROSS JOIN LATERAL regexp_match(c.comment, '(^|\n)@schema[ \t]+(\{[^\n]*)') AS sc
+    WHERE c.comment IS NOT NULL
+  ),
   -- Tables and composite types: shared schemas. Every column is present in the JSON (null when NULL), so all are
-  -- required; columns without NOT NULL may be null.
+  -- required; columns without NOT NULL (or @not-null on the type) may be null.
   components AS (
     SELECT n.nspname || '.' || t.typname AS name,
            jsonb_strip_nulls(jsonb_build_object(
              'type', 'object',
-             'description', obj_description(t.typrelid, 'pg_class'),
+             'description', th.description,
              'properties', (
                SELECT jsonb_object_agg(a.attname, jsonb_strip_nulls(
-                        CASE WHEN a.attnotnull OR s.schema = CAST('{}' AS jsonb) THEN s.schema
-                             ELSE jsonb_build_object('anyOf', jsonb_build_array(s.schema, jsonb_build_object('type', 'null')))
-                        END || jsonb_build_object('description', col_description(a.attrelid, a.attnum))))
+                        CASE WHEN a.attnotnull OR coalesce(th.not_null && ARRAY['*', CAST(a.attname AS text)], false)
+                                  OR c.schema = CAST('{}' AS jsonb)
+                               THEN c.schema
+                             ELSE jsonb_build_object('anyOf', jsonb_build_array(c.schema, jsonb_build_object('type', 'null')))
+                        END || jsonb_build_object('description', ch.description)))
                FROM pg_attribute a
                JOIN schema_of s ON s.type_oid = a.atttypid
+               LEFT JOIN hints ch ON ch.comment = col_description(a.attrelid, a.attnum)
+               -- @schema on a json/jsonb column only.
+               CROSS JOIN LATERAL (
+                 SELECT coalesce(CASE WHEN a.atttypid IN (CAST('json' AS regtype), CAST('jsonb' AS regtype))
+                                      THEN ch.schema END, s.schema) AS schema
+               ) c
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
              'required', (
                SELECT jsonb_agg(a.attname ORDER BY a.attnum)
@@ -134,6 +187,7 @@ WITH RECURSIVE
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
+    LEFT JOIN hints th ON th.comment = coalesce(obj_description(t.typrelid, 'pg_class'), obj_description(t.oid, 'pg_type'))
     WHERE t.typtype = 'c'
   ),
   args AS (
@@ -152,14 +206,20 @@ WITH RECURSIVE
            jsonb_build_object(
              'type', 'object',
              'properties', jsonb_object_agg(o.name,
-               CASE WHEN s.schema = CAST('{}' AS jsonb) THEN s.schema
-                    ELSE jsonb_build_object('anyOf', jsonb_build_array(s.schema, jsonb_build_object('type', 'null')))
+               CASE WHEN coalesce(h.not_null && ARRAY['*', o.name], false) OR c.schema = CAST('{}' AS jsonb) THEN c.schema
+                    ELSE jsonb_build_object('anyOf', jsonb_build_array(c.schema, jsonb_build_object('type', 'null')))
                END),
              'required', jsonb_agg(o.name ORDER BY o.pos),
              'additionalProperties', false) AS schema
     FROM fn
     CROSS JOIN LATERAL unnest(fn.out_names, fn.out_types) WITH ORDINALITY AS o(name, type_oid, pos)
     JOIN schema_of s ON s.type_oid = o.type_oid
+    LEFT JOIN hints h ON h.comment = fn.raw_comment
+    -- @schema col {…} on the function, for a json/jsonb column.
+    CROSS JOIN LATERAL (
+      SELECT coalesce(CASE WHEN o.type_oid IN (CAST('json' AS regtype), CAST('jsonb' AS regtype))
+                           THEN h.column_schemas -> o.name END, s.schema) AS schema
+    ) c
     WHERE fn.ret = CAST('record' AS regtype)
     GROUP BY fn.oid
   ),
@@ -168,8 +228,8 @@ WITH RECURSIVE
            jsonb_strip_nulls(jsonb_build_object(
              'tags', jsonb_build_array('functions'),
              'operationId', fn.name,
-             'summary', nullif(split_part(fn.comment, E'\n', 1), ''),
-             'description', fn.comment,
+             'summary', nullif(split_part(h.description, E'\n', 1), ''),
+             'description', h.description,
              'security', CAST('[{}, {"session": []}, {"bearer": []}]' AS jsonb),
              'requestBody', jsonb_build_object(
                'required', EXISTS (SELECT 1 FROM args WHERE args.oid = fn.oid AND args.required),
@@ -204,7 +264,13 @@ WITH RECURSIVE
                '500', jsonb_build_object('$ref', '#/components/responses/InternalError')))) AS operation
     FROM fn
     JOIN pg_type rt ON rt.oid = fn.ret
-    LEFT JOIN schema_of r ON r.type_oid = fn.ret
+    LEFT JOIN hints h ON h.comment = fn.raw_comment
+    -- A json/jsonb result: the @schema of the function's comment, if any.
+    LEFT JOIN LATERAL (
+      SELECT coalesce(CASE WHEN fn.ret IN (CAST('json' AS regtype), CAST('jsonb' AS regtype)) THEN h.schema END,
+                      sr.schema) AS schema
+      FROM schema_of sr WHERE sr.type_oid = fn.ret
+    ) r ON true
     LEFT JOIN out_rows o ON o.oid = fn.oid
   )
 SELECT CAST(jsonb_build_object(

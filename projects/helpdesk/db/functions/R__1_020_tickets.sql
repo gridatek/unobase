@@ -2,6 +2,10 @@
 -- open pages re-read it, docs/realtime.md); typing and who is there go through the ticket's live channel, from the
 -- browsers, without SQL.
 
+-- What the functions answer: never null, but the customer's address (docs/openapi.md, "Hints").
+COMMENT ON TYPE private.ticket_row IS E'A ticket.\n@not-null id, subject, status, created_at, updated_at';
+COMMENT ON TYPE private.message_row IS E'A message of a ticket.\n@not-null';
+
 -- The customer's address: for the customer, or an agent (ub_auth.user_email).
 CREATE OR REPLACE FUNCTION private.ticket_row(t private.tickets)
 RETURNS private.ticket_row

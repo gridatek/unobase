@@ -6,9 +6,9 @@
 /** The exposed SQL functions, to type `client.rpc` (createClient<AccountsFunctions>). */
 export interface AccountsFunctions {
   /** Admins: the apps that log in here. */
-  admin_apps: { args: {}; returns: ({ name: string | null; trusted: boolean | null; disabled: boolean | null; client_id: string | null })[] };
+  admin_apps: { args: {}; returns: ({ name: string; trusted: boolean; disabled: boolean; client_id: string })[] };
   /** Admins: gives (granted true) or takes away a role in one app; it reaches the app at its next token. */
   admin_set_app_role: { args: { app: string; granted: boolean; role_name: string; user_id: string }; returns: void };
   /** Admins: up to 50 users (search: part of the address), with their roles in the apps. */
-  admin_users: { args: { search?: string }; returns: ({ id: string | null; email: string | null; app_roles: unknown })[] };
+  admin_users: { args: { search?: string }; returns: ({ id: string; email: string; app_roles: ({ app: string; role: string })[] })[] };
 }

@@ -1,6 +1,10 @@
 -- Orders: placing one sends a confirmation email (a background job, docs/email.md); an admin changing its status
 -- tells the buyer at once (an event on their own channel, docs/realtime.md) and by email.
 
+-- What the order functions answer. Never null but the buyer's address (docs/openapi.md, "Hints").
+COMMENT ON TYPE private.order_line IS
+    E'An order, with its product.\n@not-null id, product_id, product_name, quantity, total_cents, status, created_at, updated_at';
+
 -- The buyer's address, for the buyer or an admin: ub_auth.user_email (request roles cannot read ub_auth.users).
 CREATE OR REPLACE FUNCTION private.order_line(o private.orders)
 RETURNS private.order_line

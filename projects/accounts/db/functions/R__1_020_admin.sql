@@ -23,7 +23,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.admin_apps() IS 'Admins: the apps that log in here.';
+-- Hints for the generated types (docs/openapi.md, "Hints"): its columns are never null.
+COMMENT ON FUNCTION public.admin_apps() IS E'Admins: the apps that log in here.\n@not-null';
 
 -- Exposed at POST /rpc/admin_users — admins only.
 DROP FUNCTION IF EXISTS public.admin_users(text);
@@ -50,7 +51,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.admin_users(text) IS 'Admins: up to 50 users (search: part of the address), with their roles in the apps.';
+-- Hints for the generated types: its columns are never null, and app_roles' JSON.
+COMMENT ON FUNCTION public.admin_users(text) IS E'Admins: up to 50 users (search: part of the address), with their roles in the apps.\n@not-null\n@schema app_roles {"type": "array", "items": {"type": "object", "properties": {"app": {"type": "string"}, "role": {"type": "string"}}, "required": ["app", "role"], "additionalProperties": false}}';
 
 -- Exposed at POST /rpc/admin_set_app_role — admins only.
 CREATE OR REPLACE FUNCTION public.admin_set_app_role(user_id uuid, app text, role_name text, granted boolean)

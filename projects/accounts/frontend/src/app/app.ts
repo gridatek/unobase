@@ -3,9 +3,6 @@ import { UnobaseError } from '@unobase/client';
 
 import { Api, Consent, ConsentRequest, RegisteredApp, User, UserAppRole } from './api';
 
-/** A user's roles in the apps (admin_users' app_roles, a jsonb). */
-type AppRole = { app: string; role: string };
-
 /** What the scopes on the consent page mean to the user. */
 const SCOPES: Record<string, string> = {
   openid: 'Know who you are',
@@ -72,7 +69,7 @@ export class App implements OnInit {
   }
 
   protected hasRole(user: UserAppRole, app: string | null, role: string): boolean {
-    return (user.app_roles as AppRole[]).some((r) => r.app === app && r.role === role);
+    return user.app_roles.some((r) => r.app === app && r.role === role);
   }
 
   protected async login(): Promise<void> {
@@ -121,7 +118,7 @@ export class App implements OnInit {
 
   protected async setRole(user: UserAppRole, app: string | null, role: string, granted: boolean): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('admin_set_app_role', { user_id: user.id!, app: app!, role_name: role, granted });
+      await this.client.rpc('admin_set_app_role', { user_id: user.id, app: app!, role_name: role, granted });
       await this.findUsers();
     });
   }

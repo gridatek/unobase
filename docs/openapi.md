@@ -67,7 +67,7 @@ becomes:
 
 - **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
-- **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL); of one column, an array of its values.
+- **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
 - **How the backend gets the files:** it reads them from `framework/spec` next to its source; the npm package and the Docker image carry a copy.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
@@ -92,6 +92,29 @@ The JSON the backends actually send (`to_jsonb`):
 | anything else | `string` (the text form) |
 
 A column is required in the result when it is `NOT NULL`; otherwise its schema also allows `null`. Function results allow `null` (a SQL function can always return null).
+
+### Hints
+
+PostgreSQL can't say everything the types need. A composite type's fields can't be `NOT NULL`, nor can the columns of `RETURNS TABLE`, and a `jsonb` value has no shape. Without more, the generated types are `| null` everywhere and `unknown` for JSON, and the frontends fill in with `!` and casts.
+
+Hints say the rest, in the comments that already describe the API, each on a line of its own:
+
+```sql
+-- A composite type: every field is never null (@not-null), or only those listed.
+COMMENT ON TYPE private.order_line IS E'An order, with its product.\n@not-null id, product_name, quantity, status';
+
+-- A json/jsonb column (of a table or a composite type): the JSON Schema of its values.
+COMMENT ON COLUMN private.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
+
+-- A function: its RETURNS TABLE columns (@not-null), a column's JSON (@schema col), or its json/jsonb result (@schema).
+COMMENT ON FUNCTION public.admin_users(text) IS E'Admins: the users.\n@not-null\n@schema app_roles {"type": "array", "items": {"type": "object", "properties": {"app": {"type": "string"}}, "required": ["app"]}}';
+COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
+```
+
+- **A promise, not a check.** The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
+- **Removed from the descriptions:** the hint lines don't show in the document.
+- **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase api-types --check` shows the change.
+- **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/db/functions`), so changing it needs no new migration.
 
 ## Served in dev mode only
 
@@ -136,7 +159,7 @@ export interface DemoFunctions {
 - **How:** `framework/backend-node/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the Node framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. The project's Nx target gives it the database settings and the names: `--out`, `--name` (`DemoFunctions`).
 - **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
 - **Committed, and checked by CI:** an E2E job runs `unobase api-types --check` on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
-- **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` are `| null`.
+- **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
 - **Names:** one interface per table or composite type a function uses, named after it in the singular (`private.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
 - **A small generator of our own** (`framework/backend-node/src/openapi/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
