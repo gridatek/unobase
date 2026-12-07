@@ -40,6 +40,18 @@ name: <project>
 
 ## Environment variables
 
+- **A backend reads only its environment.** It knows no file and no folder: deployed, it may have neither (an image, a
+  serverless platform). Each place gives it its settings its own way, and environment variables always win:
+
+  | Where | Who gives it the settings |
+  |---|---|
+  | `unobase dev`, `unobase admin` | The CLI: the project's `infra/.env` (else `.env.example`) |
+  | `nx run <project>-backend:serve` | Node: `node --env-file=../infra/.env` |
+  | Docker Compose (`--profile full`) | `env_file: .env` in `infra/compose.yaml` |
+  | A server, a platform | Its own way: `docker run --env-file`, systemd's `EnvironmentFile=`, the platform's secrets |
+
+  In its code, `createBackend({ defaults })` only says where its own files are (`UB_DB_LOCATION`, `UB_OPENAPI_FILE`).
+  A required setting that is missing stops it at startup, naming the variable.
 - **One `.env` file per project**, in its `infra/` folder next to `compose.yaml`. Docker Compose reads it automatically.
 - **In Docker, the backend gets every setting of `.env`** (`env_file:` in the projects `unobase create` makes): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
 - **`.env.example` is committed** to Git: every variable, with safe local defaults.
@@ -126,7 +138,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 | How it runs | Dev mode | Environment |
 |---|---|---|
-| `nx run demo-backend:serve` | on (set by the serve target) | `local` |
+| `nx run demo-backend:serve`, `unobase dev` | on (set by the serve target, the CLI) | `local` |
 | Full Docker mode, CI and E2E (the production images) | off (set in the image) | `local` |
 | Staging server | off | `staging` |
 | Production server | off | `production` |

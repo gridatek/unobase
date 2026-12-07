@@ -71,6 +71,8 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   assert.equal(infra.targets['up'].options.cwd, 'projects/shop');
   const backendNx = JSON.parse(read('projects/shop/backend/project.json'));
   assert.ok(backendNx.implicitDependencies.includes('shop-db'));
+  // serve: Node gives the backend the project's settings (it reads only its environment).
+  assert.equal(backendNx.targets['serve'].options.command, 'node --env-file=../infra/.env --watch src/main.ts');
   assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
   const env = parseEnv(read('projects/shop/infra/.env.example'));
@@ -80,9 +82,11 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
   assert.deepEqual([env['UB_DB_NAME'], env['UB_DB_APP_USER']], ['shop', 'shop_app']);
+  // Mailpit from this machine: the backend's code no longer says it.
+  assert.deepEqual([env['UB_SMTP_HOST'], env['UB_SMTP_SECURITY']], ['localhost', 'none']);
   assert.match(read('projects/shop/infra/compose.yaml'), /^name: shop$/m);
   assert.match(read('projects/shop/infra/compose.yaml'), /dockerfile: projects\/shop\/backend\/Dockerfile/);
-  assert.match(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT: '10202'/);
+  assert.doesNotMatch(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT/);
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
   assert.deepEqual(JSON.parse(read('projects/shop/unobase.json')), {});
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));

@@ -4,12 +4,12 @@
  * framework updates the packages, never these files. `unobase create` uses it for the new project's backend.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, posix, relative, sep } from 'node:path';
 
 import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
 import { NPM, projectPackageManager, unobaseCommand, versionOf } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
-import { type NewProject, pascal, port, VERSION } from './template.ts';
+import { type NewProject, VERSION } from './template.ts';
 
 /** The backend frameworks a backend can be generated for, each with its adapter ({@link ADAPTERS}). */
 export const FRAMEWORKS = ['hono', 'express', 'fastify', 'nestjs'] as const;
@@ -376,34 +376,11 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
   const has = (piece: PieceName) => pieces.includes(piece);
   const template = TEMPLATES[framework];
   const adapter = ADAPTERS[framework];
+  // Only where its own files are: every other setting comes from the environment (docs/configuration.md).
   const defaults = [
-    `UB_BACKEND_PORT: '${port(p, 1)}',`,
-    `UB_DB_HOST: 'localhost',`,
-    `UB_DB_PORT: '${port(p, 2)}',`,
-    `UB_DB_NAME: '${p.id}',`,
-    `UB_DB_APP_USER: '${p.id}_app',`,
-    `UB_DB_APP_PASSWORD: '${p.id}_app_local',`,
-    `UB_ENV: 'local',`,
     `UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),`,
     `// This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").`,
     `UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),`,
-    `// Your frontend, for the links in emails (docs/authentication.md).`,
-    `UB_APP_URL: 'http://localhost:${port(p, 0)}',`,
-    ...(has('auth')
-      ? [
-          `// Signs the session cookie (docs/better-auth.md): local only, like ../infra/.env.example.`,
-          `UB_AUTH_SECRET: '${p.id}_local_auth_secret_not_for_production',`,
-        ]
-      : []),
-    ...(has('email')
-      ? [
-          `// Mailpit from Docker Compose (docs/email.md).`,
-          `UB_SMTP_HOST: 'localhost',`,
-          `UB_SMTP_PORT: '${port(p, 6)}',`,
-          `UB_SMTP_SECURITY: 'none',`,
-          `UB_EMAIL_FROM: '${pascal(p.name)} <no-reply@${p.name}.localhost>',`,
-        ]
-      : []),
   ];
   const imports = pieces.map((piece) => `import { ${piece} } from '@unobase/${piece}';`);
   const jobs = has('jobs')
@@ -421,7 +398,8 @@ import { serve, unobase } from '@unobase/${adapter}';
 ${imports.join('\n')}${imports.length > 0 ? '\n' : ''}${template.imports.join('\n')}
 
 const backend = await createBackend({
-  // Local defaults (.env has the same values). Environment variables win.
+  // Its settings come from the environment: on this machine, the project's infra/.env, which unobase dev and nx serve
+  // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
   defaults: {
 ${defaults.map((line) => `    ${line}`).join('\n')}
   },
@@ -563,7 +541,12 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
             serve: {
               executor: 'nx:run-commands',
               continuous: true,
-              options: { command: 'node --watch src/main.ts', cwd: path, env: { UB_DEV_MODE: 'true' } },
+              options: {
+                // The project's settings: Node reads its infra/.env (the environment wins).
+                command: `node --env-file=${posix.relative(dir, 'infra')}/.env --watch src/main.ts`,
+                cwd: path,
+                env: { UB_DEV_MODE: 'true' },
+              },
             },
             typecheck: {
               executor: 'nx:run-commands',

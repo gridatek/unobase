@@ -97,7 +97,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 
-- `dev` gives the backend the project's `.env`, and environment variables win over it. Empty values are left out, so the backend's defaults apply.
+- `dev` gives the backend the project's `infra/.env`, and environment variables win over it: the backend reads only its environment ([configuration.md](configuration.md#environment-variables)). Empty values are left out. `admin` does the same for the admin backend, with the project's `db/`.
 
 ## Creating SQL files
 

@@ -237,9 +237,12 @@ UB_S3_BUCKET=${p.name}
 UB_S3_ACCESS_KEY=${p.id}_s3_local
 UB_S3_SECRET_KEY=${p.id}_s3_local_secret
 
-# Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}.
+# Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}. The backend on this
+# machine sends to it here (in Docker: mailpit:1025, compose.yaml).
 UB_MAIL_PORT=${port(p, 5)}
+UB_SMTP_HOST=localhost
 UB_SMTP_PORT=${port(p, 6)}
+UB_SMTP_SECURITY=none
 UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 `;
 }

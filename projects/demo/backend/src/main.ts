@@ -19,33 +19,12 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  // Local defaults, matching ../infra/.env.example. Environment variables win.
+  // Its settings come from the environment: on this machine, the project's infra/.env, which unobase dev and nx serve
+  // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
   defaults: {
-    UB_BACKEND_PORT: '10101',
-    UB_DB_HOST: 'localhost',
-    UB_DB_PORT: '10102',
-    UB_DB_NAME: 'demo',
-    UB_DB_APP_USER: 'demo_app',
-    UB_DB_APP_PASSWORD: 'demo_app_local',
-    UB_ENV: 'local',
     UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
     // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
-    // The frontend, for the links in emails (docs/authentication.md).
-    UB_APP_URL: 'http://localhost:10100',
-    // Signs the session cookie (docs/better-auth.md): local only, like ../infra/.env.example.
-    UB_AUTH_SECRET: 'demo_local_auth_secret_not_for_production',
-    // Login with a code by email (docs/passwordless.md), read in Mailpit.
-    UB_AUTH_EMAIL_LOGIN: 'true',
-    // Passkeys (docs/passwordless.md): localhost needs no HTTPS for them.
-    UB_AUTH_PASSKEYS: 'true',
-    // Two-factor authentication (docs/two-factor.md): codes from an authenticator app.
-    UB_AUTH_TWO_FACTOR: 'true',
-    // Mailpit from Docker Compose (docs/email.md).
-    UB_SMTP_HOST: 'localhost',
-    UB_SMTP_PORT: '10106',
-    UB_SMTP_SECURITY: 'none',
-    UB_EMAIL_FROM: 'Unobase Demo <no-reply@demo.localhost>',
   },
 
   pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],

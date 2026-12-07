@@ -18,27 +18,12 @@ import { admin } from '@unobase/admin';
 import Fastify from 'fastify';
 
 const backend = await createBackend({
-  // Local defaults (.env has the same values). Environment variables win.
+  // Its settings come from the environment: on this machine, the project's infra/.env, which unobase dev and nx serve
+  // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
   defaults: {
-    UB_BACKEND_PORT: '10401',
-    UB_DB_HOST: 'localhost',
-    UB_DB_PORT: '10402',
-    UB_DB_NAME: 'helpdesk',
-    UB_DB_APP_USER: 'helpdesk_app',
-    UB_DB_APP_PASSWORD: 'helpdesk_app_local',
-    UB_ENV: 'local',
     UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
     // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
-    // Your frontend, for the links in emails (docs/authentication.md).
-    UB_APP_URL: 'http://localhost:10400',
-    // Signs the session cookie (docs/better-auth.md): local only, like ../infra/.env.example.
-    UB_AUTH_SECRET: 'helpdesk_local_auth_secret_not_for_production',
-    // Mailpit from Docker Compose (docs/email.md).
-    UB_SMTP_HOST: 'localhost',
-    UB_SMTP_PORT: '10406',
-    UB_SMTP_SECURITY: 'none',
-    UB_EMAIL_FROM: 'Helpdesk <no-reply@helpdesk.localhost>',
   },
 
   pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],

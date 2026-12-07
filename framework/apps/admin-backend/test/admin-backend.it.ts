@@ -16,13 +16,19 @@ const PROD = 18109;
 let db: Database;
 const servers: ChildProcess[] = [];
 
-/** Starts the admin backend on this port, with the test database's address and accounts winning over the demo's. */
+/**
+ * Starts the admin backend on this port, as nx serve does: the demo's settings from their file (Node reads it), the test
+ * database's address and accounts winning over them.
+ */
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';
-  const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts')], {
+  const demo = join(import.meta.dirname, '../../../../projects/demo');
+  const args = [`--env-file=${join(demo, 'infra', '.env.example')}`, join(import.meta.dirname, '../src/main.ts')];
+  const server = spawn(process.execPath, args, {
     env: {
       ...process.env,
       ...db.env(),
+      UB_DB_LOCATION: join(demo, 'db'),
       UB_ADMIN_BACKEND_PORT: String(port),
       UB_DEV_MODE: String(devMode),
       UB_JOBS_CONCURRENCY: '0',
