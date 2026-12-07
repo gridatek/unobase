@@ -7,14 +7,14 @@ import { parse } from 'yaml';
 
 /**
  * Checks HTTP responses against the OpenAPI document (docs/openapi.md): the framework's fixed spec
- * (framework/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/backend/openapi.yaml, its custom
+ * (framework/packages/openapi/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/backend/openapi.yaml, its custom
  * endpoints). The status code must be documented for the path and method, and a JSON body must match its schema.
  *
  * The API tests' clients (helpers.ts) check every response, so each test also proves the backend follows the spec.
  * Paths described nowhere must answer a JSON error (401 or 404).
  */
 
-const SPEC_FILE = join(__dirname, '../../../../framework/spec/openapi.yaml');
+const SPEC_FILE = join(__dirname, '../../../../framework/packages/openapi/spec/openapi.yaml');
 const PROJECT_SPEC_FILE = join(__dirname, '../../backend/openapi.yaml');
 const SPEC_ID = 'openapi';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head'] as const;
@@ -116,7 +116,9 @@ export async function checkResponse(method: string, url: string, response: APIRe
       if (problem) throw new Error(problem);
     }
   } catch (e) {
-    throw new Error(`Response does not follow framework/spec/openapi.yaml: ${where}: ${(e as Error).message}`);
+    throw new Error(
+      `Response does not follow framework/packages/openapi/spec/openapi.yaml: ${where}: ${(e as Error).message}`,
+    );
   }
 }
 

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 import type { Db, Router } from '@unobase/core';
 import type { FunctionRegistry } from '@unobase/rpc';
@@ -6,13 +6,8 @@ import { parse } from 'yaml';
 
 import { loadProjectSpec, mergeProjectSpec } from './project.ts';
 
-/**
- * framework/spec (docs/openapi.md). The npm package has a copy in its own spec/
- * folder (tools/stage-packages.ts), next to src/ and dist/.
- */
-const SPEC_DIR = [new URL('../spec/', import.meta.url), new URL('../../../spec/', import.meta.url)].find((dir) =>
-  existsSync(new URL('openapi.yaml', dir)),
-)!;
+/** This package's spec/ folder (docs/openapi.md), next to src/ (and dist/ in the npm package). */
+const SPEC_DIR = new URL('../spec/', import.meta.url);
 
 export function specFile(name: string): string {
   return readFileSync(new URL(name, SPEC_DIR), 'utf8');
@@ -25,14 +20,14 @@ interface Document {
   [key: string]: unknown;
 }
 
-/** The framework's fixed spec, framework/spec/openapi.yaml (a new copy each time: callers change it). */
+/** The framework's fixed spec, framework/packages/openapi/spec/openapi.yaml (a new copy each time: callers change it). */
 export function fixedSpec(): Document {
   return parse(specFile('openapi.yaml')) as Document;
 }
 
 /**
- * The OpenAPI document: the framework's fixed spec (framework/spec/openapi.yaml), one path per exposed SQL function,
- * built by framework/spec/openapi-functions.sql, and the backend's own spec (its `openapi.yaml`, when it
+ * The OpenAPI document: the framework's fixed spec (framework/packages/openapi/spec/openapi.yaml), one path per exposed SQL function,
+ * built by framework/packages/openapi/spec/openapi-functions.sql, and the backend's own spec (its `openapi.yaml`, when it
  * exists).
  */
 export async function openApiDocument(db: Db, functions: FunctionRegistry, backendSpec?: string): Promise<Document> {

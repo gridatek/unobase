@@ -45,7 +45,7 @@ COPY framework/packages/admin/src framework/packages/admin/src
 COPY framework/packages/hono/package.json framework/packages/hono/package.json
 COPY framework/packages/hono/src framework/packages/hono/src
 COPY framework/sql framework/sql
-COPY framework/spec framework/spec
+COPY framework/packages/openapi/spec framework/packages/openapi/spec
 COPY projects/demo/backend/package.json projects/demo/backend/package.json
 COPY projects/demo/backend/src projects/demo/backend/src
 COPY projects/demo/backend/openapi.yaml projects/demo/backend/openapi.yaml
