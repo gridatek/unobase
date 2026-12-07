@@ -1,6 +1,6 @@
 {
   "name": "@unobase/storage",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Unobase storage piece: /storage, files on local disk or S3, their rights in SQL.",
   "license": "MIT",
