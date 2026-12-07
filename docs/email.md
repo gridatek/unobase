@@ -76,7 +76,7 @@ Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](guides/e
 
 ## How it works
 
-- **SQL:** the `ub_email` schema (framework migration `V6__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
+- **SQL:** the `ub_email` schema (framework migration `V6__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/packages/core/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
 - **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `nodemailer`, or the log (`framework/packages/email/src/mailer.ts`).
 
 ## Tests

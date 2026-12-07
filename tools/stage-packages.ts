@@ -50,7 +50,7 @@ const dirOf = (name: Name) => join(ROOT, relativeDir(name));
 
 /** What each package has besides its compiled JavaScript: [from the repository, to the package]. */
 const EXTRAS: Partial<Record<Name, [string, string][]>> = {
-  core: [[join(ROOT, 'framework', 'sql'), 'sql']],
+  core: [[join(dirOf('core'), 'sql'), 'sql']],
   openapi: [[join(ROOT, 'framework', 'spec'), 'spec']],
   // The admin frontend's build (nx build admin-frontend, below), which the admin piece serves at /admin/.
   admin: [[join(ROOT, 'framework', 'packages', 'admin', 'app'), 'app']],

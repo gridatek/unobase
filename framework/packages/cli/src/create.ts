@@ -240,8 +240,8 @@ function compose(p: NewProject, backendDir: string): string {
     p.layout === 'repository'
       ? `context: ../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
       : `context: .\n      dockerfile: ${backendDir}/Dockerfile`;
-  // The framework's SQL: in the repository, framework/sql; else in @unobase/core (installed by npm install).
-  const frameworkSql = p.layout === 'repository' ? '../../framework/sql' : './node_modules/@unobase/core/sql';
+  // The framework's SQL: in the repository, framework/packages/core/sql; else in @unobase/core (installed by npm install).
+  const frameworkSql = p.layout === 'repository' ? '../../framework/packages/core/sql' : './node_modules/@unobase/core/sql';
   return `# Dev mode:         unobase up      (PostgreSQL + migrate + RustFS + Mailpit; run the backend with unobase dev)
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.

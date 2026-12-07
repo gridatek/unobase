@@ -11,7 +11,7 @@ See also: [database-structure.md](database-structure.md) (what the `db/` files c
 | Step | Who does it |
 |---|---|
 | Apply migrations: the [framework's SQL](#the-frameworks-sql), then the project's `db/` folder | **Flyway**, as its own step: two services in Docker Compose (`migrate-framework`, then `migrate`), or a GitHub Actions step |
-| Create roles, grant rights, check for tables in `public` | **Flyway SQL callbacks**, the framework's (`framework/sql/callbacks/`), run by that same step |
+| Create roles, grant rights, check for tables in `public` | **Flyway SQL callbacks**, the framework's (`framework/packages/core/sql/callbacks/`), run by that same step |
 | Start the app | Only after migrating succeeded |
 | At startup | The app **checks** the database is up to date, and refuses to start otherwise |
 
@@ -26,10 +26,10 @@ There is one migration path, and it doesn't depend on the backend's code.
 
 ## The framework's SQL
 
-The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `db/` holds only its own SQL.
+The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/packages/core/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `db/` holds only its own SQL.
 
 ```text
-framework/sql/
+framework/packages/core/sql/
 ├── callbacks/   beforeMigrate.sql, afterMigrate.sql (roles, grants, the public check)
 ├── migrations/  V1__create_auth.sql … V8__create_user_roles.sql
 └── functions/   R__1_010_auth_user_id.sql … R__1_025_auth_emails.sql
@@ -53,7 +53,7 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 
 ### Local and CI: the migrate services
 
-- `compose.yaml` has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The framework's SQL is `../../framework/sql` in this repository, `./node_modules/@unobase/core/sql` in a standalone project.
+- `compose.yaml` has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The framework's SQL is `../../framework/packages/core/sql` in this repository, `./node_modules/@unobase/core/sql` in a standalone project.
 - Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for both to finish successfully.
@@ -88,7 +88,7 @@ The same settings in every environment:
 
 | Setting | Framework run (`migrate-framework`) | Project run (`migrate`) |
 |---|---|---|
-| Locations | `framework/sql/callbacks`, `framework/sql/migrations`, `framework/sql/functions` | `framework/sql/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UB_ENV`) |
+| Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `ub_flyway` (created if missing) | `private` (created if missing) |
 | History table | `ub_flyway.schema_history` | `private.flyway_schema_history` |
 
@@ -103,7 +103,7 @@ Flyway runs these files automatically around every `migrate` (both runs), even w
 | `beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS). |
 | `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub_` schemas, which only the app login reaches). Gives the app login read-only access (`SELECT`) to both history tables for the startup check, with no access for `anon` and `authenticated`. **Fails if a table exists in `public`**: a `DO` block raises an error naming the tables, so the migration fails and the app never starts. |
 
-They are framework files (`framework/sql/callbacks/`), not copied into projects.
+They are framework files (`framework/packages/core/sql/callbacks/`), not copied into projects.
 
 ## Startup check
 

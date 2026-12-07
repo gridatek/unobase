@@ -52,8 +52,11 @@ test('a project: its own db/ only, the next port block, the backend in the npm w
   assert.match(read('projects/shop/db/functions/R__1_010_realtime_authorize.sql'), /private\.realtime_authorize/);
   const compose = read('projects/shop/compose.yaml');
   assert.match(compose, /^ {2}migrate-framework:$/m);
-  assert.ok(compose.includes('- ../../framework/sql:/framework:ro'));
-  assert.match(read('projects/shop/backend/Dockerfile'), /^COPY framework\/sql framework\/sql$/m);
+  assert.ok(compose.includes('- ../../framework/packages/core/sql:/framework:ro'));
+  assert.match(
+    read('projects/shop/backend/Dockerfile'),
+    /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m,
+  );
   assert.ok(existsSync(join(root, 'projects/shop/db/seeds/local/.gitkeep')));
 
   const env = parseEnv(read('projects/shop/.env.example'));

@@ -42,7 +42,7 @@ COPY framework/packages/admin/package.json framework/packages/admin/package.json
 COPY framework/packages/admin/src framework/packages/admin/src
 COPY framework/packages/fastify/package.json framework/packages/fastify/package.json
 COPY framework/packages/fastify/src framework/packages/fastify/src
-COPY framework/sql framework/sql
+COPY framework/packages/core/sql framework/packages/core/sql
 COPY framework/spec framework/spec
 COPY projects/helpdesk/backend/package.json projects/helpdesk/backend/package.json
 COPY projects/helpdesk/backend/src projects/helpdesk/backend/src

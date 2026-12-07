@@ -9,7 +9,7 @@ x-flyway: &flyway
   image: flyway/flyway:13.13.0-alpine
   command: migrate
   volumes:
-    - ../../framework/sql:/framework:ro
+    - ../../framework/packages/core/sql:/framework:ro
     - ./db:/db:ro
   depends_on:
     postgres:

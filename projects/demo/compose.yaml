@@ -11,7 +11,7 @@ x-flyway: &flyway
   image: flyway/flyway:13.13.0-alpine
   command: migrate
   volumes:
-    - ../../framework/sql:/framework:ro
+    - ../../framework/packages/core/sql:/framework:ro
     - ./db:/db:ro
   depends_on:
     postgres:
@@ -45,7 +45,7 @@ services:
 
   # The migrate step, in two Flyway runs that exit when done (docs/migrations.md). The app never migrates.
   # Run again after changing SQL: unobase migrate
-  # 1. The framework's SQL (framework/sql: auth, storage, realtime, jobs, email), with its own history table.
+  # 1. The framework's SQL (framework/packages/core/sql: auth, storage, realtime, jobs, email), with its own history table.
   migrate-framework:
     <<: *flyway
     environment:

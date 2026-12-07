@@ -187,7 +187,7 @@ test('in the repository: the packages from the workspaces, their sources in the 
   assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, ['core', 'rpc', 'openapi', 'hono']);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
-  assert.match(dockerfile, /^COPY framework\/sql framework\/sql$/m);
+  assert.ok(dockerfile.includes('\nCOPY framework/packages/core/sql framework/packages/core/sql\n'));
   assert.match(dockerfile, /^COPY framework\/spec framework\/spec$/m);
   assert.doesNotMatch(dockerfile, /framework\/auth/);
   assert.doesNotMatch(frameworkCopies(['core', 'rpc'], 'app'), /framework\/spec/);

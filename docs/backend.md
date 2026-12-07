@@ -188,7 +188,7 @@ The backend checks at startup that the database is up to date, and refuses to st
 | No history table | Never migrated |
 | `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
 
-Callbacks (`framework/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `public`.
+Callbacks (`framework/packages/core/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `public`.
 
 ## Still open
 

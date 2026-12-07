@@ -1,6 +1,6 @@
 /**
  * Shared setup for the integration tests: a real PostgreSQL (Testcontainers), migrated by the real Flyway image with
- * the same settings as the Compose migrate services: the framework's SQL (framework/sql), then the demo project's db/
+ * the same settings as the Compose migrate services: the framework's SQL (framework/packages/core/sql), then the demo project's db/
  * folder. Needs Docker.
  */
 import { execFile } from 'node:child_process';

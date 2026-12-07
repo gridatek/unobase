@@ -42,7 +42,7 @@ COPY framework/packages/admin/package.json framework/packages/admin/package.json
 COPY framework/packages/admin/src framework/packages/admin/src
 COPY framework/packages/hono/package.json framework/packages/hono/package.json
 COPY framework/packages/hono/src framework/packages/hono/src
-COPY framework/sql framework/sql
+COPY framework/packages/core/sql framework/packages/core/sql
 COPY framework/spec framework/spec
 COPY projects/shop/backend/package.json projects/shop/backend/package.json
 COPY projects/shop/backend/src projects/shop/backend/src

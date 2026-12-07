@@ -139,7 +139,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | Package | Contents |
 |---|---|
 | `@unobase/client` | Its own `package.json`, as it is: the compiled JavaScript and types (`tsconfig.lib.json`), and its sources ([client.md](client.md)) |
-| `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (`framework/sql`, in `sql/`: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
+| `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (its `sql/` folder, as in this repository: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
 | `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` | The compiled JavaScript and types |
 | `@unobase/admin` | The same, and the admin frontend's build (`nx build admin-frontend`, in `app/`), which the piece serves at `/admin/` |
 | `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
@@ -152,7 +152,7 @@ node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz 
 ```
 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
-- **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
+- **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/packages/core/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
 - **Releasing:** set the version in every package's `package.json` (`framework/packages/<package>`, the client included, and `framework/apps/admin-backend`: `tools/stage-packages.ts` refuses different ones), then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance. Or run it by hand (Actions → Publish the packages → Run workflow), on `main`'s versions: a version already on npm is skipped, so it publishes only what is missing.
 - **Test versions:** to try a change as builders get it before releasing it, publish every package at a prerelease version from its branch, with no commit: `gh workflow run publish-packages.yml --ref <branch> -f version=0.4.0-test.1` (then `test.2`, `test.3`…; a version is published once). It goes under the npm tag `test`, never `latest`: `npm install @unobase/cli` doesn't get it, `@unobase/cli@test` does. The [unobase-tests](https://github.com/klagrida/unobase-tests) run it by hand with the version `test`. From a branch, the release refuses to run without a test version.
 - **Authentication:** the `NPM_TOKEN` secret of the repository, an npm access token (granular, read and write on the `@unobase` scope, allowed to publish without two-factor), with provenance (the packages say which workflow run built them). Set it with `gh secret set NPM_TOKEN`; renew it before it expires. A version already on npm is skipped: a release that failed half way runs again.

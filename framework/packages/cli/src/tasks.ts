@@ -130,11 +130,12 @@ export function migrateWithFlyway(project: Project): void {
 const MISSING_FLYWAY =
   'flyway is not installed, or not on the PATH: https://github.com/flyway/flyway/releases (docs/migrations.md, "Without Docker")';
 
-/** The framework's SQL: sql/ in the npm package of @unobase/core, framework/sql in this repository. */
+/** The framework's SQL: the sql/ folder of @unobase/core. */
 function frameworkSql(): string {
   const core = installedPackage('core');
-  const sql = [join(core, 'sql'), join(core, '..', '..', 'sql')].find((dir) => existsSync(join(dir, 'migrations')));
-  if (!sql) throw new CliError(`The framework's SQL is missing: no sql/ folder in ${core}`);
+  const sql = join(core, 'sql');
+  if (!existsSync(join(sql, 'migrations')))
+    throw new CliError(`The framework's SQL is missing: no sql/ folder in ${core}`);
   return sql;
 }
 
