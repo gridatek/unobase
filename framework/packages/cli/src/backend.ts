@@ -219,6 +219,10 @@ const backendName = (p: NewProject, dir: string) => `${p.name}-${dir}`;
 /** The Nx name of the project's database (db/, in this repository): `<project>-db`. Its backends depend on it. */
 export const dbProjectName = (p: Pick<NewProject, 'name'>) => `${p.name}-db`;
 
+/** The Nx name of the project's environment (infra/, in this repository): `<project>-infra`. Its backends depend on
+ * it: they run with its .env. */
+export const infraProjectName = (p: Pick<NewProject, 'name'>) => `${p.name}-infra`;
+
 const TSCONFIG = `{
   "compilerOptions": {
     "target": "esnext",
@@ -535,8 +539,9 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
           projectType: 'application',
           sourceRoot: `${path}/src`,
           tags: [`project:${p.name}`, 'type:backend'],
-          // The framework's packages it uses, and the project's database (its SQL: migrations, functions, policies).
-          implicitDependencies: [...packages, dbProjectName(p)],
+          // The framework's packages it uses, the project's database (its SQL: migrations, functions, policies) and its
+          // environment (infra/: compose.yaml, the .env it runs with).
+          implicitDependencies: [...packages, dbProjectName(p), infraProjectName(p)],
           targets: {
             serve: {
               executor: 'nx:run-commands',

@@ -15,7 +15,8 @@
     "openapi",
     "admin",
     "fastify",
-    "helpdesk-db"
+    "helpdesk-db",
+    "helpdesk-infra"
   ],
   "targets": {
     "serve": {

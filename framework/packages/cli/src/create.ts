@@ -11,6 +11,7 @@ import {
   type BackendChoice,
   backendFiles,
   dbProjectName,
+  infraProjectName,
   DEFAULT_BACKEND,
   FRAMEWORK_NAMES,
   projectVersions,
@@ -436,12 +437,12 @@ const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
  * The project's environment as an Nx project (`<project>-infra`, in this repository): compose.yaml and .env, and the
- * targets that start and stop it. Nothing depends on it, and it depends on nothing. The project's folder is no Nx
- * project: its parts are (infra, db, the backends).
+ * targets that start and stop it. Its backends depend on it (they run with its .env); it depends on nothing. The
+ * project's folder is no Nx project: its parts are (infra, db, the backends).
  */
 function nxInfraProject(p: NewProject): string {
   return nxJson({
-    name: `${p.name}-infra`,
+    name: infraProjectName(p),
     $schema: '../../../node_modules/nx/schemas/project-schema.json',
     projectType: 'application',
     tags: [`project:${p.name}`, 'type:infra'],

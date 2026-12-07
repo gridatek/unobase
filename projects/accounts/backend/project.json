@@ -15,7 +15,8 @@
     "openapi",
     "admin",
     "hono",
-    "accounts-db"
+    "accounts-db",
+    "accounts-infra"
   ],
   "targets": {
     "serve": {

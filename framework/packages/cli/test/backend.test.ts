@@ -190,6 +190,7 @@ test('in the repository: the packages from the workspaces, their sources in the 
     'openapi',
     'hono',
     'shop-db',
+    'shop-infra',
   ]);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));

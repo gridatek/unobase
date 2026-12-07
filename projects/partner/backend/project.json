@@ -15,7 +15,8 @@
     "openapi",
     "admin",
     "express",
-    "partner-db"
+    "partner-db",
+    "partner-infra"
   ],
   "targets": {
     "serve": {
