@@ -74,9 +74,14 @@ jobs:
           "
           # The admin frontend's build, in @unobase/admin.
           test -f node_modules/@unobase/admin/app/index.html
+          # The framework's SQL comes with @unobase/core, not in a project's db/ (docs/migrations.md).
+          test -f node_modules/@unobase/core/sql/migrations/V8__create_user_roles.sql
+          test -f node_modules/@unobase/admin-backend/dist/main.js
           npx unobase create my-app
-          test -f my-app/db/migrations/V8__create_user_roles.sql
-          grep -q '"@unobase/core": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/backend/package.json
+          test -d my-app/db/migrations
+          # The project's root package.json has the versions; its backend lists them at * (docs/backend.md, "Versions").
+          grep -q '"@unobase/core": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/package.json
+          grep -q '"@unobase/core": "\*"' my-app/backend/package.json
 
       # In order: each package after the ones it depends on (exactly this version of them). A version already on npm
       # is skipped, so that a release that failed half way can run again.
