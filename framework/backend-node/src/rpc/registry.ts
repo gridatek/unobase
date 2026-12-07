@@ -7,7 +7,7 @@ const QUERY = `
          CAST(t.typtype AS text)                     AS return_kind,
          format_type(p.prorettype, NULL)             AS return_type,
          p.proargnames                               AS arg_names,
-         p.proargmodes IS NOT NULL                   AS has_arg_modes,
+         CAST(p.proargmodes AS text[])               AS arg_modes,
          p.pronargs                                  AS arg_count,
          p.pronargdefaults                           AS default_count,
          ARRAY(SELECT format_type(a.oid, NULL)
@@ -28,7 +28,8 @@ interface CatalogRow {
   return_kind: string;
   return_type: string;
   arg_names: string[] | null;
-  has_arg_modes: boolean;
+  /** i (in), o (out), b (inout), v (variadic), t (a RETURNS TABLE column); null when all are `in`. */
+  arg_modes: string[] | null;
   arg_count: number;
   default_count: number;
   arg_types: string[];
@@ -38,8 +39,8 @@ interface CatalogRow {
  * The functions exposed at `POST /rpc/<name>`: every function in the `public` schema, except
  * functions that belong to an extension.
  *
- * Not exposed (with a warning): overloaded names, unnamed / OUT / VARIADIC arguments, and functions returning a
- * pseudo-type other than `void` (e.g. `trigger`).
+ * Not exposed (with a warning): overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, and functions returning
+ * a pseudo-type other than `void` (e.g. `trigger`). `RETURNS TABLE (…)` is exposed, like `SETOF` a row type.
  *
  * The list is cached. In dev mode, at most once per check interval (1 second), the registry reads the latest entry of
  * Flyway's history table; when a migration ran since the last load, it reloads the list. So after
@@ -128,15 +129,20 @@ export class FunctionRegistry {
 }
 
 function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
-  if (row.has_arg_modes) {
-    return { problem: 'OUT, INOUT, VARIADIC or TABLE arguments are not supported' };
+  const modes = row.arg_modes;
+  if (modes && modes.some((mode) => mode !== 'i' && mode !== 't')) {
+    return { problem: 'OUT, INOUT or VARIADIC arguments are not supported' };
   }
-  if (row.return_kind === 'p' && row.return_type !== 'void') {
+  // RETURNS TABLE (…) of several columns returns `record`: rows, as SETOF a row type.
+  const table = !!modes && modes.includes('t');
+  if (row.return_kind === 'p' && row.return_type !== 'void' && !(table && row.return_type === 'record')) {
     return { problem: `returns pseudo-type ${row.return_type}` };
   }
+  // With argument modes, proargnames names every argument (the table's columns too): the input ones are the `i`s.
+  const inputNames = modes ? (row.arg_names ?? []).filter((_, i) => modes[i] === 'i') : row.arg_names;
   const args: RpcArg[] = [];
   for (let i = 0; i < row.arg_count; i++) {
-    const name = row.arg_names?.[i];
+    const name = inputNames?.[i];
     if (!name) {
       return { problem: 'all arguments must have a name' };
     }

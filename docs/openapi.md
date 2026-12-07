@@ -67,7 +67,7 @@ becomes:
 
 - **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
-- **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type.
+- **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
 - **How the backend gets the files:** it reads them from `framework/spec` next to its source; the npm package and the Docker image carry a copy.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).

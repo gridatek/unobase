@@ -32,12 +32,12 @@ A request whose token the backend refused (expired, forged, or of a session ende
 - **Fixed:** a refused Bearer token is now a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](authentication.md#a-refused-token)). The shop uses that.
 - **Still:** a stale session **cookie** stays anonymous (browsers send it to public files and the login page), so cookie mode can't tell.
 
-### Functions returning `TABLE` aren't exposed
+### Functions returning `TABLE` weren't exposed (fixed)
 
-`RETURNS TABLE (…)` (like OUT arguments) isn't exposed at `/rpc`; only `SETOF <type>` is. A function returning a few columns needs a composite type, and a type is a migration.
+`RETURNS TABLE (…)` wasn't exposed at `/rpc`; only `SETOF <type>` was. A function returning a few columns needed a composite type, and a type is a migration.
 
-- **accounts:** `db/migrations/V1__admin_types.sql` holds two types only for this.
-- **Fix:** expose `RETURNS TABLE` as `SETOF` a record of its columns: the columns are in the catalog.
+- **Fixed:** `RETURNS TABLE (…)` is exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types` ([backend.md](backend.md)). accounts' admin functions use it, without a migration.
+- **Still:** OUT arguments aren't exposed (a single OUT argument returns a bare value, several a record): use `RETURNS TABLE`, or a row type.
 
 ### Generated types: every field of a composite type may be null
 

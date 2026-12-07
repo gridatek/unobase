@@ -25,6 +25,12 @@ const DEMO_API = fileURLToPath(new URL('../../../projects/demo/api', import.meta
 
 before(async () => {
   db = await startDatabase();
+  // RETURNS TABLE: several columns (rows), and one column (values, as SETOF integer). OUT arguments: not exposed.
+  await db.owner`CREATE FUNCTION public.numbered(n integer DEFAULT 2) RETURNS TABLE (num integer, label text)
+    LANGUAGE sql AS $$ SELECT g, 'n' || g FROM generate_series(1, n) AS g $$`;
+  await db.owner`CREATE FUNCTION public.numbers() RETURNS TABLE (num integer)
+    LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
+  await db.owner`CREATE FUNCTION public.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_API_LOCATION: DEMO_API }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -77,8 +83,47 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/rpc/hello',
     '/rpc/list_my_projects',
     '/rpc/my_profile',
+    '/rpc/numbered',
+    '/rpc/numbers',
     '/rpc/set_avatar',
   ]);
+});
+
+test('RETURNS TABLE: an array of rows of its columns (each may be null), or of values for one column', async () => {
+  const doc = await document();
+  const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
+  const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
+  assert.deepEqual(result('numbered'), {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { num: nullable({ type: 'integer' }), label: nullable({ type: 'string' }) },
+      required: ['num', 'label'],
+      additionalProperties: false,
+    },
+  });
+  // The table's columns are not arguments.
+  assert.deepEqual(
+    Object.keys(doc.paths['/rpc/numbered'].post.requestBody.content['application/json'].schema.properties),
+    ['n'],
+  );
+  assert.deepEqual(result('numbers'), { type: 'array', items: nullable({ type: 'integer' }) });
+
+  const call = async (name: string, args: object) =>
+    (
+      await fetch(url(dev, `/rpc/${name}`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(args),
+      })
+    ).json();
+  assert.deepEqual(await call('numbered', { n: 3 }), [
+    { num: 1, label: 'n1' },
+    { num: 2, label: 'n2' },
+    { num: 3, label: 'n3' },
+  ]);
+  assert.deepEqual(await call('numbers', {}), [1, 2]);
+  assert.equal((await fetch(url(dev, '/rpc/with_out'), { method: 'POST' })).status, 404);
 });
 
 test('arguments: types, defaults and comments from PostgreSQL', async () => {
@@ -176,6 +221,8 @@ test('the generated schemas are valid and match what the functions return', asyn
     ['create_project', { project_name: 'documented' }],
     ['list_my_projects', {}],
     ['delete_project', { project_id: randomUUID() }],
+    ['numbered', {}],
+    ['numbers', {}],
   ] as const) {
     const check = resultSchema(name);
     const value = await call(name, args);
