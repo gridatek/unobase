@@ -13,7 +13,7 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [dat
 
 ## Auth tables
 
-The auth tables come with the framework's SQL (`framework/sql/migrations/`), applied before the project's `db/`:
+The auth tables come with the framework's SQL (`framework/packages/core/sql/migrations/`), applied before the project's `db/`:
 
 | Table | Purpose |
 |---|---|
@@ -159,7 +159,7 @@ Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?t
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
 - **Tokens:** random, single use, in `ub_auth.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
-- **The emails' text** is the framework's (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`, `ub_auth.send_email_login_email`, `ub_auth.send_passkey_added_email`, and for [two-factor](two-factor.md) `ub_auth.send_two_factor_enabled_email`, `ub_auth.send_two_factor_disabled_email` and `ub_auth.send_recovery_code_used_email`, in `framework/sql/functions/R__1_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
+- **The emails' text** is the framework's (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`, `ub_auth.send_email_login_email`, `ub_auth.send_passkey_added_email`, and for [two-factor](two-factor.md) `ub_auth.send_two_factor_enabled_email`, `ub_auth.send_two_factor_disabled_email` and `ub_auth.send_recovery_code_used_email`, in `framework/packages/core/sql/functions/R__1_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
 
 ### Email texts
 

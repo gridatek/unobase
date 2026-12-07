@@ -41,7 +41,7 @@ COPY framework/packages/admin/src framework/packages/admin/src
 COPY --from=page /workspace/framework/packages/admin/app framework/packages/admin/app
 COPY framework/packages/hono/package.json framework/packages/hono/package.json
 COPY framework/packages/hono/src framework/packages/hono/src
-COPY framework/sql framework/sql
+COPY framework/packages/core/sql framework/packages/core/sql
 COPY framework/apps/admin-backend/package.json framework/apps/admin-backend/package.json
 COPY framework/apps/admin-backend/src framework/apps/admin-backend/src
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app

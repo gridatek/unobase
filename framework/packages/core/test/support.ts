@@ -1,6 +1,6 @@
 /**
  * Shared setup for the integration tests: a real PostgreSQL (Testcontainers), migrated by the real Flyway image with
- * the same settings as the Compose migrate services: the framework's SQL (framework/sql), then the demo project's db/
+ * the same settings as the Compose migrate services: the framework's SQL (framework/packages/core/sql), then the demo project's db/
  * folder. Needs Docker.
  */
 import { execFile } from 'node:child_process';
@@ -17,7 +17,7 @@ import type { Sql } from '../../core/src/db.ts';
 
 export const FLYWAY_IMAGE = 'flyway/flyway:13.13.0-alpine';
 export const DEMO_DB = resolve(import.meta.dirname, '../../../../projects/demo/db');
-export const FRAMEWORK_SQL = resolve(import.meta.dirname, '../../../sql');
+export const FRAMEWORK_SQL = resolve(import.meta.dirname, '../sql');
 export const APP_USER = 'demo_app';
 export const APP_PASSWORD = 'demo_app_test';
 export const ENVIRONMENT = 'local';

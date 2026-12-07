@@ -71,7 +71,7 @@ export const EMAIL_LOGIN_ATTEMPTS = 5;
 /**
  * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
- * (framework/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
+ * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
  * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
  * (SOCIAL_PATHS, docs/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/login-server.md) are served.
  */

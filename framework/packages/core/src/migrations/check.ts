@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,15 +11,8 @@ const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/migrations.md). */
 export const FRAMEWORK_HISTORY_TABLE = 'ub_flyway.schema_history';
 
-/**
- * The framework's SQL (framework/sql): in the npm package, its own sql/ folder next to src/ and dist/
- * (tools/stage-packages.ts); in this repository, framework/sql.
- */
-export const FRAMEWORK_SQL = fileURLToPath(
-  [new URL('../../sql/', import.meta.url), new URL('../../../../sql/', import.meta.url)].find((dir) =>
-    existsSync(new URL('migrations/', dir)),
-  ) ?? new URL('../../sql/', import.meta.url),
-);
+/** The framework's SQL: this package's sql/ folder, next to src/ (and dist/ in the npm package). */
+export const FRAMEWORK_SQL = fileURLToPath(new URL('../../sql/', import.meta.url));
 
 /** A row of Flyway's history table. */
 export interface AppliedMigration {

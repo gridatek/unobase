@@ -130,7 +130,7 @@ unobase/                           (Nx workspace)
     └── demo/                       (example project — see below)
 ```
 
-- **Built:** `framework/packages/openapi/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, and its pieces), `framework/packages/cli`, `framework/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
+- **Built:** `framework/packages/openapi/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/packages/core`, and its pieces), `framework/packages/cli`, `framework/packages/core/sql`, `framework/packages/client` (see [client.md](client.md)), `framework/apps/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/core` and the pieces, built from `framework/packages/`), exactly as an outside user's project would.
 - The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](cli.md)).
 

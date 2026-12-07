@@ -141,7 +141,7 @@ The grants callback treats every `ub_` schema as reserved to the application ([m
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
+Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
 
 ## Execution order
 

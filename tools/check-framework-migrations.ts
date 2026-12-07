@@ -1,6 +1,6 @@
 /**
  * From 1.0 on, released framework migrations are never edited (docs/migrations.md): a database migrated by an earlier
- * release would refuse to start with the new one. Fails when a file of framework/sql/migrations in the last release
+ * release would refuse to start with the new one. Fails when a file of framework/packages/core/sql/migrations in the last release
  * tag (v1.0.0 or later) was changed, renamed or deleted since. New migrations are fine. Before 1.0, migrations are
  * edited in place: nothing is checked. Needs the tags (fetch-depth: 0 in CI).
  *
@@ -8,7 +8,7 @@
  */
 import { execFileSync } from 'node:child_process';
 
-const MIGRATIONS = 'framework/sql/migrations';
+const MIGRATIONS = 'framework/packages/core/sql/migrations';
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
 const tags = git('tag', '--list', 'v*', '--sort=-v:refname', '--merged', 'HEAD').split('\n').filter(Boolean);
