@@ -8,6 +8,8 @@
  *
  *   node tools/stage-packages.ts          # dist-packages/<package>
  *   node tools/stage-packages.ts --pack   # and their .tgz files, as npm publish would send them
+ *   node tools/stage-packages.ts --pack --version 0.4.0-test.1
+ *       # another version than the package.json files' (a test version, by the release run by hand): every package's
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -69,14 +71,19 @@ type Manifest = Record<string, unknown> & { version: string; dependencies?: Reco
 
 const read = (name: Name): Manifest => JSON.parse(readFileSync(join(dirOf(name), 'package.json'), 'utf8'));
 const manifests = Object.fromEntries(PACKAGES.map((name) => [name, read(name)])) as Record<string, Manifest>;
-const version = manifests['cli']!.version;
+const repositoryVersion = manifests['cli']!.version;
 for (const name of PACKAGES) {
-  if (manifests[name]!.version !== version) {
+  if (manifests[name]!.version !== repositoryVersion) {
     throw new Error(
-      `@unobase/${name} is ${manifests[name]!.version} but @unobase/cli is ${version}: they are released together`,
+      `@unobase/${name} is ${manifests[name]!.version} but @unobase/cli is ${repositoryVersion}: they are released together`,
     );
   }
 }
+/** The version staged: the package.json files', or --version's; @unobase dependencies follow it (`^`). */
+const versionFlag = process.argv.indexOf('--version');
+const version = versionFlag === -1 ? repositoryVersion : (process.argv[versionFlag + 1] ?? '');
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`--version: not a version: "${version}"`);
+for (const name of PACKAGES) manifests[name]!.version = version;
 
 /** What every npm page shows. */
 const common = (name: Name) => ({
@@ -126,14 +133,13 @@ function dependencies(deps: Record<string, string> = {}): Record<string, string>
   );
 }
 
-/** The client as it is: its package.json, its README and LICENSE, `dist` and `src` (its `files`). */
+/** The client as it is: its package.json (at the version staged), its README and LICENSE, `dist` and `src`. */
 function stageClient(): string {
   const dir = dirOf('client');
   const target = join(OUT, 'client');
-  for (const file of ['package.json', 'README.md', 'LICENSE']) {
-    mkdirSync(target, { recursive: true });
-    cpSync(join(dir, file), join(target, file));
-  }
+  mkdirSync(target, { recursive: true });
+  for (const file of ['README.md', 'LICENSE']) cpSync(join(dir, file), join(target, file));
+  writeFileSync(join(target, 'package.json'), JSON.stringify(manifests['client'], null, 2) + '\n');
   for (const folder of ['dist', 'src']) {
     cpSync(join(dir, folder), join(target, folder), {
       recursive: true,
