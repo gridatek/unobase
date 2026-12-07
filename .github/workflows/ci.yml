@@ -36,7 +36,7 @@ jobs:
   backend:
     name: Node backend (typecheck + tests, PostgreSQL + Flyway via Docker)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,7 +55,7 @@ jobs:
         run: node tools/check-framework-migrations.ts
 
       - name: Typecheck, unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin demo-backend cli --output-style=static
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin hono express fastify demo-backend cli --output-style=static
         env:
           NX_DAEMON: 'false'
 
@@ -407,6 +407,31 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/storage/files)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/rpc/hello_notes -H 'Authorization: Bearer x')" = 401
 
+      - name: Backends in Express and Fastify (unobase new backend --framework), on the same database
+        run: |
+          set -euo pipefail
+          base=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/.env.example) + 51 ))
+          for framework in express fastify; do
+            (cd projects/ci-app && npx unobase new backend --framework $framework --with auth,rpc --dir backend-$framework)
+          done
+          npm install --no-audit --no-fund
+          for framework in express fastify; do
+            port=$base; base=$(( base + 1 ))
+            dir=projects/ci-app/backend-$framework
+            (cd $dir && npx tsc -p tsconfig.json)
+            (cd $dir && UB_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-$framework.log" 2>&1 &)
+            for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
+            cat "$RUNNER_TEMP/backend-$framework.log"
+            grep -q 'pieces: auth, rpc' "$RUNNER_TEMP/backend-$framework.log"
+            # The framework's routes through the adapter: signup, the user, an SQL function as the user.
+            token=$(curl -fsS -X POST http://localhost:$port/auth/signup -H 'Content-Type: application/json'               -d "{\"email\":\"$framework-$RANDOM@example.com\",\"password\":\"correct-horse-battery\"}" | jq -r .token)
+            curl -fsS http://localhost:$port/auth/me -H "Authorization: Bearer $token" | jq -e '.email | startswith("'$framework'")'
+            curl -fsS -X POST http://localhost:$port/rpc/hello_notes -H "Authorization: Bearer $token"               -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+            # The access rule, and the framework's JSON for a path no route answers.
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/custom/hello)" = 401
+            curl -s http://localhost:$port/custom/nothing -H "Authorization: Bearer $token" | jq -e '.error == "not_found"'
+          done
+
       - name: Show container logs
         if: failure()
         working-directory: projects/ci-app
@@ -459,7 +484,7 @@ jobs:
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
           (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
-          for package in core auth rpc storage realtime jobs email openapi admin cli; do
+          for package in core auth rpc storage realtime jobs email openapi admin hono express fastify cli; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
               --//registry.local:4873/:_authToken=local
           done

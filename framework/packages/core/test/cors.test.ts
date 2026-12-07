@@ -4,17 +4,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Hono } from 'hono';
-
 import { ConfigError, loadConfig } from '../../core/src/config.ts';
 import { cors, isOrigin } from '../../core/src/cors.ts';
-import { ApiError, createErrorHandler } from '../../core/src/errors.ts';
+import { ApiError } from '../../core/src/errors.ts';
+import { TestApp } from './router-app.ts';
 
 const APP = 'https://app.example.com';
 
-function app(): Hono {
-  const hono = new Hono();
-  hono.onError(createErrorHandler(false));
+function app(): TestApp {
+  const hono = new TestApp();
   hono.use('*', cors([APP]));
   hono.get('/ok', (c) => c.json({ ok: true }));
   hono.get('/fail', () => {

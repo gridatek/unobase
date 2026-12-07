@@ -16,7 +16,8 @@
     "jobs",
     "email",
     "openapi",
-    "admin"
+    "admin",
+    "hono"
   ],
   "targets": {
     "serve": {

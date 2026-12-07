@@ -1,13 +1,11 @@
-import type { Context } from 'hono';
-import { HTTPException } from 'hono/http-exception';
-import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { Context } from './http/context.ts';
 
 /** An error returned to the client as `{"error": code, "message": message}`. */
 export class ApiError extends Error {
-  readonly status: ContentfulStatusCode;
+  readonly status: number;
   readonly code: string;
 
-  constructor(status: ContentfulStatusCode, code: string, message: string) {
+  constructor(status: number, code: string, message: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -32,9 +30,15 @@ export class ApiError extends Error {
   }
 }
 
+/** The JSON body of every error. */
+export interface ErrorBody {
+  error: string;
+  message: string;
+}
+
 /** The error body for a status and code. */
-export function errorBody(c: Context, status: ContentfulStatusCode, code: string, message: string): Response {
-  return c.json({ error: code, message }, status);
+export function errorBody(c: Context, status: number, code: string, message: string): Response {
+  return c.json({ error: code, message } satisfies ErrorBody, status);
 }
 
 /**
@@ -46,32 +50,49 @@ export function errorBody(c: Context, status: ContentfulStatusCode, code: string
  * - `22…` (bad data) and `23…` (constraint violation): 400 `invalid_input`
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  */
-export function createErrorHandler(devMode: boolean): (e: Error, c: Context) => Response {
-  return (e, c) => handleError(e, c, devMode);
+export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) => Response {
+  return (e, c) => {
+    const { status, body } = errorJson(e, devMode);
+    return c.json(body, status);
+  };
 }
 
-function handleError(e: Error, c: Context, devMode: boolean): Response {
+/**
+ * The status and body of an error, as {@link createErrorHandler} answers it: for the adapters' error handlers too. A
+ * framework's own client errors (a body it can't parse, too large: their `status` or `statusCode` is 4xx) keep their
+ * status.
+ */
+export function errorJson(error: unknown, devMode: boolean): { status: number; body: ErrorBody } {
+  const e = error instanceof Error ? error : new Error(String(error));
+  const json = (status: number, code: string, message: string) => ({ status, body: { error: code, message } });
   if (e instanceof ApiError) {
-    return errorBody(c, e.status, e.code, e.message);
-  }
-  if (e instanceof HTTPException) {
-    const status = e.status as ContentfulStatusCode;
-    const code = status === 413 ? 'payload_too_large' : status === 400 ? 'bad_request' : 'http_error';
-    return errorBody(c, status, code, e.message || (status === 413 ? 'The request body is too large' : 'Bad request'));
+    return json(e.status, e.code, e.message);
   }
   const state = postgresState(e);
   if (state === '42501') {
-    return errorBody(c, 403, 'forbidden', e.message || 'Forbidden');
+    return json(403, 'forbidden', e.message || 'Forbidden');
   }
   if (state === 'P0001') {
-    return errorBody(c, 400, 'function_error', e.message);
+    return json(400, 'function_error', e.message);
   }
   if (state !== null && (state.startsWith('22') || state.startsWith('23'))) {
-    return errorBody(c, 400, 'invalid_input', e.message);
+    return json(400, 'invalid_input', e.message);
+  }
+  const status = clientStatus(e);
+  if (status !== null) {
+    const code = status === 413 ? 'payload_too_large' : status === 400 ? 'bad_request' : 'http_error';
+    return json(status, code, e.message || (status === 413 ? 'The request body is too large' : 'Bad request'));
   }
   console.error('Unobase: request failed', e);
   // Dev mode shows the cause to help debugging; otherwise internals are never sent to the client.
-  return errorBody(c, 500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
+  return json(500, 'internal_error', devMode ? e.message || String(e) : 'Internal error');
+}
+
+/** The 4xx status of a framework's error (`status` or `statusCode`), or null. */
+function clientStatus(e: Error): number | null {
+  const { status, statusCode } = e as { status?: unknown; statusCode?: unknown };
+  const value = typeof status === 'number' ? status : statusCode;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value < 500 ? value : null;
 }
 
 /** The SQLSTATE of an error raised by PostgreSQL (postgres.js PostgresError), or null. */

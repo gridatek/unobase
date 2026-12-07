@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { requireUser } from '../../core/src/context.ts';
+import { requireUser, userOf } from '../../hono/src/index.ts';
 import { type RunningServer, start } from './server.ts';
 import { type Database, startDatabase } from './support.ts';
 
@@ -35,7 +35,7 @@ before(async () => {
     configure: (app, { db: database }) => {
       // RPC functions in code: one replaces a SQL function, one has none. Open like /rpc, the route decides.
       app.post('/rpc/moved_to_code', (c) => c.json('from code'));
-      app.post('/rpc/only_in_code', async (c) => c.json({ user: c.get('user')?.id ?? null, body: await c.req.json() }));
+      app.post('/rpc/only_in_code', async (c) => c.json({ user: userOf(c)?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
         const user = requireUser(c);

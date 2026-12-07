@@ -1,5 +1,5 @@
 /**
- * Builds the npm packages of the backend (@unobase/core and the pieces) and @unobase/cli, released
+ * Builds the npm packages of the backend (@unobase/core, the pieces, the framework adapters) and @unobase/cli, released
  * together with one version, into dist-packages/, ready for `npm publish` (docs/cli.md, "Publishing"). Their source
  * package.json files point at the TypeScript, which Node runs in this repository but not from node_modules: the
  * packages get the compiled JavaScript, and core the framework's SQL, openapi the framework's spec.
@@ -29,6 +29,9 @@ const PACKAGES = [
   'email',
   'openapi',
   'admin',
+  'hono',
+  'express',
+  'fastify',
   'cli',
 ] as const;
 

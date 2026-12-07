@@ -1,10 +1,12 @@
 /**
- * The shop backend on Node: Hono with every Unobase piece (auth, rpc, storage, realtime, jobs, email, openapi,
- * admin), plus the project's own routes (docs/backend.md). Run: npx unobase dev
+ * The shop backend: Hono, with the Unobase pieces it uses, plus the project's own routes
+ * (docs/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<piece>: add or remove one
+ * here and in package.json. Generated once by `unobase new backend`: this file is yours. Run: npx unobase dev
  */
 import { resolve } from 'node:path';
 
-import { start } from '@unobase/core';
+import { createBackend } from '@unobase/core';
+import { serve, unobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -13,8 +15,9 @@ import { jobs } from '@unobase/jobs';
 import { email } from '@unobase/email';
 import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
+import { Hono } from 'hono';
 
-await start({
+const backend = await createBackend({
   // Local defaults (.env has the same values). Environment variables win.
   defaults: {
     UB_BACKEND_PORT: '10301',
@@ -38,8 +41,14 @@ await start({
   },
 
   pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
-
-  // The project's own routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), e.g.
-  //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-  configure: () => {},
 });
+
+// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
+// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/hono:
+//   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
+const app = new Hono();
+app.use(unobase(backend));
+
+// Job handlers (docs/jobs.md): backend.jobs!.handle('kind', async (job) => { … });
+
+await serve(app, backend);

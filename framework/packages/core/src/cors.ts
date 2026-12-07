@@ -1,6 +1,5 @@
-import type { MiddlewareHandler } from 'hono';
-
 import { errorBody } from './errors.ts';
+import type { Handler } from './http/router.ts';
 
 /**
  * Cross-origin requests from the frontends of `UB_CORS_ORIGINS` (docs/deployment.md, frontend on another origin), with
@@ -26,7 +25,7 @@ export function isOrigin(value: string): boolean {
   }
 }
 
-export function cors(origins: readonly string[]): MiddlewareHandler {
+export function cors(origins: readonly string[]): Handler {
   const allowed = new Set(origins);
   return async (c, next) => {
     const origin = c.req.header('Origin');
@@ -54,7 +53,7 @@ export function cors(origins: readonly string[]): MiddlewareHandler {
  * Any origin, without credentials: the login server's endpoints that apps on other origins call from the browser with
  * a token or a code, never a cookie (docs/login-server.md). Before `cors()`, which then leaves them alone.
  */
-export function openCors(paths: readonly string[]): MiddlewareHandler {
+export function openCors(paths: readonly string[]): Handler {
   const open = new Set(paths);
   return async (c, next) => {
     if (!open.has(c.req.path)) {
@@ -69,8 +68,8 @@ export function openCors(paths: readonly string[]): MiddlewareHandler {
       return c.body(null, 204);
     }
     await next();
-    c.res.headers.set('Access-Control-Allow-Origin', '*');
-    c.res.headers.delete('Access-Control-Allow-Credentials');
+    c.res?.headers.set('Access-Control-Allow-Origin', '*');
+    c.res?.headers.delete('Access-Control-Allow-Credentials');
     return undefined;
   };
 }

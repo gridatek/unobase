@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import type { Context } from 'hono';
-import { getCookie } from 'hono/cookie';
+import type { Context } from './http/context.ts';
+import { getCookie } from './http/cookie.ts';
 
 /** A new random token for a link sent by email: 32 random bytes, base64url without padding. */
 export function newToken(): string {

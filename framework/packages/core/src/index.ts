@@ -1,9 +1,22 @@
 /**
  * @unobase/core: what every Unobase backend needs (docs/architecture.md, "The backend"): settings, the database (run
- * as the user), errors, the user of a request, CORS, the startup check of migrations, and `start()` with the pieces
- * (auth, rpc, storage…, each in its own package). The framework's SQL comes with it (sql/).
+ * as the user), errors, the user of a request, CORS, the startup check of migrations, `createBackend()` with the
+ * pieces (auth, rpc, storage…, each in its own package), and the small HTTP layer the pieces' routes are written on, so
+ * that an adapter runs them in any framework (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). The
+ * framework's SQL comes with it (sql/).
  */
-export { type Backend, type Piece, type RunningBackend, SessionEvents, start, type StartOptions } from './backend.ts';
+export {
+  type Backend,
+  type BackendOptions,
+  createBackend,
+  type Handled,
+  type Piece,
+  type RequestInfo,
+  type RunningBackend,
+  type ServeOptions,
+  SessionEvents,
+  type Unobase,
+} from './backend.ts';
 export {
   AUTH_MODES,
   type AuthMode,
@@ -22,10 +35,23 @@ export {
   type TwoFactor,
   type UnobaseConfig,
 } from './config.ts';
-export { type CurrentUser, requireRole, requireUser, sqlOptions, type UnobaseEnv } from './context.ts';
+export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
 export { type AsUserOptions, createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
-export { ApiError, createErrorHandler, errorBody } from './errors.ts';
+export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson } from './errors.ts';
+export { bodyLimit } from './http/body-limit.ts';
+export { BodyTooLargeError, Context, RequestReader, type RequestState } from './http/context.ts';
+export {
+  type CookieOptions,
+  deleteCookie,
+  getCookie,
+  parseCookies,
+  serializeCookie,
+  setCookie,
+} from './http/cookie.ts';
+export { sendResponse, toRequest } from './http/node.ts';
+export { type Handler, type Next, type RouteInfo, Router } from './http/router.ts';
+export { formatSSE, type SSEMessage, type SSEStream, streamSSE } from './http/sse.ts';
 export {
   type AppliedMigration,
   compareWithHistory,

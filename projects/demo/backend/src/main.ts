@@ -1,12 +1,13 @@
 /**
  * The demo backend on Node: Hono with every Unobase piece (auth, rpc, storage, realtime, jobs, email, openapi,
- * admin), plus the project's own routes. See docs/backend.md.
+ * admin) through @unobase/hono, plus the project's own routes. See docs/backend.md.
  *
  * Run: nx run demo-backend:serve (after unobase up)
  */
 import { resolve } from 'node:path';
 
-import { ApiError, requireUser, start } from '@unobase/core';
+import { ApiError, createBackend } from '@unobase/core';
+import { requireUser, serve, unobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -15,8 +16,9 @@ import { jobs } from '@unobase/jobs';
 import { email } from '@unobase/email';
 import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
+import { Hono } from 'hono';
 
-await start({
+const backend = await createBackend({
   // Local defaults, matching ../.env.example. Environment variables win.
   defaults: {
     UB_BACKEND_PORT: '10101',
@@ -46,57 +48,61 @@ await start({
   },
 
   pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
-
-  // The project's routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints").
-  configure: (app, { db, jobs: worker }) => {
-    // An RPC function moved to code (docs/architecture.md, "Where the logic lives"): it
-    // replaces the SQL function public.hello, with the same request and response (api/openapi.yaml). Open like every
-    // /rpc function: the route decides who may call it.
-    app.post('/rpc/hello', async (c) => {
-      const text = await c.req.text();
-      let args: unknown = null;
-      try {
-        args = text.trim() === '' ? {} : JSON.parse(text);
-      } catch {
-        // invalid JSON: refused below
-      }
-      if (typeof args !== 'object' || args === null || Array.isArray(args)) {
-        throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
-      }
-      const unknown = Object.keys(args).filter((key) => key !== 'name');
-      if (unknown.length > 0)
-        throw ApiError.badRequest('unknown_argument', `Unknown argument(s): ${unknown.join(', ')}`);
-      const { name = 'world' } = args as { name?: unknown };
-      if (typeof name !== 'string') throw ApiError.badRequest('invalid_input', 'name must be a string');
-      c.header('X-Demo-Implementation', 'node');
-      return c.json(`Hello, ${name}!`);
-    });
-
-    // A code handler (docs/jobs.md): enqueued when a project is created
-    // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
-    // The worker is there: the jobs piece is in the list.
-    worker!.handle('announce_project', async (job) => {
-      const { id } = job.payload as { id: string };
-      const [project] = await job.db((sql) => sql`SELECT name FROM private.projects WHERE id = ${id}`);
-      if (project) console.log(`Demo: project "${project.name}" created`);
-    });
-
-    // Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.
-    app.get('/custom/project-stats', async (c) => {
-      const user = requireUser(c);
-      const [row] = await db.asUser(user.id, (sql) => sql`SELECT count(*) AS count FROM private.projects`);
-      return c.json({ projectCount: Number(row!.count) });
-    });
-
-    // A path parameter. Another user's project is invisible (RLS): the same 404 as a project that doesn't exist.
-    app.get('/custom/projects/:id', async (c) => {
-      const user = requireUser(c);
-      const [project] = await db.asUser(
-        user.id,
-        (sql) => sql`SELECT id, name FROM private.projects WHERE id::text = ${c.req.param('id')}`,
-      );
-      if (!project) throw ApiError.notFound('No such project');
-      return c.json({ id: project.id, name: project.name });
-    });
-  },
 });
+const { db } = backend;
+
+// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
+// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints").
+const app = new Hono();
+app.use(unobase(backend));
+
+// An RPC function moved to code (docs/architecture.md, "Where the logic lives"): it
+// replaces the SQL function public.hello, with the same request and response (api/openapi.yaml). Open like every
+// /rpc function: the route decides who may call it.
+app.post('/rpc/hello', async (c) => {
+  const text = await c.req.text();
+  let args: unknown = null;
+  try {
+    args = text.trim() === '' ? {} : JSON.parse(text);
+  } catch {
+    // invalid JSON: refused below
+  }
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) {
+    throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
+  }
+  const unknown = Object.keys(args).filter((key) => key !== 'name');
+  if (unknown.length > 0) throw ApiError.badRequest('unknown_argument', `Unknown argument(s): ${unknown.join(', ')}`);
+  const { name = 'world' } = args as { name?: unknown };
+  if (typeof name !== 'string') throw ApiError.badRequest('invalid_input', 'name must be a string');
+  c.header('X-Demo-Implementation', 'node');
+  return c.json(`Hello, ${name}!`);
+});
+
+// A code handler (docs/jobs.md): enqueued when a project is created
+// (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
+// The worker is there: the jobs piece is in the list.
+backend.jobs!.handle('announce_project', async (job) => {
+  const { id } = job.payload as { id: string };
+  const [project] = await job.db((sql) => sql`SELECT name FROM private.projects WHERE id = ${id}`);
+  if (project) console.log(`Demo: project "${project.name}" created`);
+});
+
+// Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.
+app.get('/custom/project-stats', async (c) => {
+  const user = requireUser(c);
+  const [row] = await db.asUser(user.id, (sql) => sql`SELECT count(*) AS count FROM private.projects`);
+  return c.json({ projectCount: Number(row!.count) });
+});
+
+// A path parameter. Another user's project is invisible (RLS): the same 404 as a project that doesn't exist.
+app.get('/custom/projects/:id', async (c) => {
+  const user = requireUser(c);
+  const [project] = await db.asUser(
+    user.id,
+    (sql) => sql`SELECT id, name FROM private.projects WHERE id::text = ${c.req.param('id')}`,
+  );
+  if (!project) throw ApiError.notFound('No such project');
+  return c.json({ id: project.id, name: project.name });
+});
+
+await serve(app, backend);

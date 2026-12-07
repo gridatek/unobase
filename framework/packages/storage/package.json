@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@unobase/core": "*",
-    "aws4fetch": "^1.0.20",
-    "hono": "^4.13.23"
+    "aws4fetch": "^1.0.20"
   }
 }

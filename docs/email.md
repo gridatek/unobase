@@ -49,7 +49,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 | `UB_EMAIL_FROM` | The sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server | `Unobase <no-reply@localhost>` without one |
 
 - The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when emails only go to the log.
-- The mailer is `mailer` in `start()`'s result and in `configure`.
+- The mailer is `backend.mailer` (the backend `createBackend()` gives).
 
 ### Local: Mailpit
 

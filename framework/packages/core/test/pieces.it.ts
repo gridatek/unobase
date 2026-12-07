@@ -1,15 +1,17 @@
 /**
- * A backend with only some pieces (docs/backend.md, "Pieces"): `start()` of @unobase/core. Needs Docker.
+ * A backend with only some pieces (docs/backend.md, "Pieces"). Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
 import { auth } from '../../auth/src/index.ts';
-import { type RunningBackend, requireUser, start } from '../../core/src/index.ts';
+import type { RunningBackend } from '../../core/src/index.ts';
 import { email } from '../../email/src/index.ts';
 import { jobs } from '../../jobs/src/index.ts';
+import { requireUser } from '../../hono/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
+import { start } from './server.ts';
 import { type Database, startDatabase } from './support.ts';
 
 let db: Database;

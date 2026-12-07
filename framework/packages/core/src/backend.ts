@@ -1,14 +1,12 @@
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-
 import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
-import type { UnobaseEnv } from './context.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
-import { ApiError, createErrorHandler, errorBody } from './errors.ts';
+import { ApiError, createErrorHandler } from './errors.ts';
+import { Context, type RequestState } from './http/context.ts';
+import { type RouteInfo, Router } from './http/router.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import type { Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
@@ -20,8 +18,13 @@ import { hasBearer, readToken } from './tokens.ts';
 export interface Backend {
   config: UnobaseConfig;
   db: Db;
-  /** The HTTP app: the pieces' routes, then the project's own. */
-  app: Hono<UnobaseEnv>;
+  /**
+   * The framework's routes and middleware: the pieces add theirs. On standard requests, so that any framework runs them
+   * (the adapters: `@unobase/hono`, `@unobase/express`, `@unobase/fastify`); the project's routes are in its app.
+   */
+  app: Router;
+  /** The routes of the project's app (its framework's), known once it is served: e.g. one replacing an SQL function. */
+  projectRoutes(): RouteInfo[];
   /**
    * Finds a token's session: the auth piece's. Without it there is none: every request is anonymous, and the access
    * rule (login required except on open paths) is off.
@@ -52,11 +55,14 @@ export interface Piece {
   first?(backend: Backend): void;
   /** Middleware after CORS, before the session is read. */
   before?(backend: Backend): void;
-  /** Middleware after the session and the access rule: `c.get('user')` is known. */
+  /** Middleware after the session and the access rule: `c.user` is known. */
   guard?(backend: Backend): void;
   /** The piece's routes. */
   routes?(backend: Backend): void;
-  /** After the project's routes, before listening: starting listeners, reading keys. May refuse to start (throw). */
+  /**
+   * Once the project's routes are known, before listening: starting listeners, reading keys. May refuse to start
+   * (throw).
+   */
   start?(backend: Backend): void | Promise<void>;
   /** Once the HTTP server listens: WebSockets on it, workers. */
   listening?(backend: Backend, server: HttpServer): void | Promise<void>;
@@ -91,17 +97,57 @@ export class SessionEvents {
 /** No auth piece: no session for any token. */
 const NO_SESSIONS: Sessions = { session: async () => null };
 
-export interface StartOptions {
+export interface BackendOptions {
   /** Defaults to `process.env`. */
   env?: Env;
   /** The project's local defaults, used when a variable is unset (see {@link loadConfig}). */
   defaults?: Env;
   /** The backend's pieces, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   pieces?: readonly Piece[];
-  /** Adds the project's own routes, and its job handlers (`backend.jobs`, docs/jobs.md). */
-  configure?: (app: Hono<UnobaseEnv>, backend: Backend) => void | Promise<void>;
-  /** Stop cleanly on SIGINT and SIGTERM. Default true. */
+  /** Once served, stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
+}
+
+/** Where a request goes: the framework's response, or the project's app with who is calling. */
+export type Handled =
+  | { response: Response }
+  | {
+      response: null;
+      /** Who is calling: for the project's routes (`requireUser`…). */
+      state: RequestState;
+      /** Headers for the project's response (CORS). */
+      headers: Headers;
+    };
+
+/** What the adapter knows of a request besides the request itself. */
+export interface RequestInfo {
+  /** The caller's IP address. */
+  remoteAddress?: string;
+}
+
+/** How an adapter serves the backend with its framework's app. */
+export interface ServeOptions {
+  /** Starts the framework's HTTP server on this port (0: any free one), with the adapter's middleware. */
+  listen(port: number): Promise<HttpServer>;
+  /** The routes of the project's app. */
+  routes(): RouteInfo[];
+}
+
+/**
+ * A backend not yet served: the pieces are set up and its routes ready. An adapter answers requests with
+ * {@link Unobase.handle} and serves it with {@link Unobase.serve}: `serve(app, backend)` of `@unobase/hono`,
+ * `@unobase/express` or `@unobase/fastify` (docs/backend.md).
+ */
+export interface Unobase extends Backend {
+  /**
+   * Runs the framework's middleware and routes: CORS, who is calling, the access rule, the pieces' routes. Errors are
+   * answered here. Null response: the request is the project's.
+   */
+  handle(request: Request, info?: RequestInfo): Promise<Handled>;
+  /** Starts the pieces and the HTTP server, then what runs once it listens (WebSockets, workers). */
+  serve(options: ServeOptions): Promise<RunningBackend>;
+  /** Stops the pieces and closes the database pool, if it is not served (served: `RunningBackend.close`). */
+  close(): Promise<void>;
 }
 
 export interface RunningBackend extends Backend {
@@ -112,10 +158,11 @@ export interface RunningBackend extends Backend {
 }
 
 /**
- * Starts a Unobase backend with its pieces: reads the configuration, checks the database is up to date (it never
- * migrates, see docs/migrations.md), then listens. Rejects without listening if the check or a piece fails.
+ * Creates a Unobase backend with its pieces: reads the configuration, checks the database is up to date (it never
+ * migrates, see docs/migrations.md), sets the pieces up. Rejects if the check or a piece fails. Then an adapter serves
+ * it with the project's app.
  */
-export async function start(options: StartOptions = {}): Promise<RunningBackend> {
+export async function createBackend(options: BackendOptions = {}): Promise<Unobase> {
   const pieces = options.pieces ?? [];
   checkPieces(pieces);
   const config = loadConfig(options.env ?? process.env, options.defaults, {
@@ -135,60 +182,95 @@ export async function start(options: StartOptions = {}): Promise<RunningBackend>
     log(`warning: ${warning}`);
   }
 
-  const app = new Hono<UnobaseEnv>();
-  const backend: Backend = { config, db, app, sessions: NO_SESSIONS, sessionEvents: new SessionEvents(), log };
+  let projectRoutes: () => RouteInfo[] = () => [];
+  const backend: Backend = {
+    config,
+    db,
+    app: new Router(),
+    projectRoutes: () => projectRoutes(),
+    sessions: NO_SESSIONS,
+    sessionEvents: new SessionEvents(),
+    log,
+  };
   const started: Piece[] = [];
   const stopPieces = async () => {
     for (const piece of [...started].reverse()) await piece.stop?.(backend);
   };
+  const stopAll = async () => {
+    await stopPieces().catch(() => {});
+    await db.close();
+  };
 
-  let server: ReturnType<typeof serve>;
   try {
     for (const piece of pieces) {
       await piece.setup?.(backend);
       started.push(piece);
     }
     buildApp(backend, pieces);
-    await options.configure?.(app, backend);
-    for (const piece of pieces) await piece.start?.(backend);
-    server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
-      const s = serve({ fetch: app.fetch, port: config.port }, () => resolve(s));
-      s.once('error', reject);
-    });
   } catch (e) {
-    await stopPieces().catch(() => {});
-    await db.close();
+    await stopAll();
     throw e;
   }
-  for (const piece of pieces) await piece.listening?.(backend, server as unknown as HttpServer);
-  const port = (server.address() as AddressInfo).port;
-  log(`listening on port ${port}${pieces.length > 0 ? `, pieces: ${pieces.map((p) => p.name).join(', ')}` : ''}`);
 
-  let closing: Promise<void> | undefined;
-  const close = (): Promise<void> =>
-    (closing ??= (async () => {
-      // Running jobs finish first (or are left to their lease); open streams would keep the server from closing.
-      await stopPieces();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      await db.close();
-    })());
+  const onError = createErrorHandler(config.devMode);
+  let served = false;
 
-  if (options.handleSignals ?? true) {
-    const stop = (signal: string) => {
-      log(`${signal} received, stopping`);
-      close().then(
-        () => process.exit(0),
-        (e: unknown) => {
-          console.error(e);
-          process.exit(1);
-        },
-      );
-    };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-  }
+  const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
+    const c = new Context(request, info.remoteAddress);
+    const response = await backend.app.dispatch(c, onError);
+    return response ? { response } : { response: null, state: c.state, headers: c.headers };
+  };
 
-  return Object.assign(backend, { port, close });
+  const serve = async (serveOptions: ServeOptions): Promise<RunningBackend> => {
+    if (served) throw new Error('Unobase: the backend is already served');
+    served = true;
+    projectRoutes = serveOptions.routes;
+    let server: HttpServer;
+    try {
+      for (const piece of pieces) await piece.start?.(backend);
+      server = await serveOptions.listen(config.port);
+      for (const piece of pieces) await piece.listening?.(backend, server);
+    } catch (e) {
+      await stopAll();
+      throw e;
+    }
+    const port = (server.address() as AddressInfo).port;
+    log(`listening on port ${port}${pieces.length > 0 ? `, pieces: ${pieces.map((p) => p.name).join(', ')}` : ''}`);
+
+    let closing: Promise<void> | undefined;
+    const close = (): Promise<void> =>
+      (closing ??= (async () => {
+        // Running jobs finish first (or are left to their lease); open streams would keep the server from closing.
+        await stopPieces();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await db.close();
+      })());
+
+    if (options.handleSignals ?? true) {
+      const stop = (signal: string) => {
+        log(`${signal} received, stopping`);
+        close().then(
+          () => process.exit(0),
+          (e: unknown) => {
+            console.error(e);
+            process.exit(1);
+          },
+        );
+      };
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    }
+    return Object.assign(unobase, { port, close });
+  };
+
+  const unobase: Unobase = Object.assign(backend, {
+    handle,
+    serve,
+    close: async () => {
+      if (!served) await stopAll();
+    },
+  });
+  return unobase;
 }
 
 /** Unique names, and what each piece needs comes before it. */
@@ -211,18 +293,16 @@ const isHealthPath = (path: string) => path === '/actuator/health' || path.start
 /** Errors, CORS, who is calling, the access rule, health; then the pieces' routes. */
 function buildApp(backend: Backend, pieces: readonly Piece[]): void {
   const { app, config, db } = backend;
-  app.onError(createErrorHandler(config.devMode));
-  app.notFound((c) => errorBody(c, 404, 'not_found', 'Not found'));
 
   for (const piece of pieces) piece.first?.(backend);
   // Frontends on another origin (docs/deployment.md): before the login check, which preflight requests can't pass.
   if (config.cors.origins.length > 0) {
-    app.use('*', cors(config.cors.origins));
+    app.use(cors(config.cors.origins));
   }
   for (const piece of pieces) piece.before?.(backend);
 
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
-  app.use('*', async (c, next) => {
+  app.use(async (c, next) => {
     const session = await backend.sessions.session(readToken(c, config.auth.cookieName));
     // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/authentication.md) is a 401,
     // not an anonymous call, so the client knows it was logged out. Not where a piece allows it (logging in again,
@@ -239,7 +319,7 @@ function buildApp(backend: Backend, pieces: readonly Piece[]): void {
   // Access rule: login required, except on open paths. Without a piece giving sessions (auth) nobody can log in: every
   // request is anonymous, and the routes decide.
   if (backend.sessions !== NO_SESSIONS) {
-    app.use('*', async (c, next) => {
+    app.use(async (c, next) => {
       const path = c.req.path;
       if (!c.get('user') && !isHealthPath(path) && !pieces.some((piece) => piece.isOpen?.(path))) {
         throw ApiError.unauthorized();

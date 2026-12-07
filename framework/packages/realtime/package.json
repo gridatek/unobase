@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@unobase/core": "*",
-    "hono": "^4.13.23",
     "ws": "^8.23.1"
   },
   "devDependencies": {

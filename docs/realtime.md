@@ -218,7 +218,7 @@ In the framework's SQL: `framework/sql/migrations/V4__create_realtime.sql` (tabl
 - **nginx** (Docker, `projects/demo/frontend/nginx.conf`): `/realtime/events` is forwarded with buffering off and a one-hour read timeout (the backend sends a comment every 25 seconds). `/realtime/socket` is forwarded with the WebSocket upgrade headers and `Host` with its port (`$http_host`), which the same-origin check of the cookie needs.
 - **Angular dev server:** `/realtime` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /realtime/socket` is there too (the upgrade); its messages are described here.
-- **Live channels:** the `ws` library, on the same HTTP server as the app (`start()` attaches it).
+- **Live channels:** the `ws` library, on the same HTTP server as the app (`serve(app, backend)` of the adapter attaches it, in every framework).
 - **A database without the realtime migration:** the backend logs a warning at startup and answer `404` on `/realtime/events`.
 
 ## Implementation order

@@ -24,7 +24,9 @@ test('pieces: all by default, in their order, with what they need', () => {
 
 test('the framework and the folder are checked', () => {
   assert.deepEqual(backendChoice({}), { framework: 'hono', pieces: [...PIECES], dir: 'backend' });
-  assert.throws(() => backendChoice({ framework: 'express' }), /Unknown framework: express. Supported for now: hono/);
+  assert.equal(backendChoice({ framework: 'express' }).framework, 'express');
+  assert.equal(backendChoice({ framework: 'fastify' }).framework, 'fastify');
+  assert.throws(() => backendChoice({ framework: 'koa' }), /Unknown framework: koa. Supported: hono, express, fastify/);
   for (const dir of ['Backend', 'my/backend', '../x', 'db', 'api']) {
     assert.throws(() => backendChoice({ dir }), CliError, dir);
   }
@@ -35,10 +37,20 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   const files = backendFiles(p, { framework: 'hono', pieces: ['rpc', 'storage'], dir: 'api-server' });
   const pkg = JSON.parse(files['api-server/package.json']!);
   assert.equal(pkg.name, 'shop-api-server');
-  assert.deepEqual(Object.keys(pkg.dependencies), ['@unobase/core', '@unobase/rpc', '@unobase/storage', 'hono']);
+  assert.deepEqual(Object.keys(pkg.dependencies), [
+    '@unobase/core',
+    '@unobase/rpc',
+    '@unobase/storage',
+    '@unobase/hono',
+    '@hono/node-server',
+    'hono',
+  ]);
   assert.equal(pkg.dependencies['@unobase/rpc'], `^${VERSION}`);
   const main = files['api-server/src/main.ts']!;
-  assert.match(main, /^import \{ start \} from '@unobase\/core';$/m);
+  assert.match(main, /^import \{ createBackend \} from '@unobase\/core';$/m);
+  assert.match(main, /^import \{ serve, unobase \} from '@unobase\/hono';$/m);
+  assert.match(main, /^app\.use\(unobase\(backend\)\);$/m);
+  assert.match(main, /^await serve\(app, backend\);$/m);
   assert.match(main, /^import \{ rpc \} from '@unobase\/rpc';$/m);
   assert.match(main, /^ {2}pieces: \[rpc\(\), storage\(\)\],$/m);
   assert.doesNotMatch(main, /@unobase\/auth|UB_AUTH_SECRET|UB_SMTP_HOST/);
@@ -55,15 +67,44 @@ test('every piece: the auth and email settings, the jobs hint', () => {
   );
   assert.match(main, /UB_AUTH_SECRET: 'shop_local_auth_secret_not_for_production'/);
   assert.match(main, /UB_SMTP_PORT: '10206'/);
-  assert.match(main, /backend\.jobs\.handle/);
+  assert.match(main, /backend\.jobs!\.handle/);
+});
+
+test('Express and Fastify: their adapter, their packages, their app', () => {
+  const p = newProject('shop', 2, 'standalone');
+  const express = backendFiles(p, { framework: 'express', pieces: ['auth', 'rpc'], dir: 'backend' });
+  const expressPkg = JSON.parse(express['backend/package.json']!);
+  assert.deepEqual(Object.keys(expressPkg.dependencies), [
+    '@unobase/core',
+    '@unobase/auth',
+    '@unobase/rpc',
+    '@unobase/express',
+    'express',
+  ]);
+  assert.deepEqual(Object.keys(expressPkg.devDependencies), ['@types/express']);
+  const expressMain = express['backend/src/main.ts']!;
+  assert.match(expressMain, /^import express from 'express';$/m);
+  // The adapter before the body parser: the framework's routes read their own bodies.
+  assert.ok(expressMain.indexOf('app.use(unobase(backend));') < expressMain.indexOf('app.use(express.json());'));
+  assert.match(expressMain, /requireUser\(req\)\.email/);
+
+  const fastify = backendFiles(p, { framework: 'fastify', pieces: ['rpc'], dir: 'backend' });
+  assert.deepEqual(Object.keys(JSON.parse(fastify['backend/package.json']!).dependencies), [
+    '@unobase/core',
+    '@unobase/rpc',
+    '@unobase/fastify',
+    'fastify',
+  ]);
+  assert.match(fastify['backend/src/main.ts']!, /^await app\.register\(unobase\(backend\)\);$/m);
+  assert.match(fastify['backend/src/main.ts']!, /hello: 'world'/);
 });
 
 test('in the repository: the packages from the workspaces, their sources in the image', () => {
   const files = backendFiles(newProject('shop', 2), { framework: 'hono', pieces: ['rpc', 'openapi'], dir: 'backend' });
   assert.equal(JSON.parse(files['backend/package.json']!).dependencies['@unobase/openapi'], '*');
-  assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, ['core', 'rpc', 'openapi']);
+  assert.deepEqual(JSON.parse(files['backend/project.json']!).implicitDependencies, ['core', 'rpc', 'openapi', 'hono']);
   const dockerfile = files['backend/Dockerfile']!;
-  assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi'], 'app')));
+  assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
   assert.match(dockerfile, /^COPY framework\/sql framework\/sql$/m);
   assert.match(dockerfile, /^COPY framework\/spec framework\/spec$/m);
   assert.doesNotMatch(dockerfile, /framework\/auth/);

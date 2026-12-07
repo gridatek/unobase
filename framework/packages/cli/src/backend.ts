@@ -9,9 +9,30 @@ import { dirname, join, relative, sep } from 'node:path';
 import { CliError, type Project } from './project.ts';
 import { type NewProject, pascal, port, VERSION } from './template.ts';
 
-/** The backend frameworks a backend can be generated for. */
-export const FRAMEWORKS = ['hono'] as const;
+/** The backend frameworks a backend can be generated for: each has its adapter, `@unobase/<framework>`. */
+export const FRAMEWORKS = ['hono', 'express', 'fastify'] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
+
+/** Each framework's own packages: dependencies, and types for the typecheck. */
+const FRAMEWORK_PACKAGES: Record<Framework, { dependencies: [string, string][]; dev: [string, string][] }> = {
+  hono: {
+    dependencies: [
+      ['@hono/node-server', '^2.1.11'],
+      ['hono', '^4.13.23'],
+    ],
+    dev: [],
+  },
+  express: { dependencies: [['express', '^5.3.0']], dev: [['@types/express', '^5.0.6']] },
+  fastify: { dependencies: [['fastify', '^5.12.8']], dev: [] },
+};
+
+/** The display name of a framework. */
+const FRAMEWORK_NAMES: Record<Framework, string> = { hono: 'Hono', express: 'Express', fastify: 'Fastify' };
+
+/** The @unobase packages of a backend: core, the pieces, the framework's adapter. */
+export function backendPackages({ framework, pieces }: Pick<BackendChoice, 'framework' | 'pieces'>): string[] {
+  return ['core', ...pieces, framework];
+}
 
 /** The pieces, each an npm package `@unobase/<piece>` (with @unobase/core), in the order the backend runs them. */
 export const PIECES = ['auth', 'rpc', 'storage', 'realtime', 'jobs', 'email', 'openapi', 'admin'] as const;
@@ -35,7 +56,7 @@ const DIR = /^[a-z][a-z0-9-]{0,40}$/;
 export function backendChoice(options: { framework?: string; with?: string; dir?: string }): BackendChoice {
   const framework = options.framework ?? DEFAULT_BACKEND.framework;
   if (!(FRAMEWORKS as readonly string[]).includes(framework)) {
-    throw new CliError(`Unknown framework: ${framework}. Supported for now: ${FRAMEWORKS.join(', ')}`);
+    throw new CliError(`Unknown framework: ${framework}. Supported: ${FRAMEWORKS.join(', ')}`);
   }
   const dir = options.dir ?? DEFAULT_BACKEND.dir;
   if (!DIR.test(dir) || ['api', 'db', 'node_modules'].includes(dir)) {
@@ -66,8 +87,9 @@ export function parsePieces(value: string | undefined): PieceName[] {
 
 /** The backend's files, by path relative to the project folder. */
 export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
-  const { dir, pieces } = choice;
-  const packages = ['core', ...pieces];
+  const { dir, framework, pieces } = choice;
+  const packages = backendPackages(choice);
+  const own = FRAMEWORK_PACKAGES[framework];
   // In the repository, the framework's own packages (npm workspaces); else from npm.
   const version = p.layout === 'repository' ? '*' : `^${VERSION}`;
   return {
@@ -77,19 +99,20 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
           name: backendName(p, dir),
           version: '0.0.0',
           private: true,
-          description: `The ${p.name} backend: Hono with the Unobase pieces it uses, plus the project's own routes.`,
+          description: `The ${p.name} backend: ${FRAMEWORK_NAMES[framework]} with the Unobase pieces it uses, plus the project's own routes.`,
           type: 'module',
           engines: { node: '>=26' },
           dependencies: Object.fromEntries([
             ...packages.map((name) => [`@unobase/${name}`, version]),
-            ['hono', '^4.13.23'],
+            ...own.dependencies,
           ]),
+          ...(own.dev.length > 0 ? { devDependencies: Object.fromEntries(own.dev) } : {}),
         },
         null,
         2,
       ) + '\n',
     [`${dir}/tsconfig.json`]: TSCONFIG,
-    [`${dir}/src/main.ts`]: honoMain(p, pieces),
+    [`${dir}/src/main.ts`]: backendMain(p, framework, pieces),
     ...(p.layout === 'repository' ? repositoryFiles(p, choice) : standaloneFiles(p, choice)),
   };
 }
@@ -120,8 +143,51 @@ const TSCONFIG = `{
 }
 `;
 
-function honoMain(p: NewProject, pieces: PieceName[]): string {
+/** What the generated main.ts says and does in each framework. */
+interface FrameworkTemplate {
+  /** Imports of the framework itself. */
+  imports: string[];
+  /** The app, with the adapter's middleware first. */
+  app: string[];
+  /** A project route, as an example: with a logged-in user, or without. */
+  example: (withUser: boolean) => string;
+}
+
+const TEMPLATES: Record<Framework, FrameworkTemplate> = {
+  hono: {
+    imports: [`import { Hono } from 'hono';`],
+    app: [`const app = new Hono();`, `app.use(unobase(backend));`],
+    example: (withUser) =>
+      withUser
+        ? `app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));`
+        : `app.get('/custom/hello', (c) => c.json({ hello: 'world' }));`,
+  },
+  express: {
+    imports: [`import express from 'express';`],
+    app: [
+      `const app = express();`,
+      `app.use(unobase(backend));`,
+      `// After it: the framework's routes read their own bodies.`,
+      `app.use(express.json());`,
+    ],
+    example: (withUser) =>
+      withUser
+        ? `app.get('/custom/hello', (req, res) => { res.json({ hello: requireUser(req).email }); });`
+        : `app.get('/custom/hello', (req, res) => { res.json({ hello: 'world' }); });`,
+  },
+  fastify: {
+    imports: [`import Fastify from 'fastify';`],
+    app: [`const app = Fastify();`, `await app.register(unobase(backend));`],
+    example: (withUser) =>
+      withUser
+        ? `app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));`
+        : `app.get('/custom/hello', async () => ({ hello: 'world' }));`,
+  },
+};
+
+function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): string {
   const has = (piece: PieceName) => pieces.includes(piece);
+  const template = TEMPLATES[framework];
   const defaults = [
     `UB_BACKEND_PORT: '${port(p, 1)}',`,
     `UB_DB_HOST: 'localhost',`,
@@ -151,33 +217,35 @@ function honoMain(p: NewProject, pieces: PieceName[]): string {
       : []),
   ];
   const imports = pieces.map((piece) => `import { ${piece} } from '@unobase/${piece}';`);
-  const example = has('auth')
-    ? `  //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));`
-    : `  //   app.get('/custom/hello', (c) => c.json({ hello: 'world' }));`;
   const jobs = has('jobs')
-    ? `\n  // Job handlers (docs/jobs.md): backend.jobs.handle('kind', async (job) => { … }).`
+    ? `\n// Job handlers (docs/jobs.md): backend.jobs!.handle('kind', async (job) => { … });\n`
     : '';
   return `/**
- * The ${p.name} backend: Hono, with the Unobase pieces it uses, plus the project's own routes (docs/backend.md).
- * Pieces: ${pieces.join(', ') || 'none'}. Each is an npm package, @unobase/<piece>: add or remove one here and in
- * package.json. Generated once by \`unobase new backend\`: this file is yours. Run: npx unobase dev
+ * The ${p.name} backend: ${FRAMEWORK_NAMES[framework]}, with the Unobase pieces it uses, plus the project's own routes
+ * (docs/backend.md). Pieces: ${pieces.join(', ') || 'none'}. Each is an npm package, @unobase/<piece>: add or remove one
+ * here and in package.json. Generated once by \`unobase new backend\`: this file is yours. Run: npx unobase dev
  */
 import { resolve } from 'node:path';
 
-import { start } from '@unobase/core';
-${imports.join('\n')}${imports.length > 0 ? '\n' : ''}
-await start({
+import { createBackend } from '@unobase/core';
+import { serve, unobase } from '@unobase/${framework}';
+${imports.join('\n')}${imports.length > 0 ? '\n' : ''}${template.imports.join('\n')}
+
+const backend = await createBackend({
   // Local defaults (.env has the same values). Environment variables win.
   defaults: {
 ${defaults.map((line) => `    ${line}`).join('\n')}
   },
 
   pieces: [${pieces.map((piece) => `${piece}()`).join(', ')}],
-
-  // The project's own routes, described in ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"), e.g.
-${example}${jobs}
-  configure: () => {},
 });
+
+// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then the project's own, described in
+// ../../api/openapi.yaml (docs/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/${framework}:
+//   ${template.example(has('auth'))}
+${template.app.join('\n')}
+${jobs}
+await serve(app, backend);
 `;
 }
 
@@ -243,9 +311,10 @@ export function frameworkCopies(packages: string[], stage: 'deps' | 'app'): stri
 }
 
 /** In the repository: an Nx project, and an image built from the repository root with the framework's sources. */
-function repositoryFiles(p: NewProject, { dir, pieces }: BackendChoice): Record<string, string> {
+function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, string> {
+  const { dir } = choice;
   const path = `projects/${p.name}/${dir}`;
-  const packages = ['core', ...pieces];
+  const packages = backendPackages(choice);
   return {
     [`${dir}/project.json`]:
       JSON.stringify(
@@ -286,7 +355,7 @@ RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@unobase/<piece> links to framework/<piece>.
+# Same layout as the workspace: node_modules/@unobase/<package> links to framework/packages/<package>.
 COPY --from=deps /workspace/node_modules node_modules
 ${frameworkCopies(packages, 'app')}
 COPY ${path}/package.json ${path}/package.json

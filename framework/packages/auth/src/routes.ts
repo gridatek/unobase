@@ -1,6 +1,13 @@
-import { ApiError, readToken, requireUser, type UnobaseConfig, type UnobaseEnv } from '@unobase/core';
-import type { Context, Hono } from 'hono';
-import { deleteCookie, setCookie } from 'hono/cookie';
+import {
+  ApiError,
+  type Context,
+  deleteCookie,
+  readToken,
+  requireUser,
+  type Router,
+  setCookie,
+  type UnobaseConfig,
+} from '@unobase/core';
 
 import { providerList } from './better-auth.ts';
 import type { AuthService, LoginResult } from './service.ts';
@@ -11,7 +18,7 @@ import type { AuthService, LoginResult } from './service.ts';
  * Signup and login set an HttpOnly, SameSite=Lax session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
-export function authRoutes(app: Hono<UnobaseEnv>, auth: AuthService, unobase: UnobaseConfig): void {
+export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfig): void {
   const config = unobase.auth;
   const withCookie = (c: Context, session: LoginResult, status: 200 | 201) => {
     if ('ticket' in session) {

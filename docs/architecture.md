@@ -35,7 +35,7 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 
 | Package | What | Its own dependencies |
 |---|---|---|
-| `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the startup check of migrations, the framework's SQL, and `start()` with the pieces | `postgres`, `hono`, `@hono/node-server` |
+| `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the startup check of migrations, the framework's SQL, `createBackend()` with the pieces, and the small HTTP layer their routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](authentication.md)) | `better-auth` and its plugins, `jose` |
 | `@unobase/rpc` | `/rpc`: the exposed SQL functions | |
 | `@unobase/storage` | `/storage`: local disk or S3 ([storage.md](storage.md)) | `aws4fetch` |
@@ -44,9 +44,10 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase api-types` ([openapi.md](openapi.md)) | `yaml` |
 | `@unobase/admin` | The admin API ([admin.md](admin.md)) | |
+| `@unobase/hono`, `@unobase/express`, `@unobase/fastify` | The adapters: the backend in the project's framework ([backend.md](backend.md#frameworks)) | the framework (a peer dependency) |
 
 - **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
-- **A piece** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `start({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's `configure`; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
+- **A piece** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `createBackend({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some pieces still has all of it: unused tables cost nothing.
 
@@ -57,7 +58,7 @@ unobase new backend --framework hono --with auth,rpc,storage,realtime,jobs,email
 ```
 
 - It writes a `main.ts` that assembles only those pieces, and a `package.json` with only those packages. Default: every piece, in `backend/` ([cli.md](cli.md#generating-the-backend)).
-- **Hono only, for now.** Other frameworks (Express, NestJS) come with their own templates, and the pieces they need: today a piece adds Hono routes.
+- **Hono, Express or Fastify** (decided 2026-12-07). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](backend.md#frameworks)). Another framework is another adapter, about 100 lines, and a template.
 - `unobase create` uses it for the project's backend (it takes the same options).
 - Generated code is the builder's afterwards: a new version of the packages brings the fixes, not the template's.
 
@@ -95,7 +96,7 @@ What stays in the database whichever language the logic is in:
 
 A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
-1. Write the route: `app.post('/rpc/<name>', …)` in the backend's `configure` (the framework's route then lets it answer).
+1. Write the route: `app.post('/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
 2. Describe it in the project's `api/openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase api-types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
@@ -113,9 +114,11 @@ unobase/                           (Nx workspace)
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── packages/                   (the libraries, each an npm package: we update them through new versions)
-│   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, start() with the pieces, see backend.md)
+│   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, createBackend() with the pieces, see backend.md)
 │   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
 │   │   │                           (the backend's pieces: @unobase/auth, … — see above)
+│   │   ├── hono/ express/ fastify/
+│   │   │                           (the adapters: the backend in the project's framework — see backend.md)
 │   │   ├── client/                 (TypeScript client: @unobase/client — see client.md)
 │   │   └── cli/                    (the unobase command: @unobase/cli — see cli.md)
 │   ├── apps/                       (the working apps the framework provides, optional for each project)
@@ -180,4 +183,4 @@ projects/
 ## Later
 
 - **Admin outside dev mode** ([admin.md](admin.md)): `admin-backend` and a login of its own. Until then, outside dev mode, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
-- **Backends in other frameworks** (Express, NestJS): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono only.
+- **Backends in other frameworks** (NestJS…): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono, Express and Fastify.
