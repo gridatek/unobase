@@ -45,11 +45,11 @@ PostgreSQL has no `NOT NULL` on a composite type's fields, so `unobase api-types
 
 - **Fix:** a way to say a field is never null, e.g. a comment on the type's field (`COMMENT ON COLUMN private.product.name IS '@not-null …'`) read by `api-types`; and a JSON schema for a `jsonb` result, the same way.
 
-### Reading a user's email address needs `SECURITY DEFINER`
+### Reading a user's email address needed `SECURITY DEFINER` (fixed)
 
-Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `private.order_line` is `SECURITY DEFINER`, and must be written carefully.
+Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `private.order_line` was `SECURITY DEFINER`, and had to be written carefully.
 
-- **Fix:** a framework function such as `ub_auth.user_email(user_id)`, answering for the user themselves or a caller with a given role.
+- **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](authentication.md#a-users-email-address)). `private.order_line` is a plain function again.
 
 ### Apps reach each other only through the host
 

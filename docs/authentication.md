@@ -72,6 +72,17 @@ A request that sends `Authorization: Bearer <token>` the backend refuses (an unk
 - **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). Cookie mode logs in again on the login page.
 - **The client** ([client.md](client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.auth.onLoggedOut`.
 
+### A user's email address
+
+Request roles can't read `ub_auth.users`. To show an address (the buyer of an order, the author of a comment), use `ub_auth.user_email`. Your function doesn't need `SECURITY DEFINER`:
+
+```sql
+ub_auth.user_email(user_id)            -- the logged-in user's own address; null for anyone else
+ub_auth.user_email(user_id, 'admin')   -- anyone's, when the caller has the role admin
+```
+
+It also answers outside a request (the backend's own account, a [job](jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__1_030_orders.sql`). To send a user an email, `ub_email.send_to_user(user_id, …)` needs no address at all ([email.md](email.md)).
+
 ### Request flow
 
 ```text
