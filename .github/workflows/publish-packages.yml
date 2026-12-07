@@ -1,7 +1,7 @@
-name: Publish the backend packages and the CLI
+name: Publish the backend packages, the admin and the CLI
 
-# Publishes the backend packages (@unobase/core and the pieces) and @unobase/cli to npm, released together
-# with one version (docs/cli.md, "Publishing").
+# Publishes the backend packages (@unobase/core and the pieces), the admin (@unobase/admin-backend) and @unobase/cli
+# to npm, released together with one version (docs/cli.md, "Publishing").
 # Trigger: push a tag v<version> matching the version of each framework/<package>/package.json:
 #   git tag v0.1.0 && git push origin v0.1.0
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish the @unobase backend packages and @unobase/cli
+    name: Publish the @unobase backend packages, the admin and @unobase/cli
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -39,7 +39,7 @@ jobs:
 
       - name: Check the tag matches every package version
         run: |
-          for dir in framework/packages/core framework/packages/auth framework/packages/rpc framework/packages/storage framework/packages/realtime framework/packages/jobs framework/packages/email framework/packages/openapi framework/packages/admin framework/packages/hono framework/packages/express framework/packages/fastify framework/packages/cli; do
+          for dir in framework/packages/core framework/packages/auth framework/packages/rpc framework/packages/storage framework/packages/realtime framework/packages/jobs framework/packages/email framework/packages/openapi framework/packages/admin framework/packages/hono framework/packages/express framework/packages/fastify framework/apps/admin-backend framework/packages/cli; do
             version=$(node -p "require('./$dir/package.json').version")
             if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
               echo "Tag ${GITHUB_REF_NAME} does not match $dir/package.json's version ${version} (expected v${version})"
@@ -48,7 +48,7 @@ jobs:
           done
 
       - name: Typecheck and unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin hono express fastify cli --skip-nx-cache
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
@@ -69,6 +69,8 @@ jobs:
             for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function') process.exit(1);
             console.log('import ok');
           "
+          # The admin frontend's build, in @unobase/admin.
+          test -f node_modules/@unobase/admin/app/index.html
           npx unobase create my-app
           test -f my-app/db/migrations/V8__create_user_roles.sql
           grep -q '"@unobase/core": "\^'"${GITHUB_REF_NAME#v}"'"' my-app/backend/package.json
@@ -76,6 +78,6 @@ jobs:
       # In order: each package after the ones it depends on (exactly this version of them).
       - name: Publish to npm
         run: |
-          for package in core auth rpc storage realtime jobs email openapi admin hono express fastify cli; do
+          for package in core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
             npm publish --provenance --access public ./dist-packages/$package
           done

@@ -11,6 +11,6 @@ case "${UB_BACKEND_URL:-}${UB_STORAGE_URL:-}${UB_AUTH_CLIENT_ID:-}" in
     ;;
 esac
 printf '{ "backendUrl": "%s", "storageUrl": "%s", "authClientId": "%s" }\n' \
-  "${UB_BACKEND_URL:-}" "${UB_STORAGE_URL:-}" "${UB_AUTH_CLIENT_ID:-}" > /usr/share/nginx/html/config.json
+  "${UB_BACKEND_URL:-}" "${UB_STORAGE_URL:-}" "${UB_AUTH_CLIENT_ID:-}" > /usr/share/nginx/html/admin/config.json
 echo "Unobase: config.json backendUrl = '${UB_BACKEND_URL:-}', storageUrl = '${UB_STORAGE_URL:-}'," \
   "authClientId = '${UB_AUTH_CLIENT_ID:-}'"

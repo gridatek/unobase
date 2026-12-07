@@ -1,14 +1,17 @@
+#!/usr/bin/env node
 /**
  * The admin backend (docs/admin.md): the auth and admin pieces on a project's database, apart from the project's
- * backend, in Hono. The framework's app, the same for every project: run it, don't copy it. A normal backend of the
- * framework: any mode, its image (Dockerfile); the admin API for the project's users with the admin role, and in dev
- * mode for this machine without logging in.
+ * backend, in Hono; it serves the admin frontend at /admin/ (the admin piece's). The framework's app, the same for every
+ * project: run it, don't copy it. A normal backend of the framework: any mode, its image (Dockerfile); the admin API for
+ * the project's users with the admin role, and in dev mode for this machine without logging in.
  *
- *   npx nx serve admin-backend                                   # dev mode, the demo's database
+ *   npx unobase admin                                            # in a project: dev mode, on its database
+ *   npx nx serve admin-backend                                   # in this repository: the demo's
  *   UB_ADMIN_PROJECT=projects/shop npx nx serve admin-backend    # another project's
  *
- * Its settings: the environment's, then the project's (its .env, else .env.example) when it has the project's folder.
- * Its port: UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
+ * The project: UB_ADMIN_PROJECT, else the demo in this repository, else the current folder. Its settings: the
+ * environment's, then the project's (its .env, else .env.example) when it has the project's folder. Its port:
+ * UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -20,9 +23,12 @@ import { createBackend } from '@unobase/core';
 import { serve, unobase } from '@unobase/hono';
 import { Hono } from 'hono';
 
+// In this repository (framework/apps/admin-backend/src): projects are relative to its root. Published: to the folder
+// it runs in.
 const REPOSITORY = resolve(import.meta.dirname, '../../../..');
+const inRepository = existsSync(join(REPOSITORY, 'framework', 'packages', 'core', 'package.json'));
 const asked = process.env['UB_ADMIN_PROJECT'];
-const project = resolve(REPOSITORY, asked ?? 'projects/demo');
+const project = inRepository ? resolve(REPOSITORY, asked ?? 'projects/demo') : resolve(asked ?? '.');
 
 /** The project's settings: its .env, else its .env.example; none without its folder (an image, a server). */
 function projectSettings(dir: string): Record<string, string> {
@@ -32,7 +38,7 @@ function projectSettings(dir: string): Record<string, string> {
     return {};
   }
   return Object.fromEntries(
-    Object.entries(parseEnv(readFileSync(file, 'utf8'))).filter(([, v]) => v !== undefined),
+    Object.entries(parseEnv(readFileSync(file, 'utf8'))).filter(([, v]) => v !== undefined && v !== ''),
   ) as Record<string, string>;
 }
 
@@ -49,6 +55,8 @@ const backend = await createBackend({
 });
 
 const app = new Hono();
+// Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin piece.
+app.get('/', (c) => c.redirect('/admin/'));
 app.use(unobase(backend));
 
 await serve(app, backend);

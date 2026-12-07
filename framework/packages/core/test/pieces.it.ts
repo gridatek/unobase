@@ -65,7 +65,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   assert.equal(await (await call(rpcOnly, '/custom/ping')).json(), 'pong');
   assert.equal((await call(rpcOnly, '/custom/me')).status, 401);
   // No other piece: their paths don't exist.
-  for (const path of ['/auth/login', '/auth/me', '/storage/files', '/realtime/events', '/admin/overview']) {
+  for (const path of ['/auth/login', '/auth/me', '/storage/files', '/realtime/events', '/admin/api/overview']) {
     assert.equal((await call(rpcOnly, path)).status, 404, path);
   }
   // A token means nothing without auth: refused, so a client knows.

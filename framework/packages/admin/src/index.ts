@@ -1,3 +1,3 @@
-/** @unobase/admin: the admin API, for the admin frontend (docs/admin.md). */
-export { admin } from './piece.ts';
+/** @unobase/admin: the admin API and the admin frontend, for a backend (docs/admin.md). */
+export { admin, type AdminPieceOptions } from './piece.ts';
 export { ADMIN_ROLE, type AdminOptions, adminRoutes, isLoopback } from './routes.ts';

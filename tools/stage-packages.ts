@@ -1,8 +1,9 @@
 /**
- * Builds the npm packages of the backend (@unobase/core, the pieces, the framework adapters) and @unobase/cli, released
- * together with one version, into dist-packages/, ready for `npm publish` (docs/cli.md, "Publishing"). Their source
- * package.json files point at the TypeScript, which Node runs in this repository but not from node_modules: the
- * packages get the compiled JavaScript, and core the framework's SQL, openapi the framework's spec.
+ * Builds the npm packages of the backend (@unobase/core, the pieces, the framework adapters), the admin
+ * (@unobase/admin-backend) and @unobase/cli, released together with one version, into dist-packages/, ready for
+ * `npm publish` (docs/cli.md, "Publishing"). Their source package.json files point at the TypeScript, which Node runs
+ * in this repository but not from node_modules: the packages get the compiled JavaScript, and core the framework's SQL,
+ * openapi the framework's spec, admin the admin frontend's build.
  *
  *   node tools/stage-packages.ts          # dist-packages/<package>
  *   node tools/stage-packages.ts --pack   # and their .tgz files, as npm publish would send them
@@ -32,23 +33,39 @@ const PACKAGES = [
   'hono',
   'express',
   'fastify',
+  'admin-backend',
   'cli',
 ] as const;
 
+type Name = (typeof PACKAGES)[number];
+
+/** A package's folder: framework/packages/<name>, or framework/apps/<name> for the framework's app. */
+const relativeDir = (name: Name) =>
+  name === 'admin-backend' ? `framework/apps/${name}` : `framework/packages/${name}`;
+const dirOf = (name: Name) => join(ROOT, relativeDir(name));
+
 /** What each package has besides its compiled JavaScript: [from the repository, to the package]. */
-const EXTRAS: Partial<Record<(typeof PACKAGES)[number], [string, string][]>> = {
+const EXTRAS: Partial<Record<Name, [string, string][]>> = {
   core: [[join(ROOT, 'framework', 'sql'), 'sql']],
   openapi: [[join(ROOT, 'framework', 'spec'), 'spec']],
+  // The admin frontend's build (nx build admin-frontend, below), which the admin piece serves at /admin/.
+  admin: [[join(ROOT, 'framework', 'packages', 'admin', 'app'), 'app']],
 };
 
-const KEYWORDS: Partial<Record<(typeof PACKAGES)[number], string[]>> = {
+const KEYWORDS: Partial<Record<Name, string[]>> = {
   cli: ['cli', 'migrations'],
+  'admin-backend': ['admin'],
 };
+
+/** The libraries' versions in this repository: the root package.json's (a workspace lists them at `*`). */
+const rootManifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as Manifest & {
+  devDependencies?: Record<string, string>;
+};
+const ROOT_VERSIONS = { ...rootManifest.devDependencies, ...rootManifest.dependencies };
 
 type Manifest = Record<string, unknown> & { version: string; dependencies?: Record<string, string> };
 
-const read = (name: string): Manifest =>
-  JSON.parse(readFileSync(join(ROOT, 'framework', 'packages', name, 'package.json'), 'utf8'));
+const read = (name: Name): Manifest => JSON.parse(readFileSync(join(dirOf(name), 'package.json'), 'utf8'));
 const manifests = Object.fromEntries(PACKAGES.map((name) => [name, read(name)])) as Record<string, Manifest>;
 const version = manifests['cli']!.version;
 for (const name of PACKAGES) {
@@ -60,34 +77,50 @@ for (const name of PACKAGES) {
 }
 
 /** What every npm page shows. */
-const common = (name: string) => ({
+const common = (name: Name) => ({
   license: 'MIT',
   homepage: 'https://github.com/klagrida/unobase#readme',
-  repository: { type: 'git', url: 'git+https://github.com/klagrida/unobase.git', directory: `framework/packages/${name}` },
+  repository: { type: 'git', url: 'git+https://github.com/klagrida/unobase.git', directory: relativeDir(name) },
   bugs: 'https://github.com/klagrida/unobase/issues',
   publishConfig: { access: 'public' },
 });
 
-function build(name: string): void {
-  const dir = join(ROOT, 'framework', 'packages', name);
+function build(name: Name): void {
+  const dir = dirOf(name);
   rmSync(join(dir, 'dist'), { recursive: true, force: true });
   const result = spawnSync(process.execPath, [TSC, '-p', join(dir, 'tsconfig.build.json')], { stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`The build of framework/packages/${name} failed`);
+  if (result.status !== 0) throw new Error(`The build of ${relativeDir(name)} failed`);
+}
+
+/** The admin frontend, into framework/packages/admin/app: Nx and Angular, through a shell (npx.cmd on Windows). */
+function buildAdminFrontend(): void {
+  const result = spawnSync('npx nx build admin-frontend --output-style=static', {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: true,
+  });
+  if (result.status !== 0) throw new Error('The build of framework/apps/admin-frontend failed');
 }
 
 /**
  * The released dependencies: the other @unobase packages, from this version on (`^`), so that one can be updated
- * without the others. The libraries they use are peer dependencies: their versions are the builder's (docs/backend.md,
- * "Versions").
+ * without the others. The libraries a package uses are peer dependencies: their versions are the builder's
+ * (docs/backend.md, "Versions"). The admin backend, an app, has its own: the ones tested here (the root's).
  */
 function dependencies(deps: Record<string, string> = {}): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(deps).map(([dep, range]) => [dep, dep.startsWith('@unobase/') ? `^${version}` : range]),
+    Object.entries(deps).map(([dep, range]) => {
+      if (dep.startsWith('@unobase/')) return [dep, `^${version}`];
+      if (range !== '*') return [dep, range];
+      const tested = ROOT_VERSIONS[dep];
+      if (!tested) throw new Error(`${dep} is at * but not in the root package.json`);
+      return [dep, tested];
+    }),
   );
 }
 
-function stage(name: (typeof PACKAGES)[number]): string {
-  const dir = join(ROOT, 'framework', 'packages', name);
+function stage(name: Name): string {
+  const dir = dirOf(name);
   const target = join(OUT, name);
   const extras = EXTRAS[name] ?? [];
   for (const [from, to] of [...extras, [join(dir, 'dist'), 'dist'], [join(ROOT, 'LICENSE'), 'LICENSE']] as const) {
@@ -99,13 +132,15 @@ function stage(name: (typeof PACKAGES)[number]): string {
   const manifest =
     name === 'cli'
       ? { ...rest, bin: { unobase: './dist/main.js' } }
-      : {
-          ...rest,
-          exports: {
-            './package.json': './package.json',
-            '.': { types: './dist/index.d.ts', default: './dist/index.js' },
-          },
-        };
+      : name === 'admin-backend'
+        ? { ...rest, bin: { 'unobase-admin-backend': './dist/main.js' } }
+        : {
+            ...rest,
+            exports: {
+              './package.json': './package.json',
+              '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+            },
+          };
   writeFileSync(
     join(target, 'package.json'),
     JSON.stringify(
@@ -124,6 +159,7 @@ function stage(name: (typeof PACKAGES)[number]): string {
 }
 
 rmSync(OUT, { recursive: true, force: true });
+buildAdminFrontend();
 const staged: string[] = [];
 for (const name of PACKAGES) {
   build(name);

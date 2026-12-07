@@ -12,11 +12,14 @@
     "build": {
       "executor": "@angular/build:application",
       "outputs": [
-        "{options.outputPath}"
+        "{workspaceRoot}/framework/packages/admin/app"
       ],
       "defaultConfiguration": "production",
       "options": {
-        "outputPath": "dist/framework/apps/admin-frontend",
+        "outputPath": {
+          "base": "framework/packages/admin/app",
+          "browser": ""
+        },
         "browser": "framework/apps/admin-frontend/src/main.ts",
         "tsConfig": "framework/apps/admin-frontend/tsconfig.app.json",
         "assets": [
@@ -73,22 +76,6 @@
         "development": {
           "buildTarget": "admin-frontend:build:development"
         }
-      }
-    },
-    "serve-static": {
-      "continuous": true,
-      "readyWhen": {
-        "signal": true
-      },
-      "dependsOn": [
-        "build"
-      ],
-      "executor": "@nx/web:file-server",
-      "options": {
-        "buildTarget": "admin-frontend:build",
-        "port": 10090,
-        "staticFilePath": "dist/framework/apps/admin-frontend/browser",
-        "spa": true
       }
     }
   }
