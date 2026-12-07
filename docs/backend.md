@@ -1,6 +1,6 @@
 # Backend
 
-> Status: built. Code: `framework/backend`, the npm package `@unobase/server`; the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
+> Status: built. Code: `framework/core` and the pieces (`framework/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), and `framework/server` (`@unobase/server`, every piece); the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
 See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
 
@@ -76,17 +76,43 @@ await start({
 
 Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
 
+## Pieces
+
+The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](architecture.md#the-backend-split-into-packages-and-a-generator-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A project's backend is generated once with the pieces it needs (`unobase new backend --with …`, [cli.md](cli.md#generating-the-backend)), and is then its own code:
+
+```ts
+import { requireUser, start } from '@unobase/core';
+import { auth } from '@unobase/auth';
+import { jobs } from '@unobase/jobs';
+import { rpc } from '@unobase/rpc';
+
+await start({
+  defaults: { UB_BACKEND_PORT: '10101' /* … the project's local settings */ },
+  pieces: [auth(), rpc(), jobs()],
+  configure: (app, backend) => {
+    app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
+    backend.jobs?.handle('announce', async (job) => console.log(job.payload));
+  },
+});
+```
+
+- **`backend`** has what every piece made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its piece is.
+- **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
+- **`@unobase/server`** has every piece, with the same `start()` as before the split: its `configure` gets `{ db, jobs, store, mailer, … }` without the `?`. The example projects use it.
+
 ## Layout
 
-A framework package, and a small app in each project.
+The framework's packages, and a small app in each project.
 
 ```text
-framework/backend/               @unobase/server: the framework
+framework/core/                  @unobase/core: settings, database, request user, start() with the pieces
+framework/<piece>/               @unobase/<piece>: auth, rpc, storage, realtime, jobs, email, openapi, admin
+framework/server/                @unobase/server: every piece; the backend's tests
 projects/demo/backend/           the demo app: a few lines that start the server, plus custom routes
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** `backend` (the framework): `typecheck`, `test` (unit tests, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
+- **Nx targets:** each package (`core`, `auth`…): `typecheck`. `server`: `typecheck`, `test` (unit tests of every piece, no Docker), `integration-test` (real PostgreSQL, Flyway and RustFS, needs Docker). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
 - **Docker image** (`projects/demo/backend/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
 - **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
 
@@ -100,7 +126,7 @@ projects/demo/backend/           the demo app: a few lines that start the server
 
 ## Startup check rules
 
-The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`src/migrations/check.ts`):
+The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/core/src/migrations/check.ts`):
 
 | Found | Result |
 |---|---|

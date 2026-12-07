@@ -1,0 +1,19 @@
+{
+  "name": "@unobase/rpc",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Unobase rpc piece: POST /rpc/<name> calls the exposed SQL functions as the user.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "hono": "^4.13.23"
+  }
+}

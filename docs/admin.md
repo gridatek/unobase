@@ -39,7 +39,7 @@ Then open http://localhost:10090. The dev server forwards `/admin` to the backen
 
 ## The admin API
 
-The project's backend serves it (`framework/backend/src/admin/routes.ts`): `/admin/overview`, `/admin/users`,
+The project's backend serves it (`framework/admin/src/routes.ts`): `/admin/overview`, `/admin/users`,
 `/admin/users/{id}/roles`, `/admin/jobs`, `/admin/jobs/{id}/retry`, `/admin/schedules`, `/admin/files`.
 
 - **Dev mode only, from this machine only.** It has no login of its own yet, so it answers only requests from a

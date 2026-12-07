@@ -1,6 +1,6 @@
 # Unobase — Architecture
 
-> Status: built, except the parts in [Later](#later). The backend runs on Node; a Java backend existed until 2026-12-06 and was removed ([backend.md](backend.md)).
+> Status: built, except the parts in [Later](#later). The backend runs on Node; a Java backend existed until 2026-12-06 and was removed ([backend.md](backend.md)). Since 2026-12-07 [the backend is split into packages](#the-backend-split-into-packages-and-a-generator-per-framework), and generated per framework.
 
 See also: [backend.md](backend.md) · [database-structure.md](database-structure.md) · [authentication.md](authentication.md) · [storage.md](storage.md) · [email.md](email.md) · [development-and-testing.md](development-and-testing.md) · [configuration.md](configuration.md)
 
@@ -14,6 +14,55 @@ Unobase is **not a hosted platform like Supabase**. It is a framework that helps
 
 1. **Easy, cheap deployment** — a single app and a database, not a stack of containers. Unobase ships guides, not deploy tooling ([deployment.md](deployment.md#guides)).
 2. **No serverless functions** — business logic starts in PostgreSQL functions, to keep costs low while a project has few users, and can move to the backend's own code at any time (see [Where the logic lives](#where-the-logic-lives-sql-to-start-code-always-possible)), in a normal, always-running app.
+
+## What the framework provides
+
+Three kinds of things, with different owners:
+
+| Kind | What | Who changes it |
+|---|---|---|
+| **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-and-a-generator-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
+| **Working apps** | The admin (`admin-frontend`, later `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
+| **Generated code** | What the CLI creates once: the project's backend, `db/`, `compose.yaml`, `.env` | The builder, from then on: we never update it |
+
+The frontend is the builder's, in any technology: the framework doesn't generate it ([cli.md](cli.md)).
+
+## The backend: split into packages, and a generator per framework
+
+> Built (decided 2026-12-07). The rest of this document describes the backend as a whole: `@unobase/server`, every piece.
+
+**Why split.** The client is one package with everything, and that's fine: a frontend's build drops the code it doesn't use. A backend has no such step: a package brings all its code and all its dependencies (Better Auth, an S3 client, a mail library…), used or not. So the backend takes **only the pieces it needs**:
+
+| Package | What | Its own dependencies |
+|---|---|---|
+| `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the startup check of migrations, the framework's SQL, and `start()` with the pieces | `postgres`, `hono`, `@hono/node-server` |
+| `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](authentication.md)) | `better-auth` and its plugins, `jose` |
+| `@unobase/rpc` | `/rpc`: the exposed SQL functions | |
+| `@unobase/storage` | `/storage`: local disk or S3 ([storage.md](storage.md)) | `aws4fetch` |
+| `@unobase/realtime` | Events (SSE) and live channels (WebSocket) ([realtime.md](realtime.md)) | `ws` |
+| `@unobase/jobs` | The job worker and schedules ([jobs.md](jobs.md)) | |
+| `@unobase/email` | Sending the `send_email` jobs ([email.md](email.md)) | `nodemailer` |
+| `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase api-types` ([openapi.md](openapi.md)) | `yaml` |
+| `@unobase/admin` | The admin API ([admin.md](admin.md)) | |
+| `@unobase/server` | **Everything**: every piece above, assembled (`start()`, as before the split). The example projects use it | The pieces |
+
+- **Flat folders:** `framework/core`, `framework/auth`, … next to `framework/client`; `framework/server` keeps `@unobase/server`.
+- **A piece** is a function returning an object with hooks (`framework/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `start({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's `configure`; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
+- **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
+- **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some pieces still has all of it: unused tables cost nothing.
+
+**A generator per framework.** The builder chooses the backend's framework; the CLI generates it, with the chosen pieces:
+
+```bash
+unobase new backend --framework hono --with auth,rpc,storage,realtime,jobs,email,openapi,admin --dir backend
+```
+
+- It writes a `main.ts` that assembles only those pieces, and a `package.json` with only those packages. Default: every piece, in `backend/` ([cli.md](cli.md#generating-the-backend)).
+- **Hono only, for now.** Other frameworks (Express, NestJS) come with their own templates, and the pieces they need: today a piece adds Hono routes.
+- `unobase create` uses it for the project's backend (it takes the same options).
+- Generated code is the builder's afterwards: a new version of the packages brings the fixes, not the template's.
+
+**Publishing:** every package is released with the others, one version ([cli.md](cli.md#publishing)). Each new npm name needs a first publish with a temporary token, then trusted publishing.
 
 ## Access rule
 
@@ -65,7 +114,10 @@ unobase/                           (Nx workspace)
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── spec/                       (the contract: HTTP API + Postgres conventions — see The specification)
-│   ├── backend/                    (backend library: @unobase/server — auto /rpc, auth, storage, realtime, jobs, user → PostgreSQL, see backend.md)
+│   ├── core/                       (backend library: @unobase/core — settings, database, the request's user, start() with the pieces, see backend.md)
+│   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
+│   │                               (the backend's pieces: @unobase/auth, … — see above)
+│   ├── server/                     (every piece assembled: @unobase/server)
 │   ├── cli/                        (the unobase command: @unobase/cli — see cli.md)
 │   ├── sql/                        (the framework's SQL, applied before each project's — see migrations.md)
 │   ├── client/                     (TypeScript client: @unobase/client — see client.md)
@@ -75,8 +127,8 @@ unobase/                           (Nx workspace)
     └── demo/                       (example project — see below)
 ```
 
-- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), `framework/backend`, `framework/cli`, `framework/sql`, `framework/client` (see [client.md](client.md)), `framework/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/admin-backend` is planned: the folder is there, empty.
-- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/server`, built from `framework/backend`), exactly as an outside user's project would.
+- **Built:** `framework/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](openapi.md)), the backend packages (`framework/core`, its pieces and `framework/server`), `framework/cli`, `framework/sql`, `framework/client` (see [client.md](client.md)), `framework/admin-frontend` (see [admin.md](admin.md)) and `projects/demo`. `framework/admin-backend` is planned: the folder is there, empty.
+- **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/server`, built from `framework/server`), exactly as an outside user's project would.
 - The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](cli.md)).
 
 ## The specification
@@ -96,14 +148,9 @@ Only `backend` is code: `db/`, the schema rules, passing the user to PostgreSQL 
 - It gets **no shortcuts or special access**: it uses the framework the same way an outside project would.
 - It also uses the shared admin (once built), like every project.
 
-### Admin: shared code, one admin per project
+### Admin: working apps, one admin per project
 
-There is **no central admin** for all projects. The admin is **shared code** provided by the framework:
-
-- **Backend:** admin endpoints in `@unobase/server`, under their own prefix (`/_admin/`).
-- **Frontend:** the `admin-ui` Angular library.
-
-Each project includes them and gets **its own admin**, managing only that project (its users, files…).
+There is **no central admin** for all projects. The admin is made of **working apps** the framework provides (`admin-frontend`, later `admin-backend`): a project may run them, on its own database, and gets **its own admin**, managing only that project. They are not generated into the project. See [admin.md](admin.md).
 
 ## Project structure
 
@@ -132,4 +179,5 @@ projects/
 
 ## Later
 
-- **Admin** (see [Admin: shared code, one admin per project](#admin-shared-code-one-admin-per-project)). Must be protected separately from the normal API (own login, or IP / Cloudflare Access restriction) and live under its own prefix (e.g. `/_admin/`). Until then, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
+- **Admin outside dev mode** ([admin.md](admin.md)): `admin-backend` and a login of its own. Until then, outside dev mode, use a database tool (DBeaver, pgAdmin, psql) — locally on the project's DB port, on a server through an SSH tunnel.
+- **Backends in other frameworks** (Express, NestJS): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono only.

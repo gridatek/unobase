@@ -87,20 +87,21 @@ test('the next project gets the next port block', () => {
   assert.equal(parseEnv(read('projects/my-books/.env'))['UB_DB_MIGRATION_USER'], 'my_books_owner');
 });
 
-test('a standalone project: its own repository, @unobase/server from npm', () => {
+test('a standalone project: its own repository, the @unobase packages from npm', () => {
   const parent = join(root, 'elsewhere');
   mkdirSync(parent);
   const created = createStandalone(parent, 'my-app');
   assert.deepEqual([created.project.number, created.project.layout, created.changed], [1, 'standalone', []]);
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
-  // The framework's SQL comes with @unobase/server.
-  assert.ok(file('compose.yaml').includes('- ./node_modules/@unobase/server/sql:/framework:ro'));
+  // The framework's SQL comes with @unobase/core.
+  assert.ok(file('compose.yaml').includes('- ./node_modules/@unobase/core/sql:/framework:ro'));
 
   const pkg = JSON.parse(file('package.json'));
   assert.deepEqual(pkg.workspaces, ['backend']);
   assert.equal(pkg.devDependencies['@unobase/cli'], `^${VERSION}`);
-  assert.equal(JSON.parse(file('backend/package.json')).dependencies['@unobase/server'], `^${VERSION}`);
+  const deps = JSON.parse(file('backend/package.json')).dependencies;
+  assert.deepEqual([deps['@unobase/core'], deps['@unobase/admin']], [`^${VERSION}`, `^${VERSION}`]);
   assert.match(file('compose.yaml'), /context: \.\n\s+dockerfile: backend\/Dockerfile/);
   assert.doesNotMatch(file('backend/Dockerfile'), /framework\//);
   assert.equal(parseEnv(file('.env'))['UB_BACKEND_PORT'], '10101');

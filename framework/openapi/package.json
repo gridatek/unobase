@@ -1,0 +1,21 @@
+{
+  "name": "@unobase/openapi",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Unobase openapi piece: /openapi.json, /docs, and the TypeScript types of the API.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/rpc": "*",
+    "hono": "^4.13.23",
+    "yaml": "^2.9.1"
+  }
+}

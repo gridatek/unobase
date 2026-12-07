@@ -4,6 +4,7 @@
  */
 import { parseArgs } from 'node:util';
 
+import { backendChoice, FRAMEWORKS, newBackend, PIECES } from './backend.ts';
 import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
@@ -12,9 +13,9 @@ import { apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } from './
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: the database (db/), the Node backend, compose.yaml and .env. Backend only: the
-                        frontend is yours. Inside the Unobase repository: projects/<name> with the next free ports;
-                        elsewhere: its own repository
+  create <name>         <name>/: the database (db/), the backend (as new backend makes it), compose.yaml and .env.
+                        The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
+                        ports; elsewhere: its own repository. Takes new backend's options
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
@@ -32,6 +33,11 @@ Create a SQL file with the next number:
   new policy <name>     db/policies/R__2_<next>_<name>.sql
   new seed <name> [--env shared|local|staging|production|<your own>]
                         db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
+
+Generate the backend (once: then it's yours; the framework updates its packages, not its files):
+  new backend [--framework ${FRAMEWORKS.join('|')}] [--with <pieces>] [--dir <folder>]
+                        <folder>/ (default backend/): the backend in that framework (default hono) with the
+                        pieces it needs, comma-separated (default all): ${PIECES.join(', ')}
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -46,6 +52,9 @@ async function main(argv: string[]): Promise<number> {
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
       flyway: { type: 'boolean', default: false },
+      framework: { type: 'string' },
+      with: { type: 'string' },
+      dir: { type: 'string' },
       env: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -79,9 +88,10 @@ async function main(argv: string[]): Promise<number> {
     case 'create': {
       const [name, ...extra] = rest;
       if (!name || extra.length > 0) throw new CliError('Usage: unobase create <name>');
+      const backend = backendChoice(values);
       const root = workspaceRoot(process.cwd());
       if (root) {
-        const created = createProject(root, name);
+        const created = createProject(root, name, backend);
         const n = created.project.number;
         console.log(`Created projects/${name} (project number ${n}, ports ${10000 + n * 100}-${10099 + n * 100}).`);
         console.log(`Changed ${created.changed.join(', ')} so its backend builds in this repository.`);
@@ -89,7 +99,7 @@ async function main(argv: string[]): Promise<number> {
         console.log('  npm install');
         console.log(`  cd projects/${name} && npx unobase dev`);
       } else {
-        createStandalone(process.cwd(), name);
+        createStandalone(process.cwd(), name, backend);
         console.log(`Created ${name}/ (ports 10100-10199, in its .env).`);
         console.log('Next:');
         console.log(`  cd ${name} && npm install && npx unobase dev`);
@@ -98,8 +108,21 @@ async function main(argv: string[]): Promise<number> {
     }
     case 'new': {
       const [kind, ...words] = rest;
+      if (kind === 'backend' && words.length === 0) {
+        const choice = backendChoice(values);
+        const created = newBackend(project(), choice, workspaceRoot(process.cwd()));
+        console.log(`Created ${created.dir} (${choice.framework}, pieces: ${choice.pieces.join(', ') || 'none'}).`);
+        if (created.changed.length > 0) console.log(`Changed ${created.changed.join(', ')}.`);
+        if (choice.dir !== 'backend') {
+          console.log(
+            `compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
+          );
+        }
+        console.log('Next: npm install, then npx unobase dev');
+        return 0;
+      }
       if (!['migration', 'function', 'policy', 'seed'].includes(kind ?? '') || words.length === 0) {
-        throw new CliError('Usage: unobase new migration|function|policy|seed <name>');
+        throw new CliError('Usage: unobase new migration|function|policy|seed <name>, or unobase new backend');
       }
       const path = createFile(project(), kind as FileKind, words.join(' '), values.env);
       console.log(`Created ${path}`);

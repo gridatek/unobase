@@ -1,0 +1,23 @@
+{
+  "name": "@unobase/realtime",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Unobase realtime piece: events over SSE and live channels over WebSocket.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "hono": "^4.13.23",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

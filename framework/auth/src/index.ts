@@ -1,0 +1,14 @@
+/** @unobase/auth: accounts and sessions, external mode, the login server (docs/authentication.md). */
+export { auth, isAuthOpenPath } from './piece.ts';
+export { appleClientSecret } from './apple.ts';
+export {
+  type AuthCallbacks,
+  type BetterAuth,
+  createBetterAuth,
+  LOGIN_SERVER_PATHS,
+  providerList,
+  SOCIAL_PATHS,
+} from './better-auth.ts';
+export { ExternalAuth, rolesOf } from './external.ts';
+export { authRoutes } from './routes.ts';
+export { AuthService, type LoginResult, type Passkey, type Session } from './service.ts';

@@ -4,19 +4,46 @@
 FROM node:26-alpine AS deps
 WORKDIR /workspace
 COPY package.json package-lock.json .npmrc ./
-COPY framework/backend/package.json framework/backend/package.json
+COPY framework/core/package.json framework/core/package.json
+COPY framework/auth/package.json framework/auth/package.json
+COPY framework/rpc/package.json framework/rpc/package.json
+COPY framework/storage/package.json framework/storage/package.json
+COPY framework/realtime/package.json framework/realtime/package.json
+COPY framework/jobs/package.json framework/jobs/package.json
+COPY framework/email/package.json framework/email/package.json
+COPY framework/openapi/package.json framework/openapi/package.json
+COPY framework/admin/package.json framework/admin/package.json
+COPY framework/server/package.json framework/server/package.json
 COPY projects/accounts/backend/package.json projects/accounts/backend/package.json
 RUN npm ci --omit=dev --workspace accounts-backend --no-audit --no-fund
 
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@unobase/server links to framework/backend.
+# Same layout as the workspace: node_modules/@unobase/<package> links to framework/<package>.
 COPY --from=deps /workspace/node_modules node_modules
-COPY framework/backend/package.json framework/backend/package.json
-COPY framework/backend/src framework/backend/src
-COPY framework/spec framework/spec
+COPY framework/core/package.json framework/core/package.json
+COPY framework/core/src framework/core/src
+COPY framework/auth/package.json framework/auth/package.json
+COPY framework/auth/src framework/auth/src
+COPY framework/rpc/package.json framework/rpc/package.json
+COPY framework/rpc/src framework/rpc/src
+COPY framework/storage/package.json framework/storage/package.json
+COPY framework/storage/src framework/storage/src
+COPY framework/realtime/package.json framework/realtime/package.json
+COPY framework/realtime/src framework/realtime/src
+COPY framework/jobs/package.json framework/jobs/package.json
+COPY framework/jobs/src framework/jobs/src
+COPY framework/email/package.json framework/email/package.json
+COPY framework/email/src framework/email/src
+COPY framework/openapi/package.json framework/openapi/package.json
+COPY framework/openapi/src framework/openapi/src
+COPY framework/admin/package.json framework/admin/package.json
+COPY framework/admin/src framework/admin/src
+COPY framework/server/package.json framework/server/package.json
+COPY framework/server/src framework/server/src
 COPY framework/sql framework/sql
+COPY framework/spec framework/spec
 COPY projects/accounts/backend/package.json projects/accounts/backend/package.json
 COPY projects/accounts/backend/src projects/accounts/backend/src
 COPY projects/accounts/db db

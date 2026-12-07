@@ -92,5 +92,5 @@ What the backend answers (`cors.ts`):
 
 ## Tests
 
-- **Unit:** `framework/backend/test/cors.test.ts`, including the startup check of `UB_CORS_ORIGINS`.
+- **Unit:** `framework/server/test/cors.test.ts`, including the startup check of `UB_CORS_ORIGINS`.
 - **E2E (CI):** every job allows the frontend's origin (`UB_CORS_ORIGINS=http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`UB_BACKEND_URL=http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`UB_STORAGE_URL=http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.

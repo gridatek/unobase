@@ -36,7 +36,7 @@ Single sign-on comes from the login server's own session: the second app sends t
 
 1. The **frontend** logs in at the login server, through the client (`auth: 'external'`): the authorization code flow with PKCE, as a public client. It gets an access token (Keycloak: 5 minutes) and refreshes it before it expires.
 2. It calls the backend with `Authorization: Bearer <access token>`.
-3. The **backend** checks the token without asking the login server (`src/auth/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`UB_AUTH_AUDIENCE`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
+3. The **backend** checks the token without asking the login server (`framework/auth/src/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`UB_AUTH_AUDIENCE`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
 4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub_auth.user_id()` and everything built on them work unchanged. No token: `anon`. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
 
 Nothing is stored per request, and no Unobase session exists in this mode: the token is the session.
@@ -134,7 +134,7 @@ In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a
 ## Development and tests
 
 - **Compose:** the `keycloak` service (port `…07`, profile `keycloak`) imports the demo realm: clients `demo-web` and `demo-two`, the `admin` realm role, users `alice` (an admin) and `bob`, passwords `alice-password` and `bob-password`. Turn external mode on with the `UB_AUTH_*` lines of `.env.example`; the profile `second-app` adds the second app, the same frontend with the client `demo-two`, at port `…08`.
-- **Integration tests** (`framework/backend/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); roles in SQL and `grant_role` refused; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
+- **Integration tests** (`framework/server/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); roles in SQL and `grant_role` refused; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
 - **E2E** (CI job "external mode", `projects/demo/e2e/tests/external`, `E2E_AUTH_MODE=external`): a real Keycloak; log in through its page, the API, roles and a live channel with its token, a reload; the second app without logging in again; logging out of one app logs out of the other.
 
 ## Later

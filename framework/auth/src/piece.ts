@@ -1,0 +1,237 @@
+import { ApiError, type Backend, openCors, type Piece, readToken, requireUser } from '@unobase/core';
+
+import { LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './better-auth.ts';
+import { ExternalAuth } from './external.ts';
+import { authRoutes } from './routes.ts';
+import { AuthService } from './service.ts';
+
+declare module '@unobase/core' {
+  interface Backend {
+    /** Default mode's accounts and sessions (the auth piece); null in external mode. */
+    auth?: AuthService | null;
+    /** External mode (docs/external-auth.md, the auth piece): the login server's tokens. Null in default mode. */
+    external?: ExternalAuth | null;
+  }
+}
+
+/** What a session that must still pass two-factor can reach (docs/two-factor.md, "Requiring it"). */
+const TWO_FACTOR_PENDING_PATHS = new Set([
+  '/auth/me',
+  '/auth/logout',
+  '/auth/providers',
+  '/auth/two-factor/setup',
+  '/auth/two-factor/enable',
+  '/auth/two-factor/verify',
+]);
+
+/** The login server's discovery document (docs/login-server.md): its issuer is the backend's URL + `/auth`. */
+const OPENID_CONFIGURATION = '/auth/.well-known/openid-configuration';
+
+/** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */
+const LOGIN_SERVER_CORS = [
+  OPENID_CONFIGURATION,
+  '/auth/oauth2/token',
+  '/auth/oauth2/userinfo',
+  '/auth/oauth2/revoke',
+  '/auth/jwks',
+];
+
+/** The login server's pages the browser visits: their answer `{ redirect, url }` becomes the redirect itself. */
+const LOGIN_SERVER_PAGES = new Set(['/auth/oauth2/authorize', '/auth/oauth2/end-session']);
+
+/** The login server's endpoints that use the login server's own session (the cookie): its pages, and the consent page's. */
+const LOGIN_SERVER_SESSION = new Set([...LOGIN_SERVER_PAGES, '/auth/oauth2/consent', '/auth/oauth2/public-client']);
+
+/** External mode (docs/external-auth.md): where the login server says a session ended (back-channel logout). */
+const BACKCHANNEL_LOGOUT = '/auth/backchannel-logout';
+
+/** The auth paths open without a session. */
+export function isAuthOpenPath(path: string): boolean {
+  return (
+    path === '/auth/signup' ||
+    path === '/auth/login' ||
+    path === '/auth/logout' ||
+    // How the frontend logs in: default mode, or the login server of external mode (docs/external-auth.md).
+    path === '/auth/config' ||
+    // Opened from the links in emails, maybe on another device (docs/authentication.md).
+    path === '/auth/verify-email' ||
+    path === '/auth/forgot-password' ||
+    path === '/auth/reset-password' ||
+    // Login providers (docs/social-login.md): the buttons, starting a login, coming back, token mode's code.
+    path === '/auth/providers' ||
+    // Email login (docs/passwordless.md): asking for a code, and logging in with it.
+    path === '/auth/email-login' ||
+    path === '/auth/email-login/verify' ||
+    // Two-factor (docs/two-factor.md): the second step of a login, with its ticket.
+    path === '/auth/two-factor/verify' ||
+    // Passkeys (docs/passwordless.md): logging in with one.
+    path === '/auth/passkeys/login/options' ||
+    path === '/auth/passkeys/login' ||
+    path.startsWith('/auth/providers/') ||
+    // The login server (docs/login-server.md): its endpoints check their own codes and tokens, or send to the login
+    // page.
+    path === OPENID_CONFIGURATION ||
+    (LOGIN_SERVER_PATHS as readonly string[]).includes(path) ||
+    // External mode: the login server's notice that a session ended, checked by its signature.
+    path === BACKCHANNEL_LOGOUT ||
+    (SOCIAL_PATHS.open as readonly string[]).includes(path) ||
+    SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix))
+  );
+}
+
+/**
+ * The auth piece (docs/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
+ * mode), and this app as a login server. It gives `backend.sessions`, which every request reads.
+ */
+export function auth(): Piece {
+  return {
+    name: 'auth',
+    isOpen: isAuthOpenPath,
+    // Logging in again must work with a token that was refused.
+    allowsRefusedToken: (path) => path.startsWith('/auth/'),
+
+    setup(backend) {
+      const { config, db, sessionEvents } = backend;
+      const external = config.auth.external ? new ExternalAuth(db, config.auth.external) : null;
+      const service = external ? null : new AuthService(db, config);
+      backend.sessions = external ?? service!;
+      backend.auth = service;
+      backend.external = external;
+      service?.onLogout((key) => sessionEvents.logout(key));
+      // A session of the login server ended (back-channel logout, on any instance): its connections close now.
+      external?.onSessionsEnded(() => sessionEvents.ended());
+    },
+
+    first({ app, config }) {
+      // The login server's endpoints for apps on other origins (docs/login-server.md).
+      if (config.auth.loginServer) {
+        app.use('*', openCors(LOGIN_SERVER_CORS));
+      }
+    },
+
+    before({ app, external }) {
+      // External mode: the login server has the accounts, so the auth endpoints but these are not served (404).
+      if (external) {
+        app.use('/auth/*', async (c, next) => {
+          if (c.req.path !== '/auth/me' && c.req.path !== '/auth/config' && c.req.path !== BACKCHANNEL_LOGOUT) {
+            throw ApiError.notFound('Not found: the login server has the accounts (docs/external-auth.md)');
+          }
+          await next();
+        });
+      }
+    },
+
+    guard({ app, config }) {
+      // Roles that require two-factor (docs/two-factor.md): a session of such a user that hasn't passed a second step
+      // only reaches what gets it there.
+      const requiredRoles = config.auth.twoFactor?.requiredRoles ?? [];
+      if (requiredRoles.length === 0) return;
+      app.use('*', async (c, next) => {
+        const user = c.get('user');
+        if (
+          user &&
+          !c.get('twoFactorPassed') &&
+          user.roles.some((role) => requiredRoles.includes(role)) &&
+          !TWO_FACTOR_PENDING_PATHS.has(c.req.path)
+        ) {
+          throw new ApiError(
+            403,
+            'two_factor_required',
+            user.twoFactor
+              ? 'Enter a code from your authenticator app first'
+              : 'Your role requires two-factor authentication: set it up first',
+          );
+        }
+        await next();
+      });
+    },
+
+    routes: authPieceRoutes,
+
+    async start({ auth, external, config, log }) {
+      // External mode (docs/external-auth.md): no start without the login server's keys.
+      if (external) {
+        await external.start();
+        log(`auth = external, issuer ${external.issuer}`);
+      }
+      // The login server (docs/login-server.md): its signing key before the first token.
+      if (auth && config.auth.loginServer) {
+        await auth.startLoginServer();
+        log(`login server = on, issuer ${config.backendUrl}/auth`);
+      }
+    },
+
+    async stop({ external }) {
+      await external?.stop();
+    },
+  };
+}
+
+function authPieceRoutes(backend: Backend): void {
+  const { app, config, external } = backend;
+  const auth = backend.auth ?? null;
+  if (external) {
+    app.get('/auth/config', (c) => c.json(external.frontendConfig));
+    app.get('/auth/me', (c) => c.json(requireUser(c)));
+    app.post(BACKCHANNEL_LOGOUT, async (c) => {
+      const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+      await external.backchannelLogout(form['logout_token']);
+      c.header('Cache-Control', 'no-store');
+      return c.body(null, 200);
+    });
+    return;
+  }
+  if (!auth) return;
+  app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
+  authRoutes(app, auth, config);
+  // The login server's discovery document (docs/login-server.md): Better Auth's, which it doesn't serve itself.
+  if (config.auth.loginServer) {
+    app.get(OPENID_CONFIGURATION, async (c) => c.json(await auth.betterAuth.api.getOpenIdConfig()));
+    // The apps of other companies the user allowed on the consent page, and taking that back.
+    app.get('/auth/consents', async (c) => c.json(await auth.consents(requireUser(c).id)));
+    app.delete('/auth/consents/:clientId', async (c) => {
+      await auth.withdrawConsent(requireUser(c).id, c.req.param('clientId'));
+      return c.body(null, 204);
+    });
+  }
+  // Better Auth's own endpoints for login providers (docs/social-login.md) and the login server, and only these.
+  const passed = new Set<string>([
+    ...SOCIAL_PATHS.open,
+    ...SOCIAL_PATHS.user,
+    ...(config.auth.loginServer ? LOGIN_SERVER_PATHS : []),
+  ]);
+  const loginServerPaths = new Set<string>(LOGIN_SERVER_PATHS);
+  app.on(['GET', 'POST'], '/auth/*', async (c, next) => {
+    if (!passed.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
+      return next();
+    }
+    // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token. Not on
+    // the login server's endpoints for apps: their Bearer token is the app's.
+    const token = readToken(c, config.auth.cookieName);
+    let request = c.req.raw;
+    const usesSession = !loginServerPaths.has(c.req.path) || LOGIN_SERVER_SESSION.has(c.req.path);
+    if (token && usesSession && !c.req.header('Authorization')) {
+      const headers = new Headers(request.headers);
+      headers.set('Authorization', `Bearer ${token}`);
+      request = new Request(request, { headers });
+    }
+    const response = await auth.betterAuth.handler(request);
+    // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
+    // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.
+    if (LOGIN_SERVER_PAGES.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {
+      const body = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as { redirect?: unknown; url?: unknown } | null;
+      if (body?.redirect === true && typeof body.url === 'string') {
+        const headers = new Headers(response.headers);
+        headers.delete('content-type');
+        headers.delete('content-length');
+        headers.set('Location', body.url);
+        return c.newResponse(null, { status: 302, headers });
+      }
+    }
+    // Through the context, so the headers set before (CORS) are kept: a Response returned as is would drop them.
+    return c.newResponse(response.body, response);
+  });
+}

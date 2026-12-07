@@ -7,7 +7,9 @@ A framework to **build apps faster** and **share code between projects**: one ba
 ## What's in the repository
 
 ```text
-framework/backend/               The backend library: @unobase/server (Hono, TypeScript)
+framework/core/                  The backend library: @unobase/core (settings, database, start() with the pieces)
+framework/<piece>/               The backend's pieces, each a package: auth, rpc, storage, realtime, jobs, email, openapi, admin
+framework/server/                Every piece assembled: @unobase/server (Hono, TypeScript)
 framework/client/                TypeScript client (@unobase/client), browser + Node
 framework/cli/                   The unobase command (@unobase/cli): create, run and grow a project
 framework/admin-frontend/        The admin app, optional for each project (docs/admin.md)

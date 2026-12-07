@@ -1,0 +1,467 @@
+import { oauthProvider } from '@better-auth/oauth-provider';
+import { getAuthenticatorName, passkey } from '@better-auth/passkey';
+import type { LoginProviders, Sql, UnobaseConfig } from '@unobase/core';
+import { betterAuth } from 'better-auth';
+import { bearer, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
+import { PostgresJSDialect } from 'kysely-postgres-js';
+
+import { appleClientSecret } from './apple.ts';
+
+/** What Better Auth calls back into AuthService for: the emails, sent from SQL with links to the frontend. */
+export interface AuthCallbacks {
+  /** The link of a reset email, given by Better Auth. */
+  sendResetPassword(user: { id: string; email: string }, token: string): Promise<void>;
+  /** A user created by a login provider that doesn't vouch for the email (Facebook): the verification email. */
+  sendVerification(user: { id: string; email: string }): Promise<void>;
+  /** An email login (docs/passwordless.md): the code, given by Better Auth, to send with its link. */
+  sendEmailLogin(email: string, code: string): Promise<void>;
+  /** The login server (docs/login-server.md): a user's roles in one of its apps (client id), for its access tokens. */
+  rolesOf(userId: string, app: string): Promise<string[]>;
+}
+
+/** The generic OpenID Connect provider's id (`UB_AUTH_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
+export const OIDC_PROVIDER = 'oidc';
+
+/** Better Auth's paths for login providers (docs/social-login.md): only these of its endpoints are served. */
+export const SOCIAL_PATHS = {
+  /** Open: start a login, come back from the provider, exchange token mode's one-time code. */
+  open: ['/auth/sign-in/social', '/auth/one-time-token/verify'],
+  openPrefixes: ['/auth/callback/'],
+  /** Login required: the user's ways to log in, linking and unlinking. */
+  user: ['/auth/list-accounts', '/auth/link-social', '/auth/unlink-account'],
+} as const;
+
+/** Better Auth's passkey challenge cookie (before its prefix): our endpoints carry its value in the body instead. */
+export const PASSKEY_CHALLENGE = 'better-auth-passkey';
+
+/** Better Auth's two-factor login cookie (before its prefix): our endpoints carry its value in the body, as a ticket. */
+export const TWO_FACTOR_TICKET = 'two_factor';
+
+/** How long a login waits for its second step, in seconds (docs/two-factor.md). */
+export const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
+
+/**
+ * The login server's endpoints (docs/login-server.md), served by Better Auth's oauth-provider and jwt plugins. The
+ * discovery document is ours (the plugin's is server-only): `/auth/.well-known/openid-configuration`.
+ */
+export const LOGIN_SERVER_PATHS = [
+  '/auth/oauth2/authorize',
+  '/auth/oauth2/token',
+  '/auth/oauth2/userinfo',
+  '/auth/oauth2/end-session',
+  '/auth/oauth2/revoke',
+  '/auth/oauth2/consent',
+  '/auth/oauth2/public-client',
+  '/auth/jwks',
+] as const;
+
+/**
+ * The login server's access tokens live 5 minutes: the longest an app keeps a user after a role change, or after logout
+ * when it has no back-channel logout.
+ */
+export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
+
+/** How long a password reset link works, in seconds (docs/authentication.md). */
+export const RESET_PASSWORD_SECONDS = 60 * 60;
+
+/** How long an email login's code works, in seconds, and how many wrong tries kill it (docs/passwordless.md). */
+export const EMAIL_LOGIN_SECONDS = 15 * 60;
+export const EMAIL_LOGIN_ATTEMPTS = 5;
+
+/**
+ * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
+ * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
+ * (framework/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
+ * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
+ * (SOCIAL_PATHS, docs/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/login-server.md) are served.
+ */
+export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: AuthCallbacks) {
+  const auth = config.auth;
+  const providers = auth.providers;
+  return betterAuth({
+    baseURL: config.backendUrl,
+    basePath: '/auth',
+    secret: auth.secret,
+    trustedOrigins: [
+      config.appUrl,
+      config.backendUrl,
+      ...config.cors.origins,
+      // Apple sends the user back with a POST from its own page.
+      ...(providers.apple ? ['https://appleid.apple.com'] : []),
+    ],
+    // Errors of a provider login without an errorCallbackURL: the frontend's login page, ?error=<code>.
+    onAPIError: { errorURL: `${config.appUrl}/login` },
+    telemetry: { enabled: false },
+    logger: { level: 'error' },
+    database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub_auth' },
+    advanced: {
+      database: { generateId: 'uuid' },
+      cookies: {
+        session_token: {
+          name: auth.cookieName,
+          attributes: { httpOnly: true, secure: auth.cookieSecure, sameSite: 'lax', path: '/' },
+        },
+      },
+    },
+    session: {
+      modelName: 'sessions',
+      expiresIn: auth.sessionDays * 24 * 60 * 60,
+      fields: {
+        expiresAt: 'expires_at',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+        ipAddress: 'ip_address',
+        userAgent: 'user_agent',
+        userId: 'user_id',
+      },
+      // The session passed a second step (docs/two-factor.md): set by AuthService, never by a request.
+      additionalFields: {
+        twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
+      },
+    },
+    user: {
+      modelName: 'users',
+      fields: { emailVerified: 'email_verified', createdAt: 'created_at', updatedAt: 'updated_at' },
+    },
+    account: {
+      modelName: 'accounts',
+      // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
+      // the user's own email is verified (docs/social-login.md, "Linking accounts"). The last way to log in can't be
+      // removed. The provider's tokens are encrypted with UB_AUTH_SECRET.
+      accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
+      encryptOAuthTokens: true,
+      fields: {
+        accountId: 'account_id',
+        providerId: 'provider_id',
+        userId: 'user_id',
+        accessToken: 'access_token',
+        refreshToken: 'refresh_token',
+        idToken: 'id_token',
+        accessTokenExpiresAt: 'access_token_expires_at',
+        refreshTokenExpiresAt: 'refresh_token_expires_at',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
+    },
+    verification: {
+      modelName: 'verifications',
+      fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
+    },
+    rateLimit: {
+      // Off on request (UB_AUTH_RATE_LIMIT=false); otherwise Better Auth's default (on in production).
+      ...(auth.rateLimit ? {} : { enabled: false }),
+      storage: 'database',
+      modelName: 'rate_limits',
+      fields: { lastRequest: 'last_request' },
+    },
+    socialProviders: socialProviders(providers),
+    emailAndPassword: {
+      enabled: auth.passwordLogin,
+      // Checked by AuthService first, with today's error codes.
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+      requireEmailVerification: auth.requireVerifiedEmail,
+      autoSignIn: !auth.requireVerifiedEmail,
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, token }) => callbacks.sendResetPassword(user, token),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // Signup sends its own; a provider that doesn't vouch for the email gets the user the same email.
+          after: async (user, context) => {
+            if (!user.emailVerified && context?.path !== '/sign-up/email') {
+              await callbacks.sendVerification(user);
+            }
+          },
+        },
+      },
+    },
+    plugins: [
+      bearer(),
+      // Token mode (docs/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
+      oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
+      // Email login (docs/passwordless.md): a 6-digit code, stored hashed, replaced by each new email. Its endpoints
+      // are ours (/auth/email-login), calling this on the server.
+      ...(auth.emailLogin
+        ? [
+            emailOTP({
+              otpLength: 6,
+              expiresIn: EMAIL_LOGIN_SECONDS,
+              allowedAttempts: EMAIL_LOGIN_ATTEMPTS,
+              storeOTP: 'hashed',
+              resendStrategy: 'rotate',
+              disableSignUp: !auth.emailLoginSignup,
+              sendVerificationOTP: ({ email, otp, type }) =>
+                type === 'sign-in' ? callbacks.sendEmailLogin(email, otp) : Promise.resolve(),
+            }),
+          ]
+        : []),
+      // Passkeys (docs/passwordless.md): user verification required, discoverable (no email to type at login), no
+      // attestation. Its endpoints are ours (/auth/passkeys/*), calling this on the server.
+      ...(auth.passkeys
+        ? [
+            passkey({
+              rpID: auth.passkeys.rpId,
+              rpName: auth.passkeys.rpName,
+              origin: auth.passkeys.origins,
+              authenticatorSelection: { userVerification: 'required', residentKey: 'required' },
+              advanced: { webAuthnChallengeCookie: PASSKEY_CHALLENGE },
+              // Without a name from the user: the password manager or platform that made it, when its AAGUID says.
+              registration: {
+                afterVerification: async ({ verification }) => ({
+                  name: getAuthenticatorName(verification.registrationInfo?.aaguid) ?? 'Passkey',
+                }),
+              },
+              schema: {
+                passkey: {
+                  modelName: 'passkeys',
+                  fields: {
+                    publicKey: 'public_key',
+                    userId: 'user_id',
+                    credentialID: 'credential_id',
+                    deviceType: 'device_type',
+                    backedUp: 'backed_up',
+                    createdAt: 'created_at',
+                  },
+                },
+              },
+            }),
+          ]
+        : []),
+      // Two-factor (docs/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
+      // UB_AUTH_SECRET. A password login waits for its second step; the other logins are handled by AuthService. No
+      // password asked to turn it on or off (passwordless users have none): AuthService asks for a recent login or a
+      // code instead. Its endpoints are ours (/auth/two-factor/*), calling this on the server.
+      ...(auth.twoFactor
+        ? [
+            twoFactor({
+              issuer: auth.twoFactor.issuer,
+              allowPasswordless: true,
+              twoFactorCookieMaxAge: TWO_FACTOR_TICKET_SECONDS,
+              totpOptions: { digits: 6, period: 30 },
+              backupCodeOptions: { amount: 10, length: 10 },
+              schema: {
+                user: { fields: { twoFactorEnabled: 'two_factor_enabled' } },
+                twoFactor: {
+                  modelName: 'two_factors',
+                  fields: {
+                    backupCodes: 'backup_codes',
+                    userId: 'user_id',
+                    failedVerificationCount: 'failed_verification_count',
+                    lockedUntil: 'locked_until',
+                  },
+                },
+              },
+            }),
+          ]
+        : []),
+      ...(auth.loginServer ? loginServerPlugins(config, callbacks) : []),
+      ...(providers.oidc
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: OIDC_PROVIDER,
+                  name: providers.oidc.name,
+                  discoveryUrl: `${providers.oidc.issuer}/.well-known/openid-configuration`,
+                  clientId: providers.oidc.clientId,
+                  clientSecret: providers.oidc.clientSecret,
+                  scopes: ['openid', 'email', 'profile'],
+                  pkce: true,
+                },
+              ],
+            }),
+          ]
+        : []),
+    ],
+  });
+}
+
+/**
+ * The login server (docs/login-server.md): Better Auth's oauth-provider, for the apps registered with
+ * `ub_auth.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
+ * key encrypted with UB_AUTH_SECRET in `ub_auth.jwks`). The login page is the frontend's `/login`: once logged in, the
+ * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/client.md). Apps not
+ * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
+ * ends, the apps registered with a back-channel logout URI are told at once.
+ */
+function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
+  // Browsers reach apps over plain HTTP only on this machine, and only in development.
+  const local = config.devMode || config.environment === 'local';
+  return [
+    jwt({
+      disableSettingJwtHeader: true,
+      jwks: { keyPairConfig: { alg: 'RS256', modulusLength: 2048 } },
+      schema: {
+        jwks: {
+          modelName: 'jwks',
+          fields: {
+            publicKey: 'public_key',
+            privateKey: 'private_key',
+            createdAt: 'created_at',
+            expiresAt: 'expires_at',
+          },
+        },
+      },
+    }),
+    oauthProvider({
+      loginPage: `${config.appUrl}/login`,
+      // Only for apps registered as not trusted (skip_consent false), once per user.
+      consentPage: `${config.appUrl}/consent`,
+      scopes: ['openid', 'profile', 'email', 'offline_access'],
+      accessTokenExpiresIn: LOGIN_SERVER_ACCESS_TOKEN_SECONDS,
+      allowDynamicClientRegistration: false,
+      allowUnauthenticatedClientRegistration: false,
+      ...(local && {
+        allowInsecureRedirectUri: (url: URL) => url.hostname === 'localhost' || url.hostname === '127.0.0.1',
+      }),
+      // What an app's backend needs (docs/external-auth.md): the address, and its roles (UB_AUTH_ROLES_CLAIM=roles): the
+      // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
+      customAccessTokenClaims: async ({ user, metadata }) =>
+        user
+          ? {
+              email: user.email,
+              email_verified: user.emailVerified,
+              name: user.name,
+              roles: typeof metadata?.['app'] === 'string' ? await callbacks.rolesOf(user.id, metadata['app']) : [],
+            }
+          : {},
+      schema: {
+        oauthClient: {
+          modelName: 'oauth_clients',
+          fields: {
+            clientId: 'client_id',
+            clientSecret: 'client_secret',
+            clientDiscoveryId: 'client_discovery_id',
+            skipConsent: 'skip_consent',
+            enableEndSession: 'enable_end_session',
+            subjectType: 'subject_type',
+            clientCredentialsScopes: 'client_credentials_scopes',
+            userId: 'user_id',
+            createdAt: 'created_at',
+            updatedAt: 'updated_at',
+            softwareId: 'software_id',
+            softwareVersion: 'software_version',
+            softwareStatement: 'software_statement',
+            redirectUris: 'redirect_uris',
+            postLogoutRedirectUris: 'post_logout_redirect_uris',
+            backchannelLogoutUri: 'backchannel_logout_uri',
+            backchannelLogoutSessionRequired: 'backchannel_logout_session_required',
+            tokenEndpointAuthMethod: 'token_endpoint_auth_method',
+            applicationType: 'application_type',
+            jwksUri: 'jwks_uri',
+            grantTypes: 'grant_types',
+            responseTypes: 'response_types',
+            requirePKCE: 'require_pkce',
+            dpopBoundAccessTokens: 'dpop_bound_access_tokens',
+            referenceId: 'reference_id',
+          },
+        },
+        oauthResource: {
+          modelName: 'oauth_resources',
+          fields: {
+            accessTokenTtl: 'access_token_ttl',
+            refreshTokenTtl: 'refresh_token_ttl',
+            signingAlgorithm: 'signing_algorithm',
+            signingKeyId: 'signing_key_id',
+            allowedScopes: 'allowed_scopes',
+            customClaims: 'custom_claims',
+            dpopBoundAccessTokensRequired: 'dpop_bound_access_tokens_required',
+            createdAt: 'created_at',
+            updatedAt: 'updated_at',
+            policyVersion: 'policy_version',
+          },
+        },
+        oauthClientResource: {
+          modelName: 'oauth_client_resources',
+          fields: { clientId: 'client_id', resourceId: 'resource_id', createdAt: 'created_at' },
+        },
+        oauthRefreshToken: {
+          modelName: 'oauth_refresh_tokens',
+          fields: {
+            clientId: 'client_id',
+            sessionId: 'session_id',
+            userId: 'user_id',
+            referenceId: 'reference_id',
+            authorizationCodeId: 'authorization_code_id',
+            requestedUserInfoClaims: 'requested_user_info_claims',
+            expiresAt: 'expires_at',
+            createdAt: 'created_at',
+            rotatedAt: 'rotated_at',
+            rotationReplayResponse: 'rotation_replay_response',
+            rotationReplayExpiresAt: 'rotation_replay_expires_at',
+            authTime: 'auth_time',
+          },
+        },
+        oauthAccessToken: {
+          modelName: 'oauth_access_tokens',
+          fields: {
+            clientId: 'client_id',
+            sessionId: 'session_id',
+            userId: 'user_id',
+            referenceId: 'reference_id',
+            authorizationCodeId: 'authorization_code_id',
+            requestedUserInfoClaims: 'requested_user_info_claims',
+            refreshId: 'refresh_id',
+            expiresAt: 'expires_at',
+            createdAt: 'created_at',
+          },
+        },
+        oauthConsent: {
+          modelName: 'oauth_consents',
+          fields: {
+            clientId: 'client_id',
+            userId: 'user_id',
+            referenceId: 'reference_id',
+            requestedUserInfoClaims: 'requested_user_info_claims',
+            createdAt: 'created_at',
+            updatedAt: 'updated_at',
+          },
+        },
+        oauthClientAssertion: {
+          modelName: 'oauth_client_assertions',
+          fields: { expiresAt: 'expires_at' },
+        },
+      },
+    }),
+  ];
+}
+
+/** Better Auth's built-in providers, from the settings (the generic OpenID Connect one is a plugin). */
+function socialProviders(providers: LoginProviders) {
+  return {
+    ...(providers.google && { google: { ...providers.google, prompt: 'select_account' as const } }),
+    ...(providers.microsoft && {
+      microsoft: {
+        clientId: providers.microsoft.clientId,
+        clientSecret: providers.microsoft.clientSecret,
+        tenantId: providers.microsoft.tenant,
+      },
+    }),
+    ...(providers.apple && {
+      apple: { clientId: providers.apple.clientId, clientSecret: appleClientSecret(providers.apple) },
+    }),
+    ...(providers.github && { github: providers.github }),
+    ...(providers.facebook && { facebook: providers.facebook }),
+  };
+}
+
+/** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */
+export function providerList(providers: LoginProviders): { id: string; name: string }[] {
+  const names: Record<string, string> = {
+    google: 'Google',
+    microsoft: 'Microsoft',
+    apple: 'Apple',
+    github: 'GitHub',
+    facebook: 'Facebook',
+  };
+  const list = Object.keys(names)
+    .filter((id) => providers[id as keyof LoginProviders])
+    .map((id) => ({ id, name: names[id]! }));
+  if (providers.oidc) list.push({ id: OIDC_PROVIDER, name: providers.oidc.name });
+  return list;
+}
+
+export type BetterAuth = ReturnType<typeof createBetterAuth>;

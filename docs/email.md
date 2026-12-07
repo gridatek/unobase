@@ -77,10 +77,10 @@ Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](guides/e
 ## How it works
 
 - **SQL:** the `ub_email` schema (framework migration `V6__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
-- **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `nodemailer`, or the log (`framework/backend/src/email/mailer.ts`).
+- **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `nodemailer`, or the log (`framework/email/src/mailer.ts`).
 
 ## Tests
 
 - **Unit:** the settings and the payload, (`email.test.ts`, `config.test.ts`).
-- **Integration (Node, real PostgreSQL and Mailpit):** `framework/backend/test/email.it.ts`: text and HTML from the sender, nothing sent on rollback, `send_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
+- **Integration (Node, real PostgreSQL and Mailpit):** `framework/server/test/email.it.ts`: text and HTML from the sender, nothing sent on rollback, `send_to_user` as the user, the demo's project email, invalid input, retries when the server fails.
 - **E2E (CI):** `projects/demo/e2e/tests/api/email.spec.ts` reads the project email from Mailpit's API (`E2E_MAILPIT_URL`); CI also checks the backend's `Unobase: email = smtp (mailpit:1025, none)` line.
