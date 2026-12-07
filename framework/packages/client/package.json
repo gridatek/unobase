@@ -1,6 +1,6 @@
 {
   "name": "@unobase/client",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "TypeScript client for a Unobase backend: auth, SQL functions (RPC), storage and custom endpoints.",
   "license": "MIT",
   "keywords": [
