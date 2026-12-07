@@ -68,8 +68,8 @@ test('dev mode: the admin API, on its own port, from this machine without loggin
   const response = await at(DEV, '/admin/overview');
   assert.equal(response.status, 200, await response.clone().text());
   const overview = (await response.json()) as { project: string; framework: { migration: string | null } };
-  // The project of the settings, on the database they point at.
-  assert.equal(overview.project, 'demo');
+  // The project is its database's name: the test database's, which wins over the demo's settings.
+  assert.equal(overview.project, db.env()['UB_DB_NAME']);
   assert.ok(overview.framework.migration, 'the framework migrations are applied');
 });
 
