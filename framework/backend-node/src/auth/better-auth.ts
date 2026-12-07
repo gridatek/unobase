@@ -148,7 +148,13 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
       modelName: 'verifications',
       fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
     },
-    rateLimit: { storage: 'database', modelName: 'rate_limits', fields: { lastRequest: 'last_request' } },
+    rateLimit: {
+      // Off on request (UB_AUTH_RATE_LIMIT=false); otherwise Better Auth's default (on in production).
+      ...(auth.rateLimit ? {} : { enabled: false }),
+      storage: 'database',
+      modelName: 'rate_limits',
+      fields: { lastRequest: 'last_request' },
+    },
     socialProviders: socialProviders(providers),
     emailAndPassword: {
       enabled: auth.passwordLogin,

@@ -17,7 +17,8 @@
     "projects/demo/backend-node",
     "projects/accounts/backend-node",
     "projects/shop/backend-node",
-    "projects/helpdesk/backend-node"
+    "projects/helpdesk/backend-node",
+    "projects/partner/backend-node"
   ],
   "devDependencies": {
     "@angular-devkit/core": "~22.3.0",

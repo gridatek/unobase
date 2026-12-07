@@ -1,6 +1,6 @@
 # The limits of Unobase, found by building apps
 
-> Status: started 2026-12-07 with `projects/accounts` and `projects/shop`, then `projects/helpdesk` (live channels, logging out at once across apps). Filled as more example apps are built (planned: `partner`, an app of another company through the consent page).
+> Status: started 2026-12-07 with `projects/accounts` and `projects/shop`, then `projects/helpdesk` (live channels, logging out at once across apps) and `projects/partner` (an app of another company, through the consent page). Filled as more example apps are built.
 
 See also: [login-server.md](login-server.md) · [external-auth.md](external-auth.md) · [architecture.md](architecture.md)
 
@@ -13,7 +13,8 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 | `projects/accounts` | The company's login server | `UB_AUTH_LOGIN_SERVER`, login and consent pages, the allowed apps, an admin page for roles per app |
 | `projects/shop` | An app of the company, logging in on accounts | External mode, roles from the token, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
 | `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, roles from the token (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub_auth.user_email`, back-channel logout |
-| `projects/company-e2e` | Playwright through the three | CI job "company apps" |
+| `projects/partner` | An app of another company, "Log in with your company account" | Registered on accounts as not trusted: the consent page, remembered, withdrawn on the account page; no roles from the company; no back-channel logout |
+| `projects/company-e2e` | Playwright through the four | CI job "company apps" |
 
 ## What worked as is
 
@@ -23,6 +24,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 - **Several projects side by side:** each project from `unobase create` has its own port block (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
 - **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `private.realtime_authorize`. Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
+- **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.auth.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
 
 ## Limits found
 
@@ -66,6 +68,20 @@ A presence member carries its user id, checked by the backend, and a state the p
 The first `npx unobase api-types` of a project without its frontend yet failed with `ENOENT` on `frontend/src/app/api-types.ts`.
 
 - **Fix:** create the folder (a one-line change), or say which folder is missing.
+
+### Taking an app's access back doesn't end its open session
+
+Withdrawn on the account page, the partner's open tab kept working: its access token stays valid until it expires (5 minutes). Its refresh token stops working, so a reload logs it out. The same after logging out on accounts: the partner has no back-channel logout (another company's app may not offer one), and keeps its access token until it expires.
+
+- **The partner:** nothing to do; documented in its README ([login-server.md](login-server.md#apps-of-other-companies-the-consent-page) says "within 5 minutes").
+- **Fix:** send the app a back-channel logout for the user's sessions when access is withdrawn (when it has one); a shorter access token lifetime per app (`register_client`), for apps without one.
+
+### The login server's limits count per address
+
+Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
+
+- **The examples:** CI sets `UB_AUTH_RATE_LIMIT=false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
+- **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
 
 ### Apps reach each other only through the host
 
