@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
+import { type Database, start, startDatabase } from '@unobase/testing';
+
 import { auth } from '../../auth/src/index.ts';
 import type { RunningBackend } from '../../core/src/index.ts';
 import { email } from '../../email/src/index.ts';
 import { jobs } from '../../jobs/src/index.ts';
 import { requireUser } from '../../hono/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
-import { start } from './server.ts';
-import { type Database, startDatabase } from './support.ts';
 
 let db: Database;
 let rpcOnly: RunningBackend;

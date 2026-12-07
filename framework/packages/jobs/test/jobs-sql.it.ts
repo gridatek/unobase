@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 
+import { type Database, startDatabase } from '@unobase/testing';
+
 import { type Db, dbFor } from '../../core/src/db.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let database: Database;
 let db: Db;

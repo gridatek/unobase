@@ -4,16 +4,16 @@
  */
 import { Hono } from 'hono';
 
-import { admin } from '../../admin/src/index.ts';
-import { auth } from '../../auth/src/index.ts';
-import { email, type Mailer } from '../../email/src/index.ts';
-import { serve, unobase } from '../../hono/src/index.ts';
-import { type JobWorker, jobs } from '../../jobs/src/index.ts';
-import { openapi } from '../../openapi/src/index.ts';
-import { type LiveHub, realtime, type RealtimeHub } from '../../realtime/src/index.ts';
-import { rpc } from '../../rpc/src/index.ts';
-import { type FileStore, storage } from '../../storage/src/index.ts';
-import { type BackendOptions, createBackend, type Piece, type RunningBackend } from '../src/index.ts';
+import { admin } from '@unobase/admin';
+import { auth } from '@unobase/auth';
+import { email, type Mailer } from '@unobase/email';
+import { serve, unobase } from '@unobase/hono';
+import { type JobWorker, jobs } from '@unobase/jobs';
+import { openapi } from '@unobase/openapi';
+import { type LiveHub, realtime, type RealtimeHub } from '@unobase/realtime';
+import { rpc } from '@unobase/rpc';
+import { type FileStore, storage } from '@unobase/storage';
+import { type BackendOptions, createBackend, type Piece, type RunningBackend } from '@unobase/core';
 
 /** Every piece, in their order. */
 export function allPieces(): Piece[] {

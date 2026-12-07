@@ -7,9 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 
-import { type RunningServer, start } from '../../core/test/server.ts';
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
 import { FakeOidcProvider, type FakeUser } from './fake-oidc.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 const APP = 'http://localhost:10100';
 const PASSWORD = 'correct-horse-battery';

@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { type Database, startDatabase } from '../../../packages/core/test/support.ts';
+import { type Database, startDatabase } from '@unobase/testing';
 
 const DEV = 18108;
 const PROD = 18109;

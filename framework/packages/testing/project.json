@@ -1,0 +1,18 @@
+{
+  "name": "testing",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "framework/packages/testing/src",
+  "tags": ["scope:framework", "type:backend"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "framework/packages/testing"
+      }
+    }
+  }
+}

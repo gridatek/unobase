@@ -21,6 +21,7 @@
     "framework/packages/email",
     "framework/packages/openapi",
     "framework/packages/admin",
+    "framework/packages/testing",
     "framework/packages/hono",
     "framework/packages/express",
     "framework/packages/fastify",

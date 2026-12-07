@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { isOpenPath } from '@unobase/testing';
+
 import { TestApp } from './router-app.ts';
-import { isOpenPath } from './server.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
 import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../../rpc/src/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';

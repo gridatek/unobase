@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
 import { isLoopback } from '../../admin/src/routes.ts';
-import { type RunningServer, start } from '../../core/test/server.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 let dev: RunningServer;
@@ -53,7 +53,13 @@ async function signup(): Promise<{ id: string; email: string }> {
 }
 
 test('outside dev mode: a logged-in user with the admin role; in dev mode, this machine without logging in', async () => {
-  const paths = ['/admin/api/overview', '/admin/api/users', '/admin/api/jobs', '/admin/api/schedules', '/admin/api/files'];
+  const paths = [
+    '/admin/api/overview',
+    '/admin/api/users',
+    '/admin/api/jobs',
+    '/admin/api/schedules',
+    '/admin/api/files',
+  ];
   // A user of the project, logged in on the backend outside dev mode.
   const email = `staff-${randomUUID()}@example.com`;
   const signedUp = await fetch(url(prod, '/auth/signup'), {
@@ -104,7 +110,8 @@ test('users: search, and give and take away a role', async () => {
   // A % in the search is a character, not a wildcard.
   assert.deepEqual(await json('/admin/api/users?search=%25%25nobody%25%25'), []);
 
-  const role = (body: unknown) => call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
+  const role = (body: unknown) =>
+    call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
   const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }]);

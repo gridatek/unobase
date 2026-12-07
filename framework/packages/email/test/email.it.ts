@@ -9,11 +9,12 @@ import { after, afterEach, before, test } from 'node:test';
 
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
+import { type Database, startDatabase } from '@unobase/testing';
+
 import type { UnobaseConfig } from '../../core/src/config.ts';
 import { type Db, dbFor } from '../../core/src/db.ts';
 import { createMailer, SEND_EMAIL, sendEmailHandler } from '../../email/src/mailer.ts';
 import { JobWorker } from '../../jobs/src/worker.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let database: Database;
 let db: Db;

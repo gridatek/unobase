@@ -1,7 +1,7 @@
 /**
  * Shared setup for the integration tests: a real PostgreSQL (Testcontainers), migrated by the real Flyway image with
- * the same settings as the Compose migrate services: the framework's SQL (framework/packages/core/sql), then the demo project's db/
- * folder. Needs Docker.
+ * the same settings as the Compose migrate services: the framework's SQL (@unobase/core's sql/), then the demo
+ * project's db/ folder. Needs Docker.
  */
 import { execFile } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
@@ -13,11 +13,12 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import postgres from 'postgres';
 import { Network, type StartedNetwork } from 'testcontainers';
 
-import type { Sql } from '../../core/src/db.ts';
+import { FRAMEWORK_SQL, type Sql } from '@unobase/core';
 
+/** The framework's SQL: @unobase/core's sql/ folder. */
+export { FRAMEWORK_SQL };
 export const FLYWAY_IMAGE = 'flyway/flyway:13.13.0-alpine';
 export const DEMO_DB = resolve(import.meta.dirname, '../../../../projects/demo/db');
-export const FRAMEWORK_SQL = resolve(import.meta.dirname, '../sql');
 export const APP_USER = 'demo_app';
 export const APP_PASSWORD = 'demo_app_test';
 export const ENVIRONMENT = 'local';

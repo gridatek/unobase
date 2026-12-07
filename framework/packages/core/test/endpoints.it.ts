@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+
 import { requireUser, userOf } from '../../hono/src/index.ts';
-import { type RunningServer, start } from './server.ts';
-import { type Database, startDatabase } from './support.ts';
 
 const PASSWORD = 'correct-horse-battery';
 

@@ -1,9 +1,9 @@
-/** The framework scenario (core/test/frameworks.ts) in a Hono app. Needs Docker. */
+/** The framework scenario (@unobase/testing, src/frameworks.ts) in a Hono app. Needs Docker. */
 import { Hono } from 'hono';
 
+import { frameworkTests, startDatabase } from '@unobase/testing';
+
 import { ApiError } from '../../core/src/index.ts';
-import { frameworkTests } from '../../core/test/frameworks.ts';
-import { startDatabase } from '../../core/test/support.ts';
 import { requireUser, serve, unobase } from '../src/index.ts';
 
 frameworkTests('Hono', startDatabase, (backend) => {

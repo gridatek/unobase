@@ -1,5 +1,5 @@
 /**
- * The framework scenario (core/test/frameworks.ts) in a NestJS app on Express, through @unobase/express. Needs Docker.
+ * The framework scenario (@unobase/testing, src/frameworks.ts) in a NestJS app on Express, through @unobase/express. Needs Docker.
  *
  * Node runs these tests from their .ts files, which can't hold decorator syntax: Nest's decorators are applied here as
  * the functions they are. A project's NestJS backend uses them as usual (`@Controller()`…) and is compiled.
@@ -10,9 +10,9 @@ import { Controller, Get, Header, HttpCode, Module, Post, Req } from '@nestjs/co
 import { NestFactory } from '@nestjs/core';
 import type { Request } from 'express';
 
+import { frameworkTests, startDatabase } from '@unobase/testing';
+
 import { ApiError } from '../../core/src/index.ts';
-import { frameworkTests } from '../../core/test/frameworks.ts';
-import { startDatabase } from '../../core/test/support.ts';
 import { requireUser, serve, unobase } from '../src/index.ts';
 
 class ProjectController {

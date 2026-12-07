@@ -9,9 +9,10 @@ import { after, before, test } from 'node:test';
 
 import { getMigrations } from 'better-auth/db/migration';
 
+import { type Database, startDatabase } from '@unobase/testing';
+
 import { createBetterAuth } from '../../auth/src/better-auth.ts';
 import { loadConfig } from '../../core/src/config.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 const NO_EMAILS = {

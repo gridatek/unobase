@@ -7,9 +7,10 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { type Database, startDatabase } from '@unobase/testing';
+
 import { dbFor } from '../../core/src/db.ts';
 import { FunctionRegistry } from '../../rpc/src/registry.ts';
-import { type Database, startDatabase } from '../../core/test/support.ts';
 
 let db: Database;
 /** One db/ folder for the file: Flyway refuses to migrate if a script it applied is missing. */
@@ -33,7 +34,10 @@ test('new and changed functions are exposed after migrating', async () => {
   assert.equal(await registry.all(), await registry.all());
 
   const file = join(folder, 'functions', 'R__9_000_added_later.sql');
-  writeFileSync(file, 'CREATE OR REPLACE FUNCTION public.added_later()\nRETURNS integer LANGUAGE sql STABLE AS $$ SELECT 1 $$;\n');
+  writeFileSync(
+    file,
+    'CREATE OR REPLACE FUNCTION public.added_later()\nRETURNS integer LANGUAGE sql STABLE AS $$ SELECT 1 $$;\n',
+  );
   await db.migrate(folder);
   assert.deepEqual((await registry.find('added_later'))?.args, []);
 
@@ -43,7 +47,10 @@ test('new and changed functions are exposed after migrating', async () => {
       'CREATE OR REPLACE FUNCTION public.added_later(amount integer)\nRETURNS integer LANGUAGE sql STABLE AS $$ SELECT amount $$;\n',
   );
   await db.migrate(folder);
-  assert.deepEqual((await registry.find('added_later'))?.args.map((arg) => arg.name), ['amount']);
+  assert.deepEqual(
+    (await registry.find('added_later'))?.args.map((arg) => arg.name),
+    ['amount'],
+  );
 });
 
 test('dev mode off (no check interval): the list is read once; refresh() reloads it', async () => {
