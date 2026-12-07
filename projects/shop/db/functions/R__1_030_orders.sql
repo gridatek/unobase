@@ -1,17 +1,16 @@
 -- Orders: placing one sends a confirmation email (a background job, docs/email.md); an admin changing its status
 -- tells the buyer at once (an event on their own channel, docs/realtime.md) and by email.
 
+-- The buyer's address, for the buyer or an admin: ub_auth.user_email (request roles cannot read ub_auth.users).
 CREATE OR REPLACE FUNCTION private.order_line(o private.orders)
 RETURNS private.order_line
 LANGUAGE sql
 STABLE
-SECURITY DEFINER
-SET search_path = pg_catalog
 AS $$
-    SELECT ROW(o.id, o.product_id, p.name, o.quantity, o.quantity * p.price_cents, o.status, u.email, o.created_at,
-               o.updated_at)::private.order_line
-    FROM private.products p, ub_auth.users u
-    WHERE p.id = o.product_id AND u.id = o.user_id
+    SELECT ROW(o.id, o.product_id, p.name, o.quantity, o.quantity * p.price_cents, o.status,
+               ub_auth.user_email(o.user_id, 'admin'), o.created_at, o.updated_at)::private.order_line
+    FROM private.products p
+    WHERE p.id = o.product_id
 $$;
 
 -- Exposed at POST /rpc/place_order

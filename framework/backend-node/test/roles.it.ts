@@ -145,6 +145,37 @@ describe('roles', () => {
     assert.deepEqual(figures, { users: counts!.users, projects: counts!.projects });
   });
 
+  test('ub_auth.user_email(): for the user themselves, a caller with the role, or outside a request', async () => {
+    const buyer = await signup();
+    const other = await signup();
+    const admin = await signup();
+    await grant(admin.id, 'admin');
+    const email = (as: string | null, role: string | null = null) =>
+      server.db
+        .asUser(as, (sql) => sql`SELECT ub_auth.user_email(${buyer.id}, ${role}) AS email`)
+        .then(([row]) => row!.email);
+
+    assert.equal(await email(buyer.id), buyer.email);
+    assert.equal(await email(other.id), null);
+    assert.equal(await email(other.id, 'admin'), null, 'another user, without the role');
+    assert.equal(await email(admin.id), null, 'the role only counts when asked for');
+    assert.equal(await email(admin.id, 'admin'), buyer.email);
+    assert.equal(await email(null, 'admin'), null, 'anonymous');
+    // Outside a request: the backend's own account (a job without a user).
+    const [system] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${buyer.id}) AS email`);
+    assert.equal(system!.email, buyer.email);
+    // From a project's SECURITY DEFINER function, the request's role still counts.
+    await db.owner`CREATE FUNCTION private.email_as_owner(id uuid) RETURNS text LANGUAGE sql SECURITY DEFINER
+      AS $$ SELECT ub_auth.user_email(id) $$`;
+    const [nested] = await server.db.asUser(
+      other.id,
+      (sql) => sql`SELECT private.email_as_owner(${buyer.id}) AS email`,
+    );
+    assert.equal(nested!.email, null);
+    const [unknown] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${randomUUID()}) AS email`);
+    assert.equal(unknown!.email, null);
+  });
+
   test('deleting a user deletes their roles', async () => {
     const user = await signup();
     await grant(user.id, 'moderator');
