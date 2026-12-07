@@ -33,17 +33,22 @@ export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: 
 /** The Node request's body as a stream that starts reading only when it is read. */
 function lazyBody(req: IncomingMessage): ReadableStream<Uint8Array> {
   let chunks: AsyncIterator<Buffer> | undefined;
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      chunks ??= req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
-      const { done, value } = await chunks.next();
-      if (done) controller.close();
-      else controller.enqueue(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        chunks ??= req[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+        const { done, value } = await chunks.next();
+        if (done) controller.close();
+        else controller.enqueue(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+      },
+      async cancel() {
+        await chunks?.return?.();
+      },
+      // Nothing read in advance: a stream fills its queue as soon as it exists, which would take the start of the body
+      // from the project's app when the framework's routes don't read it.
     },
-    async cancel() {
-      await chunks?.return?.();
-    },
-  });
+    { highWaterMark: 0 },
+  );
 }
 
 /** Writes a standard `Response` to a Node response, streaming its body (Server-Sent Events) until it ends. */
