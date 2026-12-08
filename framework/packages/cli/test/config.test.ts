@@ -66,7 +66,7 @@ environments:
   assert.deepEqual(composeSettings(shop, { ...local, ...accounts }), { UB_S3_PORT: '10303' });
   assert.throws(
     () => composeSettings(bare, localSettings(bare, {})),
-    /environments\.local in unobase\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
+    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
   );
 });
 
@@ -77,9 +77,11 @@ test('environments and seeds folders: each has the other', () => {
     const base = 'project: shop\n';
     assert.throws(
       () => checkEnvironments(config(base), dir),
-      /seeds\/staging\/ has no environment.*environments\.staging/,
+      /seeds\/staging\/ has no environment: write the app's settings in unobase\.yaml, or add unobase-staging\.yaml/,
     );
     checkEnvironments(config(`${base}environments:\n  staging:`), dir);
+    // The app's settings in unobase.yaml: every seeds folder's environment runs with them.
+    checkEnvironments(config(`${base}app-url: https://shop.example.com\n`), dir);
     assert.throws(
       () => checkEnvironments(config(`${base}environments:\n  staging:\n  qa:`), dir),
       /environments\.qa in unobase\.yaml, but no db\/seeds\/qa\/ folder next to it/,

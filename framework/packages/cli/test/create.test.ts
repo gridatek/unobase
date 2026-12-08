@@ -108,22 +108,24 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
   // The backend is backend/: unobase.yaml doesn't say it.
   assert.equal(project.config.backend, undefined);
-  // staging and production: with their seeds folders, complete (their secrets from the deployment). Each environment
-  // in its own file, with the environment files' schema.
-  assert.deepEqual(project.config.sources, {
-    local: 'unobase-local.yaml',
-    production: 'unobase-production.yaml',
-    staging: 'unobase-staging.yaml',
-  });
+  // unobase.yaml: the app, every environment's settings; unobase-local.yaml: what differs on this machine. staging and
+  // production run with unobase.yaml alone (their seeds folders made), their secrets from the deployment.
+  assert.deepEqual(project.config.sources, { local: 'unobase-local.yaml' });
+  assert.equal(project.config.settings['app-url'], 'https://shop.example.com');
   assert.match(
-    read('projects/shop/unobase/unobase-production.yaml'),
+    read('projects/shop/unobase/unobase-local.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/environment\.schema\.json$/m,
   );
+  for (const env of ['staging', 'production']) {
+    assert.ok(existsSync(join(root, `projects/shop/unobase/db/seeds/${env}`)));
+  }
   assert.match(
     configReport(project, 'production'),
     /Its deployment provides: UB_ENV=production, PORT \(default 8080\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
   );
-  assert.match(configReport(project, 'staging'), /^  app-url +https:\/\/staging\.shop\.example\.com$/m);
+  // local: unobase.yaml's, what differs on top.
+  assert.match(configReport(project, 'local'), /^  db\.pool-size +10$/m);
+  assert.match(configReport(project, 'local'), /^  db\.ssl +disable$/m);
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));
 
   assert.throws(() => createProject(root, 'shop', undefined, FREE), /already exists/);

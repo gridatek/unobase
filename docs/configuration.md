@@ -42,24 +42,25 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 ## The project's configuration: `unobase.yaml`
 
-Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files (or comes from a variable), so what an environment runs with is read in one place. Two things are kept apart:
+Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files (or comes from a variable). Two things are kept apart:
 
-- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files, one environment at a time.
+- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files.
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret (`${NAME}` in the file), a change on one machine or for one run (`UB_STORAGE_TYPE=s3`), the platform's own.
 
-**One file per environment** (what `unobase create` writes): `unobase.yaml` has the project, and each environment has its own file next to it, `unobase-<name>.yaml`, its settings at the top.
+**`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase create` writes.
 
 ```text
 unobase/
-├── unobase.yaml              project: shop
-├── unobase-local.yaml        this machine: every value written, its made-up accounts
-├── unobase-staging.yaml
-└── unobase-production.yaml   complete on its own, its secrets as ${NAME}
+├── unobase.yaml         project: shop, then the app's settings, every environment's
+├── unobase-local.yaml   this machine: what differs here
+└── db/
 ```
 
 ```yaml
-# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
-# unobase-production.yaml
+# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# unobase.yaml
+project: shop
+
 app-url: https://shop.company.com
 backend-url: https://shop.company.com
 server:
@@ -84,29 +85,39 @@ auth:
 # … storage, realtime, jobs
 ```
 
-**Or all in one file**, if you prefer: the same settings under `environments` in `unobase.yaml`, one block per environment. Both ways can be mixed (`local` in `unobase.yaml`, `production` in its own file); an environment written in both places is refused.
-
 ```yaml
-# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
-project: shop
-
-environments:
-  local:
-    app-url: http://localhost:10300
-    # … every value, as in unobase-local.yaml
-  production:
-    app-url: https://shop.company.com
-    # …
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# unobase-local.yaml: on top of unobase.yaml
+app-url: http://localhost:10300
+backend-url: http://localhost:10300
+server:
+  port: 10301
+db:
+  host: localhost
+  port: 10302
+  app-password: shop_app_local      # this machine's only
+  migration-password: shop_owner_local
+  ssl: disable
+auth:
+  external:
+    issuer: http://localhost:10201/auth
+    audience: http://localhost:10301
+# … Mailpit, RustFS, services
 ```
 
-**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). One missing stops the backend at startup, naming the key and the file; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: emails go to the log). A default, when you want one, is the file's: `${PORT:8080}`.
+**Key by key:** an environment's file changes only the keys it writes; the others are `unobase.yaml`'s. A key written empty is unset there (`username:` under `email.smtp`: no SMTP login on this machine). A list is replaced whole.
+
+**Other environments, if you want them:** `staging`, `production` or [your own](#dev-mode-and-environment) run with `unobase.yaml` alone, their `${NAME}` from their deployment. One that differs more than variables allow gets its own file, the same way as local's: `unobase-staging.yaml`. Or, to keep one file, an `environments.<name>` block in `unobase.yaml` does the same (`environments.local` instead of `unobase-local.yaml`); one environment in both places is refused.
+
+**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). Checked on what an environment gets, both files together: one missing stops the backend at startup, naming the key and the files; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: emails go to the log). A default, when you want one, is the file's: `${PORT:8080}`.
 
 | Key | What |
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase create` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
 | `backend` | The backend `unobase dev` runs: `backend` by default (`unobase new backend --dir` writes it) |
 | `api-types` | `unobase api-types`: `out`, `name`, `endpoints` ([openapi.md](openapi.md)); the flags win |
-| `environments.<name>` | One environment's settings ([Every setting](#every-setting)), if it isn't in its own file |
+| `app-url`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
+| `environments.<name>` | What one environment changes, if not in its own file |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
@@ -115,13 +126,11 @@ environments:
 
 ### Environments
 
-Each environment is **complete on its own**: there is no shared block, and `unobase.yaml` has no settings that the environments' files would inherit (unlike Spring's). Settings two environments have in common are written in both, on purpose: what production runs with is read in one place, and a change for one can't leak into another.
-
-- **Every environment gets only what is written**, `local` too: nothing is worked out or added, so a forgotten setting is an error, never a value from somewhere else.
-- **`local`**, this machine: its ports ([Ports](#ports)), the made-up accounts of its services (the database's two, RustFS's keys), Mailpit as the mail server, a local `auth.secret`. Docker Compose runs the services with them, the backend connects with them.
-- **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)): their secrets as `${NAME}` the deployment provides.
+- **Every environment starts from `unobase.yaml`**, `local` too, with its own file's changes on top. Nothing else is added: a setting written nowhere is unset, so a forgotten one is an error, never a value from somewhere else.
+- **`local`**, this machine: its ports ([Ports](#ports)), the made-up accounts of its services (the database's two, RustFS's keys), Mailpit as the mail server, a local `auth.secret`, in `unobase-local.yaml`. Docker Compose runs the services with them, the backend connects with them.
+- **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)): `unobase.yaml`'s settings, their `${NAME}` from the deployment, and their own file only if they need one.
 - **The backend runs with the one `UB_ENV` names**, `local` when unset.
-- **Environments and seeds go together:** each environment but `local` has its `db/seeds/<name>/` folder, and each seeds folder (but `shared/` and `local/`) its environment. `unobase new seed <name> --env qa` makes both: `unobase-qa.yaml`, or `environments.qa` if the project's environments are in `unobase.yaml`.
+- **Environments and seeds go together:** each environment but `local` has its `db/seeds/<name>/` folder; an environment's file needs its folder, and a seeds folder (but `shared/` and `local/`) runs with `unobase.yaml`'s settings. `unobase new seed <name> --env qa` makes the folder.
 
 ### Variables: `${NAME}` and `UB_…`
 
@@ -144,8 +153,8 @@ Each environment is **complete on its own**: there is no shared block, and `unob
 ```text
 <project>/
 ├── unobase/
-│   ├── unobase.yaml    (committed: the project)
-│   ├── unobase-local.yaml, unobase-production.yaml…  (committed: each environment's settings)
+│   ├── unobase.yaml        (committed: the project, the app's settings)
+│   ├── unobase-local.yaml  (committed: what differs on this machine)
 │   ├── compose.yaml    (optional: its own services)
 │   └── db/
 ├── frontend/
@@ -282,11 +291,11 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
 
-**Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step, and its settings, `unobase-<env>.yaml` (database, storage, secrets as `${…}`).
+**Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step, and its settings, `unobase.yaml`'s with its own `unobase-<env>.yaml` if it has one (database, storage, secrets as `${…}`).
 
 **Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
-- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder, and the environment: `unobase-qa.yaml` (or `environments.qa` in `unobase.yaml`, where the project has its environments).
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder; the environment runs with `unobase.yaml`'s settings, and `unobase-qa.yaml` changes what differs, if anything.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `UB_AUTH_RATE_LIMIT=false`).
 
 Both are **decided by `UB_ENV` and `UB_DEV_MODE`**, variables set where the backend runs (the Nx serve targets, CI, the servers): the same files serve every environment.

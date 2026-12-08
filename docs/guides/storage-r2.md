@@ -42,10 +42,10 @@ Cloudflare shows the **Access Key ID**, the **Secret Access Key** (once) and the
 
 ## 4. The settings
 
-The environment's, in `unobase/unobase-production.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The app's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
 
 ```yaml
-# unobase/unobase-production.yaml
+# unobase/unobase.yaml
 storage:
   type: s3
   s3:

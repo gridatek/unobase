@@ -22,7 +22,7 @@ const ENV = {
   UB_DB_APP_PASSWORD: 'app-secret',
 };
 
-const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', environments: {}, sources: {} };
+const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', settings: {}, environments: {}, sources: {} };
 
 const slash = (path: string) => path.replaceAll('\\', '/');
 
@@ -265,11 +265,11 @@ environments:
   // local: checked like any other, nothing made up for it.
   assert.throws(
     () => configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
-    /environments\.local in unobase\/unobase\.yaml: app-url, backend-url, .* required/,
+    /unobase\/unobase\.yaml or unobase\/unobase-local\.yaml: app-url, backend-url, .* required/,
   );
   assert.throws(() => configReport(project, 'production', 'yaml'), /--format must be text or json/);
   assert.throws(
     () => configReport(project, 'qa'),
-    /no environment "qa": no environments\.qa in unobase\.yaml, no unobase-qa\.yaml next to it \(production, staging\)/,
+    /no settings for "qa": none in unobase\.yaml, no unobase-qa\.yaml next to it, no environments\.qa/,
   );
 });

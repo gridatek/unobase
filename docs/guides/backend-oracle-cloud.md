@@ -69,10 +69,10 @@ volumes:
 
 `/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
 
-The backend's settings are the project's `production` environment, `unobase/unobase-production.yaml` ([configuration.md](../configuration.md)), committed and part of the image:
+The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../configuration.md)), committed and part of the image; what this server provides comes as `${NAME}`:
 
 ```yaml
-# unobase/unobase-production.yaml
+# unobase/unobase.yaml
 app-url: https://app.example.com
 backend-url: https://api.example.com
 cors-origins: [https://app.example.com]

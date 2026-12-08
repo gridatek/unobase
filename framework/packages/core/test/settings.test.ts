@@ -129,7 +129,7 @@ environments:
   assert.deepEqual(environmentVariables(other, 'staging', {}), {});
   assert.deepEqual(
     problems(() => environmentVariables(other, 'qa', {})),
-    ['no environment "qa": no environments.qa in unobase.yaml, no unobase-qa.yaml next to it (staging)'],
+    ['no settings for "qa": none in unobase.yaml, no unobase-qa.yaml next to it, no environments.qa'],
   );
 });
 
@@ -171,7 +171,9 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   const base = 'project: shop\n';
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
-    ['unobase.yaml: unknown key "port" (known: project, backend, api-types, environments)'],
+    [
+      'unobase.yaml: port: unknown setting (the sections: app-url, backend-url, cors-origins, server, db, auth, email, storage, realtime, jobs, services)',
+    ],
   );
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
@@ -210,6 +212,75 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
       'UB_CORS_ORIGINS'
     ],
     'https://a.example.com',
+  );
+});
+
+test("unobase.yaml: the app's settings, every environment's; an environment's file changes what differs", () => {
+  const files = (...list: [string, string][]) =>
+    checkProjectFile(
+      parseProjectText(
+        [
+          'project: shop',
+          'app-url: https://shop.example.com',
+          'db:',
+          '  host: ${SHOP_DB_HOST}',
+          '  name: shop',
+          '  pool-size: 10',
+          'email:',
+          '  smtp:',
+          '    host: smtp.example.com',
+          '    username: ${SHOP_SMTP_USERNAME}',
+        ].join('\n'),
+      ),
+      'unobase.yaml',
+      list.map(([file, text]) => ({ file, data: parseProjectText(text) })),
+    );
+  const shop = files([
+    'unobase-local.yaml',
+    [
+      'app-url: http://localhost:10300',
+      'db:',
+      '  host: localhost',
+      'email:',
+      '  smtp:',
+      '    host: localhost',
+      '    username:',
+    ].join('\n'),
+  ]);
+  // production: no file, the app's settings as written.
+  assert.deepEqual(
+    environmentVariables(shop, 'production', { SHOP_DB_HOST: 'db.example.com', SHOP_SMTP_USERNAME: 'u' }),
+    {
+      UB_APP_URL: 'https://shop.example.com',
+      UB_DB_HOST: 'db.example.com',
+      UB_DB_NAME: 'shop',
+      UB_DB_POOL_SIZE: '10',
+      UB_EMAIL_SMTP_HOST: 'smtp.example.com',
+      UB_EMAIL_SMTP_USERNAME: 'u',
+    },
+  );
+  assert.equal(environmentPlace(shop, 'production'), 'unobase.yaml');
+  assert.deepEqual(placeholders(shop, 'production'), [{ name: 'SHOP_DB_HOST' }, { name: 'SHOP_SMTP_USERNAME' }]);
+  // local: the app's, then its file's on top, key by key; a key written empty is unset.
+  assert.deepEqual(environmentVariables(shop, 'local', {}), {
+    UB_APP_URL: 'http://localhost:10300',
+    UB_DB_HOST: 'localhost',
+    UB_DB_NAME: 'shop',
+    UB_DB_POOL_SIZE: '10',
+    UB_EMAIL_SMTP_HOST: 'localhost',
+  });
+  assert.equal(
+    environmentPlace(shop, 'local', (file) => `unobase/${file}`),
+    'unobase/unobase.yaml + unobase/unobase-local.yaml',
+  );
+  assert.deepEqual(placeholders(shop, 'local'), []);
+  // The app's settings are checked like an environment's; this machine's services are local's only.
+  assert.deepEqual(
+    problems(() => project('project: shop\ndb:\n  hots: x\nservices:\n  mailpit: 10305\n')),
+    [
+      'unobase.yaml: db.hots: unknown setting (db: host, port, name, app-user, app-password, migration-user, migration-password, ssl, pool-size)',
+      "unobase.yaml: services: local only (this machine's services): in unobase-local.yaml",
+    ],
   );
 });
 

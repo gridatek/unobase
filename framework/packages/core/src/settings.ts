@@ -1,9 +1,10 @@
 /**
- * The project's configuration (docs/configuration.md): `unobase.yaml`, in its Unobase folder (`unobase/` by default),
- * and each environment's file next to it, `unobase-<name>.yaml` (or its block in unobase.yaml, `environments.<name>`).
- * Each environment complete on its own (nothing shared), by topic in lowercase:
+ * The project's configuration (docs/configuration.md), as Spring Boot's: `unobase.yaml`, in its Unobase folder
+ * (`unobase/` by default), the project and the app's settings, every environment's; an environment's own file next to
+ * it, `unobase-<name>.yaml` (or its block in unobase.yaml, `environments.<name>`), changes what differs there, key by
+ * key (`unobase-local.yaml`: this machine). By topic in lowercase:
  *
- *     # unobase-production.yaml
+ *     project: shop
  *     app-url: https://shop.example.com
  *     db:
  *       host: db.example.com
@@ -294,8 +295,9 @@ export const CONFIG_FILE = 'unobase.yaml';
 export const CONFIG_FILES = [CONFIG_FILE, 'unobase.yml'] as const;
 
 /**
- * An environment written in its own file, next to unobase.yaml: `unobase-<name>.yaml` (or `.yml`), as Spring Boot's
- * `application-<profile>.yaml`. Its settings at the top, the same keys as an `environments.<name>` block.
+ * An environment's own file, next to unobase.yaml: `unobase-<name>.yaml` (or `.yml`), as Spring Boot's
+ * `application-<profile>.yaml`: what differs from unobase.yaml's settings in that environment, on top of them. Its
+ * settings at the top, the same keys as an `environments.<name>` block.
  */
 export const ENVIRONMENT_FILE = /^unobase-(.*)\.ya?ml$/;
 
@@ -315,20 +317,28 @@ export interface ProjectFile {
   backend?: string;
   /** `unobase api-types`: where the TypeScript types go, and their names. */
   apiTypes?: { out?: string; name?: string; endpoints?: string };
-  /** Each environment's settings as written, by name. */
+  /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
+  settings: Record<string, unknown>;
+  /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
   environments: Record<string, Record<string, unknown>>;
-  /** Where each environment is written, by name: unobase.yaml (its `environments.<name>`) or its own file. */
+  /** Where each environment's changes are written, by name: unobase.yaml (`environments.<name>`) or its own file. */
   sources: Record<string, string>;
 }
 
 /**
- * Where an environment is written, for messages: `environments.staging in unobase.yaml`, or `unobase-staging.yaml`.
+ * Where an environment's settings are written, for messages: `unobase.yaml + unobase-local.yaml`, `unobase.yaml`, or
+ * `unobase.yaml + environments.local in unobase.yaml`.
  *
  * @param path how a file is named (its folder added, for one)
  */
 export function environmentPlace(project: ProjectFile, name: string, path = (file: string) => file): string {
-  const source = project.sources[name] ?? project.file;
-  return source === project.file ? `environments.${name} in ${path(source)}` : path(source);
+  const places: string[] = [];
+  if (Object.keys(project.settings).length > 0) places.push(path(project.file));
+  const source = project.sources[name];
+  if (source !== undefined) {
+    places.push(source === project.file ? `environments.${name} in ${path(source)}` : path(source));
+  }
+  return places.length > 0 ? places.join(' + ') : `${path(project.file)} or ${path(environmentFile(name))}`;
 }
 
 const isMap = (value: unknown): value is Record<string, unknown> =>
@@ -375,15 +385,19 @@ export function checkProjectFile(
 ): ProjectFile {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(`${path}: ${message}`);
-  if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, environments…`]);
+  if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
+  // The project's keys; the rest are the app's settings, every environment's.
   const known = ['project', 'backend', 'api-types', 'environments'];
-  for (const key of Object.keys(data)) {
+  const settings: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
     if (key === 'ports') {
       fail('ports: each port is written in the local environment now (server.port, db.port, services…)');
     } else if (!known.includes(key)) {
-      fail(`unknown key "${key}" (known: ${known.join(', ')})`);
+      settings[key] = value;
     }
   }
+  for (const problem of flatten(settings).problems) fail(problem);
+  if (!empty(settings['services'])) fail("services: local only (this machine's services): in unobase-local.yaml");
   const project = data['project'];
   if (typeof project !== 'string' || !PROJECT_NAME.test(project) || project.includes('--')) {
     fail("project must be the project's name: 2 to 32 lowercase letters, digits and single dashes, e.g. project: shop");
@@ -447,6 +461,7 @@ export function checkProjectFile(
     project: project as string,
     ...(backend ? { backend: backend as string } : {}),
     ...(apiTypes ? { apiTypes: { ...(apiTypes as ProjectFile['apiTypes']) } } : {}),
+    settings,
     environments,
     sources,
   };
@@ -464,15 +479,23 @@ const SECTIONS = new Set(
 
 /**
  * An environment's block as variables (by the rule), its values as written; each unknown key, or value of the wrong
- * shape, a problem (relative to the block). Empty keys are skipped: the setting is unset.
+ * shape, a problem (relative to the block). A key written empty is `cleared`: unset, even if unobase.yaml sets it.
  */
-function flatten(block: Record<string, unknown>): { variables: Record<string, string>; problems: string[] } {
+function flatten(block: Record<string, unknown>): {
+  variables: Record<string, string>;
+  cleared: string[];
+  problems: string[];
+} {
   const variables: Record<string, string> = {};
+  const cleared: string[] = [];
   const problems: string[] = [];
   const walk = (value: unknown, path: string) => {
     if (KEYS.has(path)) {
       const setting = SETTINGS.find((s) => s.key === path)!;
-      if (empty(value)) return;
+      if (empty(value)) {
+        cleared.push(variableName(path));
+        return;
+      }
       if (Array.isArray(value)) {
         if (setting.type !== 'list') problems.push(`${path}: one value, not a list`);
         else if (value.some((v) => typeof v !== 'string')) problems.push(`${path}: a list of values`);
@@ -501,7 +524,7 @@ function flatten(block: Record<string, unknown>): { variables: Record<string, st
     );
   };
   walk(block, '');
-  return { variables, problems };
+  return { variables, cleared, problems };
 }
 
 /** The keys right under a section ('' for the top). */
@@ -517,9 +540,25 @@ function sectionKeys(section: string): string[] {
 /** `${NAME}` or `${NAME:default}`. */
 const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::([^}]*))?\}/g;
 
+/**
+ * An environment's settings as written, as variables: unobase.yaml's, then its own file's (or block's) on top, key by
+ * key, as Spring Boot's profiles; a key it writes empty is unset. Null: neither has any.
+ */
+function asWritten(project: ProjectFile, name: string): Record<string, string> | null {
+  const own = project.environments[name];
+  if (own === undefined && Object.keys(project.settings).length === 0) return null;
+  const variables = flatten(project.settings).variables;
+  if (own !== undefined) {
+    const changes = flatten(own);
+    for (const variable of changes.cleared) delete variables[variable];
+    Object.assign(variables, changes.variables);
+  }
+  return variables;
+}
+
 /** The variables an environment takes its values from (its `${…}`), each with its default if it has one. */
 export function placeholders(project: ProjectFile, name: string): { name: string; default?: string }[] {
-  const { variables } = flatten(project.environments[name] ?? {});
+  const variables = asWritten(project, name) ?? {};
   const found = new Map<string, string | undefined>();
   for (const value of Object.values(variables)) {
     for (const match of value.matchAll(PLACEHOLDER)) {
@@ -530,20 +569,18 @@ export function placeholders(project: ProjectFile, name: string): { name: string
 }
 
 /**
- * An environment's settings as variables: its block, as written. Nothing is added: what isn't written isn't set.
+ * An environment's settings as variables: unobase.yaml's, then what its own file (or block) changes. Nothing is added:
+ * what isn't written isn't set.
  *
  * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
  */
 export function environmentVariables(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
-  const block = project.environments[name];
-  if (!block) {
-    const known = Object.keys(project.environments);
+  const variables = asWritten(project, name);
+  if (variables === null) {
     throw new ConfigError([
-      `no environment "${name}": no environments.${name} in ${project.file}, no ${environmentFile(name)} next to it` +
-        (known.length ? ` (${known.join(', ')})` : ' (no environments)'),
+      `no settings for "${name}": none in ${project.file}, no ${environmentFile(name)} next to it, no environments.${name}`,
     ]);
   }
-  const { variables } = flatten(block);
   const problems: string[] = [];
   if (env !== null) {
     for (const [variable, value] of Object.entries(variables)) {
@@ -561,8 +598,8 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
 }
 
 /**
- * The settings the backend gets from its project's unobase.yaml: the block of its environment (UB_ENV, local by
- * default), `${…}` taken from `env`, and where the SQL is (the db/ folder next to the file). The variables still win
+ * The settings the backend gets from its project's unobase.yaml: the app's, with what its environment changes (UB_ENV,
+ * local by default; its own file next to it), `${…}` taken from `env`, and where the SQL is (the db/ folder next to the file). The variables still win
  * over them (loadConfig).
  */
 export function fileSettings(path: string, env: Env): Record<string, string> {
@@ -598,11 +635,13 @@ export function configSchema(): Record<string, unknown> {
     $id: 'https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json',
     title: 'unobase.yaml',
     description:
-      "A Unobase project's configuration (docs/configuration.md): one block per environment. A value may take a variable's: ${NAME} or ${NAME:default}.",
+      "A Unobase project's configuration (docs/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
     type: 'object',
     additionalProperties: false,
     required: ['project'],
     properties: {
+      // The app's settings: every setting but this machine's services.
+      ...(blockSchema(false)['properties'] as Record<string, unknown>),
       project: {
         description:
           "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
@@ -618,7 +657,7 @@ export function configSchema(): Record<string, unknown> {
       },
       environments: {
         description:
-          "Each environment's settings, complete on its own: every value written, none added. Named like its db/seeds/<name>/ folder. Or in its own file next to this one: unobase-<name>.yaml.",
+          "What each environment changes, over the app's settings above, if not in its own file next to this one (unobase-<name>.yaml). Named like its db/seeds/<name>/ folder.",
         type: ['object', 'null'],
         propertyNames: { pattern: ENVIRONMENT_NAME.source, not: { const: 'shared' } },
         properties: { local: blockSchema(true) },
@@ -635,7 +674,7 @@ export function environmentSchema(): Record<string, unknown> {
     $id: 'https://github.com/klagrida/unobase/blob/main/framework/packages/cli/environment.schema.json',
     title: 'unobase-<name>.yaml',
     description:
-      "One environment's settings, in its own file next to unobase.yaml (docs/configuration.md): complete on its own, every value written. A value may take a variable's: ${NAME} or ${NAME:default}.",
+      "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
     ...blockSchema(true),
   };
 }

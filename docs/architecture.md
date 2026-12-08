@@ -163,8 +163,8 @@ Each project in `projects/` has the same layout:
 projects/
 └── <project>/
     ├── unobase/       (Unobase's folder, like Supabase's supabase/)
-    │   ├── unobase.yaml    (the project: its name)
-    │   ├── unobase-<env>.yaml  (each environment's settings: local, staging, production)
+    │   ├── unobase.yaml        (the project, the app's settings)
+    │   ├── unobase-local.yaml  (what differs on this machine)
     │   ├── db/            (SQL: migrations, functions, policies, seeds)
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
@@ -177,7 +177,7 @@ projects/
 - `db` — see [database-structure.md](database-structure.md).
 
 - The services (the framework's `compose.yaml`, and the project's own on top) — see [Docker](development-and-testing.md#docker).
-- `unobase/unobase.yaml`, each environment's `unobase-<env>.yaml`, and ports — see [configuration.md](configuration.md).
+- `unobase/unobase.yaml`, `unobase-local.yaml`, and ports — see [configuration.md](configuration.md).
 
 ## Later
 

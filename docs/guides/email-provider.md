@@ -31,10 +31,10 @@ This guide uses **Brevo** (a free tier of about 300 emails a day) and the domain
 
 The provider's SMTP page (at Brevo: **SMTP & API → SMTP**) gives a host, a port, a login, and a key to create: the key is the password, shown once.
 
-The environment's settings in `unobase/unobase-production.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The app's settings in `unobase/unobase.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
 
 ```yaml
-# unobase/unobase-production.yaml
+# unobase/unobase.yaml
 email:
   from: My App <no-reply@example.com>
   smtp:
