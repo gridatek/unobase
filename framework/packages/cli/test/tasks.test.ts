@@ -163,4 +163,6 @@ test("the framework's compose.yaml: the backend gets every setting of .env, with
   // Not the owner account: it is for the migrations.
   assert.deepEqual([backend.environment.UB_DB_MIGRATION_USER, backend.environment.UB_DB_MIGRATION_PASSWORD], ['', '']);
   assert.deepEqual(backend.ports, ['${UB_BACKEND_PORT}:8080']);
+  // Another project's ports, through this machine: a login server (projects/accounts for the shop).
+  assert.deepEqual(backend.extra_hosts, ['host.docker.internal:host-gateway']);
 });

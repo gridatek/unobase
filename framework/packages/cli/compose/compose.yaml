@@ -138,6 +138,10 @@ services:
       UB_SMTP_HOST: mailpit
       UB_SMTP_PORT: "1025"
       UB_SMTP_SECURITY: none
+    # This machine, as host.docker.internal (on Linux too): another project's ports, e.g. a login server
+    # (docs/login-server.md).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${UB_BACKEND_PORT}:8080"
     volumes:
