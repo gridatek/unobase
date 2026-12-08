@@ -8,7 +8,14 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { environmentVariables, label, missingSettings, placeholders, settingOf } from '@unobase/core/settings';
+import {
+  environmentPlace,
+  environmentVariables,
+  label,
+  missingSettings,
+  placeholders,
+  settingOf,
+} from '@unobase/core/settings';
 
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
@@ -236,10 +243,12 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   } catch (e) {
     throw cliError(e);
   }
-  const file = inFolder(project, project.config.file);
+  // The file the environment is written in: unobase.yaml, or its own.
+  const file = inFolder(project, project.config.sources[name] ?? project.config.file);
   const missing = missingSettings(variables);
   if (missing.length > 0) {
-    throw new CliError(`environments.${name} in ${file}: ${missing.join(', ')} required, written or as \${NAME}`);
+    const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
+    throw new CliError(`${place}: ${missing.join(', ')} required, written or as \${NAME}`);
   }
   const settings = Object.fromEntries(
     Object.entries(variables)
@@ -337,7 +346,7 @@ function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.Pro
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
   // Like a project's backend, the admin backend reads the project's unobase.yaml (and so finds its db/), and its
-  // own port there: environments.local's services.admin.
+  // own port there: the local environment's services.admin.
   const port = setting(project, 'UB_SERVICES_ADMIN');
   const env = projectEnv(project);
   console.log(`Admin: http://localhost:${port}/admin/`);
@@ -381,7 +390,8 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
 function setting(project: Project, key: string): string {
   const value = process.env[key] || project.env[key];
   if (value) return value;
-  throw new CliError(`${label(key)} is empty: see environments.local in ${join(project.unobase, project.config.file)}`);
+  const place = environmentPlace(project.config, 'local', (file) => join(project.unobase, file));
+  throw new CliError(`${label(key)} is empty: see ${place}`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

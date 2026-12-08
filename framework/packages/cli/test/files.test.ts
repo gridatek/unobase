@@ -55,12 +55,12 @@ test('creates the file in the project, once per name', () => {
     assert.equal(createFile(project, 'migration', 'add invoices'), 'unobase/db/migrations/V2__add_invoices.sql');
     assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- Add invoices\./);
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
-    // A missing folder is created; a new environment is added to unobase.yaml, so the two still match.
+    // A missing folder is created; a new environment gets its own file (none in unobase.yaml), so the two still match.
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'unobase/db/seeds/staging/R__4_010_admins.sql');
-    assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^environments:\n {2}staging: \{\}$/m);
-    assert.deepEqual(Object.keys(loadProject(dir).config.environments), ['staging']);
+    assert.match(readFileSync(join(dir, 'unobase', 'unobase-staging.yaml'), 'utf8'), /^# The staging environment/);
+    assert.equal(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), 'project: shop\n');
+    assert.deepEqual(loadProject(dir).config.sources, { staging: 'unobase-staging.yaml' });
     createFile(loadProject(dir), 'seed', 'more admins', 'staging');
-    assert.equal(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8').split('staging:').length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

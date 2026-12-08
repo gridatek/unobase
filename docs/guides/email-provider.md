@@ -31,18 +31,18 @@ This guide uses **Brevo** (a free tier of about 300 emails a day) and the domain
 
 The provider's SMTP page (at Brevo: **SMTP & API → SMTP**) gives a host, a port, a login, and a key to create: the key is the password, shown once.
 
-The environment's settings in `unobase/unobase.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The environment's settings in `unobase/unobase-production.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
 
 ```yaml
-  production:
-    email:
-      from: My App <no-reply@example.com>
-      smtp:
-        host: smtp-relay.brevo.com
-        port: 587
-        security: starttls                  # port 587; tls for port 465
-        username: ${MYAPP_SMTP_USERNAME}    # the SMTP login, not always your account's address
-        password: ${MYAPP_SMTP_PASSWORD}    # the SMTP key
+# unobase/unobase-production.yaml
+email:
+  from: My App <no-reply@example.com>
+  smtp:
+    host: smtp-relay.brevo.com
+    port: 587
+    security: starttls                  # port 587; tls for port 465
+    username: ${MYAPP_SMTP_USERNAME}    # the SMTP login, not always your account's address
+    password: ${MYAPP_SMTP_PASSWORD}    # the SMTP key
 ```
 
 - Ports **587** (`starttls`) or **465** (`tls`). Port 25 is blocked by most clouds, Oracle Cloud included. `none` is for Mailpit only: it sends the password in clear.

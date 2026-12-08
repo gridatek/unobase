@@ -42,22 +42,22 @@ Cloudflare shows the **Access Key ID**, the **Secret Access Key** (once) and the
 
 ## 4. The settings
 
-The environment's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The environment's, in `unobase/unobase-production.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
 
 ```yaml
-  production:
-    storage:
-      type: s3
-      s3:
-        endpoint: https://<account id>.r2.cloudflarestorage.com
-        region: auto
-        bucket: myapp
-        public-bucket: myapp-public            # required with s3
-        access-key: ${MYAPP_S3_ACCESS_KEY}
-        secret-key: ${MYAPP_S3_SECRET_KEY}
-      # Optional limits (storage.md#limits)
-      max-file-size-mb: 10
-      allowed-types: [image/*, application/pdf]
+# unobase/unobase-production.yaml
+storage:
+  type: s3
+  s3:
+    endpoint: https://<account id>.r2.cloudflarestorage.com
+    region: auto
+    bucket: myapp
+    public-bucket: myapp-public            # required with s3
+    access-key: ${MYAPP_S3_ACCESS_KEY}
+    secret-key: ${MYAPP_S3_SECRET_KEY}
+  # Optional limits (storage.md#limits)
+  max-file-size-mb: 10
+  allowed-types: [image/*, application/pdf]
 ```
 
 The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)): `storageUrl` is the public bucket's domain, where `client.storage.publicUrl(path)` points.

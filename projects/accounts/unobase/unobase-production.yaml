@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# accounts: the production environment (docs/configuration.md). Committed: never a secret in it, a secret is a
+# ${NAME} the deployment provides. A UB_ variable wins over its key, by name: auth.mode is UB_AUTH_MODE.
+# Deployed: only what is written here (unobase config --env <name>, docs/deployment.md).
+
+app-url: https://accounts.company.com
+backend-url: https://accounts.company.com
+server:
+  port: ${PORT:8080}
+db:
+  host: db.company.com
+  port: 5432
+  name: accounts
+  app-user: accounts_app
+  app-password: ${ACCOUNTS_DB_APP_PASSWORD}
+  migration-user: accounts_owner
+  migration-password: ${ACCOUNTS_DB_MIGRATION_PASSWORD}
+  ssl: require
+  pool-size: 10
+auth:
+  mode: default
+  secret: ${ACCOUNTS_AUTH_SECRET}
+  cookie-secure: true
+  rate-limit: true
+  password-login: true
+  login-server: true
+storage:
+  type: local
+  max-file-size-mb: 10
+  local:
+    path: data/storage
+realtime:
+  retention-hours: 24
+jobs:
+  concurrency: 2
+  retention-days: 7

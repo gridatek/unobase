@@ -69,47 +69,46 @@ volumes:
 
 `/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
 
-The backend's settings are the project's `production` environment, in `unobase/unobase.yaml` ([configuration.md](../configuration.md)), committed and part of the image:
+The backend's settings are the project's `production` environment, `unobase/unobase-production.yaml` ([configuration.md](../configuration.md)), committed and part of the image:
 
 ```yaml
-environments:
-  production:
-    app-url: https://app.example.com
-    backend-url: https://api.example.com
-    cors-origins: [https://app.example.com]
-    auth:
-      secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
+# unobase/unobase-production.yaml
+app-url: https://app.example.com
+backend-url: https://api.example.com
+cors-origins: [https://app.example.com]
+auth:
+  secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
 
-    # The database (hosted-postgres.md): the backend's own account, never the owner.
-    db:
-      host: ep-example-123456.eu-central-1.aws.neon.tech
-      name: myapp
-      app-user: myapp_app
-      app-password: ${MYAPP_DB_APP_PASSWORD}
-      migration-user: myapp_owner
-      migration-password: ${MYAPP_DB_MIGRATION_PASSWORD}   # the migrate job's, never the backend's
-      ssl: verify-full
+# The database (hosted-postgres.md): the backend's own account, never the owner.
+db:
+  host: ep-example-123456.eu-central-1.aws.neon.tech
+  name: myapp
+  app-user: myapp_app
+  app-password: ${MYAPP_DB_APP_PASSWORD}
+  migration-user: myapp_owner
+  migration-password: ${MYAPP_DB_MIGRATION_PASSWORD}   # the migrate job's, never the backend's
+  ssl: verify-full
 
-    # Files on Cloudflare R2 (storage-r2.md). Or type: local: the volume above, backed up by you.
-    storage:
-      type: s3
-      s3:
-        endpoint: https://<account id>.r2.cloudflarestorage.com
-        region: auto
-        bucket: myapp
-        public-bucket: myapp-public
-        access-key: ${MYAPP_S3_ACCESS_KEY}
-        secret-key: ${MYAPP_S3_SECRET_KEY}
+# Files on Cloudflare R2 (storage-r2.md). Or type: local: the volume above, backed up by you.
+storage:
+  type: s3
+  s3:
+    endpoint: https://<account id>.r2.cloudflarestorage.com
+    region: auto
+    bucket: myapp
+    public-bucket: myapp-public
+    access-key: ${MYAPP_S3_ACCESS_KEY}
+    secret-key: ${MYAPP_S3_SECRET_KEY}
 
-    # Email (email-provider.md): a transactional provider over SMTP.
-    email:
-      from: My App <no-reply@example.com>
-      smtp:
-        host: smtp-relay.brevo.com
-        port: 587
-        security: starttls
-        username: ${MYAPP_SMTP_USERNAME}
-        password: ${MYAPP_SMTP_PASSWORD}
+# Email (email-provider.md): a transactional provider over SMTP.
+email:
+  from: My App <no-reply@example.com>
+  smtp:
+    host: smtp-relay.brevo.com
+    port: 587
+    security: starttls
+    username: ${MYAPP_SMTP_USERNAME}
+    password: ${MYAPP_SMTP_PASSWORD}
 ```
 
 `/opt/myapp/backend.env`: the environment, and the secrets the file names (`unobase config --env production` lists them):

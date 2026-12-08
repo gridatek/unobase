@@ -1,6 +1,7 @@
 /**
- * Writes what comes from @unobase/core's settings catalog: framework/packages/cli/config.schema.json, unobase.yaml's
- * JSON schema (editors complete and check the file with it), and the table of every setting in docs/configuration.md
+ * Writes what comes from @unobase/core's settings catalog: framework/packages/cli/config.schema.json and
+ * environment.schema.json, the JSON schemas of unobase.yaml and of unobase-<name>.yaml (editors complete and check the
+ * files with them), and the table of every setting in docs/configuration.md
  * (between its settings-table markers). The CLI's tests check both are up to date.
  *
  *   node tools/config-reference.ts
@@ -8,17 +9,22 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { configSchema, settingsTable } from '@unobase/core/settings';
+import { configSchema, environmentSchema, settingsTable } from '@unobase/core/settings';
 import { format, resolveConfig } from 'prettier';
 
 const root = join(import.meta.dirname, '..');
 
-const schema = join(root, 'framework', 'packages', 'cli', 'config.schema.json');
-writeFileSync(
-  schema,
-  await format(JSON.stringify(configSchema()), { ...(await resolveConfig(schema)), printWidth: 120, filepath: schema }),
-);
-console.log(`written: ${schema}`);
+for (const [name, schema] of [
+  ['config.schema.json', configSchema()],
+  ['environment.schema.json', environmentSchema()],
+] as const) {
+  const file = join(root, 'framework', 'packages', 'cli', name);
+  writeFileSync(
+    file,
+    await format(JSON.stringify(schema), { ...(await resolveConfig(file)), printWidth: 120, filepath: file }),
+  );
+  console.log(`written: ${file}`);
+}
 
 const docs = join(root, 'docs', 'configuration.md');
 const [before, rest] = readFileSync(docs, 'utf8').split('<!-- settings-table:start -->\n');

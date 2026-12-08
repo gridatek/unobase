@@ -8,8 +8,8 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 - **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-unobase:up` runs `unobase up`).
 - **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
-- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has its Unobase folder, like Supabase's `supabase/`: `unobase.yaml` (the configuration), `db/` (the SQL), and the project's own services if it has some (`compose.yaml`). It is `unobase/` when `unobase create` makes it; any name works, as the folder with `unobase.yaml` is the one (one per project). The rest of the folder is the builder's: backends, frontends.
-- **Settings come from the project's `unobase/unobase.yaml`**, never from the command's own config: its name, its settings for each environment (its ports in `local`) ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). The backend reads it itself; the command gives Docker Compose the local values, as variables.
+- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has its Unobase folder, like Supabase's `supabase/`: `unobase.yaml` (the project) and each environment's `unobase-<env>.yaml` (its settings), `db/` (the SQL), and the project's own services if it has some (`compose.yaml`). It is `unobase/` when `unobase create` makes it; any name works, as the folder with `unobase.yaml` is the one (one per project). The rest of the folder is the builder's: backends, frontends.
+- **Settings come from the project's `unobase/` files**, never from the command's own config: its name (`unobase.yaml`), each environment's settings (`unobase-<env>.yaml`; its ports in `local`) ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). The backend reads it itself; the command gives Docker Compose the local values, as variables.
 
 ## Creating a project
 
@@ -62,7 +62,7 @@ What a project gets:
 |---|---|
 | `unobase/db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
-| `unobase/unobase.yaml` | The project's name, and in `local` its **ports**, the first free ones (`--ports <block>` to choose; edit them later, [configuration.md](configuration.md#ports)), from which come its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`); empty `settings`; `staging` and `production`, with the settings and secrets they will need, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)) |
+| `unobase/unobase.yaml`, `unobase-local.yaml`, `unobase-staging.yaml`, `unobase-production.yaml` | The project's name; each environment's settings, every value written ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). In `local` its **ports**, the first free ones (`--ports <block>` to choose; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`); `staging` and `production`, with the settings and secrets they will need, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `README.md` | How to run and grow it |
 | `unobase/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-unobase`: `up`, `down`, `migrate`, `db-reset`; the backends depend on it (a change to its SQL or configuration affects them in `nx affected`). The backend: `dev` (`nx run my-shop-backend:dev`) |
@@ -96,8 +96,8 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 | `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs postgres`, `unobase compose ps`, `unobase compose --profile keycloak up -d` |
 
-- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its `.env` and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own (`unobase dev`).
-- `dev` runs the backend in dev mode; it reads the project's `unobase.yaml` itself, its `local` environment, and `UB_` variables win ([configuration.md](configuration.md#who-reads-it)). `admin` does the same for the admin backend, naming the project's file (`UB_CONFIG_FILE`).
+- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its local settings and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own (`unobase dev`).
+- `dev` runs the backend in dev mode; it reads the project's settings itself, its `local` environment, and `UB_` variables win ([configuration.md](configuration.md#who-reads-it)). `admin` does the same for the admin backend, naming the project's file (`UB_CONFIG_FILE`).
 
 ## Creating SQL files
 
@@ -138,7 +138,7 @@ The commands say what to move when they find a project made by an older version.
 
 - **Made by 0.5** (`infra/` and `db/` side by side): move `db/` into `unobase/`.
 - **Made before 0.5** (`compose.yaml` and `.env` in the project's folder): move `db/` into `unobase/`.
-- **Then the settings** (`.env.example`, `.env`, `unobase.json`): into `unobase/unobase.yaml` (`unobase create` in another folder writes one to start from): each environment's settings under its keys, secrets as `${NAME}` ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). Then delete the old `.env`: nothing reads it.
+- **Then the settings** (`.env.example`, `.env`, `unobase.json`): into `unobase/unobase.yaml` and each environment's `unobase-<env>.yaml` (`unobase create` in another folder writes them to start from): each environment's settings under its keys, secrets as `${NAME}` ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). Then delete the old `.env`: nothing reads it.
 - **Then `compose.yaml`:** its services are the framework's now ([Running a project](#running-a-project)). Delete it, or keep in `unobase/compose.yaml` only the services you added (a frontend…), without `name:`; their paths are from `unobase/`.
 - **Inside this repository**, the Nx projects `<project>-db` and `<project>-infra` are one now, `<project>-unobase` (`unobase/project.json`), and a backend's `serve` is `node --watch src/main.ts`: its `src/main.ts` names the project's `unobase.yaml` (`config:`).
 

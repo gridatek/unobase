@@ -20,7 +20,7 @@
       "properties": { "out": { "type": "string" }, "name": { "type": "string" }, "endpoints": { "type": "string" } }
     },
     "environments": {
-      "description": "Each environment's settings, complete on its own: every value written, none added. Named like its db/seeds/<name>/ folder.",
+      "description": "Each environment's settings, complete on its own: every value written, none added. Named like its db/seeds/<name>/ folder. Or in its own file next to this one: unobase-<name>.yaml.",
       "type": ["object", "null"],
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$", "not": { "const": "shared" } },
       "properties": {

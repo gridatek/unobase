@@ -20,7 +20,7 @@ import { fileSettings } from '@unobase/core/settings';
 import { serve, unobase } from '@unobase/hono';
 import { Hono } from 'hono';
 
-// Its port: environments.local's services.admin in the project's unobase.yaml (10108 for the demo), or
+// Its port: services.admin in the project's local environment (unobase-local.yaml: 10108 for the demo), or
 // UB_SERVICES_ADMIN; else the backend's own (server.port).
 const file = process.env['UB_CONFIG_FILE'];
 const settings = file ? fileSettings(file, process.env) : {};

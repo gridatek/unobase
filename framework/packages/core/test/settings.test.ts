@@ -10,6 +10,7 @@ import { ConfigError, loadConfig } from '../src/config.ts';
 import {
   checkProjectFile,
   configSchema,
+  environmentPlace,
   environmentVariables,
   fileSettings,
   missingSettings,
@@ -128,7 +129,7 @@ environments:
   assert.deepEqual(environmentVariables(other, 'staging', {}), {});
   assert.deepEqual(
     problems(() => environmentVariables(other, 'qa', {})),
-    ['no environment "qa" in unobase.yaml (staging)'],
+    ['no environment "qa": no environments.qa in unobase.yaml, no unobase-qa.yaml next to it (staging)'],
   );
 });
 
@@ -175,7 +176,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
     problems(() => project('project: shop\nports: 10300'))[0]!,
-    /ports: each port is written in environments\.local/,
+    /ports: each port is written in the local environment/,
   );
   assert.deepEqual(
     problems(() => project(`${base}environments:\n  staging:\n    services:\n      mailpit: 8025`)),
@@ -210,6 +211,56 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     ],
     'https://a.example.com',
   );
+});
+
+test('an environment in its own file: unobase-<name>.yaml, checked like a block', () => {
+  const files = (...list: [string, string][]) =>
+    checkProjectFile(
+      parseProjectText(['project: shop', 'environments:', '  local:'].join('\n')),
+      'unobase.yaml',
+      list.map(([file, text]) => ({ file, data: parseProjectText(text) })),
+    );
+  const shop = files(
+    ['unobase-production.yaml', ['app-url: https://shop.example.com', 'db:', '  name: shop'].join('\n')],
+    ['unobase-qa.yml', ''],
+  );
+  assert.deepEqual(Object.keys(shop.environments), ['local', 'production', 'qa']);
+  assert.deepEqual(shop.sources, {
+    local: 'unobase.yaml',
+    production: 'unobase-production.yaml',
+    qa: 'unobase-qa.yml',
+  });
+  assert.equal(environmentPlace(shop, 'local'), 'environments.local in unobase.yaml');
+  assert.equal(
+    environmentPlace(shop, 'production', (file) => `unobase/${file}`),
+    'unobase/unobase-production.yaml',
+  );
+  assert.deepEqual(environmentVariables(shop, 'production', {}), {
+    UB_APP_URL: 'https://shop.example.com',
+    UB_DB_NAME: 'shop',
+  });
+  const found = problems(() =>
+    files(
+      ['unobase-local.yaml', 'app-url: x'],
+      ['unobase-staging.yaml', ['services:', '  mailpit: 8025', 'db:', '  hots: x', 'project: shop'].join('\n')],
+      ['unobase-staging.yml', ''],
+      ['unobase-Prod.yaml', ''],
+      ['unobase-shared.yaml', ''],
+      ['unobase-qa.yaml', '- a list'],
+    ),
+  );
+  const named = "an environment's file is unobase-<name>.yaml, named like its db/seeds/<name>/ folder (not shared)";
+  assert.deepEqual(found, [
+    'unobase-local.yaml: the local environment is in unobase.yaml too: write it in one place',
+    'unobase-staging.yaml: db.hots: unknown setting (db: host, port, name, app-user, app-password, migration-user, migration-password, ssl, pool-size)',
+    found[2],
+    "unobase-staging.yaml: services: local only (this machine's services)",
+    'unobase-staging.yml: the staging environment is in unobase-staging.yaml too: write it in one place',
+    `unobase-Prod.yaml: ${named}`,
+    `unobase-shared.yaml: ${named}`,
+    'unobase-qa.yaml: must be a map of settings (app-url, db, auth…)',
+  ]);
+  assert.match(found[2]!, /^unobase-staging\.yaml: project: unknown setting \(the sections: app-url, /);
 });
 
 test('what a deployment lacks, as keys', () => {
@@ -298,11 +349,28 @@ ${name === 'local' ? '      two-factor:\n        enabled: true\n        issuer: 
       concurrency: 2
       retention-days: 7
 `;
+    // local in unobase.yaml, staging in its own file: either way, as Spring Boot's application-<profile>.yaml.
     writeFileSync(
       file,
       `project: shop
 environments:
-${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local', 'shop_local_auth_secret_not_for_production')}${block('staging', 'https://staging.shop.example.com', 9000, 'db.example.com', '${SHOP_DB_PASSWORD}', '${SHOP_AUTH_SECRET}')}`,
+${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local', 'shop_local_auth_secret_not_for_production')}`,
+    );
+    const staging = block(
+      'staging',
+      'https://staging.shop.example.com',
+      9000,
+      'db.example.com',
+      '${SHOP_DB_PASSWORD}',
+      '${SHOP_AUTH_SECRET}',
+    );
+    writeFileSync(
+      join(dir, 'unobase', 'unobase-staging.yaml'),
+      staging
+        .split('\n')
+        .slice(1)
+        .map((line) => line.slice(4))
+        .join('\n'),
     );
     const local = loadConfig({}, fileSettings(file, {}));
     assert.equal(local.environment, 'local');
@@ -318,12 +386,27 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
       SHOP_AUTH_SECRET: 'a-staging-secret-of-at-least-32-characters',
       UB_SERVER_PORT: '9100',
     };
-    const staging = loadConfig(env, fileSettings(file, env));
-    assert.equal(staging.environment, 'staging');
-    assert.equal(staging.port, 9100, 'the variable wins over the file');
-    assert.equal(staging.db.host, 'db.example.com');
-    assert.equal(staging.db.password, 'secret');
-    assert.equal(staging.auth.twoFactor, null, "local's settings are local's only");
+    const deployed = loadConfig(env, fileSettings(file, env));
+    assert.equal(deployed.environment, 'staging');
+    assert.equal(deployed.port, 9100, 'the variable wins over the file');
+    assert.equal(deployed.db.host, 'db.example.com');
+    assert.equal(deployed.db.password, 'secret');
+    assert.equal(deployed.auth.twoFactor, null, "local's settings are local's only");
+    assert.deepEqual(
+      problems(() => fileSettings(file, { UB_ENV: 'staging' })),
+      [
+        'db.app-password (UB_DB_APP_PASSWORD): ${SHOP_DB_PASSWORD} is not set (unobase-staging.yaml)',
+        'auth.secret (UB_AUTH_SECRET): ${SHOP_AUTH_SECRET} is not set (unobase-staging.yaml)',
+      ],
+    );
+    // Both places: one only.
+    writeFileSync(join(dir, 'unobase', 'unobase-local.yml'), 'app-url: http://localhost:10300\n');
+    assert.deepEqual(
+      problems(() => fileSettings(file, {})),
+      [
+        `${join(dir, 'unobase', 'unobase-local.yml')}: the local environment is in unobase.yaml too: write it in one place`,
+      ],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

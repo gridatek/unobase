@@ -365,7 +365,7 @@ jobs:
       - name: Sign up, log in, read the user and the API document
         run: |
           set -euo pipefail
-          # The next free ports (the example projects have the first ones): server.port in its unobase.yaml.
+          # The next free ports (the example projects have the first ones): server.port in its unobase-local.yaml.
           base=http://localhost:$(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]')
           echo "backend: $base"
           signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \

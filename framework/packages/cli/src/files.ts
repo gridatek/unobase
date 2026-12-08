@@ -136,7 +136,7 @@ export function createFile(project: Project, kind: FileKind, name: string, env?:
   mkdirSync(folder, { recursive: true });
   const path = join(folder, file.fileName);
   writeFileSync(path, file.content, { flag: 'wx' });
-  // A new environment: its settings go in unobase.yaml, next to the others'.
+  // A new environment: its settings go where the others' are (its own file, or unobase.yaml).
   if (kind === 'seed' && env && env !== 'shared' && env !== 'local' && !project.config.environments[env]) {
     addEnvironment(project.unobase, env);
   }

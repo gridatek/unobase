@@ -113,7 +113,7 @@ test('create: every port written in local, from the first free block, or --ports
   }
 });
 
-test('ports changed by hand in unobase.yaml: used at once; two projects of the repository never share one', () => {
+test('ports changed by hand in unobase-local.yaml: used at once; two projects of the repository never share one', () => {
   const root = mkdtempSync(join(tmpdir(), 'ub-ports-'));
   try {
     writeFileSync(join(root, 'package.json'), '{ "workspaces": [] }\n');
@@ -122,15 +122,15 @@ test('ports changed by hand in unobase.yaml: used at once; two projects of the r
     const projects = join(root, 'projects');
     createProject(root, 'one', undefined, { inUse: FREE });
     createProject(root, 'two', undefined, { inUse: FREE });
-    const file = findProject(join(projects, 'two')).configFile;
+    const file = join(projects, 'two', 'unobase', 'unobase-local.yaml');
     const setDbPort = (from: number, to: number) =>
-      writeFileSync(file, readFileSync(file, 'utf8').replace(`      port: ${from}\n`, `      port: ${to}\n`));
+      writeFileSync(file, readFileSync(file, 'utf8').replace(`  port: ${from}\n`, `  port: ${to}\n`));
     setDbPort(10202, 10502);
     assert.equal(findProject(join(projects, 'two')).env['UB_DB_PORT'], '10502');
     setDbPort(10502, 10102);
     assert.throws(
       () => findProject(join(projects, 'two')),
-      /ports 10102: projects\/one has them too, so they clash\. Change them in environments\.local of /,
+      /ports 10102: projects\/one has them too, so they clash\. Change them in .*unobase-local\.yaml\./,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
