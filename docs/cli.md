@@ -1,6 +1,6 @@
 # The `unobase` command
 
-> Status: built — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`), creating SQL files (`new …`) and the Nx plugin (`@unobase/nx`, [Nx](#nx)). Your backend and frontend are yours: the CLI generates neither (decided 2026-12-08). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
+> Status: built — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither (decided 2026-12-08). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
 
 See also: [development-and-testing.md](development-and-testing.md) · [migrations.md](migrations.md) · [database-structure.md](database-structure.md)
 
@@ -81,6 +81,43 @@ npx nx run shop-unobase:up
 - **`unobase init` doesn't touch `nx.json`:** in an Nx workspace without the plugin, it prints `nx add @unobase/nx`.
 - **Ports:** each project of the workspace gets its own block: `unobase init` skips the ports of every other `unobase/` folder in the monorepo ([configuration.md](configuration.md#ports)).
 - **Nx 24.1 and later** (the version tested); `@nx/devkit` and `yaml` are its peer dependencies. This repository uses it for its examples (`demo-unobase`…).
+
+## Turborepo
+
+**No plugin:** Turborepo's tasks are your packages' scripts. Add the `unobase` commands to the project's `package.json` (the folder with `unobase/`), and their tasks to `turbo.json`, never cached (each one acts on the database or Docker), `admin` persistent (it keeps running):
+
+```jsonc
+// apps/my-app/package.json
+"scripts": {
+  "unobase:up": "unobase up",
+  "unobase:down": "unobase down",
+  "unobase:migrate": "unobase migrate",
+  "unobase:db-reset": "unobase db-reset",
+  "unobase:admin": "unobase admin",
+  "unobase:config": "unobase config"
+}
+```
+
+```jsonc
+// turbo.json
+"tasks": {
+  "unobase:up": { "cache": false },
+  "unobase:down": { "cache": false },
+  "unobase:migrate": { "cache": false },
+  "unobase:db-reset": { "cache": false },
+  "unobase:admin": { "cache": false, "persistent": true },
+  "unobase:config": { "cache": false }
+}
+```
+
+```bash
+cd apps/my-app && npx unobase init          # its unobase/ (@unobase/cli installed at the root: npm install -D @unobase/cli)
+npx turbo run unobase:up --filter=my-app    # from the root
+```
+
+- **Your backend's dev task can start the services first:** `"dev": { "dependsOn": ["unobase:up"], "cache": false, "persistent": true }` in `turbo.json` runs the package's own `unobase:up` before its `dev`; a backend in another package names the project's: `"dependsOn": ["my-app#unobase:up"]`.
+- **Ports:** each project of the workspace gets its own block ([Nx](#nx), "Ports": the same for any monorepo).
+- Tested with Turborepo 2 (create-turbo, npm): unobase-tests' testcase8.
 
 ## Creating SQL files
 
