@@ -16,9 +16,9 @@ import {
   addEnvironment,
   checkEnvironments,
   type Config,
+  composePorts,
   localSettings,
   parseProjectText,
-  servicePorts,
   setTopLevel,
 } from '../src/config.ts';
 
@@ -27,13 +27,22 @@ const config = (text: string): Config => checkProjectFile(parseProjectText(text)
 test("local: what the backend gets, this machine's variables winning; the services' ports", () => {
   const shop = config(`
 project: shop
-ports: 10300
 environments:
   local:
     storage:
       type: s3
+      s3:
+        endpoint: http://localhost:10303
     db:
+      port: 10302
       app-password: \${SHOP_LOCAL_PASSWORD:from-default}
+    email:
+      smtp:
+        port: 10306
+    services:
+      s3-console: 10304
+      mailpit: 10305
+      keycloak: 10307
 `);
   const local = localSettings(shop, { UB_STORAGE_TYPE: 'local', UB_ENV: 'staging', OTHER: 'x' });
   assert.equal(local['UB_DB_PORT'], '10302');
@@ -42,21 +51,21 @@ environments:
   assert.equal(local['UB_ENV'], undefined, 'not a setting');
   assert.equal(local['OTHER'], undefined);
   // No local block: still what this machine needs.
-  assert.equal(localSettings(config('project: shop\nports: 10300\n'), {})['UB_DB_NAME'], 'shop');
-  assert.deepEqual(servicePorts(shop), {
-    UB_FRONTEND_PORT: '10300',
-    UB_S3_PORT: '10303',
-    UB_S3_CONSOLE_PORT: '10304',
-    UB_MAIL_PORT: '10305',
-    UB_KEYCLOAK_PORT: '10307',
-  });
+  const bare = config('project: shop\n');
+  assert.equal(localSettings(bare, {})['UB_DB_NAME'], 'shop');
+  // Docker Compose: the services' ports as written; RustFS's S3 port is its endpoint's.
+  assert.deepEqual(composePorts(shop, local), { UB_S3_PORT: '10303' });
+  assert.throws(
+    () => composePorts(bare, localSettings(bare, {})),
+    /environments\.local in unobase\.yaml: db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
+  );
 });
 
 test('environments and seeds folders: each has the other', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-'));
   try {
     for (const folder of ['shared', 'local', 'staging']) mkdirSync(join(dir, 'seeds', folder), { recursive: true });
-    const base = 'project: shop\nports: 10300\n';
+    const base = 'project: shop\n';
     assert.throws(
       () => checkEnvironments(config(base), dir),
       /seeds\/staging\/ has no environment.*environments\.staging/,
@@ -75,14 +84,11 @@ test('unobase.yaml changed by commands: backend, a new environment, its comments
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-'));
   try {
     const file = join(dir, 'unobase.yaml');
-    writeFileSync(
-      file,
-      '# The project.\nproject: shop\nports: 10300\n\n# Its environments.\nenvironments:\n  local:\n',
-    );
+    writeFileSync(file, '# The project.\nproject: shop\n\n# Its environments.\nenvironments:\n  local:\n');
     setTopLevel(dir, 'backend', 'api');
     assert.equal(
       readFileSync(file, 'utf8'),
-      '# The project.\nproject: shop\nports: 10300\nbackend: api\n\n# Its environments.\nenvironments:\n  local:\n',
+      '# The project.\nproject: shop\nbackend: api\n\n# Its environments.\nenvironments:\n  local:\n',
     );
     setTopLevel(dir, 'backend', 'api-server');
     assert.match(readFileSync(file, 'utf8'), /\nbackend: api-server\n\n# Its environments\./);

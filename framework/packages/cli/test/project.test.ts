@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { findProject, loadProject, workspaceRoot } from '../src/project.ts';
 
-const CONFIG = 'project: shop\nports: 10300\n';
+const CONFIG = 'project: shop\n';
 
 function withProject(files: Record<string, string>, check: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
@@ -29,15 +29,15 @@ test('the project is found from a folder inside it; its local settings come from
     assert.equal(project.unobase, join(dir, 'unobase'));
     assert.equal(project.db, join(dir, 'unobase', 'db'));
     assert.equal(project.name, 'shop');
-    assert.equal(project.env['UB_DB_PORT'], '10302');
-    assert.equal(project.env['UB_S3_PORT'], '10303');
+    assert.equal(project.env['UB_DB_NAME'], 'shop');
     assert.equal(project.configFile, join(dir, 'unobase', 'unobase.yaml'));
     assert.ok(!existsSync(join(dir, 'unobase', '.env')), 'no file written');
     writeFileSync(
       join(dir, 'unobase', 'unobase.yaml'),
-      `${CONFIG}environments:\n  local:\n    storage:\n      type: s3\n`,
+      `${CONFIG}environments:\n  local:\n    db:\n      port: 10302\n    storage:\n      type: s3\n`,
     );
     assert.equal(findProject(dir).env['UB_STORAGE_TYPE'], 's3');
+    assert.equal(findProject(dir).env['UB_DB_PORT'], '10302', 'the port as written');
     // From unobase/ too: the project is the folder above it.
     assert.equal(findProject(join(dir, 'unobase')).dir, dir);
   });

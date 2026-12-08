@@ -42,7 +42,6 @@ test('each key has its variable, by the rule; every variable is different', () =
 test('an environment: its block as variables, lists comma-separated, every value as written', () => {
   const shop = project(`
 project: shop
-ports: 10300
 environments:
   production:
     app-url: https://shop.example.com
@@ -75,16 +74,26 @@ environments:
   });
 });
 
-test('local: what this machine needs, from the name and the ports, then its block', () => {
+test('local: what this machine needs, from the name, then its block, its ports as written', () => {
   const shop = project(`
 project: my-shop
-ports: 10300
 environments:
   local:
+    app-url: http://localhost:10300
+    server:
+      port: 10301
+    db:
+      port: 10302
     storage:
       type: s3
+      s3:
+        endpoint: http://localhost:10303
     email:
       from: My Shop <shop@localhost>
+      smtp:
+        port: 10306
+    services:
+      mailpit: 10305
 `);
   const local = environmentVariables(shop, 'local', {});
   assert.equal(local['UB_SERVER_PORT'], '10301');
@@ -92,13 +101,15 @@ environments:
   assert.equal(local['UB_DB_NAME'], 'my_shop');
   assert.equal(local['UB_DB_APP_USER'], 'my_shop_app');
   assert.equal(local['UB_APP_URL'], 'http://localhost:10300');
+  assert.equal(local['UB_CORS_ORIGINS'], 'http://localhost:10300', "app-url's origin");
   assert.equal(local['UB_STORAGE_S3_ENDPOINT'], 'http://localhost:10303');
   assert.equal(local['UB_STORAGE_S3_BUCKET'], 'my-shop');
   assert.equal(local['UB_EMAIL_SMTP_PORT'], '10306');
+  assert.equal(local['UB_SERVICES_MAILPIT'], '10305');
   assert.equal(local['UB_STORAGE_TYPE'], 's3');
   assert.equal(local['UB_EMAIL_FROM'], 'My Shop <shop@localhost>');
   // Nothing worked out for another environment.
-  const other = project('project: shop\nports: 10300\nenvironments:\n  staging:\n');
+  const other = project('project: shop\nenvironments:\n  staging:\n');
   assert.deepEqual(environmentVariables(other, 'staging', {}), {});
   assert.deepEqual(
     problems(() => environmentVariables(other, 'qa', {})),
@@ -109,7 +120,6 @@ environments:
 test('${NAME} and ${NAME:default}: from the environment; a missing one is named', () => {
   const shop = project(`
 project: shop
-ports: 10300
 environments:
   production:
     app-url: \${APP_URL:https://shop.example.com}
@@ -141,14 +151,21 @@ environments:
   assert.equal(environmentVariables(shop, 'production', null)['UB_DB_APP_PASSWORD'], '${SHOP_DB_PASSWORD}');
 });
 
-test('the file is checked: unknown keys and settings, shapes, names, ports', () => {
-  const base = 'project: shop\nports: 10300\n';
+test('the file is checked: unknown keys and settings, shapes, names; the services local only', () => {
+  const base = 'project: shop\n';
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
-    ['unobase.yaml: unknown key "port" (known: project, ports, backend, api-types, environments)'],
+    ['unobase.yaml: unknown key "port" (known: project, backend, api-types, environments)'],
   );
-  assert.match(problems(() => project('project: Shop\nports: 10300'))[0]!, /project must be/);
-  assert.match(problems(() => project('project: shop\nports: 10350'))[0]!, /ports must be the first port/);
+  assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
+  assert.match(
+    problems(() => project('project: shop\nports: 10300'))[0]!,
+    /ports: each port is written in environments\.local/,
+  );
+  assert.deepEqual(
+    problems(() => project(`${base}environments:\n  staging:\n    services:\n      mailpit: 8025`)),
+    ["unobase.yaml: environments.staging.services: local only (this machine's services)"],
+  );
   assert.deepEqual(
     problems(() =>
       project(`${base}environments:
@@ -183,7 +200,6 @@ test('the file is checked: unknown keys and settings, shapes, names, ports', () 
 test('what a deployment lacks, as keys', () => {
   const shop = project(`
 project: shop
-ports: 10300
 environments:
   production:
     app-url: https://shop.example.com
@@ -217,9 +233,13 @@ test('the backend reads its environment from the file; a variable wins', () => {
     writeFileSync(
       file,
       `project: shop
-ports: 10300
 environments:
   local:
+    app-url: http://localhost:10300
+    server:
+      port: 10301
+    db:
+      port: 10302
     auth:
       two-factor:
         enabled: true
@@ -239,6 +259,7 @@ environments:
     const local = loadConfig({}, fileSettings(file, {}));
     assert.equal(local.environment, 'local');
     assert.equal(local.port, 10301);
+    assert.equal(local.db.port, 10302);
     assert.equal(local.db.location, join(dir, 'unobase', 'db'));
     assert.equal(local.db.name, 'shop');
     assert.ok(local.auth.twoFactor);
@@ -271,6 +292,16 @@ test('the schema: every setting, by section, with its variable', () => {
     'rp-name',
   ]);
   assert.equal(block['properties'].db.properties.ssl.default, 'disable');
+  // The local services: in local only.
+  assert.equal(block['properties'].services, undefined);
+  const local = (schema.properties.environments as unknown as { properties: { local: Record<string, any> } }).properties
+    .local;
+  assert.deepEqual(Object.keys(local['properties'].services.properties), [
+    's3-console',
+    'mailpit',
+    'keycloak',
+    'admin',
+  ]);
 });
 
 test('db.ssl and db.pool-size; storage.s3.path-style', () => {

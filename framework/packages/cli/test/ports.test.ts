@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { createProject, createStandalone } from '../src/create.ts';
+import { findProject } from '../src/project.ts';
+import {
+  checkBlock,
+  freeBlock,
+  parseBlock,
+  type PortsInUse,
+  portsInUse,
+  projectPorts,
+  repositoryPorts,
+} from '../src/ports.ts';
+
+const FREE: PortsInUse = () => [];
+/** 10200-10208 busy, as if another project ran there. */
+const BUSY_10200: PortsInUse = (ports) => ports.filter((p) => p >= 10200 && p <= 10208);
+
+test('a block: a multiple of 100, from 10100 to 65400', () => {
+  assert.equal(parseBlock('10700'), 10700);
+  for (const bad of ['10750', '10000', '65500', 'x', '10700.0', '']) {
+    assert.throws(() => parseBlock(bad), /is not a port block/, bad);
+  }
+});
+
+test("the first free block: none of its ports another project's, none in use", () => {
+  const taken = new Map([[10102, 'projects/demo']]);
+  assert.equal(freeBlock(taken, FREE), 10200);
+  assert.equal(freeBlock(taken, BUSY_10200), 10300, 'its ports in use: the next one');
+  assert.equal(freeBlock(new Map(), FREE), 10100);
+  assert.equal(freeBlock(taken, FREE, 10500), 10600, "after the repository's highest");
+  assert.throws(
+    () => checkBlock(10100, taken, FREE),
+    /ports 10100-10199: projects\/demo has 10102\. Choose another block/,
+  );
+  assert.throws(() => checkBlock(10200, taken, BUSY_10200), /in use on this machine: 10200, 10201/);
+  checkBlock(10900, taken, FREE);
+});
+
+test('ports in use: a port something listens on is found', async () => {
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(0, done));
+  const busy = (server.address() as { port: number }).port;
+  try {
+    assert.deepEqual(portsInUse([busy]), [busy]);
+  } finally {
+    server.close();
+  }
+});
+
+test("a project's ports: the frontend's, the backend's, the services'", () => {
+  assert.deepEqual(
+    projectPorts({
+      UB_APP_URL: 'http://localhost:10300',
+      UB_SERVER_PORT: '10301',
+      UB_DB_PORT: '10302',
+      UB_STORAGE_S3_ENDPOINT: 'http://localhost:10303',
+      UB_SERVICES_S3_CONSOLE: '10304',
+      UB_SERVICES_MAILPIT: '10305',
+      UB_EMAIL_SMTP_PORT: '10306',
+      UB_SERVICES_KEYCLOAK: '10307',
+      UB_SERVICES_ADMIN: '10308',
+      UB_DB_NAME: 'shop',
+    }).sort(),
+    [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307, 10308],
+  );
+});
+
+test('create: every port written in local, from the first free block, or --ports', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ub-ports-'));
+  try {
+    writeFileSync(join(root, 'package.json'), '{ "workspaces": [] }\n');
+    const port = (name: string) => findProject(join(root, 'projects', name)).env['UB_SERVER_PORT'];
+    createProject(root, 'one', undefined, { inUse: BUSY_10200 });
+    // Nothing else in the repository, 10100 free.
+    assert.equal(port('one'), '10101');
+    const local = findProject(join(root, 'projects', 'one')).env;
+    assert.deepEqual(
+      [local['UB_APP_URL'], local['UB_DB_PORT'], local['UB_EMAIL_SMTP_PORT'], local['UB_STORAGE_S3_ENDPOINT']],
+      ['http://localhost:10100', '10102', '10106', 'http://localhost:10103'],
+    );
+    assert.deepEqual(
+      [
+        local['UB_SERVICES_S3_CONSOLE'],
+        local['UB_SERVICES_MAILPIT'],
+        local['UB_SERVICES_KEYCLOAK'],
+        local['UB_SERVICES_ADMIN'],
+      ],
+      ['10104', '10105', '10107', '10108'],
+    );
+    createProject(root, 'two', undefined, { inUse: BUSY_10200 });
+    assert.equal(port('two'), '10301', '10200 in use');
+    createProject(root, 'three', undefined, { ports: '10900', inUse: FREE });
+    assert.equal(port('three'), '10901');
+    assert.throws(
+      () => createProject(root, 'four', undefined, { ports: '10300', inUse: FREE }),
+      /projects\/two has 10300/,
+    );
+    assert.equal(repositoryPorts(join(root, 'projects')).get(10905), 'projects/three');
+    // A project of its own: the first block free on this machine.
+    mkdirSync(join(root, 'elsewhere'));
+    const own = createStandalone(join(root, 'elsewhere'), 'mine', undefined, undefined, {
+      inUse: (ports) => ports.filter((p) => p < 10200),
+    });
+    assert.equal(own.project.number, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('ports changed by hand in unobase.yaml: used at once; two projects of the repository never share one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ub-ports-'));
+  try {
+    writeFileSync(join(root, 'package.json'), '{ "workspaces": [] }\n');
+    mkdirSync(join(root, 'framework', 'packages', 'core'), { recursive: true });
+    writeFileSync(join(root, 'framework', 'packages', 'core', 'package.json'), '{}\n');
+    const projects = join(root, 'projects');
+    createProject(root, 'one', undefined, { inUse: FREE });
+    createProject(root, 'two', undefined, { inUse: FREE });
+    const file = findProject(join(projects, 'two')).configFile;
+    const setDbPort = (from: number, to: number) =>
+      writeFileSync(file, readFileSync(file, 'utf8').replace(`      port: ${from}\n`, `      port: ${to}\n`));
+    setDbPort(10202, 10502);
+    assert.equal(findProject(join(projects, 'two')).env['UB_DB_PORT'], '10502');
+    setDbPort(10502, 10102);
+    assert.throws(
+      () => findProject(join(projects, 'two')),
+      /ports 10102: projects\/one has them too, so they clash\. Change them in environments\.local of /,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

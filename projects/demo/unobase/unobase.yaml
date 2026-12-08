@@ -4,17 +4,34 @@
 # storage.type is UB_STORAGE_TYPE.
 
 project: demo
-# The project's 100 ports, from this one: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5
-# (SMTP +6), Keycloak +7, admin +8.
-ports: 10100
 
 # Named like their db/seeds/<name>/ folders; the backend runs with the one UB_ENV names (local by default).
 environments:
-  # This machine: unobase works out the rest from project and ports (the database and its accounts, the ports, Mailpit,
-  # RustFS), and the backend runs in dev mode.
+  # This machine: its ports below; the rest is worked out from the project's name (the database and its accounts,
+  # Mailpit, RustFS), and the backend runs in dev mode.
   local:
+    # Its ports, chosen by unobase create: change any (two projects never share one).
+    app-url: http://localhost:10100      # the frontend
+    server:
+      port: 10101
+    db:
+      port: 10102
+    # Files: local (disk, the default) or s3 (here: RustFS). Upload limits (docs/storage.md): max-file-size-mb (default
+    # 10), allowed-types, e.g. [image/*, application/pdf]. public-url: where browsers read public files (profile
+    # pictures) without the backend, e.g. http://localhost:10103/demo-public.
+    storage:
+      # type: s3
+      s3:
+        endpoint: http://localhost:10103   # RustFS
+    services:
+      s3-console: 10104
+      mailpit: 10105                    # its page, the emails
+      keycloak: 10107
+      admin: 10108                      # unobase admin
     email:
       from: Unobase Demo <no-reply@demo.localhost>
+      smtp:
+        port: 10106                     # Mailpit
     auth:
       # Login with a code sent by email (docs/passwordless.md); an unknown address gets its account (signup).
       email-login:
@@ -51,11 +68,6 @@ environments:
       # projects/shop.
       # login-server: true
 
-    # Files: local (disk, the default) or s3 (here: RustFS). Upload limits (docs/storage.md): max-file-size-mb (default
-    # 10), allowed-types, e.g. [image/*, application/pdf]. public-url: where browsers read public files (profile
-    # pictures) without the backend, e.g. http://localhost:10103/demo-public.
-    # storage:
-    #   type: s3
 
     # Frontend on another origin than the backend (docs/deployment.md): the backend's URL. Empty: the same origin (the
     # frontend's server forwards the API paths).

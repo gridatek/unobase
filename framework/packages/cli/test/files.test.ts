@@ -48,7 +48,7 @@ test('creates the file in the project, once per name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
     mkdirSync(join(dir, 'unobase', 'db', 'migrations'), { recursive: true });
-    writeFileSync(join(dir, 'unobase', 'unobase.yaml'), 'project: shop\nports: 10300\n');
+    writeFileSync(join(dir, 'unobase', 'unobase.yaml'), 'project: shop\n');
     writeFileSync(join(dir, 'unobase', 'db', 'migrations', 'V1__create_auth.sql'), '');
     const project = loadProject(dir);
 

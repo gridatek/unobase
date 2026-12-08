@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { backendChoice, FRAMEWORKS, newBackend, PIECES } from './backend.ts';
 import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
+import { port } from './template.ts';
 import {
   command as pmCommand,
   packageManagerOption,
@@ -34,8 +35,9 @@ const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
   create <name>         <name>/: unobase/ (unobase.yaml: the configuration; db/: the SQL), the backend (as new backend makes it).
-                        The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
-                        ports; elsewhere: its own repository. Takes new backend's options, and
+                        The frontend is yours. Inside the Unobase repository: projects/<name>; elsewhere: its own
+                        repository. Its ports: the first free ones, or --ports <block> (e.g. 10700).
+                        Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
 
 Run a project (in its folder, or with --project <folder>):
@@ -44,7 +46,7 @@ Run a project (in its folder, or with --project <folder>):
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
   dev                   up, then run the backend with dev mode on, restarted on code changes
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
-                        backend and the admin frontend, at http://localhost:<port ending in 08>/admin/
+                        backend and the admin frontend, at http://localhost:<services.admin>/admin/
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.yaml's api-types,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
   config [--env <name>] [--format text|json]
@@ -90,6 +92,7 @@ async function main(argv: string[]): Promise<number> {
       dir: { type: 'string' },
       env: { type: 'string' },
       format: { type: 'string' },
+      ports: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -130,7 +133,7 @@ async function main(argv: string[]): Promise<number> {
       const backend = backendChoice(values);
       const root = workspaceRoot(process.cwd());
       if (root) {
-        const created = createProject(root, name, backend);
+        const created = createProject(root, name, backend, { ports: values.ports });
         const n = created.project.number;
         console.log(`Created projects/${name} (project number ${n}, ports ${10000 + n * 100}-${10099 + n * 100}).`);
         console.log(`Changed ${created.changed.join(', ')} so its backend builds in this repository.`);
@@ -145,8 +148,11 @@ async function main(argv: string[]): Promise<number> {
             `${running.unsupported} isn't supported yet: the project uses npm (--package-manager ${PACKAGE_MANAGERS.join('|')}).`,
           );
         }
-        createStandalone(process.cwd(), name, backend, pm);
-        console.log(`Created ${name}/ (ports 10100-10199, in its unobase/unobase.yaml; package manager: ${pm.name}).`);
+        const created = createStandalone(process.cwd(), name, backend, pm, { ports: values.ports });
+        const block = port(created.project, 0);
+        console.log(
+          `Created ${name}/ (ports ${block}-${block + 99}, in its unobase/unobase.yaml; package manager: ${pm.name}).`,
+        );
         console.log('Next:');
         console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
       }

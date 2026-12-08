@@ -485,7 +485,7 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
   const p: NewProject = {
     name: project.name,
     id: project.name.replaceAll('-', '_'),
-    number: (project.config.ports - 10000) / 100,
+    number: 0, // The backend's files have no port: they are the project's, in its unobase.yaml.
     layout: inRepository ? 'repository' : 'standalone',
     packageManager: inRepository ? NPM : projectPackageManager(project.dir),
     folder: basename(project.unobase),

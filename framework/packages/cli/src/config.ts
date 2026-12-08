@@ -76,16 +76,39 @@ export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.e
   }
 }
 
-/** The ports of the local services, from the project's block: what Docker Compose publishes them on. */
-export function servicePorts(config: Pick<Config, 'ports'>): Record<string, string> {
-  const port = (offset: number) => String(config.ports + offset);
-  return {
-    UB_FRONTEND_PORT: port(0),
-    UB_S3_PORT: port(3),
-    UB_S3_CONSOLE_PORT: port(4),
-    UB_MAIL_PORT: port(5),
-    UB_KEYCLOAK_PORT: port(7),
-  };
+/** The port of a local URL (`http://localhost:10303` → 10303), or undefined. */
+export function urlPort(url: string | undefined): number | undefined {
+  if (!url) return undefined;
+  try {
+    const { port, protocol } = new URL(url);
+    return port ? Number(port) : protocol === 'https:' ? 443 : 80;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The local keys Docker Compose publishes the services on, by their variable. */
+const COMPOSE_PORTS = [
+  'UB_DB_PORT',
+  'UB_EMAIL_SMTP_PORT',
+  'UB_STORAGE_S3_ENDPOINT',
+  'UB_SERVICES_S3_CONSOLE',
+  'UB_SERVICES_MAILPIT',
+  'UB_SERVICES_KEYCLOAK',
+];
+
+/**
+ * What Docker Compose publishes the services on, from the local settings: their ports as written in
+ * environments.local (RustFS's S3 port is its endpoint's). A CliError naming the keys missing.
+ */
+export function composePorts(config: Config, settings: Record<string, string>): Record<string, string> {
+  const missing = COMPOSE_PORTS.filter((variable) => !settings[variable]).map((variable) => settingOf(variable)!.key);
+  if (missing.length > 0) {
+    throw new CliError(
+      `environments.local in ${config.file}: ${missing.join(', ')} missing: this machine's ports, one each (unobase create writes them)`,
+    );
+  }
+  return { UB_S3_PORT: String(urlPort(settings['UB_STORAGE_S3_ENDPOINT'])) };
 }
 
 /**
@@ -116,7 +139,7 @@ export function checkEnvironments(config: Config, db: string): void {
   }
 }
 
-/** Sets a top-level key of unobase.yaml (`backend: api-server`), after `ports`, keeping the rest of the file as is. */
+/** Sets a top-level key of unobase.yaml (`backend: api-server`), after `project`, keeping the rest of the file as is. */
 export function setTopLevel(unobase: string, key: string, value: string): void {
   const file = configFile(unobase);
   const lines = readFileSync(file, 'utf8').split('\n');
@@ -125,8 +148,8 @@ export function setTopLevel(unobase: string, key: string, value: string): void {
   if (existing >= 0) {
     lines[existing] = line;
   } else {
-    const ports = lines.findIndex((l) => l.startsWith('ports:'));
-    lines.splice(ports + 1, 0, line);
+    const project = lines.findIndex((l) => l.startsWith('project:'));
+    lines.splice(project + 1, 0, line);
   }
   writeFileSync(file, lines.join('\n'));
 }

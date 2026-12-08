@@ -11,21 +11,20 @@
  *
  * Like a project's backend, it reads the project's unobase.yaml (docs/configuration.md), named by UB_CONFIG_FILE:
  * unobase admin gives it the project's, nx serve the demo's; or only its environment variables. Its port:
- * UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
+ * services.admin in its local environment (10108 for the demo), or UB_SERVICES_ADMIN.
  */
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import { createBackend } from '@unobase/core';
-import { readProjectFile } from '@unobase/core/settings';
+import { fileSettings } from '@unobase/core/settings';
 import { serve, unobase } from '@unobase/hono';
 import { Hono } from 'hono';
 
-// The project's block (10100 for the demo): the admin backend's port ends in 08. Without the file, from the database's
-// port, 2 into the block.
+// Its port: environments.local's services.admin in the project's unobase.yaml (10108 for the demo), or
+// UB_SERVICES_ADMIN; else the backend's own (server.port).
 const file = process.env['UB_CONFIG_FILE'];
-const dbPort = process.env['UB_DB_PORT'];
-const block = file ? readProjectFile(file).ports : dbPort ? Number(dbPort) - 2 : undefined;
-const port = process.env['UB_ADMIN_BACKEND_PORT'] || (block ? String(block + 8) : undefined);
+const settings = file ? fileSettings(file, process.env) : {};
+const port = process.env['UB_SERVICES_ADMIN'] || settings['UB_SERVICES_ADMIN'];
 
 const backend = await createBackend({
   // Its port is the admin backend's, not the project backend's.

@@ -1,0 +1,136 @@
+/**
+ * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its unobase.yaml's
+ * environments.local (the frontend's, the backend's, the database's, the services'), and changed there by the
+ * developer. `unobase create` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
+ * one --ports gives.
+ *
+ * A block is free when no other project of the repository uses one of its ports, and none is in use on this machine.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { readProjectFile } from '@unobase/core/settings';
+
+import { CONFIG_FILES, localSettings, urlPort } from './config.ts';
+import { CliError } from './errors.ts';
+
+export const FIRST_BLOCK = 10100;
+export const LAST_BLOCK = 65400;
+
+/** The ports of a block the project's apps and services listen on: frontend +0 … admin +8. */
+export const BLOCK_PORTS = 9;
+
+/** Which of these ports something listens on now. */
+export type PortsInUse = (ports: number[]) => number[];
+
+/**
+ * The ports of this list something listens on, on this machine: each is tried, in a short Node process (so the CLI
+ * stays synchronous). Docker's published ports count, running or not yet stopped.
+ */
+export const portsInUse: PortsInUse = (ports) => {
+  const script = `
+    import { createServer } from 'node:net';
+    const busy = [];
+    for (const port of process.argv.slice(1).map(Number)) {
+      await new Promise((done) => {
+        const server = createServer();
+        server.once('error', () => { busy.push(port); done(); });
+        server.listen(port, () => server.close(done));
+      });
+    }
+    console.log(JSON.stringify(busy));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script, ...ports.map(String)], {
+    encoding: 'utf8',
+  });
+  if (run.status !== 0) return [];
+  return JSON.parse(run.stdout.trim() || '[]') as number[];
+};
+
+/** A block as given (`--ports 10700`): a multiple of 100, from 10100 to 65400. */
+export function parseBlock(value: string): number {
+  const block = Number(value);
+  if (!/^\d+$/.test(value) || block % 100 !== 0 || block < FIRST_BLOCK || block > LAST_BLOCK) {
+    throw new CliError(`ports: ${value} is not a port block: a multiple of 100, from ${FIRST_BLOCK} to ${LAST_BLOCK}.`);
+  }
+  return block;
+}
+
+/** The ports a project uses on this machine: its frontend's (app-url), the backend's, and its services'. */
+export function projectPorts(settings: Record<string, string>): number[] {
+  const ports = [urlPort(settings['UB_APP_URL']), urlPort(settings['UB_STORAGE_S3_ENDPOINT'])];
+  for (const variable of [
+    'UB_SERVER_PORT',
+    'UB_DB_PORT',
+    'UB_EMAIL_SMTP_PORT',
+    'UB_SERVICES_S3_CONSOLE',
+    'UB_SERVICES_MAILPIT',
+    'UB_SERVICES_KEYCLOAK',
+    'UB_SERVICES_ADMIN',
+  ]) {
+    ports.push(settings[variable] ? Number(settings[variable]) : undefined);
+  }
+  return [...new Set(ports.filter((port): port is number => port !== undefined && port > 0))];
+}
+
+/** The ports of the projects in `projectsDir` (the repository's projects/), but `except`'s: port → its folder. */
+export function repositoryPorts(projectsDir: string, except?: string): Map<number, string> {
+  const taken = new Map<number, string>();
+  if (!existsSync(projectsDir)) return taken;
+  for (const entry of readdirSync(projectsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(projectsDir, entry.name);
+    if (except && resolve(dir) === resolve(except)) continue;
+    for (const folder of readdirSync(dir, { withFileTypes: true })) {
+      if (!folder.isDirectory()) continue;
+      const file = CONFIG_FILES.map((name) => join(dir, folder.name, name)).find((f) => existsSync(f));
+      if (!file) continue;
+      try {
+        for (const port of projectPorts(localSettings(readProjectFile(file), {}))) {
+          taken.set(port, `projects/${entry.name}`);
+        }
+      } catch {
+        // Not readable: its own commands say why.
+      }
+    }
+  }
+  return taken;
+}
+
+/** Why this block can't be the project's, or null: a port another project has, or one in use now. */
+function problem(block: number, taken: Map<number, string>, inUse: PortsInUse): string | null {
+  const ports = Array.from({ length: BLOCK_PORTS }, (_, i) => block + i);
+  const other = ports.find((port) => taken.has(port));
+  if (other !== undefined) return `${taken.get(other)} has ${other}`;
+  const busy = inUse(ports);
+  return busy.length > 0 ? `in use on this machine: ${busy.join(', ')}` : null;
+}
+
+/** Checks a block the developer chose: a CliError saying why it can't be. */
+export function checkBlock(block: number, taken: Map<number, string>, inUse: PortsInUse = portsInUse): void {
+  const why = problem(block, taken, inUse);
+  if (why) throw new CliError(`ports ${block}-${block + 99}: ${why}. Choose another block.`);
+}
+
+/** The first free block after `after` (the block of the repository's highest port; for a project of its own, none). */
+export function freeBlock(
+  taken: Map<number, string>,
+  inUse: PortsInUse = portsInUse,
+  after = FIRST_BLOCK - 100,
+): number {
+  for (let block = after + 100; block <= LAST_BLOCK; block += 100) {
+    if (!problem(block, taken, inUse)) return block;
+  }
+  throw new CliError(`No free port block after ${after}: choose one with --ports <block>.`);
+}
+
+/** In the repository: refuses two projects with a port in common (each command, for the project it runs on). */
+export function checkRepositoryPorts(projectDir: string, ports: number[], projectsDir: string, file: string): void {
+  const taken = repositoryPorts(projectsDir, projectDir);
+  const clashes = ports.filter((port) => taken.has(port));
+  if (clashes.length > 0) {
+    throw new CliError(
+      `ports ${clashes.join(', ')}: ${taken.get(clashes[0]!)} has them too, so they clash. Change them in environments.local of ${file}.`,
+    );
+  }
+}

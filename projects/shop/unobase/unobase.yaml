@@ -5,14 +5,29 @@
 # One of the company's apps: its users log in on accounts (projects/accounts, docs/login-server.md).
 
 project: shop
-# The project's 100 ports, from this one: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5
-# (SMTP +6), Keycloak +7, admin +8.
-ports: 10300
 
 # Named like their db/seeds/<name>/ folders; the backend runs with the one UB_ENV names (local by default).
 environments:
-  # This machine: unobase works out the rest from project and ports. accounts runs on 10201.
+  # This machine: its ports below; the rest is worked out from the project's name (the database and its accounts,
+  # Mailpit, RustFS), and the backend runs in dev mode.
   local:
+    # Its ports, chosen by unobase create: change any (two projects never share one).
+    app-url: http://localhost:10300      # the frontend
+    server:
+      port: 10301
+    db:
+      port: 10302
+    email:
+      smtp:
+        port: 10306                     # Mailpit
+    storage:
+      s3:
+        endpoint: http://localhost:10303   # RustFS
+    services:
+      s3-console: 10304
+      mailpit: 10305                    # its page, the emails
+      keycloak: 10307
+      admin: 10308                      # unobase admin
     # External mode (docs/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
     # with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
     # are made for this app's API, its URL (audience).

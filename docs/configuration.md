@@ -1,6 +1,6 @@
 # Configuration: Ports & Environment Variables
 
-> Status: built for the demo (project 1). Giving each new project its number and port block comes with the `unobase` CLI ([architecture.md](architecture.md#later)).
+> Status: built. `unobase create` chooses each project's ports; they are written in its `unobase.yaml`.
 
 See also: [architecture.md](architecture.md) · [development-and-testing.md](development-and-testing.md)
 
@@ -8,27 +8,34 @@ A monorepo can contain **many projects**, and a developer may run several at the
 
 ## Ports
 
-Each project gets a **project number** (1, 2, 3…) when it is created, and its own **block of ports** derived from it, written in its `unobase.yaml` (`ports: 10200`):
+**Every port is written** in the project's `unobase.yaml`, in `environments.local`: the frontend's (`app-url`), the backend's, the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
 
-```text
-base = 10000 + project number × 100
+```yaml
+environments:
+  local:
+    app-url: http://localhost:10100       # the frontend
+    server:
+      port: 10101
+    db:
+      port: 10102
+    email:
+      smtp:
+        port: 10106                       # Mailpit
+    storage:
+      s3:
+        endpoint: http://localhost:10103  # RustFS
+    services:                             # this machine's other services: local only
+      s3-console: 10104
+      mailpit: 10105                      # its page, the emails
+      keycloak: 10107                     # unobase compose --profile keycloak
+      admin: 10108                        # unobase admin
 ```
 
-| Service | Port | Project 1 | Project 2 |
-|---|---|---|---|
-| `frontend` | base + 0 | 10100 | 10200 |
-| `backend` | base + 1 | 10101 | 10201 |
-| PostgreSQL | base + 2 | 10102 | 10202 |
-| RustFS (S3 API) | base + 3 | 10103 | 10203 |
-| RustFS (console) | base + 4 | 10104 | 10204 |
-| Mailpit web ([email](email.md)) | base + 5 | 10105 | 10205 |
-| Mailpit SMTP | base + 6 | 10106 | 10206 |
-| Keycloak (`--profile keycloak`, [social login](social-login.md#the-demo); `UB_KEYCLOAK_PORT`) | base + 7 | 10107 | 10207 |
-| The framework's admin backend ([admin](admin.md)) | base + 8 | 10108 | 10208 |
+**`unobase create` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose with `--ports <block>` (`unobase create my-app --ports 10700`).
 
-- **Predictable:** project 2's backend is always on `10201`.
-- **No clashes:** all projects can run at the same time.
+- **No clashes:** in this repository, every command refuses a project with a port another one has.
 - **Only host ports change.** Inside Docker, services keep their standard ports (e.g. PostgreSQL stays on `5432` inside its container).
+- The frontend's own files (its dev server's port, its proxy) are the builder's to update.
 
 ## Docker names
 
@@ -44,10 +51,13 @@ Like Spring Boot's `application.yaml`: **one committed file per project, the onl
 ```yaml
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
 project: shop
-ports: 10300                          # the port block: 10300 to 10399
 
 environments:
-  local:                              # this machine: the rest is worked out
+  local:                              # this machine: its ports, the rest is worked out
+    app-url: http://localhost:10300
+    server:
+      port: 10301
+    # … the other ports (Ports, above)
     auth:
       mode: external
       external:
@@ -74,12 +84,11 @@ environments:
 | Key | What |
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes), and the base of the local names: database `shop`, accounts `shop_owner` and `shop_app`, bucket `shop` (dashes become underscores in PostgreSQL's names) |
-| `ports` | The first port of the project's block ([Ports](#ports)) |
 | `backend` | The backend `unobase dev` runs: `backend` by default (`unobase new backend --dir` writes it) |
 | `api-types` | `unobase api-types`: `out`, `name`, `endpoints` ([openapi.md](openapi.md)); the flags win |
 | `environments.<name>` | One environment's settings ([Every setting](#every-setting)) |
 
-- **Checked wherever it is read:** an unknown key, a wrong value or port block is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
+- **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
 - **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: every local password is a made-up one, worked out from the name.
 - **The name is Unobase's**, `unobase.yaml` (`unobase.yml` works too, both at once is refused), so tools find a project by it (an Nx plugin, later). The folder's is yours: any name works, `db/` next to the file. Renamed later, the backend's `src/main.ts` has the path (`config:`; `unobase new backend` writes the current name).
@@ -88,7 +97,7 @@ environments:
 
 Each environment is **complete on its own**: there is no shared block. Settings two environments have in common are written in both, on purpose: what production runs with is read in one place, and a change for one can't leak into another.
 
-- **`local`**, this machine, starts from what `project` and `ports` give: the ports, the database and its two accounts, the bucket and RustFS's keys, Mailpit, `app-url` and `cors-origins` (the frontend's port), a local `auth.secret`. Its block adds to it, or changes it. It may be left empty.
+- **`local`**, this machine, has its ports written ([Ports](#ports)), and starts from what `project` gives: the database's name and its two accounts, the bucket and RustFS's keys, Mailpit as the mail server, `cors-origins` (`app-url`'s origin), a local `auth.secret`. Its block adds to it, or changes it.
 - **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)) get **only what is written**. Nothing is worked out for them, so a forgotten setting can't become a local one (`localhost`).
 - **The backend runs with the one `UB_ENV` names**, `local` when unset.
 - **Environments and seeds go together:** each environment but `local` has its `db/seeds/<name>/` folder, and each seeds folder (but `shared/` and `local/`) its environment. `unobase new seed <name> --env qa` makes both.
@@ -200,6 +209,10 @@ The keys, their variables and defaults. Generated from the catalog in `@unobase/
 | `realtime.retention-hours` | `UB_REALTIME_RETENTION_HOURS` | `24` | How long events are kept for clients to resume. From 1 to 8760. |
 | `jobs.concurrency` | `UB_JOBS_CONCURRENCY` | `2` | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
 | `jobs.retention-days` | `UB_JOBS_RETENTION_DAYS` | `7` | Done and failed jobs are deleted after this many days. From 1 to 3650. |
+| `services.s3-console` | `UB_SERVICES_S3_CONSOLE` |  | local only: the port of RustFS's console (S3), on this machine. From 1 to 65535. |
+| `services.mailpit` | `UB_SERVICES_MAILPIT` |  | local only: the port of Mailpit's page, where this machine's emails are. From 1 to 65535. |
+| `services.keycloak` | `UB_SERVICES_KEYCLOAK` |  | local only: the port of Keycloak (unobase compose --profile keycloak), on this machine. From 1 to 65535. |
+| `services.admin` | `UB_SERVICES_ADMIN` |  | local only: the port of The admin backend and its page (unobase admin), on this machine. From 1 to 65535. |
 <!-- settings-table:end -->
 
 ### Variables of the machine
@@ -213,7 +226,7 @@ Not settings, so not in the file: where and how this process runs.
 | `UB_CONFIG_FILE` | The project's `unobase.yaml`, over the backend's `config` |
 | `UB_DB_LOCATION` | The project's `db/` folder: next to the file by default |
 | `UB_OPENAPI_FILE` | The backend's spec, its custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)): `openapi.yaml` next to the backend's `src/` (the generated `main.ts`'s default) |
-| `UB_FRONTEND_PORT`, `UB_S3_PORT`, `UB_S3_CONSOLE_PORT`, `UB_MAIL_PORT`, `UB_KEYCLOAK_PORT`, `UB_ADMIN_BACKEND_PORT` | Host ports of the local services, from the port block |
+| `UB_S3_PORT` | RustFS's S3 port, which the `unobase` command gives Docker Compose: `storage.s3.endpoint`'s, in `local` |
 | `UB_PROXY_URL` | `tools/serve-frontend.ts`: the backend it forwards the API paths to |
 
 Each example's `unobase/unobase.yaml` (`projects/demo`, `projects/shop`…) shows them in use; `unobase config` shows what its backend gets.

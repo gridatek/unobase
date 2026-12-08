@@ -192,7 +192,7 @@ test('in the repository: the packages from the workspaces', () => {
 });
 
 test('unobase new backend in a project: another folder, the workspaces and unobase.yaml', () => {
-  createStandalone(temp, 'my-app');
+  createStandalone(temp, 'my-app', undefined, undefined, { inUse: () => [] });
   const dir = join(temp, 'my-app');
   const project = loadProject(dir);
   assert.throws(() => newBackend(project, backendChoice({}), null), /backend\/ already exists/);
@@ -215,13 +215,13 @@ test('unobase new backend in a project: another folder, the workspaces and unoba
   assert.equal(after.devDependencies['@types/express'], '^5.0.6');
   assert.equal(after.dependencies['postgres'], '^4.3.0');
   assert.equal(JSON.parse(readFileSync(join(dir, 'api-server', 'package.json'), 'utf8')).dependencies['express'], '*');
-  assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^ports: 10100\nbackend: api-server$/m);
+  assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^project: my-app\nbackend: api-server$/m);
   assert.equal(loadProject(dir).config.backend, 'api-server');
   assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_OPENAPI_FILE/);
 });
 
 test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the workspace and the versions missing', () => {
-  createStandalone(temp, 'pnpm-app', undefined, { name: 'pnpm', version: '10.15.0' });
+  createStandalone(temp, 'pnpm-app', undefined, { name: 'pnpm', version: '10.15.0' }, { inUse: () => [] });
   const dir = join(temp, 'pnpm-app');
   const settingsFile = join(dir, 'pnpm-workspace.yaml');
   // The builder chose another version of a library, in the catalog: the new backend keeps it.

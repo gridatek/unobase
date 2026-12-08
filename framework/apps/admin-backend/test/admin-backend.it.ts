@@ -28,7 +28,7 @@ async function startAdminBackend(port: number, devMode: boolean): Promise<void> 
       ...process.env,
       ...db.env(),
       UB_CONFIG_FILE: join(demo, 'unobase', 'unobase.yaml'),
-      UB_ADMIN_BACKEND_PORT: String(port),
+      UB_SERVICES_ADMIN: String(port),
       UB_DEV_MODE: String(devMode),
       UB_JOBS_CONCURRENCY: '0',
     },

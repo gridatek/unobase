@@ -6,7 +6,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { checkEnvironments, CONFIG_FILES, type Config, localSettings, readConfig, servicePorts } from './config.ts';
+import { checkEnvironments, CONFIG_FILES, type Config, localSettings, readConfig } from './config.ts';
+import { checkRepositoryPorts, projectPorts } from './ports.ts';
 import { CliError } from './errors.ts';
 
 export { CliError } from './errors.ts';
@@ -116,7 +117,11 @@ export function loadProject(dir: string): Project {
   const config = readConfig(unobase);
   const db = join(unobase, 'db');
   checkEnvironments(config, db);
-  const env = { ...servicePorts(config), ...localSettings(config) };
+  const env = localSettings(config);
+  const root = workspaceRoot(dir);
+  if (root && resolve(dir).startsWith(resolve(root, 'projects'))) {
+    checkRepositoryPorts(dir, projectPorts(env), join(root, 'projects'), join(unobase, config.file));
+  }
   return { dir, unobase, db, name: config.project, config, configFile: join(unobase, config.file), env };
 }
 

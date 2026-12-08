@@ -6,14 +6,29 @@
 # ub_auth.register_client (shop, helpdesk, partner).
 
 project: accounts
-# The project's 100 ports, from this one: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5
-# (SMTP +6), Keycloak +7, admin +8.
-ports: 10200
 
 # Named like their db/seeds/<name>/ folders; the backend runs with the one UB_ENV names (local by default).
 environments:
-  # This machine: unobase works out the rest from project and ports.
+  # This machine: its ports below; the rest is worked out from the project's name (the database and its accounts,
+  # Mailpit, RustFS), and the backend runs in dev mode.
   local:
+    # Its ports, chosen by unobase create: change any (two projects never share one).
+    app-url: http://localhost:10200      # the frontend
+    server:
+      port: 10201
+    db:
+      port: 10202
+    email:
+      smtp:
+        port: 10206                     # Mailpit
+    storage:
+      s3:
+        endpoint: http://localhost:10203   # RustFS
+    services:
+      s3-console: 10204
+      mailpit: 10205                    # its page, the emails
+      keycloak: 10207
+      admin: 10208                      # unobase admin
     # Its own URL: the tokens' issuer is this + /auth, which the apps read.
     backend-url: http://localhost:10201
     auth:

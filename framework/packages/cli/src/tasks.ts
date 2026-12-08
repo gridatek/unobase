@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { environmentVariables, label, missingSettings, placeholders, settingOf } from '@unobase/core/settings';
 
-import { cliError } from './config.ts';
+import { cliError, composePorts } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, inFolder, type Project } from './project.ts';
@@ -58,7 +58,12 @@ export function composeCommand(
       project.unobase,
       ...files.filter((f, i) => i === 0 || existsSync(f)).flatMap((f) => ['--file', f]),
     ],
-    env: { ...project.env, UB_FRAMEWORK_SQL: frameworkSql, UB_DB_DIR: project.db },
+    env: {
+      ...project.env,
+      ...composePorts(project.config, project.env),
+      UB_FRAMEWORK_SQL: frameworkSql,
+      UB_DB_DIR: project.db,
+    },
   };
 }
 
@@ -335,9 +340,9 @@ function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.Pro
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
   // Like a project's backend, the admin backend reads the project's unobase.yaml (and so finds its db/), and its
-  // own port (the one of the project's block ending in 08), which UB_ADMIN_BACKEND_PORT changes.
-  const port = process.env['UB_ADMIN_BACKEND_PORT'] || String(Number(setting(project, 'UB_DB_PORT')) + 6);
-  const env = { ...projectEnv(project), UB_ADMIN_BACKEND_PORT: port };
+  // own port there: environments.local's services.admin.
+  const port = setting(project, 'UB_SERVICES_ADMIN');
+  const env = projectEnv(project);
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');

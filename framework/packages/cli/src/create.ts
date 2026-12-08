@@ -1,10 +1,11 @@
 /**
  * `unobase create <name>` (docs/cli.md): a new project, backend only. The frontend is the developer's, with the
  * TypeScript client. Two layouts:
- * - in the Unobase repository: projects/<name>, with the next free port block, built with the repository's framework;
+ * - in the Unobase repository: projects/<name>, with the next free ports (after the other projects'), built with
+ *   the repository's framework;
  * - anywhere else (standalone): <name>/, its own repository, using the @unobase packages from npm.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import {
@@ -18,8 +19,8 @@ import {
 } from './backend.ts';
 import { addToYaml, at, catalogFile } from './catalog.ts';
 import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
-import { CONFIG_FILES, parseProjectText } from './config.ts';
-import { CliError, unobaseFolder } from './project.ts';
+import { CliError } from './project.ts';
+import { checkBlock, FIRST_BLOCK, freeBlock, parseBlock, type PortsInUse, repositoryPorts } from './ports.ts';
 import { DOCS, type Layout, type NewProject, port, VERSION } from './template.ts';
 
 export { type Layout, type NewProject, VERSION } from './template.ts';
@@ -40,34 +41,24 @@ export function newProject(
   return { name, id: name.replaceAll('-', '_'), number, layout, packageManager };
 }
 
-/**
- * The next free project number: one more than the highest used by projects/* (the ports of their
- * unobase/unobase.yaml, as the demo's 10100 is number 1).
- */
-export function nextProjectNumber(projectsDir: string): number {
-  let max = 0;
-  if (existsSync(projectsDir)) {
-    for (const entry of readdirSync(projectsDir)) {
-      let folder: string | null = null;
-      try {
-        folder = unobaseFolder(join(projectsDir, entry));
-      } catch {
-        continue; // Two of them: its own command says why.
-      }
-      const config = folder && CONFIG_FILES.map((name) => join(folder, name)).find((f) => existsSync(f));
-      if (!config) continue;
-      let port = 0;
-      try {
-        port = Number((parseProjectText(readFileSync(config, 'utf8')) as { ports?: unknown } | null)?.ports);
-      } catch {
-        continue; // Not readable: its own command says why.
-      }
-      if (port >= 10100) max = Math.max(max, Math.floor((port - 10000) / 100));
-    }
-  }
-  if (max >= 554) throw new CliError('No port block left (the last one is 65400-65499).');
-  return max + 1;
+/** How `create` chooses the port block: the developer's (--ports), else the first free one. */
+export interface PortsChoice {
+  ports?: string;
+  /** Which ports are in use on this machine now (tests give their own). */
+  inUse?: PortsInUse;
 }
+
+/** The block of a new project: `ports` if given, checked; else the first free one after `taken`'s highest. */
+function chooseBlock(taken: Map<number, string>, choice: PortsChoice, after?: number): number {
+  if (choice.ports) {
+    const block = parseBlock(choice.ports);
+    checkBlock(block, taken, choice.inUse);
+    return block;
+  }
+  return freeBlock(taken, choice.inUse, after);
+}
+
+const numberOf = (block: number) => (block - 10000) / 100;
 
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
@@ -119,28 +110,37 @@ export interface CreateResult {
 }
 
 /** Creates projects/<name> in the repository at `root`, with its backend (as `unobase new backend` makes it). */
-export function createProject(root: string, name: string, backend: BackendChoice = DEFAULT_BACKEND): CreateResult {
+export function createProject(
+  root: string,
+  name: string,
+  backend: BackendChoice = DEFAULT_BACKEND,
+  ports: PortsChoice = {},
+): CreateResult {
   const projectsDir = join(root, 'projects');
   const dir = join(projectsDir, name);
   if (existsSync(dir)) throw new CliError(`projects/${name} already exists.`);
-  const project = newProject(name, nextProjectNumber(projectsDir));
+  const taken = repositoryPorts(projectsDir);
+  const highest = Math.max(FIRST_BLOCK - 100, ...taken.keys());
+  const block = chooseBlock(taken, ports, highest - (highest % 100));
+  const project = newProject(name, numberOf(block));
   writeProject(dir, project, backend);
   return { dir, project, changed: [addWorkspace(root, `projects/${name}/${backend.dir}`)] };
 }
 
 /**
- * Creates <name>/ in `parent`: a project in its own repository, using the @unobase packages from npm. Port block 1
- * (10100-10199), as nothing tells which blocks the developer's other projects use; unobase.yaml's ports changes them.
+ * Creates <name>/ in `parent`: a project in its own repository, using the @unobase packages from npm. Its port block:
+ * the first one whose ports are free on this machine now (the developer's other projects, if running), or --ports.
  */
 export function createStandalone(
   parent: string,
   name: string,
   backend: BackendChoice = DEFAULT_BACKEND,
   packageManager: PackageManager = NPM,
+  ports: PortsChoice = {},
 ): CreateResult {
   const dir = join(parent, name);
   if (existsSync(dir)) throw new CliError(`${name} already exists.`);
-  const project = newProject(name, 1, 'standalone', packageManager);
+  const project = newProject(name, numberOf(chooseBlock(new Map(), ports)), 'standalone', packageManager);
   writeProject(dir, project, backend);
   return { dir, project, changed: [] };
 }
@@ -214,17 +214,35 @@ export function unobaseYaml(p: NewProject, backendDir = DEFAULT_BACKEND.dir): st
 # A UB_ variable wins over its key, by name: storage.s3.bucket is UB_STORAGE_S3_BUCKET.
 
 project: ${p.name}
-# The project's 100 ports, from this one: frontend +0 (yours), backend +1, PostgreSQL +2, S3 +3 (console +4),
-# Mailpit +5 (SMTP +6), Keycloak +7, admin +8.
-ports: ${port(p, 0)}
-${backendDir === DEFAULT_BACKEND.dir ? '' : `# The backend unobase dev runs.\nbackend: ${backendDir}\n`}
+${
+  backendDir === DEFAULT_BACKEND.dir
+    ? ''
+    : `# The backend unobase dev runs.
+backend: ${backendDir}
+`
+}
 # Each environment is named like its db/seeds/<name>/ folder. The backend runs with the one UB_ENV names.
 environments:
-  # This machine: unobase works out the rest from project and ports (the database and its accounts, the ports,
-  # Mailpit for the emails, RustFS for S3), and the backend runs in dev mode.
+  # This machine. Its ports: unobase create chose free ones, change any. The rest is worked out from the project's
+  # name (the database and its accounts, Mailpit for the emails, RustFS for S3), and the backend runs in dev mode.
   local:
-    # storage:
-    #   type: s3                       # the files in S3 (here: RustFS)
+    app-url: http://localhost:${port(p, 0)}        # your frontend
+    server:
+      port: ${port(p, 1)}
+    db:
+      port: ${port(p, 2)}
+    email:
+      smtp:
+        port: ${port(p, 6)}                       # Mailpit
+    storage:
+      # type: s3                                # the files in S3 (here: RustFS)
+      s3:
+        endpoint: http://localhost:${port(p, 3)}  # RustFS
+    services:                                   # this machine's other services
+      s3-console: ${port(p, 4)}
+      mailpit: ${port(p, 5)}                      # its page, the emails
+      keycloak: ${port(p, 7)}
+      admin: ${port(p, 8)}                        # unobase admin
     # auth:
     #   require-verified-email: true   # no session before the email address is confirmed
 

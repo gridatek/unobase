@@ -46,6 +46,8 @@ export interface Setting {
   maximum?: number;
   /** What it does, for the editor and the docs. */
   description: string;
+  /** Only in environments.local: a service on this machine, not the backend's. */
+  local?: boolean;
 }
 
 const s = (key: string, type: Setting['type'], description: string, more: Partial<Setting> = {}): Setting => ({
@@ -198,6 +200,19 @@ export const SETTINGS: readonly Setting[] = [
     minimum: 1,
     maximum: 3650,
   }),
+
+  // This machine's services (Docker Compose), local only: their ports. The backend's own are its settings above
+  // (server.port, db.port, email.smtp.port, storage.s3.endpoint).
+  ...(
+    [
+      ['s3-console', "RustFS's console (S3), on this machine."],
+      ['mailpit', "Mailpit's page, where this machine's emails are."],
+      ['keycloak', 'Keycloak (unobase compose --profile keycloak), on this machine.'],
+      ['admin', 'The admin backend and its page (unobase admin), on this machine.'],
+    ] as const
+  ).map(([name, what]) =>
+    s(`services.${name}`, 'integer', `local only: the port of ${what}`, { local: true, minimum: 1, maximum: 65535 }),
+  ),
 ];
 
 /** A key's environment variable: `storage.s3.bucket` → `UB_STORAGE_S3_BUCKET`. */
@@ -239,8 +254,6 @@ export interface ProjectFile {
   file: string;
   /** The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket). */
   project: string;
-  /** The first port of the project's block of 100 (e.g. 10300): frontend +0, backend +1, PostgreSQL +2… */
-  ports: number;
   /** The backend `unobase dev` runs: `backend` by default. */
   backend?: string;
   /** `unobase api-types`: where the TypeScript types go, and their names. */
@@ -276,19 +289,18 @@ export function readProjectFile(path: string): ProjectFile {
 export function checkProjectFile(data: unknown, path: string): ProjectFile {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(`${path}: ${message}`);
-  if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, ports, environments…`]);
-  const known = ['project', 'ports', 'backend', 'api-types', 'environments'];
+  if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, environments…`]);
+  const known = ['project', 'backend', 'api-types', 'environments'];
   for (const key of Object.keys(data)) {
-    if (!known.includes(key)) fail(`unknown key "${key}" (known: ${known.join(', ')})`);
+    if (key === 'ports') {
+      fail('ports: each port is written in environments.local now (server.port, db.port, services…)');
+    } else if (!known.includes(key)) {
+      fail(`unknown key "${key}" (known: ${known.join(', ')})`);
+    }
   }
   const project = data['project'];
   if (typeof project !== 'string' || !PROJECT_NAME.test(project) || project.includes('--')) {
     fail("project must be the project's name: 2 to 32 lowercase letters, digits and single dashes, e.g. project: shop");
-  }
-  const portsText = data['ports'];
-  const ports = typeof portsText === 'string' && /^\d+$/.test(portsText) ? Number(portsText) : NaN;
-  if (!(ports % 100 === 0 && ports >= 1100 && ports <= 65400)) {
-    fail("ports must be the first port of the project's block of 100, from 1100 to 65400, e.g. ports: 10300");
   }
   const backend = data['backend'];
   if (backend !== undefined && (typeof backend !== 'string' || backend === '')) {
@@ -319,6 +331,9 @@ export function checkProjectFile(data: unknown, path: string): ProjectFile {
         continue;
       }
       for (const problem of flatten(block).problems) fail(`environments.${name}.${problem}`);
+      if (name !== 'local' && !empty(block['services'])) {
+        fail(`environments.${name}.services: local only (this machine's services)`);
+      }
       environments[name] = block;
     }
   }
@@ -326,7 +341,6 @@ export function checkProjectFile(data: unknown, path: string): ProjectFile {
   return {
     file: basename(path),
     project: project as string,
-    ports,
     ...(backend ? { backend: backend as string } : {}),
     ...(apiTypes ? { apiTypes: { ...(apiTypes as ProjectFile['apiTypes']) } } : {}),
     environments,
@@ -411,8 +425,8 @@ export function placeholders(project: ProjectFile, name: string): { name: string
 }
 
 /**
- * An environment's settings as variables. local: what this machine needs (from the name and the ports), then its
- * block. Another: its block only, nothing worked out, so a forgotten setting can't become a local one.
+ * An environment's settings as variables. local: what this machine needs (from the name), then its block, its ports
+ * as written. Another: its block only, nothing worked out, so a forgotten setting can't become a local one.
  *
  * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
  */
@@ -438,7 +452,10 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
     }
   }
   if (problems.length > 0) throw new ConfigError(problems);
-  return name === 'local' ? { ...localDefaults(project), ...variables } : variables;
+  if (name !== 'local') return variables;
+  // Frontends on app-url's origin may call the API with the session cookie (its dev server on its own port).
+  const cors: Record<string, string> = variables['UB_APP_URL'] ? { UB_CORS_ORIGINS: variables['UB_APP_URL'] } : {};
+  return { ...localDefaults(project), ...cors, ...variables };
 }
 
 /**
@@ -455,18 +472,13 @@ export function fileSettings(path: string, env: Env): Record<string, string> {
 const pascal = (name: string) => name.replace(/(^|-)([a-z0-9])/g, (_, __, c: string) => c.toUpperCase());
 
 /**
- * What the project needs on this machine, from its name and port block: where the services Docker Compose runs are,
- * and their made-up accounts. Local values only, never another environment's.
+ * What the project needs on this machine, from its name: the made-up accounts of the services Docker Compose runs,
+ * and how to reach them. Their ports are written in environments.local (unobase create chose them). Local values only,
+ * never another environment's.
  */
-export function localDefaults(project: Pick<ProjectFile, 'project' | 'ports'>): Record<string, string> {
+export function localDefaults(project: Pick<ProjectFile, 'project'>): Record<string, string> {
   const id = project.project.replaceAll('-', '_');
-  const port = (offset: number) => String(project.ports + offset);
-  const frontend = `http://localhost:${port(0)}`;
   return {
-    UB_APP_URL: frontend,
-    UB_CORS_ORIGINS: frontend,
-    UB_SERVER_PORT: port(1),
-    UB_DB_PORT: port(2),
     UB_DB_NAME: id,
     UB_DB_APP_USER: `${id}_app`,
     UB_DB_APP_PASSWORD: `${id}_app_local`,
@@ -478,10 +490,8 @@ export function localDefaults(project: Pick<ProjectFile, 'project' | 'ports'>): 
     // Mailpit catches every email.
     UB_EMAIL_FROM: `${pascal(project.project)} <no-reply@${project.project}.localhost>`,
     UB_EMAIL_SMTP_HOST: 'localhost',
-    UB_EMAIL_SMTP_PORT: port(6),
     UB_EMAIL_SMTP_SECURITY: 'none',
     // RustFS: used when storage.type is s3.
-    UB_STORAGE_S3_ENDPOINT: `http://localhost:${port(3)}`,
     UB_STORAGE_S3_REGION: 'us-east-1',
     UB_STORAGE_S3_BUCKET: project.project,
     UB_STORAGE_S3_ACCESS_KEY: `${id}_s3_local`,
@@ -535,17 +545,6 @@ export function settingsTable(): string {
 
 /** The JSON schema of unobase.yaml (config.schema.json): what editors complete and check. */
 export function configSchema(): Record<string, unknown> {
-  const block: Record<string, unknown> = { type: ['object', 'null'], additionalProperties: false, properties: {} };
-  for (const setting of SETTINGS) {
-    const parts = setting.key.split('.');
-    let node = block;
-    for (const part of parts.slice(0, -1)) {
-      const properties = node['properties'] as Record<string, Record<string, unknown>>;
-      properties[part] ??= { type: ['object', 'null'], additionalProperties: false, properties: {} };
-      node = properties[part]!;
-    }
-    (node['properties'] as Record<string, unknown>)[parts.at(-1)!] = settingSchema(setting);
-  }
   return {
     $schema: 'http://json-schema.org/draft-07/schema#',
     $id: 'https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json',
@@ -554,19 +553,13 @@ export function configSchema(): Record<string, unknown> {
       "A Unobase project's configuration (docs/configuration.md): one block per environment. A value may take a variable's: ${NAME} or ${NAME:default}.",
     type: 'object',
     additionalProperties: false,
-    required: ['project', 'ports'],
+    required: ['project'],
     properties: {
       project: {
         description:
           "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
         type: 'string',
         pattern: PROJECT_NAME.source,
-      },
-      ports: {
-        description:
-          "The first port of the project's block of 100: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5 (SMTP +6), Keycloak +7, admin +8.",
-        type: ['integer', 'string'],
-        pattern: '^[0-9]{3,5}00$',
       },
       backend: { description: 'The backend unobase dev runs, its folder: backend by default.', type: 'string' },
       'api-types': {
@@ -577,13 +570,30 @@ export function configSchema(): Record<string, unknown> {
       },
       environments: {
         description:
-          "Each environment's settings, complete on its own, named like its db/seeds/<name>/ folder. local also gets what this machine needs, from project and ports.",
+          "Each environment's settings, complete on its own, named like its db/seeds/<name>/ folder. local also gets what this machine needs, from the project's name; its ports are written.",
         type: ['object', 'null'],
         propertyNames: { pattern: ENVIRONMENT_NAME.source, not: { const: 'shared' } },
-        additionalProperties: block,
+        properties: { local: blockSchema(true) },
+        additionalProperties: blockSchema(false),
       },
     },
   };
+}
+
+/** An environment's block in the schema: every setting, the local services' only in local. */
+function blockSchema(local: boolean): Record<string, unknown> {
+  const block: Record<string, unknown> = { type: ['object', 'null'], additionalProperties: false, properties: {} };
+  for (const setting of SETTINGS.filter((s) => local || !s.local)) {
+    const parts = setting.key.split('.');
+    let node = block;
+    for (const part of parts.slice(0, -1)) {
+      const properties = node['properties'] as Record<string, Record<string, unknown>>;
+      properties[part] ??= { type: ['object', 'null'], additionalProperties: false, properties: {} };
+      node = properties[part]!;
+    }
+    (node['properties'] as Record<string, unknown>)[parts.at(-1)!] = settingSchema(setting);
+  }
+  return block;
 }
 
 function settingSchema(setting: Setting): Record<string, unknown> {

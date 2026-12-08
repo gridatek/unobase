@@ -40,9 +40,9 @@ In this repository, to work on the admin:
 ```bash
 npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
 UB_ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend    # a project's backend with the admin piece (1)
-# Another project's: its admin backend, then the page on its port (ending in 08)
+# Another project's: its admin backend, then the page on its port (its local services.admin)
 npx unobase admin -C projects/shop
-UB_ADMIN_BACKEND_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies
+UB_SERVICES_ADMIN=10308 npx nx serve admin-frontend --exclude-task-dependencies
 ```
 
 Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin/api` and `/auth` to the admin backend (`framework/apps/admin-frontend/proxy.conf.mjs`), which `nx serve admin-frontend` starts too (`nx serve admin-backend` alone). `nx build admin-frontend` writes the build where the admin piece serves it from: `framework/packages/admin/app` (not in git).

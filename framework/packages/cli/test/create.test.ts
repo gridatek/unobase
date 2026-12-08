@@ -6,13 +6,15 @@ import { after, before, test } from 'node:test';
 
 import { parse } from 'yaml';
 
-import { createProject, createStandalone, newProject, nextProjectNumber, VERSION } from '../src/create.ts';
+import { createProject, createStandalone, newProject, VERSION } from '../src/create.ts';
 import { parseProjectText } from '../src/config.ts';
 import { CliError, loadProject } from '../src/project.ts';
 import { configReport } from '../src/tasks.ts';
 
 const REPO = resolve(import.meta.dirname, '../../../..');
 let root: string;
+/** Every port free: the tests don't depend on what runs on this machine. */
+const FREE = { inUse: () => [] };
 
 /** A copy of what create reads and changes: package.json and the demo's unobase/unobase.yaml. */
 before(() => {
@@ -40,8 +42,7 @@ test('names are checked', () => {
 });
 
 test('a project: unobase/ with its own db/ only, the next port block, the backend in the npm workspaces', () => {
-  assert.equal(nextProjectNumber(join(root, 'projects')), 2);
-  const created = createProject(root, 'shop');
+  const created = createProject(root, 'shop', undefined, FREE);
   assert.equal(created.project.number, 2);
   assert.deepEqual(created.changed, ['package.json']);
 
@@ -81,9 +82,10 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   );
   assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
-  // Its configuration: the name, the ports, its environments; local's settings are worked out from them.
+  // Its configuration: the name, its environments; local has its ports, the next free ones, written one by one.
   const config = parseProjectText(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
-  assert.deepEqual([config['project'], config['ports']], ['shop', '10200']);
+  assert.equal(config['project'], 'shop');
+  assert.equal(config['ports'], undefined);
   assert.match(
     read('projects/shop/unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,
@@ -111,11 +113,11 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.match(configReport(project, 'staging'), /^  app-url +https:\/\/staging\.shop\.example\.com$/m);
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));
 
-  assert.throws(() => createProject(root, 'shop'), /already exists/);
+  assert.throws(() => createProject(root, 'shop', undefined, FREE), /already exists/);
 });
 
 test('the next project gets the next port block', () => {
-  const created = createProject(root, 'my-books');
+  const created = createProject(root, 'my-books', undefined, FREE);
   assert.equal(created.project.number, 3);
   const env = loadProject(join(root, 'projects/my-books')).env;
   assert.deepEqual([env['UB_DB_PORT'], env['UB_DB_MIGRATION_USER']], ['10302', 'my_books_owner']);
@@ -124,7 +126,7 @@ test('the next project gets the next port block', () => {
 test('a standalone project: its own repository, the @unobase packages from npm', () => {
   const parent = join(root, 'elsewhere');
   mkdirSync(parent);
-  const created = createStandalone(parent, 'my-app');
+  const created = createStandalone(parent, 'my-app', undefined, undefined, FREE);
   assert.deepEqual([created.project.number, created.project.layout, created.changed], [1, 'standalone', []]);
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
@@ -151,7 +153,7 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   assert.doesNotMatch(file('.gitignore'), /\.env/);
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
   assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');
-  assert.throws(() => createStandalone(parent, 'my-app'), /already exists/);
+  assert.throws(() => createStandalone(parent, 'my-app', undefined, undefined, FREE), /already exists/);
   // npm's: npx in the README.
   assert.ok(!existsSync(join(parent, 'my-app', 'pnpm-workspace.yaml')));
   assert.ok(file('README.md').includes('npm install\nnpx unobase dev'));
@@ -160,7 +162,7 @@ test('a standalone project: its own repository, the @unobase packages from npm',
 test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm in the README', () => {
   const parent = join(root, 'with-pnpm');
   mkdirSync(parent);
-  const created = createStandalone(parent, 'my-app', undefined, { name: 'pnpm', version: '10.15.0' });
+  const created = createStandalone(parent, 'my-app', undefined, { name: 'pnpm', version: '10.15.0' }, FREE);
   assert.equal(created.project.packageManager.name, 'pnpm');
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
@@ -190,7 +192,7 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
   assert.match(file('backend/src/main.ts'), /Run: pnpm exec unobase dev/);
 
   // Its version unknown (created through npx with --package-manager pnpm): the latest tested.
-  const unknown = createStandalone(parent, 'other', undefined, { name: 'pnpm' });
+  const unknown = createStandalone(parent, 'other', undefined, { name: 'pnpm' }, FREE);
   assert.match(
     JSON.parse(readFileSync(join(unknown.dir, 'package.json'), 'utf8')).packageManager,
     /^pnpm@\d+\.\d+\.\d+$/,
@@ -200,7 +202,7 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
 test('a standalone project with Yarn: workspaces, packageManager, node_modules, Yarn in the README', () => {
   const parent = join(root, 'with-yarn');
   mkdirSync(parent);
-  createStandalone(parent, 'my-app', undefined, { name: 'yarn', version: '4.19.0' });
+  createStandalone(parent, 'my-app', undefined, { name: 'yarn', version: '4.19.0' }, FREE);
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
   const pkg = JSON.parse(file('package.json'));

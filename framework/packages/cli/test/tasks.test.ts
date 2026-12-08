@@ -21,7 +21,7 @@ const ENV = {
   UB_DB_APP_PASSWORD: 'app-secret',
 };
 
-const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', ports: 10300, environments: {} };
+const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', environments: {} };
 
 const slash = (path: string) => path.replaceAll('\\', '/');
 
@@ -98,15 +98,15 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
     const unobase = join(dir, 'unobase');
     mkdirSync(join(unobase, 'db'), { recursive: true });
     const configFile = join(unobase, 'unobase.yaml');
-    const project: Project = {
-      dir,
-      unobase,
-      db: join(unobase, 'db'),
-      name: 'shop',
-      config: CONFIG,
-      env: ENV,
-      configFile,
+    const env = {
+      ...ENV,
+      UB_EMAIL_SMTP_PORT: '10306',
+      UB_STORAGE_S3_ENDPOINT: 'http://localhost:10303',
+      UB_SERVICES_S3_CONSOLE: '10304',
+      UB_SERVICES_MAILPIT: '10305',
+      UB_SERVICES_KEYCLOAK: '10307',
     };
+    const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', config: CONFIG, env, configFile };
     const base = composeCommand(project, '/fw/sql');
     // No compose.yaml of its own: the framework's file only.
     assert.deepEqual(base.args, [
@@ -118,9 +118,11 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       '--file',
       FRAMEWORK_COMPOSE,
     ]);
-    // The local settings, as variables (no file), and where the SQL is: the framework's and the project's.
+    // The local settings, as variables (no file), RustFS's S3 port, and where the SQL is: the framework's and the
+    // project's.
     assert.deepEqual(base.env, {
-      ...ENV,
+      ...env,
+      UB_S3_PORT: '10303',
       UB_FRAMEWORK_SQL: '/fw/sql',
       UB_DB_DIR: join(unobase, 'db'),
     });
@@ -168,7 +170,6 @@ test("the framework's compose.yaml: the project's services, never its apps (like
 test("unobase config --env: an environment's settings as written, the variables its deployment provides", () => {
   const config = checkProjectFile(
     parseProjectText(`project: shop
-ports: 10300
 
 environments:
   production:
@@ -226,7 +227,7 @@ environments:
   // local: with what this machine needs; never checked against a deployment's needs.
   assert.match(
     configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
-    /^  db\.port +10302$/m,
+    /^  db\.name +shop$/m,
   );
   assert.throws(() => configReport(project, 'production', 'yaml'), /--format must be text or json/);
   assert.throws(() => configReport(project, 'qa'), /no environment "qa" in unobase\.yaml \(production, staging\)/);
