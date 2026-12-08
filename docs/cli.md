@@ -17,7 +17,7 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 ```bash
 npm install -D @unobase/cli                 # in your repository
-npx unobase init                            # unobase/: its settings, free ports, db/
+npx unobase init                            # unobase/: its settings, free ports (or --base-port 10700), db/
 npx unobase up                              # PostgreSQL, storage and Mailpit in Docker, then the migrations
 ```
 
@@ -27,7 +27,7 @@ What `unobase/` gets:
 
 | What | Contents |
 |---|---|
-| `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--ports <block>` to choose; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`) |
+| `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--base-port <port>` to choose their block, e.g. 10700; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`) |
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
@@ -66,7 +66,7 @@ npx nx g @unobase/nx:project apps/shop      # from the root: apps/shop/unobase/ 
 npx nx run shop-unobase:up
 ```
 
-**`nx g @unobase/nx:project <folder>`** runs `unobase init` in the folder (made if missing), from the workspace's root: the same files, written by the `unobase` command, with its options (`--name`, `--ports`). It registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` does the same.
+**`nx g @unobase/nx:project <folder>`** runs `unobase init` in the folder (made if missing), from the workspace's root: the same files, written by the `unobase` command, with its options (`--name`, `--base-port`). It registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` does the same.
 
 | Target | Runs, in the project's folder (the one above `unobase/`) |
 |---|---|
@@ -138,7 +138,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`api-types`) |
-| `@unobase/nx` | The Nx plugin ([Nx](#nx)), compiled, and its `init` generator (`generators.json`, pointing at `dist/`); `nx`, `@nx/devkit` and `yaml` are peer dependencies |
+| `@unobase/nx` | The Nx plugin ([Nx](#nx)), compiled, and its generators, `init` and `project` (`generators.json`, pointing at `dist/`); `nx`, `@nx/devkit` and `yaml` are peer dependencies |
 
 ```bash
 node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz files

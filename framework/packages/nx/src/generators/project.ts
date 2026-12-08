@@ -17,8 +17,8 @@ export interface ProjectOptions {
   directory: string;
   /** unobase init's --name: else the folder's package.json name, else the folder's name. */
   name?: string;
-  /** unobase init's --ports: the first of the 100 ports (10700); else the next free block. */
-  ports?: string;
+  /** unobase init's --base-port: the first port of its block of 100 (10700); else the next free block. */
+  basePort?: string;
   skipFormat?: boolean;
 }
 
@@ -49,13 +49,13 @@ function cliMain(root: string): string {
 }
 
 /** `unobase init` in the folder, with Node, its output shown; then the Nx project it is. */
-export function unobaseInit(root: string, directory: string, options: Pick<ProjectOptions, 'name' | 'ports'>): void {
+export function unobaseInit(root: string, directory: string, options: Pick<ProjectOptions, 'name' | 'basePort'>): void {
   const dir = join(root, directory);
   mkdirSync(dir, { recursive: true });
   const args = [
     'init',
     ...(options.name ? ['--name', options.name] : []),
-    ...(options.ports ? ['--ports', options.ports] : []),
+    ...(options.basePort ? ['--base-port', options.basePort] : []),
   ];
   const result = spawnSync(process.execPath, [cliMain(root), ...args], { cwd: dir, stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`unobase init failed in ${directory}`);

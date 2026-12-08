@@ -17,9 +17,9 @@ import { admin, apiTypes, composeAny, dbReset, down, configReport, migrate, migr
 const USAGE = `Usage: unobase <command> [options]
 
 Start (in your repository, as supabase init):
-  init [--name <name>] [--ports <block>]
+  init [--name <name>] [--base-port <port>]
                         unobase/: unobase.yaml (the configuration), unobase-local.yaml (this machine's, with free
-                        ports, or --ports <block>, e.g. 10700) and db/ (the SQL). The backend and the frontend are
+                        ports, or --base-port <port>, e.g. 10700) and db/ (the SQL). The backend and the frontend are
                         yours: the backend uses the @unobase packages (docs/backend.md).
 
 Run a project (in its folder, or with --project <folder>):
@@ -90,7 +90,7 @@ async function main(argv: string[]): Promise<number> {
       spec: { type: 'string' },
       env: { type: 'string' },
       format: { type: 'string' },
-      ports: { type: 'string' },
+      'base-port': { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -124,10 +124,10 @@ async function main(argv: string[]): Promise<number> {
     case 'admin':
       return admin(project(), workspaceRoot(process.cwd()));
     case 'init': {
-      if (rest.length > 0) throw new CliError('Usage: unobase init [--name <name>] [--ports <block>]');
+      if (rest.length > 0) throw new CliError('Usage: unobase init [--name <name>] [--base-port <port>]');
       const created = init(process.cwd(), {
         ...(values.name ? { name: values.name } : {}),
-        ...(values.ports ? { ports: values.ports } : {}),
+        ...(values['base-port'] ? { basePort: values['base-port'] } : {}),
       });
       const block = port(created.project, 0);
       const pm = projectPackageManager(process.cwd());

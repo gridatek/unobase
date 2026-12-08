@@ -112,7 +112,7 @@ test('unobaseInit: the unobase command makes the folder and its unobase/', () =>
   const workspace = mkdtempSync(join(import.meta.dirname, 'tmp-'));
   try {
     writeFileSync(join(workspace, 'package.json'), '{ "name": "ws", "private": true }');
-    unobaseInit(workspace, 'packages/shop', { name: 'shop', ports: '10700' });
+    unobaseInit(workspace, 'packages/shop', { name: 'shop', basePort: '10700' });
     const yaml = readFileSync(join(workspace, 'packages/shop/unobase/unobase.yaml'), 'utf8');
     assert.match(yaml, /^project: shop$/m);
     assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase-local.yaml'), 'utf8'), /10701/);

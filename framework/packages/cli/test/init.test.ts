@@ -160,7 +160,7 @@ test('in a monorepo (Nx, workspaces): each project its own block, not another un
     assert.equal(init(folder('packages/shop'), FREE).project.number, 1);
     assert.equal(init(folder('apps/deep/billing'), FREE).project.number, 2);
     assert.throws(
-      () => init(folder('packages/blog'), { ...FREE, ports: '10100' }),
+      () => init(folder('packages/blog'), { ...FREE, basePort: '10100' }),
       /ports 10100-10199: packages\/shop has 1010\d/,
     );
     // Workspaces in package.json are a monorepo too (npm, Yarn, Bun).

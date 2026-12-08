@@ -2,7 +2,7 @@
  * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its local environment,
  * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
  * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
- * one --ports gives.
+ * one --base-port gives (its first port).
  *
  * A block is free when no other project of the repository (or of the monorepo around it: Nx, Turborepo, workspaces)
  * uses one of its ports, and none is in use on this machine.
@@ -48,11 +48,13 @@ export const portsInUse: PortsInUse = (ports) => {
   return JSON.parse(run.stdout.trim() || '[]') as number[];
 };
 
-/** A block as given (`--ports 10700`): a multiple of 100, from 10100 to 65400. */
+/** A block as given by its base port (`--base-port 10700`): a multiple of 100, from 10100 to 65400. */
 export function parseBlock(value: string): number {
   const block = Number(value);
   if (!/^\d+$/.test(value) || block % 100 !== 0 || block < FIRST_BLOCK || block > LAST_BLOCK) {
-    throw new CliError(`ports: ${value} is not a port block: a multiple of 100, from ${FIRST_BLOCK} to ${LAST_BLOCK}.`);
+    throw new CliError(
+      `--base-port: ${value} can't start a port block: a multiple of 100, from ${FIRST_BLOCK} to ${LAST_BLOCK}.`,
+    );
   }
   return block;
 }
@@ -176,7 +178,7 @@ export function freeBlock(
   for (let block = after + 100; block <= LAST_BLOCK; block += 100) {
     if (!problem(block, taken, inUse)) return block;
   }
-  throw new CliError(`No free port block after ${after}: choose one with --ports <block>.`);
+  throw new CliError(`No free port block after ${after}: choose one with --base-port <port>.`);
 }
 
 /** In the repository: refuses two projects with a port in common (each command, for the project it runs on). */
