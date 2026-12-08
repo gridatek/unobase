@@ -63,7 +63,7 @@ An option, for a machine or a CI job without Docker: the same two runs with the 
 
 - **Install it yourself:** the `flyway-commandline-13.13.0-<system>` download from [Flyway's releases](https://github.com/flyway/flyway/releases) (free, open source), with its own Java runtime and the PostgreSQL driver. Put its folder on the `PATH`. Use the same version as the image.
 - **The same settings** as the migrate services ([below](#flyway-configuration)): the locations, schemas, history tables and placeholders, passed as `FLYWAY_*` environment variables (the password is not on the command line). The framework's SQL comes from `@unobase/core`.
-- **The database from this machine:** `UB_DB_HOST` (default `localhost`), `UB_DB_PORT`, `UB_DB_NAME`, the migration account (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`) and `UB_ENV`. Environment variables win over the project's `.env`, so a CI job can point it at another database:
+- **The database from this machine:** `db.host` (default `localhost`), `db.port`, `db.name`, the migration account (`db.migration-user` / `db.migration-password`) and `UB_ENV`: the project's `local` environment by default. `UB_` variables win over the file, so a CI job can point it at another database:
 
 ```bash
 UB_DB_HOST=db.example.com UB_DB_PORT=5432 UB_ENV=production UB_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" npx unobase migrate --flyway
@@ -91,7 +91,7 @@ The same settings in every environment:
 | Default schema | `ub_flyway` (created if missing) | `private` (created if missing) |
 | History table | `ub_flyway.schema_history` | `private.flyway_schema_history` |
 
-Both runs: placeholders `app_user` and `app_password` only (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks, so SQL files must not contain `${…}`; and the migration account, owner of the tables (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`).
+Both runs: placeholders `app_user` and `app_password` only (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks, so SQL files must not contain `${…}`; and the migration account, owner of the tables (`db.migration-user` / `db.migration-password`).
 
 ## Bootstrap: shared SQL callbacks
 
@@ -122,10 +122,10 @@ The backend checks at startup, using the app login (read-only), and **refuses to
 
 | Account | Used by | Credentials live in |
 |---|---|---|
-| **Migration** (`UB_DB_MIGRATION_USER`) | The migrate step only: `migrate` service, CI step | `.env` locally, a GitHub secret in CI. **Never given to the app.** |
-| **App login** (`UB_DB_APP_USER`) | The running app (connection pool and startup check) | `.env` locally, the server's environment in production |
+| **Migration** (`db.migration-user`) | The migrate step only: `migrate` service, CI step | `.env` locally, a GitHub secret in CI. **Never given to the app.** |
+| **App login** (`db.app-user`) | The running app (connection pool and startup check) | `.env` locally, the server's environment in production |
 
-The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `UB_DB_APP_PASSWORD`. The password must not contain a single quote (`'`).
+The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `db.app-password`. The password must not contain a single quote (`'`).
 
 ## Tests
 

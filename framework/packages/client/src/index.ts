@@ -45,11 +45,11 @@ export type SecondFactor = { code: string } | { recoveryCode: string };
 export interface LoginProviders {
   /** Email and password login is on (`UB_AUTH_PASSWORD_LOGIN`). */
   password: boolean;
-  /** Login with a code sent by email is on (`UB_AUTH_EMAIL_LOGIN`): {@link AuthApi.emailLogin}. */
+  /** Login with a code sent by email is on (`UB_AUTH_EMAIL_LOGIN_ENABLED`): {@link AuthApi.emailLogin}. */
   emailLogin: boolean;
-  /** Passkeys are on (`UB_AUTH_PASSKEYS`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
+  /** Passkeys are on (`UB_AUTH_PASSKEYS_ENABLED`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
   passkeys: boolean;
-  /** Two-factor authentication is on (`UB_AUTH_TWO_FACTOR`): {@link TwoFactorApi}. */
+  /** Two-factor authentication is on (`UB_AUTH_TWO_FACTOR_ENABLED`): {@link TwoFactorApi}. */
   twoFactor: boolean;
   /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
   providers: { id: string; name: string }[];
@@ -129,10 +129,7 @@ export type RpcFunctions<F = Record<string, unknown>> = {
 };
 
 /** Used when no function map is given: any name, any arguments, `unknown` result. */
-export type AnyRpcFunctions = Record<
-  string,
-  { args: object; returns: unknown }
->;
+export type AnyRpcFunctions = Record<string, { args: object; returns: unknown }>;
 
 /**
  * Describes the project's own endpoints (its backend's openapi.yaml, docs/openapi.md), to type `client.get/post/put/patch/
@@ -161,35 +158,25 @@ export type EndpointPath<E extends Endpoints<E>, M extends HttpMethod> = {
 }[keyof E];
 
 /** The endpoint with this method whose path type matches the path. */
-type EndpointFor<
-  E extends Endpoints<E>,
-  M extends HttpMethod,
-  P extends string,
-> = {
-  [K in keyof E]: K extends `${M} ${string}`
-    ? P extends E[K]['path']
-      ? E[K]
-      : never
-    : never;
+type EndpointFor<E extends Endpoints<E>, M extends HttpMethod, P extends string> = {
+  [K in keyof E]: K extends `${M} ${string}` ? (P extends E[K]['path'] ? E[K] : never) : never;
 }[keyof E];
 
 /** The result of an endpoint. */
-export type EndpointResult<
-  E extends Endpoints<E>,
-  M extends HttpMethod,
-  P extends string,
-> = EndpointFor<E, M, P>['returns'];
+export type EndpointResult<E extends Endpoints<E>, M extends HttpMethod, P extends string> = EndpointFor<
+  E,
+  M,
+  P
+>['returns'];
 
 /** Paths of the endpoint map are refused by the untyped overloads, so that a wrong body or result type is an error. */
 type Unlisted<E extends Endpoints<E>, M extends HttpMethod, P extends string> =
   P extends EndpointPath<E, M> ? never : unknown;
 
 /** The body argument of an endpoint: none when it takes no body. */
-type EndpointBody<
-  E extends Endpoints<E>,
-  M extends HttpMethod,
-  P extends string,
-> = [EndpointFor<E, M, P>['body']] extends [never]
+type EndpointBody<E extends Endpoints<E>, M extends HttpMethod, P extends string> = [
+  EndpointFor<E, M, P>['body'],
+] extends [never]
   ? []
   : [body: EndpointFor<E, M, P>['body']];
 
@@ -255,10 +242,9 @@ export class UnobaseError extends Error {
   }
 }
 
-type RpcArgs<
-  F extends RpcFunctions<F>,
-  K extends keyof F,
-> = object extends F[K]['args'] ? [args?: F[K]['args']] : [args: F[K]['args']];
+type RpcArgs<F extends RpcFunctions<F>, K extends keyof F> = object extends F[K]['args']
+  ? [args?: F[K]['args']]
+  : [args: F[K]['args']];
 
 export type RequestBody = object | FormData | Blob | undefined;
 
@@ -299,15 +285,11 @@ export class UnobaseClient<
 
   constructor(options: ClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
-    this.storageUrl = (
-      options.storageUrl || `${this.baseUrl}/storage/public`
-    ).replace(/\/+$/, '');
-    this.mode =
-      options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
+    this.storageUrl = (options.storageUrl || `${this.baseUrl}/storage/public`).replace(/\/+$/, '');
+    this.mode = options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
     this.sessionToken = options.token ?? null;
     const f = options.fetch ?? globalThis.fetch;
-    if (!f)
-      throw new Error('Unobase client: no fetch implementation available');
+    if (!f) throw new Error('Unobase client: no fetch implementation available');
     this.fetchFn = f.bind(globalThis);
     this.external =
       this.mode === 'external'
@@ -326,26 +308,16 @@ export class UnobaseClient<
         : null;
     this.auth = new AuthApi(this);
     this.storage = new StorageApi(this);
-    const WebSocketImpl =
-      options.WebSocket ??
-      (globalThis as { WebSocket?: WebSocketFactory }).WebSocket;
+    const WebSocketImpl = options.WebSocket ?? (globalThis as { WebSocket?: WebSocketFactory }).WebSocket;
     this.realtime = new RealtimeApi(
       { open: (path, headers, signal) => this.open(path, headers, signal) },
       {
         socketUrl: () => socketUrl(this.baseUrl),
         createSocket: (url) => {
-          if (!WebSocketImpl)
-            throw new Error(
-              'Unobase client: no WebSocket implementation available',
-            );
+          if (!WebSocketImpl) throw new Error('Unobase client: no WebSocket implementation available');
           return new WebSocketImpl(url);
         },
-        token: () =>
-          this.external
-            ? this.external.token
-            : this.mode === 'token'
-              ? this.sessionToken
-              : null,
+        token: () => (this.external ? this.external.token : this.mode === 'token' ? this.sessionToken : null),
       },
     );
   }
@@ -362,27 +334,16 @@ export class UnobaseClient<
   }
 
   /** Calls an exposed SQL function (a function in the `public` schema): `POST /rpc/<name>`. */
-  rpc<K extends keyof F & string>(
-    name: K,
-    ...[args]: RpcArgs<F, K>
-  ): Promise<F[K]['returns']> {
-    return this.request<F[K]['returns']>(
-      'POST',
-      `/rpc/${encodeURIComponent(name)}`,
-      args ?? {},
-    );
+  rpc<K extends keyof F & string>(name: K, ...[args]: RpcArgs<F, K>): Promise<F[K]['returns']> {
+    return this.request<F[K]['returns']>('POST', `/rpc/${encodeURIComponent(name)}`, args ?? {});
   }
 
   /**
    * GET on a backend path, e.g. a custom endpoint: `client.get('/custom/project-stats')`. Typed by the endpoint map
    * (createClient<Functions, Endpoints>); any other path: `client.get<T>(path)`.
    */
-  get<P extends EndpointPath<E, 'GET'>>(
-    path: P,
-  ): Promise<EndpointResult<E, 'GET', P>>;
-  get<T = unknown, P extends string = string>(
-    path: P & Unlisted<E, 'GET', P>,
-  ): Promise<T>;
+  get<P extends EndpointPath<E, 'GET'>>(path: P): Promise<EndpointResult<E, 'GET', P>>;
+  get<T = unknown, P extends string = string>(path: P & Unlisted<E, 'GET', P>): Promise<T>;
   get(path: string): Promise<unknown> {
     return this.request('GET', path);
   }
@@ -392,10 +353,7 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'POST', P>
   ): Promise<EndpointResult<E, 'POST', P>>;
-  post<T = unknown, P extends string = string>(
-    path: P & Unlisted<E, 'POST', P>,
-    body?: RequestBody,
-  ): Promise<T>;
+  post<T = unknown, P extends string = string>(path: P & Unlisted<E, 'POST', P>, body?: RequestBody): Promise<T>;
   post(path: string, body?: unknown): Promise<unknown> {
     return this.request('POST', path, body as RequestBody);
   }
@@ -405,10 +363,7 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'PUT', P>
   ): Promise<EndpointResult<E, 'PUT', P>>;
-  put<T = unknown, P extends string = string>(
-    path: P & Unlisted<E, 'PUT', P>,
-    body?: RequestBody,
-  ): Promise<T>;
+  put<T = unknown, P extends string = string>(path: P & Unlisted<E, 'PUT', P>, body?: RequestBody): Promise<T>;
   put(path: string, body?: unknown): Promise<unknown> {
     return this.request('PUT', path, body as RequestBody);
   }
@@ -418,10 +373,7 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'PATCH', P>
   ): Promise<EndpointResult<E, 'PATCH', P>>;
-  patch<T = unknown, P extends string = string>(
-    path: P & Unlisted<E, 'PATCH', P>,
-    body?: RequestBody,
-  ): Promise<T>;
+  patch<T = unknown, P extends string = string>(path: P & Unlisted<E, 'PATCH', P>, body?: RequestBody): Promise<T>;
   patch(path: string, body?: unknown): Promise<unknown> {
     return this.request('PATCH', path, body as RequestBody);
   }
@@ -431,32 +383,20 @@ export class UnobaseClient<
     path: P,
     ...body: EndpointBody<E, 'DELETE', P>
   ): Promise<EndpointResult<E, 'DELETE', P>>;
-  delete<T = unknown, P extends string = string>(
-    path: P & Unlisted<E, 'DELETE', P>,
-    body?: RequestBody,
-  ): Promise<T>;
+  delete<T = unknown, P extends string = string>(path: P & Unlisted<E, 'DELETE', P>, body?: RequestBody): Promise<T>;
   delete(path: string, body?: unknown): Promise<unknown> {
     return this.request('DELETE', path, body as RequestBody);
   }
 
   /** Sends a request and parses the JSON answer (`undefined` for an empty answer, e.g. 204). */
-  async request<T>(
-    method: string,
-    path: string,
-    body?: RequestBody,
-  ): Promise<T> {
+  async request<T>(method: string, path: string, body?: RequestBody): Promise<T> {
     const response = await this.send(method, path, body);
     const text = await response.text();
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
   /** Sends a request and returns the raw response; throws {@link UnobaseError} if it is not 2xx. */
-  async send(
-    method: string,
-    path: string,
-    body?: RequestBody,
-    retried = false,
-  ): Promise<Response> {
+  async send(method: string, path: string, body?: RequestBody, retried = false): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     let payload: BodyInit | undefined;
     if (body instanceof FormData || body instanceof Blob) {
@@ -478,8 +418,7 @@ export class UnobaseClient<
     // other reasons (a wrong password, /auth/me logged out): not a refused token.
     if (response.status === 401 && bearer && !path.startsWith('/auth/')) {
       if (this.external) {
-        if (!retried && (await this.external.refused(bearer)))
-          return this.send(method, path, body, true);
+        if (!retried && (await this.external.refused(bearer))) return this.send(method, path, body, true);
       } else if (this.sessionToken === bearer) {
         this.setSession(null);
         this.#ended();
@@ -520,11 +459,7 @@ export class UnobaseClient<
   }
 
   /** Opens a long-lived GET (the realtime stream) with the session; throws {@link UnobaseError} if it is not 2xx. */
-  private async open(
-    path: string,
-    extraHeaders: Record<string, string>,
-    signal: AbortSignal,
-  ): Promise<Response> {
+  private async open(path: string, extraHeaders: Record<string, string>, signal: AbortSignal): Promise<Response> {
     const headers: Record<string, string> = { ...extraHeaders };
     const bearer = await this.bearer();
     if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
@@ -542,12 +477,8 @@ export class UnobaseClient<
 
 /** The browser's WebAuthn, as the client uses it: its JSON helpers (Chrome 129, Safari 18, Firefox 119). */
 interface WebAuthnJson {
-  parseCreationOptionsFromJSON(
-    options: unknown,
-  ): PublicKeyCredentialCreationOptions;
-  parseRequestOptionsFromJSON(
-    options: unknown,
-  ): PublicKeyCredentialRequestOptions;
+  parseCreationOptionsFromJSON(options: unknown): PublicKeyCredentialCreationOptions;
+  parseRequestOptionsFromJSON(options: unknown): PublicKeyCredentialRequestOptions;
 }
 
 /**
@@ -563,11 +494,7 @@ export class TwoFactorApi {
    * code from it.
    */
   setup(password?: string): Promise<{ otpauthUrl: string; secret: string }> {
-    return this.client.request(
-      'POST',
-      '/auth/two-factor/setup',
-      password === undefined ? {} : { password },
-    );
+    return this.client.request('POST', '/auth/two-factor/setup', password === undefined ? {} : { password });
   }
 
   /** A code from the new secret turns it on. The 10 recovery codes: show them once, the user keeps them. */
@@ -608,9 +535,7 @@ export class PasskeysApi {
 
   /** False where the browser can't make or use passkeys (old browsers, outside a browser): hide the buttons. */
   get supported(): boolean {
-    const credential = (
-      globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }
-    ).PublicKeyCredential;
+    const credential = (globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }).PublicKeyCredential;
     return (
       typeof credential?.parseCreationOptionsFromJSON === 'function' &&
       typeof globalThis.navigator?.credentials?.create === 'function'
@@ -642,14 +567,10 @@ export class PasskeysApi {
     );
     const publicKey = webAuthn().parseRequestOptionsFromJSON(start.options);
     const credential = await navigator.credentials.get({ publicKey });
-    const session = await this.client.request<Session>(
-      'POST',
-      '/auth/passkeys/login',
-      {
-        response: toJson(credential),
-        flow: start.flow,
-      },
-    );
+    const session = await this.client.request<Session>('POST', '/auth/passkeys/login', {
+      response: toJson(credential),
+      flow: start.flow,
+    });
     this.client.setSession(session);
     return session;
   }
@@ -660,26 +581,17 @@ export class PasskeysApi {
   }
 
   rename(id: string, name: string): Promise<Passkey> {
-    return this.client.request<Passkey>(
-      'PATCH',
-      `/auth/passkeys/${encodeURIComponent(id)}`,
-      { name },
-    );
+    return this.client.request<Passkey>('PATCH', `/auth/passkeys/${encodeURIComponent(id)}`, { name });
   }
 
   /** Removes a passkey. Never the user's only way to log in (`last_login_method`). */
   remove(id: string): Promise<void> {
-    return this.client.request<void>(
-      'DELETE',
-      `/auth/passkeys/${encodeURIComponent(id)}`,
-    );
+    return this.client.request<void>('DELETE', `/auth/passkeys/${encodeURIComponent(id)}`);
   }
 }
 
 function webAuthn(): WebAuthnJson {
-  const credential = (
-    globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }
-  ).PublicKeyCredential;
+  const credential = (globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }).PublicKeyCredential;
   if (typeof credential?.parseCreationOptionsFromJSON !== 'function') {
     throw new Error('This browser does not support passkeys');
   }
@@ -733,15 +645,10 @@ export class AuthApi {
    * logged them in: it sends the browser straight back. Never resolves: the page leaves.
    */
   login(options?: { redirect?: string }): Promise<never>;
-  async login(
-    emailOrOptions?: string | { redirect?: string },
-    password?: string,
-  ): Promise<LoginResult> {
+  async login(emailOrOptions?: string | { redirect?: string }, password?: string): Promise<LoginResult> {
     if (typeof emailOrOptions !== 'string') {
       if (!this.client.external)
-        throw new Error(
-          'Unobase client: login() without a password is for external mode (auth: "external")',
-        );
+        throw new Error('Unobase client: login() without a password is for external mode (auth: "external")');
       return this.client.external.login(emailOrOptions?.redirect);
     }
     const email = emailOrOptions;
@@ -759,18 +666,11 @@ export class AuthApi {
    * session, now allowed everywhere. Throws `invalid_code`, `invalid_ticket` (log in again) or
    * `too_many_attempts`.
    */
-  async verifyTwoFactor(
-    ticket: string | null,
-    factor: SecondFactor,
-  ): Promise<Session> {
-    const session = await this.client.request<Session>(
-      'POST',
-      '/auth/two-factor/verify',
-      {
-        ...(ticket === null ? {} : { ticket }),
-        ...factor,
-      },
-    );
+  async verifyTwoFactor(ticket: string | null, factor: SecondFactor): Promise<Session> {
+    const session = await this.client.request<Session>('POST', '/auth/two-factor/verify', {
+      ...(ticket === null ? {} : { ticket }),
+      ...factor,
+    });
     this.client.setSession(session);
     return session;
   }
@@ -851,17 +751,8 @@ export class AuthApi {
    * account; the address is confirmed. Throws `invalid_code`, `code_expired` or `too_many_attempts` (5 wrong codes).
    * With two-factor on for the account: a {@link TwoFactorChallenge}, as {@link login}.
    */
-  async verifyEmailLogin(login: {
-    email: string;
-    code: string;
-  }): Promise<LoginResult> {
-    return this.#loggedIn(
-      await this.client.request<LoginResult>(
-        'POST',
-        '/auth/email-login/verify',
-        login,
-      ),
-    );
+  async verifyEmailLogin(login: { email: string; code: string }): Promise<LoginResult> {
+    return this.#loggedIn(await this.client.request<LoginResult>('POST', '/auth/email-login/verify', login));
   }
 
   /** How to log in to the backend: its own accounts (`default`), or a login server (`external`, docs/external-auth.md). */
@@ -891,9 +782,7 @@ export class AuthApi {
       'GET',
       `/auth/oauth2/public-client?${new URLSearchParams({ client_id: request.clientId })}`,
     );
-    const scopes = (
-      new URLSearchParams(browserLocation()?.search ?? '').get('scope') ?? ''
-    )
+    const scopes = (new URLSearchParams(browserLocation()?.search ?? '').get('scope') ?? '')
       .split(' ')
       .filter((scope) => scope !== '');
     return {
@@ -909,22 +798,13 @@ export class AuthApi {
    */
   async consent(accept: boolean): Promise<void> {
     const page = browserLocation();
-    if (!page)
-      throw new Error('Unobase client: the consent page runs in a browser');
-    const answer = await this.client.request<{ url?: string }>(
-      'POST',
-      '/auth/oauth2/consent',
-      {
-        accept,
-        oauth_query: page.search.replace(/^\?/, ''),
-      },
-    );
+    if (!page) throw new Error('Unobase client: the consent page runs in a browser');
+    const answer = await this.client.request<{ url?: string }>('POST', '/auth/oauth2/consent', {
+      accept,
+      oauth_query: page.search.replace(/^\?/, ''),
+    });
     if (typeof answer.url !== 'string') {
-      throw new UnobaseError(
-        502,
-        'login_failed',
-        'The login server gave no address to go back to',
-      );
+      throw new UnobaseError(502, 'login_failed', 'The login server gave no address to go back to');
     }
     page.assign(answer.url);
   }
@@ -936,10 +816,7 @@ export class AuthApi {
 
   /** A login server: takes back what the user allowed an app; it asks again at the next login. */
   withdrawConsent(clientId: string): Promise<void> {
-    return this.client.request<void>(
-      'DELETE',
-      `/auth/consents/${encodeURIComponent(clientId)}`,
-    );
+    return this.client.request<void>('DELETE', `/auth/consents/${encodeURIComponent(clientId)}`);
   }
 
   /**
@@ -960,8 +837,7 @@ export class AuthApi {
     if (!page || !this.loginRequest()) return false;
     const params = new URLSearchParams(page.search);
     for (const name of [...params.keys()]) {
-      if (name === 'sig' || name === 'exp' || name.startsWith('ba_'))
-        params.delete(name);
+      if (name === 'sig' || name === 'exp' || name.startsWith('ba_')) params.delete(name);
     }
     page.assign(`${this.client.baseUrl}/auth/oauth2/authorize?${params}`);
     return true;
@@ -982,8 +858,7 @@ export class AuthApi {
   loginWith(provider: string, options: { redirect?: string } = {}): string {
     // On a login server's login page, back to it: continueLogin() then sends the user on to the app.
     const page = browserLocation();
-    const back =
-      this.loginRequest() && page ? page.pathname + page.search : '/';
+    const back = this.loginRequest() && page ? page.pathname + page.search : '/';
     const query = new URLSearchParams({ redirect: options.redirect ?? back });
     if (this.client.mode === 'token') query.set('mode', 'token');
     const url = `${this.client.baseUrl}/auth/providers/${encodeURIComponent(provider)}/login?${query}`;
@@ -1003,11 +878,7 @@ export class AuthApi {
     if (!code) return null;
     if (url === undefined && location && typeof history !== 'undefined') {
       page.searchParams.delete('login_code');
-      history.replaceState(
-        history.state,
-        '',
-        page.pathname + page.search + page.hash,
-      );
+      history.replaceState(history.state, '', page.pathname + page.search + page.hash);
     }
     const { session } = await this.client.request<{
       session: { token: string };
@@ -1021,9 +892,10 @@ export class AuthApi {
 
   /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
   async loginMethods(): Promise<LoginMethod[]> {
-    const accounts = await this.client.request<
-      { id: string; providerId: string; createdAt: string }[]
-    >('GET', '/auth/list-accounts');
+    const accounts = await this.client.request<{ id: string; providerId: string; createdAt: string }[]>(
+      'GET',
+      '/auth/list-accounts',
+    );
     return accounts.map((a) => ({
       id: a.id,
       provider: a.providerId,
@@ -1036,24 +908,14 @@ export class AuthApi {
    * then comes back to `redirect` (default: this page). The provider's email must be the user's; an account of that
    * provider linked to someone else is refused (`?error=account_already_linked_to_different_user`).
    */
-  async link(
-    provider: string,
-    options: { redirect?: string } = {},
-  ): Promise<string> {
+  async link(provider: string, options: { redirect?: string } = {}): Promise<string> {
     const location = browserLocation();
-    const back = new URL(
-      options.redirect ?? location?.href ?? '/',
-      location?.href ?? 'http://localhost',
-    ).toString();
-    const { url } = await this.client.request<{ url: string }>(
-      'POST',
-      '/auth/link-social',
-      {
-        provider,
-        callbackURL: back,
-        errorCallbackURL: back,
-      },
-    );
+    const back = new URL(options.redirect ?? location?.href ?? '/', location?.href ?? 'http://localhost').toString();
+    const { url } = await this.client.request<{ url: string }>('POST', '/auth/link-social', {
+      provider,
+      callbackURL: back,
+      errorCallbackURL: back,
+    });
     location?.assign(url);
     return url;
   }
@@ -1085,8 +947,7 @@ export class StorageApi {
    * argument may be the name alone (required for a Blob that is not a File).
    */
   upload(file: Blob, options?: string | UploadOptions): Promise<StoredFile> {
-    const { name, public: isPublic } =
-      typeof options === 'string' ? { name: options } : (options ?? {});
+    const { name, public: isPublic } = typeof options === 'string' ? { name: options } : (options ?? {});
     const form = new FormData();
     const fileName = name ?? (isNamed(file) ? file.name : 'file');
     form.append('file', file, fileName);
@@ -1109,16 +970,11 @@ export class StorageApi {
 
   /** Downloads one of my files (public or not). */
   async download(id: string): Promise<Blob> {
-    return (
-      await this.client.send('GET', `/storage/files/${encodeURIComponent(id)}`)
-    ).blob();
+    return (await this.client.send('GET', `/storage/files/${encodeURIComponent(id)}`)).blob();
   }
 
   delete(id: string): Promise<void> {
-    return this.client.request<void>(
-      'DELETE',
-      `/storage/files/${encodeURIComponent(id)}`,
-    );
+    return this.client.request<void>('DELETE', `/storage/files/${encodeURIComponent(id)}`);
   }
 }
 
@@ -1134,11 +990,7 @@ export type RealtimeHandler<P = unknown> = (event: RealtimeEvent<P>) => void;
 
 /** What RealtimeApi needs from the client. */
 interface StreamTransport {
-  open(
-    path: string,
-    headers: Record<string, string>,
-    signal: AbortSignal,
-  ): Promise<Response>;
+  open(path: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response>;
 }
 
 /**
@@ -1155,10 +1007,7 @@ interface StreamTransport {
  * Logging out closes the stream; logging in again reopens it for the handlers still registered.
  */
 export class RealtimeApi {
-  private readonly handlers = new Map<
-    string,
-    Set<{ event: string; handler: RealtimeHandler<any> }>
-  >();
+  private readonly handlers = new Map<string, Set<{ event: string; handler: RealtimeHandler<any> }>>();
   private readonly resyncHandlers = new Set<() => void>();
   private readonly errorHandlers = new Set<(error: UnobaseError) => void>();
   private readonly readyHandlers = new Set<() => void>();
@@ -1201,11 +1050,7 @@ export class RealtimeApi {
    * Calls `handler` for each event named `event` (or `'*'` for all) on `channel`. Returns a function that removes
    * the handler; the stream closes when no handler is left.
    */
-  on<P = unknown>(
-    channel: string,
-    event: string,
-    handler: RealtimeHandler<P>,
-  ): () => void {
+  on<P = unknown>(channel: string, event: string, handler: RealtimeHandler<P>): () => void {
     let set = this.handlers.get(channel);
     const isNew = !set;
     if (!set) this.handlers.set(channel, (set = new Set()));
@@ -1309,13 +1154,7 @@ export class RealtimeApi {
       this.retry(abort); // the backend ended the stream (deploy, logout elsewhere…): reconnect and resume
     } catch (e) {
       if (abort.signal.aborted) return;
-      if (
-        e instanceof UnobaseError &&
-        e.status >= 400 &&
-        e.status < 500 &&
-        e.status !== 408 &&
-        e.status !== 429
-      ) {
+      if (e instanceof UnobaseError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
         if (this.abort === abort) this.abort = null;
         for (const handler of [...this.errorHandlers]) handler(e);
         return;
@@ -1339,11 +1178,7 @@ export class RealtimeApi {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    signal.addEventListener(
-      'abort',
-      () => void reader.cancel().catch(() => undefined),
-      { once: true },
-    );
+    signal.addEventListener('abort', () => void reader.cancel().catch(() => undefined), { once: true });
     for (;;) {
       const { done, value } = await reader.read();
       if (done || signal.aborted) return;
@@ -1379,8 +1214,7 @@ export class RealtimeApi {
     } else if (event === 'event' && data.length > 0) {
       const message = JSON.parse(data.join('\n')) as RealtimeEvent;
       for (const entry of [...(this.handlers.get(message.channel) ?? [])]) {
-        if (entry.event === '*' || entry.event === message.event)
-          entry.handler(message);
+        if (entry.event === '*' || entry.event === message.event) entry.handler(message);
       }
     }
   }
@@ -1413,10 +1247,7 @@ export interface PresenceChange<S = unknown> {
   leaves: Omit<PresenceMember<S>, 'state'>[];
 }
 
-export type PresenceHandler<S = unknown> = (
-  members: PresenceMember<S>[],
-  change: PresenceChange<S>,
-) => void;
+export type PresenceHandler<S = unknown> = (members: PresenceMember<S>[], change: PresenceChange<S>) => void;
 
 /** The minimal WebSocket the client needs: the browser's, Node's global one, or any compatible implementation. */
 export interface WebSocketLike {
@@ -1521,8 +1352,7 @@ export class LiveChannel {
    */
   track(state: unknown = {}): void {
     this.tracked = state;
-    if (this.joined)
-      this.socket.send({ type: 'track', channel: this.name, state });
+    if (this.joined) this.socket.send({ type: 'track', channel: this.name, state });
   }
 
   /** Removes this connection from the channel's members. */
@@ -1549,10 +1379,7 @@ export class LiveChannel {
   }
 
   /** @internal */
-  applyPresence(
-    joins: PresenceMember[],
-    leaves: Omit<PresenceMember, 'state'>[],
-  ): void {
+  applyPresence(joins: PresenceMember[], leaves: Omit<PresenceMember, 'state'>[]): void {
     if (!this.joined) return; // the members come with joined
     for (const leave of leaves) this.members.delete(leave.key);
     for (const join of joins) this.members.set(join.key, join);
@@ -1571,8 +1398,7 @@ export class LiveChannel {
   /** @internal */
   receive(message: LiveMessage): void {
     for (const entry of [...this.handlers]) {
-      if (entry.event === '*' || entry.event === message.event)
-        entry.handler(message);
+      if (entry.event === '*' || entry.event === message.event) entry.handler(message);
     }
   }
 
@@ -1664,8 +1490,7 @@ class LiveSocket {
   /** The same user's new access token (external mode): the socket stays open, with its channels. */
   tokenChanged(): void {
     const token = this.transport.token();
-    if (token && this.ws && this.ready)
-      this.ws.send(JSON.stringify({ type: 'auth', token }));
+    if (token && this.ws && this.ready) this.ws.send(JSON.stringify({ type: 'auth', token }));
   }
 
   sessionChanged(loggedIn: boolean): void {
@@ -1698,13 +1523,7 @@ class LiveSocket {
       this.dropped();
       if (event.code === 4401) {
         this.loggedOut = true;
-        this.onError(
-          new UnobaseError(
-            401,
-            'unauthorized',
-            event.reason || 'Not logged in',
-          ),
-        );
+        this.onError(new UnobaseError(401, 'unauthorized', event.reason || 'Not logged in'));
         return;
       }
       this.scheduleReconnect();
@@ -1719,19 +1538,14 @@ class LiveSocket {
         this.connectionId = message['connection'] ?? null;
         this.retryMs = 1000;
         for (const channel of this.channels.values()) {
-          if (!channel.refused)
-            this.send({ type: 'join', channel: channel.name });
+          if (!channel.refused) this.send({ type: 'join', channel: channel.name });
         }
         break;
       case 'joined':
-        this.channels
-          .get(message['channel'])
-          ?.setJoined(message['presence'] ?? []);
+        this.channels.get(message['channel'])?.setJoined(message['presence'] ?? []);
         break;
       case 'presence':
-        this.channels
-          .get(message['channel'])
-          ?.applyPresence(message['joins'] ?? [], message['leaves'] ?? []);
+        this.channels.get(message['channel'])?.applyPresence(message['joins'] ?? [], message['leaves'] ?? []);
         break;
       case 'broadcast':
         this.channels.get(message['channel'])?.receive({
@@ -1746,14 +1560,8 @@ class LiveSocket {
         this.pongTimer = null;
         break;
       case 'error': {
-        const error = new UnobaseError(
-          ERROR_STATUS[message['code']] ?? 400,
-          message['code'],
-          message['message'],
-        );
-        const channel = message['channel']
-          ? this.channels.get(message['channel'])
-          : undefined;
+        const error = new UnobaseError(ERROR_STATUS[message['code']] ?? 400, message['code'], message['message']);
+        const channel = message['channel'] ? this.channels.get(message['channel']) : undefined;
         if (channel) channel.fail(error);
         else this.onError(error);
         break;
@@ -1828,10 +1636,7 @@ export async function loadConfig(
   url = 'config.json',
   fetchFn: typeof fetch = globalThis.fetch.bind(globalThis),
 ): Promise<FrontendConfig> {
-  const target =
-    typeof document === 'undefined'
-      ? url
-      : new URL(url, document.baseURI).toString();
+  const target = typeof document === 'undefined' ? url : new URL(url, document.baseURI).toString();
   const response = await fetchFn(target, { cache: 'no-store' });
   const type = response.headers.get('Content-Type') ?? '';
   if (response.status === 404 || (response.ok && type.includes('text/html'))) {
@@ -1861,21 +1666,16 @@ export async function loadConfig(
 }
 
 /** Creates a client. See {@link ClientOptions}; the type parameters type `rpc` and the custom endpoints. */
-export function createClient<
-  F extends RpcFunctions<F> = AnyRpcFunctions,
-  E extends Endpoints<E> = NoEndpoints,
->(options: ClientOptions = {}): UnobaseClient<F, E> {
+export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E extends Endpoints<E> = NoEndpoints>(
+  options: ClientOptions = {},
+): UnobaseClient<F, E> {
   return new UnobaseClient<F, E>(options);
 }
 
 /** `ws(s)://<host>/realtime/socket` from the backend URL (same origin when it is empty). */
 function socketUrl(baseUrl: string): string {
-  const base =
-    baseUrl || (typeof location === 'undefined' ? '' : location.origin);
-  if (!base)
-    throw new Error(
-      'Unobase client: baseUrl is required for live channels outside a browser',
-    );
+  const base = baseUrl || (typeof location === 'undefined' ? '' : location.origin);
+  if (!base) throw new Error('Unobase client: baseUrl is required for live channels outside a browser');
   return base.replace(/^http/, 'ws') + '/realtime/socket';
 }
 
@@ -2004,20 +1804,14 @@ class ExternalLogin {
   /** The access token for a request: after the page's login completed, refreshed when near expiry. */
   async accessToken(): Promise<string | null> {
     await this.#ready;
-    if (
-      this.#tokens &&
-      this.#tokens.expiresAt - Date.now() < REFRESH_BEFORE_MS / 2
-    )
-      await this.#refresh();
+    if (this.#tokens && this.#tokens.expiresAt - Date.now() < REFRESH_BEFORE_MS / 2) await this.#refresh();
     return this.#tokens?.accessToken ?? null;
   }
 
   async login(returnTo: string | undefined): Promise<never> {
     const storage = sessionStorageOrNull();
     if (!storage || typeof location === 'undefined') {
-      throw new Error(
-        'Unobase client: external mode logs in from a browser (or give it an access token: token)',
-      );
+      throw new Error('Unobase client: external mode logs in from a browser (or give it an access token: token)');
     }
     const server = await this.#loginServer();
     const verifier = randomString();
@@ -2103,8 +1897,7 @@ class ExternalLogin {
       this.#refreshing = (async () => {
         const refreshToken = this.#tokens?.refreshToken;
         if (!refreshToken) {
-          if (this.#tokens && this.#tokens.expiresAt <= Date.now())
-            this.#loggedOut();
+          if (this.#tokens && this.#tokens.expiresAt <= Date.now()) this.#loggedOut();
           return;
         }
         try {
@@ -2114,8 +1907,7 @@ class ExternalLogin {
           });
           this.deps.changed('token');
         } catch (e) {
-          if (e instanceof UnobaseError && e.status >= 400 && e.status < 500)
-            this.#loggedOut();
+          if (e instanceof UnobaseError && e.status >= 400 && e.status < 500) this.#loggedOut();
           else this.#schedule(10_000); // the login server can't be reached: try again
         }
       })().finally(() => (this.#refreshing = null));
@@ -2123,10 +1915,7 @@ class ExternalLogin {
     return this.#refreshing;
   }
 
-  async #token(
-    server: LoginServer,
-    form: Record<string, string>,
-  ): Promise<void> {
+  async #token(server: LoginServer, form: Record<string, string>): Promise<void> {
     const response = await this.deps.fetch(server.tokenEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -2136,37 +1925,24 @@ class ExternalLogin {
         ...form,
       }).toString(),
     });
-    const body = (await response.json().catch(() => ({}))) as Record<
-      string,
-      unknown
-    >;
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (!response.ok || typeof body['access_token'] !== 'string') {
       throw new UnobaseError(
         response.ok ? 502 : response.status,
         String(body['error'] ?? 'login_failed'),
-        String(
-          body['error_description'] ?? 'The login server refused the login',
-        ),
+        String(body['error_description'] ?? 'The login server refused the login'),
       );
     }
-    const expiresIn =
-      typeof body['expires_in'] === 'number' ? body['expires_in'] : 300;
+    const expiresIn = typeof body['expires_in'] === 'number' ? body['expires_in'] : 300;
     this.#tokens = {
       accessToken: body['access_token'],
       refreshToken:
-        typeof body['refresh_token'] === 'string'
-          ? body['refresh_token']
-          : (this.#tokens?.refreshToken ?? null),
-      idToken:
-        typeof body['id_token'] === 'string'
-          ? body['id_token']
-          : (this.#tokens?.idToken ?? null),
+        typeof body['refresh_token'] === 'string' ? body['refresh_token'] : (this.#tokens?.refreshToken ?? null),
+      idToken: typeof body['id_token'] === 'string' ? body['id_token'] : (this.#tokens?.idToken ?? null),
       expiresAt: Date.now() + expiresIn * 1000,
     };
     sessionStorageOrNull()?.setItem(TOKENS_KEY, JSON.stringify(this.#tokens));
-    this.#schedule(
-      Math.max(this.#tokens.expiresAt - Date.now() - REFRESH_BEFORE_MS, 5_000),
-    );
+    this.#schedule(Math.max(this.#tokens.expiresAt - Date.now() - REFRESH_BEFORE_MS, 5_000));
   }
 
   #schedule(delayMs: number): void {
@@ -2185,8 +1961,7 @@ class ExternalLogin {
    */
   async refused(token: string): Promise<boolean> {
     await this.#ready;
-    if (!this.#tokens || this.#tokens.accessToken !== token)
-      return this.#tokens !== null; // refreshed meanwhile
+    if (!this.#tokens || this.#tokens.accessToken !== token) return this.#tokens !== null; // refreshed meanwhile
     if (!this.#tokens.refreshToken) {
       this.#loggedOut();
       return false;
@@ -2215,17 +1990,11 @@ class ExternalLogin {
         if (!response.ok) throw await toError(response);
         return (await response.json()) as Record<string, unknown>;
       };
-      const config = (await get(
-        `${this.deps.baseUrl}/auth/config`,
-      )) as AuthConfig;
+      const config = (await get(`${this.deps.baseUrl}/auth/config`)) as AuthConfig;
       if (config.mode !== 'external') {
-        throw new Error(
-          'Unobase client: the backend is not in external mode (auth: "external")',
-        );
+        throw new Error('Unobase client: the backend is not in external mode (auth: "external")');
       }
-      const discovery = await get(
-        `${config.issuer}/.well-known/openid-configuration`,
-      );
+      const discovery = await get(`${config.issuer}/.well-known/openid-configuration`);
       return {
         clientId: this.deps.clientId ?? config.clientId,
         audience: config.audience,
@@ -2233,9 +2002,7 @@ class ExternalLogin {
         authorizationEndpoint: String(discovery['authorization_endpoint']),
         tokenEndpoint: String(discovery['token_endpoint']),
         endSessionEndpoint:
-          typeof discovery['end_session_endpoint'] === 'string'
-            ? discovery['end_session_endpoint']
-            : null,
+          typeof discovery['end_session_endpoint'] === 'string' ? discovery['end_session_endpoint'] : null,
       };
     })();
     this.#server.catch(() => (this.#server = null)); // try again next time
@@ -2249,9 +2016,7 @@ class ExternalLogin {
  * Keycloak refusing it (`invalid_target`).
  */
 function resourceOf(server: LoginServer): { resource?: string } {
-  return /^[a-z][a-z0-9+.-]*:/i.test(server.audience)
-    ? { resource: server.audience }
-    : {};
+  return /^[a-z][a-z0-9+.-]*:/i.test(server.audience) ? { resource: server.audience } : {};
 }
 
 function sessionStorageOrNull(): Storage | null {
@@ -2284,9 +2049,5 @@ function randomString(): string {
 
 /** PKCE's challenge: SHA-256 of the verifier, base64url. */
 async function sha256(text: string): Promise<string> {
-  return base64url(
-    new Uint8Array(
-      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
-    ),
-  );
+  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
 }

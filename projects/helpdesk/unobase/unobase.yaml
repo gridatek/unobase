@@ -1,53 +1,64 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
-# The helpdesk's settings (docs/configuration.md): the one file to edit. Committed: never a secret in it.
-# For this machine, unobase works out the rest from the name and the ports, and writes unobase/.env (gitignored), which
-# the backend and Docker read: every unobase command rewrites it. Every value is read as written, as text.
+# helpdesk's configuration (docs/configuration.md): one block per environment, each complete on its own. Committed:
+# never a secret in it, a secret is a ${NAME} the deployment provides. A UB_ variable wins over its key, by name:
+# auth.mode is UB_AUTH_MODE.
+# One of the company's apps: its users log in on accounts (projects/accounts, docs/login-server.md).
 
 project: helpdesk
 # The project's 100 ports, from this one: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5
 # (SMTP +6), Keycloak +7, admin +8.
 ports: 10400
 
-# Every environment's settings, by the names the backend reads (docs/configuration.md).
-settings:
-  # External mode (docs/external-auth.md): accounts, the company's login server (docs/login-server.md), has the users.
-  # The frontend logs in with the public client UB_AUTH_CLIENT_ID; its roles come from the token's roles, and it asks
-  # for refresh tokens.
-  UB_AUTH_MODE: external
-  UB_AUTH_CLIENT_ID: helpdesk
-  UB_AUTH_ROLES_CLAIM: roles
-  UB_AUTH_SCOPE: openid email profile offline_access
-
-# Each environment's own, after settings, named like its unobase/db/seeds/<name>/ folder. Only local gets the
-# worked-out values (ports, accounts, Mailpit); another has only what is written here, and its secrets come from its own
-# store. unobase env --env <name> prints its settings for the deployment, and says what is missing (docs/deployment.md).
+# Named like their db/seeds/<name>/ folders; the backend runs with the one UB_ENV names (local by default).
 environments:
+  # This machine: unobase works out the rest from project and ports. accounts runs on 10201.
   local:
-    settings:
-      # accounts, on this machine: its issuer (its URL + /auth). The tokens are made for this app's API, its URL.
-      UB_AUTH_ISSUER: http://localhost:10201/auth
-      UB_AUTH_AUDIENCE: http://localhost:10401
+    # External mode (docs/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
+    # with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
+    # are made for this app's API, its URL (audience).
+    auth:
+      mode: external
+      external:
+        issuer: http://localhost:10201/auth
+        audience: http://localhost:10401
+        client-id: helpdesk
+        roles-claim: roles
+        scope: openid email profile offline_access
 
   staging:
-    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD]
-    settings:
-      # UB_APP_URL: https://staging.helpdesk.company.com
-      # UB_CORS_ORIGINS: https://staging.helpdesk.company.com
-      # UB_DB_HOST: db.company.com
-      # UB_DB_NAME: helpdesk
-      # UB_DB_APP_USER: helpdesk_app
-      # UB_DB_MIGRATION_USER: helpdesk_owner
-      # UB_AUTH_ISSUER: https://staging.accounts.company.com/auth
-      # UB_AUTH_AUDIENCE: https://staging.helpdesk.company.com
+    app-url: https://staging.helpdesk.company.com
+    db:
+      host: db.company.com
+      name: helpdesk
+      app-user: helpdesk_app
+      app-password: ${HELPDESK_DB_APP_PASSWORD}
+      migration-user: helpdesk_owner
+      migration-password: ${HELPDESK_DB_MIGRATION_PASSWORD}
+      ssl: require
+    auth:
+      mode: external
+      external:
+        issuer: https://staging.accounts.company.com/auth
+        audience: https://staging.helpdesk.company.com
+        client-id: helpdesk
+        roles-claim: roles
+        scope: openid email profile offline_access
 
   production:
-    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD]
-    settings:
-      # UB_APP_URL: https://helpdesk.company.com
-      # UB_CORS_ORIGINS: https://helpdesk.company.com
-      # UB_DB_HOST: db.company.com
-      # UB_DB_NAME: helpdesk
-      # UB_DB_APP_USER: helpdesk_app
-      # UB_DB_MIGRATION_USER: helpdesk_owner
-      # UB_AUTH_ISSUER: https://accounts.company.com/auth
-      # UB_AUTH_AUDIENCE: https://helpdesk.company.com
+    app-url: https://helpdesk.company.com
+    db:
+      host: db.company.com
+      name: helpdesk
+      app-user: helpdesk_app
+      app-password: ${HELPDESK_DB_APP_PASSWORD}
+      migration-user: helpdesk_owner
+      migration-password: ${HELPDESK_DB_MIGRATION_PASSWORD}
+      ssl: require
+    auth:
+      mode: external
+      external:
+        issuer: https://accounts.company.com/auth
+        audience: https://helpdesk.company.com
+        client-id: helpdesk
+        roles-claim: roles
+        scope: openid email profile offline_access

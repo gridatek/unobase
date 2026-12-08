@@ -8,7 +8,9 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { environmentSettings, missingSettings, toDotenv } from './config.ts';
+import { environmentVariables, label, missingSettings, placeholders, settingOf } from '@unobase/core/settings';
+
+import { cliError } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, inFolder, type Project } from './project.ts';
@@ -39,14 +41,14 @@ export const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml'
 /**
  * How the CLI runs Docker Compose for a project: the framework's compose.yaml, then the project's own services on top
  * (unobase/compose.yaml, unobase/compose.override.yaml, when there), with unobase/ as the project folder (relative
- * paths are from there), the project's name and settings, and where its SQL and the framework's are.
+ * paths are from there), the project's name, its local settings (as variables: no file) and where its SQL and the
+ * framework's are.
  */
 export function composeCommand(
   project: Project,
   frameworkSql: string,
 ): { args: string[]; env: Record<string, string> } {
   const files = [FRAMEWORK_COMPOSE, ...['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f))];
-  const envFile = project.envFile;
   return {
     args: [
       'compose',
@@ -54,10 +56,9 @@ export function composeCommand(
       project.name,
       '--project-directory',
       project.unobase,
-      ...(existsSync(envFile) ? ['--env-file', envFile] : []),
       ...files.filter((f, i) => i === 0 || existsSync(f)).flatMap((f) => ['--file', f]),
     ],
-    env: { UB_FRAMEWORK_SQL: frameworkSql, UB_DB_DIR: project.db },
+    env: { ...project.env, UB_FRAMEWORK_SQL: frameworkSql, UB_DB_DIR: project.db },
   };
 }
 
@@ -218,26 +219,42 @@ export const down = (project: Project) => compose(project, ...everyProfile(proje
 export const dbReset = (project: Project) => compose(project, ...everyProfile(project), 'down', '-v');
 
 /**
- * `unobase env --env <name>`: an environment's settings, from unobase.yaml, for its deployment (docs/deployment.md):
- * `KEY=value` lines, or JSON (`--format json`). Another environment than local must have everything the backend and
- * the migrations require, in the file or named in its secrets (which its own store gives).
+ * `unobase config [--env <name>]`: an environment's settings, as unobase.yaml gives them (`${…}` as written), and the
+ * variables its deployment provides (docs/deployment.md). Another environment than local must have what the backend
+ * and the migrations require, written or as `${…}`: else a CliError naming what is missing.
  */
-export function environmentOutput(project: Project, name: string, format = 'dotenv'): string {
-  if (format !== 'dotenv' && format !== 'json') throw new CliError(`--format must be dotenv or json, got: ${format}`);
-  const settings = environmentSettings(project.config, name);
-  const secrets = project.config.environments[name]?.secrets ?? [];
-  const missing = name === 'local' ? [] : missingSettings(project.config, name);
-  if (missing.length > 0) {
-    throw new CliError(
-      `${name}: ${missing.join(', ')} required, but neither in ${inFolder(project, project.config.file)} (settings, ` +
-        `environments.${name}.settings) nor in its secrets (environments.${name}.secrets)`,
-    );
+export function configReport(project: Project, name = 'local', format = 'text'): string {
+  if (format !== 'text' && format !== 'json') throw new CliError(`--format must be text or json, got: ${format}`);
+  let variables: Record<string, string>;
+  try {
+    variables = environmentVariables(project.config, name, null);
+  } catch (e) {
+    throw cliError(e);
   }
-  if (format === 'json') return JSON.stringify({ environment: name, settings, secrets }, null, 2) + '\n';
-  return toDotenv(settings, [
-    `# ${name}: its settings, from ${inFolder(project, project.config.file)}.`,
-    ...(secrets.length > 0 ? [`# Its secrets, from its own store: ${secrets.join(', ')}.`] : []),
-  ]);
+  const file = inFolder(project, project.config.file);
+  const missing = name === 'local' ? [] : missingSettings(variables);
+  if (missing.length > 0) {
+    throw new CliError(`environments.${name} in ${file}: ${missing.join(', ')} required, written or as \${NAME}`);
+  }
+  const settings = Object.fromEntries(
+    Object.entries(variables)
+      .map(([variable, value]) => [settingOf(variable)?.key ?? variable, value] as const)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  const provided = placeholders(project.config, name);
+  if (format === 'json') {
+    return JSON.stringify({ environment: name, file, settings, variables: provided }, null, 2) + '\n';
+  }
+  const width = Math.max(0, ...Object.keys(settings).map((k) => k.length));
+  const lines = [
+    `${name} (${file}${name === 'local' ? ', with what this machine needs' : ''}):`,
+    ...Object.entries(settings).map(([key, value]) => `  ${key.padEnd(width)}  ${value}`),
+  ];
+  if (name !== 'local') {
+    const names = provided.map((p) => (p.default === undefined ? p.name : `${p.name} (default ${p.default})`));
+    lines.push('', `Its deployment provides: UB_ENV=${name}${names.length ? `, ${names.join(', ')}` : ''}.`);
+  }
+  return lines.join('\n') + '\n';
 }
 
 export interface ApiTypesOptions {
@@ -289,8 +306,8 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
 }
 
 /**
- * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (`node --watch`). The backend
- * reads only its environment: it gets the project's (see {@link projectEnv}).
+ * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (`node --watch`). It reads the
+ * project's unobase.yaml itself (see {@link projectEnv}).
  */
 export async function dev(project: Project): Promise<number> {
   const backend = project.config.backend ?? 'backend';
@@ -302,15 +319,11 @@ export async function dev(project: Project): Promise<number> {
 }
 
 /**
- * What a backend started here gets: dev mode on, the project's local settings (its unobase/.env; empty values left out, so the
- * backend's own defaults apply), the environment winning.
+ * What a backend started here gets: dev mode on, and the project's unobase.yaml (UB_CONFIG_FILE), whose local
+ * environment it reads; this machine's variables win.
  */
 function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { UB_DEV_MODE: 'true', ...extra };
-  for (const [key, value] of Object.entries(project.env)) {
-    if (value !== '') env[key] = value;
-  }
-  return Object.assign(env, process.env);
+  return { UB_DEV_MODE: 'true', UB_CONFIG_FILE: project.configFile, ...extra, ...process.env };
 }
 
 /**
@@ -321,10 +334,10 @@ function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.Pro
  */
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
-  // Like a project's backend, the admin backend reads only its environment: the project's settings, its db/, and its
+  // Like a project's backend, the admin backend reads the project's unobase.yaml (and so finds its db/), and its
   // own port (the one of the project's block ending in 08), which UB_ADMIN_BACKEND_PORT changes.
   const port = process.env['UB_ADMIN_BACKEND_PORT'] || String(Number(setting(project, 'UB_DB_PORT')) + 6);
-  const env = { ...projectEnv(project, { UB_DB_LOCATION: project.db }), UB_ADMIN_BACKEND_PORT: port };
+  const env = { ...projectEnv(project), UB_ADMIN_BACKEND_PORT: port };
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
@@ -366,7 +379,7 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
 function setting(project: Project, key: string): string {
   const value = process.env[key] || project.env[key];
   if (value) return value;
-  throw new CliError(`${key} is empty: see settings in ${join(project.unobase, project.config.file)}`);
+  throw new CliError(`${label(key)} is empty: see environments.local in ${join(project.unobase, project.config.file)}`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

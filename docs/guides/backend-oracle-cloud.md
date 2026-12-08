@@ -38,7 +38,7 @@ The domain is on Cloudflare (the frontend is too: [frontend-cloudflare.md](front
 Through Cloudflare:
 
 - **Live channels and events work:** WebSockets pass through the tunnel, and both channels send something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../realtime.md)).
-- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `UB_STORAGE_MAX_FILE_SIZE_MB` at 100 or less ([storage.md](../storage.md#limits)).
+- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `storage.max-file-size-mb` at 100 or less ([storage.md](../storage.md#limits)).
 
 **Without Cloudflare:** Caddy in front of the backend gets a certificate by itself. Then open ports 80 and 443 twice: in the VCN's security list, and on the VM, whose Ubuntu image blocks them with iptables.
 
@@ -53,7 +53,7 @@ services:
     restart: unless-stopped
     env_file: backend.env
     volumes:
-      - storage:/app/data/storage   # files on the VM's disk: only with UB_STORAGE_TYPE=local
+      - storage:/app/data/storage   # files on the VM's disk: only with storage.type: local
 
   tunnel:
     image: cloudflare/cloudflared:latest
@@ -69,39 +69,59 @@ volumes:
 
 `/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
 
-`/opt/myapp/backend.env`, the backend's settings ([configuration.md](../configuration.md)):
+The backend's settings are the project's `production` environment, in `unobase/unobase.yaml` ([configuration.md](../configuration.md)), committed and part of the image:
+
+```yaml
+environments:
+  production:
+    app-url: https://app.example.com
+    backend-url: https://api.example.com
+    cors-origins: [https://app.example.com]
+    auth:
+      secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
+
+    # The database (hosted-postgres.md): the backend's own account, never the owner.
+    db:
+      host: ep-example-123456.eu-central-1.aws.neon.tech
+      name: myapp
+      app-user: myapp_app
+      app-password: ${MYAPP_DB_APP_PASSWORD}
+      migration-user: myapp_owner
+      migration-password: ${MYAPP_DB_MIGRATION_PASSWORD}   # the migrate job's, never the backend's
+      ssl: verify-full
+
+    # Files on Cloudflare R2 (storage-r2.md). Or type: local: the volume above, backed up by you.
+    storage:
+      type: s3
+      s3:
+        endpoint: https://<account id>.r2.cloudflarestorage.com
+        region: auto
+        bucket: myapp
+        public-bucket: myapp-public
+        access-key: ${MYAPP_S3_ACCESS_KEY}
+        secret-key: ${MYAPP_S3_SECRET_KEY}
+
+    # Email (email-provider.md): a transactional provider over SMTP.
+    email:
+      from: My App <no-reply@example.com>
+      smtp:
+        host: smtp-relay.brevo.com
+        port: 587
+        security: starttls
+        username: ${MYAPP_SMTP_USERNAME}
+        password: ${MYAPP_SMTP_PASSWORD}
+```
+
+`/opt/myapp/backend.env`: the environment, and the secrets the file names (`unobase config --env production` lists them):
 
 ```bash
 UB_ENV=production
-UB_APP_URL=https://app.example.com
-UB_BACKEND_URL=https://api.example.com
-UB_CORS_ORIGINS=https://app.example.com
-UB_AUTH_SECRET=...                  # openssl rand -base64 32; changing it logs everyone out
-
-# The database (hosted-postgres.md): the backend's own account, never the owner.
-UB_DB_HOST=ep-example-123456.eu-central-1.aws.neon.tech
-UB_DB_PORT=5432
-UB_DB_NAME=myapp
-UB_DB_APP_USER=myapp_app
-UB_DB_APP_PASSWORD=...
-PGSSLMODE=verify-full
-
-# Files on Cloudflare R2 (storage.md). Or UB_STORAGE_TYPE=local: the volume above, backed up by you.
-UB_STORAGE_TYPE=s3
-UB_S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
-UB_S3_REGION=auto
-UB_S3_BUCKET=myapp
-UB_S3_PUBLIC_BUCKET=myapp-public
-UB_S3_ACCESS_KEY=...
-UB_S3_SECRET_KEY=...
-
-# Email (email.md): a transactional provider over SMTP.
-UB_SMTP_HOST=smtp-relay.brevo.com
-UB_SMTP_PORT=587
-UB_SMTP_SECURITY=starttls
-UB_SMTP_USERNAME=...
-UB_SMTP_PASSWORD=...
-UB_EMAIL_FROM=My App <no-reply@example.com>
+MYAPP_AUTH_SECRET=...
+MYAPP_DB_APP_PASSWORD=...
+MYAPP_S3_ACCESS_KEY=...
+MYAPP_S3_SECRET_KEY=...
+MYAPP_SMTP_USERNAME=...
+MYAPP_SMTP_PASSWORD=...
 ```
 
 - **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](../deployment.md#b-the-api-on-its-own-origin)).

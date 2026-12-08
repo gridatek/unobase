@@ -21,14 +21,8 @@
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": [
-        {
-          "projects": ["helpdesk-unobase"],
-          "target": "env"
-        }
-      ],
       "options": {
-        "command": "node --env-file=../unobase/.env --watch src/main.ts",
+        "command": "node --watch src/main.ts",
         "cwd": "projects/helpdesk/backend",
         "env": {
           "UB_DEV_MODE": "true"

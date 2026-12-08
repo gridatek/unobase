@@ -19,8 +19,8 @@ See also: [migrations.md](../migrations.md) · [backend-oracle-cloud.md](backend
 ## 1. Create the database
 
 1. Create the project, in the region nearest the backend (the Oracle Cloud region, [backend-oracle-cloud.md](backend-oracle-cloud.md)).
-2. Note its **host**, **database name**, and the **owner role and password**: the owner is the migration account (`UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD`).
-3. Choose the **backend's account**: a name (`UB_DB_APP_USER`, such as `myapp_app`) and a password (`UB_DB_APP_PASSWORD`, `openssl rand -base64 32`; never a single quote `'`). **Don't create it**: the migrate step does, and keeps its password in step with the setting.
+2. Note its **host**, **database name**, and the **owner role and password**: the owner is the migration account (`db.migration-user` / `db.migration-password`).
+3. Choose the **backend's account**: a name (`db.app-user`, such as `myapp_app`) and a password (`db.app-password`, `openssl rand -base64 32`; never a single quote `'`). **Don't create it**: the migrate step does, and keeps its password in step with the setting.
 
 The owner account never goes to the backend: it owns the tables, and owners bypass row-level security ([migrations.md](../migrations.md#accounts-and-credentials)).
 
@@ -90,16 +90,18 @@ jobs:
 
 The backend connects with its own account ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm)):
 
-```bash
-UB_DB_HOST=ep-example-123456.eu-central-1.aws.neon.tech   # direct, not pooled
-UB_DB_PORT=5432
-UB_DB_NAME=myapp
-UB_DB_APP_USER=myapp_app
-UB_DB_APP_PASSWORD=...
-PGSSLMODE=verify-full
+```yaml
+  production:
+    db:
+      host: ep-example-123456.eu-central-1.aws.neon.tech   # direct, not pooled
+      port: 5432
+      name: myapp
+      app-user: myapp_app
+      app-password: ${MYAPP_DB_APP_PASSWORD}
+      ssl: verify-full
 ```
 
-- **`PGSSLMODE`** is read by the backend's database driver (postgres.js): `verify-full` encrypts and checks the server's certificate against Node's list of authorities; `require` encrypts without checking. Unset: no TLS, which a hosted database refuses.
+- **`db.ssl`**: `verify-full` encrypts and checks the server's certificate against Node's list of authorities; `require` encrypts without checking. `disable`, the default: no TLS, which a hosted database refuses.
 - At startup the backend checks that the database is up to date and **refuses to start** otherwise ([migrations.md](../migrations.md#startup-check)): a deploy that skipped the migrate job fails loudly instead of running against the wrong tables.
 
 ## Backups

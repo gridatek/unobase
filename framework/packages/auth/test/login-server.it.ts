@@ -41,7 +41,7 @@ before(async () => {
   const port = await freePort();
   base = `http://localhost:${port}`;
   server = await start({
-    env: { ...db.env(), UB_BACKEND_PORT: String(port), UB_BACKEND_URL: base, UB_AUTH_LOGIN_SERVER: 'true' },
+    env: { ...db.env(), UB_SERVER_PORT: String(port), UB_BACKEND_URL: base, UB_AUTH_LOGIN_SERVER: 'true' },
     handleSignals: false,
   });
   await db.owner`SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
@@ -50,11 +50,11 @@ before(async () => {
     env: {
       ...appDb.env(),
       UB_AUTH_MODE: 'external',
-      UB_AUTH_ISSUER: `${base}/auth`,
-      UB_AUTH_AUDIENCE: AUDIENCE,
-      UB_AUTH_CLIENT_ID: CLIENT,
-      UB_AUTH_ROLES_CLAIM: 'roles',
-      UB_AUTH_SCOPE: 'openid email profile offline_access',
+      UB_AUTH_EXTERNAL_ISSUER: `${base}/auth`,
+      UB_AUTH_EXTERNAL_AUDIENCE: AUDIENCE,
+      UB_AUTH_EXTERNAL_CLIENT_ID: CLIENT,
+      UB_AUTH_EXTERNAL_ROLES_CLAIM: 'roles',
+      UB_AUTH_EXTERNAL_SCOPE: 'openid email profile offline_access',
     },
     handleSignals: false,
   });

@@ -18,7 +18,7 @@ import {
 } from './backend.ts';
 import { addToYaml, at, catalogFile } from './catalog.ts';
 import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
-import { CONFIG_FILES, parseConfig } from './config.ts';
+import { CONFIG_FILES, parseProjectText } from './config.ts';
 import { CliError, unobaseFolder } from './project.ts';
 import { DOCS, type Layout, type NewProject, port, VERSION } from './template.ts';
 
@@ -58,7 +58,7 @@ export function nextProjectNumber(projectsDir: string): number {
       if (!config) continue;
       let port = 0;
       try {
-        port = Number((parseConfig(readFileSync(config, 'utf8')) as { ports?: unknown } | null)?.ports);
+        port = Number((parseProjectText(readFileSync(config, 'utf8')) as { ports?: unknown } | null)?.ports);
       } catch {
         continue; // Not readable: its own command says why.
       }
@@ -72,14 +72,14 @@ export function nextProjectNumber(projectsDir: string): number {
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
-    // The project's settings: unobase writes unobase/.env from them.
+    // The project's configuration, every environment's.
     'unobase/unobase.yaml': unobaseYaml(p, backend.dir),
     ...(p.layout === 'repository'
       ? { 'unobase/project.json': nxUnobaseProject(p) }
       : {
           'package.json': rootPackage(p, backend),
           // Yarn's own files: its install state, its cache when local.
-          '.gitignore': `node_modules/\ndist/\n.env\n${p.packageManager.name === 'yarn' ? '.yarn/\n' : ''}`,
+          '.gitignore': `node_modules/\ndist/\n${p.packageManager.name === 'yarn' ? '.yarn/\n' : ''}`,
           // pnpm's workspaces are in their own file, not in package.json; pnpm's and Yarn's catalog has the versions.
           ...(p.packageManager.name === 'pnpm'
             ? {
@@ -185,48 +185,51 @@ function addWorkspace(root: string, workspace: string): string {
 }
 
 /**
- * The project's settings: unobase/unobase.yaml, committed. For local, the CLI works out the rest (src/config.ts) and
- * writes unobase/.env; the other environments list theirs.
+ * The project's configuration: unobase/unobase.yaml, committed. local: the rest is worked out (@unobase/core's
+ * settings); staging and production: complete, their secrets as ${NAME} the deployment provides.
  */
 export function unobaseYaml(p: NewProject, backendDir = DEFAULT_BACKEND.dir): string {
   const schema =
     p.layout === 'repository'
       ? '../../../framework/packages/cli/config.schema.json'
       : '../node_modules/@unobase/cli/config.schema.json';
-  const host = (name: string) => `https://${name === 'production' ? '' : `${name}.`}${p.name}.example.com`;
+  const prefix = p.id.toUpperCase();
   const environment = (name: string) => `  ${name}:
-    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET]
-    settings:
-      # UB_APP_URL: ${host(name)}
-      # UB_CORS_ORIGINS: ${host(name)}
-      # UB_DB_HOST: db.example.com
-      # UB_DB_NAME: ${p.id}
-      # UB_DB_APP_USER: ${p.id}_app
-      # UB_DB_MIGRATION_USER: ${p.id}_owner
+    app-url: https://${name === 'production' ? '' : `${name}.`}${p.name}.example.com
+    db:
+      host: db.example.com
+      name: ${p.id}
+      app-user: ${p.id}_app
+      app-password: \${${prefix}_DB_APP_PASSWORD}
+      migration-user: ${p.id}_owner
+      migration-password: \${${prefix}_DB_MIGRATION_PASSWORD}
+      ssl: require
+    auth:
+      secret: \${${prefix}_AUTH_SECRET}
 `;
   return `# yaml-language-server: $schema=${schema}
-# ${p.name}'s settings (${DOCS}/configuration.md): the one file to edit. Committed: never a secret in it.
-# For this machine, unobase works out the rest from the name and the ports, and writes unobase/.env (gitignored), which
-# the backend and Docker read: every unobase command rewrites it. Every value is read as written, as text.
+# ${p.name}'s configuration (${DOCS}/configuration.md): one block per environment, each complete on its own. Your
+# editor completes and checks it (the schema above; VS Code: the YAML extension).
+# A value may come from a variable: \${NAME}, or \${NAME:default}. Secrets always do: never a secret in this file.
+# A UB_ variable wins over its key, by name: storage.s3.bucket is UB_STORAGE_S3_BUCKET.
 
 project: ${p.name}
 # The project's 100 ports, from this one: frontend +0 (yours), backend +1, PostgreSQL +2, S3 +3 (console +4),
 # Mailpit +5 (SMTP +6), Keycloak +7, admin +8.
 ports: ${port(p, 0)}
 ${backendDir === DEFAULT_BACKEND.dir ? '' : `# The backend unobase dev runs.\nbackend: ${backendDir}\n`}
-# Every environment's settings, by the names the backend reads (${DOCS}/configuration.md).
-settings:
-  # UB_STORAGE_TYPE: s3                    # the files in S3 (on this machine: RustFS)
-  # UB_AUTH_REQUIRE_VERIFIED_EMAIL: true   # no session before the email address is confirmed
-
-# Each environment's own, after settings, named like its unobase/db/seeds/<name>/ folder. Only local gets the
-# worked-out values (ports, accounts, Mailpit); another has only what is written here, and its secrets come from its own
-# store. unobase env --env <name> prints its settings for the deployment, and says what is missing
-# (${DOCS}/deployment.md).
+# Each environment is named like its db/seeds/<name>/ folder. The backend runs with the one UB_ENV names.
 environments:
+  # This machine: unobase works out the rest from project and ports (the database and its accounts, the ports,
+  # Mailpit for the emails, RustFS for S3), and the backend runs in dev mode.
   local:
-    settings:
+    # storage:
+    #   type: s3                       # the files in S3 (here: RustFS)
+    # auth:
+    #   require-verified-email: true   # no session before the email address is confirmed
 
+  # Deployed: only what is written here. Replace the example.com addresses; the deployment provides the \${…}
+  # variables (unobase config --env <name> lists them, ${DOCS}/deployment.md).
 ${environment('staging')}
 ${environment('production')}`;
 }
@@ -244,8 +247,8 @@ const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
  * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its settings (unobase.yaml), its
- * SQL (db/), and every command on them; `env` writes unobase/.env, before the backends' serve. Its backends depend on it: a change to the SQL or the environment
- * affects them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
+ * SQL (db/), and every command on them. Its backends depend on it: a change to the SQL or the configuration affects
+ * them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
  */
 function nxUnobaseProject(p: NewProject): string {
   return nxJson({
@@ -254,7 +257,6 @@ function nxUnobaseProject(p: NewProject): string {
     projectType: 'library',
     tags: [`project:${p.name}`, 'type:unobase'],
     targets: {
-      env: unobaseTarget(p, 'env'),
       up: unobaseTarget(p, 'up'),
       down: unobaseTarget(p, 'down'),
       migrate: unobaseTarget(p, 'migrate'),

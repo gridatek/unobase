@@ -23,6 +23,7 @@
     "hono": "*",
     "jose": "*",
     "kysely-postgres-js": "*",
-    "postgres": "*"
+    "postgres": "*",
+    "yaml": "*"
   }
 }

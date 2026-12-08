@@ -68,7 +68,7 @@ const client = createClient({ baseUrl: backendUrl, storageUrl });
 
 - The file is read relative to the page's base URL, without caching. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
-- Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and the backend's `UB_CORS_ORIGINS`; across sites, use token mode.
+- Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and the backend's `cors-origins`; across sites, use token mode.
 
 ## Session: cookie or token
 

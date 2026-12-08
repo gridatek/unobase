@@ -6,9 +6,11 @@ import { test } from 'node:test';
 
 import { parse } from 'yaml';
 
-import { checkConfig, type Config, parseConfig } from '../src/config.ts';
+import { checkProjectFile } from '@unobase/core/settings';
+
+import { type Config, parseProjectText } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
-import { composeCommand, environmentOutput, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
+import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
 const ENV = {
   UB_DB_PORT: '10302',
@@ -19,7 +21,7 @@ const ENV = {
   UB_DB_APP_PASSWORD: 'app-secret',
 };
 
-const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', ports: 10300, settings: {}, environments: {} };
+const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', ports: 10300, environments: {} };
 
 const slash = (path: string) => path.replaceAll('\\', '/');
 
@@ -31,7 +33,7 @@ test('migrate --flyway: the same two runs as the migrate services, at the databa
     name: 'shop',
     config: CONFIG,
     env: ENV,
-    envFile: join('/p', 'shop', 'unobase', '.env'),
+    configFile: join('/p', 'shop', 'unobase', 'unobase.yaml'),
   };
   const [framework, own] = flywayRuns(project, join('/fw', 'sql'));
   const shared = {
@@ -73,7 +75,7 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
       name: 'p',
       config: CONFIG,
       env: { ...ENV, ...env },
-      envFile: join(dir, 'unobase', '.env'),
+      configFile: join(dir, 'unobase', 'unobase.yaml'),
     });
     const [framework, own] = flywayRuns(project({ UB_DB_HOST: 'db.internal', UB_ENV: 'staging' }), '/fw');
     assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:10302/shop');
@@ -81,7 +83,10 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
     assert.throws(() => flywayRuns(project({ UB_ENV: 'qa' }), '/fw'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
     assert.match(flywayRuns(project({ UB_ENV: 'qa' }), '/fw')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
-    assert.throws(() => flywayRuns(project({ UB_DB_MIGRATION_USER: '' }), '/fw'), /UB_DB_MIGRATION_USER is empty/);
+    assert.throws(
+      () => flywayRuns(project({ UB_DB_MIGRATION_USER: '' }), '/fw'),
+      /db\.migration-user \(UB_DB_MIGRATION_USER\) is empty/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -92,10 +97,18 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
   try {
     const unobase = join(dir, 'unobase');
     mkdirSync(join(unobase, 'db'), { recursive: true });
-    const envFile = join(unobase, '.env');
-    const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', config: CONFIG, env: ENV, envFile };
+    const configFile = join(unobase, 'unobase.yaml');
+    const project: Project = {
+      dir,
+      unobase,
+      db: join(unobase, 'db'),
+      name: 'shop',
+      config: CONFIG,
+      env: ENV,
+      configFile,
+    };
     const base = composeCommand(project, '/fw/sql');
-    // No .env and no compose.yaml of its own: the framework's file only.
+    // No compose.yaml of its own: the framework's file only.
     assert.deepEqual(base.args, [
       'compose',
       '--project-name',
@@ -105,19 +118,17 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       '--file',
       FRAMEWORK_COMPOSE,
     ]);
-    // Where the SQL is: the framework's and the project's.
+    // The local settings, as variables (no file), and where the SQL is: the framework's and the project's.
     assert.deepEqual(base.env, {
+      ...ENV,
       UB_FRAMEWORK_SQL: '/fw/sql',
       UB_DB_DIR: join(unobase, 'db'),
     });
 
-    writeFileSync(envFile, 'UB_DB_PORT=10302\n');
     writeFileSync(join(unobase, 'compose.yaml'), 'services: {}\n');
     writeFileSync(join(unobase, 'compose.override.yaml'), 'services: {}\n');
     const own = composeCommand(project, '/fw/sql');
     assert.deepEqual(own.args.slice(5), [
-      '--env-file',
-      envFile,
       '--file',
       FRAMEWORK_COMPOSE,
       '--file',
@@ -143,7 +154,7 @@ test("the framework's compose.yaml: the project's services, never its apps (like
   // Keycloak only when asked for, with the project's realms (unobase/keycloak/).
   assert.deepEqual(file.services.keycloak.profiles, ['keycloak']);
   assert.deepEqual(file.services.keycloak.volumes, ['./keycloak:/opt/keycloak/data/import:ro']);
-  // The SQL from the unobase command; the ports from the project's .env.
+  // The SQL, the ports and the accounts from the unobase command.
   assert.deepEqual(
     file['x-flyway'].volumes.map((v: { source: string; target: string }) => [v.source, v.target]),
     [
@@ -154,23 +165,27 @@ test("the framework's compose.yaml: the project's services, never its apps (like
   assert.deepEqual(file.services.postgres.ports, ['${UB_DB_PORT}:5432']);
 });
 
-test("unobase env --env: an environment's settings for its deployment, its secrets named", () => {
-  const config = checkConfig(
-    parseConfig(`project: shop
+test("unobase config --env: an environment's settings as written, the variables its deployment provides", () => {
+  const config = checkProjectFile(
+    parseProjectText(`project: shop
 ports: 10300
-
-settings:
-  UB_EMAIL_FROM: Shop <no-reply@shop.com>
 
 environments:
   production:
-    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET]
-    settings:
-      UB_APP_URL: https://shop.com
-      UB_DB_HOST: db.shop.com
-      UB_DB_NAME: shop
-      UB_DB_APP_USER: shop_app
-      UB_DB_MIGRATION_USER: shop_owner
+    app-url: https://shop.com
+    db:
+      host: db.shop.com
+      name: shop
+      app-user: shop_app
+      app-password: \${SHOP_DB_PASSWORD}
+      migration-user: shop_owner
+      migration-password: \${SHOP_DB_OWNER_PASSWORD}
+    auth:
+      secret: \${SHOP_AUTH_SECRET}
+    email:
+      from: \${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}
+  staging:
+    app-url: https://staging.shop.com
 `),
     'unobase.yaml',
   );
@@ -181,27 +196,38 @@ environments:
     name: 'shop',
     config,
     env: {},
-    envFile: '',
+    configFile: '/p/unobase/unobase.yaml',
   };
   assert.equal(
-    environmentOutput(project, 'production'),
+    configReport(project, 'production'),
     [
-      '# production: its settings, from unobase/unobase.yaml.',
-      '# Its secrets, from its own store: UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET.',
-      'UB_ENV=production',
-      'UB_EMAIL_FROM=Shop <no-reply@shop.com>',
-      'UB_APP_URL=https://shop.com',
-      'UB_DB_HOST=db.shop.com',
-      'UB_DB_NAME=shop',
-      'UB_DB_APP_USER=shop_app',
-      'UB_DB_MIGRATION_USER=shop_owner',
+      'production (unobase/unobase.yaml):',
+      '  app-url                https://shop.com',
+      '  auth.secret            ${SHOP_AUTH_SECRET}',
+      '  db.app-password        ${SHOP_DB_PASSWORD}',
+      '  db.app-user            shop_app',
+      '  db.host                db.shop.com',
+      '  db.migration-password  ${SHOP_DB_OWNER_PASSWORD}',
+      '  db.migration-user      shop_owner',
+      '  db.name                shop',
+      '  email.from             ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
+      '',
+      'Its deployment provides: UB_ENV=production, SHOP_DB_PASSWORD, SHOP_DB_OWNER_PASSWORD, SHOP_AUTH_SECRET, SHOP_EMAIL_FROM (default Shop <no-reply@shop.com>).',
       '',
     ].join('\n'),
   );
-  const json = JSON.parse(environmentOutput(project, 'production', 'json'));
-  assert.deepEqual(json.secrets, ['UB_DB_APP_PASSWORD', 'UB_DB_MIGRATION_PASSWORD', 'UB_AUTH_SECRET']);
-  assert.equal(json.settings.UB_DB_HOST, 'db.shop.com');
-  // local: the worked-out values; never checked against a deployment's needs.
-  assert.match(environmentOutput(project, 'local'), /^UB_DB_PORT=10302$/m);
-  assert.throws(() => environmentOutput(project, 'production', 'yaml'), /--format must be dotenv or json/);
+  const json = JSON.parse(configReport(project, 'production', 'json'));
+  assert.equal(json.settings['db.host'], 'db.shop.com');
+  assert.deepEqual(json.variables[0], { name: 'SHOP_DB_PASSWORD' });
+  assert.throws(
+    () => configReport(project, 'staging'),
+    /environments\.staging in unobase\/unobase\.yaml: db\.host, db\.name, .* required, written or as \$\{NAME\}/,
+  );
+  // local: with what this machine needs; never checked against a deployment's needs.
+  assert.match(
+    configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
+    /^  db\.port +10302$/m,
+  );
+  assert.throws(() => configReport(project, 'production', 'yaml'), /--format must be text or json/);
+  assert.throws(() => configReport(project, 'qa'), /no environment "qa" in unobase\.yaml \(production, staging\)/);
 });

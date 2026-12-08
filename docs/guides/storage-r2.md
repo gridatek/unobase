@@ -4,7 +4,7 @@
 
 > A deployment guide ([deployment.md](../deployment.md#guides)): one way, not the only one. Any S3-compatible storage works the same (AWS S3, Backblaze B2, a RustFS of your own); the settings are in [storage.md](../storage.md).
 
-Uploaded files (profile pictures, product photos, documents) need a home that outlives the server. Local disk (`UB_STORAGE_TYPE=local`) works on one server with a volume you back up yourself, but it is lost if the VM goes, and it can't be shared between two backends. In production, use **S3-compatible storage**.
+Uploaded files (profile pictures, product photos, documents) need a home that outlives the server. Local disk (`storage.type: local`) works on one server with a volume you back up yourself, but it is lost if the VM goes, and it can't be shared between two backends. In production, use **S3-compatible storage**.
 
 This guide uses **Cloudflare R2**: a free tier of about 10 GB, and no charge for downloads (check current pricing). The domain is on Cloudflare too, as in the other guides.
 
@@ -21,7 +21,7 @@ R2 makes a whole bucket public or not, never a folder: hence two buckets. Writes
 
 In the Cloudflare dashboard, **R2 Object Storage → Create bucket**: `myapp`, then `myapp-public`. The default location is fine.
 
-The backend doesn't create buckets in production (`UB_S3_CREATE_BUCKET` is off by default: that is for development and CI), so its key needs no right to.
+The backend doesn't create buckets in production (`storage.s3.create-bucket` is off by default: that is for development and CI), so its key needs no right to.
 
 ## 2. The public bucket's domain
 
@@ -42,19 +42,22 @@ Cloudflare shows the **Access Key ID**, the **Secret Access Key** (once) and the
 
 ## 4. The settings
 
-The backend's ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The environment's, in `unobase/unobase.yaml`, its keys from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
 
-```bash
-UB_STORAGE_TYPE=s3
-UB_S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
-UB_S3_REGION=auto
-UB_S3_BUCKET=myapp
-UB_S3_PUBLIC_BUCKET=myapp-public      # the default: <UB_S3_BUCKET>-public
-UB_S3_ACCESS_KEY=...
-UB_S3_SECRET_KEY=...
-# Optional limits (storage.md#limits)
-UB_STORAGE_MAX_FILE_SIZE_MB=10
-UB_STORAGE_ALLOWED_TYPES=image/*,application/pdf
+```yaml
+  production:
+    storage:
+      type: s3
+      s3:
+        endpoint: https://<account id>.r2.cloudflarestorage.com
+        region: auto
+        bucket: myapp
+        public-bucket: myapp-public            # the default: <bucket>-public
+        access-key: ${MYAPP_S3_ACCESS_KEY}
+        secret-key: ${MYAPP_S3_SECRET_KEY}
+      # Optional limits (storage.md#limits)
+      max-file-size-mb: 10
+      allowed-types: [image/*, application/pdf]
 ```
 
 The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)): `storageUrl` is the public bucket's domain, where `client.storage.publicUrl(path)` points.
@@ -84,13 +87,13 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 |---|---|---|
 | Uploads fail; the backend's log says `S3 … failed: 403` with `SignatureDoesNotMatch` or `InvalidAccessKeyId` | Wrong key or secret | A new API token; both values from it |
 | `S3 … failed: 403` with `AccessDenied` | The token doesn't cover that bucket, or is read-only | Object Read & Write, on both buckets |
-| `S3 … failed: 404` with `NoSuchBucket` | A bucket name doesn't match, or `UB_S3_PUBLIC_BUCKET` is unset and `<bucket>-public` doesn't exist | The names in the settings, as in the dashboard |
+| `S3 … failed: 404` with `NoSuchBucket` | A bucket name doesn't match, or `storage.s3.public-bucket` is unset and `<bucket>-public` doesn't exist | The names in the settings, as in the dashboard |
 | Public files don't show; `files.example.com` answers 404 for every file | The custom domain is on the wrong bucket, or `storageUrl` points elsewhere | The domain on `myapp-public`; `storageUrl` without a trailing slash |
-| An upload is refused with `413` or `415` | `UB_STORAGE_MAX_FILE_SIZE_MB` or `UB_STORAGE_ALLOWED_TYPES` | Raise the limit, or allow the type ([storage.md](../storage.md#limits)) |
-| The log says `storage = local disk` | `UB_STORAGE_TYPE` isn't set in the container | Check `backend.env` is passed to the container |
+| An upload is refused with `413` or `415` | `storage.max-file-size-mb` or `storage.allowed-types` | Raise the limit, or allow the type ([storage.md](../storage.md#limits)) |
+| The log says `storage = local disk` | `storage.type` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `storage` block |
 
 ## What Unobase doesn't do
 
 - **Backups:** R2 keeps your files, but a file deleted through the app is gone. For files that matter, copy the buckets elsewhere on a schedule (e.g. `rclone sync` to another provider).
 - **Image resizing or thumbnails:** files are stored as uploaded. Resize in the browser before uploading, or put an image service in front of the public bucket.
-- **Moving files from local disk to R2:** switching `UB_STORAGE_TYPE` doesn't copy existing files. Copy them first, keeping their names: the storage folder's files to `myapp`, its `public` folder's to `myapp-public`. Then switch.
+- **Moving files from local disk to R2:** switching `storage.type` doesn't copy existing files. Copy them first, keeping their names: the storage folder's files to `myapp`, its `public` folder's to `myapp-public`. Then switch.

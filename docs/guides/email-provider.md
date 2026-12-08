@@ -24,27 +24,30 @@ This guide uses **Brevo** (a free tier of about 300 emails a day) and the domain
 4. Back at the provider, verify the domain. DNS changes take a few minutes, rarely more.
 
 - **One SPF record per domain.** If the domain already has one (another provider, Google Workspace…), add the new `include:` to it rather than a second `TXT v=spf1`: two SPF records make both fail.
-- **The sender must be on the verified domain.** `UB_EMAIL_FROM=My App <no-reply@example.com>` with `example.com` verified. Another domain in the sender fails DMARC and lands in spam.
+- **The sender must be on the verified domain.** `email.from: My App <no-reply@example.com>` with `example.com` verified. Another domain in the sender fails DMARC and lands in spam.
 - A subdomain such as `mail.example.com` keeps the app's emails apart from the company's own, if the domain already sends mail. Its records then go on the subdomain.
 
 ## 2. The SMTP login
 
 The provider's SMTP page (at Brevo: **SMTP & API → SMTP**) gives a host, a port, a login, and a key to create: the key is the password, shown once.
 
-The backend's settings, with the others ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
+The environment's settings in `unobase/unobase.yaml`, its password from the deployment ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm), `backend.env`):
 
-```bash
-UB_SMTP_HOST=smtp-relay.brevo.com
-UB_SMTP_PORT=587
-UB_SMTP_SECURITY=starttls        # port 587; tls for port 465
-UB_SMTP_USERNAME=...             # the SMTP login, not always your account's address
-UB_SMTP_PASSWORD=...             # the SMTP key
-UB_EMAIL_FROM=My App <no-reply@example.com>
+```yaml
+  production:
+    email:
+      from: My App <no-reply@example.com>
+      smtp:
+        host: smtp-relay.brevo.com
+        port: 587
+        security: starttls                  # port 587; tls for port 465
+        username: ${MYAPP_SMTP_USERNAME}    # the SMTP login, not always your account's address
+        password: ${MYAPP_SMTP_PASSWORD}    # the SMTP key
 ```
 
 - Ports **587** (`starttls`) or **465** (`tls`). Port 25 is blocked by most clouds, Oracle Cloud included. `none` is for Mailpit only: it sends the password in clear.
 - The key is a secret, like the database password: in the server's `.env` file (readable only by you), or in GitHub's secrets if a workflow writes it. Never in the repository.
-- The links in emails point to `UB_APP_URL` (the frontend: `https://app.example.com`). The frontend serves `/verify-email` and `/reset-password` ([frontend-cloudflare.md](frontend-cloudflare.md)).
+- The links in emails point to `app-url` (the frontend: `https://app.example.com`). The frontend serves `/verify-email` and `/reset-password` ([frontend-cloudflare.md](frontend-cloudflare.md)).
 
 ## 3. Check
 
@@ -70,10 +73,10 @@ UB_EMAIL_FROM=My App <no-reply@example.com>
 |---|---|---|
 | `last_error` mentions authentication (`535`) | Wrong login or key | The SMTP login from the provider's page, a new key |
 | Timeouts, `ECONNREFUSED` | The port is blocked, or the wrong one | 587 with `starttls`, or 465 with `tls`; never 25 |
-| The provider refuses the sender | The domain isn't verified, or `UB_EMAIL_FROM` is on another domain | Verify the domain; send from it |
+| The provider refuses the sender | The domain isn't verified, or `email.from` is on another domain | Verify the domain; send from it |
 | Emails arrive in spam | SPF, DKIM or DMARC fails (show the original) | Fix the record that fails; a single SPF record |
 | Emails stop arriving in the day | The free tier's daily limit | A paid plan, or a provider with a higher limit |
-| The log at startup says `email = log (no UB_SMTP_HOST)` | `UB_SMTP_HOST` isn't set in the container | Check `backend.env` is passed to the container |
+| The log at startup says `email = log (no email.smtp.host)` | `email.smtp.host` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `email` block |
 
 ## What Unobase doesn't do
 

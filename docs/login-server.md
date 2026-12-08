@@ -9,12 +9,12 @@ See also: [external-auth.md](external-auth.md) (the other apps' side) · [authen
 The company's apps share their users ([external-auth.md](external-auth.md)). Their login server can be Keycloak, or **one of the company's Unobase apps**: it keeps the accounts with everything Unobase's own login has (password, a code by email, passkeys, Google and the other providers, two-factor), and signs tokens for the other apps. No other server to run.
 
 ```text
-login app (UB_AUTH_LOGIN_SERVER=true)    accounts, login page, roles; signs the apps' tokens
-   ├── shop app  (UB_AUTH_MODE=external)    its own database
-   └── hr app    (UB_AUTH_MODE=external)    its own database
+login app (auth.login-server: true)     accounts, login page, roles; signs the apps' tokens
+   ├── shop app  (auth.mode: external)     its own database
+   └── hr app    (auth.mode: external)     its own database
 ```
 
-The other apps don't know the difference: they run in external mode as with Keycloak, their `UB_AUTH_ISSUER` pointing at the login app.
+The other apps don't know the difference: they run in external mode as with Keycloak, their `auth.external.issuer` pointing at the login app.
 
 ## How it works
 
@@ -25,7 +25,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 
 | Endpoint (under the login app's `/auth`) | |
 |---|---|
-| `GET /auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`UB_BACKEND_URL`, else `UB_APP_URL`) + `/auth` |
+| `GET /auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`backend-url`, else `app-url`) + `/auth` |
 | `GET /auth/oauth2/authorize` | Opened by the browser: a code, or the login page |
 | `POST /auth/oauth2/token` | The code for tokens; a refresh |
 | `GET /auth/oauth2/userinfo` · `POST /auth/oauth2/revoke` | OpenID Connect's |
@@ -44,10 +44,10 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 | ID token | For the app's frontend (logging out with it) |
 | Refresh token | With the `offline_access` scope, stored hashed. **Gone with the login app's session**: logging out there, by any way, logs the user out of every app at its next refresh |
 
-- The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub_auth.jwks`, the private key encrypted with `UB_AUTH_SECRET`.
+- The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub_auth.jwks`, the private key encrypted with `auth.secret`.
 - An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it when the audience is an absolute URI, as `register_client` requires ([client.md](client.md)).
-- **Roles are per app** ([below](#roles-per-app)). `UB_AUTH_ROLES_CLAIM=roles` in the apps.
-- **Two-factor:** the login app's own (a login waits for its second step). With `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES`, a user with such a role reaches `authorize` only after it.
+- **Roles are per app** ([below](#roles-per-app)). `auth.external.roles-claim: roles` in the apps.
+- **Two-factor:** the login app's own (a login waits for its second step). With `auth.two-factor.required-roles`, a user with such a role reaches `authorize` only after it.
 
 ## Registering an app
 
@@ -55,11 +55,11 @@ From SQL, like roles (a seed, a migration, psql): request roles have no rights o
 
 ```sql
 SELECT ub_auth.register_client(
-    'shop',                                  -- client id: UB_AUTH_CLIENT_ID in the shop app
+    'shop',                                  -- client id: auth.external.client-id in the shop app
     'Shop',
     ARRAY['https://shop.example.com/'],      -- where the client finishes logins (its redirectUri, default the root)
     ARRAY['https://shop.example.com/'],      -- where logging out comes back to
-    'https://shop.example.com/api',          -- its API, an absolute URI: UB_AUTH_AUDIENCE in the shop app
+    'https://shop.example.com/api',          -- its API, an absolute URI: auth.external.audience in the shop app
     trusted => true,                         -- the company's own app (the default): no consent page
     backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout'  -- told at once of a logout
 );
@@ -115,26 +115,28 @@ The app's client opens `/auth/oauth2/end-session` with its ID token: the login a
 
 Limits:
 
-- The login app tells only the apps that have a **refresh token** in that session: Better Auth finds them by their stored tokens, and access tokens (JWTs) aren't stored. Ask for `offline_access` (`UB_AUTH_SCOPE`), as recommended.
+- The login app tells only the apps that have a **refresh token** in that session: Better Auth finds them by their stored tokens, and access tokens (JWTs) aren't stored. Ask for `offline_access` (`auth.external.scope`), as recommended.
 - The logout waits for the apps' answers, up to 5 seconds for one that doesn't answer. An app that missed it keeps the user until the token expires.
 - Sessions ended by SQL (`DELETE FROM ub_auth.sessions`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
 
 ## Settings
 
-**The login app:** `UB_AUTH_LOGIN_SERVER=true` (default mode only; the backend refuses it with `UB_AUTH_MODE=external`). Its frontend needs cookie mode on the backend's site: `/auth/oauth2/authorize` reads the session cookie.
+**The login app:** `auth.login-server: true` (default mode only; the backend refuses it with `auth.mode: external`). Its frontend needs cookie mode on the backend's site: `/auth/oauth2/authorize` reads the session cookie.
 
 **Each app** ([external-auth.md](external-auth.md#settings)):
 
-```bash
-UB_AUTH_MODE=external
-UB_AUTH_ISSUER=https://login.example.com/auth       # the login app's backend URL + /auth
-UB_AUTH_AUDIENCE=https://shop.example.com/api       # as registered
-UB_AUTH_CLIENT_ID=shop
-UB_AUTH_ROLES_CLAIM=roles
-UB_AUTH_SCOPE=openid email profile offline_access    # refresh tokens
+```yaml
+    auth:
+      mode: external
+      external:
+        issuer: https://login.example.com/auth       # the login app's backend URL + /auth
+        audience: https://shop.example.com/api       # as registered
+        client-id: shop
+        roles-claim: roles
+        scope: openid email profile offline_access   # refresh tokens
 ```
 
-A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:8080/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `UB_AUTH_ISSUER` instead.
+A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:8080/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `auth.external.issuer` instead.
 
 ## The login page
 

@@ -10,9 +10,11 @@
   },
   "exports": {
     "./package.json": "./package.json",
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./settings": "./src/settings.ts"
   },
   "peerDependencies": {
-    "postgres": ">=4.2.0"
+    "postgres": ">=4.2.0",
+    "yaml": ">=2.9.1"
   }
 }

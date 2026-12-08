@@ -7,9 +7,9 @@ import { after, before, test } from 'node:test';
 import { parse } from 'yaml';
 
 import { createProject, createStandalone, newProject, nextProjectNumber, VERSION } from '../src/create.ts';
-import { parseConfig } from '../src/config.ts';
-import { CliError, loadProject, parseEnv } from '../src/project.ts';
-import { environmentOutput } from '../src/tasks.ts';
+import { parseProjectText } from '../src/config.ts';
+import { CliError, loadProject } from '../src/project.ts';
+import { configReport } from '../src/tasks.ts';
 
 const REPO = resolve(import.meta.dirname, '../../../..');
 let root: string;
@@ -66,47 +66,49 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/project.json')));
   const unobase = JSON.parse(read('projects/shop/unobase/project.json'));
   assert.deepEqual([unobase.name, unobase.tags], ['shop-unobase', ['project:shop', 'type:unobase']]);
-  assert.deepEqual(Object.keys(unobase.targets), ['env', 'up', 'down', 'migrate', 'db-reset']);
+  assert.deepEqual(Object.keys(unobase.targets), ['up', 'down', 'migrate', 'db-reset']);
   assert.equal(unobase.implicitDependencies, undefined);
   assert.equal(unobase.targets['up'].options.cwd, 'projects/shop');
   const backendNx = JSON.parse(read('projects/shop/backend/project.json'));
   assert.equal(backendNx.implicitDependencies.at(-1), 'shop-unobase');
   assert.ok(!backendNx.implicitDependencies.some((name: string) => /-(db|infra)$/.test(name)));
-  // serve: Node gives the backend the project's settings (it reads only its environment).
-  assert.equal(backendNx.targets['serve'].options.command, 'node --env-file=../unobase/.env --watch src/main.ts');
-  // ...written from unobase.yaml first.
-  assert.deepEqual(backendNx.targets['serve'].dependsOn, [{ projects: ['shop-unobase'], target: 'env' }]);
-  assert.match(read('projects/shop/backend/src/main.ts'), /'\.\.\/\.\.\/unobase\/db'/);
+  // serve: the backend reads the project's unobase.yaml itself.
+  assert.equal(backendNx.targets['serve'].options.command, 'node --watch src/main.ts');
+  assert.equal(backendNx.targets['serve'].dependsOn, undefined);
+  assert.match(
+    read('projects/shop/backend/src/main.ts'),
+    /config: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/unobase\/unobase\.yaml'\)/,
+  );
   assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
-  // Its settings: the name and the ports; unobase/.env comes from them, at the first command.
-  const config = parseConfig(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
+  // Its configuration: the name, the ports, its environments; local's settings are worked out from them.
+  const config = parseProjectText(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
   assert.deepEqual([config['project'], config['ports']], ['shop', '10200']);
   assert.match(
     read('projects/shop/unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,
   );
-  assert.ok(!existsSync(join(root, 'projects/shop/unobase/.env')));
   const project = loadProject(join(root, 'projects/shop'));
-  const env = parseEnv(read('projects/shop/unobase/.env'));
-  assert.deepEqual(env, project.env);
+  assert.ok(!existsSync(join(root, 'projects/shop/unobase/.env')), 'no file written');
+  const env = project.env;
   assert.deepEqual(
-    [env['UB_BACKEND_PORT'], env['UB_DB_PORT'], env['UB_SMTP_PORT'], env['UB_APP_URL'], env['UB_CORS_ORIGINS']],
+    [env['UB_SERVER_PORT'], env['UB_DB_PORT'], env['UB_EMAIL_SMTP_PORT'], env['UB_APP_URL'], env['UB_CORS_ORIGINS']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
   assert.deepEqual([env['UB_DB_NAME'], env['UB_DB_APP_USER']], ['shop', 'shop_app']);
   // Mailpit from this machine: the backend's code no longer says it.
-  assert.deepEqual([env['UB_SMTP_HOST'], env['UB_SMTP_SECURITY']], ['localhost', 'none']);
+  assert.deepEqual([env['UB_EMAIL_SMTP_HOST'], env['UB_EMAIL_SMTP_SECURITY']], ['localhost', 'none']);
   assert.doesNotMatch(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT/);
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
   // The backend is backend/: unobase.yaml doesn't say it.
   assert.equal(project.config.backend, undefined);
-  // staging and production: named, with their seeds folders, and nothing to deploy with until they are filled in.
+  // staging and production: with their seeds folders, complete (their secrets from the deployment).
   assert.deepEqual(Object.keys(project.config.environments), ['local', 'staging', 'production']);
-  assert.throws(
-    () => environmentOutput(project, 'production'),
-    /production: UB_APP_URL, UB_DB_HOST, UB_DB_NAME, UB_DB_APP_USER, UB_DB_MIGRATION_USER required/,
+  assert.match(
+    configReport(project, 'production'),
+    /Its deployment provides: UB_ENV=production, SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
   );
+  assert.match(configReport(project, 'staging'), /^  app-url +https:\/\/staging\.shop\.example\.com$/m);
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));
 
   assert.throws(() => createProject(root, 'shop'), /already exists/);
@@ -145,8 +147,8 @@ test('a standalone project: its own repository, the @unobase packages from npm',
     file('unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
   );
-  assert.equal(loadProject(join(parent, 'my-app')).env['UB_BACKEND_PORT'], '10101');
-  assert.match(file('.gitignore'), /^\.env$/m);
+  assert.equal(loadProject(join(parent, 'my-app')).env['UB_SERVER_PORT'], '10101');
+  assert.doesNotMatch(file('.gitignore'), /\.env/);
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
   assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');
   assert.throws(() => createStandalone(parent, 'my-app'), /already exists/);

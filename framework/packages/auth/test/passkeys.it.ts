@@ -15,7 +15,7 @@ const APP = 'http://localhost:10100';
 
 let db: Database;
 let server: RunningServer;
-/** UB_AUTH_EMAIL_LOGIN=true: email login counts as a way to log in. */
+/** UB_AUTH_EMAIL_LOGIN_ENABLED=true: email login counts as a way to log in. */
 let withEmailLogin: RunningServer;
 /** Passkeys off (the default). */
 let off: RunningServer;
@@ -23,11 +23,11 @@ let off: RunningServer;
 before(async () => {
   db = await startDatabase();
   server = await start({
-    env: { ...db.env(), UB_AUTH_PASSKEYS: 'true' },
+    env: { ...db.env(), UB_AUTH_PASSKEYS_ENABLED: 'true' },
     handleSignals: false,
   });
   withEmailLogin = await start({
-    env: { ...db.env(), UB_AUTH_PASSKEYS: 'true', UB_AUTH_EMAIL_LOGIN: 'true' },
+    env: { ...db.env(), UB_AUTH_PASSKEYS_ENABLED: 'true', UB_AUTH_EMAIL_LOGIN_ENABLED: 'true' },
     handleSignals: false,
   });
   off = await start({ env: db.env(), handleSignals: false });

@@ -15,8 +15,7 @@ import {
   runningPackageManager,
   unobaseCommand,
 } from './package-manager.ts';
-import { CliError, findProject, inFolder, workspaceRoot } from './project.ts';
-import { relative } from 'node:path';
+import { CliError, findProject, workspaceRoot } from './project.ts';
 
 import {
   admin,
@@ -25,7 +24,7 @@ import {
   dbReset,
   dev,
   down,
-  environmentOutput,
+  configReport,
   migrate,
   migrateWithFlyway,
   up,
@@ -34,7 +33,7 @@ import {
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: unobase/ (unobase.yaml: the settings; db/: the SQL), the backend (as new backend makes it).
+  create <name>         <name>/: unobase/ (unobase.yaml: the configuration; db/: the SQL), the backend (as new backend makes it).
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
@@ -48,9 +47,9 @@ Run a project (in its folder, or with --project <folder>):
                         backend and the admin frontend, at http://localhost:<port ending in 08>/admin/
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.yaml's api-types,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
-  env [--env <name>] [--format dotenv|json]
-                        Write unobase/.env from unobase/unobase.yaml (every command does). With --env: print that
-                        environment's settings, for its deployment, after checking none it requires is missing
+  config [--env <name>] [--format text|json]
+                        An environment's settings (default local), from unobase.yaml, and the variables its
+                        deployment provides; another environment is checked: what it requires must be there
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
@@ -115,17 +114,9 @@ async function main(argv: string[]): Promise<number> {
     case 'db-reset':
       dbReset(project());
       return 0;
-    case 'env': {
-      const p = project();
-      if (values.env === undefined) {
-        console.log(
-          `${relative(process.cwd(), p.envFile) || '.env'}: the local settings, from ${inFolder(p, p.config.file)}.`,
-        );
-      } else {
-        process.stdout.write(environmentOutput(p, values.env, values.format));
-      }
+    case 'config':
+      process.stdout.write(configReport(project(), values.env, values.format));
       return 0;
-    }
     case 'api-types':
       apiTypes(project(), values);
       return 0;

@@ -9,23 +9,27 @@
  *   npx unobase admin -C projects/shop        # in this repository: a project's
  *   npx nx serve admin-backend                # in this repository: the demo's
  *
- * Like a project's backend, it reads only its environment (docs/configuration.md): unobase admin gives it the project's
- * settings and unobase/db/ folder (UB_DB_LOCATION), nx serve the demo's (Node reads projects/demo/unobase/.env); deployed, the
- * server's. Its port: UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
+ * Like a project's backend, it reads the project's unobase.yaml (docs/configuration.md), named by UB_CONFIG_FILE:
+ * unobase admin gives it the project's, nx serve the demo's; or only its environment variables. Its port:
+ * UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
  */
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import { createBackend } from '@unobase/core';
+import { readProjectFile } from '@unobase/core/settings';
 import { serve, unobase } from '@unobase/hono';
 import { Hono } from 'hono';
 
-// The project's block starts 2 below its database port (10100, 10102): the admin backend's port ends in 08.
+// The project's block (10100 for the demo): the admin backend's port ends in 08. Without the file, from the database's
+// port, 2 into the block.
+const file = process.env['UB_CONFIG_FILE'];
 const dbPort = process.env['UB_DB_PORT'];
-const port = process.env['UB_ADMIN_BACKEND_PORT'] || (dbPort ? String(Number(dbPort) + 6) : undefined);
+const block = file ? readProjectFile(file).ports : dbPort ? Number(dbPort) - 2 : undefined;
+const port = process.env['UB_ADMIN_BACKEND_PORT'] || (block ? String(block + 8) : undefined);
 
 const backend = await createBackend({
   // Its port is the admin backend's, not the project backend's.
-  env: { ...process.env, ...(port ? { UB_BACKEND_PORT: port } : {}) },
+  env: { ...process.env, ...(port ? { UB_SERVER_PORT: port } : {}) },
   pieces: [auth(), admin()],
 });
 

@@ -36,15 +36,18 @@ Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md
 
 - **Access rules:** signup, login, logout, the email-link endpoints, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise).
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
-- **Uploads:** at most `UB_STORAGE_MAX_FILE_SIZE_MB` (10 MB by default; 413 above), of the types `UB_STORAGE_ALLOWED_TYPES` lists (415 otherwise) ([storage.md](storage.md#limits)).
+- **Uploads:** at most `storage.max-file-size-mb` (10 MB by default; 413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`.
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the environment ([configuration.md](configuration.md#settings-unobaseunobaseyaml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
+The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the project's `unobase.yaml` ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
 
 ```ts
-const backend = await createBackend({ pieces: [auth(), rpc() /* … */] });
+const backend = await createBackend({
+  config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
+  pieces: [auth(), rpc() /* … */],
+});
 const { db } = backend;
 const app = new Hono();
 app.use(unobase(backend));
@@ -112,7 +115,7 @@ The project's backend is an app of its framework: **Hono, Express, Fastify or Ne
 
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the pieces' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
-- **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the pieces, listens on `UB_BACKEND_PORT`, then attaches what needs the HTTP server (realtime's WebSockets).
+- **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the pieces, listens on `server.port`, then attaches what needs the HTTP server (realtime's WebSockets).
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a generated backend in Express, Fastify and NestJS.
 

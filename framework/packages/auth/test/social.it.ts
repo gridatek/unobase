@@ -1,6 +1,6 @@
 /**
  * Login providers (docs/social-login.md) against a fake OpenID Connect provider (fake-oidc.ts), set up as the generic
- * provider (UB_AUTH_OIDC_*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
+ * provider (UB_AUTH_PROVIDERS_OIDC_*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -36,13 +36,13 @@ before(async () => {
   server = await start({
     env: {
       ...db.env(),
-      UB_BACKEND_PORT: String(port),
+      UB_SERVER_PORT: String(port),
       // The API on its own origin: providers send users back to it.
       UB_BACKEND_URL: base,
-      UB_AUTH_OIDC_ISSUER: provider.issuer,
-      UB_AUTH_OIDC_CLIENT_ID: provider.clientId,
-      UB_AUTH_OIDC_CLIENT_SECRET: provider.clientSecret,
-      UB_AUTH_OIDC_NAME: 'Test SSO',
+      UB_AUTH_PROVIDERS_OIDC_ISSUER: provider.issuer,
+      UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: provider.clientId,
+      UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: provider.clientSecret,
+      UB_AUTH_PROVIDERS_OIDC_NAME: 'Test SSO',
       // The frontend on another origin (docs/deployment.md): Better Auth's answers carry the CORS headers too.
       UB_CORS_ORIGINS: APP,
     },
@@ -353,11 +353,11 @@ describe('UB_AUTH_PASSWORD_LOGIN=false', () => {
     const only = await start({
       env: {
         ...db.env(),
-        UB_BACKEND_PORT: String(port),
+        UB_SERVER_PORT: String(port),
         UB_AUTH_PASSWORD_LOGIN: 'false',
-        UB_AUTH_OIDC_ISSUER: provider.issuer,
-        UB_AUTH_OIDC_CLIENT_ID: provider.clientId,
-        UB_AUTH_OIDC_CLIENT_SECRET: provider.clientSecret,
+        UB_AUTH_PROVIDERS_OIDC_ISSUER: provider.issuer,
+        UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: provider.clientId,
+        UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: provider.clientSecret,
       },
       handleSignals: false,
     });

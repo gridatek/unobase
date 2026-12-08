@@ -63,6 +63,7 @@ test('a backend with some pieces: only their packages, imports and settings', ()
     'aws4fetch',
     'hono',
     'postgres',
+    'yaml',
   ]);
   // At `*`: the versions are the project's root package.json's, the builder's.
   assert.ok(Object.values(pkg.dependencies).every((range) => range === '*'));
@@ -79,8 +80,8 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   assert.match(main, /^ {2}pieces: \[rpc\(\), storage\(\)\],$/m);
   assert.doesNotMatch(main, /@unobase\/auth/);
   // Its settings come from the environment: main.ts only says where its own files are.
-  assert.doesNotMatch(main, /UB_DB_PORT|UB_BACKEND_PORT|UB_AUTH_SECRET|UB_SMTP_HOST/);
-  assert.match(main, /^ {4}UB_DB_LOCATION: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/unobase\/db'\),$/m);
+  assert.doesNotMatch(main, /UB_DB_PORT|UB_SERVER_PORT|UB_AUTH_SECRET|UB_EMAIL_SMTP_HOST/);
+  assert.match(main, /^ {2}config: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/unobase\/unobase\.yaml'\),$/m);
   // Its own spec, next to its code: main.ts points at it.
   assert.match(files['api-server/openapi.yaml']!, /^paths: \{\}$/m);
   assert.match(main, /^ {4}UB_OPENAPI_FILE: resolve\(import\.meta\.dirname, '\.\.\/openapi\.yaml'\),$/m);
@@ -111,6 +112,7 @@ test('Express and Fastify: their adapter, their packages, their app', () => {
     'jose',
     'kysely-postgres-js',
     'postgres',
+    'yaml',
   ]);
   assert.deepEqual(Object.keys(expressPkg.devDependencies), ['@types/express']);
   const expressMain = express['backend/src/main.ts']!;
@@ -126,6 +128,7 @@ test('Express and Fastify: their adapter, their packages, their app', () => {
     '@unobase/fastify',
     'fastify',
     'postgres',
+    'yaml',
   ]);
   assert.match(fastify['backend/src/main.ts']!, /^await app\.register\(unobase\(backend\)\);$/m);
   assert.match(fastify['backend/src/main.ts']!, /hello: 'world'/);
@@ -147,6 +150,7 @@ test('NestJS: the Express adapter, Nest and SWC, a module, its decorators compil
     'postgres',
     'reflect-metadata',
     'rxjs',
+    'yaml',
   ]);
   assert.deepEqual(Object.keys(pkg.devDependencies), ['@types/express']);
   const main = files['backend/src/main.ts']!;

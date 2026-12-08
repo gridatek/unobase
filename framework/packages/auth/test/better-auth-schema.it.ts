@@ -34,7 +34,12 @@ test('ub_auth has every table and column Better Auth expects', async () => {
   // Every plugin that has tables on: passkeys, two-factor, the login server.
   const auth = createBetterAuth(
     db.app,
-    loadConfig({ ...db.env(), UB_AUTH_PASSKEYS: 'true', UB_AUTH_TWO_FACTOR: 'true', UB_AUTH_LOGIN_SERVER: 'true' }),
+    loadConfig({
+      ...db.env(),
+      UB_AUTH_PASSKEYS_ENABLED: 'true',
+      UB_AUTH_TWO_FACTOR_ENABLED: 'true',
+      UB_AUTH_LOGIN_SERVER: 'true',
+    }),
     NO_EMAILS,
   );
   const plan = await getMigrations(auth.options, { throwOnUnsafe: false });

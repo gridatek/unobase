@@ -4,7 +4,7 @@
  * framework updates the packages, never these files. `unobase create` uses it for the new project's backend.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, posix, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
 import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
 import { setTopLevel } from './config.ts';
@@ -30,7 +30,7 @@ export const ADAPTERS = {
  * (security fixes, the same versions as other projects; docs/backend.md, "Versions").
  */
 export const LIBRARIES: Record<string, Record<string, string>> = {
-  core: { postgres: '4.2.0' },
+  core: { postgres: '4.2.0', yaml: '2.9.1' },
   auth: {
     'better-auth': '1.7.29',
     '@better-auth/oauth-provider': '1.7.29',
@@ -217,9 +217,8 @@ paths: {}
 /** The npm and Nx name of the backend: `<project>-backend`, or `<project>-<dir>`. */
 const backendName = (p: NewProject, dir: string) => `${p.name}-${dir}`;
 
-/** The Nx name of the project's unobase/ (in this repository): `<project>-unobase`, its SQL and environment. Its
- * backends depend on
- * it: they run with its .env. */
+/** The Nx name of the project's unobase/ (in this repository): `<project>-unobase`, its SQL and configuration. Its
+ * backends depend on it. */
 export const unobaseProjectName = (p: Pick<NewProject, 'name'>) => `${p.name}-unobase`;
 
 const TSCONFIG = `{
@@ -379,9 +378,8 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
   const has = (piece: PieceName) => pieces.includes(piece);
   const template = TEMPLATES[framework];
   const adapter = ADAPTERS[framework];
-  // Only where its own files are: every other setting comes from the environment (docs/configuration.md).
+  // Only where its own files are: every setting is in the project's unobase.yaml (docs/configuration.md).
   const defaults = [
-    `UB_DB_LOCATION: resolve(import.meta.dirname, '../../${p.folder ?? 'unobase'}/db'),`,
     `// This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").`,
     `UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),`,
   ];
@@ -401,8 +399,9 @@ import { serve, unobase } from '@unobase/${adapter}';
 ${imports.join('\n')}${imports.length > 0 ? '\n' : ''}${template.imports.join('\n')}
 
 const backend = await createBackend({
-  // Its settings come from the environment: on this machine, the project's unobase/.env, which unobase dev and nx serve
-  // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
+  // The project's configuration (docs/configuration.md): the environment UB_ENV names (local by default), \${…} and
+  // UB_ variables from the environment. Deployed elsewhere: UB_CONFIG_FILE.
+  config: resolve(import.meta.dirname, '../../${p.folder ?? 'unobase'}/unobase.yaml'),
   defaults: {
 ${defaults.map((line) => `    ${line}`).join('\n')}
   },
@@ -438,17 +437,15 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
           sourceRoot: `${path}/src`,
           tags: [`project:${p.name}`, 'type:backend'],
           // The framework's packages it uses, and the project's unobase/: its SQL (migrations, functions, policies) and
-          // its settings (the .env it runs with).
+          // its configuration (unobase.yaml, which it reads).
           implicitDependencies: [...packages, unobaseProjectName(p)],
           targets: {
             serve: {
               executor: 'nx:run-commands',
               continuous: true,
-              // unobase/.env written from unobase.yaml first.
-              dependsOn: [{ projects: [unobaseProjectName(p)], target: 'env' }],
               options: {
-                // The project's settings: Node reads its unobase/.env (the environment wins).
-                command: `node --env-file=${posix.relative(dir, p.folder ?? 'unobase')}/.env --watch src/main.ts`,
+                // It reads the project's unobase.yaml itself: the local environment, in dev mode.
+                command: 'node --watch src/main.ts',
                 cwd: path,
                 env: { UB_DEV_MODE: 'true' },
               },

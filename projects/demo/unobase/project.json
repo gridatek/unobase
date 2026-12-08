@@ -4,13 +4,6 @@
   "projectType": "library",
   "tags": ["project:demo", "type:unobase"],
   "targets": {
-    "env": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "npx unobase env",
-        "cwd": "projects/demo"
-      }
-    },
     "up": {
       "executor": "nx:run-commands",
       "options": {

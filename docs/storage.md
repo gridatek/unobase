@@ -14,8 +14,8 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [aut
 
 | Option | Private files | Public files | Use |
 |---|---|---|---|
-| **Local disk** (default) | `UB_STORAGE_LOCAL_PATH` | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
-| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `UB_S3_BUCKET` | `UB_S3_PUBLIC_BUCKET` (default `<bucket>-public`), read by browsers directly | Production |
+| **Local disk** (default) | `storage.local.path` | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
+| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `storage.s3.bucket` | `storage.s3.public-bucket` (default `<bucket>-public`), read by browsers directly | Production |
 
 Switching between them changes only configuration, not code.
 
@@ -79,7 +79,7 @@ Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](
 |---|---|---|
 | Cloudflare R2 | A second bucket with public access (an `r2.dev` address or a custom domain): R2 makes a whole bucket public, not a folder | `https://files.example.com` |
 | AWS S3 | A second bucket with a policy allowing `s3:GetObject` to everyone, usually behind CloudFront | the CloudFront or bucket URL |
-| RustFS (local Docker) | Nothing: with `UB_S3_CREATE_BUCKET=true` the backend creates it with that policy | `http://localhost:10103/demo-public` |
+| RustFS (local Docker) | Nothing: with `storage.s3.create-bucket: true` the backend creates it with that policy | `http://localhost:10103/demo-public` |
 
 - **Read-only for everyone:** the policy allows reading files, not listing or writing them. Writes still go through the backend.
 - **When served by the backend** (`/storage/public/<path>`): cached for a day, never sniffed as another type (`X-Content-Type-Options: nosniff`), and sandboxed (`Content-Security-Policy`), so an uploaded HTML or SVG file can't run scripts on the backend's origin. A public bucket on its own domain is isolated by its origin.
@@ -89,17 +89,17 @@ Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](
 
 Set per deployment:
 
-| Variable | Meaning | Default |
+| Setting | Meaning | Default |
 |---|---|---|
-| `UB_STORAGE_MAX_FILE_SIZE_MB` | The largest file accepted, from 1 to 1024 MB. Larger: `413 payload_too_large` | `10` |
-| `UB_STORAGE_ALLOWED_TYPES` | The content types accepted, comma-separated: `type/subtype` or `type/*`, e.g. `image/*,application/pdf`. Others: `415 unsupported_type` | empty: any |
+| `storage.max-file-size-mb` | The largest file accepted, from 1 to 1024 MB. Larger: `413 payload_too_large` | `10` |
+| `storage.allowed-types` | The content types accepted, a list: `type/subtype` or `type/*`, e.g. `[image/*, application/pdf]`. Others: `415 unsupported_type` | empty: any |
 
 - The content type is the one the browser declares (from the file's extension), not read from the bytes: a guard against mistakes, not against a false type.
 - The limits apply to every upload. Limits per use (images only for avatars, PDFs for invoices) are for later.
 - A wrong value stops the backend at startup, with the reason.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
-> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `UB_STORAGE_TYPE: s3` in `unobase/unobase.yaml`'s `settings` to use it: on this machine, its address, keys and bucket are worked out, and the bucket is created automatically (`UB_S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase.yaml`'s `local` environment to use it: on this machine, its address, keys and bucket are worked out, and the bucket is created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 
 ## Storage table
 

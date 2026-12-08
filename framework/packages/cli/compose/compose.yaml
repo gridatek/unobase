@@ -7,7 +7,7 @@
 # unobase/compose.yaml, which Docker Compose merges on top of this file.
 #
 # The unobase command runs it with the project's name (-p), its unobase/ folder as the project folder (relative paths
-# are from there), its settings (unobase/.env, which it writes from unobase/unobase.yaml) and where the SQL is:
+# are from there), the local environment's settings as variables (from unobase.yaml) and where the SQL is:
 #   UB_FRAMEWORK_SQL        the framework's SQL (@unobase/core's sql/)
 #   UB_DB_DIR               the project's SQL (unobase/db/)
 
@@ -82,8 +82,8 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY}
+      RUSTFS_ACCESS_KEY: ${UB_STORAGE_S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${UB_STORAGE_S3_SECRET_KEY}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
       - "${UB_S3_PORT}:9000"
@@ -97,12 +97,12 @@ services:
       retries: 30
 
   # Catches the emails the backend sends (docs/email.md): nothing leaves the machine. Read them at
-  # http://localhost:${UB_MAIL_PORT}; the backend sends to SMTP port ${UB_SMTP_PORT}.
+  # http://localhost:${UB_MAIL_PORT}; the backend sends to SMTP port ${UB_EMAIL_SMTP_PORT}.
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
       - "${UB_MAIL_PORT}:8025"
-      - "${UB_SMTP_PORT}:1025"
+      - "${UB_EMAIL_SMTP_PORT}:1025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s

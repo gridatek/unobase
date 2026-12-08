@@ -10,7 +10,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 
 | Project | What it is | What it uses |
 |---|---|---|
-| `projects/accounts` | The company's login server | `UB_AUTH_LOGIN_SERVER`, login and consent pages, the allowed apps, an admin page for roles per app |
+| `projects/accounts` | The company's login server | `auth.login-server`, login and consent pages, the allowed apps, an admin page for roles per app |
 | `projects/shop` | An app of the company, logging in on accounts | External mode, roles from the token, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
 | `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, roles from the token (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub_auth.user_email`, back-channel logout |
 | `projects/partner` | An app of another company, "Log in with your company account" | Registered on accounts as not trusted: the consent page, remembered, withdrawn on the account page; no roles from the company; no back-channel logout |
@@ -81,7 +81,7 @@ Withdrawn on the account page, the partner's open tab kept working: its access t
 
 Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
 
-- **The examples:** CI sets `UB_AUTH_RATE_LIMIT=false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
+- **The examples:** CI sets `auth.rate-limit: false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
 - **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
 
 ### Seeds can't read settings
@@ -92,9 +92,9 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 ### The generated Compose file passed a fixed list of settings (fixed)
 
-`unobase create`'s `compose.yaml` passed the backend a list of settings: `UB_BACKEND_URL` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
+`unobase create`'s `compose.yaml` passed the backend a list of settings: `backend-url` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
 
-- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#settings-unobaseunobaseyaml)). accounts and shop have it too.
+- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). accounts and shop have it too.
 - **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
 
 ### No frontend from `unobase create`

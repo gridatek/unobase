@@ -28,7 +28,7 @@ browser ──> https://app.example.com   Cloudflare: the frontend's static file
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones, so the running version keeps working. The guides are a starting point: another host for any piece changes only that piece.
 
-**The backend needs only its image and its settings.** It reads them from its environment, never from a file of the project: the generated `unobase/.env` is for this machine and CI, and nothing of it goes to a server. Each environment's settings are in `unobase/unobase.yaml` (`environments.production`): `unobase env --env production` prints them, checking nothing required is missing, and names the secrets its store must add ([configuration.md](configuration.md#the-other-environments)). Give them the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets.
+**The backend needs its code, the project's Unobase folder and a few variables.** Each environment's settings are in `unobase/unobase.yaml` (`environments.production`), committed: the backend reads the file at startup, next to its `db/` as in the repository (or where `UB_CONFIG_FILE` says). The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, after checking nothing required is missing ([configuration.md](configuration.md#who-reads-it)). Give them the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets. A `UB_` variable still wins over its key, for a change without a commit.
 
 ## The frontend
 
@@ -42,14 +42,14 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 - `backendUrl` empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
 - `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend.
-- `authClientId`: in [external mode](external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`UB_AUTH_CLIENT_ID`). Empty: the backend's. The demo's image writes it from `UB_AUTH_CLIENT_ID`.
+- `authClientId`: in [external mode](external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`auth.external.client-id`). Empty: the backend's. The demo's image writes it from its `UB_AUTH_EXTERNAL_CLIENT_ID` variable.
 - Each deployment writes its own file, so staging and production use the same build:
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
-| The demo's Docker image (nginx) | The container when it starts, from `UB_BACKEND_URL` and `UB_STORAGE_URL` (`frontend/write-config.sh`) |
+| The demo's Docker image (nginx) | The container when it starts, from its `UB_BACKEND_URL` and `UB_STORAGE_PUBLIC_URL` variables (`frontend/write-config.sh`) |
 
 - **Not cached:** serve `config.json` with `Cache-Control: no-store` (the demo's nginx does), so a change applies on the next page load.
 - **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ baseUrl: backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](client.md#runtime-configuration-configjson).
@@ -81,9 +81,9 @@ Check that the host forwards cookies, doesn't cache API answers, and supports We
 The frontend calls the backend directly: `https://app.example.com` → `https://api.example.com`.
 
 - **Frontend:** `config.json` gives the backend's URL.
-- **Backend:** `UB_CORS_ORIGINS` lists the frontends allowed to call it with the session cookie, comma-separated: `UB_CORS_ORIGINS=https://app.example.com`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup. Empty (the default): no CORS.
+- **Backend:** `cors-origins` lists the frontends allowed to call it with the session cookie, comma-separated: `cors-origins: https://app.example.com`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup. Empty (the default): no CORS.
 - **Same site required for the cookie:** the session cookie is `SameSite=Lax`, so browsers send it with API calls only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
-- **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin and from the origins of `UB_CORS_ORIGINS`, and from no other site.
+- **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin and from the origins of `cors-origins`, and from no other site.
 
 What the backend answers (`cors.ts`):
 
@@ -96,5 +96,5 @@ What the backend answers (`cors.ts`):
 
 ## Tests
 
-- **Unit:** `framework/packages/core/test/cors.test.ts`, including the startup check of `UB_CORS_ORIGINS`.
-- **E2E (CI):** every job allows the frontend's origin (`UB_CORS_ORIGINS=http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`UB_BACKEND_URL=http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`UB_STORAGE_URL=http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.
+- **Unit:** `framework/packages/core/test/cors.test.ts`, including the startup check of `cors-origins`.
+- **E2E (CI):** every job allows the frontend's origin (`cors-origins: http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`backend-url: http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`storage.public-url: http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.

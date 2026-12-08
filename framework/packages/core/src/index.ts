@@ -21,6 +21,8 @@ export {
   AUTH_MODES,
   type AuthMode,
   ConfigError,
+  DB_SSL,
+  type DbSsl,
   type Env,
   type Environment,
   ENVIRONMENT_NAME,
