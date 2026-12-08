@@ -1,6 +1,6 @@
 /**
  * A Unobase project (docs/cli.md): a folder with `unobase/` in it, like Supabase's `supabase/`: its settings
- * (`config.yaml`, which the CLI turns into the local `.env`), the SQL (`db/`) and, optionally, services of its own
+ * (`unobase.yaml`, which the CLI turns into the local `.env`), the SQL (`db/`) and, optionally, services of its own
  * (`compose.yaml`, on top of the framework's). The rest of the folder is the builder's: backends, frontends.
  */
 import { existsSync } from 'node:fs';
@@ -14,17 +14,17 @@ export { CliError } from './errors.ts';
 export interface Project {
   /** The project folder, absolute. */
   dir: string;
-  /** Its `unobase/` folder, absolute: `config.yaml`, `.env`, `db/`, its own `compose.yaml`. Docker Compose runs there. */
+  /** Its `unobase/` folder, absolute: `unobase.yaml`, `.env`, `db/`, its own `compose.yaml`. Docker Compose runs there. */
   unobase: string;
   /** Its SQL, absolute: `unobase/db/`. */
   db: string;
-  /** The project's name (config.yaml's `project`). */
+  /** The project's name (unobase.yaml's `project`). */
   name: string;
-  /** Its settings: `unobase/config.yaml`. */
+  /** Its settings: `unobase/unobase.yaml`. */
   config: Config;
   /** The local environment's settings, as written to `envFile`. */
   env: Record<string, string>;
-  /** `unobase/.env`, absolute: generated from config.yaml. */
+  /** `unobase/.env`, absolute: generated from unobase.yaml. */
   envFile: string;
 }
 
@@ -40,10 +40,10 @@ const OWN_COMPOSE =
 function olderLayout(dir: string): string {
   // 0.5: infra/ (compose.yaml, .env) and db/ side by side. Before: compose.yaml and .env in the project folder.
   if (existsSync(join(dir, 'infra', 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ` A project made by 0.5: move db/ into unobase/, its settings into unobase/config.yaml.${OWN_COMPOSE}`;
+    return ` A project made by 0.5: move db/ into unobase/, its settings into unobase/unobase.yaml.${OWN_COMPOSE}`;
   }
   if (existsSync(join(dir, 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ` A project made before 0.5: move db/ into unobase/, its settings into unobase/config.yaml.${OWN_COMPOSE}`;
+    return ` A project made before 0.5: move db/ into unobase/, its settings into unobase/unobase.yaml.${OWN_COMPOSE}`;
   }
   return '';
 }
@@ -65,14 +65,14 @@ export function findProject(start: string): Project {
   return loadProject(dir);
 }
 
-/** The project in `dir`: its config.yaml read and checked, its local .env written when it changed. */
+/** The project in `dir`: its unobase.yaml read and checked, its local .env written when it changed. */
 export function loadProject(dir: string): Project {
   const unobase = join(dir, UNOBASE);
   const config = readConfig(unobase);
   const db = join(unobase, 'db');
   checkEnvironments(config, db);
   const env = environmentSettings(config, 'local');
-  return { dir, unobase, db, name: config.project, config, env, envFile: writeLocalEnv(unobase, env) };
+  return { dir, unobase, db, name: config.project, config, env, envFile: writeLocalEnv(unobase, env, config.file) };
 }
 
 /**

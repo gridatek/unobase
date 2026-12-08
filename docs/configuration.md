@@ -8,7 +8,7 @@ A monorepo can contain **many projects**, and a developer may run several at the
 
 ## Ports
 
-Each project gets a **project number** (1, 2, 3…) when it is created, and its own **block of ports** derived from it, written in its `config.yaml` (`ports: 10200`):
+Each project gets a **project number** (1, 2, 3…) when it is created, and its own **block of ports** derived from it, written in its `unobase.yaml` (`ports: 10200`):
 
 ```text
 base = 10000 + project number × 100
@@ -32,11 +32,13 @@ base = 10000 + project number × 100
 
 ## Docker names
 
-Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`config.yaml`'s `project`), so two projects never share containers or a **database volume**.
+Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`unobase.yaml`'s `project`), so two projects never share containers or a **database volume**.
 
-## Settings: `unobase/config.yaml`
+## Settings: `unobase/unobase.yaml`
 
 Like Supabase's `config.toml`, in YAML: **one committed file per project, the only one to edit.** The `unobase` command turns it into what each place needs.
+
+`unobase/unobase.yml` works too (`unobase create` writes `.yaml`); both at once is refused. The name is Unobase's alone, so tools can find a project by it (an Nx plugin, later).
 
 ```yaml
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
@@ -78,13 +80,13 @@ environments:
 
 For `local`, the command works out what this machine needs from `project` and `ports`: the ports, the database and its two accounts, the bucket and RustFS's keys, Mailpit, `UB_APP_URL` and `UB_CORS_ORIGINS` (the frontend's port), a local `UB_AUTH_SECRET`. Then come `settings` and `environments.local.settings`. It writes them all to **`unobase/.env`**:
 
-- **Generated, gitignored, never edited.** Every `unobase` command rewrites it when `config.yaml` changed, and so does `unobase env`; the backends' `nx serve` runs it first. A `.env` the command didn't write (a project made before 0.6) is never overwritten: it says to move its settings into `config.yaml`.
+- **Generated, gitignored, never edited.** Every `unobase` command rewrites it when `unobase.yaml` changed, and so does `unobase env`; the backends' `nx serve` runs it first. A `.env` the command didn't write (a project made before 0.6) is never overwritten: it says to move its settings into `unobase.yaml`.
 - **Environment variables win over it:** for a secret, or a change on one machine. CI changes a run's settings this way (`UB_STORAGE_TYPE=s3 tools/start-backend.sh projects/demo`).
 
 ```text
 <project>/
 ├── unobase/
-│   ├── config.yaml     (committed: the settings)
+│   ├── unobase.yaml     (committed: the settings)
 │   ├── .env            (generated, gitignored)
 │   ├── compose.yaml    (optional: its own services)
 │   └── db/
@@ -115,7 +117,7 @@ The command deploys nothing: where the settings go is the target's ([deployment.
 
 | Variable | Purpose | `demo` (project 1) |
 |---|---|---|
-| `UB_PROJECT_NAME` | Project name (`config.yaml`'s `project`) | `demo` |
+| `UB_PROJECT_NAME` | Project name (`unobase.yaml`'s `project`) | `demo` |
 | `UB_FRONTEND_PORT` / `UB_BACKEND_PORT` / `UB_DB_PORT` | Host ports (port block) | `10100` / `10101` / `10102` |
 | `UB_DB_NAME` | Database name | `demo` |
 | `UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD` | Migration account, the owner of the tables — used only by the migrate step (`migrate` service, CI), never given to the app | `demo_owner` |
@@ -164,7 +166,7 @@ The command deploys nothing: where the settings go is the target's ([deployment.
 | `UB_EMAIL_FROM` | The sender of emails; required with an SMTP server | `Unobase Demo <no-reply@demo.localhost>` |
 | `UB_MAIL_PORT` | Host port of Mailpit's web page (the SMTP port is `UB_SMTP_PORT`) | `10105` |
 
-Each example's `unobase/config.yaml` (`projects/demo`, `projects/shop`…) shows them in use; its generated `.env`, all of them.
+Each example's `unobase/unobase.yaml` (`projects/demo`, `projects/shop`…) shows them in use; its generated `.env`, all of them.
 
 ## Dev mode and environment
 
@@ -200,7 +202,7 @@ Off is the default, so a server that forgets the variable is safe. Only the dev 
 
 **Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
-- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder, and adds `environments.qa` to `config.yaml`.
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder, and adds `environments.qa` to `unobase.yaml`.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `UB_AUTH_RATE_LIMIT=false`).
 
 Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, CI, the servers). The backend reads only environment variables.

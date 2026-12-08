@@ -1,5 +1,6 @@
 /**
- * A project's settings (docs/configuration.md): `unobase/config.yaml`, committed, the one file to edit.
+ * A project's settings (docs/configuration.md): `unobase/unobase.yaml` (or `.yml`), committed, the one file to edit.
+ * Its name is ours alone, for tools that find projects by it (an Nx plugin).
  *
  * - **local:** the CLI works out what this machine needs from the project's name and port block (the ports, the
  *   database's accounts, the bucket, Mailpit), then adds `settings` and `environments.local.settings`. It writes them
@@ -14,13 +15,16 @@
  * `no`), like the environment variables it becomes.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { parse, parseDocument } from 'yaml';
 
 import { CliError } from './errors.ts';
 
-export const CONFIG_FILE = 'config.yaml';
+/** The name `unobase create` writes. */
+export const CONFIG_FILE = 'unobase.yaml';
+/** The names read: one of them, never both. */
+export const CONFIG_FILES = [CONFIG_FILE, 'unobase.yml'];
 
 export interface Environment {
   settings: Record<string, string>;
@@ -29,6 +33,8 @@ export interface Environment {
 }
 
 export interface Config {
+  /** The file's name: unobase.yaml or unobase.yml. */
+  file: string;
   /** The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket). */
   project: string;
   /** The first port of the project's block of 100 (e.g. 10300): frontend +0, backend +1, PostgreSQL +2… */
@@ -50,15 +56,24 @@ export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
 /** The file's text as data: every value a string (YAML's failsafe schema). */
 export const parseConfig = (text: string): unknown => parse(text, { schema: 'failsafe' });
 
-/** Reads `unobase/config.yaml`; a CliError naming the file and the problem. */
-export function readConfig(unobase: string): Config {
-  const file = join(unobase, CONFIG_FILE);
-  if (!existsSync(file)) {
+/** The project's settings file in `unobase`: unobase.yaml or unobase.yml (a CliError if none, or both). */
+export function configFile(unobase: string): string {
+  const found = CONFIG_FILES.filter((name) => existsSync(join(unobase, name)));
+  if (found.length > 1) {
+    throw new CliError(`${unobase} has both ${found.join(' and ')}: keep one, the project's settings.`);
+  }
+  if (found.length === 0) {
     throw new CliError(
-      `${file} is missing: the project's settings (docs/configuration.md). ` +
+      `${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/configuration.md). ` +
         'A project made before 0.6 has unobase/.env.example instead: unobase create writes the new file.',
     );
   }
+  return join(unobase, found[0]!);
+}
+
+/** Reads `unobase/unobase.yaml` (or `.yml`); a CliError naming the file and the problem. */
+export function readConfig(unobase: string): Config {
+  const file = configFile(unobase);
   let data: unknown;
   try {
     data = parseConfig(readFileSync(file, 'utf8'));
@@ -126,6 +141,7 @@ export function checkConfig(data: unknown, file: string): Config {
     environments[name] = { settings: own, secrets: [...(secrets as string[])] };
   }
   return {
+    file: basename(file),
     project: project as string,
     ports,
     ...(backend ? { backend: backend as string } : {}),
@@ -211,7 +227,7 @@ export function environmentSettings(config: Config, name: string): Record<string
   if (name === 'local') return { ...localDefaults(config), ...config.settings, ...own };
   if (!config.environments[name]) {
     const known = ['local', ...Object.keys(config.environments).filter((e) => e !== 'local')];
-    throw new CliError(`No environment "${name}" in unobase/${CONFIG_FILE} (${known.join(', ')})`);
+    throw new CliError(`No environment "${name}" in unobase/${config.file} (${known.join(', ')})`);
   }
   return { UB_ENV: name, ...config.settings, ...own };
 }
@@ -255,21 +271,21 @@ export function checkEnvironments(config: Config, db: string): void {
   for (const name of Object.keys(config.environments)) {
     if (!folders.includes(name)) {
       throw new CliError(
-        `environments.${name} in unobase/${CONFIG_FILE}, but no unobase/db/seeds/${name}/ folder: create it (unobase new seed <name> --env ${name}), or remove the environment`,
+        `environments.${name} in unobase/${config.file}, but no unobase/db/seeds/${name}/ folder: create it (unobase new seed <name> --env ${name}), or remove the environment`,
       );
     }
   }
   for (const folder of folders) {
     if (folder !== 'shared' && folder !== 'local' && !config.environments[folder]) {
       throw new CliError(
-        `unobase/db/seeds/${folder}/ has no environment in unobase/${CONFIG_FILE}: add environments.${folder}, or remove the folder`,
+        `unobase/db/seeds/${folder}/ has no environment in unobase/${config.file}: add environments.${folder}, or remove the folder`,
       );
     }
   }
 }
 
-/** The first line of the generated `.env`: how the CLI knows it may rewrite it. */
-const GENERATED = '# Generated by unobase from config.yaml (the local environment): edit config.yaml, not this file.';
+/** How the generated `.env` starts: how the CLI knows it may rewrite it. */
+const GENERATED = '# Generated by unobase';
 
 /** Settings as a `.env` file that Node (`--env-file`) and Docker Compose (`--env-file`) both read the same way. */
 export function toDotenv(settings: Record<string, string>, header: string[] = []): string {
@@ -287,27 +303,27 @@ function dotenvValue(value: string): string {
  * Writes `unobase/.env`, the local environment's settings, when it changed (Node's --watch restarts on a new file).
  * A `.env` the CLI didn't write (a project made before 0.6) is never overwritten: the CliError says what to do.
  */
-export function writeLocalEnv(unobase: string, settings: Record<string, string>): string {
+export function writeLocalEnv(unobase: string, settings: Record<string, string>, from = CONFIG_FILE): string {
   const file = join(unobase, '.env');
   const content = toDotenv(settings, [
-    GENERATED,
+    `${GENERATED} from ${from} (the local environment): edit ${from}, not this file.`,
     '# Every unobase command rewrites it (unobase env too). Secrets: environment variables, which win over it.',
     '# docs/configuration.md',
   ]);
   const before = existsSync(file) ? readFileSync(file, 'utf8') : null;
   if (before !== null && !before.startsWith(GENERATED)) {
     throw new CliError(
-      `${file} was not made by unobase: since 0.6 it is generated from unobase/${CONFIG_FILE}. Move what you changed ` +
-        `into ${CONFIG_FILE} (secrets: environment variables), then delete it.`,
+      `${file} was not made by unobase: since 0.6 it is generated from unobase/${from}. Move what you changed ` +
+        `into ${from} (secrets: environment variables), then delete it.`,
     );
   }
   if (before !== content) writeFileSync(file, content);
   return file;
 }
 
-/** Sets a top-level key of config.yaml (`backend: api-server`), after `ports`, keeping the rest of the file as it is. */
+/** Sets a top-level key of unobase.yaml (`backend: api-server`), after `ports`, keeping the rest of the file as is. */
 export function setTopLevel(unobase: string, key: string, value: string): void {
-  const file = join(unobase, CONFIG_FILE);
+  const file = configFile(unobase);
   const lines = readFileSync(file, 'utf8').split('\n');
   const line = `${key}: ${value}`;
   const existing = lines.findIndex((l) => l.startsWith(`${key}:`));
@@ -320,9 +336,9 @@ export function setTopLevel(unobase: string, key: string, value: string): void {
   writeFileSync(file, lines.join('\n'));
 }
 
-/** Adds `environments.<name>` to config.yaml, for a new seeds folder; its comments stay. */
+/** Adds `environments.<name>` to unobase.yaml, for a new seeds folder; its comments stay. */
 export function addEnvironment(unobase: string, name: string): void {
-  const file = join(unobase, CONFIG_FILE);
+  const file = configFile(unobase);
   const doc = parseDocument(readFileSync(file, 'utf8'));
   if (empty(doc.get('environments'))) doc.set('environments', doc.createNode({ [name]: {} }));
   else doc.setIn(['environments', name], doc.createNode({}));

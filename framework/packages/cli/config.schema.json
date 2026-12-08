@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json",
-  "title": "unobase/config.yaml",
+  "title": "unobase/unobase.yaml",
   "description": "A Unobase project's settings (docs/configuration.md). The unobase command checks the same, reading every value as text, and writes unobase/.env (the local environment) from it.",
   "type": "object",
   "additionalProperties": false,

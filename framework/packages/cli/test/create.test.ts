@@ -14,10 +14,10 @@ import { environmentOutput } from '../src/tasks.ts';
 const REPO = resolve(import.meta.dirname, '../../../..');
 let root: string;
 
-/** A copy of what create reads and changes: package.json and the demo's unobase/config.yaml. */
+/** A copy of what create reads and changes: package.json and the demo's unobase/unobase.yaml. */
 before(() => {
   root = mkdtempSync(join(tmpdir(), 'unobase-create-'));
-  for (const file of ['package.json', 'projects/demo/unobase/config.yaml']) {
+  for (const file of ['package.json', 'projects/demo/unobase/unobase.yaml']) {
     cpSync(join(REPO, file), join(root, file));
   }
 });
@@ -74,16 +74,16 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!backendNx.implicitDependencies.some((name: string) => /-(db|infra)$/.test(name)));
   // serve: Node gives the backend the project's settings (it reads only its environment).
   assert.equal(backendNx.targets['serve'].options.command, 'node --env-file=../unobase/.env --watch src/main.ts');
-  // ...written from config.yaml first.
+  // ...written from unobase.yaml first.
   assert.deepEqual(backendNx.targets['serve'].dependsOn, [{ projects: ['shop-unobase'], target: 'env' }]);
   assert.match(read('projects/shop/backend/src/main.ts'), /'\.\.\/\.\.\/unobase\/db'/);
   assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
   // Its settings: the name and the ports; unobase/.env comes from them, at the first command.
-  const config = parseConfig(read('projects/shop/unobase/config.yaml')) as Record<string, unknown>;
+  const config = parseConfig(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
   assert.deepEqual([config['project'], config['ports']], ['shop', '10200']);
   assert.match(
-    read('projects/shop/unobase/config.yaml'),
+    read('projects/shop/unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,
   );
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/.env')));
@@ -99,7 +99,7 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.deepEqual([env['UB_SMTP_HOST'], env['UB_SMTP_SECURITY']], ['localhost', 'none']);
   assert.doesNotMatch(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT/);
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
-  // The backend is backend/: config.yaml doesn't say it.
+  // The backend is backend/: unobase.yaml doesn't say it.
   assert.equal(project.config.backend, undefined);
   // staging and production: named, with their seeds folders, and nothing to deploy with until they are filled in.
   assert.deepEqual(Object.keys(project.config.environments), ['local', 'staging', 'production']);
@@ -142,7 +142,7 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   assert.deepEqual(Object.keys(deps).sort(), Object.keys(pkg.dependencies).sort());
   assert.ok(Object.values(deps).every((range) => range === '*'));
   assert.match(
-    file('unobase/config.yaml'),
+    file('unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
   );
   assert.equal(loadProject(join(parent, 'my-app')).env['UB_BACKEND_PORT'], '10101');

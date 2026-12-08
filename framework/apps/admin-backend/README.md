@@ -9,7 +9,7 @@ npx unobase admin     # dev mode, on the project's database: http://localhost:10
 ```
 
 - **Who gets in:** a user of the project with the `admin` role (`SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = '…'`); in dev mode, requests from the same machine without logging in.
-- **Its settings come from its environment only:** `unobase admin` gives it the project's (its `unobase/config.yaml`'s, its `unobase/db/`), environment variables winning. Its port: `UB_ADMIN_BACKEND_PORT`, else the one of the project's block ending in 08.
+- **Its settings come from its environment only:** `unobase admin` gives it the project's (its `unobase/unobase.yaml`'s, its `unobase/db/`), environment variables winning. Its port: `UB_ADMIN_BACKEND_PORT`, else the one of the project's block ending in 08.
 - **On a server:** run `unobase-admin-backend` with the project's settings (database, `UB_AUTH_SECRET`…) and `UB_DEV_MODE=false`.
 
 Needs Node 26 or later. Documentation: [the admin](https://github.com/klagrida/unobase/blob/main/docs/admin.md).

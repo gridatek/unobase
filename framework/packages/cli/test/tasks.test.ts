@@ -19,7 +19,7 @@ const ENV = {
   UB_DB_APP_PASSWORD: 'app-secret',
 };
 
-const CONFIG: Config = { project: 'shop', ports: 10300, settings: {}, environments: {} };
+const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', ports: 10300, settings: {}, environments: {} };
 
 const slash = (path: string) => path.replaceAll('\\', '/');
 
@@ -172,7 +172,7 @@ environments:
       UB_DB_APP_USER: shop_app
       UB_DB_MIGRATION_USER: shop_owner
 `),
-    'config.yaml',
+    'unobase.yaml',
   );
   const project: Project = {
     dir: '/p',
@@ -186,7 +186,7 @@ environments:
   assert.equal(
     environmentOutput(project, 'production'),
     [
-      '# production: its settings, from unobase/config.yaml.',
+      '# production: its settings, from unobase/unobase.yaml.',
       '# Its secrets, from its own store: UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET.',
       'UB_ENV=production',
       'UB_EMAIL_FROM=Shop <no-reply@shop.com>',

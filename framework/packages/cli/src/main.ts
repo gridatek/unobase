@@ -34,7 +34,7 @@ import {
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: unobase/ (config.yaml: the settings; db/: the SQL), the backend (as new backend makes it).
+  create <name>         <name>/: unobase/ (unobase.yaml: the settings; db/: the SQL), the backend (as new backend makes it).
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
@@ -46,10 +46,10 @@ Run a project (in its folder, or with --project <folder>):
   dev                   up, then run the backend with dev mode on, restarted on code changes
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
                         backend and the admin frontend, at http://localhost:<port ending in 08>/admin/
-  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (config.yaml's api-types,
+  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.yaml's api-types,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
   env [--env <name>] [--format dotenv|json]
-                        Write unobase/.env from unobase/config.yaml (every command does). With --env: print that
+                        Write unobase/.env from unobase/unobase.yaml (every command does). With --env: print that
                         environment's settings, for its deployment, after checking none it requires is missing
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
@@ -118,7 +118,7 @@ async function main(argv: string[]): Promise<number> {
     case 'env': {
       const p = project();
       if (values.env === undefined) {
-        console.log(`${relative(process.cwd(), p.envFile) || '.env'}: the local settings, from unobase/config.yaml.`);
+        console.log(`${relative(process.cwd(), p.envFile) || '.env'}: the local settings, from unobase/unobase.yaml.`);
       } else {
         process.stdout.write(environmentOutput(p, values.env, values.format));
       }
@@ -153,7 +153,7 @@ async function main(argv: string[]): Promise<number> {
           );
         }
         createStandalone(process.cwd(), name, backend, pm);
-        console.log(`Created ${name}/ (ports 10100-10199, in its unobase/config.yaml; package manager: ${pm.name}).`);
+        console.log(`Created ${name}/ (ports 10100-10199, in its unobase/unobase.yaml; package manager: ${pm.name}).`);
         console.log('Next:');
         console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
       }

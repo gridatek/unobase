@@ -18,7 +18,7 @@ const servers: ChildProcess[] = [];
 
 /**
  * Starts the admin backend on this port, as nx serve does: the demo's settings from their file (unobase env writes it
- * from config.yaml, Node reads it), the test database's address and accounts winning over them.
+ * from unobase.yaml, Node reads it), the test database's address and accounts winning over them.
  */
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';

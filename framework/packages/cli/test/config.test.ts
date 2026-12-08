@@ -17,7 +17,7 @@ import {
 } from '../src/config.ts';
 import { parseEnv } from '../src/project.ts';
 
-const config = (text: string): Config => checkConfig(parseConfig(text), 'config.yaml');
+const config = (text: string): Config => checkConfig(parseConfig(text), 'unobase.yaml');
 
 test('local: everything worked out from the name and the ports, then settings, then its own', () => {
   const shop = config(`
@@ -125,7 +125,7 @@ environments:
   assert.throws(() => environmentSettings(shop, 'qa'), /No environment "qa".*\(local, production\)/);
 });
 
-test('config.yaml is checked: unknown keys, names, ports, secrets in the file', () => {
+test('unobase.yaml is checked: unknown keys, names, ports, secrets in the file', () => {
   const base = 'project: shop\nports: 10300\n';
   assert.throws(() => config(`${base}port: 1`), /unknown key "port"/);
   assert.throws(() => config('project: Shop\nports: 10300'), /project must be/);
@@ -190,10 +190,10 @@ test('.env: values Node and Docker Compose both read as written', () => {
   assert.deepEqual(parseEnv(text), settings);
 });
 
-test('config.yaml changed by commands: backend, a new environment, its comments kept', () => {
+test('unobase.yaml changed by commands: backend, a new environment, its comments kept', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-'));
   try {
-    const file = join(dir, 'config.yaml');
+    const file = join(dir, 'unobase.yaml');
     writeFileSync(file, '# The project.\nproject: shop\nports: 10300\n\n# Its settings.\nsettings:\n  UB_X: "1"\n');
     setTopLevel(dir, 'backend', 'api');
     assert.equal(

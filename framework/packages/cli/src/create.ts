@@ -18,7 +18,7 @@ import {
 } from './backend.ts';
 import { addToYaml, at, catalogFile } from './catalog.ts';
 import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
-import { parseConfig } from './config.ts';
+import { CONFIG_FILES, parseConfig } from './config.ts';
 import { CliError } from './project.ts';
 import { DOCS, type Layout, type NewProject, port, VERSION } from './template.ts';
 
@@ -42,14 +42,14 @@ export function newProject(
 
 /**
  * The next free project number: one more than the highest used by projects/* (the ports of their
- * unobase/config.yaml, as the demo's 10100 is number 1).
+ * unobase/unobase.yaml, as the demo's 10100 is number 1).
  */
 export function nextProjectNumber(projectsDir: string): number {
   let max = 0;
   if (existsSync(projectsDir)) {
     for (const entry of readdirSync(projectsDir)) {
-      const config = join(projectsDir, entry, 'unobase', 'config.yaml');
-      if (!existsSync(config)) continue;
+      const config = CONFIG_FILES.map((name) => join(projectsDir, entry, 'unobase', name)).find((f) => existsSync(f));
+      if (!config) continue;
       let port = 0;
       try {
         port = Number((parseConfig(readFileSync(config, 'utf8')) as { ports?: unknown } | null)?.ports);
@@ -67,7 +67,7 @@ export function nextProjectNumber(projectsDir: string): number {
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
     // The project's settings: unobase writes unobase/.env from them.
-    'unobase/config.yaml': configYaml(p, backend.dir),
+    'unobase/unobase.yaml': unobaseYaml(p, backend.dir),
     ...(p.layout === 'repository'
       ? { 'unobase/project.json': nxUnobaseProject(p) }
       : {
@@ -124,7 +124,7 @@ export function createProject(root: string, name: string, backend: BackendChoice
 
 /**
  * Creates <name>/ in `parent`: a project in its own repository, using the @unobase packages from npm. Port block 1
- * (10100-10199), as nothing tells which blocks the developer's other projects use; config.yaml's ports changes them.
+ * (10100-10199), as nothing tells which blocks the developer's other projects use; unobase.yaml's ports changes them.
  */
 export function createStandalone(
   parent: string,
@@ -179,10 +179,10 @@ function addWorkspace(root: string, workspace: string): string {
 }
 
 /**
- * The project's settings: unobase/config.yaml, committed. For local, the CLI works out the rest (src/config.ts) and
+ * The project's settings: unobase/unobase.yaml, committed. For local, the CLI works out the rest (src/config.ts) and
  * writes unobase/.env; the other environments list theirs.
  */
-export function configYaml(p: NewProject, backendDir = DEFAULT_BACKEND.dir): string {
+export function unobaseYaml(p: NewProject, backendDir = DEFAULT_BACKEND.dir): string {
   const schema =
     p.layout === 'repository'
       ? '../../../framework/packages/cli/config.schema.json'
@@ -237,7 +237,7 @@ function unobaseTarget(p: NewProject, command: string, continuous = false) {
 const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
- * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its settings (config.yaml), its
+ * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its settings (unobase.yaml), its
  * SQL (db/), and every command on them; `env` writes unobase/.env, before the backends' serve. Its backends depend on it: a change to the SQL or the environment
  * affects them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
  */
@@ -274,7 +274,7 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
-- Your frontend: http://localhost:${port(p, 0)} is expected (\`ports\` in \`unobase/config.yaml\` changes them); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
+- Your frontend: http://localhost:${port(p, 0)} is expected (\`ports\` in \`unobase/unobase.yaml\` changes them); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
 
 ## Add to it
 

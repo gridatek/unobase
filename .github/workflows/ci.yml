@@ -103,7 +103,7 @@ jobs:
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
           npx nx build demo-frontend
-          # This run's settings, over config.yaml's (the environment wins over unobase/.env): the storage, the frontend's
+          # This run's settings, over unobase.yaml's (the environment wins over unobase/.env): the storage, the frontend's
           # addresses, and Keycloak as the login provider ("Continue with Keycloak").
           UB_STORAGE_TYPE=${{ matrix.storage }} UB_BACKEND_URL=$E2E_BACKEND_URL UB_STORAGE_URL=$E2E_STORAGE_URL \
             UB_AUTH_OIDC_ISSUER=http://localhost:10107/realms/demo UB_AUTH_OIDC_CLIENT_ID=demo \
@@ -202,7 +202,7 @@ jobs:
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
           npx nx build demo-frontend
-          # External mode, over config.yaml's settings (the environment wins over unobase/.env).
+          # External mode, over unobase.yaml's settings (the environment wins over unobase/.env).
           UB_AUTH_MODE=external UB_AUTH_ISSUER=http://localhost:10107/realms/demo UB_AUTH_AUDIENCE=demo-api \
             UB_AUTH_CLIENT_ID=demo-web UB_AUTH_ROLES_CLAIM=realm_access.roles tools/start-backend.sh projects/demo
           grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo" "$RUNNER_TEMP/demo-backend.log"
@@ -498,7 +498,7 @@ jobs:
       - name: Start a local registry and publish them to it
         run: |
           mkdir -p "$RUNNER_TEMP/verdaccio"
-          cat > "$RUNNER_TEMP/verdaccio/config.yaml" <<'YAML'
+          cat > "$RUNNER_TEMP/verdaccio/unobase.yaml" <<'YAML'
           storage: ./storage
           uplinks:
             npmjs:
@@ -513,7 +513,7 @@ jobs:
           log: { type: stdout, format: pretty, level: warn }
           YAML
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
-          (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./config.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
+          (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./unobase.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
           for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
