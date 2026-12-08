@@ -1,6 +1,7 @@
 /**
  * Changes a project's settings on this machine (CI): writes keys in its unobase/unobase-local.yaml, what differs here
- * (docs/configuration.md), its comments kept. A value is YAML: `false`, `[a, b]`, `${NAME:default}`.
+ * (docs/configuration.md), its comments kept. A value is YAML: `false`, `[a, b]`, `${NAME:default}`. An empty value
+ * leaves the key as written (`backend-url=$URL`, with URL unset in some runs).
  *
  *   node tools/set-local.ts <project folder> <key>=<value>...
  *   node tools/set-local.ts projects/demo storage.type=s3 'server.port=${PORT:10101}'
@@ -25,6 +26,10 @@ for (const pair of pairs) {
   const at = pair.indexOf('=');
   const key = pair.slice(0, at);
   const text = pair.slice(at + 1);
+  if (text === '') {
+    console.log(`${file}: ${key} as written (no value)`);
+    continue;
+  }
   // ${…} stays a string; the rest as YAML.
   const value: unknown = text.includes('${') ? text : parse(text);
   document.setIn(key.split('.'), value);
