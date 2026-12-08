@@ -23,7 +23,7 @@ Three kinds of things, with different owners:
 |---|---|---|
 | **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-and-a-generator-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
 | **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
-| **Generated code** | What the CLI creates once: the project's backend and `unobase/` (`db/`, `compose.yaml`, `.env`) | The builder, from then on: we never update it |
+| **Generated code** | What the CLI creates once: the project's backend and `unobase/` (`db/`, `.env`) | The builder, from then on: we never update it |
 
 The frontend is the builder's, in any technology: the framework doesn't generate it ([cli.md](cli.md)).
 
@@ -164,7 +164,7 @@ projects/
 └── <project>/
     ├── unobase/       (Unobase's folder, like Supabase's supabase/)
     │   ├── db/            (SQL: migrations, functions, policies, seeds)
-    │   ├── compose.yaml   (Docker Compose for this project)
+    │   ├── compose.yaml   (optional: its own services, on top of the framework's)
     │   ├── .env.example   (environment variables, committed — .env is gitignored)
     │   └── unobase.json   (optional: what the unobase command can't guess)
     ├── frontend/      (client app — Angular by default; any framework can be used)
@@ -178,7 +178,7 @@ projects/
 - `backend` — see [backend.md](backend.md); its `openapi.yaml`, [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 - `db` — see [database-structure.md](database-structure.md).
 
-- `unobase/compose.yaml` and the `Dockerfile`s — see [Docker](development-and-testing.md#docker).
+- The services (the framework's `compose.yaml`, and the project's own on top) and the `Dockerfile`s — see [Docker](development-and-testing.md#docker).
 - `unobase/.env` / `unobase/.env.example` and ports — see [configuration.md](configuration.md).
 
 ## Later

@@ -32,11 +32,7 @@ base = 10000 + project number × 100
 
 ## Docker names
 
-By default, Docker Compose names containers, networks and volumes after the folder. To make sure two projects never share containers or a **database volume**, each project's `compose.yaml` sets an explicit name:
-
-```yaml
-name: <project>
-```
+Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`UB_PROJECT_NAME`, else its folder's), so two projects never share containers or a **database volume**.
 
 ## Environment variables
 
@@ -47,13 +43,13 @@ name: <project>
   |---|---|
   | `unobase dev`, `unobase admin` | The CLI: the project's `unobase/.env` (else `.env.example`) |
   | `nx run <project>-backend:serve` | Node: `node --env-file=../unobase/.env` |
-  | Docker Compose (`--profile full`) | `env_file: .env` in `unobase/compose.yaml` |
+  | Docker Compose (`unobase up --full`) | The framework's `compose.yaml`: `env_file:`, the project's `.env` |
   | A server, a platform | Its own way: `docker run --env-file`, systemd's `EnvironmentFile=`, the platform's secrets |
 
   In its code, `createBackend({ defaults })` only says where its own files are (`UB_DB_LOCATION`, `UB_OPENAPI_FILE`).
   A required setting that is missing stops it at startup, naming the variable.
-- **One `.env` file per project**, in its `unobase/` folder next to `compose.yaml`. Docker Compose reads it automatically.
-- **In Docker, the backend gets every setting of `.env`** (`env_file:` in the projects `unobase create` makes): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
+- **One `.env` file per project**, in its `unobase/` folder. The `unobase` command gives it to Docker Compose (else `.env.example`).
+- **In Docker, the backend gets every setting of `.env`** (`env_file:` in the framework's `compose.yaml`): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
 - **`.env.example` is committed** to Git: every variable, with safe local defaults.
 - **`.env` is gitignored**: secrets never go into Git.
 - **The project generator writes the first `.env`**, including the project's port block.
@@ -63,7 +59,7 @@ name: <project>
 <project>/
 ├── unobase/
 │   ├── db/
-│   ├── compose.yaml
+│   ├── compose.yaml    (optional: its own services)
 │   ├── .env.example    (committed)
 │   └── .env            (gitignored)
 ├── frontend/

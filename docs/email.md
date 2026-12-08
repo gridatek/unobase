@@ -53,7 +53,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 
 ### Local: Mailpit
 
-`unobase up` (or `docker compose up -d`) starts Mailpit with PostgreSQL and RustFS. The demo backends send to it by default (`localhost:10106`); in full Docker mode the backend sends to `mailpit:1025`. Open http://localhost:10105 to read the emails and click their links.
+`unobase up` starts Mailpit with PostgreSQL and RustFS. The demo backends send to it by default (`localhost:10106`); in full Docker mode the backend sends to `mailpit:1025`. Open http://localhost:10105 to read the emails and click their links.
 
 ### Production: a transactional provider
 

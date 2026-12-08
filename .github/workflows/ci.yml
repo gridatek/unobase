@@ -109,13 +109,13 @@ jobs:
           sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
           # Keycloak as the login provider ("Continue with Keycloak").
           sed -i "s/^# UB_AUTH_OIDC_/UB_AUTH_OIDC_/" .env
-          docker compose --profile full --profile keycloak up -d --build --wait --wait-timeout 300
+          npx unobase compose --profile full --profile keycloak up -d --build --wait --wait-timeout 300
           # The frontend serves the deployment's config.json.
           curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\", \"storageUrl\": \"$E2E_STORAGE_URL\""
           # The backend runs, with the expected storage.
-          docker compose logs backend | grep "Unobase: listening on port 8080"
-          docker compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
-          docker compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
+          npx unobase compose logs backend | grep "Unobase: listening on port 8080"
+          npx unobase compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
+          npx unobase compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
           # The login buttons: the password and Keycloak.
           curl -fsS http://localhost:10101/auth/providers | tee /dev/stderr | grep -F '"providers":[{"id":"oidc","name":"Keycloak"}]'
 
@@ -148,7 +148,7 @@ jobs:
         working-directory: projects/demo/unobase
         # announce_project, enqueued by each project the tests created, logs this line.
         run: |
-          docker compose logs backend | grep -F 'Demo: project "Background job" created'
+          npx unobase compose logs backend | grep -F 'Demo: project "Background job" created'
 
       - name: Check that files were stored in S3 (RustFS)
         if: matrix.storage == 's3'
@@ -165,7 +165,7 @@ jobs:
       - name: Show container logs
         if: failure()
         working-directory: projects/demo/unobase
-        run: docker compose --profile full --profile keycloak logs --no-color
+        run: npx unobase compose --profile full --profile keycloak logs --no-color
 
       - name: Upload Playwright report
         if: always()
@@ -179,7 +179,7 @@ jobs:
       - name: Stop the demo stack
         if: always()
         working-directory: projects/demo/unobase
-        run: docker compose --profile full --profile keycloak down -v
+        run: npx unobase compose --profile full --profile keycloak down -v
 
   e2e-external:
     name: E2E (external mode, Keycloak as the login server)
@@ -203,8 +203,8 @@ jobs:
         run: |
           cp .env.example .env
           sed -i -E "s/^# (UB_AUTH_(MODE|ISSUER|AUDIENCE|CLIENT_ID|ROLES_CLAIM)=)/\1/" .env
-          docker compose --profile full --profile keycloak --profile second-app up -d --build --wait --wait-timeout 300
-          docker compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo"
+          npx unobase compose --profile full --profile keycloak --profile second-app up -d --build --wait --wait-timeout 300
+          npx unobase compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo"
           curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
           # Default mode's endpoints are off.
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:10101/auth/login)" = 404
@@ -225,7 +225,7 @@ jobs:
       - name: Show container logs
         if: failure()
         working-directory: projects/demo/unobase
-        run: docker compose --profile full --profile keycloak --profile second-app logs --no-color
+        run: npx unobase compose --profile full --profile keycloak --profile second-app logs --no-color
 
       - name: Upload Playwright report
         if: always()
@@ -239,7 +239,7 @@ jobs:
       - name: Stop the demo stack
         if: always()
         working-directory: projects/demo/unobase
-        run: docker compose --profile full --profile keycloak --profile second-app down -v
+        run: npx unobase compose --profile full --profile keycloak --profile second-app down -v
 
   e2e-company:
     name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk and a partner)
@@ -262,16 +262,16 @@ jobs:
           cp .env.example .env
           # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
           echo UB_AUTH_RATE_LIMIT=false >> .env
-          docker compose --profile full up -d --build --wait --wait-timeout 300
+          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 
       - name: Start the shop, in external mode, reaching accounts through the host
         working-directory: projects/shop/unobase
         run: |
           cp .env.example .env
-          docker compose --profile full up -d --build --wait --wait-timeout 300
+          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
           # Read at host.docker.internal: the discovery document names the issuer browsers see.
-          docker compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10201/auth"
+          npx unobase compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10201/auth"
           # Its API as the audience; the browsers' issuer, from the discovery document.
           curl -fsS http://localhost:10301/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"shop","audience":"http://localhost:10301"'
 
@@ -279,14 +279,14 @@ jobs:
         working-directory: projects/helpdesk/unobase
         run: |
           cp .env.example .env
-          docker compose --profile full up -d --build --wait --wait-timeout 300
+          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10401/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"helpdesk","audience":"http://localhost:10401"'
 
       - name: Start the partner, an app of another company (not trusted on accounts)
         working-directory: projects/partner/unobase
         run: |
           cp .env.example .env
-          docker compose --profile full up -d --build --wait --wait-timeout 300
+          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10501/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"partner","audience":"http://localhost:10501"'
 
       - name: The generated TypeScript types match the databases' functions
@@ -306,10 +306,10 @@ jobs:
       - name: Show container logs
         if: failure()
         run: |
-          (cd projects/accounts/unobase && docker compose --profile full logs --no-color)
-          (cd projects/shop/unobase && docker compose --profile full logs --no-color)
-          (cd projects/helpdesk/unobase && docker compose --profile full logs --no-color)
-          (cd projects/partner/unobase && docker compose --profile full logs --no-color)
+          (npx unobase -C projects/accounts compose --profile full logs --no-color)
+          (npx unobase -C projects/shop compose --profile full logs --no-color)
+          (npx unobase -C projects/helpdesk compose --profile full logs --no-color)
+          (npx unobase -C projects/partner compose --profile full logs --no-color)
 
       - name: Upload Playwright report
         if: always()
@@ -323,10 +323,10 @@ jobs:
       - name: Stop the stacks
         if: always()
         run: |
-          (cd projects/partner/unobase && docker compose --profile full down -v)
-          (cd projects/helpdesk/unobase && docker compose --profile full down -v)
-          (cd projects/shop/unobase && docker compose --profile full down -v)
-          (cd projects/accounts/unobase && docker compose --profile full down -v)
+          (npx unobase -C projects/partner compose --profile full down -v)
+          (npx unobase -C projects/helpdesk compose --profile full down -v)
+          (npx unobase -C projects/shop compose --profile full down -v)
+          (npx unobase -C projects/accounts compose --profile full down -v)
 
   new-project:
     name: A new project from unobase create
@@ -464,12 +464,12 @@ jobs:
       - name: Show container logs
         if: failure()
         working-directory: projects/ci-app/unobase
-        run: docker compose --profile full logs --no-color
+        run: npx unobase compose --profile full logs --no-color
 
       - name: Stop it
         if: always()
         working-directory: projects/ci-app/unobase
-        run: docker compose --profile full down -v || true
+        run: npx unobase compose --profile full down -v || true
 
   standalone-project:
     name: A standalone project from the npm packages (local registry)
@@ -576,10 +576,10 @@ jobs:
         if: failure()
         working-directory: ${{ runner.temp }}/my-app
         run: |
-          (cd unobase && docker compose --profile full logs --no-color)
+          (npx unobase compose --profile full logs --no-color)
           cat admin.log || true
 
       - name: Stop it
         if: always()
         working-directory: ${{ runner.temp }}/my-app
-        run: (cd unobase && docker compose --profile full down -v) || true
+        run: (npx unobase compose --profile full down -v) || true

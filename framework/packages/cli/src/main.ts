@@ -16,12 +16,12 @@ import {
   unobaseCommand,
 } from './package-manager.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
-import { admin, apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
+import { admin, apiTypes, composeAny, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: unobase/ (db/: the SQL; compose.yaml, .env), the backend (as new backend makes it).
+  create <name>         <name>/: unobase/ (db/: the SQL; .env), the backend (as new backend makes it).
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
@@ -37,6 +37,8 @@ Run a project (in its folder, or with --project <folder>):
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
+  compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
+                        unobase/compose.yaml's (e.g. unobase compose logs backend)
 
 Create a SQL file with the next number:
   new migration <name>  unobase/db/migrations/V<next>__<name>.sql
@@ -52,6 +54,11 @@ Generate the backend (once: then it's yours; the framework updates its packages,
 `;
 
 async function main(argv: string[]): Promise<number> {
+  // unobase [--project <folder>] compose <arguments>: Docker Compose's own arguments, passed as they are.
+  const at = argv[0] === '--project' || argv[0] === '-C' ? 2 : 0;
+  if (argv[at] === 'compose') {
+    return composeAny(findProject(at === 2 ? argv[1]! : process.cwd()), argv.slice(at + 1));
+  }
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -134,11 +141,6 @@ async function main(argv: string[]): Promise<number> {
         const created = newBackend(project(), choice, workspaceRoot(process.cwd()));
         console.log(`Created ${created.dir} (${choice.framework}, pieces: ${choice.pieces.join(', ') || 'none'}).`);
         if (created.changed.length > 0) console.log(`Changed ${created.changed.join(', ')}.`);
-        if (choice.dir !== 'backend') {
-          console.log(
-            `unobase/compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
-          );
-        }
         const pm = projectPackageManager(project().dir);
         console.log(`Next: ${pmCommand(pm, 'install')}, then ${unobaseCommand(pm)} dev`);
         return 0;

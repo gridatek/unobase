@@ -50,13 +50,21 @@ Both modes use the **same Docker Compose file** (see [Docker](#docker)).
 
 ## Docker
 
-Docker files live **in each project**, since each project has its own database and services:
+**The services are the framework's,** like Supabase's: one `compose.yaml` in `@unobase/cli` (`framework/packages/cli/compose/`), updated with it and never copied into a project. PostgreSQL, the two migrate services, RustFS, Mailpit, and the project's backend from its image (the `full` profile). The `unobase` command runs it for each project, with:
+
+- **the project's name** (`--project-name`): its own containers and volumes, so every project can run at once;
+- **its `unobase/` folder** (`--project-directory`): the project's own paths are from there;
+- **its settings**: `unobase/.env`, else `.env.example`;
+- **where things are**: the framework's SQL (`@unobase/core`'s `sql/`), the project's `unobase/db/`, and the backend's `Dockerfile` (`backend/`, or `unobase.json`'s `backend`), built from the project, or from this repository's root inside it.
+
+**A project adds its own services**, or changes the framework's, in `unobase/compose.yaml` (and `compose.override.yaml`, e.g. for one machine), which Docker Compose merges on top: the examples' frontends, the demo's Keycloak. A project made by `unobase create` has none.
 
 ```text
 projects/
 └── <project>/
     ├── unobase/
-    │   ├── compose.yaml  ← Docker Compose for this project (and its .env)
+    │   ├── compose.yaml  ← optional: its own services (the frontend…), on top of the framework's
+    │   ├── .env
     │   └── db/
     ├── frontend/
     │   └── Dockerfile    ← builds the frontend image
@@ -64,18 +72,17 @@ projects/
         └── Dockerfile    ← builds the backend image
 ```
 
-- **`compose.yaml`** — the current standard name; Docker Compose finds it automatically, so `docker compose up` in `unobase/` works without `-f` (or `unobase up` from anywhere in the project). (`docker-compose.yml` is the older, legacy name.)
-- **`Dockerfile`** — one inside each app folder.
+Any Docker Compose command runs through `unobase compose` (`unobase compose logs backend`, `unobase compose ps`): plain `docker compose` doesn't know the framework's file.
 
 ### One file, two modes (Compose profiles)
 
 | Command | Starts | Mode |
 |---|---|---|
-| `docker compose up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
-| `docker compose --profile full up` | The above + `backend` + `frontend` | Full Docker mode (CI, E2E) |
+| `unobase up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
+| `unobase up --full` (`--profile full`) | The above + `backend` (+ the project's `frontend`) | Full Docker mode (CI, E2E) |
 | `… --profile keycloak` | + Keycloak, a login provider for the demo ([social-login.md](social-login.md#the-demo)) | Optional; on in CI's E2E jobs |
 
-One file means the two modes can never drift apart.
+The same files for both modes: they can never drift apart.
 
 *Optional later:* a `tools/docker/` folder at the monorepo root for scripts or base images shared by several projects — not needed yet.
 
@@ -87,7 +94,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 |---|---|
 | **TypeScript** | Builds the client (`framework/packages/client`) and typechecks it and the tests |
 | **Backend** | Typechecks the backend packages (`framework/packages/core`, the pieces and the framework adapters), runs their unit tests, then their integration tests, one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the backend computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some pieces, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
-| **E2E** (×2) | Starts the full stack with `docker compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
+| **E2E** (×2) | Starts the full stack with `unobase compose --profile full up`, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
 | **E2E (external mode)** | The demo in external mode, Keycloak as its login server, and a second frontend: login, single sign-on, logout |
 | **E2E (company apps)** | `projects/accounts` (the login server) and `projects/shop` (external mode), each its own Compose stack, the shop reaching accounts through the host; then `projects/company-e2e`: the user's journey across both ([limits.md](limits.md)) |
 

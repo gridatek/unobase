@@ -17,7 +17,7 @@ Unobase ([docs/limits.md](../../docs/limits.md)).
 ```bash
 cd unobase
 cp .env.example .env
-docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve accounts-frontend
+npx unobase up --full     # or: npx unobase dev, and the frontend: npx nx serve accounts-frontend
 ```
 
 - The page: http://localhost:10200

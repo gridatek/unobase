@@ -469,7 +469,7 @@ RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund`,
 function standaloneFiles(p: NewProject, { dir }: BackendChoice): Record<string, string> {
   const dependencies = standaloneDependencies(p, dir);
   return {
-    [`${dir}/Dockerfile`]: `# Build context: the project folder (see unobase/compose.yaml). Node runs the backend's TypeScript files directly (type
+    [`${dir}/Dockerfile`]: `# Build context: the project folder (unobase up --full). Node runs the backend's TypeScript files directly (type
 # stripping) and the @unobase packages' JavaScript: no build step, only production dependencies.
 
 ${dependencies.stage}
@@ -538,7 +538,7 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
           sourceRoot: `${path}/src`,
           tags: [`project:${p.name}`, 'type:backend'],
           // The framework's packages it uses, and the project's unobase/: its SQL (migrations, functions, policies) and
-          // its environment (compose.yaml, the .env it runs with).
+          // its settings (the .env it runs with).
           implicitDependencies: [...packages, unobaseProjectName(p)],
           targets: {
             serve: {
@@ -562,7 +562,7 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
         null,
         2,
       ) + '\n',
-    [`${dir}/Dockerfile`]: `# Build context: repository root (see projects/${p.name}/unobase/compose.yaml).
+    [`${dir}/Dockerfile`]: `# Build context: repository root (unobase up --full).
 # Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
 
 FROM node:26-alpine AS deps
