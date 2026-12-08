@@ -20,7 +20,10 @@ let off: RunningServer;
 
 before(async () => {
   db = await startDatabase();
-  server = await start({ env: { ...db.env(), UB_AUTH_EMAIL_LOGIN_ENABLED: 'true' }, handleSignals: false });
+  server = await start({
+    env: { ...db.env(), UB_AUTH_EMAIL_LOGIN_ENABLED: 'true', UB_AUTH_EMAIL_LOGIN_SIGNUP: 'true' },
+    handleSignals: false,
+  });
   noSignup = await start({
     env: { ...db.env(), UB_AUTH_EMAIL_LOGIN_ENABLED: 'true', UB_AUTH_EMAIL_LOGIN_SIGNUP: 'false' },
     handleSignals: false,

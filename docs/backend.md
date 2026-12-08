@@ -36,7 +36,7 @@ Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md
 
 - **Access rules:** signup, login, logout, the email-link endpoints, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise).
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
-- **Uploads:** at most `storage.max-file-size-mb` (10 MB by default; 413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](storage.md#limits)).
+- **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`.
 
 ### Custom endpoints

@@ -26,6 +26,7 @@ function externalEnv(): Record<string, string> {
     UB_AUTH_EXTERNAL_AUDIENCE: AUDIENCE,
     UB_AUTH_EXTERNAL_CLIENT_ID: 'demo-web',
     UB_AUTH_EXTERNAL_ROLES_CLAIM: 'realm_access.roles',
+    UB_AUTH_EXTERNAL_SCOPE: 'openid email profile',
   };
 }
 

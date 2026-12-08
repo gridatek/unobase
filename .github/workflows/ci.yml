@@ -204,7 +204,8 @@ jobs:
           npx nx build demo-frontend
           # External mode, over unobase.yaml's settings (a UB_ variable wins over its key).
           UB_AUTH_MODE=external UB_AUTH_EXTERNAL_ISSUER=http://localhost:10107/realms/demo UB_AUTH_EXTERNAL_AUDIENCE=demo-api \
-            UB_AUTH_EXTERNAL_CLIENT_ID=demo-web UB_AUTH_EXTERNAL_ROLES_CLAIM=realm_access.roles tools/start-backend.sh projects/demo
+            UB_AUTH_EXTERNAL_CLIENT_ID=demo-web UB_AUTH_EXTERNAL_ROLES_CLAIM=realm_access.roles \
+            UB_AUTH_EXTERNAL_SCOPE="openid email profile" tools/start-backend.sh projects/demo
           grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo" "$RUNNER_TEMP/demo-backend.log"
           curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
           # Default mode's endpoints are off.

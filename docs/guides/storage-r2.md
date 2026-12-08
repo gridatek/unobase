@@ -52,7 +52,7 @@ The environment's, in `unobase/unobase.yaml`, its keys from the deployment ([bac
         endpoint: https://<account id>.r2.cloudflarestorage.com
         region: auto
         bucket: myapp
-        public-bucket: myapp-public            # the default: <bucket>-public
+        public-bucket: myapp-public            # required with s3
         access-key: ${MYAPP_S3_ACCESS_KEY}
         secret-key: ${MYAPP_S3_SECRET_KEY}
       # Optional limits (storage.md#limits)

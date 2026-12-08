@@ -91,7 +91,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase dev` | `up`, then the backend (`backend/`, or `unobase.yaml`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
 | `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at `http://localhost:<services.admin>/admin/` ([admin.md](admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
-| `unobase config [--env <name>] [--format text\|json]` | Shows an environment's settings as the backend reads them (`local` by default, with what this machine gets), and the variables its deployment provides; refuses when something it requires is missing ([configuration.md](configuration.md#who-reads-it)) |
+| `unobase config [--env <name>] [--format text\|json]` | Shows an environment's settings as the backend reads them (`local` by default), and the variables its deployment provides; refuses when something it requires is missing ([configuration.md](configuration.md#who-reads-it)) |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 | `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs postgres`, `unobase compose ps`, `unobase compose --profile keycloak up -d` |

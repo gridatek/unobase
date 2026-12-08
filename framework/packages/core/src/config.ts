@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { isOrigin } from './cors.ts';
-import { ConfigError, DEFAULTS, type Env, ENVIRONMENT_NAME, label } from './settings.ts';
+import { ConfigError, type Env, ENVIRONMENT_NAME, label } from './settings.ts';
 
 export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
@@ -257,10 +257,12 @@ const EXTERNAL_SETTINGS = new Set([
 const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/;
 
 /**
- * Reads the configuration.
+ * Reads the configuration. It has no values of its own: each comes from `env` or `defaults` (the project's
+ * unobase.yaml), and a setting the backend needs that neither has is a problem, named. A feature switch not written
+ * is off; an optional setting not written is not used.
  *
  * @param env the environment, usually `process.env`. An empty value counts as unset.
- * @param defaults values used when a variable is unset: the project's local defaults.
+ * @param defaults values used when a variable is unset: the settings from the project's unobase.yaml.
  * @param options.auth the backend has the auth piece (default true): without it, UB_AUTH_SECRET is optional.
  */
 export function loadConfig(
@@ -270,7 +272,7 @@ export function loadConfig(
 ): UnobaseConfig {
   const problems: string[] = [];
 
-  const get = (name: string, fallback: string | undefined = DEFAULTS[name]): string => {
+  const get = (name: string, fallback?: string): string => {
     const value = env[name] || defaults[name] || fallback;
     if (value === undefined || value === '') {
       problems.push(`${label(name)} is required`);
@@ -282,7 +284,7 @@ export function loadConfig(
   const int = (name: string, fallback?: string): number => {
     const raw = get(name, fallback);
     const value = Number(raw);
-    if (!Number.isInteger(value) || value < 0 || value > 65535) {
+    if (raw !== '' && (!Number.isInteger(value) || value < 0 || value > 65535)) {
       problems.push(`${label(name)} must be a port number, got: ${raw}`);
     }
     return value;
@@ -290,7 +292,7 @@ export function loadConfig(
   const hours = (name: string, fallback?: string): number => {
     const raw = get(name, fallback);
     const value = Number(raw);
-    if (!Number.isInteger(value) || value < 1 || value > 24 * 365) {
+    if (raw !== '' && (!Number.isInteger(value) || value < 1 || value > 24 * 365)) {
       problems.push(`${label(name)} must be a number of hours (1 or more), got: ${raw}`);
     }
     return value;
@@ -298,18 +300,20 @@ export function loadConfig(
   const range = (name: string, fallback: string | undefined, min: number, max: number, what: string): number => {
     const raw = get(name, fallback);
     const value = Number(raw);
-    if (!Number.isInteger(value) || value < min || value > max) {
+    if (raw !== '' && (!Number.isInteger(value) || value < min || value > max)) {
       problems.push(`${label(name)} must be ${what} (${min} to ${max}), got: ${raw}`);
     }
     return value;
   };
   const bool = (name: string, fallback?: string): boolean => {
     const raw = get(name, fallback).toLowerCase();
-    if (raw !== 'true' && raw !== 'false') {
+    if (raw !== '' && raw !== 'true' && raw !== 'false') {
       problems.push(`${label(name)} must be true or false, got: ${raw}`);
     }
     return raw === 'true';
   };
+  /** A feature switch: off when not written. */
+  const flag = (name: string): boolean => (optional(name) === '' ? false : bool(name));
 
   const devMode = bool('UB_DEV_MODE', 'false');
   const corsOrigins = optional('UB_CORS_ORIGINS')
@@ -339,7 +343,8 @@ export function loadConfig(
   }
 
   const storageType = get('UB_STORAGE_TYPE');
-  if (storageType !== 'local' && storageType !== 's3') {
+  const local = storageType === 'local';
+  if (storageType && storageType !== 'local' && storageType !== 's3') {
     problems.push(`${label('UB_STORAGE_TYPE')} must be local or s3, got: ${storageType}`);
   }
   const s3 = storageType === 's3';
@@ -361,8 +366,8 @@ export function loadConfig(
     );
   }
 
-  const backendUrl = optional('UB_BACKEND_URL') || appUrl;
-  if (optional('UB_BACKEND_URL') && !APP_URL.test(backendUrl)) {
+  const backendUrl = get('UB_BACKEND_URL');
+  if (backendUrl && !APP_URL.test(backendUrl)) {
     problems.push(`${label('UB_BACKEND_URL')} must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
   }
 
@@ -376,10 +381,13 @@ export function loadConfig(
   };
   const oauth = ['clientId', 'clientSecret'] as const;
   const authMode = get('UB_AUTH_MODE');
-  if (!(AUTH_MODES as readonly string[]).includes(authMode)) {
+  if (authMode && !(AUTH_MODES as readonly string[]).includes(authMode)) {
     problems.push(`${label('UB_AUTH_MODE')} must be one of ${AUTH_MODES.join(', ')}, got: ${authMode}`);
   }
   const external = authMode === 'external';
+  // Default mode's settings, required when the backend has the auth piece; else switches, off when not written.
+  const accounts = !external && options.auth !== false;
+  const authBool = (name: string) => (accounts ? bool(name) : flag(name));
 
   const providers: LoginProviders = {};
   const google = provider('GOOGLE', oauth);
@@ -401,9 +409,11 @@ export function loadConfig(
     }
     providers.oidc = { ...oidc, name: get('UB_AUTH_PROVIDERS_OIDC_NAME') };
   }
-  const passwordLogin = bool('UB_AUTH_PASSWORD_LOGIN');
-  const emailLogin = bool('UB_AUTH_EMAIL_LOGIN_ENABLED');
-  if (!external && !passwordLogin && !emailLogin && Object.keys(providers).length === 0) {
+  const passwordLogin = authBool('UB_AUTH_PASSWORD_LOGIN');
+  // Default mode's features: off in external mode, their settings not read (a warning lists them).
+  const emailLogin = !external && flag('UB_AUTH_EMAIL_LOGIN_ENABLED');
+  const noLogin = !passwordLogin && optional('UB_AUTH_PASSWORD_LOGIN') !== '';
+  if (accounts && noLogin && !emailLogin && Object.keys(providers).length === 0) {
     problems.push(
       `${label('UB_AUTH_PASSWORD_LOGIN')} false needs another way to log in: a login provider (docs/social-login.md) or ` +
         'auth.email-login.enabled (docs/passwordless.md)',
@@ -411,12 +421,12 @@ export function loadConfig(
   }
 
   let passkeys: Passkeys | null = null;
-  if (bool('UB_AUTH_PASSKEYS_ENABLED') && APP_URL.test(appUrl)) {
+  if (!external && flag('UB_AUTH_PASSKEYS_ENABLED') && APP_URL.test(appUrl)) {
     const appHost = new URL(appUrl).hostname;
-    const rpId = (optional('UB_AUTH_PASSKEYS_RP_ID') || appHost).toLowerCase();
+    const rpId = get('UB_AUTH_PASSKEYS_RP_ID').toLowerCase();
     // A passkey works on its domain and the subdomains: the RP ID is the app's host or a parent domain of it.
     const onDomain = (host: string) => host === rpId || host.endsWith(`.${rpId}`);
-    if (!onDomain(appHost)) {
+    if (rpId && !onDomain(appHost)) {
       problems.push(
         `${label('UB_AUTH_PASSKEYS_RP_ID')} must be the host of app-url or a parent domain of it, got: ${rpId}`,
       );
@@ -425,7 +435,7 @@ export function loadConfig(
       appUrl,
       ...corsOrigins.filter((o) => o !== appUrl && isOrigin(o) && onDomain(new URL(o).hostname)),
     ];
-    passkeys = { rpId, rpName: optional('UB_AUTH_PASSKEYS_RP_NAME') || rpId, origins };
+    passkeys = { rpId, rpName: get('UB_AUTH_PASSKEYS_RP_NAME'), origins };
   }
 
   let twoFactor: TwoFactor | null = null;
@@ -433,9 +443,8 @@ export function loadConfig(
     .split(',')
     .map((role) => role.trim())
     .filter((role) => role !== '');
-  if (bool('UB_AUTH_TWO_FACTOR_ENABLED')) {
-    const issuer = optional('UB_AUTH_TWO_FACTOR_ISSUER') || (APP_URL.test(appUrl) ? new URL(appUrl).hostname : '');
-    twoFactor = { issuer, requiredRoles };
+  if (!external && flag('UB_AUTH_TWO_FACTOR_ENABLED')) {
+    twoFactor = { issuer: get('UB_AUTH_TWO_FACTOR_ISSUER'), requiredRoles };
   } else if (requiredRoles.length > 0) {
     problems.push(`${label('UB_AUTH_TWO_FACTOR_REQUIRED_ROLES')} needs auth.two-factor.enabled`);
   }
@@ -461,10 +470,10 @@ export function loadConfig(
       rolesClaim: optional('UB_AUTH_EXTERNAL_ROLES_CLAIM'),
       scope: get('UB_AUTH_EXTERNAL_SCOPE').trim().split(/\s+/).filter(Boolean).join(' '),
     };
-    if (!externalAuth.scope.split(' ').includes('openid')) {
+    if (externalAuth.scope && !externalAuth.scope.split(' ').includes('openid')) {
       problems.push(`${label('UB_AUTH_EXTERNAL_SCOPE')} must include openid, got: ${externalAuth.scope}`);
     }
-    if (bool('UB_AUTH_LOGIN_SERVER')) {
+    if (flag('UB_AUTH_LOGIN_SERVER')) {
       problems.push(`${label('UB_AUTH_LOGIN_SERVER')} needs default mode: the login server has its own accounts`);
     }
     // Only what the environment sets: a project's local defaults may turn on default mode's features.
@@ -487,25 +496,25 @@ export function loadConfig(
     }
   }
 
-  const rateLimit = bool('UB_AUTH_RATE_LIMIT');
-  if (!rateLimit && environment !== 'local') {
+  const rateLimit = authBool('UB_AUTH_RATE_LIMIT');
+  if (accounts && !rateLimit && environment !== 'local') {
     warnings.push(`${label('UB_AUTH_RATE_LIMIT')} false: no limit on login attempts (for tests only)`);
   }
 
   const dbSsl = get('UB_DB_SSL');
-  if (!(DB_SSL as readonly string[]).includes(dbSsl)) {
+  if (dbSsl && !(DB_SSL as readonly string[]).includes(dbSsl)) {
     problems.push(`${label('UB_DB_SSL')} must be one of ${DB_SSL.join(', ')}, got: ${dbSsl}`);
   }
 
+  // Without a server, emails only go to the log: none of the server's settings is used.
   const smtpHost = optional('UB_EMAIL_SMTP_HOST');
-  const smtpSecurity = get('UB_EMAIL_SMTP_SECURITY');
-  if (!(SMTP_SECURITY as readonly string[]).includes(smtpSecurity)) {
+  const smtpSecurity = smtpHost ? get('UB_EMAIL_SMTP_SECURITY') : optional('UB_EMAIL_SMTP_SECURITY');
+  if (smtpSecurity && !(SMTP_SECURITY as readonly string[]).includes(smtpSecurity)) {
     problems.push(
       `${label('UB_EMAIL_SMTP_SECURITY')} must be one of ${SMTP_SECURITY.join(', ')}, got: ${smtpSecurity}`,
     );
   }
-  // Without a server, emails only go to the log: any sender will do.
-  const emailFrom = smtpHost ? get('UB_EMAIL_FROM') : optional('UB_EMAIL_FROM') || 'Unobase <no-reply@localhost>';
+  const emailFrom = smtpHost ? get('UB_EMAIL_FROM') : optional('UB_EMAIL_FROM');
 
   const config: UnobaseConfig = {
     devMode,
@@ -524,21 +533,22 @@ export function loadConfig(
       ssl: dbSsl as DbSsl,
     },
     api: {
-      spec: resolve(optional('UB_OPENAPI_FILE') || 'openapi.yaml'),
+      // The backend's own spec, its main.ts gives it; none: the framework's endpoints only.
+      spec: optional('UB_OPENAPI_FILE') ? resolve(optional('UB_OPENAPI_FILE')) : '',
     },
     auth: {
       mode: external ? 'external' : 'default',
       external: externalAuth,
-      loginServer: !external && bool('UB_AUTH_LOGIN_SERVER'),
+      loginServer: !external && flag('UB_AUTH_LOGIN_SERVER'),
       rateLimit,
       secret: authSecret,
       cookieName: 'unobase_session',
       sessionDays: 30,
-      cookieSecure: bool('UB_AUTH_COOKIE_SECURE', devMode ? 'false' : 'true'),
-      requireVerifiedEmail: !external && bool('UB_AUTH_REQUIRE_VERIFIED_EMAIL'),
+      cookieSecure: authBool('UB_AUTH_COOKIE_SECURE'),
+      requireVerifiedEmail: !external && flag('UB_AUTH_REQUIRE_VERIFIED_EMAIL'),
       passwordLogin: !external && passwordLogin,
       emailLogin: !external && emailLogin,
-      emailLoginSignup: bool('UB_AUTH_EMAIL_LOGIN_SIGNUP'),
+      emailLoginSignup: emailLogin && bool('UB_AUTH_EMAIL_LOGIN_SIGNUP'),
       passkeys: external ? null : passkeys,
       twoFactor: external ? null : twoFactor,
       providers: external ? {} : providers,
@@ -556,7 +566,7 @@ export function loadConfig(
       from: emailFrom,
       smtp: {
         host: smtpHost,
-        port: int('UB_EMAIL_SMTP_PORT'),
+        port: smtpHost ? int('UB_EMAIL_SMTP_PORT') : 0, // no server: not used
         username: optional('UB_EMAIL_SMTP_USERNAME'),
         password: optional('UB_EMAIL_SMTP_PASSWORD'),
         security: smtpSecurity as SmtpSecurity,
@@ -566,16 +576,16 @@ export function loadConfig(
       type: storageType === 's3' ? 's3' : 'local',
       maxFileSizeMb: range('UB_STORAGE_MAX_FILE_SIZE_MB', undefined, 1, 1024, 'a number of MB'),
       allowedTypes,
-      local: { path: resolve(get('UB_STORAGE_LOCAL_PATH')) },
+      local: { path: local ? resolve(get('UB_STORAGE_LOCAL_PATH')) : '' },
       s3: {
         endpoint: optional('UB_STORAGE_S3_ENDPOINT'),
-        region: get('UB_STORAGE_S3_REGION'),
+        region: s3 ? get('UB_STORAGE_S3_REGION') : optional('UB_STORAGE_S3_REGION'),
         bucket,
-        publicBucket: optional('UB_STORAGE_S3_PUBLIC_BUCKET') || (bucket ? `${bucket}-public` : ''),
+        publicBucket: s3 ? get('UB_STORAGE_S3_PUBLIC_BUCKET') : optional('UB_STORAGE_S3_PUBLIC_BUCKET'),
         accessKey: s3 ? get('UB_STORAGE_S3_ACCESS_KEY') : optional('UB_STORAGE_S3_ACCESS_KEY'),
         secretKey: s3 ? get('UB_STORAGE_S3_SECRET_KEY') : optional('UB_STORAGE_S3_SECRET_KEY'),
-        pathStyle: bool('UB_STORAGE_S3_PATH_STYLE'),
-        createBucket: bool('UB_STORAGE_S3_CREATE_BUCKET', 'false'),
+        pathStyle: s3 ? bool('UB_STORAGE_S3_PATH_STYLE') : flag('UB_STORAGE_S3_PATH_STYLE'),
+        createBucket: flag('UB_STORAGE_S3_CREATE_BUCKET'),
       },
     },
   };

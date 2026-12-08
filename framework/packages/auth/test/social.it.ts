@@ -358,6 +358,7 @@ describe('UB_AUTH_PASSWORD_LOGIN=false', () => {
         UB_AUTH_PROVIDERS_OIDC_ISSUER: provider.issuer,
         UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: provider.clientId,
         UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: provider.clientSecret,
+        UB_AUTH_PROVIDERS_OIDC_NAME: 'Single sign-on',
       },
       handleSignals: false,
     });

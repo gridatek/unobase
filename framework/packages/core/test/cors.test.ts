@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { TEST_SETTINGS } from '@unobase/testing/settings';
+
 import { ConfigError, loadConfig } from '../../core/src/config.ts';
 import { cors, isOrigin } from '../../core/src/cors.ts';
 import { ApiError } from '../../core/src/errors.ts';
@@ -71,14 +73,8 @@ test('origins: scheme://host[:port], as browsers send them', () => {
   }
 });
 
-test('UB_CORS_ORIGINS: comma-separated, none by default, every bad entry reported', () => {
-  const base = {
-    UB_DB_NAME: 'demo',
-    UB_DB_APP_USER: 'demo_app',
-    UB_DB_APP_PASSWORD: 'x',
-    UB_APP_URL: 'http://a.com',
-    UB_AUTH_SECRET: 'x'.repeat(32),
-  };
+test('UB_CORS_ORIGINS: comma-separated, none when not written, every bad entry reported', () => {
+  const base = { ...TEST_SETTINGS, UB_APP_URL: 'http://a.com' };
   assert.deepEqual(loadConfig(base).cors.origins, []);
   assert.deepEqual(loadConfig({ ...base, UB_CORS_ORIGINS: ' https://a.com , http://localhost:10100,' }).cors.origins, [
     'https://a.com',

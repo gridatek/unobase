@@ -40,8 +40,11 @@ export interface Setting {
   type: 'string' | 'boolean' | 'integer' | 'list';
   /** Its allowed values. */
   values?: readonly string[];
-  /** Its default, when it has one that doesn't depend on another setting. */
-  default?: string;
+  /**
+   * When it must be written: always, or when its feature is on (`when` says so in the docs; `test` reads the other
+   * settings, by key, as written). Not required: not written means not used (a feature off, no limit).
+   */
+  required?: true | Condition;
   minimum?: number;
   maximum?: number;
   /** What it does, for the editor and the docs. */
@@ -59,6 +62,30 @@ const s = (key: string, type: Setting['type'], description: string, more: Partia
 
 const PORT = { minimum: 0, maximum: 65535 };
 
+/** A setting's value as written, by key ('' when it isn't). */
+export type Read = (key: string) => string;
+
+export interface Condition {
+  when: string;
+  test: (read: Read) => boolean;
+}
+
+/** Required when a boolean setting is true. */
+const on = (key: string): Condition => ({ when: `${key} is true`, test: (read) => read(key) === 'true' });
+/** Required when a setting has this value. */
+const is = (key: string, value: string): Condition => ({
+  when: `${key} is ${value}`,
+  test: (read) => read(key) === value,
+});
+/** Required when another setting is written. */
+const written = (key: string): Condition => ({ when: `${key} is written`, test: (read) => read(key) !== '' });
+
+const ALWAYS = { required: true } as const;
+const DEFAULT_MODE = { required: is('auth.mode', 'default') };
+const EXTERNAL_MODE = { required: is('auth.mode', 'external') };
+const SMTP = { required: written('email.smtp.host') };
+const S3 = { required: is('storage.type', 's3') };
+
 const PROVIDER_NAMES: Record<string, string> = {
   google: 'Google',
   microsoft: 'Microsoft',
@@ -66,71 +93,78 @@ const PROVIDER_NAMES: Record<string, string> = {
   facebook: 'Facebook',
 };
 
-/** Every setting, in the order of the docs. */
+/** Every setting, in the order of the docs. None has a value in the code: unobase.yaml (or a variable) gives it. */
 export const SETTINGS: readonly Setting[] = [
-  s('app-url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required."),
+  s('app-url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys.", ALWAYS),
   s(
     'backend-url',
     'string',
-    "The API's public URL, where login providers send users back. Default: app-url (the frontend forwards the API paths).",
+    "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths.",
+    ALWAYS,
   ),
   s('cors-origins', 'list', 'Frontends on another origin allowed to call the API with the session cookie.'),
-  s('server.port', 'integer', "The backend's HTTP port.", { default: '8080', ...PORT }),
+  s('server.port', 'integer', "The backend's HTTP port.", { ...ALWAYS, ...PORT }),
 
-  s('db.host', 'string', "The database server's host.", { default: 'localhost' }),
-  s('db.port', 'integer', "The database server's port.", { default: '5432', ...PORT }),
-  s('db.name', 'string', 'The database. Required.'),
-  s('db.app-user', 'string', 'The account the backend runs as (never the owner). Required.'),
-  s('db.app-password', 'string', "The backend's account's password: ${…}. Required."),
-  s('db.migration-user', 'string', "The account migrations run as: the owner of the project's objects."),
-  s('db.migration-password', 'string', "The migrations' account's password: ${…}."),
+  s('db.host', 'string', "The database server's host.", ALWAYS),
+  s('db.port', 'integer', "The database server's port.", { ...ALWAYS, ...PORT }),
+  s('db.name', 'string', 'The database.', ALWAYS),
+  s('db.app-user', 'string', 'The account the backend runs as (never the owner).', ALWAYS),
+  s('db.app-password', 'string', "The backend's account's password: ${…}.", ALWAYS),
+  s('db.migration-user', 'string', "The account migrations run as: the owner of the project's objects.", ALWAYS),
+  s('db.migration-password', 'string', "The migrations' account's password: ${…}.", ALWAYS),
   s(
     'db.ssl',
     'string',
     'TLS to the database: disable, require (encrypted), verify-full (and the certificate checked).',
-    { values: ['disable', 'require', 'verify-full'], default: 'disable' },
+    {
+      ...ALWAYS,
+      values: ['disable', 'require', 'verify-full'],
+    },
   ),
-  s('db.pool-size', 'integer', 'Connections the backend keeps open.', { default: '10', minimum: 1, maximum: 1000 }),
+  s('db.pool-size', 'integer', 'Connections the backend keeps open.', { ...ALWAYS, minimum: 1, maximum: 1000 }),
 
   s('auth.mode', 'string', 'default: the app has its accounts. external: a login server has them (auth.external).', {
+    ...ALWAYS,
     values: ['default', 'external'],
-    default: 'default',
   }),
-  s('auth.secret', 'string', 'Signs the cookies and tokens, at least 32 characters: ${…}. Required in default mode.'),
-  s('auth.cookie-secure', 'boolean', 'HTTPS-only session cookie. Default: false in dev mode, true otherwise.'),
-  s('auth.rate-limit', 'boolean', 'Limits per address on logins and signups. false: for tests only.', {
-    default: 'true',
-  }),
-  s('auth.require-verified-email', 'boolean', 'No session before the email address is confirmed.', {
-    default: 'false',
-  }),
-  s('auth.password-login', 'boolean', 'Email and password login.', { default: 'true' }),
-  s('auth.email-login.enabled', 'boolean', 'Login with a code sent by email (docs/passwordless.md).', {
-    default: 'false',
-  }),
+  s('auth.secret', 'string', 'Signs the cookies and tokens, at least 32 characters: ${…}.', DEFAULT_MODE),
+  s('auth.cookie-secure', 'boolean', 'HTTPS-only session cookie: false on plain HTTP (this machine).', DEFAULT_MODE),
+  s('auth.rate-limit', 'boolean', 'Limits per address on logins and signups. false: for tests only.', DEFAULT_MODE),
+  s('auth.password-login', 'boolean', 'Email and password login.', DEFAULT_MODE),
+  s('auth.require-verified-email', 'boolean', 'No session before the email address is confirmed. Not written: off.'),
+  s('auth.email-login.enabled', 'boolean', 'Login with a code sent by email (docs/passwordless.md). Not written: off.'),
   s('auth.email-login.signup', 'boolean', 'An email login for an unknown address creates the account.', {
-    default: 'true',
+    required: on('auth.email-login.enabled'),
   }),
-  s('auth.passkeys.enabled', 'boolean', 'Passkeys (docs/passwordless.md).', { default: 'false' }),
-  s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: app-url's host (default) or a parent domain."),
-  s('auth.passkeys.rp-name', 'string', "The app's name devices show. Default: rp-id."),
-  s('auth.two-factor.enabled', 'boolean', 'Two-factor authentication (docs/two-factor.md).', { default: 'false' }),
-  s('auth.two-factor.issuer', 'string', "The name authenticator apps show. Default: app-url's host."),
+  s('auth.passkeys.enabled', 'boolean', 'Passkeys (docs/passwordless.md). Not written: off.'),
+  s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: app-url's host or a parent domain.", {
+    required: on('auth.passkeys.enabled'),
+  }),
+  s('auth.passkeys.rp-name', 'string', "The app's name devices show.", { required: on('auth.passkeys.enabled') }),
+  s('auth.two-factor.enabled', 'boolean', 'Two-factor authentication (docs/two-factor.md). Not written: off.'),
+  s('auth.two-factor.issuer', 'string', 'The name authenticator apps show.', {
+    required: on('auth.two-factor.enabled'),
+  }),
   s('auth.two-factor.required-roles', 'list', 'Users with one of these roles must use two-factor authentication.'),
-  s('auth.login-server', 'boolean', "This app is the company's login server too (docs/login-server.md).", {
-    default: 'false',
-  }),
-  s('auth.external.issuer', 'string', "external mode: the login server's issuer, where its discovery document is."),
-  s('auth.external.audience', 'string', 'external mode: the tokens must be made for this API.'),
-  s('auth.external.client-id', 'string', "external mode: the frontend's public client at the login server."),
+  s(
+    'auth.login-server',
+    'boolean',
+    "This app is the company's login server too (docs/login-server.md). Not written: off.",
+  ),
+  s('auth.external.issuer', 'string', "The login server's issuer, where its discovery document is.", EXTERNAL_MODE),
+  s('auth.external.audience', 'string', 'The tokens must be made for this API.', EXTERNAL_MODE),
+  s('auth.external.client-id', 'string', "The frontend's public client at the login server.", EXTERNAL_MODE),
   s(
     'auth.external.roles-claim',
     'string',
-    "external mode: where the token has the user's roles, e.g. realm_access.roles.",
+    "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles.",
   ),
-  s('auth.external.scope', 'string', 'external mode: what the frontend asks the login server for.', {
-    default: 'openid email profile',
-  }),
+  s(
+    'auth.external.scope',
+    'string',
+    'What the frontend asks the login server for, e.g. openid email profile.',
+    EXTERNAL_MODE,
+  ),
   ...['google', 'microsoft', 'github', 'facebook'].flatMap((p) => [
     s(`auth.providers.${p}.client-id`, 'string', `Login with ${PROVIDER_NAMES[p]}: the OAuth client's id.`),
     s(
@@ -139,9 +173,14 @@ export const SETTINGS: readonly Setting[] = [
       `Login with ${PROVIDER_NAMES[p]}: the OAuth client's secret: \${…}.`,
     ),
   ]),
-  s('auth.providers.microsoft.tenant', 'string', 'common, consumers, organizations or a tenant id.', {
-    default: 'common',
-  }),
+  s(
+    'auth.providers.microsoft.tenant',
+    'string',
+    'Login with Microsoft: common, consumers, organizations or a tenant id.',
+    {
+      required: written('auth.providers.microsoft.client-id'),
+    },
+  ),
   s('auth.providers.apple.client-id', 'string', 'Login with Apple: the Services ID.'),
   s('auth.providers.apple.team-id', 'string', "Login with Apple: the team's id."),
   s('auth.providers.apple.key-id', 'string', "Login with Apple: the key's id."),
@@ -149,54 +188,54 @@ export const SETTINGS: readonly Setting[] = [
   s('auth.providers.oidc.issuer', 'string', 'Login with any OpenID Connect provider: its issuer.'),
   s('auth.providers.oidc.client-id', 'string', "OpenID Connect provider: the client's id."),
   s('auth.providers.oidc.client-secret', 'string', "OpenID Connect provider: the client's secret: ${…}."),
-  s('auth.providers.oidc.name', 'string', "The login button's label.", { default: 'Single sign-on' }),
-
-  s('email.from', 'string', 'The sender, e.g. My App <no-reply@example.com>. Required with an SMTP server.'),
-  s('email.smtp.host', 'string', 'The SMTP server. None: emails are written to the log instead.'),
-  s('email.smtp.port', 'integer', "The SMTP server's port.", { default: '587', ...PORT }),
-  s('email.smtp.username', 'string', 'The SMTP account.'),
-  s('email.smtp.password', 'string', "The SMTP account's password: ${…}."),
-  s('email.smtp.security', 'string', 'starttls (port 587), tls (port 465) or none (e.g. Mailpit).', {
-    values: ['starttls', 'tls', 'none'],
-    default: 'starttls',
+  s('auth.providers.oidc.name', 'string', "OpenID Connect provider: the login button's label.", {
+    required: written('auth.providers.oidc.issuer'),
   }),
 
-  s('storage.type', 'string', 'Where files go: local (disk) or s3.', { values: ['local', 's3'], default: 'local' }),
+  s('email.from', 'string', 'The sender, e.g. My App <no-reply@example.com>.', SMTP),
+  s('email.smtp.host', 'string', 'The SMTP server. Not written: emails are written to the log instead.'),
+  s('email.smtp.port', 'integer', "The SMTP server's port.", { ...SMTP, ...PORT }),
+  s('email.smtp.username', 'string', 'The SMTP account. Not written: no login.'),
+  s('email.smtp.password', 'string', "The SMTP account's password: ${…}."),
+  s('email.smtp.security', 'string', 'starttls (port 587), tls (port 465) or none (e.g. Mailpit).', {
+    ...SMTP,
+    values: ['starttls', 'tls', 'none'],
+  }),
+
+  s('storage.type', 'string', 'Where files go: local (disk) or s3.', { ...ALWAYS, values: ['local', 's3'] }),
   s('storage.max-file-size-mb', 'integer', 'The largest file accepted, in MB.', {
-    default: '10',
+    ...ALWAYS,
     minimum: 1,
     maximum: 1024,
   }),
-  s('storage.allowed-types', 'list', 'The content types accepted, e.g. [image/*, application/pdf]. Empty: any.'),
+  s('storage.allowed-types', 'list', 'The content types accepted, e.g. [image/*, application/pdf]. Not written: any.'),
   s(
     'storage.public-url',
     'string',
     "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
   ),
-  s('storage.local.path', 'string', 'local: the folder of the files.', { default: 'data/storage' }),
-  s('storage.s3.endpoint', 'string', "s3: the service's URL. Empty: AWS S3."),
-  s('storage.s3.region', 'string', 's3: the region.', { default: 'auto' }),
-  s('storage.s3.bucket', 'string', 's3: the bucket of private files. Required with s3.'),
-  s('storage.s3.public-bucket', 'string', 's3: the bucket of public files. Default: <bucket>-public.'),
-  s('storage.s3.access-key', 'string', 's3: the access key. Required with s3.'),
-  s('storage.s3.secret-key', 'string', 's3: the secret key: ${…}. Required with s3.'),
-  s('storage.s3.path-style', 'boolean', 's3: bucket in the path (most S3 services), not in the host name.', {
-    default: 'true',
-  }),
-  s('storage.s3.create-bucket', 'boolean', "s3: create the buckets when they don't exist.", { default: 'false' }),
+  s('storage.local.path', 'string', 'The folder of the files.', { required: is('storage.type', 'local') }),
+  s('storage.s3.endpoint', 'string', "s3: the service's URL. Not written: AWS S3."),
+  s('storage.s3.region', 'string', 'The region, e.g. auto, us-east-1.', S3),
+  s('storage.s3.bucket', 'string', 'The bucket of private files.', S3),
+  s('storage.s3.public-bucket', 'string', 'The bucket of public files.', S3),
+  s('storage.s3.access-key', 'string', 'The access key.', S3),
+  s('storage.s3.secret-key', 'string', 'The secret key: ${…}.', S3),
+  s('storage.s3.path-style', 'boolean', 'Bucket in the path (most S3 services), not in the host name.', S3),
+  s('storage.s3.create-bucket', 'boolean', "s3: create the buckets when they don't exist. Not written: off."),
 
   s('realtime.retention-hours', 'integer', 'How long events are kept for clients to resume.', {
-    default: '24',
+    ...ALWAYS,
     minimum: 1,
     maximum: 24 * 365,
   }),
   s('jobs.concurrency', 'integer', 'Jobs this instance runs at once. 0: none, and no schedules.', {
-    default: '2',
+    ...ALWAYS,
     minimum: 0,
     maximum: 100,
   }),
   s('jobs.retention-days', 'integer', 'Done and failed jobs are deleted after this many days.', {
-    default: '7',
+    ...ALWAYS,
     minimum: 1,
     maximum: 3650,
   }),
@@ -229,13 +268,22 @@ export function label(variable: string): string {
   return setting ? `${setting.key} (${variable})` : variable;
 }
 
-/** The catalog's defaults, by variable. */
-export const DEFAULTS: Readonly<Record<string, string>> = Object.fromEntries(
-  SETTINGS.filter((setting) => setting.default !== undefined).map((setting) => [
-    variableName(setting.key),
-    setting.default!,
-  ]),
-);
+/** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
+export function missingSettings(variables: Record<string, string>): string[] {
+  const read: Read = (key) => variables[variableName(key)] ?? '';
+  return SETTINGS.filter(
+    (setting) =>
+      !setting.local &&
+      (setting.required === true || (setting.required !== undefined && setting.required.test(read))) &&
+      read(setting.key) === '',
+  ).map((setting) => setting.key);
+}
+
+/** When a setting is required, in words: "Required.", "Required when storage.type is s3.", or nothing. */
+export function requiredWords(setting: Setting): string {
+  if (setting.required === undefined) return '';
+  return setting.required === true ? 'Required.' : `Required when ${setting.required.when}.`;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The file
@@ -425,8 +473,7 @@ export function placeholders(project: ProjectFile, name: string): { name: string
 }
 
 /**
- * An environment's settings as variables. local: what this machine needs (from the name), then its block, its ports
- * as written. Another: its block only, nothing worked out, so a forgotten setting can't become a local one.
+ * An environment's settings as variables: its block, as written. Nothing is added: what isn't written isn't set.
  *
  * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
  */
@@ -452,10 +499,7 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
     }
   }
   if (problems.length > 0) throw new ConfigError(problems);
-  if (name !== 'local') return variables;
-  // Frontends on app-url's origin may call the API with the session cookie (its dev server on its own port).
-  const cors: Record<string, string> = variables['UB_APP_URL'] ? { UB_CORS_ORIGINS: variables['UB_APP_URL'] } : {};
-  return { ...localDefaults(project), ...cors, ...variables };
+  return variables;
 }
 
 /**
@@ -469,65 +513,10 @@ export function fileSettings(path: string, env: Env): Record<string, string> {
   return { ...environmentVariables(project, environment, env), UB_DB_LOCATION: join(dirname(path), 'db') };
 }
 
-const pascal = (name: string) => name.replace(/(^|-)([a-z0-9])/g, (_, __, c: string) => c.toUpperCase());
-
-/**
- * What the project needs on this machine, from its name: the made-up accounts of the services Docker Compose runs,
- * and how to reach them. Their ports are written in environments.local (unobase create chose them). Local values only,
- * never another environment's.
- */
-export function localDefaults(project: Pick<ProjectFile, 'project'>): Record<string, string> {
-  const id = project.project.replaceAll('-', '_');
-  return {
-    UB_DB_NAME: id,
-    UB_DB_APP_USER: `${id}_app`,
-    UB_DB_APP_PASSWORD: `${id}_app_local`,
-    UB_DB_MIGRATION_USER: `${id}_owner`,
-    UB_DB_MIGRATION_PASSWORD: `${id}_owner_local`,
-    UB_AUTH_SECRET: `${id}_local_auth_secret_not_for_production`,
-    // Plain HTTP here, dev mode on or off.
-    UB_AUTH_COOKIE_SECURE: 'false',
-    // Mailpit catches every email.
-    UB_EMAIL_FROM: `${pascal(project.project)} <no-reply@${project.project}.localhost>`,
-    UB_EMAIL_SMTP_HOST: 'localhost',
-    UB_EMAIL_SMTP_SECURITY: 'none',
-    // RustFS: used when storage.type is s3.
-    UB_STORAGE_S3_REGION: 'us-east-1',
-    UB_STORAGE_S3_BUCKET: project.project,
-    UB_STORAGE_S3_ACCESS_KEY: `${id}_s3_local`,
-    UB_STORAGE_S3_SECRET_KEY: `${id}_s3_local_secret`,
-    UB_STORAGE_S3_CREATE_BUCKET: 'true',
-  };
-}
-
-/**
- * What the backend and the migrations require that a deployment's settings (placeholders left as written) don't
- * have, as keys: the frontend's URL, the database and its accounts, the auth piece's. Empty: nothing missing.
- */
-export function missingSettings(variables: Record<string, string>): string[] {
-  const has = (key: string) => (variables[variableName(key)] ?? '') !== '';
-  const external = variables['UB_AUTH_MODE'] === 'external';
-  const required = [
-    'app-url',
-    'db.host',
-    'db.name',
-    'db.app-user',
-    'db.app-password',
-    'db.migration-user',
-    'db.migration-password',
-    ...(external ? ['auth.external.issuer', 'auth.external.audience', 'auth.external.client-id'] : ['auth.secret']),
-    ...(variables['UB_STORAGE_TYPE'] === 's3'
-      ? ['storage.s3.bucket', 'storage.s3.access-key', 'storage.s3.secret-key']
-      : []),
-    ...(has('email.smtp.host') ? ['email.from'] : []),
-  ];
-  return required.filter((key) => !has(key));
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The editor's schema, the docs' table
 
-/** Every setting as a Markdown table (docs/configuration.md, "Every setting"): key, variable, default, what. */
+/** Every setting as a Markdown table (docs/configuration.md, "Every setting"): key, variable, when required, what. */
 export function settingsTable(): string {
   const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const rows = SETTINGS.map((setting) => {
@@ -537,10 +526,11 @@ export function settingsTable(): string {
         ? ` From ${setting.minimum} to ${setting.maximum}.`
         : '';
     const list = setting.type === 'list' ? ' A list (comma-separated in the variable).' : '';
-    const fallback = setting.default === undefined ? '' : `\`${setting.default === '' ? '""' : setting.default}\``;
-    return `| \`${setting.key}\` | \`${variableName(setting.key)}\` | ${fallback} | ${cell(setting.description + values + range + list)} |`;
+    const required =
+      setting.required === undefined ? '' : setting.required === true ? 'Yes' : `When ${setting.required.when}`;
+    return `| \`${setting.key}\` | \`${variableName(setting.key)}\` | ${cell(required)} | ${cell(setting.description + values + range + list)} |`;
   });
-  return ['| Key | Variable | Default | What |', '|---|---|---|---|', ...rows].join('\n') + '\n';
+  return ['| Key | Variable | Required | What |', '|---|---|---|---|', ...rows].join('\n') + '\n';
 }
 
 /** The JSON schema of unobase.yaml (config.schema.json): what editors complete and check. */
@@ -570,7 +560,7 @@ export function configSchema(): Record<string, unknown> {
       },
       environments: {
         description:
-          "Each environment's settings, complete on its own, named like its db/seeds/<name>/ folder. local also gets what this machine needs, from the project's name; its ports are written.",
+          "Each environment's settings, complete on its own: every value written, none added. Named like its db/seeds/<name>/ folder.",
         type: ['object', 'null'],
         propertyNames: { pattern: ENVIRONMENT_NAME.source, not: { const: 'shared' } },
         properties: { local: blockSchema(true) },
@@ -598,7 +588,8 @@ function blockSchema(local: boolean): Record<string, unknown> {
 
 function settingSchema(setting: Setting): Record<string, unknown> {
   const placeholder = { type: 'string', pattern: '\\$\\{' };
-  const description = `${setting.description}${setting.default !== undefined ? ` Default: ${setting.default}.` : ''} Variable: ${variableName(setting.key)}.`;
+  const required = requiredWords(setting);
+  const description = `${setting.description}${required ? ` ${required}` : ''} Variable: ${variableName(setting.key)}.`;
   let value: Record<string, unknown>;
   switch (setting.type) {
     case 'boolean':
@@ -621,5 +612,5 @@ function settingSchema(setting: Setting): Record<string, unknown> {
         ? { anyOf: [{ enum: [...setting.values] }, placeholder] }
         : { type: ['string', 'number', 'boolean'] };
   }
-  return { description, ...value, ...(setting.default !== undefined ? { default: setting.default } : {}) };
+  return { description, ...value };
 }

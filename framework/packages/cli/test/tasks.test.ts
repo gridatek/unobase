@@ -13,6 +13,7 @@ import type { Project } from '../src/project.ts';
 import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
 const ENV = {
+  UB_DB_HOST: 'localhost',
   UB_DB_PORT: '10302',
   UB_DB_NAME: 'shop',
   UB_DB_MIGRATION_USER: 'shop_owner',
@@ -102,6 +103,8 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       ...ENV,
       UB_EMAIL_SMTP_PORT: '10306',
       UB_STORAGE_S3_ENDPOINT: 'http://localhost:10303',
+      UB_STORAGE_S3_ACCESS_KEY: 'shop_s3_local',
+      UB_STORAGE_S3_SECRET_KEY: 'shop_s3_local_secret',
       UB_SERVICES_S3_CONSOLE: '10304',
       UB_SERVICES_MAILPIT: '10305',
       UB_SERVICES_KEYCLOAK: '10307',
@@ -174,17 +177,37 @@ test("unobase config --env: an environment's settings as written, the variables 
 environments:
   production:
     app-url: https://shop.com
+    backend-url: https://shop.com
+    server:
+      port: 8080
     db:
       host: db.shop.com
+      port: 5432
       name: shop
       app-user: shop_app
       app-password: \${SHOP_DB_PASSWORD}
       migration-user: shop_owner
       migration-password: \${SHOP_DB_OWNER_PASSWORD}
+      ssl: require
+      pool-size: 10
     auth:
+      mode: default
       secret: \${SHOP_AUTH_SECRET}
+      cookie-secure: true
+      rate-limit: true
+      password-login: true
     email:
       from: \${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7
   staging:
     app-url: https://staging.shop.com
 `),
@@ -203,15 +226,30 @@ environments:
     configReport(project, 'production'),
     [
       'production (unobase/unobase.yaml):',
-      '  app-url                https://shop.com',
-      '  auth.secret            ${SHOP_AUTH_SECRET}',
-      '  db.app-password        ${SHOP_DB_PASSWORD}',
-      '  db.app-user            shop_app',
-      '  db.host                db.shop.com',
-      '  db.migration-password  ${SHOP_DB_OWNER_PASSWORD}',
-      '  db.migration-user      shop_owner',
-      '  db.name                shop',
-      '  email.from             ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
+      '  app-url                   https://shop.com',
+      '  auth.cookie-secure        true',
+      '  auth.mode                 default',
+      '  auth.password-login       true',
+      '  auth.rate-limit           true',
+      '  auth.secret               ${SHOP_AUTH_SECRET}',
+      '  backend-url               https://shop.com',
+      '  db.app-password           ${SHOP_DB_PASSWORD}',
+      '  db.app-user               shop_app',
+      '  db.host                   db.shop.com',
+      '  db.migration-password     ${SHOP_DB_OWNER_PASSWORD}',
+      '  db.migration-user         shop_owner',
+      '  db.name                   shop',
+      '  db.pool-size              10',
+      '  db.port                   5432',
+      '  db.ssl                    require',
+      '  email.from                ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
+      '  jobs.concurrency          2',
+      '  jobs.retention-days       7',
+      '  realtime.retention-hours  24',
+      '  server.port               8080',
+      '  storage.local.path        data/storage',
+      '  storage.max-file-size-mb  10',
+      '  storage.type              local',
       '',
       'Its deployment provides: UB_ENV=production, SHOP_DB_PASSWORD, SHOP_DB_OWNER_PASSWORD, SHOP_AUTH_SECRET, SHOP_EMAIL_FROM (default Shop <no-reply@shop.com>).',
       '',
@@ -222,12 +260,12 @@ environments:
   assert.deepEqual(json.variables[0], { name: 'SHOP_DB_PASSWORD' });
   assert.throws(
     () => configReport(project, 'staging'),
-    /environments\.staging in unobase\/unobase\.yaml: db\.host, db\.name, .* required, written or as \$\{NAME\}/,
+    /environments\.staging in unobase\/unobase\.yaml: backend-url, server\.port, db\.host, .* required, written or as \$\{NAME\}/,
   );
-  // local: with what this machine needs; never checked against a deployment's needs.
-  assert.match(
-    configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
-    /^  db\.name +shop$/m,
+  // local: checked like any other, nothing made up for it.
+  assert.throws(
+    () => configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
+    /environments\.local in unobase\/unobase\.yaml: app-url, backend-url, .* required/,
   );
   assert.throws(() => configReport(project, 'production', 'yaml'), /--format must be text or json/);
   assert.throws(() => configReport(project, 'qa'), /no environment "qa" in unobase\.yaml \(production, staging\)/);

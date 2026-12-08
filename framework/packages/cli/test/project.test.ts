@@ -29,7 +29,7 @@ test('the project is found from a folder inside it; its local settings come from
     assert.equal(project.unobase, join(dir, 'unobase'));
     assert.equal(project.db, join(dir, 'unobase', 'db'));
     assert.equal(project.name, 'shop');
-    assert.equal(project.env['UB_DB_NAME'], 'shop');
+    assert.equal(project.env['UB_DB_NAME'], undefined, 'nothing made up: not written');
     assert.equal(project.configFile, join(dir, 'unobase', 'unobase.yaml'));
     assert.ok(!existsSync(join(dir, 'unobase', '.env')), 'no file written');
     writeFileSync(

@@ -27,8 +27,12 @@ before(async () => {
   const env = {
     ...db.env(),
     UB_AUTH_TWO_FACTOR_ENABLED: 'true',
+    UB_AUTH_TWO_FACTOR_ISSUER: 'localhost',
     UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
+    UB_AUTH_EMAIL_LOGIN_SIGNUP: 'true',
     UB_AUTH_PASSKEYS_ENABLED: 'true',
+    UB_AUTH_PASSKEYS_RP_ID: 'localhost',
+    UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
   };
   server = await start({ env, handleSignals: false });
   strict = await start({ env: { ...env, UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: 'admin' }, handleSignals: false });

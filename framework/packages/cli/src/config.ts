@@ -3,8 +3,7 @@
  * and checked by @unobase/core's settings, as the backend reads it: one block per environment, nothing shared.
  *
  * The backend reads the file itself (createBackend's `config`). The CLI reads it for what it runs on this machine:
- * Docker Compose and the migrations get the local environment's values (worked out from the name and the ports, then
- * `environments.local`), and `unobase config --env <name>` checks another environment for its deployment.
+ * Docker Compose and the migrations get the local environment's values (`environments.local`, every value written), and `unobase config --env <name>` checks another environment for its deployment.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,8 +56,8 @@ export function readConfig(unobase: string): Config {
 }
 
 /**
- * The local environment's settings, as variables, as the backend gets them: worked out from the name and the ports,
- * then `environments.local`, `${…}` from this machine's variables, which win over the file.
+ * The local environment's settings, as variables, as the backend gets them: `environments.local` as written, `${…}` from
+ * this machine's variables, which win over the file.
  */
 export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   try {
@@ -87,8 +86,15 @@ export function urlPort(url: string | undefined): number | undefined {
   }
 }
 
-/** The local keys Docker Compose publishes the services on, by their variable. */
-const COMPOSE_PORTS = [
+/** The local settings Docker Compose runs the services with (the database and its accounts, RustFS's keys, the ports). */
+const COMPOSE_SETTINGS = [
+  'UB_DB_NAME',
+  'UB_DB_APP_USER',
+  'UB_DB_APP_PASSWORD',
+  'UB_DB_MIGRATION_USER',
+  'UB_DB_MIGRATION_PASSWORD',
+  'UB_STORAGE_S3_ACCESS_KEY',
+  'UB_STORAGE_S3_SECRET_KEY',
   'UB_DB_PORT',
   'UB_EMAIL_SMTP_PORT',
   'UB_STORAGE_S3_ENDPOINT',
@@ -98,14 +104,16 @@ const COMPOSE_PORTS = [
 ];
 
 /**
- * What Docker Compose publishes the services on, from the local settings: their ports as written in
- * environments.local (RustFS's S3 port is its endpoint's). A CliError naming the keys missing.
+ * What Docker Compose needs besides the local settings: RustFS's S3 port, its endpoint's. A CliError naming the local
+ * settings it runs the services with that environments.local doesn't have.
  */
-export function composePorts(config: Config, settings: Record<string, string>): Record<string, string> {
-  const missing = COMPOSE_PORTS.filter((variable) => !settings[variable]).map((variable) => settingOf(variable)!.key);
+export function composeSettings(config: Config, settings: Record<string, string>): Record<string, string> {
+  const missing = COMPOSE_SETTINGS.filter((variable) => !settings[variable]).map(
+    (variable) => settingOf(variable)!.key,
+  );
   if (missing.length > 0) {
     throw new CliError(
-      `environments.local in ${config.file}: ${missing.join(', ')} missing: this machine's ports, one each (unobase create writes them)`,
+      `environments.local in ${config.file}: ${missing.join(', ')} missing: the services on this machine run with them (unobase create writes them)`,
     );
   }
   return { UB_S3_PORT: String(urlPort(settings['UB_STORAGE_S3_ENDPOINT'])) };

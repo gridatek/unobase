@@ -38,7 +38,7 @@ Each is turned on by a setting, next to the password and the social providers; `
 | Lifetime | 15 minutes, single use; a new email replaces the previous code |
 | Attempts | 5 wrong codes and the code is dead (`too_many_attempts`; a new email is needed): 6 digits can't be guessed in 5 tries |
 | Emails | At most one a minute per address (as the other auth emails); within the minute, 204 and no email |
-| Unknown email | `auth.email-login.signup: true` (default): the code creates the account, verified, without a password; `false`: no email is sent, still 204 |
+| Unknown email | `auth.email-login.signup: true`: the code creates the account, verified, without a password; `false`: no email is sent, still 204 |
 | An unconfirmed account | Logging in by code to an account that never confirmed its address **removes its password, its linked providers and its sessions**, then confirms it: whoever set them didn't prove they read the email (someone may have signed up with another person's address). Better Auth's own protection |
 | Storage | `ub_auth.verifications`, the code hashed (identifier `sign-in-otp-<email>`) |
 | Errors | `400 invalid_code` (wrong, used or replaced), `code_expired`, `too_many_attempts`, `invalid_email`; `404` when email login is off |
@@ -95,7 +95,7 @@ Each ceremony is two calls. The first gives the **options** for the browser and 
 
 ### The app's identity
 
-A passkey belongs to a domain: the **RP ID**, by default the host of `app-url` (`app.example.com`); `auth.passkeys.rp-id` can set a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `app-url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
+A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of `app-url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `app-url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
 
 Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
