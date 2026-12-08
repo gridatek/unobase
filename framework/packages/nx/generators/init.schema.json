@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "UnobaseNxInit",
+  "title": "Registers @unobase/nx in nx.json",
+  "type": "object",
+  "properties": {
+    "skipFormat": { "type": "boolean", "description": "Don't format the files changed.", "default": false },
+    "keepExistingVersions": {
+      "type": "boolean",
+      "description": "Passed by nx add: nothing to install.",
+      "default": true
+    },
+    "updatePackageScripts": {
+      "type": "boolean",
+      "description": "Passed by nx add: no scripts to change.",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}

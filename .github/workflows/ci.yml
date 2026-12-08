@@ -55,7 +55,7 @@ jobs:
         run: node tools/check-framework-migrations.ts
 
       - name: Typecheck, unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend cli --output-style=static
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend cli nx-plugin --output-style=static
         env:
           NX_DAEMON: 'false'
 
@@ -356,6 +356,8 @@ jobs:
           # Hono with every piece, as docs/backend.md shows it; the @unobase packages from the repository's workspaces.
           cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
           echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
+          # Nx: @unobase/nx (registered in nx.json) makes its unobase/ an Nx project, its targets the commands.
+          npx nx show project ci-app-unobase --json | jq -e '.targets.up.options.command == "unobase up" and .targets.up.options.cwd == "projects/ci-app"'
 
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         run: |
@@ -468,7 +470,7 @@ jobs:
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
           (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./unobase.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
-          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
+          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
               --//registry.local:4873/:_authToken=local
           done

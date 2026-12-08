@@ -1,0 +1,10 @@
+{
+  "name": "@unobase/nx",
+  "generators": {
+    "init": {
+      "factory": "./src/generators/init.ts",
+      "schema": "./generators/init.schema.json",
+      "description": "Registers @unobase/nx in nx.json: each unobase/ folder becomes an Nx project (nx add @unobase/nx runs it)."
+    }
+  }
+}

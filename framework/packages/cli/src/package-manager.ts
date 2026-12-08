@@ -4,7 +4,7 @@
  * prints or runs (`pnpm exec unobase`, `bun x unobase`, `pnpm dlx`…), which come from package-manager-detector.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { resolveCommand } from 'package-manager-detector/commands';
 
@@ -39,17 +39,29 @@ function known(name: string, version?: string): PackageManager | null {
  * its files, else npm.
  */
 export function projectPackageManager(dir: string): PackageManager {
+  // In a monorepo, the workspace's root says it: the folder itself, then each one above.
+  for (let current = resolve(dir); ; current = dirname(current)) {
+    const found = declaredIn(current);
+    if (found) return found;
+    if (dirname(current) === current) return NPM;
+  }
+}
+
+/** The package manager `dir` declares (`packageManager`) or locks with; null if none. */
+function declaredIn(dir: string): PackageManager | null {
   const file = join(dir, 'package.json');
   if (existsSync(file)) {
     const field = (JSON.parse(readFileSync(file, 'utf8')) as { packageManager?: string }).packageManager;
     const declared = parse(field);
     const pm = declared && known(declared.name, declared.version);
-    if (pm) return pm;
+    // One it declares but isn't supported (Yarn 1): npm's commands, not a folder above's.
+    if (declared) return pm || NPM;
   }
   if (existsSync(join(dir, 'pnpm-lock.yaml')) || existsSync(join(dir, 'pnpm-workspace.yaml'))) return { name: 'pnpm' };
-  if (existsSync(join(dir, '.yarnrc.yml'))) return { name: 'yarn' };
+  if (existsSync(join(dir, '.yarnrc.yml')) || existsSync(join(dir, 'yarn.lock'))) return { name: 'yarn' };
   if (existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb'))) return { name: 'bun' };
-  return NPM;
+  if (existsSync(join(dir, 'package-lock.json'))) return NPM;
+  return null;
 }
 
 type CommandName = 'install' | 'frozen' | 'execute' | 'execute-local' | 'run' | 'add';

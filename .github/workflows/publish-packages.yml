@@ -79,7 +79,7 @@ jobs:
           echo "Publishing ${version}, npm tag ${tag}"
 
       - name: Typecheck and unit tests
-        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli --skip-nx-cache
+        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx-plugin --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
@@ -108,6 +108,10 @@ jobs:
           # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/migrations.md).
           test -f node_modules/@unobase/core/sql/migrations/V8__create_user_roles.sql
           test -f node_modules/@unobase/admin-backend/dist/main.js
+          # The Nx plugin: its inferred projects, and nx add's init generator, compiled.
+          node --input-type=module -e "const m = await import('@unobase/nx'); if (!Array.isArray(m.createNodes)) process.exit(1)"
+          test -f node_modules/@unobase/nx/dist/generators/init.js
+          grep -q '"./dist/generators/init.js"' node_modules/@unobase/nx/generators.json
           # unobase init in the builder's repository (here): unobase/ only, its package.json unchanged.
           npx unobase init --name my-app
           test -f unobase/unobase.yaml && test -d unobase/db/migrations
@@ -121,7 +125,7 @@ jobs:
         run: |
           # Read by npm from the environment: the token itself is not written out.
           echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' >> ~/.npmrc
-          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli; do
+          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx; do
             if npm view "@unobase/$package@$VERSION" version > /dev/null 2>&1; then
               echo "@unobase/$package@$VERSION is on npm already"
               continue

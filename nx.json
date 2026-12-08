@@ -19,7 +19,8 @@
           "watchDepsName": "watch-deps"
         }
       }
-    }
+    },
+    "@unobase/nx"
   ],
   "analytics": false,
   "targetDefaults": {

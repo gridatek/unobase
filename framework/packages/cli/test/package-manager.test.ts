@@ -35,6 +35,10 @@ test("a project's package manager: packageManager, else its lockfile, else npm",
     version: '1.4.5',
   });
   assert.deepEqual(project('bun-locked', { 'bun.lock': '{}' }), { name: 'bun' });
+  // In a monorepo: its root's, from a folder inside it (apps/shop).
+  project('monorepo', { 'package.json': '{"packageManager":"pnpm@10.15.0"}' });
+  mkdirSync(join(dir, 'monorepo', 'apps', 'shop'), { recursive: true });
+  assert.deepEqual(projectPackageManager(join(dir, 'monorepo', 'apps', 'shop')), { name: 'pnpm', version: '10.15.0' });
 });
 
 test('the commands, as each package manager spells them', () => {
