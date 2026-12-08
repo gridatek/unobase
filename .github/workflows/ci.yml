@@ -65,11 +65,8 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-      - name: Build the demo's Node backend image
-        run: docker build -f projects/demo/backend/Dockerfile -t demo-backend .
-
   e2e:
-    name: E2E (Docker Compose + Playwright, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})
+    name: E2E (Playwright, ${{ matrix.storage }} storage${{ matrix.storage == 's3' && ', API on its own origin' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -79,7 +76,7 @@ jobs:
     env:
       # The frontend on another origin than the backend in the S3 jobs (docs/deployment.md): the browser calls
       # http://localhost:10101 directly, with CORS and the session cookie (same site: only the port differs).
-      # Elsewhere the same origin, through nginx.
+      # Elsewhere the same origin: the frontend's server forwards the API paths (tools/serve-frontend.ts).
       E2E_BACKEND_URL: "${{ matrix.storage == 's3' && 'http://localhost:10101' || '' }}"
       # Public files (profile pictures, docs/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
@@ -99,7 +96,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo stack (PostgreSQL + RustFS + Mailpit + Keycloak + backend + frontend)
+      - name: Start the demo's services (PostgreSQL + RustFS + Mailpit + Keycloak), then its backend and frontend
         working-directory: projects/demo/unobase
         run: |
           cp .env.example .env
@@ -107,24 +104,29 @@ jobs:
           sed -i "s#^UB_BACKEND_URL=.*#UB_BACKEND_URL=$E2E_BACKEND_URL#" .env
           sed -i "s#^UB_STORAGE_URL=.*#UB_STORAGE_URL=$E2E_STORAGE_URL#" .env
           sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
+          # RustFS, from this machine; the backend makes the buckets.
+          printf 'UB_S3_ENDPOINT=http://localhost:10103\nUB_S3_REGION=us-east-1\nUB_S3_CREATE_BUCKET=true\n' >> .env
           # Keycloak as the login provider ("Continue with Keycloak").
           sed -i "s/^# UB_AUTH_OIDC_/UB_AUTH_OIDC_/" .env
-          npx unobase compose --profile full --profile keycloak up -d --build --wait --wait-timeout 300
+          npx unobase up
+          npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
+          cd ../../..
+          npx nx build demo-frontend
+          tools/start-backend.sh projects/demo
+          (UB_BACKEND_URL=$E2E_BACKEND_URL UB_STORAGE_URL=$E2E_STORAGE_URL UB_PROXY_URL=http://localhost:10101 \
+            nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10100/ && break; sleep 1; done
           # The frontend serves the deployment's config.json.
-          curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\": \"$E2E_BACKEND_URL\", \"storageUrl\": \"$E2E_STORAGE_URL\""
+          curl -fsS http://localhost:10100/config.json | tee /dev/stderr | grep -F "\"backendUrl\":\"$E2E_BACKEND_URL\",\"storageUrl\":\"$E2E_STORAGE_URL\""
           # The backend runs, with the expected storage.
-          npx unobase compose logs backend | grep "Unobase: listening on port 8080"
-          npx unobase compose logs backend | grep "Unobase: storage = ${{ matrix.storage }}"
-          npx unobase compose logs backend | grep -F "Unobase: email = smtp (mailpit:1025, none)"
+          log="$RUNNER_TEMP/demo-backend.log"
+          grep "Unobase: listening on port 10101" "$log"
+          grep "Unobase: storage = ${{ matrix.storage }}" "$log"
+          grep -F "Unobase: email = smtp (localhost:10106, none)" "$log"
           # The login buttons: the password and Keycloak.
           curl -fsS http://localhost:10101/auth/providers | tee /dev/stderr | grep -F '"providers":[{"id":"oidc","name":"Keycloak"}]'
-
-      - name: The unobase command runs the project's services (docs/cli.md)
-        if: matrix.storage == 'local'
-        working-directory: projects/demo/unobase
-        run: |
-          npx unobase up
-          npx unobase migrate
+        env:
+          NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the database's functions
         # Once is enough: the types come from the database, not from the backend (docs/openapi.md).
@@ -145,10 +147,9 @@ jobs:
           E2E_CORS_ORIGIN: http://localhost:10100
 
       - name: The demo's code job handler ran (docs/jobs.md)
-        working-directory: projects/demo/unobase
         # announce_project, enqueued by each project the tests created, logs this line.
         run: |
-          npx unobase compose logs backend | grep -F 'Demo: project "Background job" created'
+          grep -F 'Demo: project "Background job" created' "$RUNNER_TEMP/demo-backend.log"
 
       - name: Check that files were stored in S3 (RustFS)
         if: matrix.storage == 's3'
@@ -162,10 +163,11 @@ jobs:
           echo "Objects in bucket: $count"
           test "$count" -gt 0
 
-      - name: Show container logs
+      - name: Show the logs
         if: failure()
-        working-directory: projects/demo/unobase
-        run: npx unobase compose --profile full --profile keycloak logs --no-color
+        run: |
+          cat "$RUNNER_TEMP"/demo-*.log
+          npx unobase -C projects/demo compose --profile keycloak logs --no-color
 
       - name: Upload Playwright report
         if: always()
@@ -176,10 +178,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Stop the demo stack
+      - name: Stop the demo's services
         if: always()
-        working-directory: projects/demo/unobase
-        run: npx unobase compose --profile full --profile keycloak down -v
+        run: npx unobase -C projects/demo db-reset
 
   e2e-external:
     name: E2E (external mode, Keycloak as the login server)
@@ -198,17 +199,29 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo stack in external mode (docs/external-auth.md), with a second app
-        working-directory: projects/demo/unobase
+      - name: Start the demo in external mode (docs/external-auth.md), with a second app
         run: |
+          cd projects/demo/unobase
           cp .env.example .env
           sed -i -E "s/^# (UB_AUTH_(MODE|ISSUER|AUDIENCE|CLIENT_ID|ROLES_CLAIM)=)/\1/" .env
-          npx unobase compose --profile full --profile keycloak --profile second-app up -d --build --wait --wait-timeout 300
-          npx unobase compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo"
+          npx unobase up
+          npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
+          cd ../../..
+          npx nx build demo-frontend
+          tools/start-backend.sh projects/demo
+          grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo" "$RUNNER_TEMP/demo-backend.log"
           curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
           # Default mode's endpoints are off.
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:10101/auth/login)" = 404
-          curl -fsS http://localhost:10108/config.json | tee /dev/stderr | grep -F '"authClientId": "demo-two"'
+          # The app, and the same frontend as a second app of the company, with its own client at Keycloak (demo-two).
+          (UB_PROXY_URL=http://localhost:10101 nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 \
+            > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
+          (UB_PROXY_URL=http://localhost:10101 UB_AUTH_CLIENT_ID=demo-two \
+            nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10108 > "$RUNNER_TEMP/demo-second-app.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10108/ && break; sleep 1; done
+          curl -fsS http://localhost:10108/config.json | tee /dev/stderr | grep -F '"authClientId":"demo-two"'
+        env:
+          NX_DAEMON: 'false'
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
@@ -222,10 +235,11 @@ jobs:
           E2E_BASE_URL: http://localhost:10100
           E2E_SECOND_APP_URL: http://localhost:10108
 
-      - name: Show container logs
+      - name: Show the logs
         if: failure()
-        working-directory: projects/demo/unobase
-        run: npx unobase compose --profile full --profile keycloak --profile second-app logs --no-color
+        run: |
+          cat "$RUNNER_TEMP"/demo-*.log
+          npx unobase -C projects/demo compose --profile keycloak logs --no-color
 
       - name: Upload Playwright report
         if: always()
@@ -236,10 +250,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Stop the demo stack
+      - name: Stop the demo's services
         if: always()
-        working-directory: projects/demo/unobase
-        run: npx unobase compose --profile full --profile keycloak --profile second-app down -v
+        run: npx unobase -C projects/demo db-reset
 
   e2e-company:
     name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk and a partner)
@@ -257,37 +270,39 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Start accounts, the login server (docs/login-server.md)
-        working-directory: projects/accounts/unobase
         run: |
-          cp .env.example .env
+          cp projects/accounts/unobase/.env.example projects/accounts/unobase/.env
           # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
-          echo UB_AUTH_RATE_LIMIT=false >> .env
-          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
+          echo UB_AUTH_RATE_LIMIT=false >> projects/accounts/unobase/.env
+          npx unobase -C projects/accounts up
+          tools/start-backend.sh projects/accounts
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 
-      - name: Start the shop, in external mode, reaching accounts through the host
-        working-directory: projects/shop/unobase
+      - name: Start the shop, the helpdesk and the partner, in external mode, logging in at accounts
         run: |
-          cp .env.example .env
-          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
-          # Read at host.docker.internal: the discovery document names the issuer browsers see.
-          npx unobase compose logs backend | grep -F "Unobase: auth = external, issuer http://localhost:10201/auth"
+          for p in shop helpdesk partner; do
+            cp projects/$p/unobase/.env.example projects/$p/unobase/.env
+            npx unobase -C projects/$p up
+            tools/start-backend.sh projects/$p
+          done
+          grep -F "Unobase: auth = external, issuer http://localhost:10201/auth" "$RUNNER_TEMP/shop-backend.log"
           # Its API as the audience; the browsers' issuer, from the discovery document.
           curl -fsS http://localhost:10301/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"shop","audience":"http://localhost:10301"'
-
-      - name: Start the helpdesk, the same way
-        working-directory: projects/helpdesk/unobase
-        run: |
-          cp .env.example .env
-          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
           curl -fsS http://localhost:10401/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"helpdesk","audience":"http://localhost:10401"'
-
-      - name: Start the partner, an app of another company (not trusted on accounts)
-        working-directory: projects/partner/unobase
-        run: |
-          cp .env.example .env
-          npx unobase compose --profile full up -d --build --wait --wait-timeout 300
+          # The partner, an app of another company (not trusted on accounts).
           curl -fsS http://localhost:10501/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"partner","audience":"http://localhost:10501"'
+
+      - name: Build and serve the four frontends, each calling its backend
+        run: |
+          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
+          for p in accounts:2 shop:3 helpdesk:4 partner:5; do
+            name=${p%%:*}; n=${p##*:}
+            (UB_BACKEND_URL=http://localhost:10${n}01 \
+              nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser 10${n}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
+          done
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10500/ && break; sleep 1; done
+        env:
+          NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the databases' functions
         run: npx nx run-many -t api-types-check -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
@@ -303,13 +318,11 @@ jobs:
           CI: 'true'
           NX_DAEMON: 'false'
 
-      - name: Show container logs
+      - name: Show the logs
         if: failure()
         run: |
-          (npx unobase -C projects/accounts compose --profile full logs --no-color)
-          (npx unobase -C projects/shop compose --profile full logs --no-color)
-          (npx unobase -C projects/helpdesk compose --profile full logs --no-color)
-          (npx unobase -C projects/partner compose --profile full logs --no-color)
+          cat "$RUNNER_TEMP"/*-backend.log "$RUNNER_TEMP"/*-frontend.log
+          for p in accounts shop helpdesk partner; do npx unobase -C projects/$p compose logs --no-color; done
 
       - name: Upload Playwright report
         if: always()
@@ -320,13 +333,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Stop the stacks
+      - name: Stop the services
         if: always()
-        run: |
-          (npx unobase -C projects/partner compose --profile full down -v)
-          (npx unobase -C projects/helpdesk compose --profile full down -v)
-          (npx unobase -C projects/shop compose --profile full down -v)
-          (npx unobase -C projects/accounts compose --profile full down -v)
+        run: for p in partner helpdesk shop accounts; do npx unobase -C projects/$p db-reset; done
 
   new-project:
     name: A new project from unobase create
@@ -349,9 +358,10 @@ jobs:
           # The backend joins the npm workspaces: the lockfile gets it, as on a developer's machine.
           npm install --no-audit --no-fund
 
-      - name: Start it in Docker, the backend from its image
-        working-directory: projects/ci-app
-        run: npx unobase up --full
+      - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
+        run: |
+          npx unobase -C projects/ci-app up
+          UB_DEV_MODE=true tools/start-backend.sh projects/ci-app
 
       - name: Install the Flyway command line (unobase migrate --flyway)
         run: |
@@ -381,8 +391,8 @@ jobs:
           # The same migrate with the Flyway command line instead of Docker (docs/migrations.md, "Without Docker").
           npx unobase new function bye_notes
           npx unobase migrate --flyway
-          # The image has db/ as it was built: a new image, with the new files (a restart would refuse to start).
-          npx unobase up --full
+          # Dev mode: the backend reloads the exposed functions within a second of a migration.
+          sleep 3
           curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           curl -fsS -X POST $base/rpc/bye_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
 
@@ -461,15 +471,15 @@ jobs:
             fi
           done
 
-      - name: Show container logs
+      - name: Show the logs
         if: failure()
-        working-directory: projects/ci-app/unobase
-        run: npx unobase compose --profile full logs --no-color
+        run: |
+          cat "$RUNNER_TEMP"/*.log
+          npx unobase -C projects/ci-app compose logs --no-color
 
       - name: Stop it
         if: always()
-        working-directory: projects/ci-app/unobase
-        run: npx unobase compose --profile full down -v || true
+        run: npx unobase -C projects/ci-app db-reset || true
 
   standalone-project:
     name: A standalone project from the npm packages (local registry)
@@ -477,7 +487,6 @@ jobs:
     timeout-minutes: 30
     env:
       # The staged @unobase packages, nothing from npmjs.org for them: a local registry (Verdaccio) proxies the rest.
-      # A hostname, not localhost: the image build reaches it too (through the host gateway, compose.override.yaml).
       npm_config_registry: http://registry.local:4873
     steps:
       - uses: actions/checkout@v7
@@ -533,14 +542,12 @@ jobs:
           jq -e '.dependencies.express | startswith("^")' package.json
           npm install --no-audit --no-fund
           (cd api-server && npx tsc -p tsconfig.json)
-          # The project's backend stays backend/ for the steps below.
-          echo '{}' > unobase/unobase.json
-          # The image's npm ci reads the local registry: registry.local is the host, seen from the build (CI only).
-          printf 'services:\n  backend:\n    build:\n      extra_hosts:\n        - "registry.local:host-gateway"\n' > unobase/compose.override.yaml
 
-      - name: Start it in Docker, the backend from its image
+      - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         working-directory: ${{ runner.temp }}/my-app
-        run: npx unobase up --full
+        run: |
+          npx unobase up
+          UB_DEV_MODE=true "$GITHUB_WORKSPACE/tools/start-backend.sh" .
 
       - name: Sign up, log in, add a function, generate the API types
         working-directory: ${{ runner.temp }}/my-app
@@ -554,7 +561,7 @@ jobs:
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           npx unobase new function hello
           npx unobase migrate
-          npx unobase up --full
+          sleep 3
           curl -fsS -X POST $base/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           npx unobase api-types --out api-types.ts --name AppFunctions
           grep -q '  hello: { args' api-types.ts
@@ -572,14 +579,14 @@ jobs:
           # Dev mode, from this machine: no login; the user signed up above.
           curl -fsS http://localhost:10108/admin/api/overview | jq -e '.users.total >= 1'
 
-      - name: Show container logs
+      - name: Show the logs
         if: failure()
         working-directory: ${{ runner.temp }}/my-app
         run: |
-          (npx unobase compose --profile full logs --no-color)
-          cat admin.log || true
+          cat "$RUNNER_TEMP"/*-backend.log admin.log || true
+          npx unobase compose logs --no-color
 
       - name: Stop it
         if: always()
         working-directory: ${{ runner.temp }}/my-app
-        run: (npx unobase compose --profile full down -v) || true
+        run: npx unobase db-reset || true

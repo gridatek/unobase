@@ -97,7 +97,7 @@ Set per deployment:
 - The content type is the one the browser declares (from the file's extension), not read from the bytes: a guard against mistakes, not against a false type.
 - The limits apply to every upload. Limits per use (images only for avatars, PDFs for invoices) are for later.
 - A wrong value stops the backend at startup, with the reason.
-- A proxy in front of the backend must accept bodies at least that large: the demo's nginx accepts up to 1025 MB, so the backend decides and answers with its JSON error.
+- A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
 > **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `UB_STORAGE_TYPE=s3` in `.env` to use it; the bucket is created automatically (`UB_S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 

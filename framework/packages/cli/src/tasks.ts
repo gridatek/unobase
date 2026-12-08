@@ -5,12 +5,12 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
-import { CliError, type Project, workspaceRoot } from './project.ts';
+import { CliError, type Project } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
 function run(
@@ -38,7 +38,7 @@ export const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml'
 /**
  * How the CLI runs Docker Compose for a project: the framework's compose.yaml, then the project's own services on top
  * (unobase/compose.yaml, unobase/compose.override.yaml, when there), with unobase/ as the project folder (relative
- * paths are from there), the project's name and settings, and where things are (the framework's compose.yaml lists them).
+ * paths are from there), the project's name and settings, and where its SQL and the framework's are.
  */
 export function composeCommand(
   project: Project,
@@ -46,9 +46,6 @@ export function composeCommand(
 ): { args: string[]; env: Record<string, string> } {
   const files = [FRAMEWORK_COMPOSE, ...['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f))];
   const envFile = project.envFile ?? join(project.unobase, '.env');
-  // The backend's image: built from the repository's root inside it (the image has the framework), else the project.
-  const context = workspaceRoot(project.dir) ?? project.dir;
-  const dockerfile = join(project.dir, project.settings.backend ?? 'backend', 'Dockerfile');
   return {
     args: [
       'compose',
@@ -59,13 +56,7 @@ export function composeCommand(
       ...(existsSync(envFile) ? ['--env-file', envFile] : []),
       ...files.filter((f, i) => i === 0 || existsSync(f)).flatMap((f) => ['--file', f]),
     ],
-    env: {
-      UB_FRAMEWORK_SQL: frameworkSql,
-      UB_DB_DIR: project.db,
-      UB_ENV_FILE: envFile,
-      UB_BUILD_CONTEXT: context,
-      UB_BACKEND_DOCKERFILE: relative(context, dockerfile).replaceAll('\\', '/'),
-    },
+    env: { UB_FRAMEWORK_SQL: frameworkSql, UB_DB_DIR: project.db },
   };
 }
 
@@ -90,14 +81,10 @@ export function composeAny(project: Project, args: string[]): number {
 }
 
 /**
- * `unobase up`: the services for development (every service without a profile: PostgreSQL, storage,
- * Mailpit), then the migrations. `--full`: everything in Docker, the backend too, as in CI.
+ * `unobase up`: the project's services (every one without a profile: PostgreSQL, storage, Mailpit), then the
+ * migrations. Its apps run on their own: `unobase dev` for the backend.
  */
-export function up(project: Project, full = false): void {
-  if (full) {
-    compose(project, '--profile', 'full', 'up', '-d', '--build', '--wait');
-    return;
-  }
+export function up(project: Project): void {
   const all = services(project);
   compose(project, 'up', '-d', '--wait', ...all.filter((s) => !MIGRATE_STEPS.includes(s)));
   migrate(project, all);
@@ -201,9 +188,12 @@ function frameworkSql(): string {
 }
 
 /** The project's services (without a profile). */
-function services(project: Project): string[] {
+const services = (project: Project) => composeList(project, '--services');
+
+/** A list from `docker compose config`: the services (`--services`), the profiles (`--profiles`). */
+function composeList(project: Project, what: '--services' | '--profiles'): string[] {
   const command = composeCommand(project, frameworkSql());
-  const listed = spawnSync('docker', [...command.args, 'config', '--services'], {
+  const listed = spawnSync('docker', [...command.args, 'config', what], {
     cwd: project.dir,
     encoding: 'utf8',
     env: { ...process.env, ...command.env },
@@ -217,11 +207,14 @@ function services(project: Project): string[] {
   return listed.stdout.split(/\r?\n/).filter((s) => s !== '');
 }
 
+/** Every profile of the project's own services (the demo's Keycloak): down stops them too. */
+const everyProfile = (project: Project) => composeList(project, '--profiles').flatMap((p) => ['--profile', p]);
+
 /** `unobase down`: stops every service; the data stays. */
-export const down = (project: Project) => compose(project, '--profile', 'full', 'down');
+export const down = (project: Project) => compose(project, ...everyProfile(project), 'down');
 
 /** `unobase db-reset`: stops every service and deletes the data (database and storage volumes). */
-export const dbReset = (project: Project) => compose(project, '--profile', 'full', 'down', '-v');
+export const dbReset = (project: Project) => compose(project, ...everyProfile(project), 'down', '-v');
 
 export interface ApiTypesOptions {
   out?: string;

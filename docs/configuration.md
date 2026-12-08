@@ -36,20 +36,18 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 ## Environment variables
 
-- **A backend reads only its environment.** It knows no file and no folder: deployed, it may have neither (an image, a
+- **A backend reads only its environment.** It knows no file and no folder: deployed, it may have neither (a container, a
   serverless platform). Each place gives it its settings its own way, and environment variables always win:
 
   | Where | Who gives it the settings |
   |---|---|
   | `unobase dev`, `unobase admin` | The CLI: the project's `unobase/.env` (else `.env.example`) |
   | `nx run <project>-backend:serve` | Node: `node --env-file=../unobase/.env` |
-  | Docker Compose (`unobase up --full`) | The framework's `compose.yaml`: `env_file:`, the project's `.env` |
   | A server, a platform | Its own way: `docker run --env-file`, systemd's `EnvironmentFile=`, the platform's secrets |
 
   In its code, `createBackend({ defaults })` only says where its own files are (`UB_DB_LOCATION`, `UB_OPENAPI_FILE`).
   A required setting that is missing stops it at startup, naming the variable.
 - **One `.env` file per project**, in its `unobase/` folder. The `unobase` command gives it to Docker Compose (else `.env.example`).
-- **In Docker, the backend gets every setting of `.env`** (`env_file:` in the framework's `compose.yaml`): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
 - **`.env.example` is committed** to Git: every variable, with safe local defaults.
 - **`.env` is gitignored**: secrets never go into Git.
 - **The project generator writes the first `.env`**, including the project's port block.
@@ -92,7 +90,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 | `UB_AUTH_REQUIRE_VERIFIED_EMAIL` | `true`: no session before the email address is confirmed (signup gives no token, login answers 403). Default `false` | `false` |
 | `UB_OPENAPI_FILE` | The backend's spec, its custom endpoints ([openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) | `openapi.yaml` next to the backend's `src/` (the generated `main.ts`'s default, in Docker too) |
 | `UB_CORS_ORIGINS` | Frontends on another origin allowed to call the backend with the session cookie, comma-separated `scheme://host[:port]` ([deployment.md](deployment.md#b-the-api-on-its-own-origin)). Empty: none | empty (same origin) |
-| `UB_BACKEND_URL` | The backend's public URL. Backend: where login providers send users back ([social-login.md](social-login.md#providers)); empty: `UB_APP_URL`. Frontend image: written to its `config.json` when the container starts ([deployment.md](deployment.md#the-frontend)); empty: same origin | empty |
+| `UB_BACKEND_URL` | The backend's public URL. Backend: where login providers send users back ([social-login.md](social-login.md#providers)); empty: `UB_APP_URL`. Frontend: its `config.json` ([deployment.md](deployment.md#the-frontend)); empty: same origin | empty |
 | `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password login (the password endpoints answer 404); needs a login provider or email login. Default `true` | `true` |
 | `UB_AUTH_EMAIL_LOGIN` | `true`: login with a code sent by email ([passwordless.md](passwordless.md#email-link-or-code)). Default `false` | `true` |
 | `UB_AUTH_EMAIL_LOGIN_SIGNUP` | `false`: an email login for an unknown address sends nothing. Default `true` (it creates the account) | `true` |
@@ -111,7 +109,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 | `UB_AUTH_RATE_LIMIT` | `false` turns off Better Auth's limits per address (login attempts, and on a login server 30 logins from apps a minute). For end-to-end tests whose browsers all share one address; never in production (the backend warns outside `local`). See [limits.md](limits.md) | `true` |
 | `UB_AUTH_ROLES_CLAIM` | External mode: where the token has the roles, e.g. `realm_access.roles`. Empty: no roles | (empty) |
 | `UB_AUTH_GOOGLE_*`, `_MICROSOFT_*`, `_APPLE_*`, `_GITHUB_*`, `_FACEBOOK_*`, `_OIDC_*` | Login providers, each on when its settings are set ([social-login.md](social-login.md#providers)) | unset |
-| `UB_STORAGE_URL` | Frontend image only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
+| `UB_STORAGE_URL` | Frontend only: where browsers read public files, e.g. the public bucket or a CDN, written to `config.json` as `storageUrl` ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend | empty |
 | `UB_REALTIME_RETENTION_HOURS` | How long realtime events are kept for clients to resume ([realtime.md](realtime.md)) | `24` |
 | `UB_JOBS_CONCURRENCY` | Background jobs one instance runs at the same time; `0`: none, and no schedules ([jobs.md](jobs.md)) | `2` |
 | `UB_JOBS_RETENTION_DAYS` | Done and failed jobs are deleted after this many days ([jobs.md](jobs.md)) | `7` |
@@ -135,7 +133,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 | How it runs | Dev mode | Environment |
 |---|---|---|
 | `nx run demo-backend:serve`, `unobase dev` | on (set by the serve target, the CLI) | `local` |
-| Full Docker mode, CI and E2E (the production images) | off (set in the image) | `local` |
+| CI and E2E (`tools/start-backend.sh`) | off (unset) | `local` |
 | Staging server | off | `staging` |
 | Production server | off | `production` |
 
@@ -155,10 +153,10 @@ Off is the default, so a server that forgets the variable is safe. Only the dev 
 
 **Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
-- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders, and the Docker image copies `unobase/db/`). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder.
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `UB_AUTH_RATE_LIMIT=false`).
 
-Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers). The backend reads only environment variables.
+Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, CI, the servers). The backend reads only environment variables.
 
 ### Deployment-specific code
 
@@ -166,4 +164,4 @@ There are no profiles: a project branches on `config.environment` and `config.de
 
 ## The frontend
 
-The frontend reads the backend's URL, and where public files are, **at startup** from `config.json` (`UB_BACKEND_URL`, `UB_STORAGE_URL` in its Docker image), so one build serves every environment. See [deployment.md](deployment.md#the-frontend).
+The frontend reads the backend's URL, and where public files are, **at startup** from `config.json` (`backendUrl`, `storageUrl`), so one build serves every environment. See [deployment.md](deployment.md#the-frontend).

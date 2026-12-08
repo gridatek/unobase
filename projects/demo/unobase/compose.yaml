@@ -1,15 +1,11 @@
-# The demo's own services, on top of the framework's compose.yaml (PostgreSQL, the migrations, RustFS, Mailpit and
-# the backend): the unobase command merges them (docs/development-and-testing.md, "Docker").
-#   unobase up --full                                       everything in Docker, the frontend too
-#   unobase compose --profile full --profile keycloak up -d --build --wait    with Keycloak
-#   unobase compose ...                                     any Docker Compose command: logs, ps, down...
-# Paths are from this folder.
+# The demo's own service, on top of the framework's (PostgreSQL, the migrations, RustFS, Mailpit): Keycloak, a login
+# provider, which the unobase command merges in. Paths are from this folder.
+#   unobase compose --profile keycloak up -d --wait
 
 services:
-
   # A login provider for the demo (docs/social-login.md): Keycloak, with the realm keycloak/demo-realm.json (client
   # `demo`, user alice / alice-password). Admin console: http://localhost:${UB_KEYCLOAK_PORT} (admin / admin).
-  # Browsers reach it at localhost:${UB_KEYCLOAK_PORT}, its issuer; the backend at keycloak:8080 (dynamic back channel).
+  # Browsers and the backend reach it at localhost:${UB_KEYCLOAK_PORT}, its issuer.
   keycloak:
     profiles: [keycloak]
     image: quay.io/keycloak/keycloak:26.8.2
@@ -30,48 +26,3 @@ services:
       interval: 5s
       timeout: 5s
       retries: 60
-
-  # The Node backend (backend/, docs/backend.md).
-  # The demo's backend: the framework's, with what only the demo has.
-  backend:
-    environment:
-      # Public files (profile pictures): read by browsers straight from RustFS, at UB_STORAGE_URL.
-      UB_S3_PUBLIC_BUCKET: ${UB_S3_BUCKET:-demo}-public
-    depends_on:
-      # Only with --profile keycloak: then the login provider is up before the backend reads its discovery document.
-      keycloak:
-        condition: service_healthy
-        required: false
-
-  frontend:
-    profiles: [full]
-    build:
-      context: ../../..
-      dockerfile: projects/demo/frontend/Dockerfile
-    ports:
-      - "${UB_FRONTEND_PORT:-10100}:80"
-    environment:
-      # The backend on another origin (docs/deployment.md). Empty: the same origin, through nginx.
-      UB_BACKEND_URL: ${UB_BACKEND_URL:-}
-      # Where browsers read public files (docs/storage.md): the public bucket, e.g. http://localhost:10103/demo-public
-      # with UB_STORAGE_TYPE=s3. Empty: from the backend.
-      UB_STORAGE_URL: ${UB_STORAGE_URL:-}
-    depends_on:
-      backend:
-        condition: service_healthy
-
-  # External mode (docs/external-auth.md): the same frontend as a second app of the company, with its own client at
-  # Keycloak (demo-two), at http://localhost:${UB_SECOND_APP_PORT}. Logged in to one app, logged in to the other.
-  frontend-two:
-    profiles: [second-app]
-    build:
-      context: ../../..
-      dockerfile: projects/demo/frontend/Dockerfile
-    ports:
-      - "${UB_SECOND_APP_PORT:-10108}:80"
-    environment:
-      UB_AUTH_CLIENT_ID: demo-two
-    depends_on:
-      backend:
-        condition: service_healthy
-

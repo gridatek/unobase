@@ -1,7 +1,7 @@
 /**
  * The builder's package manager (docs/cli.md, "Package managers"): the one that ran `unobase create`, written in the
  * project's package.json (`packageManager`), read back by the other commands. It decides the files a standalone project
- * gets (pnpm: pnpm-workspace.yaml; Yarn: .yarnrc.yml; their lockfile in the image) and the commands it is told to run.
+ * gets (pnpm: pnpm-workspace.yaml; Yarn: .yarnrc.yml) and the commands it is told to run.
  * npm, pnpm and Yarn (2 and later: Yarn 1 has no dlx) are supported; another one (Yarn 1, bun) gets npm's project, and
  * is told so.
  *
@@ -19,7 +19,7 @@ export type PackageManagerName = (typeof PACKAGE_MANAGERS)[number];
 
 export interface PackageManager {
   name: PackageManagerName;
-  /** Its version, when known (from the user agent, or the project's `packageManager`): the image's. */
+  /** Its version, when known (from the user agent, or the project's `packageManager`). */
   version?: string;
 }
 
@@ -31,7 +31,7 @@ export const NPM: PackageManager = { name: 'npm' };
  */
 export const DEFAULT_VERSIONS = { pnpm: '12.26.0', yarn: '4.19.0' } as const;
 
-/** The version a project's package.json and image use: the one known, else the latest tested. */
+/** The version a project's package.json uses: the one known, else the latest tested. */
 export function versionOf(name: 'pnpm' | 'yarn', version?: string): string {
   return version && /^\d+\.\d+\.\d+$/.test(version) ? version : DEFAULT_VERSIONS[name];
 }

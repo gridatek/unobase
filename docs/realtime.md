@@ -215,7 +215,7 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realt
 
 ## Infrastructure
 
-- **nginx** (Docker, `projects/demo/frontend/nginx.conf`): `/realtime/events` is forwarded with buffering off and a one-hour read timeout (the backend sends a comment every 25 seconds). `/realtime/socket` is forwarded with the WebSocket upgrade headers and `Host` with its port (`$http_host`), which the same-origin check of the cookie needs.
+- **A proxy in front of the backend** (nginx, a CDN): `/realtime/events` needs buffering off and a long read timeout (the backend sends a comment every 25 seconds); `/realtime/socket` the WebSocket upgrade headers and `Host` with its port. The dev server (`proxy.conf.json`, `ws: true`) and CI's `tools/serve-frontend.ts` forward both.
 - **Angular dev server:** `/realtime` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /realtime/socket` is there too (the upgrade); its messages are described here.
 - **Live channels:** the `ws` library, on the same HTTP server as the app (`serve(app, backend)` of the adapter attaches it, in every framework).
@@ -224,9 +224,9 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realt
 ## Implementation order
 
 1. ✅ **SQL foundation:** the `ub_realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `private.realtime_authorize` for `project:<id>`.
-2. ✅ **Events (SSE):** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; nginx and the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
+2. ✅ **Events (SSE):** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
    - Code: `framework/packages/realtime/src/` (hub, route, positions).
-   - Tests: `framework/packages/realtime/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through nginx), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
+   - Tests: `framework/packages/realtime/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
 3. ✅ **Live channels (WebSocket):** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).
    - Code: `framework/packages/realtime/src/live.ts` and `channels.ts` (shared with SSE).
    - Tests: `framework/packages/realtime/test/live.it.ts` (broadcast, relay between instances, the user channel, authorization, errors, login by token and by cookie from the same origin only, logout, rate limit); E2E in `projects/demo/e2e/tests/client/live.spec.ts` (the client: broadcast, refused channels, reconnect, logout) and `tests/ui/demo.spec.ts` (two users in the lobby).

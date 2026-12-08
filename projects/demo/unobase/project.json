@@ -2,19 +2,15 @@
   "name": "demo-unobase",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
-  "tags": ["project:demo", "type:unobase"],
+  "tags": [
+    "project:demo",
+    "type:unobase"
+  ],
   "targets": {
     "up": {
       "executor": "nx:run-commands",
       "options": {
         "command": "npx unobase up",
-        "cwd": "projects/demo"
-      }
-    },
-    "up-full": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "npx unobase up --full",
         "cwd": "projects/demo"
       }
     },

@@ -24,7 +24,7 @@ npm install                                 # the @unobase packages and the unob
 npx unobase dev
 ```
 
-`my-app/` gets a `package.json` (the backend is a workspace, `@unobase/cli` a dev dependency; with npm it has the versions of everything the backend uses, which lists them at `*`; with pnpm and Yarn, their catalog: [Versions](backend.md#versions)), a `.gitignore`, and a Dockerfile built from the project folder. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them.
+`my-app/` gets a `package.json` (the backend is a workspace, `@unobase/cli` a dev dependency; with npm it has the versions of everything the backend uses, which lists them at `*`; with pnpm and Yarn, their catalog: [Versions](backend.md#versions)), and a `.gitignore`. It uses port block 1 (10100–10199): nothing tells which blocks other projects use, and `.env` changes them.
 
 **Package managers: npm, pnpm and Yarn** (2 and later: Yarn 1 has no `dlx`). The project is made for the one that runs `create`, or the one `--package-manager npm|pnpm|yarn` names:
 
@@ -40,7 +40,6 @@ pnpm exec unobase dev
 | Workspaces | `workspaces` in `package.json` | `pnpm-workspace.yaml` | `workspaces` in `package.json` |
 | The versions ([backend.md](backend.md#versions)) | The root `package.json`; the backends list everything at `*` | The catalog of `pnpm-workspace.yaml`; the root and the backends list everything at `catalog:` | The catalog of `.yarnrc.yml`, the same way |
 | Its own settings | | `packageManager: pnpm@<version>` (the one that ran `create`, else 12.26.0) | `packageManager: yarn@<version>` (else 4.19.0); `.yarnrc.yml`: `nodeLinker: node-modules` (Node runs the backend, Compose mounts the framework's SQL from `node_modules`), and `@unobase/*` exempt from Yarn's one-day minimum age (`npmPreapprovedPackages`) |
-| The backend's image | `npm ci` from `package-lock.json` | pnpm of that version (Node 26 has no corepack), `pnpm install --frozen-lockfile --prod` from `pnpm-lock.yaml` | Yarn of that version (`@yarnpkg/cli-dist`), `yarn workspaces focus <backend> --production` from `yarn.lock` |
 | The commands it is told (README, next steps) | `npm install`, `npx unobase …` | `pnpm install`, `pnpm exec unobase …` | `yarn install`, `yarn exec unobase …` |
 
 `unobase new backend` adds to the workspaces and the catalog, keeping the versions already there. The other commands read the package manager from the project (`packageManager`, else its files): `unobase admin` runs an admin backend that isn't installed with `npx`, `pnpm dlx` or `yarn dlx`. Another package manager (Yarn 1, bun) gets npm's project, and `create` says so. Which one runs, and each one's commands, come from [package-manager-detector](https://github.com/antfu-collective/package-manager-detector).
@@ -66,7 +65,7 @@ What a project gets:
 | `unobase/.env.example` and `unobase/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `README.md` | How to run and grow it. (`unobase/unobase.json`, the CLI's settings, only when a choice needs one: `--dir`) |
-| `unobase/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-unobase`: `up`, `up-full`, `down`, `migrate`, `db-reset`; the backends depend on it (a change to its SQL or `.env` affects them in `nx affected`). The backend: `dev` (`nx run my-shop-backend:dev`) |
+| `unobase/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-unobase`: `up`, `down`, `migrate`, `db-reset`; the backends depend on it (a change to its SQL or `.env` affects them in `nx affected`). The backend: `dev` (`nx run my-shop-backend:dev`) |
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
 
@@ -80,15 +79,14 @@ Generates the project's backend **once**: then it's the developer's code, and th
 
 - **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
-- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase/unobase.json` (`backend`), for `unobase dev` and the backend's image (`unobase up --full`).
-- It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the workspaces (`package.json`'s, or `pnpm-workspace.yaml`). Outside this repository, the project also gets the versions of what the backend uses and it lacked (those already there are kept): in the root `package.json` (npm, the backend lists them at `*`) or the catalog (pnpm, Yarn, at `catalog:`). The folder must not exist. Then: `npm install` (`pnpm install`, `yarn install`).
+- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase/unobase.json` (`backend`), for `unobase dev`.
+- It writes `package.json`, `tsconfig.json` and `src/main.ts` (inside this repository, a `project.json` too), and adds the folder to the workspaces (`package.json`'s, or `pnpm-workspace.yaml`). Outside this repository, the project also gets the versions of what the backend uses and it lacked (those already there are kept): in the root `package.json` (npm, the backend lists them at `*`) or the catalog (pnpm, Yarn, at `catalog:`). The folder must not exist. Then: `npm install` (`pnpm install`, `yarn install`).
 
 ## Running a project
 
 | Command | What it does |
 |---|---|
 | `unobase up` | Starts the development services (every service without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
-| `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
 | `unobase migrate [--flyway]` | Applies the framework's SQL, then `unobase/db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
 | `unobase dev` | `up`, then the backend (`backend/`, or `unobase/unobase.json`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
 | `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at `http://localhost:<port ending in 08>/admin/` ([admin.md](admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
@@ -97,7 +95,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 | `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs backend`, `unobase compose ps`, `unobase compose --profile keycloak up -d` |
 
-- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its `.env` (else `.env.example`), its SQL and its backend's `Dockerfile`; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top.
+- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its `.env` (else `.env.example`) and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own (`unobase dev`).
 - `dev` gives the backend the project's `unobase/.env`, and environment variables win over it: the backend reads only its environment ([configuration.md](configuration.md#environment-variables)). Empty values are left out. `admin` does the same for the admin backend, with the project's `unobase/db/`.
 
 ## Creating SQL files
@@ -162,7 +160,7 @@ Every package of Unobase is **released together, with one version**: the client 
 node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz files
 ```
 
-- **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, builds its image, starts it in Docker and uses it.
+- **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), creates a project with `npx @unobase/cli create` outside the repository, starts its services and its backend, and uses it.
 - **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/packages/core/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
 - **Releasing:** set the version in every package's `package.json` (`framework/packages/<package>`, the client included, and `framework/apps/admin-backend`: `tools/stage-packages.ts` refuses different ones), then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance. Or run it by hand (Actions → Publish the packages → Run workflow), on `main`'s versions: a version already on npm is skipped, so it publishes only what is missing.
 - **Test versions:** to try a change as builders get it before releasing it, publish every package at a prerelease version from its branch, with no commit: `gh workflow run publish-packages.yml --ref <branch> -f version=0.4.0-test.1` (then `test.2`, `test.3`…; a version is published once). It goes under the npm tag `test`, never `latest`: `npm install @unobase/cli` doesn't get it, `@unobase/cli@test` does. The [unobase-tests](https://github.com/klagrida/unobase-tests) run it by hand with the version `test`. From a branch, the release refuses to run without a test version.

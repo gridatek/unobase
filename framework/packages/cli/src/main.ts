@@ -27,7 +27,7 @@ Create a project:
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
 
 Run a project (in its folder, or with --project <folder>):
-  up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
+  up                    Start PostgreSQL, storage and Mailpit, then migrate (the apps run on their own: dev)
   migrate [--flyway]    Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file)
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
   dev                   up, then run the backend with dev mode on, restarted on code changes
@@ -64,7 +64,6 @@ async function main(argv: string[]): Promise<number> {
     allowPositionals: true,
     options: {
       project: { type: 'string', short: 'C' },
-      full: { type: 'boolean', default: false },
       out: { type: 'string' },
       name: { type: 'string' },
       endpoints: { type: 'string' },
@@ -87,7 +86,7 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case 'up':
-      up(project(), values.full);
+      up(project());
       return 0;
     case 'migrate':
       if (values.flyway) migrateWithFlyway(project());

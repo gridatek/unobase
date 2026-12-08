@@ -20,12 +20,12 @@ Start `accounts` first, then:
 ```bash
 cd unobase
 cp .env.example .env
-npx unobase up --full     # or: npx unobase dev, and the frontend: npx nx serve partner-frontend
+npx unobase dev              # the services in Docker, the migrations, then the backend
+npx nx serve partner-frontend# the frontend, in another terminal
 ```
 
 - The page: http://localhost:10500
 - API: http://localhost:10501
 
-The backend reaches accounts through the host (`host.docker.internal:10201`), as another company's app would through
-its public address: in Docker, and in dev mode with Docker Desktop (elsewhere, set `UB_AUTH_ISSUER` to
-`http://localhost:10201/auth`).
+The backend reaches accounts at its local address (`http://localhost:10201/auth`), as another company's app would through
+its public address.

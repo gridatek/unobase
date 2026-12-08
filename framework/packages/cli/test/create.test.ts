@@ -55,10 +55,8 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   );
   // The services are the framework's compose.yaml: the project has none of its own.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/compose.yaml')));
-  assert.match(
-    read('projects/shop/backend/Dockerfile'),
-    /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m,
-  );
+  // No image: the backend runs on its own (unobase dev), deployment comes later.
+  assert.ok(!existsSync(join(root, 'projects/shop/backend/Dockerfile')));
   assert.ok(existsSync(join(root, 'projects/shop/unobase/db/seeds/local/.gitkeep')));
   // The project's folder is no Nx project: its parts are. unobase/ (its SQL and environment), with every command, which
   // the backend depends on (a change to the SQL or the environment affects it); the backend runs dev.
@@ -66,7 +64,7 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/project.json')));
   const unobase = JSON.parse(read('projects/shop/unobase/project.json'));
   assert.deepEqual([unobase.name, unobase.tags], ['shop-unobase', ['project:shop', 'type:unobase']]);
-  assert.deepEqual(Object.keys(unobase.targets), ['up', 'up-full', 'down', 'migrate', 'db-reset']);
+  assert.deepEqual(Object.keys(unobase.targets), ['up', 'down', 'migrate', 'db-reset']);
   assert.equal(unobase.implicitDependencies, undefined);
   assert.equal(unobase.targets['up'].options.cwd, 'projects/shop');
   const backendNx = JSON.parse(read('projects/shop/backend/project.json'));
@@ -74,8 +72,6 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!backendNx.implicitDependencies.some((name: string) => /-(db|infra)$/.test(name)));
   // serve: Node gives the backend the project's settings (it reads only its environment).
   assert.equal(backendNx.targets['serve'].options.command, 'node --env-file=../unobase/.env --watch src/main.ts');
-  // The image has the SQL.
-  assert.match(read('projects/shop/backend/Dockerfile'), /^COPY projects\/shop\/unobase\/db db$/m);
   assert.match(read('projects/shop/backend/src/main.ts'), /'\.\.\/\.\.\/unobase\/db'/);
   assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
@@ -112,6 +108,8 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
 
   assert.ok(!existsSync(join(parent, 'my-app', 'unobase', 'compose.yaml')));
+  assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'Dockerfile')));
+  assert.ok(!existsSync(join(parent, 'my-app', '.dockerignore')));
 
   const pkg = JSON.parse(file('package.json'));
   assert.deepEqual(pkg.workspaces, ['backend']);
@@ -124,20 +122,17 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   const deps = JSON.parse(file('backend/package.json')).dependencies;
   assert.deepEqual(Object.keys(deps).sort(), Object.keys(pkg.dependencies).sort());
   assert.ok(Object.values(deps).every((range) => range === '*'));
-  assert.doesNotMatch(file('backend/Dockerfile'), /framework\//);
   assert.equal(parseEnv(file('unobase/.env'))['UB_BACKEND_PORT'], '10101');
   assert.match(file('.gitignore'), /^\.env$/m);
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
   assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');
   assert.throws(() => createStandalone(parent, 'my-app'), /already exists/);
-  // npm's: its lockfile in the image, npx in the README.
-  assert.ok(file('backend/Dockerfile').includes('COPY package.json package-lock.json ./\n'));
-  assert.ok(file('backend/Dockerfile').includes('RUN npm ci --omit=dev --workspace my-app-backend'));
+  // npm's: npx in the README.
   assert.ok(!existsSync(join(parent, 'my-app', 'pnpm-workspace.yaml')));
   assert.ok(file('README.md').includes('npm install\nnpx unobase dev'));
 });
 
-test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm in the image and the README', () => {
+test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm in the README', () => {
   const parent = join(root, 'with-pnpm');
   mkdirSync(parent);
   const created = createStandalone(parent, 'my-app', undefined, { name: 'pnpm', version: '10.15.0' });
@@ -164,13 +159,6 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
     Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === 'catalog:'),
   );
 
-  const dockerfile = file('backend/Dockerfile');
-  assert.ok(dockerfile.includes('RUN npm install --global pnpm@10.15.0'));
-  assert.ok(dockerfile.includes('COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./'));
-  assert.ok(dockerfile.includes('RUN pnpm install --frozen-lockfile --prod --filter my-app-backend'));
-  assert.ok(dockerfile.includes('COPY --from=deps /app/backend/node_modules backend/node_modules'));
-  assert.doesNotMatch(dockerfile, /package-lock|npm ci/);
-
   const readme = file('README.md');
   assert.ok(readme.includes('pnpm install\npnpm exec unobase dev'), readme);
   assert.doesNotMatch(readme, /npx /);
@@ -184,7 +172,7 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
   );
 });
 
-test('a standalone project with Yarn: workspaces, packageManager, node_modules, Yarn in the image and the README', () => {
+test('a standalone project with Yarn: workspaces, packageManager, node_modules, Yarn in the README', () => {
   const parent = join(root, 'with-yarn');
   mkdirSync(parent);
   createStandalone(parent, 'my-app', undefined, { name: 'yarn', version: '4.19.0' });
@@ -205,13 +193,6 @@ test('a standalone project with Yarn: workspaces, packageManager, node_modules, 
     Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === 'catalog:'),
   );
   assert.match(file('.gitignore'), /^\.yarn\/$/m);
-
-  const dockerfile = file('backend/Dockerfile');
-  assert.ok(dockerfile.includes('RUN npm install --global @yarnpkg/cli-dist@4.19.0'));
-  assert.ok(dockerfile.includes('COPY package.json yarn.lock .yarnrc.yml ./'));
-  assert.ok(dockerfile.includes('RUN yarn workspaces focus my-app-backend --production'));
-  assert.ok(dockerfile.includes('COPY --from=deps /app/backend/node_modules backend/node_modules'));
-  assert.doesNotMatch(dockerfile, /package-lock|npm ci|pnpm/);
 
   const readme = file('README.md');
   assert.ok(readme.includes('yarn install\nyarn exec unobase dev'), readme);

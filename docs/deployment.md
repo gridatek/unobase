@@ -1,5 +1,7 @@
 # Deployment
 
+> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
+
 > Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend image and a PostgreSQL database, and each goes where you like. This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
 
 See also: [configuration.md](configuration.md) · [client.md](client.md) · [authentication.md](authentication.md) · [realtime.md](realtime.md) · [migrations.md](migrations.md#production-migrate-in-ci-then-deploy)

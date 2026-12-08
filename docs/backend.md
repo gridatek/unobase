@@ -66,13 +66,13 @@ await serve(app, backend);
 | Need | Choice | Why |
 |---|---|---|
 | HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the pieces need none of them | The pieces' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the pieces' dependencies. Hono is the default (very small, web-standard itself). |
-| TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. The image is `node:26-alpine` + source + `node_modules`. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
+| TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
 | Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](better-auth.md)) |
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
 | Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
 
-**Why Node:** a Node server needs much less memory than a JVM (~50–80 MB at idle, against ~250–400 MB), starts in under a second, and fits the cheapest instances and plans; its image is ~60–80 MB. **In production, the server only runs Node**: Flyway, which needs Java, runs in GitHub Actions before each deploy, never on the production server ([migrations.md](migrations.md)).
+**Why Node:** a Node server needs much less memory than a JVM (~50–80 MB at idle, against ~250–400 MB), starts in under a second, and fits the cheapest instances and plans. **In production, the server only runs Node**: Flyway, which needs Java, runs in GitHub Actions before each deploy, never on the production server ([migrations.md](migrations.md)).
 
 Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
 
@@ -129,7 +129,7 @@ await serve(app, backend);
 
 - **In a controller:** `hello(@Req() req: Request) { return requireUser(req).email; }` (with `requireUser` from `@unobase/express`, `import type { Request } from 'express'`).
 - **`serve(app, backend)`** recognizes a Nest app: it adds `errorFilter(backend)` as a global exception filter (the framework's JSON for every error: an `ApiError` keeps its status, Nest's own exceptions theirs, `NotFoundException` is `not_found`), starts the app (`init`) so that the backend knows its routes, then listens.
-- **No build step, like the other backends.** Node's type stripping doesn't run decorators, nor the type metadata Nest's dependency injection reads. The generated `src/decorators.ts` registers a module hook (`registerHooks`) that compiles the backend's `.ts` files with **SWC** as Node loads them (legacy decorators, `emitDecoratorMetadata`). `main.ts` stays plain TypeScript: it imports `./decorators.ts`, then the decorated files with `await import(…)`, after the hook. `node --watch` restarts on their changes too. The image runs `node src/main.ts`, like the others.
+- **No build step, like the other backends.** Node's type stripping doesn't run decorators, nor the type metadata Nest's dependency injection reads. The generated `src/decorators.ts` registers a module hook (`registerHooks`) that compiles the backend's `.ts` files with **SWC** as Node loads them (legacy decorators, `emitDecoratorMetadata`). `main.ts` stays plain TypeScript: it imports `./decorators.ts`, then the decorated files with `await import(…)`, after the hook. `node --watch` restarts on their changes too.
 - **Its `tsconfig.json`:** `experimentalDecorators` and `emitDecoratorMetadata`, without `erasableSyntaxOnly` (constructor parameter properties, for injection).
 - **Its libraries:** `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` and `@swc/core`, in its `package.json` ([Versions](#versions)).
 
@@ -141,7 +141,6 @@ await serve(app, backend);
 - **A project is a monorepo, with one version of each library, written once** (workspaces: its backends, later its frontends). `unobase create` writes the backend's `@unobase/*` packages (`^` the release) and their libraries (`^` the tested versions: `LIBRARIES` in `framework/packages/cli/src/backend.ts`, a unit test checks it against the packages' peer dependencies); `unobase new backend` adds what a new backend uses and the project lacks, keeping the versions already there. Where they are written depends on the package manager ([cli.md](cli.md#creating-a-project)):
   - **npm:** in the root `package.json`, and **each backend lists everything it uses at `*`**: npm installs the root's copy for it. The builder changes them at the root like any other dependency (`npm update`, `npm audit fix`, `overrides`).
   - **pnpm and Yarn:** in their **catalog** (`pnpm-workspace.yaml`, `.yarnrc.yml`), and the root and each backend list everything at **`catalog:`**. They resolve a `*` on its own (the newest release, never a prerelease), which would give a backend another copy than the root's: a catalog is their way to one version.
-  - The image installs from the project's lockfile, the backend's production dependencies only (`npm ci --omit=dev --workspace <backend>`, `pnpm install --frozen-lockfile --prod --filter <backend>`, `yarn workspaces focus <backend> --production`).
 - **Between the @unobase packages:** `^` their version, so that one can be updated without the others.
 - **This repository, the same way:** its root `package.json` lists every library, at the version we test with (a unit test checks it against `LIBRARIES`). The examples' backends, and a backend generated in the repository, list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.
 - **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](better-auth.md)).
@@ -159,8 +158,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
 - **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
-- **Docker image** (`projects/demo/backend/Dockerfile`): `node:26-alpine`, the TypeScript source and only the production dependencies (about 30 packages, under 20 MB with Better Auth). Port 8080, a health check, the storage folder, and a fixed user id (10001).
-- **Docker Compose:** the `backend` service builds that image (the `full` profile), after the migrate services.
+- **No image for now:** the backend runs with Node on the machine (`unobase dev`, `nx serve`); images come back with deployment ([deployment.md](deployment.md)).
 
 ## Database conventions
 

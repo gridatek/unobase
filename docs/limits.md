@@ -84,15 +84,9 @@ Better Auth limits requests per address: on a login server, 30 logins from apps 
 - **The examples:** CI sets `UB_AUTH_RATE_LIMIT=false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
 - **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
 
-### Apps reach each other only through the host
-
-Each project is its own Compose stack, on its own network. The shop's backend reaches accounts at `http://host.docker.internal:10201/auth`, and accounts reaches the shop's back-channel logout at `http://host.docker.internal:10301/…`, with `extra_hosts: host.docker.internal:host-gateway` in both `compose.yaml` files. That works in Docker, and in dev mode with Docker Desktop. On Linux in dev mode, without Docker Desktop, `host.docker.internal` doesn't resolve from the host.
-
-- **Fix:** close to what production does (public addresses), so acceptable. A `unobase` setting for "the company's other projects" could write it for you.
-
 ### Seeds can't read settings
 
-A seed is plain SQL: the shop's registration on accounts (`register_client`) writes its addresses once. The back-channel URL differs between Docker and a backend in dev mode, and between environments; the local seed uses `host.docker.internal`, and other environments need their own seed.
+A seed is plain SQL: the shop's registration on accounts (`register_client`) writes its addresses once. The back-channel URL differs between environments: the local seed uses `localhost`, and other environments need their own seed.
 
 - **Out of scope:** how a project gets each environment's addresses into SQL is its own choice. The example apps use plain seeds.
 
@@ -105,7 +99,7 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 ### No frontend from `unobase create`
 
-`unobase create` makes the backend and the database only (a decision: the frontend is yours). The example apps copied the demo's Angular scaffolding: `Dockerfile`, `nginx.conf`, `write-config.sh`, `project.json`, `main.ts` with `loadConfig`. About ten files of boilerplate per app.
+`unobase create` makes the backend and the database only (a decision: the frontend is yours). The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`, `public/config.json`. About ten files of boilerplate per app.
 
 - **Out of scope:** the frontend is the project's own. The example apps share their scaffolding by copy.
 

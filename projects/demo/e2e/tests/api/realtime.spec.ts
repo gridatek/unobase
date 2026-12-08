@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { anonymousClient, baseURL, signup } from '../helpers';
 
 /**
- * GET /realtime/events (docs/realtime.md) through the same entry point as the app (nginx in Docker): the answers
+ * GET /realtime/events (docs/realtime.md) through the same entry point as the app (the frontend's server): the answers
  * before the stream starts, checked against the spec, and the raw stream. The TypeScript client's realtime API is
  * tested in tests/client/realtime.spec.ts.
  */

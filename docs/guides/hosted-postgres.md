@@ -26,7 +26,7 @@ The owner account never goes to the backend: it owns the tables, and owners bypa
 
 ## 2. Migrate from GitHub Actions
 
-The production database is migrated by a GitHub Actions job, **before** the new backend is deployed ([migrations.md](../migrations.md#production-migrate-in-ci-then-deploy)): the same Flyway image and settings as the `migrate` services of `compose.yaml`.
+The production database is migrated by a GitHub Actions job, **before** the new backend is deployed ([migrations.md](../migrations.md#production-migrate-in-ci-then-deploy)): the same Flyway image and settings as the `migrate` services of the framework's `compose.yaml`.
 
 In the repository's settings, create an environment named `production` with these secrets:
 

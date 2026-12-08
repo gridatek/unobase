@@ -1,17 +1,15 @@
-# The services of a Unobase project (docs/development-and-testing.md, "Docker"), run by the unobase command:
-#   unobase up            PostgreSQL, the migrations, RustFS, Mailpit (run the backend with unobase dev)
-#   unobase up --full     the backend too, from its image (the full profile)
-#   unobase compose ...   any Docker Compose command on them: logs, ps, down...
-# Part of @unobase/cli: it is updated with it, never copied into a project. A project adds or changes services in
-# its own unobase/compose.yaml, which Docker Compose merges on top of this file.
+# The services of a Unobase project, like Supabase's (docs/development-and-testing.md, "Docker"): PostgreSQL, the
+# migrations, RustFS (S3) and Mailpit. Never the project's apps: its backends and frontends run on their own
+# (unobase dev, nx serve), and their Dockerfiles are for deployment. Run by the unobase command:
+#   unobase up            start them, then migrate
+#   unobase compose ...   any Docker Compose command on them: logs, ps...
+# Part of @unobase/cli: it is updated with it, never copied into a project. A project adds services of its own in
+# unobase/compose.yaml (the demo: Keycloak), which Docker Compose merges on top of this file.
 #
 # The unobase command runs it with the project's name (-p), its unobase/ folder as the project folder (relative paths
-# and .env are from there), its settings (unobase/.env, else .env.example) and where things are:
+# are from there), its settings (unobase/.env, else .env.example) and where the SQL is:
 #   UB_FRAMEWORK_SQL        the framework's SQL (@unobase/core's sql/)
 #   UB_DB_DIR               the project's SQL (unobase/db/)
-#   UB_ENV_FILE             the project's settings file, for the backend in Docker
-#   UB_BUILD_CONTEXT        the backend image's build context: the project, or this repository's root
-#   UB_BACKEND_DOCKERFILE   the backend's Dockerfile, from the build context (unobase.json's backend, backend/)
 
 # Flyway's settings, shared by the two migrate services below.
 x-flyway: &flyway
@@ -99,7 +97,7 @@ services:
       retries: 30
 
   # Catches the emails the backend sends (docs/email.md): nothing leaves the machine. Read them at
-  # http://localhost:${UB_MAIL_PORT}; the backend sends to SMTP port ${UB_SMTP_PORT} (inside Docker: mailpit:1025).
+  # http://localhost:${UB_MAIL_PORT}; the backend sends to SMTP port ${UB_SMTP_PORT}.
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
@@ -111,50 +109,6 @@ services:
       timeout: 3s
       retries: 30
 
-  # The project's backend, from its image (its Dockerfile).
-  backend:
-    profiles: [full]
-    build:
-      context: ${UB_BUILD_CONTEXT:?run it with the unobase command}
-      dockerfile: ${UB_BACKEND_DOCKERFILE:?run it with the unobase command}
-    # Every setting of the project's .env reaches the backend (docs/configuration.md): one added there works in Docker
-    # too. environment: wins, for what differs inside Docker: the other services' addresses, the image's port and paths.
-    env_file:
-      - path: ${UB_ENV_FILE:?run it with the unobase command}
-        required: false
-    environment:
-      UB_BACKEND_PORT: "8080"
-      UB_DB_LOCATION: /app/db
-      UB_STORAGE_LOCAL_PATH: /app/data/storage
-      UB_DEV_MODE: ${UB_DEV_MODE:-false}
-      # The owner account runs the migrations, never the backend (docs/migrations.md).
-      UB_DB_MIGRATION_USER: ""
-      UB_DB_MIGRATION_PASSWORD: ""
-      UB_DB_HOST: postgres
-      UB_DB_PORT: "5432"
-      UB_S3_ENDPOINT: http://rustfs:9000
-      UB_S3_REGION: us-east-1
-      UB_S3_CREATE_BUCKET: "true"
-      UB_SMTP_HOST: mailpit
-      UB_SMTP_PORT: "1025"
-      UB_SMTP_SECURITY: none
-    # This machine, as host.docker.internal (on Linux too): another project's ports, e.g. a login server
-    # (docs/login-server.md).
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "${UB_BACKEND_PORT}:8080"
-    volumes:
-      - storage-data:/app/data/storage
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      rustfs:
-        condition: service_healthy
-      mailpit:
-        condition: service_healthy
-
 volumes:
   postgres-data:
   s3-data:
-  storage-data:

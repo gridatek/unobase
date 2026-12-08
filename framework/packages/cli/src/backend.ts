@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 
 import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
-import { NPM, projectPackageManager, unobaseCommand, versionOf } from './package-manager.ts';
+import { NPM, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
 import { type NewProject, VERSION } from './template.ts';
 
@@ -203,7 +203,7 @@ export function backendFiles(p: NewProject, choice: BackendChoice = DEFAULT_BACK
     [`${dir}/openapi.yaml`]: BACKEND_SPEC,
     [`${dir}/src/main.ts`]: backendMain(p, framework, pieces),
     ...(framework === 'nestjs' ? nestFiles(dir) : {}),
-    ...(p.layout === 'repository' ? repositoryFiles(p, choice) : standaloneFiles(p, choice)),
+    ...(p.layout === 'repository' ? repositoryFiles(p, choice) : {}),
   };
 }
 
@@ -422,108 +422,7 @@ await serve(app, backend);
 `;
 }
 
-/**
- * The image's dependencies stage, and the lines of the final one that copy them: with the project's package manager
- * and its lockfile, only the backend's production dependencies.
- */
-function standaloneDependencies(p: NewProject, dir: string): { stage: string; copy: string } {
-  if (p.packageManager.name === 'pnpm') {
-    return {
-      stage: `FROM node:26-alpine AS deps
-WORKDIR /app
-# The project's pnpm (packageManager in package.json): Node 26 has no corepack.
-RUN npm install --global pnpm@${versionOf('pnpm', p.packageManager.version)} --no-audit --no-fund
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY ${dir}/package.json ${dir}/package.json
-RUN pnpm install --frozen-lockfile --prod --filter ${backendName(p, dir)}`,
-      // pnpm's layout: the packages in node_modules/.pnpm, the backend's node_modules links to them.
-      copy: `COPY --from=deps /app/node_modules node_modules
-COPY --from=deps /app/${dir}/node_modules ${dir}/node_modules`,
-    };
-  }
-  if (p.packageManager.name === 'yarn') {
-    return {
-      stage: `FROM node:26-alpine AS deps
-WORKDIR /app
-# The project's Yarn (packageManager in package.json), from npm: Node 26 has no corepack.
-RUN npm install --global @yarnpkg/cli-dist@${versionOf('yarn', p.packageManager.version)} --no-audit --no-fund
-COPY package.json yarn.lock .yarnrc.yml ./
-COPY ${dir}/package.json ${dir}/package.json
-# Only the backend's production dependencies, from yarn.lock. Yarn may put them all in the root's node_modules.
-RUN yarn workspaces focus ${backendName(p, dir)} --production && mkdir -p ${dir}/node_modules`,
-      copy: `COPY --from=deps /app/node_modules node_modules
-COPY --from=deps /app/${dir}/node_modules ${dir}/node_modules`,
-    };
-  }
-  return {
-    stage: `FROM node:26-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY ${dir}/package.json ${dir}/package.json
-RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund`,
-    copy: 'COPY --from=deps /app/node_modules node_modules',
-  };
-}
-
-/** Standalone: an image built from the project folder, with the packages from npm. */
-function standaloneFiles(p: NewProject, { dir }: BackendChoice): Record<string, string> {
-  const dependencies = standaloneDependencies(p, dir);
-  return {
-    [`${dir}/Dockerfile`]: `# Build context: the project folder (unobase up --full). Node runs the backend's TypeScript files directly (type
-# stripping) and the @unobase packages' JavaScript: no build step, only production dependencies.
-
-${dependencies.stage}
-
-FROM node:26-alpine
-WORKDIR /app
-ENV NODE_ENV=production
-${dependencies.copy}
-COPY ${dir}/package.json ${dir}/package.json
-COPY ${dir}/src ${dir}/src
-COPY ${dir}/openapi.yaml ${dir}/openapi.yaml
-COPY unobase/db db
-${IMAGE_END(`${dir}/src/main.ts`)}`,
-    '.dockerignore': '**/node_modules\n**/.env\n',
-  };
-}
-
-/** The end of every backend image: a fixed user, the settings that differ in the image, the health check. */
-const IMAGE_END = (main: string) => `# A fixed user id (10001), the owner of the storage volume (docs/backend.md).
-RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \\
-    && mkdir -p /app/data/storage && chown -R app:app /app/data
-ENV UB_DEV_MODE=false \\
-    UB_BACKEND_PORT=8080 \\
-    UB_DB_LOCATION=/app/db \\
-    UB_STORAGE_LOCAL_PATH=/app/data/storage
-USER app
-EXPOSE 8080
-HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=40 \\
-    CMD wget -qO- http://127.0.0.1:8080/actuator/health >/dev/null || exit 1
-CMD ["node", "${main}"]
-`;
-
-/**
- * The Dockerfile's lines that copy the framework's packages from the repository: their package.json for `npm ci`
- * (`deps`), or their sources (`app`), with the framework's SQL and spec.
- */
-export function frameworkCopies(packages: string[], stage: 'deps' | 'app'): string {
-  const lines = packages.flatMap((name) =>
-    stage === 'deps'
-      ? [`COPY framework/packages/${name}/package.json framework/packages/${name}/package.json`]
-      : [
-          `COPY framework/packages/${name}/package.json framework/packages/${name}/package.json`,
-          `COPY framework/packages/${name}/src framework/packages/${name}/src`,
-        ],
-  );
-  if (stage === 'app') {
-    if (packages.includes('core')) lines.push('COPY framework/packages/core/sql framework/packages/core/sql');
-    if (packages.includes('openapi'))
-      lines.push('COPY framework/packages/openapi/spec framework/packages/openapi/spec');
-  }
-  return lines.join('\n');
-}
-
-/** In the repository: an Nx project, and an image built from the repository root with the framework's sources. */
+/** In the repository: an Nx project. */
 function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, string> {
   const { dir } = choice;
   const path = `projects/${p.name}/${dir}`;
@@ -562,27 +461,6 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
         null,
         2,
       ) + '\n',
-    [`${dir}/Dockerfile`]: `# Build context: repository root (unobase up --full).
-# Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
-
-FROM node:26-alpine AS deps
-WORKDIR /workspace
-COPY package.json package-lock.json .npmrc ./
-${frameworkCopies(packages, 'deps')}
-COPY ${path}/package.json ${path}/package.json
-RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund
-
-FROM node:26-alpine
-WORKDIR /app
-ENV NODE_ENV=production
-# Same layout as the workspace: node_modules/@unobase/<package> links to framework/packages/<package>.
-COPY --from=deps /workspace/node_modules node_modules
-${frameworkCopies(packages, 'app')}
-COPY ${path}/package.json ${path}/package.json
-COPY ${path}/src ${path}/src
-COPY ${path}/openapi.yaml ${path}/openapi.yaml
-COPY projects/${p.name}/unobase/db db
-${IMAGE_END(`${path}/src/main.ts`)}`,
   };
 }
 
@@ -621,7 +499,6 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     throw new CliError(`${workspacesFile} is missing: the backend is one of its workspaces (unobase create writes it)`);
   }
   const files = backendFiles(p, choice);
-  delete files['.dockerignore'];
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(project.dir, path)), { recursive: true });
     writeFileSync(join(project.dir, path), content);
