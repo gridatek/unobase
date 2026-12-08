@@ -3,7 +3,7 @@
  * and checked by @unobase/core's settings, as the backend reads it: one block per environment, nothing shared.
  *
  * The backend reads the file itself (createBackend's `config`). The CLI reads it for what it runs on this machine:
- * Docker Compose and the migrations get the local environment's values (`environments.local`, every value written), and `unobase config --env <name>` checks another environment for its deployment.
+ * Docker Compose and the migrations get the local environment's values (its file, unobase-local.yaml, or `environments.local`; every value written), and `unobase config --env <name>` checks another environment for its deployment.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +12,8 @@ import {
   CONFIG_FILE,
   CONFIG_FILES,
   ConfigError,
+  environmentFile,
+  environmentPlace,
   environmentVariables,
   type ProjectFile,
   readProjectFile,
@@ -56,7 +58,7 @@ export function readConfig(unobase: string): Config {
 }
 
 /**
- * The local environment's settings, as variables, as the backend gets them: `environments.local` as written, `${…}` from
+ * The local environment's settings, as variables, as the backend gets them: as written, `${…}` from
  * this machine's variables, which win over the file.
  */
 export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
@@ -105,7 +107,7 @@ const COMPOSE_SETTINGS = [
 
 /**
  * What Docker Compose needs besides the local settings: RustFS's S3 port, its endpoint's. A CliError naming the local
- * settings it runs the services with that environments.local doesn't have.
+ * settings it runs the services with that the local environment doesn't have.
  */
 export function composeSettings(config: Config, settings: Record<string, string>): Record<string, string> {
   const missing = COMPOSE_SETTINGS.filter((variable) => !settings[variable]).map(
@@ -113,7 +115,7 @@ export function composeSettings(config: Config, settings: Record<string, string>
   );
   if (missing.length > 0) {
     throw new CliError(
-      `environments.local in ${config.file}: ${missing.join(', ')} missing: the services on this machine run with them (unobase create writes them)`,
+      `${environmentPlace(config, 'local')}: ${missing.join(', ')} missing: the services on this machine run with them (unobase create writes them)`,
     );
   }
   return { UB_S3_PORT: String(urlPort(settings['UB_STORAGE_S3_ENDPOINT'])) };
@@ -134,14 +136,14 @@ export function checkEnvironments(config: Config, db: string): void {
   for (const name of Object.keys(config.environments)) {
     if (name !== 'local' && !folders.includes(name)) {
       throw new CliError(
-        `environments.${name} in ${config.file}, but no db/seeds/${name}/ folder next to it: create it (unobase new seed <name> --env ${name}), or remove the environment`,
+        `${environmentPlace(config, name)}, but no db/seeds/${name}/ folder next to it: create it (unobase new seed <name> --env ${name}), or remove the environment`,
       );
     }
   }
   for (const folder of folders) {
     if (folder !== 'shared' && folder !== 'local' && !config.environments[folder]) {
       throw new CliError(
-        `db/seeds/${folder}/ has no environment in ${config.file}: add environments.${folder}, or remove the folder`,
+        `db/seeds/${folder}/ has no environment: add ${environmentFile(folder)} (or environments.${folder} in ${config.file}), or remove the folder`,
       );
     }
   }
@@ -162,15 +164,28 @@ export function setTopLevel(unobase: string, key: string, value: string): void {
   writeFileSync(file, lines.join('\n'));
 }
 
-/** Adds `environments.<name>` to unobase.yaml, for a new seeds folder; its comments stay. */
-export function addEnvironment(unobase: string, name: string): void {
+/**
+ * Adds an environment, for a new seeds folder, where the project writes them: its own file (unobase-<name>.yaml), or
+ * `environments.<name>` in unobase.yaml if the environments are there (its comments stay). Returns the file written.
+ */
+export function addEnvironment(unobase: string, name: string): string {
   const file = configFile(unobase);
-  const doc = parseDocument(readFileSync(file, 'utf8'));
+  const text = readFileSync(file, 'utf8');
+  const doc = parseDocument(text);
   const listed = doc.get('environments');
   if (listed === undefined || listed === null || listed === '') {
-    doc.set('environments', doc.createNode({ [name]: {} }));
-  } else {
-    doc.setIn(['environments', name], doc.createNode({}));
+    const own = join(unobase, environmentFile(name));
+    // The editor's schema from where unobase.yaml has its own: the environment files'.
+    const schema = text.match(/^# yaml-language-server: \$schema=(.*)config\.schema\.json$/m);
+    const lines = [
+      ...(schema ? [`# yaml-language-server: $schema=${schema[1]}environment.schema.json`] : []),
+      `# The ${name} environment (docs/configuration.md): complete on its own, every value written.`,
+      `# Its seeds: db/seeds/${name}/.`,
+    ];
+    writeFileSync(own, lines.join('\n') + '\n', { flag: 'wx' });
+    return own;
   }
+  doc.setIn(['environments', name], doc.createNode({}));
   writeFileSync(file, doc.toString({ lineWidth: 0 }));
+  return file;
 }

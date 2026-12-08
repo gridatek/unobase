@@ -88,20 +88,20 @@ jobs:
 
 ## 3. The backend's settings
 
-The backend connects with its own account ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm)):
+The backend connects with its own account ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm)), in `unobase/unobase-production.yaml`:
 
 ```yaml
-  production:
-    db:
-      host: ep-example-123456.eu-central-1.aws.neon.tech   # direct, not pooled
-      port: 5432
-      name: myapp
-      app-user: myapp_app
-      app-password: ${MYAPP_DB_APP_PASSWORD}
-      ssl: verify-full
+# unobase/unobase-production.yaml
+db:
+  host: ep-example-123456.eu-central-1.aws.neon.tech   # direct, not pooled
+  port: 5432
+  name: myapp
+  app-user: myapp_app
+  app-password: ${MYAPP_DB_APP_PASSWORD}
+  ssl: verify-full
 ```
 
-- **`db.ssl`**: `verify-full` encrypts and checks the server's certificate against Node's list of authorities; `require` encrypts without checking. `disable`, the default: no TLS, which a hosted database refuses.
+- **`db.ssl`**: `verify-full` encrypts and checks the server's certificate against Node's list of authorities; `require` encrypts without checking. `disable`: no TLS (this machine's database), which a hosted database refuses.
 - At startup the backend checks that the database is up to date and **refuses to start** otherwise ([migrations.md](../migrations.md#startup-check)): a deploy that skipped the migrate job fails loudly instead of running against the wrong tables.
 
 ## Backups

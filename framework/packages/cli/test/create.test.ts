@@ -16,10 +16,14 @@ let root: string;
 /** Every port free: the tests don't depend on what runs on this machine. */
 const FREE = { inUse: () => [] };
 
-/** A copy of what create reads and changes: package.json and the demo's unobase/unobase.yaml. */
+/** A copy of what create reads and changes: package.json and the demo's settings (its ports: unobase-local.yaml). */
 before(() => {
   root = mkdtempSync(join(tmpdir(), 'unobase-create-'));
-  for (const file of ['package.json', 'projects/demo/unobase/unobase.yaml']) {
+  for (const file of [
+    'package.json',
+    'projects/demo/unobase/unobase.yaml',
+    'projects/demo/unobase/unobase-local.yaml',
+  ]) {
     cpSync(join(REPO, file), join(root, file));
   }
 });
@@ -104,8 +108,17 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
   // The backend is backend/: unobase.yaml doesn't say it.
   assert.equal(project.config.backend, undefined);
-  // staging and production: with their seeds folders, complete (their secrets from the deployment).
-  assert.deepEqual(Object.keys(project.config.environments), ['local', 'staging', 'production']);
+  // staging and production: with their seeds folders, complete (their secrets from the deployment). Each environment
+  // in its own file, with the environment files' schema.
+  assert.deepEqual(project.config.sources, {
+    local: 'unobase-local.yaml',
+    production: 'unobase-production.yaml',
+    staging: 'unobase-staging.yaml',
+  });
+  assert.match(
+    read('projects/shop/unobase/unobase-production.yaml'),
+    /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/environment\.schema\.json$/m,
+  );
   assert.match(
     configReport(project, 'production'),
     /Its deployment provides: UB_ENV=production, PORT \(default 8080\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,

@@ -1,6 +1,6 @@
 /**
- * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its unobase.yaml's
- * environments.local (the frontend's, the backend's, the database's, the services'), and changed there by the
+ * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its local environment,
+ * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
  * developer. `unobase create` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
  * one --ports gives.
  *
@@ -125,12 +125,12 @@ export function freeBlock(
 }
 
 /** In the repository: refuses two projects with a port in common (each command, for the project it runs on). */
-export function checkRepositoryPorts(projectDir: string, ports: number[], projectsDir: string, file: string): void {
+export function checkRepositoryPorts(projectDir: string, ports: number[], projectsDir: string, place: string): void {
   const taken = repositoryPorts(projectsDir, projectDir);
   const clashes = ports.filter((port) => taken.has(port));
   if (clashes.length > 0) {
     throw new CliError(
-      `ports ${clashes.join(', ')}: ${taken.get(clashes[0]!)} has them too, so they clash. Change them in environments.local of ${file}.`,
+      `ports ${clashes.join(', ')}: ${taken.get(clashes[0]!)} has them too, so they clash. Change them in ${place}.`,
     );
   }
 }

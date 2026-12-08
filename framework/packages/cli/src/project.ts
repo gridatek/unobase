@@ -1,10 +1,12 @@
 /**
  * A Unobase project (docs/cli.md): a folder with its Unobase folder in it (`unobase/` by default, any name: the one
- * with `unobase.yaml`), like Supabase's `supabase/`: its configuration (`unobase.yaml`, every environment's), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
+ * with `unobase.yaml`), like Supabase's `supabase/`: its configuration (`unobase.yaml`, the environments in it or in their own `unobase-<name>.yaml`), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
  * of the folder is the builder's: backends, frontends.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+
+import { environmentPlace } from '@unobase/core/settings';
 
 import { checkEnvironments, CONFIG_FILES, type Config, localSettings, readConfig } from './config.ts';
 import { checkRepositoryPorts, projectPorts } from './ports.ts';
@@ -120,7 +122,12 @@ export function loadProject(dir: string): Project {
   const env = localSettings(config);
   const root = workspaceRoot(dir);
   if (root && resolve(dir).startsWith(resolve(root, 'projects'))) {
-    checkRepositoryPorts(dir, projectPorts(env), join(root, 'projects'), join(unobase, config.file));
+    checkRepositoryPorts(
+      dir,
+      projectPorts(env),
+      join(root, 'projects'),
+      environmentPlace(config, 'local', (file) => join(unobase, file)),
+    );
   }
   return { dir, unobase, db, name: config.project, config, configFile: join(unobase, config.file), env };
 }

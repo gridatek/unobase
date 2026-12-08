@@ -63,8 +63,8 @@ const numberOf = (block: number) => (block - 10000) / 100;
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
-    // The project's configuration, every environment's.
-    'unobase/unobase.yaml': unobaseYaml(p, backend.dir),
+    // The project's configuration: unobase.yaml, and each environment's file.
+    ...configFiles(p, backend.dir),
     ...(p.layout === 'repository'
       ? { 'unobase/project.json': nxUnobaseProject(p) }
       : {
@@ -185,63 +185,24 @@ function addWorkspace(root: string, workspace: string): string {
 }
 
 /**
- * The project's configuration: unobase/unobase.yaml, committed. Every value written, in every environment: the code has
- * none of its own. local: this machine's (made-up accounts, its ports); staging and production: their secrets as
- * ${NAME} the deployment provides.
+ * The project's configuration, committed: unobase/unobase.yaml (the project) and one file per environment,
+ * unobase-<name>.yaml (as Spring Boot's application-<profile>.yaml). Every value written, in every environment: the
+ * code has none of its own. local: this machine's (made-up accounts, its ports); staging and production: their secrets
+ * as ${NAME} the deployment provides.
  */
-export function unobaseYaml(p: NewProject, backendDir = DEFAULT_BACKEND.dir): string {
-  const schema =
-    p.layout === 'repository'
-      ? '../../../framework/packages/cli/config.schema.json'
-      : '../node_modules/@unobase/cli/config.schema.json';
-  const prefix = p.id.toUpperCase();
-  const title = p.name
-    .split('-')
-    .map((word) => word[0]!.toUpperCase() + word.slice(1))
-    .join(' ');
-  // What every environment runs with, the same unless changed: the limits and the background work.
-  const common = `    realtime:
-      retention-hours: 24          # events kept for clients to resume
-    jobs:
-      concurrency: 2               # jobs run at once by each backend
-      retention-days: 7            # done and failed jobs kept
+export function configFiles(p: NewProject, backendDir = DEFAULT_BACKEND.dir): Record<string, string> {
+  const schemas = p.layout === 'repository' ? '../../../framework/packages/cli' : '../node_modules/@unobase/cli';
+  const header = (lines: string) =>
+    `# yaml-language-server: $schema=${schemas}/environment.schema.json
+${lines}# Your editor completes and checks it (the schema above; VS Code: the YAML extension). A value may come from a
+# variable: \${NAME}, or \${NAME:default}. A UB_ variable wins over its key: storage.s3.bucket is UB_STORAGE_S3_BUCKET.
+
 `;
-  const environment = (name: string) => {
-    const url = `https://${name === 'production' ? '' : `${name}.`}${p.name}.example.com`;
-    return `  ${name}:
-    app-url: ${url}
-    backend-url: ${url}
-    server:
-      port: \${PORT:8080}           # the platform's PORT, if it gives one
-    db:
-      host: db.example.com
-      port: 5432
-      name: ${p.id}
-      app-user: ${p.id}_app
-      app-password: \${${prefix}_DB_APP_PASSWORD}
-      migration-user: ${p.id}_owner
-      migration-password: \${${prefix}_DB_MIGRATION_PASSWORD}
-      ssl: require
-      pool-size: 10
-    auth:
-      mode: default
-      secret: \${${prefix}_AUTH_SECRET}
-      cookie-secure: true
-      rate-limit: true
-      password-login: true
-    # No smtp: emails are written to the log. With one: email.from, smtp.host, port, username, password, security.
-    storage:
-      type: local
-      max-file-size-mb: 10
-      local:
-        path: data/storage
-${common}`;
-  };
-  return `# yaml-language-server: $schema=${schema}
-# ${p.name}'s configuration (${DOCS}/configuration.md): one block per environment, each complete on its own, every
-# value written (the code has none). Your editor completes and checks it (the schema above; VS Code: the YAML extension).
-# A value may come from a variable: \${NAME}, or \${NAME:default}. Secrets always do: never a secret in this file.
-# A UB_ variable wins over its key, by name: storage.s3.bucket is UB_STORAGE_S3_BUCKET.
+  return {
+    'unobase/unobase.yaml': `# yaml-language-server: $schema=${schemas}/config.schema.json
+# ${p.name} (${DOCS}/configuration.md). Each environment is in its own file next to this one, unobase-<name>.yaml,
+# complete on its own and named like its db/seeds/<name>/ folder; the backend runs with the one UB_ENV names. All in
+# this file works too: environments: { local: …, production: … }.
 
 project: ${p.name}
 ${
@@ -250,64 +211,114 @@ ${
     : `# The backend unobase dev runs.
 backend: ${backendDir}
 `
+}`,
+    'unobase/unobase-local.yaml': localYaml(p, header),
+    'unobase/unobase-staging.yaml': deployedYaml(p, 'staging', header),
+    'unobase/unobase-production.yaml': deployedYaml(p, 'production', header),
+  };
 }
-# Each environment is named like its db/seeds/<name>/ folder. The backend runs with the one UB_ENV names.
-environments:
-  # This machine: every value the backend and its services (Docker Compose) run with: made-up accounts, never a
-  # deployment's. Its ports: unobase create chose free ones, change any (two projects never share one).
-  local:
-    app-url: http://localhost:${port(p, 0)}        # your frontend
-    backend-url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
-    cors-origins: [http://localhost:${port(p, 0)}]
-    server:
-      port: ${port(p, 1)}
-    db:
-      host: localhost
-      port: ${port(p, 2)}
-      name: ${p.id}
-      app-user: ${p.id}_app
-      app-password: ${p.id}_app_local
-      migration-user: ${p.id}_owner
-      migration-password: ${p.id}_owner_local
-      ssl: disable
-      pool-size: 10
-    auth:
-      mode: default
-      secret: ${p.id}_local_auth_secret_not_for_production
-      cookie-secure: false                      # plain HTTP here
-      rate-limit: true
-      password-login: true
-      # require-verified-email: true            # no session before the email address is confirmed
-    email:
-      from: ${title} <no-reply@${p.name}.localhost>
-      smtp:
-        host: localhost                         # Mailpit
-        port: ${port(p, 6)}
-        security: none
-    storage:
-      type: local                               # or s3 (here: RustFS)
-      max-file-size-mb: 10
-      local:
-        path: data/storage
-      s3:
-        endpoint: http://localhost:${port(p, 3)}  # RustFS
-        region: us-east-1
-        bucket: ${p.name}
-        public-bucket: ${p.name}-public
-        access-key: ${p.id}_s3_local
-        secret-key: ${p.id}_s3_local_secret
-        path-style: true
-        create-bucket: true
-${common}    services:                                   # this machine's other services
-      s3-console: ${port(p, 4)}
-      mailpit: ${port(p, 5)}                      # its page, the emails
-      keycloak: ${port(p, 7)}
-      admin: ${port(p, 8)}                        # unobase admin
 
-  # Deployed: only what is written here. Replace the example.com addresses; the deployment provides the \${…}
-  # variables (unobase config --env <name> lists them, ${DOCS}/deployment.md).
-${environment('staging')}
-${environment('production')}`;
+/** What every environment runs with, the same unless changed: the limits and the background work. */
+const COMMON = `realtime:
+  retention-hours: 24          # events kept for clients to resume
+jobs:
+  concurrency: 2               # jobs run at once by each backend
+  retention-days: 7            # done and failed jobs kept
+`;
+
+/** This machine: every value the backend and its services run with. */
+function localYaml(p: NewProject, header: (lines: string) => string): string {
+  const title = p.name
+    .split('-')
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(' ');
+  return `${header(`# ${p.name} on this machine (${DOCS}/configuration.md): every value the backend and its services (Docker
+# Compose) run with, made-up accounts, never a deployment's. Its ports: unobase create chose free ones, change any (two
+# projects never share one).
+`)}app-url: http://localhost:${port(p, 0)}        # your frontend
+backend-url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
+cors-origins: [http://localhost:${port(p, 0)}]
+server:
+  port: ${port(p, 1)}
+db:
+  host: localhost
+  port: ${port(p, 2)}
+  name: ${p.id}
+  app-user: ${p.id}_app
+  app-password: ${p.id}_app_local
+  migration-user: ${p.id}_owner
+  migration-password: ${p.id}_owner_local
+  ssl: disable
+  pool-size: 10
+auth:
+  mode: default
+  secret: ${p.id}_local_auth_secret_not_for_production
+  cookie-secure: false                      # plain HTTP here
+  rate-limit: true
+  password-login: true
+  # require-verified-email: true            # no session before the email address is confirmed
+email:
+  from: ${title} <no-reply@${p.name}.localhost>
+  smtp:
+    host: localhost                         # Mailpit
+    port: ${port(p, 6)}
+    security: none
+storage:
+  type: local                               # or s3 (here: RustFS)
+  max-file-size-mb: 10
+  local:
+    path: data/storage
+  s3:
+    endpoint: http://localhost:${port(p, 3)}  # RustFS
+    region: us-east-1
+    bucket: ${p.name}
+    public-bucket: ${p.name}-public
+    access-key: ${p.id}_s3_local
+    secret-key: ${p.id}_s3_local_secret
+    path-style: true
+    create-bucket: true
+${COMMON}services:                                   # this machine's other services
+  s3-console: ${port(p, 4)}
+  mailpit: ${port(p, 5)}                      # its page, the emails
+  keycloak: ${port(p, 7)}
+  admin: ${port(p, 8)}                        # unobase admin
+`;
+}
+
+/** A deployment: only what is written; its secrets as ${NAME}. */
+function deployedYaml(p: NewProject, name: string, header: (lines: string) => string): string {
+  const prefix = p.id.toUpperCase();
+  const url = `https://${name === 'production' ? '' : `${name}.`}${p.name}.example.com`;
+  return `${header(`# ${p.name}'s ${name} (${DOCS}/configuration.md): only what is written here. Replace the example.com addresses;
+# the deployment provides the \${…} variables (unobase config --env ${name} lists them, ${DOCS}/deployment.md). Never a
+# secret in this file.
+`)}app-url: ${url}
+backend-url: ${url}
+server:
+  port: \${PORT:8080}           # the platform's PORT, if it gives one
+db:
+  host: db.example.com
+  port: 5432
+  name: ${p.id}
+  app-user: ${p.id}_app
+  app-password: \${${prefix}_DB_APP_PASSWORD}
+  migration-user: ${p.id}_owner
+  migration-password: \${${prefix}_DB_MIGRATION_PASSWORD}
+  ssl: require
+  pool-size: 10
+auth:
+  mode: default
+  secret: \${${prefix}_AUTH_SECRET}
+  cookie-secure: true
+  rate-limit: true
+  password-login: true
+# No smtp: emails are written to the log. With one: email.from, smtp.host, port, username, password, security.
+storage:
+  type: local
+  max-file-size-mb: 10
+  local:
+    path: data/storage
+${COMMON}`;
 }
 
 /** A `unobase` command as an Nx target, run in the project's folder. */
@@ -358,7 +369,7 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
-- Your frontend: http://localhost:${port(p, 0)} is expected (\`ports\` in \`unobase/unobase.yaml\` changes them); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
+- Your frontend: http://localhost:${port(p, 0)} is expected (\`unobase/unobase-local.yaml\` has the ports); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
 
 ## Add to it
 

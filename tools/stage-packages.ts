@@ -51,10 +51,11 @@ const dirOf = (name: Name) => join(ROOT, relativeDir(name));
 /** What each package has besides its compiled JavaScript: [from the repository, to the package]. */
 const EXTRAS: Partial<Record<Name, [string, string][]>> = {
   core: [[join(dirOf('core'), 'sql'), 'sql']],
-  // The services of every project (compose.yaml), which the unobase command runs; the schema of unobase.yaml.
+  // The services of every project (compose.yaml), which the unobase command runs; the schemas of unobase.yaml and unobase-<name>.yaml.
   cli: [
     [join(dirOf('cli'), 'compose'), 'compose'],
     [join(dirOf('cli'), 'config.schema.json'), 'config.schema.json'],
+    [join(dirOf('cli'), 'environment.schema.json'), 'environment.schema.json'],
   ],
   openapi: [[join(dirOf('openapi'), 'spec'), 'spec']],
   // The admin frontend's build (nx build admin-frontend, below), which the admin piece serves at /admin/.

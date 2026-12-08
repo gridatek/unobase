@@ -1,13 +1,13 @@
 /**
- * The project's configuration (docs/configuration.md): `unobase.yaml`, in its Unobase folder (`unobase/` by default).
- * One block per environment, complete on its own (nothing shared), by topic in lowercase:
+ * The project's configuration (docs/configuration.md): `unobase.yaml`, in its Unobase folder (`unobase/` by default),
+ * and each environment's file next to it, `unobase-<name>.yaml` (or its block in unobase.yaml, `environments.<name>`).
+ * Each environment complete on its own (nothing shared), by topic in lowercase:
  *
- *     environments:
- *       production:
- *         app-url: https://shop.example.com
- *         db:
- *           host: db.example.com
- *           app-password: ${SHOP_DB_APP_PASSWORD}
+ *     # unobase-production.yaml
+ *     app-url: https://shop.example.com
+ *     db:
+ *       host: db.example.com
+ *       app-password: ${SHOP_DB_APP_PASSWORD}
  *
  * Each key has one environment variable, by a rule: `UB_` + the key in uppercase, dots and dashes as underscores
  * (`storage.s3.bucket`: `UB_STORAGE_S3_BUCKET`). A variable wins over the file. `${NAME}` and `${NAME:default}` take a
@@ -15,7 +15,7 @@
  *
  * The catalog below lists every setting: the backend reads them, the editor schema and the docs come from it.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { parse } from 'yaml';
@@ -49,7 +49,7 @@ export interface Setting {
   maximum?: number;
   /** What it does, for the editor and the docs. */
   description: string;
-  /** Only in environments.local: a service on this machine, not the backend's. */
+  /** Only in the local environment: a service on this machine, not the backend's. */
   local?: boolean;
 }
 
@@ -293,6 +293,15 @@ export const CONFIG_FILE = 'unobase.yaml';
 /** The names read: one of them, never both. */
 export const CONFIG_FILES = [CONFIG_FILE, 'unobase.yml'] as const;
 
+/**
+ * An environment written in its own file, next to unobase.yaml: `unobase-<name>.yaml` (or `.yml`), as Spring Boot's
+ * `application-<profile>.yaml`. Its settings at the top, the same keys as an `environments.<name>` block.
+ */
+export const ENVIRONMENT_FILE = /^unobase-(.*)\.ya?ml$/;
+
+/** The name of an environment's own file. */
+export const environmentFile = (name: string): string => `unobase-${name}.yaml`;
+
 /** An environment's name: lowercase letters, digits and dashes, a folder name on every system. */
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
 const PROJECT_NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
@@ -308,6 +317,18 @@ export interface ProjectFile {
   apiTypes?: { out?: string; name?: string; endpoints?: string };
   /** Each environment's settings as written, by name. */
   environments: Record<string, Record<string, unknown>>;
+  /** Where each environment is written, by name: unobase.yaml (its `environments.<name>`) or its own file. */
+  sources: Record<string, string>;
+}
+
+/**
+ * Where an environment is written, for messages: `environments.staging in unobase.yaml`, or `unobase-staging.yaml`.
+ *
+ * @param path how a file is named (its folder added, for one)
+ */
+export function environmentPlace(project: ProjectFile, name: string, path = (file: string) => file): string {
+  const source = project.sources[name] ?? project.file;
+  return source === project.file ? `environments.${name} in ${path(source)}` : path(source);
 }
 
 const isMap = (value: unknown): value is Record<string, unknown> =>
@@ -322,26 +343,43 @@ const empty = (value: unknown) => value === undefined || value === null || value
  */
 export const parseProjectText = (text: string): unknown => parse(text, { schema: 'failsafe' });
 
-/** Reads and checks a project's unobase.yaml; a ConfigError naming the file and the problems. */
+/**
+ * Reads and checks a project's unobase.yaml, and the environments' own files next to it (unobase-<name>.yaml); a
+ * ConfigError naming the files and the problems.
+ */
 export function readProjectFile(path: string): ProjectFile {
-  let data: unknown;
-  try {
-    data = parseProjectText(readFileSync(path, 'utf8'));
-  } catch (e) {
-    throw new ConfigError([`${path}: ${(e as Error).message}`]);
-  }
-  return checkProjectFile(data, path);
+  const read = (file: string): unknown => {
+    try {
+      return parseProjectText(readFileSync(file, 'utf8'));
+    } catch (e) {
+      throw new ConfigError([`${file}: ${(e as Error).message}`]);
+    }
+  };
+  const data = read(path);
+  const files = readdirSync(dirname(path))
+    .filter((name) => ENVIRONMENT_FILE.test(name))
+    .sort()
+    .map((file) => ({ file, data: read(join(dirname(path), file)) }));
+  return checkProjectFile(data, path, files);
 }
 
-/** The parsed file, checked: unknown keys are refused, so a typo can't go unnoticed. */
-export function checkProjectFile(data: unknown, path: string): ProjectFile {
+/**
+ * The parsed files, checked: unknown keys are refused, so a typo can't go unnoticed.
+ *
+ * @param files the environments' own files, by name (unobase-<name>.yaml), parsed
+ */
+export function checkProjectFile(
+  data: unknown,
+  path: string,
+  files: readonly { file: string; data: unknown }[] = [],
+): ProjectFile {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, environments…`]);
   const known = ['project', 'backend', 'api-types', 'environments'];
   for (const key of Object.keys(data)) {
     if (key === 'ports') {
-      fail('ports: each port is written in environments.local now (server.port, db.port, services…)');
+      fail('ports: each port is written in the local environment now (server.port, db.port, services…)');
     } else if (!known.includes(key)) {
       fail(`unknown key "${key}" (known: ${known.join(', ')})`);
     }
@@ -365,6 +403,24 @@ export function checkProjectFile(data: unknown, path: string): ProjectFile {
     }
   }
   const environments: Record<string, Record<string, unknown>> = {};
+  const sources: Record<string, string> = {};
+  const file = basename(path);
+  // One environment's settings, written in `source`; `say` names a problem in it, of one of its keys if `keyed`.
+  const add = (name: string, value: unknown, source: string, say: (problem: string, keyed?: boolean) => void) => {
+    if (sources[name] !== undefined) {
+      say(`the ${name} environment is in ${sources[name]} too: write it in one place`);
+      return;
+    }
+    const block = empty(value) ? {} : value;
+    if (!isMap(block)) {
+      say('must be a map of settings (app-url, db, auth…)');
+      return;
+    }
+    for (const problem of flatten(block).problems) say(problem, true);
+    if (name !== 'local' && !empty(block['services'])) say("services: local only (this machine's services)", true);
+    environments[name] = block;
+    sources[name] = source;
+  };
   const listed = empty(data['environments']) ? {} : data['environments'];
   if (!isMap(listed)) fail('environments must be a map: one key per environment');
   else {
@@ -373,17 +429,17 @@ export function checkProjectFile(data: unknown, path: string): ProjectFile {
         fail(`environments.${name}: an environment is named like its db/seeds/<name>/ folder (not shared)`);
         continue;
       }
-      const block = empty(value) ? {} : value;
-      if (!isMap(block)) {
-        fail(`environments.${name} must be a map of settings (app-url, db, auth…)`);
-        continue;
-      }
-      for (const problem of flatten(block).problems) fail(`environments.${name}.${problem}`);
-      if (name !== 'local' && !empty(block['services'])) {
-        fail(`environments.${name}.services: local only (this machine's services)`);
-      }
-      environments[name] = block;
+      add(name, value, file, (problem, keyed) => fail(`environments.${name}${keyed ? '.' : ': '}${problem}`));
     }
+  }
+  for (const { file: own, data: value } of files) {
+    const say = (problem: string) => problems.push(`${join(dirname(path), own)}: ${problem}`);
+    const name = own.match(ENVIRONMENT_FILE)![1]!;
+    if (!ENVIRONMENT_NAME.test(name) || name === 'shared') {
+      say("an environment's file is unobase-<name>.yaml, named like its db/seeds/<name>/ folder (not shared)");
+      continue;
+    }
+    add(name, value, own, say);
   }
   if (problems.length > 0) throw new ConfigError(problems);
   return {
@@ -392,6 +448,7 @@ export function checkProjectFile(data: unknown, path: string): ProjectFile {
     ...(backend ? { backend: backend as string } : {}),
     ...(apiTypes ? { apiTypes: { ...(apiTypes as ProjectFile['apiTypes']) } } : {}),
     environments,
+    sources,
   };
 }
 
@@ -482,7 +539,8 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
   if (!block) {
     const known = Object.keys(project.environments);
     throw new ConfigError([
-      `no environment "${name}" in ${project.file}` + (known.length ? ` (${known.join(', ')})` : ' (no environments)'),
+      `no environment "${name}": no environments.${name} in ${project.file}, no ${environmentFile(name)} next to it` +
+        (known.length ? ` (${known.join(', ')})` : ' (no environments)'),
     ]);
   }
   const { variables } = flatten(block);
@@ -493,7 +551,7 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
         const given = env[ref];
         if (given !== undefined && given !== '') return given;
         if (fallback !== undefined) return fallback;
-        problems.push(`${label(variable)}: \${${ref}} is not set (environments.${name} in ${project.file})`);
+        problems.push(`${label(variable)}: \${${ref}} is not set (${environmentPlace(project, name)})`);
         return '';
       });
     }
@@ -560,13 +618,25 @@ export function configSchema(): Record<string, unknown> {
       },
       environments: {
         description:
-          "Each environment's settings, complete on its own: every value written, none added. Named like its db/seeds/<name>/ folder.",
+          "Each environment's settings, complete on its own: every value written, none added. Named like its db/seeds/<name>/ folder. Or in its own file next to this one: unobase-<name>.yaml.",
         type: ['object', 'null'],
         propertyNames: { pattern: ENVIRONMENT_NAME.source, not: { const: 'shared' } },
         properties: { local: blockSchema(true) },
         additionalProperties: blockSchema(false),
       },
     },
+  };
+}
+
+/** The JSON schema of an environment's own file, unobase-<name>.yaml (environment.schema.json): its settings. */
+export function environmentSchema(): Record<string, unknown> {
+  return {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    $id: 'https://github.com/klagrida/unobase/blob/main/framework/packages/cli/environment.schema.json',
+    title: 'unobase-<name>.yaml',
+    description:
+      "One environment's settings, in its own file next to unobase.yaml (docs/configuration.md): complete on its own, every value written. A value may take a variable's: ${NAME} or ${NAME:default}.",
+    ...blockSchema(true),
   };
 }
 

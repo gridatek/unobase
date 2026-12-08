@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   checkProjectFile,
   configSchema,
+  environmentSchema,
   environmentVariables,
   readProjectFile,
   settingsTable,
@@ -107,14 +108,26 @@ test('unobase.yaml changed by commands: backend, a new environment, its comments
     const updated = config(text);
     assert.equal(updated.backend, 'api-server');
     assert.deepEqual(Object.keys(updated.environments), ['local', 'qa']);
+    // The environments in their own files: a new one too, with the environment files' schema.
+    writeFileSync(
+      file,
+      '# yaml-language-server: $schema=../node_modules/@unobase/cli/config.schema.json\nproject: shop\n',
+    );
+    assert.equal(addEnvironment(dir, 'staging'), join(dir, 'unobase-staging.yaml'));
+    assert.match(
+      readFileSync(join(dir, 'unobase-staging.yaml'), 'utf8'),
+      /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/environment\.schema\.json\n# The staging environment /,
+    );
+    assert.deepEqual(readProjectFile(file).sources, { staging: 'unobase-staging.yaml' });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("config.schema.json and docs/configuration.md's table: the catalog's, up to date (node tools/config-reference.ts)", () => {
-  const file = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'config.schema.json'), 'utf8'));
-  assert.deepEqual(file, configSchema());
+test("the schemas and docs/configuration.md's table: the catalog's, up to date (node tools/config-reference.ts)", () => {
+  const schema = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, '..', name), 'utf8'));
+  assert.deepEqual(schema('config.schema.json'), configSchema());
+  assert.deepEqual(schema('environment.schema.json'), environmentSchema());
   const docs = readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'docs', 'configuration.md'), 'utf8');
   assert.ok(
     docs.includes(`<!-- settings-table:start -->
