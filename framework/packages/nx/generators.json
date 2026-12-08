@@ -4,7 +4,12 @@
     "init": {
       "factory": "./src/generators/init.ts",
       "schema": "./generators/init.schema.json",
-      "description": "Registers @unobase/nx in nx.json: each unobase/ folder becomes an Nx project (nx add @unobase/nx runs it)."
+      "description": "Registers @unobase/nx in nx.json and adds @unobase/cli if missing (nx add @unobase/nx runs it)."
+    },
+    "project": {
+      "factory": "./src/generators/project.ts",
+      "schema": "./generators/project.schema.json",
+      "description": "A project's unobase/ folder, from the workspace's root: runs unobase init in the folder."
     }
   }
 }

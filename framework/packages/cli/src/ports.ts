@@ -4,11 +4,12 @@
  * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
  * one --ports gives.
  *
- * A block is free when no other project of the repository uses one of its ports, and none is in use on this machine.
+ * A block is free when no other project of the repository (or of the monorepo around it: Nx, Turborepo, workspaces)
+ * uses one of its ports, and none is in use on this machine.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import { readProjectFile } from '@unobase/core/settings';
 
@@ -94,6 +95,60 @@ export function repositoryPorts(projectsDir: string, except?: string): Map<numbe
       }
     }
   }
+  return taken;
+}
+
+/**
+ * The monorepo around `dir`: the nearest folder above it with nx.json, turbo.json, pnpm-workspace.yaml, or a
+ * package.json with workspaces; null if none.
+ */
+export function monorepoRoot(dir: string): string | null {
+  for (let current = dirname(resolve(dir)); ; current = dirname(current)) {
+    if (['nx.json', 'turbo.json', 'pnpm-workspace.yaml'].some((name) => existsSync(join(current, name))))
+      return current;
+    const pkg = join(current, 'package.json');
+    if (existsSync(pkg)) {
+      try {
+        if ((JSON.parse(readFileSync(pkg, 'utf8')) as { workspaces?: unknown }).workspaces) return current;
+      } catch {
+        // Not JSON: not a workspace's.
+      }
+    }
+    if (dirname(current) === current) return null;
+  }
+}
+
+/**
+ * The ports of the Unobase projects in the monorepo `root`: each folder with a unobase.yaml (six levels down at most;
+ * not node_modules, nor hidden folders). Port → the project's folder, from the root.
+ */
+export function monorepoPorts(root: string): Map<number, string> {
+  const taken = new Map<number, string>();
+  const visit = (dir: string, depth: number) => {
+    const file = CONFIG_FILES.map((name) => join(dir, name)).find((f) => existsSync(f));
+    if (file) {
+      try {
+        const project = relative(root, dirname(dir)).replaceAll('\\', '/') || '.';
+        for (const port of projectPorts(localSettings(readProjectFile(file), {}))) taken.set(port, project);
+      } catch {
+        // Not readable: its own commands say why.
+      }
+      return;
+    }
+    if (depth === 0) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+        visit(join(dir, entry.name), depth - 1);
+      }
+    }
+  };
+  visit(root, 6);
   return taken;
 }
 

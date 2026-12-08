@@ -61,10 +61,12 @@ Tested as builders get it by [unobase-tests](https://github.com/klagrida/unobase
 **`@unobase/nx`, an Nx plugin:** each project's Unobase folder, the folder with `unobase.yaml`, is an Nx project, `<project>-unobase`, whose targets are the `unobase` commands (inferred tasks: no `project.json` to write or keep up to date; a new version of the plugin changes them all).
 
 ```bash
-npx nx add @unobase/nx                      # installs it, and registers it in nx.json (its init generator)
-cd apps/shop && npx unobase init            # apps/shop/unobase/: the Nx project shop-unobase
+npx nx add @unobase/nx                      # installs it, registers it in nx.json, adds @unobase/cli if missing
+npx nx g @unobase/nx:project apps/shop      # from the root: apps/shop/unobase/ (unobase init), the Nx project shop-unobase
 npx nx run shop-unobase:up
 ```
+
+**`nx g @unobase/nx:project <folder>`** runs `unobase init` in the folder (made if missing), from the workspace's root: the same files, written by the `unobase` command, with its options (`--name`, `--ports`). It registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` does the same.
 
 | Target | Runs, in the project's folder (the one above `unobase/`) |
 |---|---|
@@ -77,6 +79,7 @@ npx nx run shop-unobase:up
 - **Target names** are the plugin's options in `nx.json`: `{ "plugin": "@unobase/nx", "options": { "upTargetName": "db-up" } }` (`upTargetName`, `downTargetName`, `migrateTargetName`, `dbResetTargetName`, `adminTargetName`, `configTargetName`, `apiTypesTargetName`, `apiTypesCheckTargetName`).
 - **Your backend depends on it**, so that `nx affected` sees a change to the SQL or the settings: `"implicitDependencies": ["shop-unobase"]` in the backend's `project.json` (or `nx.implicitDependencies` in its `package.json`). Its dev target can start the services first: `"dependsOn": ["shop-unobase:up"]`.
 - **`unobase init` doesn't touch `nx.json`:** in an Nx workspace without the plugin, it prints `nx add @unobase/nx`.
+- **Ports:** each project of the workspace gets its own block: `unobase init` skips the ports of every other `unobase/` folder in the monorepo ([configuration.md](configuration.md#ports)).
 - **Nx 24.1 and later** (the version tested); `@nx/devkit` and `yaml` are its peer dependencies. This repository uses it for its examples (`demo-unobase`…).
 
 ## Creating SQL files

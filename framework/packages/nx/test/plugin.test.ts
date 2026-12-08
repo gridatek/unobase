@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { readNxJson, updateNxJson } from '@nx/devkit';
+import { readJson, readNxJson, updateNxJson } from '@nx/devkit';
 import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 
 import { initGenerator } from '../src/generators/init.ts';
+import { projectGenerator, unobaseInit } from '../src/generators/project.ts';
 import { createNodes, createNodesV2, type UnobaseNxOptions } from '../src/index.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'unobase-nx-'));
@@ -79,4 +80,44 @@ test('nx add runs init: the plugin registered in nx.json, once', async () => {
   updateNxJson(configured, { ...nxJson, plugins: [{ plugin: '@unobase/nx', options: { upTargetName: 'db-up' } }] });
   await initGenerator(configured, { skipFormat: true });
   assert.deepEqual(readNxJson(configured)!.plugins, [{ plugin: '@unobase/nx', options: { upTargetName: 'db-up' } }]);
+});
+
+test("init adds @unobase/cli at the plugin's version when the workspace doesn't have it", async () => {
+  const version = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')).version;
+  const tree = createTreeWithEmptyWorkspace();
+  await initGenerator(tree, { skipFormat: true });
+  assert.equal(readJson(tree, 'package.json').devDependencies['@unobase/cli'], `^${version}`);
+  // Already there: its version kept.
+  const pinned = createTreeWithEmptyWorkspace();
+  pinned.write('package.json', JSON.stringify({ name: 'ws', devDependencies: { '@unobase/cli': '0.5.0' } }));
+  await initGenerator(pinned, { skipFormat: true });
+  assert.equal(readJson(pinned, 'package.json').devDependencies['@unobase/cli'], '0.5.0');
+});
+
+test('nx g @unobase/nx:project: registers the plugin, then runs unobase init in the folder (refused when it has one)', async () => {
+  const tree = createTreeWithEmptyWorkspace();
+  const callback = await projectGenerator(tree, { directory: './packages/shop/', skipFormat: true });
+  assert.equal(typeof callback, 'function');
+  assert.ok(readNxJson(tree)!.plugins!.includes('@unobase/nx'));
+  tree.write('packages/billing/unobase/unobase.yaml', 'project: billing\n');
+  await assert.rejects(
+    projectGenerator(tree, { directory: 'packages/billing' }),
+    /packages\/billing\/unobase already exists/,
+  );
+  await assert.rejects(projectGenerator(tree, { directory: '../outside' }), /a folder in the workspace/);
+});
+
+test('unobaseInit: the unobase command makes the folder and its unobase/', () => {
+  // A workspace inside this package: Node finds @unobase/cli from it (this repository's).
+  const workspace = mkdtempSync(join(import.meta.dirname, 'tmp-'));
+  try {
+    writeFileSync(join(workspace, 'package.json'), '{ "name": "ws", "private": true }');
+    unobaseInit(workspace, 'packages/shop', { name: 'shop', ports: '10700' });
+    const yaml = readFileSync(join(workspace, 'packages/shop/unobase/unobase.yaml'), 'utf8');
+    assert.match(yaml, /^project: shop$/m);
+    assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase-local.yaml'), 'utf8'), /10701/);
+    assert.ok(existsSync(join(workspace, 'packages/shop/unobase/db')));
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
 });

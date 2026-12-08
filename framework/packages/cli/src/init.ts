@@ -11,7 +11,16 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 
 import { CliError, UNOBASE, unobaseFolder, workspaceRoot } from './project.ts';
-import { checkBlock, FIRST_BLOCK, freeBlock, parseBlock, type PortsInUse, repositoryPorts } from './ports.ts';
+import {
+  checkBlock,
+  FIRST_BLOCK,
+  freeBlock,
+  monorepoPorts,
+  monorepoRoot,
+  parseBlock,
+  type PortsInUse,
+  repositoryPorts,
+} from './ports.ts';
 import { DOCS, type Layout, type NewProject, port } from './template.ts';
 
 export { type Layout, type NewProject, VERSION } from './template.ts';
@@ -68,10 +77,16 @@ export function init(dir: string, options: InitOptions = {}): InitResult {
   if (existsSync(unobase)) throw new CliError(`${unobase} exists already: move it away, or choose another folder.`);
   const name = options.name ?? defaultName(dir);
 
-  // In the Unobase repository (projects/<name>): its ports after the other projects'.
+  // In the Unobase repository (projects/<name>): its ports after the other projects'. In a monorepo (Nx, Turborepo,
+  // workspaces): none of the other Unobase projects' ports.
   const root = workspaceRoot(dir);
   const inRepository = root !== null && dirname(dir) === join(root, 'projects');
-  const taken = inRepository ? repositoryPorts(join(root, 'projects')) : new Map<number, string>();
+  const monorepo = inRepository ? null : monorepoRoot(dir);
+  const taken = inRepository
+    ? repositoryPorts(join(root, 'projects'))
+    : monorepo
+      ? monorepoPorts(monorepo)
+      : new Map<number, string>();
   let block: number;
   if (options.ports) {
     block = parseBlock(options.ports);
