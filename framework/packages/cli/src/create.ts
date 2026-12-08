@@ -17,7 +17,7 @@ import {
   projectVersions,
   withVersions,
 } from './backend.ts';
-import { addToYaml, at, catalogFile } from './catalog.ts';
+import { addToBunWorkspaces, addToYaml, at, usesCatalog } from './catalog.ts';
 import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
 import { CliError } from './project.ts';
 import { checkBlock, FIRST_BLOCK, freeBlock, parseBlock, type PortsInUse, repositoryPorts } from './ports.ts';
@@ -71,7 +71,8 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
           'package.json': rootPackage(p, backend),
           // Yarn's own files: its install state, its cache when local.
           '.gitignore': `node_modules/\ndist/\n${p.packageManager.name === 'yarn' ? '.yarn/\n' : ''}`,
-          // pnpm's workspaces are in their own file, not in package.json; pnpm's and Yarn's catalog has the versions.
+          // pnpm's workspaces are in their own file, not in package.json; pnpm's, Yarn's and Bun's catalog has the
+          // versions (Bun's in package.json).
           ...(p.packageManager.name === 'pnpm'
             ? {
                 'pnpm-workspace.yaml': addToYaml(PNPM_WORKSPACE, { workspace: backend.dir, catalog: catalog(backend) })
@@ -378,8 +379,8 @@ $$;
 
 /**
  * A standalone project's package.json: its backend is a workspace, and the unobase command a dev tool. It has the
- * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions"). npm's and Yarn's
- * workspaces are here, pnpm's in pnpm-workspace.yaml; with pnpm and Yarn, `packageManager` says which.
+ * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions"). npm's, Yarn's and
+ * Bun's workspaces are here, pnpm's in pnpm-workspace.yaml; with all but npm, `packageManager` says which.
  */
 /** What a standalone project's root has: the backend's @unobase packages and libraries, and its dev tools. */
 function rootVersions(backend: BackendChoice) {
@@ -394,7 +395,7 @@ function rootVersions(backend: BackendChoice) {
   };
 }
 
-/** pnpm's and Yarn's catalog: every version the root has. */
+/** pnpm's, Yarn's and Bun's catalog: every version the root has. */
 function catalog(backend: BackendChoice): Record<string, string> {
   const { dependencies, devDependencies } = rootVersions(backend);
   return { ...dependencies, ...devDependencies };
@@ -403,8 +404,11 @@ function catalog(backend: BackendChoice): Record<string, string> {
 function rootPackage(p: NewProject, backend: BackendChoice): string {
   const pm = p.packageManager;
   const versions = rootVersions(backend);
-  // With a catalog (pnpm, Yarn), every version is there: the root lists catalog:.
-  const spec = (wanted: Record<string, string>) => (catalogFile(pm) ? at(wanted, 'catalog:') : wanted);
+  // With a catalog (pnpm, Yarn, Bun), every version is there: the root lists catalog:.
+  const spec = (wanted: Record<string, string>) => (usesCatalog(pm) ? at(wanted, 'catalog:') : wanted);
+  // Bun's workspaces have its catalog too.
+  const bun: { workspaces?: string[] } = {};
+  if (pm.name === 'bun') addToBunWorkspaces(bun, { workspace: backend.dir, catalog: catalog(backend) });
   return (
     JSON.stringify(
       {
@@ -414,7 +418,7 @@ function rootPackage(p: NewProject, backend: BackendChoice): string {
         type: 'module',
         engines: { node: '>=26' },
         ...(pm.name === 'npm' ? {} : { packageManager: `${pm.name}@${versionOf(pm.name, pm.version)}` }),
-        ...(pm.name === 'pnpm' ? {} : { workspaces: [backend.dir] }),
+        ...(pm.name === 'pnpm' ? {} : pm.name === 'bun' ? bun : { workspaces: [backend.dir] }),
         scripts: { dev: 'unobase dev', typecheck: `tsc -p ${backend.dir}` },
         dependencies: spec(versions.dependencies),
         devDependencies: spec(versions.devDependencies),

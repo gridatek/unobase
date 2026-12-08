@@ -241,6 +241,27 @@ test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the worksp
   assert.equal(JSON.parse(readFileSync(join(dir, 'api', 'package.json'), 'utf8')).dependencies['express'], 'catalog:');
 });
 
+test("unobase new backend in a Bun project: package.json's workspaces and catalog get the folder and the versions missing", () => {
+  createStandalone(temp, 'bun-app', undefined, { name: 'bun', version: '1.4.5' }, { inUse: () => [] });
+  const dir = join(temp, 'bun-app');
+  const file = join(dir, 'package.json');
+  // The builder chose another version of a library, in the catalog: the new backend keeps it.
+  const before = JSON.parse(readFileSync(file, 'utf8'));
+  before.workspaces.catalog.postgres = '^4.3.0';
+  writeFileSync(file, JSON.stringify(before, null, 2) + '\n');
+
+  const created = newBackend(loadProject(dir), backendChoice({ framework: 'express', with: 'rpc', dir: 'api' }), null);
+  assert.ok(created.changed.some((changed) => changed.endsWith('package.json')));
+  const root = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(root.workspaces.packages, ['backend', 'api']);
+  assert.equal(root.workspaces.catalog['express'], '^5.3.0');
+  assert.equal(root.workspaces.catalog['@unobase/express'], `^${VERSION}`);
+  assert.equal(root.workspaces.catalog['postgres'], '^4.3.0');
+  assert.equal(root.dependencies['express'], 'catalog:');
+  assert.equal(root.devDependencies['@types/express'], 'catalog:');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'api', 'package.json'), 'utf8')).dependencies['express'], 'catalog:');
+});
+
 test('a project needs its unobase.yaml', () => {
   const dir = join(temp, 'bare');
   mkdirSync(join(dir, 'unobase', 'db'), { recursive: true });

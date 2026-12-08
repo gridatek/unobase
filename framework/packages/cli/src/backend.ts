@@ -6,7 +6,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 
-import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
+import {
+  addToBunWorkspaces,
+  at,
+  type BunWorkspaces,
+  catalogFile,
+  updateYaml,
+  usesCatalog,
+  versionSpec,
+} from './catalog.ts';
 import { setTopLevel } from './config.ts';
 import { NPM, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
@@ -504,21 +512,27 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
   const changed: string[] = [];
   const before = readFileSync(workspacesFile, 'utf8');
   const pkg = JSON.parse(before) as {
-    workspaces?: string[];
+    workspaces?: string[] | BunWorkspaces;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
   const workspace = inRepository ? `projects/${project.name}/${choice.dir}` : choice.dir;
-  // pnpm's workspaces are in pnpm-workspace.yaml, npm's and Yarn's in package.json.
-  if (p.packageManager.name !== 'pnpm' && !(pkg.workspaces ?? []).includes(workspace)) {
-    pkg.workspaces = [...(pkg.workspaces ?? []), workspace];
+  // pnpm's workspaces are in pnpm-workspace.yaml, npm's, Yarn's and Bun's in package.json (Bun's with its catalog).
+  const bun = p.packageManager.name === 'bun';
+  if (bun) {
+    addToBunWorkspaces(pkg, { workspace });
+  } else if (p.packageManager.name !== 'pnpm') {
+    const list = Array.isArray(pkg.workspaces) ? pkg.workspaces : [];
+    if (!list.includes(workspace)) pkg.workspaces = [...list, workspace];
   }
   // The repository's root has every library already (a unit test checks it). A project's gets what the backend uses
-  // and it lacks: the versions (npm), or `catalog:` and the versions in the catalog (pnpm, Yarn: src/catalog.ts).
+  // and it lacks: the versions (npm), or `catalog:` and the versions in the catalog (pnpm, Yarn, Bun:
+  // src/catalog.ts).
   const catalog = catalogFile(p.packageManager);
   if (!inRepository) {
     const versions = projectVersions(choice);
-    const spec = (wanted: Record<string, string>) => (catalog ? at(wanted, 'catalog:') : wanted);
+    const spec = (wanted: Record<string, string>) => (usesCatalog(p.packageManager) ? at(wanted, 'catalog:') : wanted);
+    if (bun) addToBunWorkspaces(pkg, { catalog: { ...versions.dependencies, ...versions.devDependencies } });
     pkg.dependencies = withVersions(pkg.dependencies, spec(versions.dependencies));
     if (Object.keys(versions.devDependencies).length > 0) {
       pkg.devDependencies = withVersions(pkg.devDependencies, spec(versions.devDependencies));

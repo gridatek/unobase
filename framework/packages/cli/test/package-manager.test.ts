@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 
 import { parse } from 'yaml';
 
-import { addToYaml, updateYaml, versionSpec } from '../src/catalog.ts';
+import { addToBunWorkspaces, addToYaml, updateYaml, usesCatalog, versionSpec } from '../src/catalog.ts';
 import {
   command,
   packageManagerOption,
@@ -29,10 +29,12 @@ test('the package manager running the command: from the user agent; another one 
     name: 'npm',
     unsupported: 'Yarn 1.22.22 (Yarn 2 and later are)',
   });
-  assert.deepEqual(agent('bun/1.3.0 npm/? node/v26.5.0 linux x64'), { name: 'npm', unsupported: 'bun' });
+  assert.deepEqual(agent('bun/1.4.5 npm/? node/v26.5.0 linux x64'), { name: 'bun', version: '1.4.5' });
+  assert.deepEqual(agent('deno/2.5.0 npm/? node/v26.5.0 linux x64'), { name: 'npm', unsupported: 'deno' });
   assert.deepEqual(packageManagerOption('pnpm'), { name: 'pnpm' });
   assert.deepEqual(packageManagerOption('yarn'), { name: 'yarn' });
-  assert.throws(() => packageManagerOption('bun'), CliError);
+  assert.deepEqual(packageManagerOption('bun'), { name: 'bun' });
+  assert.throws(() => packageManagerOption('deno'), CliError);
 });
 
 test("a project's package manager: packageManager, else its lockfile, else npm", () => {
@@ -56,6 +58,11 @@ test("a project's package manager: packageManager, else its lockfile, else npm",
   });
   assert.deepEqual(project('berry', { '.yarnrc.yml': 'nodeLinker: node-modules\n' }), { name: 'yarn' });
   assert.deepEqual(project('classic', { 'package.json': '{"packageManager":"yarn@1.22.22"}' }), { name: 'npm' });
+  assert.deepEqual(project('bun', { 'package.json': '{"packageManager":"bun@1.4.5"}' }), {
+    name: 'bun',
+    version: '1.4.5',
+  });
+  assert.deepEqual(project('bun-locked', { 'bun.lock': '{}' }), { name: 'bun' });
 });
 
 test('the commands, as each package manager spells them', () => {
@@ -70,6 +77,31 @@ test('the commands, as each package manager spells them', () => {
   assert.equal(command(yarn, 'install'), 'yarn install');
   assert.equal(unobaseCommand(yarn), 'yarn exec unobase');
   assert.equal(command(yarn, 'execute', ['@unobase/admin-backend@1.0.0']), 'yarn dlx @unobase/admin-backend@1.0.0');
+  const bun = { name: 'bun' } as const;
+  assert.equal(command(bun, 'install'), 'bun install');
+  assert.equal(unobaseCommand(bun), 'bun x unobase');
+  assert.equal(command(bun, 'execute', ['@unobase/admin-backend@1.0.0']), 'bun x @unobase/admin-backend@1.0.0');
+});
+
+test("Bun's workspaces in package.json: the folders and the catalog, the versions there kept, once", () => {
+  const pkg: { workspaces?: string[] | { packages?: string[]; catalog?: Record<string, string> } } = {
+    workspaces: ['backend'],
+  };
+  assert.equal(
+    addToBunWorkspaces(pkg, { workspace: 'api', catalog: { hono: '^4.9.0', '@unobase/core': '^1.0.0' } }),
+    true,
+  );
+  assert.deepEqual(pkg.workspaces, {
+    packages: ['backend', 'api'],
+    catalog: { '@unobase/core': '^1.0.0', hono: '^4.9.0' },
+  });
+  // A version there is the builder's: kept.
+  assert.equal(addToBunWorkspaces(pkg, { workspace: 'api', catalog: { hono: '^5.0.0' } }), false);
+  assert.equal(addToBunWorkspaces(pkg, { catalog: { yaml: '^2.9.1' } }), true);
+  assert.deepEqual(Object.keys((pkg.workspaces as { catalog: object }).catalog), ['@unobase/core', 'hono', 'yaml']);
+  assert.equal(usesCatalog({ name: 'bun' }), true);
+  assert.equal(usesCatalog({ name: 'npm' }), false);
+  assert.equal(versionSpec({ name: 'bun' }), 'catalog:');
 });
 
 test('the catalog file: a workspace and the versions missing added, the rest of the file kept, once', () => {
