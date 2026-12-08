@@ -25,8 +25,7 @@ framework/
 projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
   ├── unobase/                    Unobase's folder (like Supabase's supabase/), one Nx project:
   │   ├── db/                    the project's SQL: migrations, functions, policies, seeds
-  │   ├── compose.yaml           its own services (frontend, Keycloak), on top of the framework's: PostgreSQL,
-  │   │                          RustFS (S3), Mailpit
+  │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   └── .env                   the settings every part shares
   ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces,
   │                              and its own OpenAPI spec (openapi.yaml: its custom endpoints)

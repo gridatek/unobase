@@ -49,13 +49,14 @@ For daily development: apps reload instantly on code changes and can be debugged
 - **its settings**: `unobase/.env`, else `.env.example`;
 - **where the SQL is**: the framework's (`@unobase/core`'s `sql/`) and the project's `unobase/db/`.
 
-**A project adds its own services**, or changes the framework's, in `unobase/compose.yaml` (and `compose.override.yaml`, e.g. for one machine), which Docker Compose merges on top: the demo's Keycloak. The other examples, and a project made by `unobase create`, have none.
+**A project adds its own services**, or changes the framework's, in `unobase/compose.yaml` (and `compose.override.yaml`, e.g. for one machine), which Docker Compose merges on top. None of the examples has one, nor a project made by `unobase create`.
 
 ```text
 projects/
 └── <project>/
     ├── unobase/
-    │   ├── compose.yaml  ← optional: its own services (the demo: Keycloak), on top of the framework's
+    │   ├── compose.yaml  ← optional: its own services, on top of the framework's
+    │   ├── keycloak/     ← optional: its Keycloak realms (--profile keycloak)
     │   ├── .env
     │   └── db/
     ├── frontend/
@@ -69,7 +70,7 @@ Any Docker Compose command runs through `unobase compose` (`unobase compose logs
 | Command | Starts | Mode |
 |---|---|---|
 | `unobase up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
-| `… --profile keycloak` | + Keycloak, a login provider for the demo ([social-login.md](social-login.md#the-demo)) | Optional; on in CI's E2E jobs |
+| `unobase compose --profile keycloak up -d` | Keycloak, with the project's realms (`unobase/keycloak/`), on its port `…07`: a login provider or a login server to try ([social-login.md](social-login.md#the-demo)) | Optional; on in CI's demo E2E jobs |
 
 ## Where tests run
 

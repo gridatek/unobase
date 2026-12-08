@@ -1,10 +1,10 @@
 # The services of a Unobase project, like Supabase's (docs/development-and-testing.md, "Docker"): PostgreSQL, the
 # migrations, RustFS (S3) and Mailpit. Never the project's apps: its backends and frontends run on their own
-# (unobase dev, nx serve), and their Dockerfiles are for deployment. Run by the unobase command:
+# (unobase dev, nx serve). Keycloak too, only with --profile keycloak. Run by the unobase command:
 #   unobase up            start them, then migrate
 #   unobase compose ...   any Docker Compose command on them: logs, ps...
 # Part of @unobase/cli: it is updated with it, never copied into a project. A project adds services of its own in
-# unobase/compose.yaml (the demo: Keycloak), which Docker Compose merges on top of this file.
+# unobase/compose.yaml, which Docker Compose merges on top of this file.
 #
 # The unobase command runs it with the project's name (-p), its unobase/ folder as the project folder (relative paths
 # are from there), its settings (unobase/.env, else .env.example) and where the SQL is:
@@ -108,6 +108,32 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # Keycloak, an OpenID Connect server, only with --profile keycloak: a login provider (docs/social-login.md) or the
+  # login server of external mode (docs/external-auth.md), to try them on this machine. It imports the realms of the
+  # project's unobase/keycloak/ (the demo's: keycloak/demo-realm.json). Admin console: http://localhost:${UB_KEYCLOAK_PORT}
+  # (admin / admin). Browsers and the backend reach it at localhost:${UB_KEYCLOAK_PORT}, its issuer.
+  #   unobase compose --profile keycloak up -d --wait
+  keycloak:
+    profiles: [keycloak]
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:${UB_KEYCLOAK_PORT}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${UB_KEYCLOAK_PORT}:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # No curl in the image: bash's /dev/tcp asks the management port.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
 
 volumes:
   postgres-data:

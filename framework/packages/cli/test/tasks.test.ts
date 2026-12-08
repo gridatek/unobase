@@ -126,7 +126,10 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
 
 test("the framework's compose.yaml: the project's services, never its apps (like Supabase's)", () => {
   const file = parse(readFileSync(FRAMEWORK_COMPOSE, 'utf8'));
-  assert.deepEqual(Object.keys(file.services), ['postgres', 'migrate-framework', 'migrate', 'rustfs', 'mailpit']);
+  assert.deepEqual(Object.keys(file.services), ['postgres', 'migrate-framework', 'migrate', 'rustfs', 'mailpit', 'keycloak']);
+  // Keycloak only when asked for, with the project's realms (unobase/keycloak/).
+  assert.deepEqual(file.services.keycloak.profiles, ['keycloak']);
+  assert.deepEqual(file.services.keycloak.volumes, ['./keycloak:/opt/keycloak/data/import:ro']);
   // The SQL from the unobase command; the ports from the project's .env.
   assert.deepEqual(
     file['x-flyway'].volumes.map((v: { source: string; target: string }) => [v.source, v.target]),

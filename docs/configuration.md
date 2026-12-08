@@ -23,7 +23,7 @@ base = 10000 + project number × 100
 | RustFS (console) | base + 4 | 10104 | 10204 |
 | Mailpit web ([email](email.md)) | base + 5 | 10105 | 10205 |
 | Mailpit SMTP | base + 6 | 10106 | 10206 |
-| Keycloak ([social login](social-login.md#the-demo), demo only) | base + 7 | 10107 | 10207 |
+| Keycloak (`--profile keycloak`, [social login](social-login.md#the-demo); `UB_KEYCLOAK_PORT`) | base + 7 | 10107 | 10207 |
 | The framework's admin backend ([admin](admin.md)) | base + 8 | 10108 | 10208 |
 
 - **Predictable:** project 2's backend is always on `10201`.

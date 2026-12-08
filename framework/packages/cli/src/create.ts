@@ -244,6 +244,9 @@ UB_SMTP_HOST=localhost
 UB_SMTP_PORT=${port(p, 6)}
 UB_SMTP_SECURITY=none
 UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
+
+# Keycloak, an OpenID Connect server to try on this machine (unobase compose --profile keycloak up -d): its port.
+UB_KEYCLOAK_PORT=${port(p, 7)}
 `;
 }
 
