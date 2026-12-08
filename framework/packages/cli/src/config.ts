@@ -1,23 +1,26 @@
 /**
- * A project's settings (docs/configuration.md): `unobase/config.toml`, committed, the one file to edit.
+ * A project's settings (docs/configuration.md): `unobase/config.yaml`, committed, the one file to edit.
  *
  * - **local:** the CLI works out what this machine needs from the project's name and port block (the ports, the
- *   database's accounts, the bucket, Mailpit), then adds `[settings]` and `[environments.local.settings]`. It writes
- *   them to `unobase/.env` (gitignored, never edited), which the backends (`node --env-file`) and Docker Compose read.
- * - **The other environments** (`[environments.<name>]`, each with its `db/seeds/<name>/`) get only what is written:
- *   `[settings]`, then their own. `unobase env --env <name>` prints them for the deployment, and checks that what the
+ *   database's accounts, the bucket, Mailpit), then adds `settings` and `environments.local.settings`. It writes them
+ *   to `unobase/.env` (gitignored, never edited), which the backends (`node --env-file`) and Docker Compose read.
+ * - **The other environments** (`environments.<name>`, each with its `db/seeds/<name>/`) get only what is written:
+ *   `settings`, then their own. `unobase env --env <name>` prints them for the deployment, and checks that what the
  *   backend requires is there or named in their `secrets`.
  *
  * Secrets are never in the file: environment variables, or the environment's own store.
+ *
+ * Read with YAML's failsafe schema: every value is a string, as written (no guessing: `08` stays `08`, `no` stays
+ * `no`), like the environment variables it becomes.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parse } from 'smol-toml';
+import { parse, parseDocument } from 'yaml';
 
 import { CliError } from './errors.ts';
 
-export const CONFIG_FILE = 'config.toml';
+export const CONFIG_FILE = 'config.yaml';
 
 export interface Environment {
   settings: Record<string, string>;
@@ -44,7 +47,10 @@ const PROJECT_NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 const SETTING_NAME = /^[A-Z][A-Z0-9_]*$/;
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
 
-/** Reads `unobase/config.toml`; a CliError naming the file and the problem. */
+/** The file's text as data: every value a string (YAML's failsafe schema). */
+export const parseConfig = (text: string): unknown => parse(text, { schema: 'failsafe' });
+
+/** Reads `unobase/config.yaml`; a CliError naming the file and the problem. */
 export function readConfig(unobase: string): Config {
   const file = join(unobase, CONFIG_FILE);
   if (!existsSync(file)) {
@@ -53,9 +59,9 @@ export function readConfig(unobase: string): Config {
         'A project made before 0.6 has unobase/.env.example instead: unobase create writes the new file.',
     );
   }
-  let data: Record<string, unknown>;
+  let data: unknown;
   try {
-    data = parse(readFileSync(file, 'utf8'));
+    data = parseConfig(readFileSync(file, 'utf8'));
   } catch (e) {
     throw new CliError(`${file}: ${(e as Error).message}`);
   }
@@ -63,87 +69,89 @@ export function readConfig(unobase: string): Config {
 }
 
 /** The parsed file, checked: unknown keys are refused, so a typo can't go unnoticed. */
-export function checkConfig(data: Record<string, unknown>, file: string): Config {
+export function checkConfig(data: unknown, file: string): Config {
   const fail: (message: string) => never = (message) => {
     throw new CliError(`${file}: ${message}`);
   };
+  if (!isMap(data)) return fail('the settings are a map of keys: project, ports, settings…');
   const known = ['project', 'ports', 'backend', 'api-types', 'settings', 'environments'];
   for (const key of Object.keys(data)) {
     if (!known.includes(key)) fail(`unknown key "${key}" (known: ${known.join(', ')})`);
   }
   const project = data['project'];
   if (typeof project !== 'string' || !PROJECT_NAME.test(project) || project.includes('--')) {
-    fail(
-      'project must be the project\'s name: 2 to 32 lowercase letters, digits and single dashes, e.g. project = "shop"',
-    );
+    fail("project must be the project's name: 2 to 32 lowercase letters, digits and single dashes, e.g. project: shop");
   }
-  const ports = data['ports'];
-  if (typeof ports !== 'number' || !Number.isInteger(ports) || ports % 100 !== 0 || ports < 1100 || ports > 65400) {
-    fail("ports must be the first port of the project's block of 100, from 1100 to 65400, e.g. ports = 10300");
+  const ports = Number(typeof data['ports'] === 'string' && /^\d+$/.test(data['ports']) ? data['ports'] : NaN);
+  if (!(ports % 100 === 0 && ports >= 1100 && ports <= 65400)) {
+    fail("ports must be the first port of the project's block of 100, from 1100 to 65400, e.g. ports: 10300");
   }
   const backend = data['backend'];
   if (backend !== undefined && (typeof backend !== 'string' || backend === '')) {
-    fail('backend must be the backend\'s folder, e.g. backend = "api-server"');
+    fail("backend must be the backend's folder, e.g. backend: api-server");
   }
   const apiTypes = data['api-types'];
   if (apiTypes !== undefined) {
-    if (!isTable(apiTypes)) fail('[api-types] must be a table: out, name, endpoints');
+    if (!isMap(apiTypes)) fail('api-types must be a map: out, name, endpoints');
     for (const [key, value] of Object.entries(apiTypes as object)) {
-      if (!['out', 'name', 'endpoints'].includes(key)) fail(`[api-types]: unknown key "${key}" (out, name, endpoints)`);
-      if (typeof value !== 'string') fail(`[api-types] ${key} must be a string`);
+      if (!['out', 'name', 'endpoints'].includes(key)) fail(`api-types: unknown key "${key}" (out, name, endpoints)`);
+      if (typeof value !== 'string') fail(`api-types.${key} must be a string`);
     }
   }
   const environments: Record<string, Environment> = {};
   const listed = data['environments'] ?? {};
-  if (!isTable(listed)) fail('[environments] must be a table: [environments.<name>]');
+  if (!isMap(listed)) fail('environments must be a map: one key per environment');
   for (const [name, value] of Object.entries(listed as object)) {
     if (!ENVIRONMENT_NAME.test(name) || name === 'shared') {
-      fail(`[environments.${name}]: an environment is named like its db/seeds/<name>/ folder (not shared)`);
+      fail(`environments.${name}: an environment is named like its db/seeds/<name>/ folder (not shared)`);
     }
-    if (!isTable(value)) fail(`[environments.${name}] must be a table: settings, secrets`);
-    for (const key of Object.keys(value as object)) {
+    const entry = empty(value) ? {} : value;
+    if (!isMap(entry)) fail(`environments.${name} must be a map: settings, secrets`);
+    for (const key of Object.keys(entry as object)) {
       if (!['settings', 'secrets'].includes(key))
-        fail(`[environments.${name}]: unknown key "${key}" (settings, secrets)`);
+        fail(`environments.${name}: unknown key "${key}" (settings, secrets)`);
     }
-    const { settings, secrets = [] } = value as { settings?: unknown; secrets?: unknown };
+    const { settings, secrets: listedSecrets } = entry as { settings?: unknown; secrets?: unknown };
+    const secrets = empty(listedSecrets) ? [] : listedSecrets;
     if (!Array.isArray(secrets) || secrets.some((s) => typeof s !== 'string' || !SETTING_NAME.test(s))) {
-      fail(`[environments.${name}] secrets must be a list of setting names, e.g. secrets = ["UB_AUTH_SECRET"]`);
+      fail(`environments.${name}.secrets must be a list of setting names, e.g. secrets: [UB_AUTH_SECRET]`);
     }
     if (name === 'local' && secrets.length > 0) {
-      fail('[environments.local] has no secrets: set them as environment variables on this machine');
+      fail('environments.local has no secrets: set them as environment variables on this machine');
     }
-    const own = settingsTable(settings, `[environments.${name}.settings]`, fail);
+    const own = settingsMap(settings, `environments.${name}.settings`, fail);
     for (const secret of secrets as string[]) {
-      if (secret in own) fail(`[environments.${name}]: ${secret} is a secret, so not in the file`);
+      if (secret in own) fail(`environments.${name}: ${secret} is a secret, so not in the file`);
     }
-    environments[name] = { settings: own, secrets: secrets as string[] };
+    environments[name] = { settings: own, secrets: [...(secrets as string[])] };
   }
   return {
     project: project as string,
-    ports: ports as number,
+    ports,
     ...(backend ? { backend: backend as string } : {}),
     ...(apiTypes ? { apiTypes: { ...(apiTypes as Config['apiTypes']) } } : {}),
-    settings: settingsTable(data['settings'], '[settings]', fail),
+    settings: settingsMap(data['settings'], 'settings', fail),
     environments,
   };
 }
 
-const isTable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
+const isMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Settings as the backend reads them: strings. Numbers and booleans as written, lists comma-separated. */
-function settingsTable(value: unknown, where: string, fail: (message: string) => never): Record<string, string> {
-  if (value === undefined) return {};
-  if (!isTable(value)) return fail(`${where} must be a table of settings, e.g. UB_STORAGE_TYPE = "s3"`);
+/** A key with nothing after it (`settings:` with only comments under it). */
+const empty = (value: unknown) => value === undefined || value === null || value === '';
+
+/** Settings as the backend reads them: strings, as written; lists comma-separated. */
+function settingsMap(value: unknown, where: string, fail: (message: string) => never): Record<string, string> {
+  if (empty(value)) return {};
+  if (!isMap(value)) return fail(`${where} must be a map of settings, e.g. UB_STORAGE_TYPE: s3`);
   const settings: Record<string, string> = {};
   for (const [key, raw] of Object.entries(value)) {
     if (!SETTING_NAME.test(key)) fail(`${where}: "${key}" is not a setting's name (e.g. UB_STORAGE_TYPE)`);
     const one = (v: unknown): string =>
-      typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-        ? String(v)
-        : fail(`${where} ${key}: a string, a number, a boolean or a list of them`);
+      typeof v === 'string' ? v : v === null ? '' : fail(`${where}.${key}: a value or a list of values`);
     const text = Array.isArray(raw) ? raw.map(one).join(',') : one(raw);
-    if (/[\r\n]/.test(text)) fail(`${where} ${key}: one line only`);
+    if (/[\r\n]/.test(text)) fail(`${where}.${key}: one line only`);
     settings[key] = text;
   }
   return settings;
@@ -175,7 +183,7 @@ export function localDefaults(config: Config): Record<string, string> {
     UB_AUTH_SECRET: `${id}_local_auth_secret_not_for_production`,
     // Plain HTTP here, dev mode on or off.
     UB_AUTH_COOKIE_SECURE: 'false',
-    // RustFS: used when UB_STORAGE_TYPE = "s3".
+    // RustFS: used when UB_STORAGE_TYPE is s3.
     UB_S3_PORT: port(3),
     UB_S3_CONSOLE_PORT: port(4),
     UB_S3_ENDPOINT: `http://localhost:${port(3)}`,
@@ -195,7 +203,7 @@ export function localDefaults(config: Config): Record<string, string> {
 }
 
 /**
- * An environment's settings. local: its defaults, `[settings]`, then its own. Another: `[settings]`, then its own, and
+ * An environment's settings. local: its defaults, `settings`, then its own. Another: `settings`, then its own, and
  * UB_ENV; nothing worked out, so a forgotten setting can't become a local one.
  */
 export function environmentSettings(config: Config, name: string): Record<string, string> {
@@ -247,21 +255,21 @@ export function checkEnvironments(config: Config, db: string): void {
   for (const name of Object.keys(config.environments)) {
     if (!folders.includes(name)) {
       throw new CliError(
-        `[environments.${name}] in unobase/${CONFIG_FILE}, but no unobase/db/seeds/${name}/ folder: create it (unobase new seed <name> --env ${name}), or remove the environment`,
+        `environments.${name} in unobase/${CONFIG_FILE}, but no unobase/db/seeds/${name}/ folder: create it (unobase new seed <name> --env ${name}), or remove the environment`,
       );
     }
   }
   for (const folder of folders) {
     if (folder !== 'shared' && folder !== 'local' && !config.environments[folder]) {
       throw new CliError(
-        `unobase/db/seeds/${folder}/ has no environment in unobase/${CONFIG_FILE}: add [environments.${folder}], or remove the folder`,
+        `unobase/db/seeds/${folder}/ has no environment in unobase/${CONFIG_FILE}: add environments.${folder}, or remove the folder`,
       );
     }
   }
 }
 
 /** The first line of the generated `.env`: how the CLI knows it may rewrite it. */
-const GENERATED = '# Generated by unobase from config.toml (the local environment): edit config.toml, not this file.';
+const GENERATED = '# Generated by unobase from config.yaml (the local environment): edit config.yaml, not this file.';
 
 /** Settings as a `.env` file that Node (`--env-file`) and Docker Compose (`--env-file`) both read the same way. */
 export function toDotenv(settings: Record<string, string>, header: string[] = []): string {
@@ -290,33 +298,33 @@ export function writeLocalEnv(unobase: string, settings: Record<string, string>)
   if (before !== null && !before.startsWith(GENERATED)) {
     throw new CliError(
       `${file} was not made by unobase: since 0.6 it is generated from unobase/${CONFIG_FILE}. Move what you changed ` +
-        'into config.toml (secrets: environment variables), then delete it.',
+        `into ${CONFIG_FILE} (secrets: environment variables), then delete it.`,
     );
   }
   if (before !== content) writeFileSync(file, content);
   return file;
 }
 
-/** Sets a top-level key of config.toml (`backend = "api-server"`), keeping the rest of the file as it is. */
+/** Sets a top-level key of config.yaml (`backend: api-server`), after `ports`, keeping the rest of the file as it is. */
 export function setTopLevel(unobase: string, key: string, value: string): void {
   const file = join(unobase, CONFIG_FILE);
   const lines = readFileSync(file, 'utf8').split('\n');
-  const line = `${key} = ${JSON.stringify(value)}`;
-  const firstTable = lines.findIndex((l) => /^\s*\[/.test(l));
-  const top = firstTable < 0 ? lines.length : firstTable;
-  const existing = lines.slice(0, top).findIndex((l) => new RegExp(`^\\s*${key}\\s*=`).test(l));
+  const line = `${key}: ${value}`;
+  const existing = lines.findIndex((l) => l.startsWith(`${key}:`));
   if (existing >= 0) {
     lines[existing] = line;
   } else {
-    const ports = lines.slice(0, top).findIndex((l) => /^\s*ports\s*=/.test(l));
-    lines.splice(ports >= 0 ? ports + 1 : top, 0, line);
+    const ports = lines.findIndex((l) => l.startsWith('ports:'));
+    lines.splice(ports + 1, 0, line);
   }
   writeFileSync(file, lines.join('\n'));
 }
 
-/** Adds `[environments.<name>]` to config.toml, for a new seeds folder. */
+/** Adds `environments.<name>` to config.yaml, for a new seeds folder; its comments stay. */
 export function addEnvironment(unobase: string, name: string): void {
   const file = join(unobase, CONFIG_FILE);
-  const text = readFileSync(file, 'utf8');
-  writeFileSync(file, `${text}${text.endsWith('\n') ? '' : '\n'}\n[environments.${name}]\n`);
+  const doc = parseDocument(readFileSync(file, 'utf8'));
+  if (empty(doc.get('environments'))) doc.set('environments', doc.createNode({ [name]: {} }));
+  else doc.setIn(['environments', name], doc.createNode({}));
+  writeFileSync(file, doc.toString({ lineWidth: 0 }));
 }

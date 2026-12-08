@@ -27,7 +27,7 @@ node_modules
 .vscode/*
 !.vscode/extensions.json
 
-# The local settings, generated from unobase/config.toml
+# The local settings, generated from unobase/config.yaml
 .env
 
 # Local runtime data (e.g. local file storage)

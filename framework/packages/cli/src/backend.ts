@@ -444,7 +444,7 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
             serve: {
               executor: 'nx:run-commands',
               continuous: true,
-              // unobase/.env written from config.toml first.
+              // unobase/.env written from config.yaml first.
               dependsOn: [{ projects: [unobaseProjectName(p)], target: 'env' }],
               options: {
                 // The project's settings: Node reads its unobase/.env (the environment wins).
@@ -470,13 +470,13 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
 export interface NewBackendResult {
   /** The backend's folder, absolute. */
   dir: string;
-  /** Other files changed: the npm workspaces, unobase/config.toml. */
+  /** Other files changed: the npm workspaces, unobase/config.yaml. */
   changed: string[];
 }
 
 /**
  * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
- * name and ports come from its unobase/config.toml.
+ * name and ports come from its unobase/config.yaml.
  */
 export function newBackend(project: Project, choice: BackendChoice, repositoryRoot: string | null): NewBackendResult {
   const target = join(project.dir, choice.dir);
@@ -539,7 +539,7 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     writeFileSync(workspacesFile, after);
     changed.push(relative(process.cwd(), workspacesFile) || 'package.json');
   }
-  // `unobase dev` runs config.toml's backend, `backend/` by default.
+  // `unobase dev` runs config.yaml's backend, `backend/` by default.
   if (choice.dir !== DEFAULT_BACKEND.dir) {
     setTopLevel(project.unobase, 'backend', choice.dir);
     changed.push(relative(process.cwd(), join(project.unobase, CONFIG_FILE)) || CONFIG_FILE);

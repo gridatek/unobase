@@ -187,7 +187,7 @@ test('in the repository: the packages from the workspaces', () => {
   ]);
 });
 
-test('unobase new backend in a project: another folder, the workspaces and config.toml', () => {
+test('unobase new backend in a project: another folder, the workspaces and config.yaml', () => {
   createStandalone(temp, 'my-app');
   const dir = join(temp, 'my-app');
   const project = loadProject(dir);
@@ -211,7 +211,7 @@ test('unobase new backend in a project: another folder, the workspaces and confi
   assert.equal(after.devDependencies['@types/express'], '^5.0.6');
   assert.equal(after.dependencies['postgres'], '^4.3.0');
   assert.equal(JSON.parse(readFileSync(join(dir, 'api-server', 'package.json'), 'utf8')).dependencies['express'], '*');
-  assert.match(readFileSync(join(dir, 'unobase', 'config.toml'), 'utf8'), /^ports = 10100\nbackend = "api-server"$/m);
+  assert.match(readFileSync(join(dir, 'unobase', 'config.yaml'), 'utf8'), /^ports: 10100\nbackend: api-server$/m);
   assert.equal(loadProject(dir).config.backend, 'api-server');
   assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_OPENAPI_FILE/);
 });
@@ -237,10 +237,10 @@ test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the worksp
   assert.equal(JSON.parse(readFileSync(join(dir, 'api', 'package.json'), 'utf8')).dependencies['express'], 'catalog:');
 });
 
-test('a project needs its config.toml', () => {
+test('a project needs its config.yaml', () => {
   const dir = join(temp, 'bare');
   mkdirSync(join(dir, 'unobase', 'db'), { recursive: true });
-  assert.throws(() => loadProject(dir), /config\.toml is missing/);
+  assert.throws(() => loadProject(dir), /config\.yaml is missing/);
 });
 
 test('the libraries the backend lists are the peer dependencies of the packages, at their tested versions', () => {

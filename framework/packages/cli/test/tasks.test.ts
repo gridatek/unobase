@@ -6,9 +6,7 @@ import { test } from 'node:test';
 
 import { parse } from 'yaml';
 
-import { parse as parseToml } from 'smol-toml';
-
-import { checkConfig, type Config } from '../src/config.ts';
+import { checkConfig, type Config, parseConfig } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
 import { composeCommand, environmentOutput, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
@@ -158,23 +156,23 @@ test("the framework's compose.yaml: the project's services, never its apps (like
 
 test("unobase env --env: an environment's settings for its deployment, its secrets named", () => {
   const config = checkConfig(
-    parseToml(`project = "shop"
-ports = 10300
+    parseConfig(`project: shop
+ports: 10300
 
-[settings]
-UB_EMAIL_FROM = "Shop <no-reply@shop.com>"
+settings:
+  UB_EMAIL_FROM: Shop <no-reply@shop.com>
 
-[environments.production]
-secrets = ["UB_DB_APP_PASSWORD", "UB_DB_MIGRATION_PASSWORD", "UB_AUTH_SECRET"]
-
-[environments.production.settings]
-UB_APP_URL = "https://shop.com"
-UB_DB_HOST = "db.shop.com"
-UB_DB_NAME = "shop"
-UB_DB_APP_USER = "shop_app"
-UB_DB_MIGRATION_USER = "shop_owner"
+environments:
+  production:
+    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET]
+    settings:
+      UB_APP_URL: https://shop.com
+      UB_DB_HOST: db.shop.com
+      UB_DB_NAME: shop
+      UB_DB_APP_USER: shop_app
+      UB_DB_MIGRATION_USER: shop_owner
 `),
-    'config.toml',
+    'config.yaml',
   );
   const project: Project = {
     dir: '/p',
@@ -188,7 +186,7 @@ UB_DB_MIGRATION_USER = "shop_owner"
   assert.equal(
     environmentOutput(project, 'production'),
     [
-      '# production: its settings, from unobase/config.toml.',
+      '# production: its settings, from unobase/config.yaml.',
       '# Its secrets, from its own store: UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET.',
       'UB_ENV=production',
       'UB_EMAIL_FROM=Shop <no-reply@shop.com>',

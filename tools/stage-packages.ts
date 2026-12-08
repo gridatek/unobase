@@ -51,7 +51,7 @@ const dirOf = (name: Name) => join(ROOT, relativeDir(name));
 /** What each package has besides its compiled JavaScript: [from the repository, to the package]. */
 const EXTRAS: Partial<Record<Name, [string, string][]>> = {
   core: [[join(dirOf('core'), 'sql'), 'sql']],
-  // The services of every project (compose.yaml), which the unobase command runs; the schema of config.toml.
+  // The services of every project (compose.yaml), which the unobase command runs; the schema of config.yaml.
   cli: [
     [join(dirOf('cli'), 'compose'), 'compose'],
     [join(dirOf('cli'), 'config.schema.json'), 'config.schema.json'],

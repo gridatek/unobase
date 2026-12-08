@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { parse } from 'smol-toml';
-
 import {
   addEnvironment,
   checkConfig,
@@ -13,27 +11,30 @@ import {
   type Config,
   environmentSettings,
   missingSettings,
+  parseConfig,
   setTopLevel,
   toDotenv,
 } from '../src/config.ts';
 import { parseEnv } from '../src/project.ts';
 
-const config = (text: string): Config => checkConfig(parse(text), 'config.toml');
+const config = (text: string): Config => checkConfig(parseConfig(text), 'config.yaml');
 
-test('local: everything worked out from the name and the ports, then [settings], then its own', () => {
+test('local: everything worked out from the name and the ports, then settings, then its own', () => {
   const shop = config(`
-project = "my-shop"
-ports = 10300
+project: my-shop
+ports: 10300
 
-[settings]
-UB_AUTH_MODE = "external"
-UB_AUTH_SCOPE = ["openid", "email"]
-UB_STORAGE_MAX_FILE_SIZE_MB = 20
-UB_AUTH_PASSKEYS = true
+settings:
+  UB_AUTH_MODE: external
+  UB_AUTH_SCOPE: [openid, email]
+  UB_STORAGE_MAX_FILE_SIZE_MB: 20
+  UB_AUTH_PASSKEYS: true
 
-[environments.local.settings]
-UB_AUTH_ISSUER = "http://localhost:10201/auth"
-UB_EMAIL_FROM = "My Shop <shop@localhost>"
+environments:
+  local:
+    settings:
+      UB_AUTH_ISSUER: http://localhost:10201/auth
+      UB_EMAIL_FROM: My Shop <shop@localhost>
 `);
   const local = environmentSettings(shop, 'local');
   assert.equal(local['UB_PROJECT_NAME'], 'my-shop');
@@ -48,7 +49,7 @@ UB_EMAIL_FROM = "My Shop <shop@localhost>"
   assert.equal(local['UB_S3_BUCKET'], 'my-shop');
   assert.equal(local['UB_SMTP_PORT'], '10306');
   assert.equal(local['UB_KEYCLOAK_PORT'], '10307');
-  // [settings]: strings, as the backend reads them; lists comma-separated.
+  // settings: strings, as the backend reads them; lists comma-separated.
   assert.equal(local['UB_AUTH_MODE'], 'external');
   assert.equal(local['UB_AUTH_SCOPE'], 'openid,email');
   assert.equal(local['UB_STORAGE_MAX_FILE_SIZE_MB'], '20');
@@ -58,27 +59,55 @@ UB_EMAIL_FROM = "My Shop <shop@localhost>"
   assert.equal(local['UB_EMAIL_FROM'], 'My Shop <shop@localhost>');
 });
 
-test('another environment: [settings] and its own only; what it lacks is named', () => {
+test('every value as written: no YAML type guessing', () => {
   const shop = config(`
-project = "shop"
-ports = 10300
+project: shop
+ports: 10300
+settings:
+  UB_A: 08
+  UB_B: no
+  UB_C: 1.10
+  UB_D: 0x1F
+  UB_E: ~
+  UB_F:
+  UB_G: "quoted: with a colon"
+`);
+  assert.deepEqual(shop.settings, {
+    UB_A: '08',
+    UB_B: 'no',
+    UB_C: '1.10',
+    UB_D: '0x1F',
+    UB_E: '~',
+    UB_F: '',
+    UB_G: 'quoted: with a colon',
+  });
+  // Keys with nothing under them (only comments): empty.
+  const bare = config('project: shop\nports: 10300\nsettings:\n  # UB_X: y\nenvironments:\n  local:\n    settings:\n');
+  assert.deepEqual([bare.settings, bare.environments], [{}, { local: { settings: {}, secrets: [] } }]);
+});
 
-[settings]
-UB_AUTH_MODE = "external"
-UB_AUTH_CLIENT_ID = "shop"
+test('another environment: settings and its own only; what it lacks is named', () => {
+  const shop = config(`
+project: shop
+ports: 10300
 
-[environments.local.settings]
-UB_AUTH_ISSUER = "http://localhost:10201/auth"
+settings:
+  UB_AUTH_MODE: external
+  UB_AUTH_CLIENT_ID: shop
 
-[environments.production]
-secrets = ["UB_DB_APP_PASSWORD", "UB_DB_MIGRATION_PASSWORD"]
+environments:
+  local:
+    settings:
+      UB_AUTH_ISSUER: http://localhost:10201/auth
 
-[environments.production.settings]
-UB_APP_URL = "https://shop.example.com"
-UB_DB_HOST = "db.example.com"
-UB_DB_NAME = "shop"
-UB_DB_APP_USER = "shop_app"
-UB_DB_MIGRATION_USER = "shop_owner"
+  production:
+    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD]
+    settings:
+      UB_APP_URL: https://shop.example.com
+      UB_DB_HOST: db.example.com
+      UB_DB_NAME: shop
+      UB_DB_APP_USER: shop_app
+      UB_DB_MIGRATION_USER: shop_owner
 `);
   const production = environmentSettings(shop, 'production');
   assert.deepEqual(production, {
@@ -96,39 +125,39 @@ UB_DB_MIGRATION_USER = "shop_owner"
   assert.throws(() => environmentSettings(shop, 'qa'), /No environment "qa".*\(local, production\)/);
 });
 
-test('config.toml is checked: unknown keys, names, ports, secrets in the file', () => {
-  const base = 'project = "shop"\nports = 10300\n';
-  assert.throws(() => config(`${base}port = 1`), /unknown key "port"/);
-  assert.throws(() => config('project = "Shop"\nports = 10300'), /project must be/);
-  assert.throws(() => config('project = "shop"\nports = 10350'), /ports must be the first port/);
-  assert.throws(() => config(`${base}[settings]\nub_env = "x"`), /"ub_env" is not a setting's name/);
-  assert.throws(() => config(`${base}[settings]\nUB_X = { a = 1 }`), /a string, a number, a boolean or a list/);
-  assert.throws(() => config(`${base}[environments.shared]`), /not shared/);
-  assert.throws(() => config(`${base}[environments.local]\nsecrets = ["UB_X"]`), /local\] has no secrets/);
+test('config.yaml is checked: unknown keys, names, ports, secrets in the file', () => {
+  const base = 'project: shop\nports: 10300\n';
+  assert.throws(() => config(`${base}port: 1`), /unknown key "port"/);
+  assert.throws(() => config('project: Shop\nports: 10300'), /project must be/);
+  assert.throws(() => config('project: shop\nports: 10350'), /ports must be the first port/);
+  assert.throws(() => config('project: shop\nports: ten'), /ports must be the first port/);
+  assert.throws(() => config(`${base}settings:\n  ub_env: x`), /"ub_env" is not a setting's name/);
+  assert.throws(() => config(`${base}settings:\n  UB_X: { a: 1 }`), /a value or a list of values/);
+  assert.throws(() => config(`${base}environments:\n  shared:`), /not shared/);
+  assert.throws(() => config(`${base}environments:\n  local:\n    secrets: [UB_X]`), /local has no secrets/);
   assert.throws(
     () =>
-      config(
-        `${base}[environments.staging]\nsecrets = ["UB_AUTH_SECRET"]\n[environments.staging.settings]\nUB_AUTH_SECRET = "x"`,
-      ),
+      config(`${base}environments:\n  staging:\n    secrets: [UB_AUTH_SECRET]\n    settings:\n      UB_AUTH_SECRET: x`),
     /UB_AUTH_SECRET is a secret, so not in the file/,
   );
-  assert.throws(() => config(`${base}[api-types]\ndir = "x"`), /\[api-types\]: unknown key "dir"/);
-  assert.deepEqual(config(`${base}backend = "api"\n[api-types]\nout = "t.ts"`).apiTypes, { out: 't.ts' });
+  assert.throws(() => config(`${base}api-types:\n  dir: x`), /api-types: unknown key "dir"/);
+  assert.throws(() => config('- a list'), /a map of keys/);
+  assert.deepEqual(config(`${base}backend: api\napi-types:\n  out: t.ts`).apiTypes, { out: 't.ts' });
 });
 
 test('environments and seeds folders: each has the other', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-'));
   try {
     for (const folder of ['shared', 'local', 'staging']) mkdirSync(join(dir, 'seeds', folder), { recursive: true });
-    const base = 'project = "shop"\nports = 10300\n';
+    const base = 'project: shop\nports: 10300\n';
     assert.throws(
       () => checkEnvironments(config(base), dir),
-      /seeds\/staging\/ has no environment.*\[environments\.staging\]/,
+      /seeds\/staging\/ has no environment.*environments\.staging/,
     );
-    checkEnvironments(config(`${base}[environments.staging]`), dir);
+    checkEnvironments(config(`${base}environments:\n  staging:`), dir);
     assert.throws(
-      () => checkEnvironments(config(`${base}[environments.staging]\n[environments.qa]`), dir),
-      /\[environments\.qa\].*no unobase\/db\/seeds\/qa\/ folder/,
+      () => checkEnvironments(config(`${base}environments:\n  staging:\n  qa:`), dir),
+      /environments\.qa in .*no unobase\/db\/seeds\/qa\/ folder/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -161,22 +190,26 @@ test('.env: values Node and Docker Compose both read as written', () => {
   assert.deepEqual(parseEnv(text), settings);
 });
 
-test('config.toml changed by commands: backend, a new environment', () => {
+test('config.yaml changed by commands: backend, a new environment, its comments kept', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-'));
   try {
-    const file = join(dir, 'config.toml');
-    writeFileSync(file, '# The project.\nproject = "shop"\nports = 10300\n\n[settings]\nUB_X = "1"\n');
+    const file = join(dir, 'config.yaml');
+    writeFileSync(file, '# The project.\nproject: shop\nports: 10300\n\n# Its settings.\nsettings:\n  UB_X: "1"\n');
     setTopLevel(dir, 'backend', 'api');
     assert.equal(
       readFileSync(file, 'utf8'),
-      '# The project.\nproject = "shop"\nports = 10300\nbackend = "api"\n\n[settings]\nUB_X = "1"\n',
+      '# The project.\nproject: shop\nports: 10300\nbackend: api\n\n# Its settings.\nsettings:\n  UB_X: "1"\n',
     );
     setTopLevel(dir, 'backend', 'api-server');
-    assert.match(readFileSync(file, 'utf8'), /\nbackend = "api-server"\n\n\[settings\]/);
+    assert.match(readFileSync(file, 'utf8'), /\nbackend: api-server\n\n# Its settings\./);
     addEnvironment(dir, 'qa');
-    const updated = config(readFileSync(file, 'utf8'));
+    addEnvironment(dir, 'demo');
+    const text = readFileSync(file, 'utf8');
+    assert.match(text, /^# The project\.\n/);
+    assert.match(text, /# Its settings\.\nsettings:\n {2}UB_X: "1"\n/);
+    const updated = config(text);
     assert.equal(updated.backend, 'api-server');
-    assert.deepEqual(updated.environments, { qa: { settings: {}, secrets: [] } });
+    assert.deepEqual(updated.environments, { qa: { settings: {}, secrets: [] }, demo: { settings: {}, secrets: [] } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

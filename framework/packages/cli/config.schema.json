@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json",
-  "title": "unobase/config.toml",
-  "description": "A Unobase project's settings (docs/configuration.md). The unobase command checks the same, and writes unobase/.env (the local environment) from it.",
+  "title": "unobase/config.yaml",
+  "description": "A Unobase project's settings (docs/configuration.md). The unobase command checks the same, reading every value as text, and writes unobase/.env (the local environment) from it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["project", "ports"],
@@ -14,10 +14,8 @@
     },
     "ports": {
       "description": "The first port of the project's block of 100: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5 (SMTP +6), Keycloak +7, admin +8.",
-      "type": "integer",
-      "minimum": 1100,
-      "maximum": 65400,
-      "multipleOf": 100
+      "type": ["integer", "string"],
+      "pattern": "^[0-9]{3,5}00$"
     },
     "backend": {
       "description": "The backend unobase dev runs, its folder: backend by default.",
@@ -29,40 +27,91 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "out": { "type": "string" },
-        "name": { "type": "string" },
-        "endpoints": { "type": "string" }
+        "out": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "endpoints": {
+          "type": "string"
+        }
       }
     },
     "settings": {
       "description": "Every environment's settings, by the names the backend reads (docs/configuration.md).",
-      "$ref": "#/definitions/settings"
+      "anyOf": [
+        {
+          "$ref": "#/definitions/settings"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "environments": {
-      "description": "Each environment's own settings, after [settings], named like its unobase/db/seeds/<name>/ folder. Only local gets the worked-out values.",
-      "type": "object",
-      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$", "not": { "const": "shared" } },
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "settings": { "$ref": "#/definitions/settings" },
-          "secrets": {
-            "description": "Settings the environment's own store gives: never in this file.",
-            "type": "array",
-            "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
-          }
+      "description": "Each environment's own settings, after settings, named like its unobase/db/seeds/<name>/ folder. Only local gets the worked-out values.",
+      "type": ["object", "null"],
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "not": {
+          "const": "shared"
         }
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/settings"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "secrets": {
+                "description": "Settings the environment's own store gives: never in this file.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     }
   },
   "definitions": {
-    "value": { "type": ["string", "number", "boolean"] },
+    "value": {
+      "type": ["string", "number", "boolean", "null"]
+    },
     "settings": {
       "type": "object",
-      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9_]*$"
+      },
       "additionalProperties": {
-        "anyOf": [{ "$ref": "#/definitions/value" }, { "type": "array", "items": { "$ref": "#/definitions/value" } }]
+        "anyOf": [
+          {
+            "$ref": "#/definitions/value"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/value"
+            }
+          }
+        ]
       }
     }
   }

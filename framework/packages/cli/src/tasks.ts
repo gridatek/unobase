@@ -218,7 +218,7 @@ export const down = (project: Project) => compose(project, ...everyProfile(proje
 export const dbReset = (project: Project) => compose(project, ...everyProfile(project), 'down', '-v');
 
 /**
- * `unobase env --env <name>`: an environment's settings, from config.toml, for its deployment (docs/deployment.md):
+ * `unobase env --env <name>`: an environment's settings, from config.yaml, for its deployment (docs/deployment.md):
  * `KEY=value` lines, or JSON (`--format json`). Another environment than local must have everything the backend and
  * the migrations require, in the file or named in its secrets (which its own store gives).
  */
@@ -229,13 +229,13 @@ export function environmentOutput(project: Project, name: string, format = 'dote
   const missing = name === 'local' ? [] : missingSettings(project.config, name);
   if (missing.length > 0) {
     throw new CliError(
-      `${name}: ${missing.join(', ')} required, but neither in unobase/config.toml ([settings], ` +
-        `[environments.${name}.settings]) nor in its secrets ([environments.${name}] secrets = [...])`,
+      `${name}: ${missing.join(', ')} required, but neither in unobase/config.yaml (settings, ` +
+        `environments.${name}.settings) nor in its secrets (environments.${name}.secrets)`,
     );
   }
   if (format === 'json') return JSON.stringify({ environment: name, settings, secrets }, null, 2) + '\n';
   return toDotenv(settings, [
-    `# ${name}: its settings, from unobase/config.toml.`,
+    `# ${name}: its settings, from unobase/config.yaml.`,
     ...(secrets.length > 0 ? [`# Its secrets, from its own store: ${secrets.join(', ')}.`] : []),
   ]);
 }
@@ -249,7 +249,7 @@ export interface ApiTypesOptions {
 
 /**
  * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
- * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else config.toml's [api-types].
+ * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else config.yaml's api-types.
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const settings = project.config.apiTypes ?? {};
@@ -259,7 +259,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   if (!out || !name) {
     throw new CliError(
       'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for the backend spec, openapi.yaml), ' +
-        'or set them in unobase/config.toml: [api-types] out = "...", name = "...", endpoints = "..."',
+        'or set them in unobase/config.yaml: api-types: { out: ..., name: ..., endpoints: ... }',
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
@@ -279,7 +279,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
       UB_DB_NAME: setting(project, 'UB_DB_NAME'),
       UB_DB_APP_USER: setting(project, 'UB_DB_APP_USER'),
       UB_DB_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
-      // The spec of the project's backend (config.toml's backend, backend/ by default).
+      // The spec of the project's backend (config.yaml's backend, backend/ by default).
       UB_OPENAPI_FILE: join(project.dir, project.config.backend ?? 'backend', 'openapi.yaml'),
     },
   });
@@ -362,11 +362,11 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
   });
 }
 
-/** A database setting: the environment, else the project's local settings (config.toml). */
+/** A database setting: the environment, else the project's local settings (config.yaml). */
 function setting(project: Project, key: string): string {
   const value = process.env[key] || project.env[key];
   if (value) return value;
-  throw new CliError(`${key} is empty: see [settings] in ${join(project.unobase, 'config.toml')}`);
+  throw new CliError(`${key} is empty: see settings in ${join(project.unobase, 'config.yaml')}`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

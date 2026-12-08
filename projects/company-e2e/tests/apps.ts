@@ -1,4 +1,4 @@
-/** Where the company's apps are: each project's ports (its unobase/config.toml's ports). */
+/** Where the company's apps are: each project's ports (its unobase/config.yaml's ports). */
 import { expect, type Page } from '@playwright/test';
 
 export const ACCOUNTS = process.env['E2E_ACCOUNTS_URL'] ?? 'http://localhost:10200';

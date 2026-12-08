@@ -91,7 +91,6 @@
     "@angular/router": "~22.3.0",
     "@unobase/client": "*",
     "package-manager-detector": "^1.10.0",
-    "qrcode": "^1.5.4",
-    "smol-toml": "^1.9.1"
+    "qrcode": "^1.5.4"
   }
 }

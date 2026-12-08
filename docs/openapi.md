@@ -133,7 +133,7 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 
 The types of `client.rpc` are generated from the database, so they can't drift from the SQL functions.
 
-**After changing a SQL function or a table it returns:** `unobase migrate`, then **`nx run demo-frontend:api-types`** (`unobase api-types` with the file and type names: `--out`, `--name`, `--endpoints`, or `config.toml`'s `[api-types]`), and commit `projects/demo/frontend/src/app/api-types.ts` with the SQL change.
+**After changing a SQL function or a table it returns:** `unobase migrate`, then **`nx run demo-frontend:api-types`** (`unobase api-types` with the file and type names: `--out`, `--name`, `--endpoints`, or `config.yaml`'s `api-types`), and commit `projects/demo/frontend/src/app/api-types.ts` with the SQL change.
 
 ```ts
 // projects/demo/frontend/src/app/api-types.ts (generated)
@@ -193,7 +193,7 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `UB_OPENAPI_FILE` (the generated `main.ts` sets it). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types` reads the project's backend (`config.toml`'s `backend`). Optional: without the file, a backend simply has no documented custom endpoints.
+- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `UB_OPENAPI_FILE` (the generated `main.ts` sets it). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types` reads the project's backend (`config.yaml`'s `backend`). Optional: without the file, a backend simply has no documented custom endpoints.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**

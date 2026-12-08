@@ -133,7 +133,7 @@ In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a
 
 ## Development and tests
 
-- **Compose:** the `keycloak` service (port `…07`, profile `keycloak`) imports the demo realm: clients `demo-web` and `demo-two`, the `admin` realm role, users `alice` (an admin) and `bob`, passwords `alice-password` and `bob-password`. Turn external mode on with the `UB_AUTH_*` lines of the demo's `unobase/config.toml` (commented out in `[environments.local.settings]`). CI also serves the same frontend as a second app, with the client `demo-two`, at port `…08`.
+- **Compose:** the `keycloak` service (port `…07`, profile `keycloak`) imports the demo realm: clients `demo-web` and `demo-two`, the `admin` realm role, users `alice` (an admin) and `bob`, passwords `alice-password` and `bob-password`. Turn external mode on with the `UB_AUTH_*` lines of the demo's `unobase/config.yaml` (commented out in `environments.local.settings`). CI also serves the same frontend as a second app, with the client `demo-two`, at port `…08`.
 - **Integration tests** (`framework/packages/auth/test/external.it.ts`): tokens signed by the tests' fake login server (`fake-oidc.ts`): valid, expired, not yet valid, another audience, another issuer, an unknown key, HS256, no email, no `sub`; the users copy (made, updated, the same); roles in SQL and `grant_role` refused; the endpoints answering 404; no start without the login server; a socket taking a new token; the event stream.
 - **E2E** (CI job "external mode", `projects/demo/e2e/tests/external`, `E2E_AUTH_MODE=external`): a real Keycloak; log in through its page, the API, roles and a live channel with its token, a reload; the second app without logging in again; logging out of one app logs out of the other.
 
