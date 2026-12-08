@@ -1,6 +1,6 @@
 {
   "name": "@unobase/core",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Unobase core: settings, the database run as the user, errors, the request's user, CORS, the startup check of migrations, start() with the pieces, and the framework's SQL.",
   "license": "MIT",

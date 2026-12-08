@@ -1,6 +1,6 @@
 {
   "name": "@unobase/rpc",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Unobase rpc piece: POST /rpc/<name> calls the exposed SQL functions as the user.",
   "license": "MIT",
