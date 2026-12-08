@@ -1,6 +1,7 @@
 /**
  * A Unobase project (docs/cli.md): a folder with `unobase/` in it, like Supabase's `supabase/`: the SQL (`db/`), the
- * environment (`compose.yaml`, `.env`: Docker Compose runs there) and the CLI's settings (`unobase.json`). The rest of
+ * settings (`.env`), the CLI's settings (`unobase.json`) and, optionally, services of its own (`compose.yaml`, on top
+ * of the framework's). The rest of
  * the folder is the builder's: backends, frontends.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,14 +22,16 @@ export interface ProjectSettings {
 export interface Project {
   /** The project folder, absolute. */
   dir: string;
-  /** Its `unobase/` folder, absolute: `compose.yaml` and `.env` (where Docker Compose runs), `db/`, `unobase.json`. */
+  /** Its `unobase/` folder, absolute: `db/`, `.env`, `unobase.json`, its own `compose.yaml`. Docker Compose runs there. */
   unobase: string;
   /** Its SQL, absolute: `unobase/db/`. */
   db: string;
   /** The project's name: UB_PROJECT_NAME, else the folder name. */
   name: string;
-  /** `unobase/.env`, or `.env.example` when there is no `.env` yet (Compose falls back to compose.yaml's defaults). */
+  /** `unobase/.env`, or `.env.example` when there is no `.env` yet. */
   env: Record<string, string>;
+  /** The file `env` comes from, absolute; none when the project has neither. */
+  envFile?: string;
   settings: ProjectSettings;
 }
 
@@ -37,17 +40,19 @@ export class CliError extends Error {}
 /** The folder of Unobase in a project. */
 export const UNOBASE = 'unobase';
 
-export const isProject = (dir: string): boolean =>
-  existsSync(join(dir, UNOBASE, 'db')) && existsSync(join(dir, UNOBASE, 'compose.yaml'));
+export const isProject = (dir: string): boolean => existsSync(join(dir, UNOBASE, 'db'));
+
+const OWN_COMPOSE =
+  ' Its compose.yaml is the framework\'s now: keep only the services you added, in unobase/compose.yaml (docs/cli.md, "From an older version").';
 
 /** What a project made by an older version has: what to move, or ''. */
 function olderLayout(dir: string): string {
   // 0.5: infra/ (compose.yaml, .env) and db/ side by side. Before: compose.yaml and .env in the project folder.
   if (existsSync(join(dir, 'infra', 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ' A project made by 0.5: move db/ and the files of infra/ into unobase/, and unobase.json too (docs/cli.md).';
+    return ` A project made by 0.5: move db/, infra/.env, infra/.env.example and unobase.json into unobase/.${OWN_COMPOSE}`;
   }
   if (existsSync(join(dir, 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ' A project made before 0.5: move db/, compose.yaml, .env, .env.example and unobase.json into unobase/ (docs/cli.md).';
+    return ` A project made before 0.5: move db/, .env, .env.example and unobase.json into unobase/.${OWN_COMPOSE}`;
   }
   return '';
 }
@@ -59,7 +64,7 @@ export function findProject(start: string): Project {
     const parent = dirname(dir);
     if (parent === dir) {
       throw new CliError(
-        `Not in a Unobase project: no unobase/db/ and unobase/compose.yaml in ${resolve(start)} or above. ` +
+        `Not in a Unobase project: no unobase/db/ in ${resolve(start)} or above. ` +
           'Run the command in a project folder, or pass --project <folder>.' +
           olderLayout(resolve(start)),
       );
@@ -88,6 +93,7 @@ export function loadProject(dir: string): Project {
     db: join(unobase, 'db'),
     name: env['UB_PROJECT_NAME'] || dir.split(/[\\/]/).pop()!,
     env,
+    ...(envFile ? { envFile } : {}),
     settings,
   };
 }

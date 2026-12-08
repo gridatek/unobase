@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { parse } from 'yaml';
+
 import type { Project } from '../src/project.ts';
-import { flywayRuns } from '../src/tasks.ts';
+import { composeCommand, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
 const ENV = {
   UB_DB_PORT: '10302',
@@ -78,4 +80,87 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("compose: the framework's compose.yaml, the project's on top, its name, settings and folders", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-compose-'));
+  try {
+    const unobase = join(dir, 'unobase');
+    mkdirSync(join(unobase, 'db'), { recursive: true });
+    const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', env: ENV, settings: {} };
+    const base = composeCommand(project, '/fw/sql');
+    // No .env and no compose.yaml of its own: the framework's file only.
+    assert.deepEqual(base.args, [
+      'compose',
+      '--project-name',
+      'shop',
+      '--project-directory',
+      unobase,
+      '--file',
+      FRAMEWORK_COMPOSE,
+    ]);
+    // Outside the repository, the image is built from the project.
+    assert.deepEqual(base.env, {
+      UB_FRAMEWORK_SQL: '/fw/sql',
+      UB_DB_DIR: join(unobase, 'db'),
+      UB_ENV_FILE: join(unobase, '.env'),
+      UB_BUILD_CONTEXT: dir,
+      UB_BACKEND_DOCKERFILE: 'backend/Dockerfile',
+    });
+
+    writeFileSync(join(unobase, '.env.example'), 'UB_DB_PORT=10302\n');
+    writeFileSync(join(unobase, 'compose.yaml'), 'services: {}\n');
+    writeFileSync(join(unobase, 'compose.override.yaml'), 'services: {}\n');
+    const own = composeCommand(
+      { ...project, envFile: join(unobase, '.env.example'), settings: { backend: 'api-server' } },
+      '/fw/sql',
+    );
+    assert.deepEqual(own.args.slice(5), [
+      '--env-file',
+      join(unobase, '.env.example'),
+      '--file',
+      FRAMEWORK_COMPOSE,
+      '--file',
+      join(unobase, 'compose.yaml'),
+      '--file',
+      join(unobase, 'compose.override.yaml'),
+    ]);
+    assert.equal(own.env['UB_ENV_FILE'], join(unobase, '.env.example'));
+    assert.equal(own.env['UB_BACKEND_DOCKERFILE'], 'api-server/Dockerfile');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("compose: in this repository, the backend's image is built from its root", () => {
+  const dir = join(import.meta.dirname, '..', '..', '..', '..', 'projects', 'shop');
+  const unobase = join(dir, 'unobase');
+  const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', env: ENV, settings: {} };
+  const { env } = composeCommand(project, '/fw/sql');
+  assert.equal(env['UB_BUILD_CONTEXT'], join(dir, '..', '..'));
+  assert.equal(env['UB_BACKEND_DOCKERFILE'], 'projects/shop/backend/Dockerfile');
+});
+
+test("the framework's compose.yaml: the backend gets every setting of .env, with what differs inside Docker on top", () => {
+  const file = parse(readFileSync(FRAMEWORK_COMPOSE, 'utf8'));
+  assert.deepEqual(Object.keys(file.services), [
+    'postgres',
+    'migrate-framework',
+    'migrate',
+    'rustfs',
+    'mailpit',
+    'backend',
+  ]);
+  const backend = file.services.backend;
+  assert.deepEqual(backend.profiles, ['full']);
+  assert.deepEqual(backend.env_file, [{ path: '${UB_ENV_FILE:?run it with the unobase command}', required: false }]);
+  // .env has the host's ports: inside Docker, the image's port and the services' own.
+  assert.equal(backend.environment.UB_BACKEND_PORT, '8080');
+  assert.deepEqual([backend.environment.UB_DB_HOST, backend.environment.UB_DB_PORT], ['postgres', '5432']);
+  assert.deepEqual([backend.environment.UB_SMTP_HOST, backend.environment.UB_SMTP_PORT], ['mailpit', '1025']);
+  assert.equal(backend.environment.UB_S3_ENDPOINT, 'http://rustfs:9000');
+  assert.equal(backend.environment.UB_STORAGE_LOCAL_PATH, '/app/data/storage');
+  // Not the owner account: it is for the migrations.
+  assert.deepEqual([backend.environment.UB_DB_MIGRATION_USER, backend.environment.UB_DB_MIGRATION_PASSWORD], ['', '']);
+  assert.deepEqual(backend.ports, ['${UB_BACKEND_PORT}:8080']);
 });

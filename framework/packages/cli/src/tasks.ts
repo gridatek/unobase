@@ -5,15 +5,21 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
-import { CliError, type Project } from './project.ts';
+import { CliError, type Project, workspaceRoot } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
-function run(project: Project, command: string, args: string[], options: { cwd?: string } = {}): void {
-  const result = spawnSync(command, args, { cwd: options.cwd ?? project.dir, stdio: 'inherit' });
+function run(
+  project: Project,
+  command: string,
+  args: string[],
+  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+): void {
+  const result = spawnSync(command, args, { cwd: options.cwd ?? project.dir, stdio: 'inherit', env: options.env });
   if (result.error) {
     throw new CliError(
       (result.error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -26,12 +32,65 @@ function run(project: Project, command: string, args: string[], options: { cwd?:
   }
 }
 
-// Docker Compose runs in unobase/: compose.yaml and its .env.
-const compose = (project: Project, ...args: string[]) =>
-  run(project, 'docker', ['compose', ...args], { cwd: project.unobase });
+/** The framework's Compose file, part of this package: the services of every project (docs/development-and-testing.md). */
+export const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml', import.meta.url));
 
 /**
- * `unobase up`: the services for development (every service of compose.yaml without a profile: PostgreSQL, storage,
+ * How the CLI runs Docker Compose for a project: the framework's compose.yaml, then the project's own services on top
+ * (unobase/compose.yaml, unobase/compose.override.yaml, when there), with unobase/ as the project folder (relative
+ * paths are from there), the project's name and settings, and where things are (the framework's compose.yaml lists them).
+ */
+export function composeCommand(
+  project: Project,
+  frameworkSql: string,
+): { args: string[]; env: Record<string, string> } {
+  const files = [FRAMEWORK_COMPOSE, ...['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f))];
+  const envFile = project.envFile ?? join(project.unobase, '.env');
+  // The backend's image: built from the repository's root inside it (the image has the framework), else the project.
+  const context = workspaceRoot(project.dir) ?? project.dir;
+  const dockerfile = join(project.dir, project.settings.backend ?? 'backend', 'Dockerfile');
+  return {
+    args: [
+      'compose',
+      '--project-name',
+      project.name,
+      '--project-directory',
+      project.unobase,
+      ...(existsSync(envFile) ? ['--env-file', envFile] : []),
+      ...files.filter((f, i) => i === 0 || existsSync(f)).flatMap((f) => ['--file', f]),
+    ],
+    env: {
+      UB_FRAMEWORK_SQL: frameworkSql,
+      UB_DB_DIR: project.db,
+      UB_ENV_FILE: envFile,
+      UB_BUILD_CONTEXT: context,
+      UB_BACKEND_DOCKERFILE: relative(context, dockerfile).replaceAll('\\', '/'),
+    },
+  };
+}
+
+const compose = (project: Project, ...args: string[]) => {
+  const command = composeCommand(project, frameworkSql());
+  run(project, 'docker', [...command.args, ...args], { env: { ...process.env, ...command.env } });
+};
+
+/** `unobase compose <arguments>`: any Docker Compose command on the project's services (logs, ps, exec...). */
+export function composeAny(project: Project, args: string[]): number {
+  const command = composeCommand(project, frameworkSql());
+  const result = spawnSync('docker', [...command.args, ...args], {
+    cwd: project.dir,
+    stdio: 'inherit',
+    env: { ...process.env, ...command.env },
+  });
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+    throw new CliError('docker is not installed, or not on the PATH');
+  }
+  if (result.error) throw new CliError(`docker: ${result.error.message}`);
+  return result.status ?? 1;
+}
+
+/**
+ * `unobase up`: the services for development (every service without a profile: PostgreSQL, storage,
  * Mailpit), then the migrations. `--full`: everything in Docker, the backend too, as in CI.
  */
 export function up(project: Project, full = false): void {
@@ -141,9 +200,14 @@ function frameworkSql(): string {
   return sql;
 }
 
-/** The services of the project's compose.yaml. */
+/** The project's services (without a profile). */
 function services(project: Project): string[] {
-  const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.unobase, encoding: 'utf8' });
+  const command = composeCommand(project, frameworkSql());
+  const listed = spawnSync('docker', [...command.args, 'config', '--services'], {
+    cwd: project.dir,
+    encoding: 'utf8',
+    env: { ...process.env, ...command.env },
+  });
   if ((listed.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
     throw new CliError('docker is not installed, or not on the PATH (unobase runs the services with Docker Compose)');
   }

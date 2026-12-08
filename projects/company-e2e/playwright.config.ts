@@ -5,10 +5,10 @@ import { defineConfig, devices } from '@playwright/test';
  * mode that log in there; `partner`, an app of another company, allowed on the consent page. Black-box, through the
  * browsers, against the four stacks running:
  *
- *   cd projects/accounts/unobase && docker compose --profile full up -d --build --wait
- *   cd projects/shop/unobase && docker compose --profile full up -d --build --wait
- *   cd projects/helpdesk/unobase && docker compose --profile full up -d --build --wait
- *   cd projects/partner/unobase && docker compose --profile full up -d --build --wait
+ *   npx unobase -C projects/accounts up --full
+ *   npx unobase -C projects/shop up --full
+ *   npx unobase -C projects/helpdesk up --full
+ *   npx unobase -C projects/partner up --full
  *
  * Each test creates its own users and data, so tests can run in parallel against the same databases.
  */

@@ -8,7 +8,7 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 - **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-unobase:up` runs `unobase up`).
 - **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
-- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `unobase/`, like Supabase's `supabase/`: `db/` (the SQL), `compose.yaml`, `.env` and the optional `unobase.json`. The rest of the folder is the builder's: backends, frontends.
+- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `unobase/`, like Supabase's `supabase/`: `db/` (the SQL), `.env`, the optional `unobase.json`, and the project's own services if it has some (`compose.yaml`). The rest of the folder is the builder's: backends, frontends.
 - **Settings come from the project's files**, never from the command's own config: `unobase/.env` (or `unobase/.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase/unobase.json` for what the commands can't guess.
 
 ## Creating a project
@@ -63,7 +63,6 @@ What a project gets:
 |---|---|
 | `unobase/db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
-| `unobase/compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `unobase/db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
 | `unobase/.env.example` and `unobase/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
 | `README.md` | How to run and grow it. (`unobase/unobase.json`, the CLI's settings, only when a choice needs one: `--dir`) |
@@ -81,14 +80,14 @@ Generates the project's backend **once**: then it's the developer's code, and th
 
 - **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
-- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase/unobase.json` (`backend`), for `unobase dev`; `unobase/compose.yaml`'s backend image keeps building `backend/`, to change by hand.
+- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase/unobase.json` (`backend`), for `unobase dev` and the backend's image (`unobase up --full`).
 - It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the workspaces (`package.json`'s, or `pnpm-workspace.yaml`). Outside this repository, the project also gets the versions of what the backend uses and it lacked (those already there are kept): in the root `package.json` (npm, the backend lists them at `*`) or the catalog (pnpm, Yarn, at `catalog:`). The folder must not exist. Then: `npm install` (`pnpm install`, `yarn install`).
 
 ## Running a project
 
 | Command | What it does |
 |---|---|
-| `unobase up` | Starts the development services (every service of `compose.yaml` without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
+| `unobase up` | Starts the development services (every service without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
 | `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
 | `unobase migrate [--flyway]` | Applies the framework's SQL, then `unobase/db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
 | `unobase dev` | `up`, then the backend (`backend/`, or `unobase/unobase.json`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
@@ -96,7 +95,9 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
+| `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs backend`, `unobase compose ps`, `unobase compose --profile keycloak up -d` |
 
+- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its `.env` (else `.env.example`), its SQL and its backend's `Dockerfile`; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top.
 - `dev` gives the backend the project's `unobase/.env`, and environment variables win over it: the backend reads only its environment ([configuration.md](configuration.md#environment-variables)). Empty values are left out. `admin` does the same for the admin backend, with the project's `unobase/db/`.
 
 ## Creating SQL files
@@ -133,6 +134,15 @@ that keeps the defaults has none; with Nx, a target's flags do the same (the exa
 
 Its paths are from the project's folder (`frontend/…`, not `../frontend/…`).
 
+## From an older version
+
+The commands say what to move when they find a project made by an older version.
+
+- **Made by 0.5** (`infra/` and `db/` side by side): move `db/`, `infra/.env`, `infra/.env.example` and `unobase.json` into `unobase/`.
+- **Made before 0.5** (`compose.yaml` and `.env` in the project's folder): move `db/`, `.env`, `.env.example` and `unobase.json` into `unobase/`.
+- **Then `compose.yaml`:** its services are the framework's now ([Running a project](#running-a-project)). Delete it, or keep in `unobase/compose.yaml` only the services you added (a frontend…), without `name:`; their paths are from `unobase/`.
+- **Inside this repository**, the Nx projects `<project>-db` and `<project>-infra` are one now, `<project>-unobase` (`unobase/project.json`), and a backend's `serve` reads `../unobase/.env`.
+
 ## Publishing
 
 Every package of Unobase is **released together, with one version**: the client (`@unobase/client`), the backend packages (`@unobase/core`, the pieces and the framework adapters), the admin (`@unobase/admin-backend`) and `@unobase/cli` (each depends on `^` that version of the others, and the templates too). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
@@ -146,7 +156,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
-| `@unobase/cli` | The compiled JavaScript (the `unobase` command); it depends on `core` (the SQL) and `openapi` (`api-types`) |
+| `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`api-types`) |
 
 ```bash
 node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz files

@@ -22,7 +22,7 @@ Start `accounts` first, then:
 ```bash
 cd unobase
 cp .env.example .env
-docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve helpdesk-frontend
+npx unobase up --full     # or: npx unobase dev, and the frontend: npx nx serve helpdesk-frontend
 ```
 
 - The page: http://localhost:10400 (the company's admin, `admin@accounts.localhost`, is an agent)

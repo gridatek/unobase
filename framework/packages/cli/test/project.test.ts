@@ -54,11 +54,17 @@ test('a project made by an older version is told what to move', () => {
     mkdirSync(join(dir, 'db'));
     mkdirSync(join(dir, 'infra'));
     writeFileSync(join(dir, 'infra', 'compose.yaml'), 'services: {}\n');
-    assert.throws(() => findProject(dir), /made by 0\.5: move db\/ and the files of infra\/ into unobase\//);
+    assert.throws(
+      () => findProject(dir),
+      /made by 0\.5: move db\/, infra\/\.env, .*compose\.yaml is the framework's now/,
+    );
     // Before 0.5: compose.yaml in the project folder.
     rmSync(join(dir, 'infra'), { recursive: true });
     writeFileSync(join(dir, 'compose.yaml'), 'services: {}\n');
-    assert.throws(() => findProject(dir), /made before 0\.5: move db\/, compose\.yaml, \.env/);
+    assert.throws(
+      () => findProject(dir),
+      /made before 0\.5: move db\/, \.env, \.env\.example and unobase\.json into unobase\//,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -8,7 +8,7 @@ See also: [migrations.md](../migrations.md) · [backend-oracle-cloud.md](backend
 
 | Need | Why |
 |---|---|
-| **PostgreSQL 19** | The version Unobase is tested on (`compose.yaml`). An older version may work, but nothing checks it |
+| **PostgreSQL 19** | The version Unobase is tested on (the framework's `compose.yaml`). An older version may work, but nothing checks it |
 | **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the roles `anon` and `authenticated` and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
 | **A direct connection**, not a pooler in transaction mode | The backend keeps one `LISTEN` connection open for realtime events and jobs ([realtime.md](../realtime.md), [jobs.md](../jobs.md)). On Neon: the host **without** `-pooler` |
 | **A database that stays on** | The backend checks for jobs and events every second, so the database never sits idle: a plan that suspends after a few idle minutes stays awake all month. Check that its compute hours cover that |

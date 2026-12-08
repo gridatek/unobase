@@ -18,7 +18,7 @@ Start `accounts` first, then:
 ```bash
 cd unobase
 cp .env.example .env
-docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve shop-frontend
+npx unobase up --full     # or: npx unobase dev, and the frontend: npx nx serve shop-frontend
 ```
 
 - The page: http://localhost:10300

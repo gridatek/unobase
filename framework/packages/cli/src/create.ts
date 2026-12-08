@@ -60,9 +60,8 @@ export function nextProjectNumber(projectsDir: string): number {
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
-    // The environment: Docker Compose and the settings every part of the project shares.
+    // The settings every part of the project shares (the services are the framework's compose.yaml).
     'unobase/.env.example': envExample(p),
-    'unobase/compose.yaml': compose(p, backend.dir),
     // `unobase dev` runs the backend in backend/, or in the folder named here (unobase.json: only when needed).
     ...(backend.dir === DEFAULT_BACKEND.dir
       ? {}
@@ -239,188 +238,12 @@ UB_S3_ACCESS_KEY=${p.id}_s3_local
 UB_S3_SECRET_KEY=${p.id}_s3_local_secret
 
 # Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}. The backend on this
-# machine sends to it here (in Docker: mailpit:1025, compose.yaml).
+# machine sends to it here (in Docker: mailpit:1025).
 UB_MAIL_PORT=${port(p, 5)}
 UB_SMTP_HOST=localhost
 UB_SMTP_PORT=${port(p, 6)}
 UB_SMTP_SECURITY=none
 UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
-`;
-}
-
-function compose(p: NewProject, backendDir: string): string {
-  // Its paths are relative to unobase/. In the repository the image is built from its root (it has the framework); a
-  // standalone project is its own root.
-  const build =
-    p.layout === 'repository'
-      ? `context: ../../..\n      dockerfile: projects/${p.name}/${backendDir}/Dockerfile`
-      : `context: ..\n      dockerfile: ${backendDir}/Dockerfile`;
-  // The framework's SQL: in the repository, framework/packages/core/sql; else in @unobase/core (installed by npm install).
-  const frameworkSql =
-    p.layout === 'repository' ? '../../../framework/packages/core/sql' : '../node_modules/@unobase/core/sql';
-  return `# Dev mode:         unobase up      (PostgreSQL + migrate + RustFS + Mailpit; run the backend with unobase dev)
-# Full Docker mode: unobase up --full   (the backend too, from its image)
-# See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
-
-name: ${p.name}
-
-# Flyway's settings, shared by the two migrate services below. The framework's SQL comes with its package.
-x-flyway: &flyway
-  image: flyway/flyway:13.13.0-alpine
-  command: migrate
-  volumes:
-    - ${frameworkSql}:/framework:ro
-    - ./db:/db:ro
-  depends_on:
-    postgres:
-      condition: service_healthy
-
-x-flyway-env: &flyway-env
-  FLYWAY_URL: jdbc:postgresql://postgres:5432/\${UB_DB_NAME:-${p.id}}
-  FLYWAY_USER: \${UB_DB_MIGRATION_USER:-${p.id}_owner}
-  FLYWAY_PASSWORD: \${UB_DB_MIGRATION_PASSWORD:-${p.id}_owner_local}
-  FLYWAY_CREATE_SCHEMAS: "true"
-  FLYWAY_PLACEHOLDERS_APP_USER: \${UB_DB_APP_USER:-${p.id}_app}
-  FLYWAY_PLACEHOLDERS_APP_PASSWORD: \${UB_DB_APP_PASSWORD:-${p.id}_app_local}
-  REDGATE_DISABLE_TELEMETRY: "true"
-
-services:
-  postgres:
-    image: postgres:19
-    environment:
-      POSTGRES_DB: \${UB_DB_NAME:-${p.id}}
-      POSTGRES_USER: \${UB_DB_MIGRATION_USER:-${p.id}_owner}
-      POSTGRES_PASSWORD: \${UB_DB_MIGRATION_PASSWORD:-${p.id}_owner_local}
-    ports:
-      - "\${UB_DB_PORT:-${port(p, 2)}}:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $\${POSTGRES_USER} -d $\${POSTGRES_DB}"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  # The migrate step, in two Flyway runs that exit when done (docs/migrations.md). The app never migrates. Again
-  # after changing SQL: unobase migrate
-  # 1. The framework's SQL (auth, storage, realtime, jobs, email), with its own history table.
-  migrate-framework:
-    <<: *flyway
-    environment:
-      <<: *flyway-env
-      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions
-      FLYWAY_DEFAULT_SCHEMA: ub_flyway
-      FLYWAY_SCHEMAS: ub_flyway
-      FLYWAY_TABLE: schema_history
-
-  # 2. The project's db/, after the framework's.
-  migrate:
-    <<: *flyway
-    environment:
-      <<: *flyway-env
-      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/\${UB_ENV:-local}
-      FLYWAY_DEFAULT_SCHEMA: private
-      FLYWAY_SCHEMAS: private
-    depends_on:
-      migrate-framework:
-        condition: service_completed_successfully
-
-  # S3-compatible storage (RustFS), used when UB_STORAGE_TYPE=s3. Console: http://localhost:\${UB_S3_CONSOLE_PORT}
-  rustfs:
-    image: rustfs/rustfs:1.0.7
-    environment:
-      RUSTFS_ACCESS_KEY: \${UB_S3_ACCESS_KEY:-${p.id}_s3_local}
-      RUSTFS_SECRET_KEY: \${UB_S3_SECRET_KEY:-${p.id}_s3_local_secret}
-      RUSTFS_CONSOLE_ENABLE: "true"
-    ports:
-      - "\${UB_S3_PORT:-${port(p, 3)}}:9000"
-      - "\${UB_S3_CONSOLE_PORT:-${port(p, 4)}}:9001"
-    volumes:
-      - s3-data:/data
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  # Catches the emails the backend sends (docs/email.md): nothing leaves the machine. Read them at
-  # http://localhost:\${UB_MAIL_PORT}; the backend sends to SMTP port \${UB_SMTP_PORT} (inside Docker: mailpit:1025).
-  mailpit:
-    image: axllent/mailpit:v1.34.1
-    ports:
-      - "\${UB_MAIL_PORT:-${port(p, 5)}}:8025"
-      - "\${UB_SMTP_PORT:-${port(p, 6)}}:1025"
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  backend:
-    profiles: [full]
-    build:
-      ${build}
-    # Every setting of .env reaches the backend (docs/configuration.md): one added there works in Docker too.
-    # environment: wins: what differs inside Docker (the other services' addresses, the image's port and paths), and
-    # defaults for a project without .env.
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      UB_BACKEND_PORT: "8080"
-      UB_DB_LOCATION: /app/db
-      UB_STORAGE_LOCAL_PATH: /app/data/storage
-      # The owner account runs the migrations, never the backend (docs/migrations.md).
-      UB_DB_MIGRATION_USER: ""
-      UB_DB_MIGRATION_PASSWORD: ""
-      UB_DB_HOST: postgres
-      UB_DB_PORT: "5432"
-      UB_DB_NAME: \${UB_DB_NAME:-${p.id}}
-      UB_DB_APP_USER: \${UB_DB_APP_USER:-${p.id}_app}
-      UB_DB_APP_PASSWORD: \${UB_DB_APP_PASSWORD:-${p.id}_app_local}
-      UB_ENV: \${UB_ENV:-local}
-      UB_DEV_MODE: \${UB_DEV_MODE:-false}
-      UB_CORS_ORIGINS: \${UB_CORS_ORIGINS:-}
-      UB_AUTH_COOKIE_SECURE: \${UB_AUTH_COOKIE_SECURE:-false}
-      UB_APP_URL: \${UB_APP_URL:-http://localhost:${port(p, 0)}}
-      UB_AUTH_REQUIRE_VERIFIED_EMAIL: \${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
-      UB_AUTH_SECRET: \${UB_AUTH_SECRET:-${p.id}_local_auth_secret_not_for_production}
-      UB_AUTH_MODE: \${UB_AUTH_MODE:-default}
-      UB_AUTH_ISSUER: \${UB_AUTH_ISSUER:-}
-      UB_AUTH_AUDIENCE: \${UB_AUTH_AUDIENCE:-}
-      UB_AUTH_CLIENT_ID: \${UB_AUTH_CLIENT_ID:-}
-      UB_AUTH_ROLES_CLAIM: \${UB_AUTH_ROLES_CLAIM:-}
-      UB_AUTH_SCOPE: \${UB_AUTH_SCOPE:-}
-      UB_AUTH_LOGIN_SERVER: \${UB_AUTH_LOGIN_SERVER:-false}
-      UB_STORAGE_TYPE: \${UB_STORAGE_TYPE:-local}
-      UB_STORAGE_MAX_FILE_SIZE_MB: \${UB_STORAGE_MAX_FILE_SIZE_MB:-10}
-      UB_STORAGE_ALLOWED_TYPES: \${UB_STORAGE_ALLOWED_TYPES:-}
-      UB_S3_ENDPOINT: http://rustfs:9000
-      UB_S3_REGION: us-east-1
-      UB_S3_BUCKET: \${UB_S3_BUCKET:-${p.name}}
-      UB_S3_ACCESS_KEY: \${UB_S3_ACCESS_KEY:-${p.id}_s3_local}
-      UB_S3_SECRET_KEY: \${UB_S3_SECRET_KEY:-${p.id}_s3_local_secret}
-      UB_S3_CREATE_BUCKET: "true"
-      UB_SMTP_HOST: mailpit
-      UB_SMTP_PORT: "1025"
-      UB_SMTP_SECURITY: none
-      UB_EMAIL_FROM: \${UB_EMAIL_FROM:-${pascal(p.name)} <no-reply@${p.name}.localhost>}
-    ports:
-      - "\${UB_BACKEND_PORT:-${port(p, 1)}}:8080"
-    volumes:
-      - storage-data:/app/data/storage
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      rustfs:
-        condition: service_healthy
-      mailpit:
-        condition: service_healthy
-
-volumes:
-  postgres-data:
-  s3-data:
-  storage-data:
 `;
 }
 
@@ -436,8 +259,8 @@ function unobaseTarget(p: NewProject, command: string, continuous = false) {
 const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
- * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its SQL (db/) and environment
- * (compose.yaml, .env), and every command on them. Its backends depend on it: a change to the SQL or the environment
+ * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its SQL (db/) and settings
+ * (.env), and every command on them. Its backends depend on it: a change to the SQL or the environment
  * affects them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
  */
 function nxUnobaseProject(p: NewProject): string {
