@@ -39,7 +39,7 @@ Every event and live message belongs to a **channel**, a string:
 **Who may subscribe** is decided by a SQL function the project writes, run as the user (same role and `app.user_id` as an RPC call, so RLS applies):
 
 ```sql
--- db/functions/R__…_realtime_authorize.sql
+-- unobase/db/functions/R__…_realtime_authorize.sql
 CREATE OR REPLACE FUNCTION private.realtime_authorize(channel text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT CASE
@@ -209,7 +209,7 @@ Realtime adds a `ub_realtime` schema to each project's database (a migration of 
 | `ub_realtime.publish()`, `ub_realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
 | `private.realtime_authorize()` | Written by the project: who may subscribe to which channel |
 
-In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realtime.sql` (tables) and `framework/packages/core/sql/functions/R__1_015_realtime_publish.sql` (publishing). In the demo's `db/functions/`: `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/packages/realtime/test/realtime-sql.it.ts`.
+In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realtime.sql` (tables) and `framework/packages/core/sql/functions/R__1_015_realtime_publish.sql` (publishing). In the demo's `unobase/db/functions/`: `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/packages/realtime/test/realtime-sql.it.ts`.
 
 **Order:** each event records its transaction (`tx`, a `xid8`); the backends read events in `(tx, id)` order, only from transactions older than the current snapshot's `xmin` (`pg_snapshot_xmin(pg_current_snapshot())`), and remember the last `(tx, id)` they delivered.
 

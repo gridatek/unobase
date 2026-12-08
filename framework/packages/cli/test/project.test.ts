@@ -16,9 +16,8 @@ test('.env: KEY=value, comments, quotes', () => {
 function withProject(files: Record<string, string>, check: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
-    mkdirSync(join(dir, 'db'));
-    mkdirSync(join(dir, 'infra'));
-    writeFileSync(join(dir, 'infra', 'compose.yaml'), 'services: {}\n');
+    mkdirSync(join(dir, 'unobase', 'db'), { recursive: true });
+    writeFileSync(join(dir, 'unobase', 'compose.yaml'), 'services: {}\n');
     for (const [path, content] of Object.entries(files)) {
       mkdirSync(join(dir, path, '..'), { recursive: true });
       writeFileSync(join(dir, path), content);
@@ -29,45 +28,46 @@ function withProject(files: Record<string, string>, check: (dir: string) => void
   }
 }
 
-test('the project is found from a folder inside it; infra/.env, else infra/.env.example', () => {
-  withProject({ 'infra/.env.example': 'UB_PROJECT_NAME=shop\nUB_DB_PORT=10202\n', 'db/functions/x.sql': '' }, (dir) => {
-    const project = findProject(join(dir, 'db', 'functions'));
-    assert.equal(project.dir, dir);
-    assert.equal(project.infra, join(dir, 'infra'));
-    assert.equal(project.name, 'shop');
-    assert.equal(project.env['UB_DB_PORT'], '10202');
-    writeFileSync(join(dir, 'infra', '.env'), 'UB_DB_PORT=10302\n');
-    assert.equal(findProject(dir).env['UB_DB_PORT'], '10302');
-    // From infra/ too: the project is the folder above it.
-    assert.equal(findProject(join(dir, 'infra')).dir, dir);
-  });
+test('the project is found from a folder inside it; unobase/.env, else unobase/.env.example', () => {
+  withProject(
+    { 'unobase/.env.example': 'UB_PROJECT_NAME=shop\nUB_DB_PORT=10202\n', 'unobase/db/functions/x.sql': '' },
+    (dir) => {
+      const project = findProject(join(dir, 'unobase', 'db', 'functions'));
+      assert.equal(project.dir, dir);
+      assert.equal(project.unobase, join(dir, 'unobase'));
+      assert.equal(project.db, join(dir, 'unobase', 'db'));
+      assert.equal(project.name, 'shop');
+      assert.equal(project.env['UB_DB_PORT'], '10202');
+      writeFileSync(join(dir, 'unobase', '.env'), 'UB_DB_PORT=10302\n');
+      assert.equal(findProject(dir).env['UB_DB_PORT'], '10302');
+      // From unobase/ too: the project is the folder above it.
+      assert.equal(findProject(join(dir, 'unobase')).dir, dir);
+    },
+  );
   assert.throws(() => findProject(tmpdir()), /Not in a Unobase project/);
 });
 
-test("another infra folder (unobase.json's infra); a project made before 0.5 is told to move its files", () => {
+test('a project made by an older version is told what to move', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
+    // 0.5: infra/ and db/ side by side.
     mkdirSync(join(dir, 'db'));
-    mkdirSync(join(dir, 'docker'));
-    writeFileSync(join(dir, 'docker', 'compose.yaml'), 'services: {}\n');
-    writeFileSync(join(dir, 'docker', '.env'), 'UB_DB_PORT=10402\n');
-    writeFileSync(join(dir, 'unobase.json'), '{ "infra": "docker" }');
-    assert.equal(findProject(dir).infra, join(dir, 'docker'));
-    assert.equal(findProject(dir).env['UB_DB_PORT'], '10402');
-
-    rmSync(join(dir, 'unobase.json'));
-    rmSync(join(dir, 'docker'), { recursive: true });
+    mkdirSync(join(dir, 'infra'));
+    writeFileSync(join(dir, 'infra', 'compose.yaml'), 'services: {}\n');
+    assert.throws(() => findProject(dir), /made by 0\.5: move db\/ and the files of infra\/ into unobase\//);
+    // Before 0.5: compose.yaml in the project folder.
+    rmSync(join(dir, 'infra'), { recursive: true });
     writeFileSync(join(dir, 'compose.yaml'), 'services: {}\n');
-    assert.throws(() => findProject(dir), /move compose\.yaml, \.env and \.env\.example into infra\//);
+    assert.throws(() => findProject(dir), /made before 0\.5: move db\/, compose\.yaml, \.env/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('unobase.json: its settings, or an error naming it', () => {
-  withProject({ 'unobase.json': '{ "apiTypes": { "out": "types.ts" } }' }, (dir) => {
+test('unobase/unobase.json: its settings, or an error naming it', () => {
+  withProject({ 'unobase/unobase.json': '{ "apiTypes": { "out": "types.ts" } }' }, (dir) => {
     assert.deepEqual(findProject(dir).settings, { apiTypes: { out: 'types.ts' } });
-    writeFileSync(join(dir, 'unobase.json'), '{ nope');
+    writeFileSync(join(dir, 'unobase', 'unobase.json'), '{ nope');
     assert.throws(() => findProject(dir), /not valid JSON/);
   });
 });

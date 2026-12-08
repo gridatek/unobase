@@ -3,7 +3,7 @@
 The `unobase` command: create a [Unobase](https://github.com/klagrida/unobase) project, run it, and grow it.
 
 ```bash
-npx @unobase/cli create my-app     # db/ (your SQL), a Node backend, infra/ (compose.yaml, .env)
+npx @unobase/cli create my-app     # unobase/ (db/: your SQL; compose.yaml, .env), a Node backend
 cd my-app
 npm install
 npx unobase dev                    # PostgreSQL, storage and Mailpit in Docker, the migrations, the backend

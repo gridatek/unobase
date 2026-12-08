@@ -1,4 +1,4 @@
-# Build context: repository root (see projects/demo/infra/compose.yaml).
+# Build context: repository root (see projects/demo/unobase/compose.yaml).
 # Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
 
 FROM node:26-alpine AS deps
@@ -49,7 +49,7 @@ COPY framework/packages/openapi/spec framework/packages/openapi/spec
 COPY projects/demo/backend/package.json projects/demo/backend/package.json
 COPY projects/demo/backend/src projects/demo/backend/src
 COPY projects/demo/backend/openapi.yaml projects/demo/backend/openapi.yaml
-COPY projects/demo/db db
+COPY projects/demo/unobase/db db
 # A fixed user id (10001), the owner of the storage volume (docs/backend.md).
 RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
     && mkdir -p /app/data/storage && chown -R app:app /app/data

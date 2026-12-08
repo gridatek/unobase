@@ -44,7 +44,7 @@ test('the framework and the folder are checked', () => {
     () => backendChoice({ framework: 'koa' }),
     /Unknown framework: koa. Supported: hono, express, fastify, nestjs/,
   );
-  for (const dir of ['Backend', 'my/backend', '../x', 'db', 'node_modules']) {
+  for (const dir of ['Backend', 'my/backend', '../x', 'db', 'unobase', 'node_modules']) {
     assert.throws(() => backendChoice({ dir }), CliError, dir);
   }
 });
@@ -81,7 +81,7 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   assert.doesNotMatch(main, /@unobase\/auth/);
   // Its settings come from the environment: main.ts only says where its own files are.
   assert.doesNotMatch(main, /UB_DB_PORT|UB_BACKEND_PORT|UB_AUTH_SECRET|UB_SMTP_HOST/);
-  assert.match(main, /^ {4}UB_DB_LOCATION: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/db'\),$/m);
+  assert.match(main, /^ {4}UB_DB_LOCATION: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/unobase\/db'\),$/m);
   // Its own spec, next to its code: the image copies it, main.ts points at it.
   assert.match(files['api-server/openapi.yaml']!, /^paths: \{\}$/m);
   assert.match(main, /^ {4}UB_OPENAPI_FILE: resolve\(import\.meta\.dirname, '\.\.\/openapi\.yaml'\),$/m);
@@ -189,8 +189,7 @@ test('in the repository: the packages from the workspaces, their sources in the 
     'rpc',
     'openapi',
     'hono',
-    'shop-db',
-    'shop-infra',
+    'shop-unobase',
   ]);
   const dockerfile = files['backend/Dockerfile']!;
   assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
@@ -200,7 +199,7 @@ test('in the repository: the packages from the workspaces, their sources in the 
   assert.doesNotMatch(frameworkCopies(['core', 'rpc'], 'app'), /openapi\/spec/);
 });
 
-test('unobase new backend in a project: another folder, the workspaces and unobase.json', () => {
+test('unobase new backend in a project: another folder, the workspaces and unobase/unobase.json', () => {
   createStandalone(temp, 'my-app');
   const dir = join(temp, 'my-app');
   const project = loadProject(dir);
@@ -224,7 +223,7 @@ test('unobase new backend in a project: another folder, the workspaces and unoba
   assert.equal(after.devDependencies['@types/express'], '^5.0.6');
   assert.equal(after.dependencies['postgres'], '^4.3.0');
   assert.equal(JSON.parse(readFileSync(join(dir, 'api-server', 'package.json'), 'utf8')).dependencies['express'], '*');
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'unobase.json'), 'utf8')), { backend: 'api-server' });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'unobase', 'unobase.json'), 'utf8')), { backend: 'api-server' });
   assert.equal(loadProject(dir).settings.backend, 'api-server');
   assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_OPENAPI_FILE/);
 });
@@ -253,9 +252,14 @@ test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the worksp
 
 test('unobase new backend needs the project settings', () => {
   const dir = join(temp, 'bare');
-  mkdirSync(join(dir, 'db'), { recursive: true });
+  mkdirSync(join(dir, 'unobase', 'db'), { recursive: true });
   assert.throws(
-    () => newBackend({ dir, infra: join(dir, 'infra'), name: 'bare', env: {}, settings: {} }, backendChoice({}), null),
+    () =>
+      newBackend(
+        { dir, unobase: join(dir, 'unobase'), db: join(dir, 'unobase', 'db'), name: 'bare', env: {}, settings: {} },
+        backendChoice({}),
+        null,
+      ),
     /UB_DB_NAME and UB_DB_PORT must be set/,
   );
 });

@@ -1,4 +1,4 @@
-/** Where the company's apps are: each project's ports (its infra/.env.example). */
+/** Where the company's apps are: each project's ports (its unobase/.env.example). */
 import { expect, type Page } from '@playwright/test';
 
 export const ACCOUNTS = process.env['E2E_ACCOUNTS_URL'] ?? 'http://localhost:10200';
@@ -10,7 +10,7 @@ export const PARTNER = process.env['E2E_PARTNER_URL'] ?? 'http://localhost:10500
 export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://localhost:10305';
 
 /**
- * The company's admin (projects/accounts/db/seeds/local): an admin of the login server and of the shop, an agent of the
+ * The company's admin (projects/accounts/unobase/db/seeds/local): an admin of the login server and of the shop, an agent of the
  * helpdesk.
  */
 export const ADMIN = 'admin@accounts.localhost';

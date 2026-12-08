@@ -45,14 +45,14 @@ name: <project>
 
   | Where | Who gives it the settings |
   |---|---|
-  | `unobase dev`, `unobase admin` | The CLI: the project's `infra/.env` (else `.env.example`) |
-  | `nx run <project>-backend:serve` | Node: `node --env-file=../infra/.env` |
-  | Docker Compose (`--profile full`) | `env_file: .env` in `infra/compose.yaml` |
+  | `unobase dev`, `unobase admin` | The CLI: the project's `unobase/.env` (else `.env.example`) |
+  | `nx run <project>-backend:serve` | Node: `node --env-file=../unobase/.env` |
+  | Docker Compose (`--profile full`) | `env_file: .env` in `unobase/compose.yaml` |
   | A server, a platform | Its own way: `docker run --env-file`, systemd's `EnvironmentFile=`, the platform's secrets |
 
   In its code, `createBackend({ defaults })` only says where its own files are (`UB_DB_LOCATION`, `UB_OPENAPI_FILE`).
   A required setting that is missing stops it at startup, naming the variable.
-- **One `.env` file per project**, in its `infra/` folder next to `compose.yaml`. Docker Compose reads it automatically.
+- **One `.env` file per project**, in its `unobase/` folder next to `compose.yaml`. Docker Compose reads it automatically.
 - **In Docker, the backend gets every setting of `.env`** (`env_file:` in the projects `unobase create` makes): one you add there works in full Docker mode too. The service's `environment:` wins for what differs inside Docker: the other services' addresses (`postgres:5432`, `mailpit:1025`, `rustfs:9000`), the image's port (8080) and paths. The owner account's settings are blanked there: the backend never has them.
 - **`.env.example` is committed** to Git: every variable, with safe local defaults.
 - **`.env` is gitignored**: secrets never go into Git.
@@ -61,13 +61,13 @@ name: <project>
 
 ```text
 <project>/
-├── infra/
+├── unobase/
+│   ├── db/
 │   ├── compose.yaml
 │   ├── .env.example    (committed)
 │   └── .env            (gitignored)
 ├── frontend/
-├── backend/
-└── db/
+└── backend/
 ```
 
 ### Variables
@@ -82,7 +82,7 @@ name: <project>
 | `UB_DB_HOST` | The database server the backend connects to, on port `UB_DB_PORT` (`5432` by default; Compose sets both for the backend's container) | `localhost` (`postgres` in Compose) |
 | `PGSSLMODE` | TLS to the database, read by the driver (postgres.js): `verify-full` encrypts and checks the server's certificate, `require` only encrypts. Unset: no TLS. Hosted databases need it ([the guide](guides/hosted-postgres.md#3-the-backends-settings)) | unset |
 | `UB_DEV_MODE` | Dev mode: `true` or `false` (default `false`). See [Dev mode and environment](#dev-mode-and-environment) | `true` with Nx serve, `false` in Docker |
-| `UB_ENV` | Environment — which deployment: `local`, `staging`, `production` or [the project's own](#dev-mode-and-environment); selects `db/seeds/<env>` | `local` |
+| `UB_ENV` | Environment — which deployment: `local`, `staging`, `production` or [the project's own](#dev-mode-and-environment); selects `unobase/db/seeds/<env>` | `local` |
 | `UB_STORAGE_TYPE` | `local` or `s3` | `local` |
 | `UB_STORAGE_MAX_FILE_SIZE_MB` | The largest file accepted, from 1 to 1024 MB ([storage.md](storage.md#limits)) | `10` |
 | `UB_STORAGE_ALLOWED_TYPES` | The content types accepted, comma-separated, `type/subtype` or `type/*` (e.g. `image/*,application/pdf`). Empty: any | empty |
@@ -123,7 +123,7 @@ name: <project>
 | `UB_EMAIL_FROM` | The sender of emails; required with an SMTP server | `Unobase Demo <no-reply@demo.localhost>` |
 | `UB_MAIL_PORT` | Host port of Mailpit's web page (the SMTP port is `UB_SMTP_PORT`) | `10105` |
 
-See `projects/demo/infra/.env.example` for a complete example.
+See `projects/demo/unobase/.env.example` for a complete example.
 
 ## Dev mode and environment
 
@@ -155,11 +155,11 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 Off is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on.
 
-**Environment** selects data and configuration: the `db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets).
+**Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step, and the values in each deployment's variables (database, storage, secrets).
 
-**Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `db/seeds/<name>` folder.
+**Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
-- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders, and the Docker image copies `db/`). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder.
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders, and the Docker image copies `unobase/db/`). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `UB_AUTH_RATE_LIMIT=false`).
 
 Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, the Docker images, the servers). The backend reads only environment variables.

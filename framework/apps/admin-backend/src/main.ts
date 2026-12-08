@@ -10,7 +10,7 @@
  *   npx nx serve admin-backend                # in this repository: the demo's
  *
  * Like a project's backend, it reads only its environment (docs/configuration.md): unobase admin gives it the project's
- * settings and db/ folder (UB_DB_LOCATION), nx serve the demo's (Node reads projects/demo/infra/.env); deployed, the
+ * settings and unobase/db/ folder (UB_DB_LOCATION), nx serve the demo's (Node reads projects/demo/unobase/.env); deployed, the
  * server's. Its port: UB_ADMIN_BACKEND_PORT, else the one of the project's block ending in 08 (10108 for the demo).
  */
 import { admin } from '@unobase/admin';

@@ -26,7 +26,7 @@ browser ──> https://app.example.com   Cloudflare: the frontend's static file
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones, so the running version keeps working. The guides are a starting point: another host for any piece changes only that piece.
 
-**The backend needs only its image and its settings.** It reads them from its environment, never from a file of the project: `infra/` (Docker Compose, `.env`) is for this machine and CI, and nothing of it goes to a server. Give the settings the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets ([configuration.md](configuration.md#environment-variables)).
+**The backend needs only its image and its settings.** It reads them from its environment, never from a file of the project: `unobase/` (Docker Compose, `.env`) is for this machine and CI, and nothing of it goes to a server. Give the settings the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets ([configuration.md](configuration.md#environment-variables)).
 
 ## The frontend
 

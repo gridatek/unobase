@@ -10,8 +10,7 @@ import { dirname, join } from 'node:path';
 import {
   type BackendChoice,
   backendFiles,
-  dbProjectName,
-  infraProjectName,
+  unobaseProjectName,
   DEFAULT_BACKEND,
   FRAMEWORK_NAMES,
   projectVersions,
@@ -42,13 +41,13 @@ export function newProject(
 
 /**
  * The next free project number: one more than the highest used by projects/* (read from the ports of their
- * infra/.env.example, as the demo's 10102 is number 1).
+ * unobase/.env.example, as the demo's 10102 is number 1).
  */
 export function nextProjectNumber(projectsDir: string): number {
   let max = 0;
   if (existsSync(projectsDir)) {
     for (const entry of readdirSync(projectsDir)) {
-      const example = join(projectsDir, entry, 'infra', '.env.example');
+      const example = join(projectsDir, entry, 'unobase', '.env.example');
       if (!existsSync(example)) continue;
       const port = Number(parseEnv(readFileSync(example, 'utf8'))['UB_DB_PORT']);
       if (port >= 10100) max = Math.max(max, Math.floor((port - 10000) / 100));
@@ -62,14 +61,14 @@ export function nextProjectNumber(projectsDir: string): number {
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
     // The environment: Docker Compose and the settings every part of the project shares.
-    'infra/.env.example': envExample(p),
-    'infra/compose.yaml': compose(p, backend.dir),
+    'unobase/.env.example': envExample(p),
+    'unobase/compose.yaml': compose(p, backend.dir),
     // `unobase dev` runs the backend in backend/, or in the folder named here (unobase.json: only when needed).
     ...(backend.dir === DEFAULT_BACKEND.dir
       ? {}
-      : { 'unobase.json': JSON.stringify({ backend: backend.dir }, null, 2) + '\n' }),
+      : { 'unobase/unobase.json': JSON.stringify({ backend: backend.dir }, null, 2) + '\n' }),
     ...(p.layout === 'repository'
-      ? { 'infra/project.json': nxInfraProject(p), 'db/project.json': nxDbProject(p) }
+      ? { 'unobase/project.json': nxUnobaseProject(p) }
       : {
           'package.json': rootPackage(p, backend),
           // Yarn's own files: its install state, its cache when local.
@@ -86,13 +85,13 @@ export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BAC
             : {}),
         }),
     'README.md': readme(p, backend),
-    'db/migrations/.gitkeep': '',
-    'db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
-    'db/policies/.gitkeep': '',
-    'db/seeds/shared/.gitkeep': '',
-    'db/seeds/local/.gitkeep': '',
-    'db/seeds/staging/.gitkeep': '',
-    'db/seeds/production/.gitkeep': '',
+    'unobase/db/migrations/.gitkeep': '',
+    'unobase/db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
+    'unobase/db/policies/.gitkeep': '',
+    'unobase/db/seeds/shared/.gitkeep': '',
+    'unobase/db/seeds/local/.gitkeep': '',
+    'unobase/db/seeds/staging/.gitkeep': '',
+    'unobase/db/seeds/production/.gitkeep': '',
   };
   const backendSide = backendFiles(p, backend);
   if (p.layout === 'repository') {
@@ -139,12 +138,12 @@ export function createStandalone(
   return { dir, project, changed: [] };
 }
 
-/** Writes the project's files. Its db/ starts with its own SQL only: the framework's is applied first, from the
+/** Writes the project's files. Its unobase/db/ starts with its own SQL only: the framework's is applied first, from the
  * framework's package (docs/migrations.md). */
 function writeProject(dir: string, project: NewProject, backend: BackendChoice): void {
   const files = projectFiles(project, backend);
   // The local .env, like .env.example (gitignored: secrets go there).
-  files['infra/.env'] = files['infra/.env.example']!;
+  files['unobase/.env'] = files['unobase/.env.example']!;
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
@@ -250,7 +249,7 @@ UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
 }
 
 function compose(p: NewProject, backendDir: string): string {
-  // Its paths are relative to infra/. In the repository the image is built from its root (it has the framework); a
+  // Its paths are relative to unobase/. In the repository the image is built from its root (it has the framework); a
   // standalone project is its own root.
   const build =
     p.layout === 'repository'
@@ -271,7 +270,7 @@ x-flyway: &flyway
   command: migrate
   volumes:
     - ${frameworkSql}:/framework:ro
-    - ../db:/db:ro
+    - ./db:/db:ro
   depends_on:
     postgres:
       condition: service_healthy
@@ -437,35 +436,20 @@ function unobaseTarget(p: NewProject, command: string, continuous = false) {
 const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
- * The project's environment as an Nx project (`<project>-infra`, in this repository): compose.yaml and .env, and the
- * targets that start and stop it. Its backends depend on it (they run with its .env); it depends on nothing. The
- * project's folder is no Nx project: its parts are (infra, db, the backends).
+ * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its SQL (db/) and environment
+ * (compose.yaml, .env), and every command on them. Its backends depend on it: a change to the SQL or the environment
+ * affects them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
  */
-function nxInfraProject(p: NewProject): string {
+function nxUnobaseProject(p: NewProject): string {
   return nxJson({
-    name: infraProjectName(p),
+    name: unobaseProjectName(p),
     $schema: '../../../node_modules/nx/schemas/project-schema.json',
-    projectType: 'application',
-    tags: [`project:${p.name}`, 'type:infra'],
+    projectType: 'library',
+    tags: [`project:${p.name}`, 'type:unobase'],
     targets: {
       up: unobaseTarget(p, 'up'),
       'up-full': unobaseTarget(p, 'up --full'),
       down: unobaseTarget(p, 'down'),
-    },
-  });
-}
-
-/**
- * The project's database as an Nx project (`<project>-db`, in this repository): its SQL, which its backends depend on
- * (a change to it affects them), and the targets that apply it.
- */
-function nxDbProject(p: NewProject): string {
-  return nxJson({
-    name: dbProjectName(p),
-    $schema: '../../../node_modules/nx/schemas/project-schema.json',
-    projectType: 'library',
-    tags: [`project:${p.name}`, 'type:db'],
-    targets: {
       migrate: unobaseTarget(p, 'migrate'),
       'db-reset': unobaseTarget(p, 'db-reset'),
     },
@@ -478,7 +462,7 @@ function readme(p: NewProject, backend: BackendChoice): string {
   const install = p.layout === 'standalone' ? `${command(p.packageManager, 'install')}\n` : '';
   return `# ${p.name}
 
-A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`${backend.dir}/\` (${FRAMEWORK_NAMES[backend.framework]}, with the pieces ${backend.pieces.join(', ') || 'none'}), and the database in \`db/\`. Created
+A [Unobase](https://github.com/klagrida/unobase) project: the backend in \`${backend.dir}/\` (${FRAMEWORK_NAMES[backend.framework]}, with the pieces ${backend.pieces.join(', ') || 'none'}), and the database in \`unobase/db/\`. Created
 by \`unobase create\` (${DOCS}/cli.md). Needs Node 26 and Docker.
 
 ## Run it
@@ -489,7 +473,7 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
-- Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`infra/.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
+- Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`unobase/.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
 - Everything in Docker, the backend from its image: \`${ub} up --full\`.
 
 ## Add to it
@@ -499,7 +483,7 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 - Row-level security: \`${ub} new policy invoices\`.
 - Your own endpoints: describe them in the backend's \`openapi.yaml\`, write them in its \`src/\`.
 
-The backend is yours too: generated once, the framework updates its packages (\`@unobase/core\`, \`@unobase/<piece>\`), never its files. The SQL in \`db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/core\` and is applied first (${DOCS}/migrations.md).
+The backend is yours too: generated once, the framework updates its packages (\`@unobase/core\`, \`@unobase/<piece>\`), never its files. The SQL in \`unobase/db/\` is yours. The framework's (auth, storage, realtime, jobs, email) comes with \`@unobase/core\` and is applied first (${DOCS}/migrations.md).
 `;
 }
 

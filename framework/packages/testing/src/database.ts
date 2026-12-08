@@ -18,7 +18,7 @@ import { FRAMEWORK_SQL, type Sql } from '@unobase/core';
 /** The framework's SQL: @unobase/core's sql/ folder. */
 export { FRAMEWORK_SQL };
 export const FLYWAY_IMAGE = 'flyway/flyway:13.13.0-alpine';
-export const DEMO_DB = resolve(import.meta.dirname, '../../../../projects/demo/db');
+export const DEMO_DB = resolve(import.meta.dirname, '../../../../projects/demo/unobase/db');
 export const APP_USER = 'demo_app';
 export const APP_PASSWORD = 'demo_app_test';
 export const ENVIRONMENT = 'local';

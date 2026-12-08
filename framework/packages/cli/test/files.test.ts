@@ -47,17 +47,16 @@ test('each kind: its folder, its group and a starting content', () => {
 test('creates the file in the project, once per name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
-    mkdirSync(join(dir, 'infra'));
-    writeFileSync(join(dir, 'infra', 'compose.yaml'), 'services: {}\n');
-    mkdirSync(join(dir, 'db', 'migrations'), { recursive: true });
-    writeFileSync(join(dir, 'db', 'migrations', 'V1__create_auth.sql'), '');
+    mkdirSync(join(dir, 'unobase', 'db', 'migrations'), { recursive: true });
+    writeFileSync(join(dir, 'unobase', 'compose.yaml'), 'services: {}\n');
+    writeFileSync(join(dir, 'unobase', 'db', 'migrations', 'V1__create_auth.sql'), '');
     const project = loadProject(dir);
 
-    assert.equal(createFile(project, 'migration', 'add invoices'), 'db/migrations/V2__add_invoices.sql');
-    assert.match(readFileSync(join(dir, 'db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- Add invoices\./);
+    assert.equal(createFile(project, 'migration', 'add invoices'), 'unobase/db/migrations/V2__add_invoices.sql');
+    assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- Add invoices\./);
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
     // A missing folder is created.
-    assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'db/seeds/staging/R__4_010_admins.sql');
+    assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'unobase/db/seeds/staging/R__4_010_admins.sql');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

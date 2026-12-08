@@ -23,9 +23,10 @@ framework/
       ├── admin-frontend/        The admin app (docs/admin.md)
       └── admin-backend/         Its own backend: the admin piece on a project's database (Hono)
 projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
-  ├── infra/                     compose.yaml (PostgreSQL + RustFS (S3) + Mailpit, + backend + frontend with
-  │                              --profile full) and .env: the environment every part shares
-  ├── db/                        The project's SQL: migrations, functions, policies, seeds
+  ├── unobase/                    Unobase's folder (like Supabase's supabase/), one Nx project:
+  │   ├── db/                    the project's SQL: migrations, functions, policies, seeds
+  │   ├── compose.yaml           PostgreSQL + RustFS (S3) + Mailpit (+ backend + frontend with --profile full)
+  │   └── .env                   the settings every part shares
   ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces,
   │                              and its own OpenAPI spec (openapi.yaml: its custom endpoints)
   ├── frontend/                  Angular app
@@ -52,15 +53,15 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 
 ```bash
 npm ci
-cp projects/demo/infra/.env.example projects/demo/infra/.env
-npx nx run demo-infra:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
+cp projects/demo/unobase/.env.example projects/demo/unobase/.env
+npx nx run demo-unobase:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
 npx nx run demo-backend:serve # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
-After changing SQL files: `npx nx run demo-db:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
+After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
 
-Or everything in Docker: `npx nx run demo-infra:up-full`, then open http://localhost:10100.
+Or everything in Docker: `npx nx run demo-unobase:up-full`, then open http://localhost:10100.
 
 ## Docs
 

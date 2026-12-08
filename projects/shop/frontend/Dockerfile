@@ -1,4 +1,4 @@
-# Build context: repository root (see projects/shop/infra/compose.yaml).
+# Build context: repository root (see projects/shop/unobase/compose.yaml).
 
 FROM node:26-alpine AS build
 WORKDIR /workspace

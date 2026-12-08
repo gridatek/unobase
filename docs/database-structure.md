@@ -10,13 +10,14 @@ Only `backend` connects to the database (see [Access rule](architecture.md#acces
 
 ## Folder layout
 
-Each project's database code lives in a `db/` folder inside the project (see [Project structure](architecture.md#project-structure)).
+Each project's database code lives in a `unobase/db/` folder inside the project (see [Project structure](architecture.md#project-structure)).
 
 ```text
 projects/
 └── <project>/
-    └── db/
-        ├── migrations/      (V__ table DDL)
+    └── unobase/
+        └── db/
+            ├── migrations/      (V__ table DDL)
         ├── functions/       (R__ SQL functions)
         ├── policies/        (R__ RLS policies)
         └── seeds/
@@ -141,7 +142,7 @@ The grants callback treats every `ub_` schema as reserved to the application ([m
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
+Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `unobase/db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
 
 ## Execution order
 

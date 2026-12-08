@@ -23,12 +23,12 @@ const servers: ChildProcess[] = [];
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';
   const demo = join(import.meta.dirname, '../../../../projects/demo');
-  const args = [`--env-file=${join(demo, 'infra', '.env.example')}`, join(import.meta.dirname, '../src/main.ts')];
+  const args = [`--env-file=${join(demo, 'unobase', '.env.example')}`, join(import.meta.dirname, '../src/main.ts')];
   const server = spawn(process.execPath, args, {
     env: {
       ...process.env,
       ...db.env(),
-      UB_DB_LOCATION: join(demo, 'db'),
+      UB_DB_LOCATION: join(demo, 'unobase', 'db'),
       UB_ADMIN_BACKEND_PORT: String(port),
       UB_DEV_MODE: String(devMode),
       UB_JOBS_CONCURRENCY: '0',

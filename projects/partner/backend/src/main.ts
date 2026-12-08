@@ -18,10 +18,10 @@ import { admin } from '@unobase/admin';
 import express from 'express';
 
 const backend = await createBackend({
-  // Its settings come from the environment: on this machine, the project's infra/.env, which unobase dev and nx serve
+  // Its settings come from the environment: on this machine, the project's unobase/.env, which unobase dev and nx serve
   // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
   defaults: {
-    UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),
+    UB_DB_LOCATION: resolve(import.meta.dirname, '../../unobase/db'),
     // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
   },

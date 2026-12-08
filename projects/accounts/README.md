@@ -8,14 +8,14 @@ Unobase ([docs/limits.md](../../docs/limits.md)).
 - `UB_AUTH_LOGIN_SERVER=true`: it signs the apps' tokens.
 - **Its page** (`frontend/`): the login page the apps send their users to, the consent page for apps of other
   companies, the apps the user allowed, and for the admins, the users' roles in each app.
-- **Its SQL**: the admins' functions (`db/functions/R__1_020_admin.sql`); locally, its admin
+- **Its SQL**: the admins' functions (`unobase/db/functions/R__1_020_admin.sql`); locally, its admin
   (`admin@accounts.localhost` / `correct-horse-battery`, an admin of the shop and an agent of the helpdesk) and the
-  apps' registrations, with back-channel logout (`db/seeds/local`).
+  apps' registrations, with back-channel logout (`unobase/db/seeds/local`).
 
 ## Run it
 
 ```bash
-cd infra
+cd unobase
 cp .env.example .env
 docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve accounts-frontend
 ```
