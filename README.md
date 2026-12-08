@@ -1,87 +1,129 @@
 # Unobase
 
-A framework to **build apps faster** and **share code between projects**: one backend app and one PostgreSQL database per project, with business logic in SQL functions exposed automatically as an API.
+**Build apps faster on PostgreSQL.** Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email already there. Your backend stays yours: Unobase is a set of packages inside your own Node app (Hono, Express, Fastify or NestJS), not a platform you deploy to.
 
-> Status: not released yet, but the base features are built in the Node backend and tested end to end in CI: authentication, SQL functions as an API (or moved to code), migrations, storage (private and public files), realtime, background jobs, email (with email verification and password reset), roles, OpenAPI with typed client calls. The client is on npm (`@unobase/client`).
+If you know Supabase: the same idea of a project folder (`unobase init` makes `unobase/`, like `supabase init`), with the backend as a library in your code.
 
-## What's in the repository
+> **Status: 0.x, not 1.0 yet.** The features below are built and tested end to end, and the packages are on npm (`@unobase/*`), but things can still change between versions.
 
-```text
-framework/
-  ├── packages/                  The libraries, each an npm package (we update them through new versions)
-  │   ├── core/                  The backend library: @unobase/core (settings, database, createBackend() with the pieces),
-  │   │                          and the framework's SQL (sql/: auth, storage, realtime, jobs, email), applied first
-  │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
-  │   │                          The backend's pieces, each a package: @unobase/auth, … (openapi/spec: the OpenAPI
-  │   │                          document of the framework's endpoints)
-  │   ├── hono/ express/ fastify/
-  │   │                          The adapters: the backend in the project's framework, @unobase/hono, …
-  │   ├── client/                TypeScript client (@unobase/client), browser + Node
-  │   ├── cli/                   The unobase command (@unobase/cli): create, run and grow a project
-  │   └── testing/               The framework's test helpers (@unobase/testing, never published)
-  └── apps/                      The working apps the framework provides, optional for each project
-      ├── admin-frontend/        The admin app (docs/admin.md)
-      └── admin-backend/         Its own backend: the admin piece on a project's database (Hono)
-projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
-  ├── unobase/                    Unobase's folder (like Supabase's supabase/), one Nx project:
-  │   ├── db/                    the project's SQL: migrations, functions, policies, seeds
-  │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
-  │   └── .env                   the settings every part shares
-  ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces,
-  │                              and its own OpenAPI spec (openapi.yaml: its custom endpoints)
-  ├── frontend/                  Angular app
-  └── e2e/                       Playwright API, client + browser tests
-projects/accounts/               The company's login server (an example of apps built together, docs/limits.md)
-projects/shop/                   One of the company's apps, logging in on accounts: products, orders, its admins
-projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents (backend in Fastify)
-projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
-projects/company-e2e/            Playwright tests of them together
-```
+## What you get
 
-## Tests
+- **SQL functions as an API:** a function in your database is callable at `POST /rpc/<name>`, as the logged-in user, with PostgreSQL's row-level security deciding what they see.
+- **Authentication:** email and password, email verification and password reset, social login (Google, GitHub, Microsoft, Apple…), passwordless codes and passkeys, two-factor, roles; or an external login server (Keycloak, or another Unobase app).
+- **Storage:** private and public files, on local disk or any S3-compatible storage.
+- **Realtime:** events sent from SQL to the user's browser, and live channels.
+- **Background jobs and email:** enqueued from SQL in the same transaction, retried, scheduled; emails over SMTP.
+- **Migrations:** your SQL files, numbered for you, applied with Flyway after the framework's own.
+- **A typed client and OpenAPI:** `@unobase/client` for your frontend, TypeScript types generated from your database, Swagger UI in dev mode.
+- **An admin app:** users and roles, jobs, emails and files of a project (`npx unobase admin`).
+- **One command for local development:** `unobase up` starts PostgreSQL, storage and a mail catcher in Docker, and migrates.
 
-Tests run in **GitHub Actions** on every push and pull request (`.github/workflows/ci.yml`):
+## Quick start
 
-- **TypeScript:** builds and typechecks the client and the tests.
-- **Backend:** typecheck, unit tests, and integration tests (startup check, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
-- **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
-- **Company apps:** `accounts` and `shop`, each its own stack, then the browser through both: login on the login server, orders and their emails, a product picture, live order status, roles per app given on the login server's page, back-channel logout.
-- **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
-- **Standalone project:** the npm packages as published, from a local registry: a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
+You need **Node 26** or later and **Docker**.
 
-## Running locally (requires Docker, Node 26+)
+**1. Your project's Unobase folder**, in your repository:
 
 ```bash
-npm ci
-npx nx run demo-unobase:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
-npx nx run demo-backend:serve # backend on http://localhost:10101
-npx nx run demo-frontend:serve     # frontend on http://localhost:10100
+npm install -D @unobase/cli
+npx unobase init          # unobase/: the settings (unobase.yaml), this machine's free ports, db/ for your SQL
+npx unobase up            # PostgreSQL, storage and Mailpit in Docker, then the migrations
 ```
 
-After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
+**2. A SQL function:**
 
-## Docs
+```bash
+npx unobase new function hello      # unobase/db/functions/…_hello.sql
+```
 
-- [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
-- [Limits](docs/limits.md) — what building example apps together (accounts, shop) showed Unobase lacks, and what would fix it
-- [The unobase command](docs/cli.md) — a project's `unobase/` folder (`npx unobase init`, in your repository), its services (up, migrate, admin, api-types), SQL files with the next number, the Nx plugin (`@unobase/nx`) and Turborepo's tasks
-- [Backend](docs/backend.md) — yours, in your stack: the packages in Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
-- [Migrations](docs/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's; startup check
-- [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
-- [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)
-- [Authentication on Better Auth](docs/better-auth.md) — the backend's auth on Better Auth, in steps (all 7 built)
-- [Social login](docs/social-login.md) — Google, Facebook, Apple, Microsoft, GitHub, any OpenID Connect provider (built)
-- [Passwordless login](docs/passwordless.md) — a code by email, passkeys (built)
-- [Two-factor authentication](docs/two-factor.md) — authenticator app codes, recovery codes, required for some roles (built)
-- [External authentication](docs/external-auth.md) — one Keycloak account for several apps (`auth.mode: external`) (built)
-- [Login server](docs/login-server.md) — a Unobase app as the company's login server, instead of Keycloak (`auth.login-server: true`) (built)
-- [Storage](docs/storage.md) — private and public files (e.g. a profile picture, read straight from the storage), size and type limits, local disk or S3-compatible
-- [Admin](docs/admin.md) — `npx unobase admin` (optional): users and roles, jobs, emails, files of a project
-- [OpenAPI](docs/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI at http://localhost:10101/docs in dev mode, and TypeScript types generated from the database (`nx run demo-frontend:api-types`)
-- [Realtime](docs/realtime.md) — events from SQL over SSE (stored, resumable) and live channels over WebSocket (broadcast, presence) (built)
-- [Background jobs](docs/jobs.md) — enqueued from SQL with the change, handlers in SQL or code, retries, cron schedules, run by every instance; PostgreSQL only (built)
-- [TypeScript client](docs/client.md) — `@unobase/client`: auth, typed SQL functions, storage
-- [Development & testing](docs/development-and-testing.md) — real components, Docker, test data
-- [Configuration](docs/configuration.md) — ports and environment variables
-- [Deployment](docs/deployment.md) — guides, not tooling: the frontend's `config.json` and the API on the same origin or its own (CORS); guides for [hosted PostgreSQL](docs/guides/hosted-postgres.md), [the backend on Oracle Cloud](docs/guides/backend-oracle-cloud.md), [the frontend on Cloudflare](docs/guides/frontend-cloudflare.md), [files on R2](docs/guides/storage-r2.md) and [the mail server](docs/guides/email-provider.md)
-- [Email](docs/email.md) — from SQL or code, as background jobs, over SMTP; Mailpit catches them locally (built)
+```sql
+CREATE OR REPLACE FUNCTION public.hello(name text)
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT 'Hello ' || name
+$$;
+```
+
+```bash
+npx unobase migrate
+```
+
+**3. Your backend**, next to `unobase/`, with the pieces you need:
+
+```bash
+npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
+```
+
+```ts
+// backend/src/main.ts
+import { resolve } from 'node:path';
+
+import { auth } from '@unobase/auth';
+import { createBackend } from '@unobase/core';
+import { requireUser, serve, unobase } from '@unobase/hono';
+import { rpc } from '@unobase/rpc';
+import { Hono } from 'hono';
+
+const backend = await createBackend({
+  config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
+  pieces: [auth(), rpc()],
+});
+const app = new Hono();
+app.use(unobase(backend)); // /auth, /rpc… and the request's user
+app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email })); // your own routes
+await serve(app, backend);
+```
+
+```bash
+UB_DEV_MODE=true node --watch backend/src/main.ts    # Node runs TypeScript as it is
+```
+
+**4. Your frontend** calls it with the client:
+
+```ts
+import { createClient } from '@unobase/client';
+
+const client = createClient({ baseUrl: 'http://localhost:10101' }); // server.port in unobase/unobase-local.yaml
+await client.auth.signup('me@example.com', 'a-long-password');
+const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
+```
+
+The [backend guide](docs/backend.md) has the same in Express, Fastify and NestJS, and every piece: storage, realtime, jobs, email, OpenAPI, admin.
+
+## In a monorepo
+
+npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unobase/` folder and its own ports.
+
+- **Nx:** the `@unobase/nx` plugin makes each `unobase/` folder an Nx project with the commands as targets.
+
+  ```bash
+  npx nx add @unobase/nx
+  npx nx g @unobase/nx:project apps/shop     # runs unobase init in apps/shop
+  npx nx run shop-unobase:up
+  ```
+
+- **Turborepo:** add the commands as scripts and tasks ([how](docs/cli.md#turborepo)), then `npx turbo run unobase:up --filter=shop`.
+
+## Deploying
+
+Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deployment.md) cover the settings each environment needs, and have guides for hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
+
+## Documentation
+
+- [The unobase command](docs/cli.md): `init`, `up`, `migrate`, new SQL files, `admin`, `api-types`, Nx and Turborepo
+- [Your backend](docs/backend.md): the packages in Hono, Express, Fastify or NestJS
+- [Configuration](docs/configuration.md): `unobase.yaml`, environments, secrets, ports
+- [Authentication](docs/authentication.md), [Storage](docs/storage.md), [Realtime](docs/realtime.md), [Background jobs](docs/jobs.md), [Email](docs/email.md), [OpenAPI](docs/openapi.md), [Admin](docs/admin.md)
+- [TypeScript client](docs/client.md)
+- [Migrations](docs/migrations.md) and [database structure](docs/database-structure.md)
+- [Every doc, and this repository](docs/README.md): its folders, its tests, its example apps
+
+## Contributing
+
+The [repository page](docs/README.md) shows what is where, how everything is tested in CI, and how to run the example apps locally. [unobase-tests](https://github.com/klagrida/unobase-tests) checks the published packages as a new user gets them: npm, pnpm, Yarn and Bun, each framework, Nx and Turborepo.
+
+## License
+
+[MIT](LICENSE)
