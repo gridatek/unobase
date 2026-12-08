@@ -45,7 +45,7 @@ A request can never create a system job. If the user is deleted, their pending j
 
 A job's `kind` names its handler. Two kinds of handler:
 
-**SQL**: a function `private.job_<kind>(payload jsonb)`, in the project's `db/functions/`. Nothing to write in code. In `private`, it is never exposed at `/rpc`.
+**SQL**: a function `private.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `private`, it is never exposed at `/rpc`.
 
 ```sql
 CREATE OR REPLACE FUNCTION private.job_rebuild_report(payload jsonb)
@@ -92,7 +92,7 @@ UPDATE ub_jobs.jobs SET status = 'pending', attempts = 0, run_at = now() WHERE i
 
 ## Schedules
 
-Declared in SQL, typically in a repeatable script (`db/functions/`), so they're versioned with the code:
+Declared in SQL, typically in a repeatable script (`unobase/db/functions/`), so they're versioned with the code:
 
 ```sql
 SELECT ub_jobs.schedule('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');

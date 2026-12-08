@@ -9,7 +9,7 @@ import { CliError, type Project } from './project.ts';
 
 export type FileKind = 'migration' | 'function' | 'policy' | 'seed';
 
-/** The usual environments; a project may add its own: `--env qa` makes `db/seeds/qa` (docs/configuration.md). */
+/** The usual environments; a project may add its own: `--env qa` makes `unobase/db/seeds/qa` (docs/configuration.md). */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 /** An environment's name: lowercase letters, digits and dashes (the backend's rule for `UB_ENV`). */
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
@@ -124,13 +124,13 @@ COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API docu
 /** Creates the file; returns its path relative to the project. */
 export function createFile(project: Project, kind: FileKind, name: string, env?: string): string {
   const dryRun = plan(kind, name, [], env); // the folder, before reading it
-  const folder = join(project.dir, 'db', dryRun.folder);
+  const folder = join(project.db, dryRun.folder);
   const existing = existsSync(folder) ? readdirSync(folder) : [];
   const file = plan(kind, name, existing, env);
   const id = slug(name);
   const sameName = existing.find((f) => f.replace(/^(V\d+__|R__\d_\d{3}_)/, '') === `${id}.sql`);
   if (sameName) {
-    throw new CliError(`db/${file.folder}/${sameName} already exists: pick another name.`);
+    throw new CliError(`unobase/db/${file.folder}/${sameName} already exists: pick another name.`);
   }
   mkdirSync(folder, { recursive: true });
   const path = join(folder, file.fileName);

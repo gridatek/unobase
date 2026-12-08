@@ -26,9 +26,9 @@ function run(project: Project, command: string, args: string[], options: { cwd?:
   }
 }
 
-// Docker Compose runs in infra/: compose.yaml and its .env.
+// Docker Compose runs in unobase/: compose.yaml and its .env.
 const compose = (project: Project, ...args: string[]) =>
-  run(project, 'docker', ['compose', ...args], { cwd: project.infra });
+  run(project, 'docker', ['compose', ...args], { cwd: project.unobase });
 
 /**
  * `unobase up`: the services for development (every service of compose.yaml without a profile: PostgreSQL, storage,
@@ -64,8 +64,8 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
   const environment = get('UB_ENV', 'local')!;
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     // As the backend: the project's own environment needs its seeds folder (docs/configuration.md).
-    if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.dir, 'db', 'seeds', environment))) {
-      throw new CliError(`UB_ENV=${environment}: no db/seeds/${environment} folder`);
+    if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
+      throw new CliError(`UB_ENV=${environment}: no unobase/db/seeds/${environment} folder`);
     }
   }
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
@@ -94,7 +94,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
       FLYWAY_LOCATIONS: [
         callbacks,
         ...['migrations', 'functions', 'policies', 'seeds/shared', `seeds/${environment}`].map((f) =>
-          location(project.dir, 'db', f),
+          location(project.db, f),
         ),
       ].join(','),
       FLYWAY_DEFAULT_SCHEMA: 'private',
@@ -143,7 +143,7 @@ function frameworkSql(): string {
 
 /** The services of the project's compose.yaml. */
 function services(project: Project): string[] {
-  const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.infra, encoding: 'utf8' });
+  const listed = spawnSync('docker', ['compose', 'config', '--services'], { cwd: project.unobase, encoding: 'utf8' });
   if ((listed.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
     throw new CliError('docker is not installed, or not on the PATH (unobase runs the services with Docker Compose)');
   }
@@ -168,7 +168,7 @@ export interface ApiTypesOptions {
 
 /**
  * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
- * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase.json's apiTypes.
+ * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase/unobase.json's apiTypes.
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const settings = project.settings.apiTypes ?? {};
@@ -178,7 +178,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   if (!out || !name) {
     throw new CliError(
       'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for the backend spec, openapi.yaml), ' +
-        'or set them in unobase.json: { "apiTypes": { "out": "...", "name": "...", "endpoints": "..." } }',
+        'or set them in unobase/unobase.json: { "apiTypes": { "out": "...", "name": "...", "endpoints": "..." } }',
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
@@ -221,7 +221,7 @@ export async function dev(project: Project): Promise<number> {
 }
 
 /**
- * What a backend started here gets: dev mode on, the project's settings (its infra/.env; empty values left out, so the
+ * What a backend started here gets: dev mode on, the project's settings (its unobase/.env; empty values left out, so the
  * backend's own defaults apply), the environment winning.
  */
 function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -243,7 +243,7 @@ export async function admin(project: Project, repository: string | null): Promis
   // Like a project's backend, the admin backend reads only its environment: the project's settings, its db/, and its
   // own port (the one of the project's block ending in 08), which UB_ADMIN_BACKEND_PORT changes.
   const port = process.env['UB_ADMIN_BACKEND_PORT'] || String(Number(setting(project, 'UB_DB_PORT')) + 6);
-  const env = { ...projectEnv(project, { UB_DB_LOCATION: join(project.dir, 'db') }), UB_ADMIN_BACKEND_PORT: port };
+  const env = { ...projectEnv(project, { UB_DB_LOCATION: project.db }), UB_ADMIN_BACKEND_PORT: port };
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
@@ -285,7 +285,7 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
 function setting(project: Project, key: string): string {
   const value = process.env[key] || project.env[key];
   if (value) return value;
-  throw new CliError(`${key} is not set in ${join(project.infra, '.env')} (or .env.example)`);
+  throw new CliError(`${key} is not set in ${join(project.unobase, '.env')} (or .env.example)`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

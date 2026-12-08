@@ -2,7 +2,7 @@
 
 > Status: built for local development, CI and tests (`demo` project). In production, a GitHub Actions job runs Flyway before the deploy: the workflow is in the [hosted PostgreSQL guide](guides/hosted-postgres.md#2-migrate-from-github-actions).
 
-See also: [database-structure.md](database-structure.md) (what the `db/` files contain) · [backend.md](backend.md) · [configuration.md](configuration.md)
+See also: [database-structure.md](database-structure.md) (what the `unobase/db/` files contain) · [backend.md](backend.md) · [configuration.md](configuration.md)
 
 ## The rule
 
@@ -10,7 +10,7 @@ See also: [database-structure.md](database-structure.md) (what the `db/` files c
 
 | Step | Who does it |
 |---|---|
-| Apply migrations: the [framework's SQL](#the-frameworks-sql), then the project's `db/` folder | **Flyway**, as its own step: two services in Docker Compose (`migrate-framework`, then `migrate`), or a GitHub Actions step |
+| Apply migrations: the [framework's SQL](#the-frameworks-sql), then the project's `unobase/db/` folder | **Flyway**, as its own step: two services in Docker Compose (`migrate-framework`, then `migrate`), or a GitHub Actions step |
 | Create roles, grant rights, check for tables in `public` | **Flyway SQL callbacks**, the framework's (`framework/packages/core/sql/callbacks/`), run by that same step |
 | Start the app | Only after migrating succeeded |
 | At startup | The app **checks** the database is up to date, and refuses to start otherwise |
@@ -26,7 +26,7 @@ There is one migration path, and it doesn't depend on the backend's code.
 
 ## The framework's SQL
 
-The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/packages/core/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `db/` holds only its own SQL.
+The framework's tables and functions (auth, storage, realtime, jobs, email) and the callbacks are not in the project: they live in the framework, `framework/packages/core/sql/`, and come with it (in the npm package `@unobase/core` as `sql/`). A project's `unobase/db/` holds only its own SQL.
 
 ```text
 framework/packages/core/sql/
@@ -35,7 +35,7 @@ framework/packages/core/sql/
 └── functions/   R__1_010_auth_user_id.sql … R__1_025_auth_emails.sql
 ```
 
-- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub_flyway.schema_history`; then the project's `db/`, with `private.flyway_schema_history`. Their version numbers never collide: a project's migrations start at `V1`.
+- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub_flyway.schema_history`; then the project's `unobase/db/`, with `private.flyway_schema_history`. Their version numbers never collide: a project's migrations start at `V1`.
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
 - **Before 1.0, framework migrations are edited in place:** a change to `ub_auth`, `ub_jobs`, … goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`).
 - **From 1.0 on, released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`; it checks nothing while the last tag is `v0.*`).
@@ -53,7 +53,7 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 
 ### Local and CI: the migrate services
 
-- `compose.yaml` has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The framework's SQL is `../../framework/packages/core/sql` in this repository, `./node_modules/@unobase/core/sql` in a standalone project.
+- `compose.yaml` has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The framework's SQL is `../../framework/packages/core/sql` in this repository, `./node_modules/@unobase/core/sql` in a standalone project.
 - Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
 - In full Docker mode (`--profile full`), the backend waits for both to finish successfully.
@@ -88,7 +88,7 @@ The same settings in every environment:
 
 | Setting | Framework run (`migrate-framework`) | Project run (`migrate`) |
 |---|---|---|
-| Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `db/migrations`, `db/functions`, `db/policies`, `db/seeds/shared`, `db/seeds/<env>` (`<env>` from `UB_ENV`) |
+| Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `unobase/db/migrations`, `unobase/db/functions`, `unobase/db/policies`, `unobase/db/seeds/shared`, `unobase/db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `ub_flyway` (created if missing) | `private` (created if missing) |
 | History table | `ub_flyway.schema_history` | `private.flyway_schema_history` |
 
@@ -107,7 +107,7 @@ They are framework files (`framework/packages/core/sql/callbacks/`), not copied 
 
 ## Startup check
 
-The backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `db/` against `private.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
+The backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `unobase/db/` against `private.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
 
 | Found | Means |
 |---|---|
@@ -131,5 +131,5 @@ The app login's password is set by `beforeMigrate.sql` from the `app_password` p
 ## Tests
 
 - **E2E (Docker Compose):** the migrate services run before the backends, as in development.
-- **Backend integration tests (Testcontainers):** start PostgreSQL, then two `flyway/flyway` runs (the framework's SQL, then the project's `db/` folder), then the app. The same image and settings as Compose, so the tests migrate the way production does.
+- **Backend integration tests (Testcontainers):** start PostgreSQL, then two `flyway/flyway` runs (the framework's SQL, then the project's `unobase/db/` folder), then the app. The same image and settings as Compose, so the tests migrate the way production does.
 - **Startup check tests:** an app started on a database with a pending script must refuse to start, and say which script.

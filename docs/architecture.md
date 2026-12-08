@@ -23,7 +23,7 @@ Three kinds of things, with different owners:
 |---|---|---|
 | **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-and-a-generator-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
 | **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
-| **Generated code** | What the CLI creates once: the project's backend, `db/`, `infra/` (`compose.yaml`, `.env`) | The builder, from then on: we never update it |
+| **Generated code** | What the CLI creates once: the project's backend and `unobase/` (`db/`, `compose.yaml`, `.env`) | The builder, from then on: we never update it |
 
 The frontend is the builder's, in any technology: the framework doesn't generate it ([cli.md](cli.md)).
 
@@ -142,7 +142,7 @@ The backend's behavior is written down, not only coded, so the backend could be 
 2. **A black-box test suite:** API and E2E tests are HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they don't depend on its code.
 3. **Migrations outside the app:** Flyway runs **before** the app starts: `migrate` services in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in Flyway SQL callbacks. The app only checks that nothing is pending. See [migrations.md](migrations.md).
 
-Only `backend` is code: `db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub_auth.user_id()`), the HTTP API, the frontend and the client, Docker, ports and `.env` are SQL, HTTP or configuration. (A Java backend implemented the same spec and passed the same tests until 2026-12-06.)
+Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub_auth.user_id()`), the HTTP API, the frontend and the client, Docker, ports and `.env` are SQL, HTTP or configuration. (A Java backend implemented the same spec and passed the same tests until 2026-12-06.)
 
 ### `demo` — the example project (dogfooding)
 
@@ -162,24 +162,24 @@ Each project in `projects/` has the same layout:
 ```text
 projects/
 └── <project>/
-    ├── unobase.json   (optional: what the unobase command can't guess)
-    ├── infra/         (the environment every part shares)
+    ├── unobase/       (Unobase's folder, like Supabase's supabase/)
+    │   ├── db/            (SQL: migrations, functions, policies, seeds)
     │   ├── compose.yaml   (Docker Compose for this project)
-    │   └── .env.example   (environment variables, committed — .env is gitignored)
+    │   ├── .env.example   (environment variables, committed — .env is gitignored)
+    │   └── unobase.json   (optional: what the unobase command can't guess)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     │   └── Dockerfile
     ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
     │   ├── openapi.yaml   (its own OpenAPI spec: its custom endpoints, see openapi.md)
     │   └── Dockerfile
-    └── db/            (SQL: migrations, functions, policies, seeds)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.
 - `backend` — see [backend.md](backend.md); its `openapi.yaml`, [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 - `db` — see [database-structure.md](database-structure.md).
 
-- `infra/compose.yaml` and the `Dockerfile`s — see [Docker](development-and-testing.md#docker).
-- `infra/.env` / `infra/.env.example` and ports — see [configuration.md](configuration.md).
+- `unobase/compose.yaml` and the `Dockerfile`s — see [Docker](development-and-testing.md#docker).
+- `unobase/.env` / `unobase/.env.example` and ports — see [configuration.md](configuration.md).
 
 ## Later
 

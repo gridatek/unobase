@@ -1,11 +1,8 @@
 {
-  "name": "helpdesk-infra",
+  "name": "helpdesk-unobase",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "projectType": "application",
-  "tags": [
-    "project:helpdesk",
-    "type:infra"
-  ],
+  "projectType": "library",
+  "tags": ["project:helpdesk", "type:unobase"],
   "targets": {
     "up": {
       "executor": "nx:run-commands",
@@ -25,6 +22,20 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "npx unobase down",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "migrate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase migrate",
+        "cwd": "projects/helpdesk"
+      }
+    },
+    "db-reset": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase db-reset",
         "cwd": "projects/helpdesk"
       }
     }

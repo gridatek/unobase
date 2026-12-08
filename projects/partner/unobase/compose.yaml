@@ -10,7 +10,7 @@ x-flyway: &flyway
   command: migrate
   volumes:
     - ../../../framework/packages/core/sql:/framework:ro
-    - ../db:/db:ro
+    - ./db:/db:ro
   depends_on:
     postgres:
       condition: service_healthy

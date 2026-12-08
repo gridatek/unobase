@@ -15,15 +15,14 @@
     "openapi",
     "admin",
     "hono",
-    "demo-db",
-    "demo-infra"
+    "demo-unobase"
   ],
   "targets": {
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "node --env-file=../infra/.env --watch src/main.ts",
+        "command": "node --env-file=../unobase/.env --watch src/main.ts",
         "cwd": "projects/demo/backend",
         "env": {
           "UB_DEV_MODE": "true"

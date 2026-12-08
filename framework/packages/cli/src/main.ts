@@ -21,29 +21,29 @@ import { admin, apiTypes, dbReset, dev, down, migrate, migrateWithFlyway, up } f
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: the database (db/), the backend (as new backend makes it), infra/ (compose.yaml, .env).
+  create <name>         <name>/: unobase/ (db/: the SQL; compose.yaml, .env), the backend (as new backend makes it).
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
 
 Run a project (in its folder, or with --project <folder>):
   up [--full]           Start PostgreSQL, storage and Mailpit, then migrate (--full: everything in Docker, as in CI)
-  migrate [--flyway]    Apply the framework's SQL, then db/, to the database (after changing a SQL file)
+  migrate [--flyway]    Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file)
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
   dev                   up, then run the backend with dev mode on, restarted on code changes
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
                         backend and the admin frontend, at http://localhost:<port ending in 08>/admin/
-  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.json's apiTypes,
+  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase/unobase.json's apiTypes,
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
 
 Create a SQL file with the next number:
-  new migration <name>  db/migrations/V<next>__<name>.sql
-  new function <name>   db/functions/R__1_<next>_<name>.sql
-  new policy <name>     db/policies/R__2_<next>_<name>.sql
+  new migration <name>  unobase/db/migrations/V<next>__<name>.sql
+  new function <name>   unobase/db/functions/R__1_<next>_<name>.sql
+  new policy <name>     unobase/db/policies/R__2_<next>_<name>.sql
   new seed <name> [--env shared|local|staging|production|<your own>]
-                        db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
+                        unobase/db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
 
 Generate the backend (once: then it's yours; the framework updates its packages, not its files):
   new backend [--framework ${FRAMEWORKS.join('|')}] [--with <pieces>] [--dir <folder>]
@@ -121,7 +121,7 @@ async function main(argv: string[]): Promise<number> {
           );
         }
         createStandalone(process.cwd(), name, backend, pm);
-        console.log(`Created ${name}/ (ports 10100-10199, in its infra/.env; package manager: ${pm.name}).`);
+        console.log(`Created ${name}/ (ports 10100-10199, in its unobase/.env; package manager: ${pm.name}).`);
         console.log('Next:');
         console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
       }
@@ -136,7 +136,7 @@ async function main(argv: string[]): Promise<number> {
         if (created.changed.length > 0) console.log(`Changed ${created.changed.join(', ')}.`);
         if (choice.dir !== 'backend') {
           console.log(
-            `infra/compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
+            `unobase/compose.yaml's backend (unobase up --full) still builds backend/: point it at ${choice.dir}/Dockerfile.`,
           );
         }
         const pm = projectPackageManager(project().dir);

@@ -13,7 +13,7 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [dat
 
 ## Auth tables
 
-The auth tables come with the framework's SQL (`framework/packages/core/sql/migrations/`), applied before the project's `db/`:
+The auth tables come with the framework's SQL (`framework/packages/core/sql/migrations/`), applied before the project's `unobase/db/`:
 
 | Table | Purpose |
 |---|---|
@@ -103,7 +103,7 @@ Settings are **transaction-only** on purpose: connections are reused, and a sett
 ### Example — what the developer writes
 
 ```sql
--- db/functions/R__1_010_list_my_projects.sql
+-- unobase/db/functions/R__1_010_list_my_projects.sql
 CREATE OR REPLACE FUNCTION public.list_my_projects()
 RETURNS SETOF private.projects
 LANGUAGE sql
@@ -113,7 +113,7 @@ $$;
 ```
 
 ```sql
--- db/policies/R__2_010_projects.sql
+-- unobase/db/policies/R__2_010_projects.sql
 ALTER TABLE private.projects ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY own_projects ON private.projects
@@ -163,10 +163,10 @@ Both are emails with a link to the **frontend**: `UB_APP_URL` + `/verify-email?t
 
 ### Email texts
 
-To change the wording, add HTML or translate, the project defines the hook `private.auth_email(kind, link)` in its `db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `UB_APP_URL`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `private.auth_email(kind text, link text, code text)` (null for the other kinds).
+To change the wording, add HTML or translate, the project defines the hook `private.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `UB_APP_URL`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `private.auth_email(kind text, link text, code text)` (null for the other kinds).
 
 ```sql
--- db/functions/R__1_090_auth_email.sql
+-- unobase/db/functions/R__1_090_auth_email.sql
 CREATE OR REPLACE FUNCTION private.auth_email(kind text, link text)
 RETURNS TABLE (subject text, body text, html text)
 LANGUAGE sql
@@ -205,7 +205,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`UB_AUTH_ROLES_CLAIM`): the backend sets `app.roles` for the transaction, and the same `ub_auth.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `db.asUser(user.id, work, sqlOptions(c))`.
-- **Demo:** `admin_overview` (`db/functions/R__1_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
+- **Demo:** `admin_overview` (`unobase/db/functions/R__1_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 
 ## Later
 

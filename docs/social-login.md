@@ -128,7 +128,7 @@ await client.auth.unlink(method.id); // a method from loginMethods()
 
 - **The login page** shows a button per provider that is on ("Continue with Keycloak"), and the email and password form unless `UB_AUTH_PASSWORD_LOGIN=false`. An error coming back from a provider (`?error=`) is shown in words.
 - **"Ways to log in"**, when logged in: the password and the linked providers, a "Link" button for each other provider, "Unlink" (never the last one).
-- **Keycloak** (`docker compose --profile keycloak`, port `…07`, admin console `admin` / `admin`): the realm `infra/keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in `.env` (the `UB_AUTH_OIDC_*` lines). Browsers reach it at `localhost:10107`, its issuer; the backend in Docker at `keycloak:8080` (Keycloak's dynamic back channel), which is `UB_AUTH_OIDC_ISSUER`.
+- **Keycloak** (`docker compose --profile keycloak`, port `…07`, admin console `admin` / `admin`): the realm `unobase/keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in `.env` (the `UB_AUTH_OIDC_*` lines). Browsers reach it at `localhost:10107`, its issuer; the backend in Docker at `keycloak:8080` (Keycloak's dynamic back channel), which is `UB_AUTH_OIDC_ISSUER`.
 
 ## Tests
 

@@ -12,7 +12,7 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 
 `backend` serves two kinds of endpoints:
 
-1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](database-structure.md#postgres-schemas)).
+1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `unobase/db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](database-structure.md#postgres-schemas)).
 2. **Custom endpoints (optional).** The developer can add their own endpoints for anything a SQL function is not suited to (e.g. webhooks, emails, payments).
 
 ### Endpoints provided by the framework

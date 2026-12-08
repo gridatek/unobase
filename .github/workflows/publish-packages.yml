@@ -105,11 +105,11 @@ jobs:
           "
           # The admin frontend's build, in @unobase/admin.
           test -f node_modules/@unobase/admin/app/index.html
-          # The framework's SQL comes with @unobase/core, not in a project's db/ (docs/migrations.md).
+          # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/migrations.md).
           test -f node_modules/@unobase/core/sql/migrations/V8__create_user_roles.sql
           test -f node_modules/@unobase/admin-backend/dist/main.js
           npx unobase create my-app
-          test -d my-app/db/migrations
+          test -d my-app/unobase/db/migrations
           # The project's root package.json has the versions; its backend lists them at * (docs/backend.md, "Versions").
           grep -q '"@unobase/core": "\^'"${VERSION}"'"' my-app/package.json
           grep -q '"@unobase/core": "\*"' my-app/backend/package.json

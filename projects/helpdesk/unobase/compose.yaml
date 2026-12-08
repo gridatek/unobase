@@ -2,7 +2,7 @@
 # Full Docker mode: unobase up --full   (the backend too, from its image)
 # See docs/cli.md, docs/development-and-testing.md and docs/configuration.md.
 
-name: shop
+name: helpdesk
 
 # Flyway's settings, shared by the two migrate services below. The framework's SQL comes with its package.
 x-flyway: &flyway
@@ -10,29 +10,29 @@ x-flyway: &flyway
   command: migrate
   volumes:
     - ../../../framework/packages/core/sql:/framework:ro
-    - ../db:/db:ro
+    - ./db:/db:ro
   depends_on:
     postgres:
       condition: service_healthy
 
 x-flyway-env: &flyway-env
-  FLYWAY_URL: jdbc:postgresql://postgres:5432/${UB_DB_NAME:-shop}
-  FLYWAY_USER: ${UB_DB_MIGRATION_USER:-shop_owner}
-  FLYWAY_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-shop_owner_local}
+  FLYWAY_URL: jdbc:postgresql://postgres:5432/${UB_DB_NAME:-helpdesk}
+  FLYWAY_USER: ${UB_DB_MIGRATION_USER:-helpdesk_owner}
+  FLYWAY_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-helpdesk_owner_local}
   FLYWAY_CREATE_SCHEMAS: "true"
-  FLYWAY_PLACEHOLDERS_APP_USER: ${UB_DB_APP_USER:-shop_app}
-  FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-shop_app_local}
+  FLYWAY_PLACEHOLDERS_APP_USER: ${UB_DB_APP_USER:-helpdesk_app}
+  FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-helpdesk_app_local}
   REDGATE_DISABLE_TELEMETRY: "true"
 
 services:
   postgres:
     image: postgres:19
     environment:
-      POSTGRES_DB: ${UB_DB_NAME:-shop}
-      POSTGRES_USER: ${UB_DB_MIGRATION_USER:-shop_owner}
-      POSTGRES_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-shop_owner_local}
+      POSTGRES_DB: ${UB_DB_NAME:-helpdesk}
+      POSTGRES_USER: ${UB_DB_MIGRATION_USER:-helpdesk_owner}
+      POSTGRES_PASSWORD: ${UB_DB_MIGRATION_PASSWORD:-helpdesk_owner_local}
     ports:
-      - "${UB_DB_PORT:-10302}:5432"
+      - "${UB_DB_PORT:-10402}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -69,12 +69,12 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-shop_s3_local}
-      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY:-shop_s3_local_secret}
+      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-helpdesk_s3_local}
+      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY:-helpdesk_s3_local_secret}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "${UB_S3_PORT:-10303}:9000"
-      - "${UB_S3_CONSOLE_PORT:-10304}:9001"
+      - "${UB_S3_PORT:-10403}:9000"
+      - "${UB_S3_CONSOLE_PORT:-10404}:9001"
     volumes:
       - s3-data:/data
     healthcheck:
@@ -88,8 +88,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
-      - "${UB_MAIL_PORT:-10305}:8025"
-      - "${UB_SMTP_PORT:-10306}:1025"
+      - "${UB_MAIL_PORT:-10405}:8025"
+      - "${UB_SMTP_PORT:-10406}:1025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
@@ -100,7 +100,7 @@ services:
     profiles: [full]
     build:
       context: ../../..
-      dockerfile: projects/shop/backend/Dockerfile
+      dockerfile: projects/helpdesk/backend/Dockerfile
     # Every setting of .env reaches the backend (docs/configuration.md): one added there works in Docker too.
     # environment: wins: what differs inside Docker (the other services' addresses, the image's port and paths), and
     # defaults for a project without .env.
@@ -116,16 +116,16 @@ services:
       UB_DB_MIGRATION_PASSWORD: ""
       UB_DB_HOST: postgres
       UB_DB_PORT: "5432"
-      UB_DB_NAME: ${UB_DB_NAME:-shop}
-      UB_DB_APP_USER: ${UB_DB_APP_USER:-shop_app}
-      UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-shop_app_local}
+      UB_DB_NAME: ${UB_DB_NAME:-helpdesk}
+      UB_DB_APP_USER: ${UB_DB_APP_USER:-helpdesk_app}
+      UB_DB_APP_PASSWORD: ${UB_DB_APP_PASSWORD:-helpdesk_app_local}
       UB_ENV: ${UB_ENV:-local}
       UB_DEV_MODE: ${UB_DEV_MODE:-false}
       UB_CORS_ORIGINS: ${UB_CORS_ORIGINS:-}
       UB_AUTH_COOKIE_SECURE: ${UB_AUTH_COOKIE_SECURE:-false}
-      UB_APP_URL: ${UB_APP_URL:-http://localhost:10300}
+      UB_APP_URL: ${UB_APP_URL:-http://localhost:10400}
       UB_AUTH_REQUIRE_VERIFIED_EMAIL: ${UB_AUTH_REQUIRE_VERIFIED_EMAIL:-false}
-      UB_AUTH_SECRET: ${UB_AUTH_SECRET:-shop_local_auth_secret_not_for_production}
+      UB_AUTH_SECRET: ${UB_AUTH_SECRET:-helpdesk_local_auth_secret_not_for_production}
       UB_AUTH_MODE: ${UB_AUTH_MODE:-default}
       UB_AUTH_ISSUER: ${UB_AUTH_ISSUER:-}
       UB_AUTH_AUDIENCE: ${UB_AUTH_AUDIENCE:-}
@@ -138,19 +138,19 @@ services:
       UB_STORAGE_ALLOWED_TYPES: ${UB_STORAGE_ALLOWED_TYPES:-}
       UB_S3_ENDPOINT: http://rustfs:9000
       UB_S3_REGION: us-east-1
-      UB_S3_BUCKET: ${UB_S3_BUCKET:-shop}
-      UB_S3_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-shop_s3_local}
-      UB_S3_SECRET_KEY: ${UB_S3_SECRET_KEY:-shop_s3_local_secret}
+      UB_S3_BUCKET: ${UB_S3_BUCKET:-helpdesk}
+      UB_S3_ACCESS_KEY: ${UB_S3_ACCESS_KEY:-helpdesk_s3_local}
+      UB_S3_SECRET_KEY: ${UB_S3_SECRET_KEY:-helpdesk_s3_local_secret}
       UB_S3_CREATE_BUCKET: "true"
       UB_SMTP_HOST: mailpit
       UB_SMTP_PORT: "1025"
       UB_SMTP_SECURITY: none
-      UB_EMAIL_FROM: ${UB_EMAIL_FROM:-Shop <no-reply@shop.localhost>}
+      UB_EMAIL_FROM: ${UB_EMAIL_FROM:-Helpdesk <no-reply@helpdesk.localhost>}
     # The company's other apps, through the host: another project's ports (docs/login-server.md).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${UB_BACKEND_PORT:-10301}:8080"
+      - "${UB_BACKEND_PORT:-10401}:8080"
     volumes:
       - storage-data:/app/data/storage
     depends_on:
@@ -166,11 +166,11 @@ services:
     profiles: [full]
     build:
       context: ../../..
-      dockerfile: projects/shop/frontend/Dockerfile
+      dockerfile: projects/helpdesk/frontend/Dockerfile
     environment:
-      UB_BACKEND_URL: http://localhost:${UB_BACKEND_PORT:-10301}
+      UB_BACKEND_URL: http://localhost:${UB_BACKEND_PORT:-10401}
     ports:
-      - "${UB_FRONTEND_PORT:-10300}:80"
+      - "${UB_FRONTEND_PORT:-10400}:80"
     depends_on:
       backend:
         condition: service_healthy

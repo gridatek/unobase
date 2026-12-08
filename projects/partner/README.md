@@ -7,7 +7,7 @@ trusted. Each user allows it first, on the consent page there, and can take that
 [`helpdesk`](../helpdesk) and [`company-e2e`](../company-e2e), of apps built together on Unobase
 ([docs/limits.md](../../docs/limits.md)).
 
-- **Its SQL**: each user's wishlist (`db/migrations`), their own only (`db/policies`, `db/functions`).
+- **Its SQL**: each user's wishlist (`unobase/db/migrations`), their own only (`unobase/db/policies`, `unobase/db/functions`).
 - **Its page** (`frontend/`): log in (the consent page the first time), the wishlist, and the user's roles here: none,
   whatever they are in the company's own apps.
 - **No back-channel logout**: another company's app may not offer one. Logged out on the login server, or its access
@@ -18,7 +18,7 @@ trusted. Each user allows it first, on the consent page there, and can take that
 Start `accounts` first, then:
 
 ```bash
-cd infra
+cd unobase
 cp .env.example .env
 docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve partner-frontend
 ```

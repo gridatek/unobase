@@ -28,7 +28,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - **No template engine:** the function or code that sends the email writes its text (`format()` in SQL).
 - **From code:** the backend's code sends the same way, by calling `ub_email.send` in its own transaction (``sql`SELECT ub_email.send(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
 
-**In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `db/functions/R__1_080_project_jobs.sql`).
+**In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `unobase/db/functions/R__1_080_project_jobs.sql`).
 
 ## The mail server
 

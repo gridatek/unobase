@@ -49,7 +49,7 @@ From the upload to the page, as the demo does it (`projects/demo`).
 const picture = await client.storage.upload(input.files[0], { public: true });
 ```
 
-**2. The app saves it on the profile** (SQL, `db/functions/R__1_090_profiles.sql`):
+**2. The app saves it on the profile** (SQL, `unobase/db/functions/R__1_090_profiles.sql`):
 
 ```ts
 const profile = await client.rpc('set_avatar', { file_id: picture.id });

@@ -144,8 +144,8 @@ export function backendChoice(options: { framework?: string; with?: string; dir?
     throw new CliError(`Unknown framework: ${framework}. Supported: ${FRAMEWORKS.join(', ')}`);
   }
   const dir = options.dir ?? DEFAULT_BACKEND.dir;
-  if (!DIR.test(dir) || ['db', 'node_modules'].includes(dir)) {
-    throw new CliError(`--dir must be a folder name of lowercase letters, digits and dashes (not db): ${dir}`);
+  if (!DIR.test(dir) || ['db', 'unobase', 'node_modules'].includes(dir)) {
+    throw new CliError(`--dir must be a folder name of lowercase letters, digits and dashes (not unobase): ${dir}`);
   }
   return { framework: framework as Framework, pieces: parsePieces(options.with), dir };
 }
@@ -216,12 +216,10 @@ paths: {}
 /** The npm and Nx name of the backend: `<project>-backend`, or `<project>-<dir>`. */
 const backendName = (p: NewProject, dir: string) => `${p.name}-${dir}`;
 
-/** The Nx name of the project's database (db/, in this repository): `<project>-db`. Its backends depend on it. */
-export const dbProjectName = (p: Pick<NewProject, 'name'>) => `${p.name}-db`;
-
-/** The Nx name of the project's environment (infra/, in this repository): `<project>-infra`. Its backends depend on
+/** The Nx name of the project's unobase/ (in this repository): `<project>-unobase`, its SQL and environment. Its
+ * backends depend on
  * it: they run with its .env. */
-export const infraProjectName = (p: Pick<NewProject, 'name'>) => `${p.name}-infra`;
+export const unobaseProjectName = (p: Pick<NewProject, 'name'>) => `${p.name}-unobase`;
 
 const TSCONFIG = `{
   "compilerOptions": {
@@ -382,7 +380,7 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
   const adapter = ADAPTERS[framework];
   // Only where its own files are: every other setting comes from the environment (docs/configuration.md).
   const defaults = [
-    `UB_DB_LOCATION: resolve(import.meta.dirname, '../../db'),`,
+    `UB_DB_LOCATION: resolve(import.meta.dirname, '../../unobase/db'),`,
     `// This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").`,
     `UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),`,
   ];
@@ -402,7 +400,7 @@ import { serve, unobase } from '@unobase/${adapter}';
 ${imports.join('\n')}${imports.length > 0 ? '\n' : ''}${template.imports.join('\n')}
 
 const backend = await createBackend({
-  // Its settings come from the environment: on this machine, the project's infra/.env, which unobase dev and nx serve
+  // Its settings come from the environment: on this machine, the project's unobase/.env, which unobase dev and nx serve
   // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
   defaults: {
 ${defaults.map((line) => `    ${line}`).join('\n')}
@@ -471,7 +469,7 @@ RUN npm ci --omit=dev --workspace ${backendName(p, dir)} --no-audit --no-fund`,
 function standaloneFiles(p: NewProject, { dir }: BackendChoice): Record<string, string> {
   const dependencies = standaloneDependencies(p, dir);
   return {
-    [`${dir}/Dockerfile`]: `# Build context: the project folder (see infra/compose.yaml). Node runs the backend's TypeScript files directly (type
+    [`${dir}/Dockerfile`]: `# Build context: the project folder (see unobase/compose.yaml). Node runs the backend's TypeScript files directly (type
 # stripping) and the @unobase packages' JavaScript: no build step, only production dependencies.
 
 ${dependencies.stage}
@@ -483,7 +481,7 @@ ${dependencies.copy}
 COPY ${dir}/package.json ${dir}/package.json
 COPY ${dir}/src ${dir}/src
 COPY ${dir}/openapi.yaml ${dir}/openapi.yaml
-COPY db db
+COPY unobase/db db
 ${IMAGE_END(`${dir}/src/main.ts`)}`,
     '.dockerignore': '**/node_modules\n**/.env\n',
   };
@@ -539,16 +537,16 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
           projectType: 'application',
           sourceRoot: `${path}/src`,
           tags: [`project:${p.name}`, 'type:backend'],
-          // The framework's packages it uses, the project's database (its SQL: migrations, functions, policies) and its
-          // environment (infra/: compose.yaml, the .env it runs with).
-          implicitDependencies: [...packages, dbProjectName(p), infraProjectName(p)],
+          // The framework's packages it uses, and the project's unobase/: its SQL (migrations, functions, policies) and
+          // its environment (compose.yaml, the .env it runs with).
+          implicitDependencies: [...packages, unobaseProjectName(p)],
           targets: {
             serve: {
               executor: 'nx:run-commands',
               continuous: true,
               options: {
-                // The project's settings: Node reads its infra/.env (the environment wins).
-                command: `node --env-file=${posix.relative(dir, 'infra')}/.env --watch src/main.ts`,
+                // The project's settings: Node reads its unobase/.env (the environment wins).
+                command: `node --env-file=${posix.relative(dir, 'unobase')}/.env --watch src/main.ts`,
                 cwd: path,
                 env: { UB_DEV_MODE: 'true' },
               },
@@ -564,7 +562,7 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
         null,
         2,
       ) + '\n',
-    [`${dir}/Dockerfile`]: `# Build context: repository root (see projects/${p.name}/infra/compose.yaml).
+    [`${dir}/Dockerfile`]: `# Build context: repository root (see projects/${p.name}/unobase/compose.yaml).
 # Node runs the TypeScript files directly (type stripping): no build step, only production dependencies.
 
 FROM node:26-alpine AS deps
@@ -583,7 +581,7 @@ ${frameworkCopies(packages, 'app')}
 COPY ${path}/package.json ${path}/package.json
 COPY ${path}/src ${path}/src
 COPY ${path}/openapi.yaml ${path}/openapi.yaml
-COPY projects/${p.name}/db db
+COPY projects/${p.name}/unobase/db db
 ${IMAGE_END(`${path}/src/main.ts`)}`,
   };
 }
@@ -591,13 +589,13 @@ ${IMAGE_END(`${path}/src/main.ts`)}`,
 export interface NewBackendResult {
   /** The backend's folder, absolute. */
   dir: string;
-  /** Other files changed: the npm workspaces, unobase.json. */
+  /** Other files changed: the npm workspaces, unobase/unobase.json. */
   changed: string[];
 }
 
 /**
  * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
- * name, database and ports come from its infra/.env.
+ * name, database and ports come from its unobase/.env.
  */
 export function newBackend(project: Project, choice: BackendChoice, repositoryRoot: string | null): NewBackendResult {
   const target = join(project.dir, choice.dir);
@@ -605,7 +603,7 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
   const dbPort = Number(project.env['UB_DB_PORT']);
   const id = project.env['UB_DB_NAME'];
   if (!id || !(dbPort >= 10102))
-    throw new CliError(`UB_DB_NAME and UB_DB_PORT must be set in ${join(project.infra, '.env')}`);
+    throw new CliError(`UB_DB_NAME and UB_DB_PORT must be set in ${join(project.unobase, '.env')}`);
   const inRepository =
     repositoryRoot !== null &&
     relative(repositoryRoot, project.dir).split(sep).join('/') === `projects/${project.name}`;
@@ -665,12 +663,12 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     writeFileSync(workspacesFile, after);
     changed.push(relative(process.cwd(), workspacesFile) || 'package.json');
   }
-  // `unobase dev` runs the backend of unobase.json, `backend/` by default.
+  // `unobase dev` runs the backend of unobase/unobase.json, `backend/` by default.
   if (choice.dir !== DEFAULT_BACKEND.dir) {
-    const settingsFile = join(project.dir, 'unobase.json');
+    const settingsFile = join(project.unobase, 'unobase.json');
     const settings = existsSync(settingsFile) ? (JSON.parse(readFileSync(settingsFile, 'utf8')) as object) : {};
     writeFileSync(settingsFile, JSON.stringify({ ...settings, backend: choice.dir }, null, 2) + '\n');
-    changed.push(relative(process.cwd(), settingsFile) || 'unobase.json');
+    changed.push(relative(process.cwd(), settingsFile) || 'unobase/unobase.json');
   }
   return { dir: target, changed };
 }

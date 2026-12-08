@@ -10,11 +10,11 @@
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "node --env-file=../../../projects/demo/infra/.env --watch src/main.ts",
+        "command": "node --env-file=../../../projects/demo/unobase/.env --watch src/main.ts",
         "cwd": "framework/apps/admin-backend",
         "env": {
           "UB_DEV_MODE": "true",
-          "UB_DB_LOCATION": "../../../projects/demo/db"
+          "UB_DB_LOCATION": "../../../projects/demo/unobase/db"
         }
       }
     },

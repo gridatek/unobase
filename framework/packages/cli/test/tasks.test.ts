@@ -21,7 +21,8 @@ const slash = (path: string) => path.replaceAll('\\', '/');
 test('migrate --flyway: the same two runs as the migrate services, at the database from this machine', () => {
   const project: Project = {
     dir: join('/p', 'shop'),
-    infra: join('/p', 'shop', 'infra'),
+    unobase: join('/p', 'shop', 'unobase'),
+    db: join('/p', 'shop', 'unobase', 'db'),
     name: 'shop',
     env: ENV,
     settings: {},
@@ -37,7 +38,7 @@ test('migrate --flyway: the same two runs as the migrate services, at the databa
     REDGATE_DISABLE_TELEMETRY: 'true',
   };
   const fw = slash(join('/fw', 'sql'));
-  const db = slash(join('/p', 'shop', 'db'));
+  const db = slash(join('/p', 'shop', 'unobase', 'db'));
   assert.deepEqual(framework, {
     ...shared,
     FLYWAY_LOCATIONS: `filesystem:${fw}/callbacks,filesystem:${fw}/migrations,filesystem:${fw}/functions`,
@@ -61,7 +62,8 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
   try {
     const project = (env: Record<string, string>): Project => ({
       dir,
-      infra: join(dir, 'infra'),
+      unobase: join(dir, 'unobase'),
+      db: join(dir, 'unobase', 'db'),
       name: 'p',
       env: { ...ENV, ...env },
       settings: {},
@@ -69,8 +71,8 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
     const [framework, own] = flywayRuns(project({ UB_DB_HOST: 'db.internal', UB_ENV: 'staging' }), '/fw');
     assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:10302/shop');
     assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/staging$/);
-    assert.throws(() => flywayRuns(project({ UB_ENV: 'qa' }), '/fw'), /UB_ENV=qa: no db\/seeds\/qa folder/);
-    mkdirSync(join(dir, 'db', 'seeds', 'qa'), { recursive: true });
+    assert.throws(() => flywayRuns(project({ UB_ENV: 'qa' }), '/fw'), /UB_ENV=qa: no unobase\/db\/seeds\/qa folder/);
+    mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
     assert.match(flywayRuns(project({ UB_ENV: 'qa' }), '/fw')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
     assert.throws(() => flywayRuns(project({ UB_DB_MIGRATION_USER: '' }), '/fw'), /UB_DB_MIGRATION_USER is not set/);
   } finally {

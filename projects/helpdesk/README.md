@@ -5,9 +5,9 @@ docs/external-auth.md), and its agents are those given the agent role in the hel
 accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built together on Unobase
 ([docs/limits.md](../../docs/limits.md)).
 
-- **Its SQL**: tickets and their messages (`db/migrations`); row-level security, a customer's own tickets or any for an
-  agent (`db/policies`); each new message is an event on the ticket's channel, and each new or updated ticket one on the
-  agents' channel (`db/functions`). Who may join which channel: `private.realtime_authorize`. The customer's address,
+- **Its SQL**: tickets and their messages (`unobase/db/migrations`); row-level security, a customer's own tickets or any for an
+  agent (`unobase/db/policies`); each new message is an event on the ticket's channel, and each new or updated ticket one on the
+  agents' channel (`unobase/db/functions`). Who may join which channel: `private.realtime_authorize`. The customer's address,
   for the agents: `ub_auth.user_email`.
 - **Its page** (`frontend/`): log in, open a ticket, my tickets, and for its agents every ticket. On a ticket, the
   messages arrive at once (events), and its live channel shows who else is there and who is typing (presence and
@@ -20,7 +20,7 @@ accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built t
 Start `accounts` first, then:
 
 ```bash
-cd infra
+cd unobase
 cp .env.example .env
 docker compose --profile full up -d --build --wait     # or: npx unobase dev, and the frontend: npx nx serve helpdesk-frontend
 ```

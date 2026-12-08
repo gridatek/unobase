@@ -6,10 +6,10 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 ## Decisions
 
-- **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-infra:up` runs `unobase up`).
+- **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-unobase:up` runs `unobase up`).
 - **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
-- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `db/` and `infra/compose.yaml` (`unobase.json`'s `infra` names another folder).
-- **Settings come from the project's files**, never from the command's own config: `infra/.env` (or `infra/.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase.json` for what the commands can't guess.
+- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `unobase/`, like Supabase's `supabase/`: `db/` (the SQL), `compose.yaml`, `.env` and the optional `unobase.json`. The rest of the folder is the builder's: backends, frontends.
+- **Settings come from the project's files**, never from the command's own config: `unobase/.env` (or `unobase/.env.example` when there is no `.env` yet) for ports and database accounts, and an optional `unobase/unobase.json` for what the commands can't guess.
 
 ## Creating a project
 
@@ -61,13 +61,13 @@ What a project gets:
 
 | What | Contents |
 |---|---|
-| `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
+| `unobase/db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
-| `infra/compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
-| `infra/.env.example` and `infra/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
+| `unobase/compose.yaml` | PostgreSQL, Flyway (the framework's SQL, then `unobase/db/`), RustFS, Mailpit, and the backend's image (the `full` profile), which gets every setting of `.env` ([configuration.md](configuration.md#environment-variables)) |
+| `unobase/.env.example` and `unobase/.env` | The **next free port block** (the demo is number 1, 10100–10199; the next project gets 10200–10299), its own database accounts and bucket; `UB_APP_URL` and `UB_CORS_ORIGINS` point at the block's frontend port (`…00`) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |
-| `README.md` | How to run and grow it. (`unobase.json`, the CLI's settings, only when a choice needs one: `--dir`) |
-| `infra/project.json`, `db/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-infra`: `up`, `up-full`, `down`, and the backends depend on it (they run with its `.env`); `my-shop-db`: `migrate`, `db-reset`, and the backends depend on it (a change to its SQL affects them in `nx affected`); the backend: `dev` (`nx run my-shop-backend:dev`) |
+| `README.md` | How to run and grow it. (`unobase/unobase.json`, the CLI's settings, only when a choice needs one: `--dir`) |
+| `unobase/project.json` | Inside this repository: the project's folder is no Nx project, its parts are. `my-shop-unobase`: `up`, `up-full`, `down`, `migrate`, `db-reset`; the backends depend on it (a change to its SQL or `.env` affects them in `nx affected`). The backend: `dev` (`nx run my-shop-backend:dev`) |
 
 Inside this repository, the backend joins the npm workspaces (`package.json`), so it uses the local framework code.
 
@@ -81,7 +81,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 
 - **`--framework`:** `hono` (the default), `express`, `fastify` or `nestjs`: the app in that framework, with its adapter (`@unobase/<framework>`; NestJS uses `@unobase/express`, plus a module and the hook that compiles its decorators: [backend.md](backend.md#nestjs)).
 - **`--with`:** the pieces, comma-separated: `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`), `admin`; `all` (the default) or `none`. Its `package.json` has `@unobase/core` and only those packages; its `main.ts` starts only them ([backend.md](backend.md#pieces)).
-- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase.json` (`backend`), for `unobase dev`; `infra/compose.yaml`'s backend image keeps building `backend/`, to change by hand.
+- **`--dir`:** its folder, `backend` by default. Another one is written in `unobase/unobase.json` (`backend`), for `unobase dev`; `unobase/compose.yaml`'s backend image keeps building `backend/`, to change by hand.
 - It writes `package.json`, `tsconfig.json`, `src/main.ts` and a `Dockerfile` (inside this repository, a `project.json` too), and adds the folder to the workspaces (`package.json`'s, or `pnpm-workspace.yaml`). Outside this repository, the project also gets the versions of what the backend uses and it lacked (those already there are kept): in the root `package.json` (npm, the backend lists them at `*`) or the catalog (pnpm, Yarn, at `catalog:`). The folder must not exist. Then: `npm install` (`pnpm install`, `yarn install`).
 
 ## Running a project
@@ -90,14 +90,14 @@ Generates the project's backend **once**: then it's the developer's code, and th
 |---|---|
 | `unobase up` | Starts the development services (every service of `compose.yaml` without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
 | `unobase up --full` | Everything in Docker, the backend and frontend too (the `full` profile), as in CI |
-| `unobase migrate [--flyway]` | Applies the framework's SQL, then `db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
-| `unobase dev` | `up`, then the backend (`backend/`, or `unobase.json`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
+| `unobase migrate [--flyway]` | Applies the framework's SQL, then `unobase/db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
+| `unobase dev` | `up`, then the backend (`backend/`, or `unobase/unobase.json`'s `backend`) with dev mode on, restarted on code changes (`node --watch`) |
 | `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at `http://localhost:<port ending in 08>/admin/` ([admin.md](admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
 | `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions and of the project's endpoints, from the local database ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 
-- `dev` gives the backend the project's `infra/.env`, and environment variables win over it: the backend reads only its environment ([configuration.md](configuration.md#environment-variables)). Empty values are left out. `admin` does the same for the admin backend, with the project's `db/`.
+- `dev` gives the backend the project's `unobase/.env`, and environment variables win over it: the backend reads only its environment ([configuration.md](configuration.md#environment-variables)). Empty values are left out. `admin` does the same for the admin backend, with the project's `unobase/db/`.
 
 ## Creating SQL files
 
@@ -105,16 +105,16 @@ Each command creates a file with the next number ([database-structure.md](databa
 
 | Command | File |
 |---|---|
-| `unobase new migration <name>` | `db/migrations/V<next>__<name>.sql` |
-| `unobase new function <name>` | `db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
-| `unobase new policy <name>` | `db/policies/R__2_<next>_<name>.sql`, an example policy in comments |
-| `unobase new seed <name> [--env …]` | `db/seeds/shared/R__3_<next>_<name>.sql`, or `db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made) |
+| `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql` |
+| `unobase new function <name>` | `unobase/db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
+| `unobase new policy <name>` | `unobase/db/policies/R__2_<next>_<name>.sql`, an example policy in comments |
+| `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made) |
 
 `<next>` is one more than the highest migration version, or the next multiple of 10 in the folder (`010`, `020`, …). A name already used in the folder is refused.
 
 ## `unobase.json`
 
-Optional, at the top of the project's folder: what the commands can't guess, so that they run without flags. A project
+Optional, in `unobase/`: what the commands can't guess, so that they run without flags. A project
 that keeps the defaults has none; with Nx, a target's flags do the same (the examples' frontends:
 `unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions`). For instance:
 
@@ -130,7 +130,8 @@ that keeps the defaults has none; with Nx, a target's flags do the same (the exa
 | `apiTypes.out`, `apiTypes.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
 | `apiTypes.endpoints` | `api-types`: the name of the endpoint map, from the backend's `openapi.yaml` (flag `--endpoints`) |
 | `backend` | `dev`: the backend's folder, when it isn't `backend` (`new backend --dir`) |
-| `infra` | Every command: the folder of `compose.yaml` and `.env`, when it isn't `infra` |
+
+Its paths are from the project's folder (`frontend/…`, not `../frontend/…`).
 
 ## Publishing
 
