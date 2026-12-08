@@ -44,10 +44,10 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 
 ## Sessions and requests
 
-- **Browsers:** Better Auth's session cookie (httpOnly, signed with `UB_AUTH_SECRET`). **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>`, as today's token mode.
+- **Browsers:** Better Auth's session cookie (httpOnly, signed with `auth.secret`). **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>`, as today's token mode.
 - **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as today. Better Auth's short cookie cache avoids a database read on most requests.
 - **Realtime:** the same check when a stream or socket opens, and the `{"type": "auth"}` message for token clients ([realtime.md](realtime.md)).
-- **CORS and cookies:** Better Auth's trusted origins = `UB_APP_URL` and `UB_CORS_ORIGINS`; cookie attributes follow today's settings (`UB_AUTH_COOKIE_SECURE`, `SameSite`).
+- **CORS and cookies:** Better Auth's trusted origins = `app-url` and `cors-origins`; cookie attributes follow today's settings (`auth.cookie-secure`, `SameSite`).
 
 ## Endpoints
 
@@ -60,7 +60,7 @@ The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours a
 
 ## Emails
 
-Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](email.md)), and the project's `private.auth_email` hook changes its text. The links point at the frontend's pages (`UB_APP_URL`), as today.
+Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](email.md)), and the project's `private.auth_email` hook changes its text. The links point at the frontend's pages (`app-url`), as today.
 
 ## Plugins, in build order
 
@@ -78,12 +78,12 @@ Each step: the plugin's tables in the auth migrations (in place), the schema tes
 
 ## Settings
 
-| Variable | |
+| Setting | |
 |---|---|
-| `UB_AUTH_SECRET` | **New, required:** signs cookies and encrypts secrets (32 random bytes). The CLI writes a fresh one into a new project's `.env`. Losing it logs everyone out and breaks two-factor |
-| Today's auth settings | Unchanged (`UB_AUTH_REQUIRE_VERIFIED_EMAIL`, `UB_AUTH_COOKIE_SECURE`, …) |
-| Per plugin | As in the design pages (`UB_AUTH_GOOGLE_CLIENT_ID`, …: [social-login.md](social-login.md#providers); later `UB_AUTH_PASSKEYS`, …) |
-| `UB_BACKEND_URL` | The API's public URL, where providers send users back. Default `UB_APP_URL` |
+| `auth.secret` | **New, required:** signs cookies and encrypts secrets (32 random bytes). The CLI writes a fresh one into a new project's `.env`. Losing it logs everyone out and breaks two-factor |
+| Today's auth settings | Unchanged (`auth.require-verified-email`, `auth.cookie-secure`, …) |
+| Per plugin | As in the design pages (`auth.providers.google.client-id`, …: [social-login.md](social-login.md#providers); later `auth.passkeys.enabled`, …) |
+| `backend-url` | The API's public URL, where providers send users back. Default `app-url` |
 
 ## The client
 
@@ -110,14 +110,14 @@ Code: commit `ad754a8`, `framework/backend/spike/` (`run.ts`: 23 checks, all pas
 - **Signup:** Better Auth requires `name`; an empty string works, so our signup stays `{email, password}`. The password is in `ub_auth.accounts` (`provider_id = 'credential'`), hashed with scrypt.
 - **Sessions:** cookie and bearer (`set-auth-token` header) both work with `getSession`.
 - **Hono:** our routes are registered first, then `app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))`. Two paths are on both sides, and ours win: `POST /auth/reset-password`, and `/auth/verify-email` (Better Auth's is a `GET`, ours a `POST`).
-- **Our endpoints on `auth.api`:** `/auth/login` gives today's `{user, token}` with Better Auth's cookie, and Better Auth's errors map to ours (`INVALID_EMAIL_OR_PASSWORD` → 401 `invalid_credentials`). Verification and reset work with the token passed to the email callbacks, so the links can point to the frontend (`UB_APP_URL`) as today; Better Auth's own links point to its endpoints.
+- **Our endpoints on `auth.api`:** `/auth/login` gives today's `{user, token}` with Better Auth's cookie, and Better Auth's errors map to ours (`INVALID_EMAIL_OR_PASSWORD` → 401 `invalid_credentials`). Verification and reset work with the token passed to the email callbacks, so the links can point to the frontend (`app-url`) as today; Better Auth's own links point to its endpoints.
 - **Rate limits:** stored in `ub_auth.rate_limits`. The client IP needs `advanced.ipAddress` (the `X-Forwarded-For` of our proxy).
 - **Account linking:** in the types, not run (that needs a provider, step 2). Linking requires the local user's email to be verified by default (`requireLocalEmailVerified`), only for trusted providers or a verified provider email, and `disableImplicitLinking` turns it off. Unlinking the last account is refused by default (`allowUnlinkingAll: false`). That matches social-login.md.
 
 **Differences from today, configured at step 1 (no decision needed):**
 - **Password reset** keeps the other sessions unless `revokeSessionsOnPasswordReset: true`; today it logs out everywhere, so it gets set.
 - **The cookie** is named `better-auth.session_token`; `advanced.cookiePrefix` changes it.
-- **The verification link** carries a JWT (signed with `UB_AUTH_SECRET`, valid 1 hour, not stored). Today's link is a random token stored hashed, used once. Verifying twice does no harm.
+- **The verification link** carries a JWT (signed with `auth.secret`, valid 1 hour, not stored). Today's link is a random token stored hashed, used once. Verifying twice does no harm.
 
 **Decided (2026-12-06):**
 1. **Session tokens are stored as given to the client**, as Better Auth does: it has no option to hash them (today only their SHA-256 is stored). Accepted: the app's database account can already read and change every table. Not done: wrapping Better Auth's storage to hash them, our code inside it to re-check at each upgrade.

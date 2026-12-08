@@ -10,7 +10,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 
 | Project | What it is | What it uses |
 |---|---|---|
-| `projects/accounts` | The company's login server | `UB_AUTH_LOGIN_SERVER`, login and consent pages, the allowed apps, an admin page for roles per app |
+| `projects/accounts` | The company's login server | `auth.login-server`, login and consent pages, the allowed apps, an admin page for roles per app |
 | `projects/shop` | An app of the company, logging in on accounts | External mode, roles from the token, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
 | `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, roles from the token (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub_auth.user_email`, back-channel logout |
 | `projects/partner` | An app of another company, "Log in with your company account" | Registered on accounts as not trusted: the consent page, remembered, withdrawn on the account page; no roles from the company; no back-channel logout |
@@ -21,7 +21,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 - **Single sign-on and roles per app:** the shop runs in external mode with six settings, and its SQL checks `ub_auth.has_role('admin')` as in default mode; the role comes from accounts, given there on a page.
 - **Logging out everywhere at once:** logging out on accounts cut the shop's token within the same second (back-channel logout), with no code in the shop's backend.
 - **The framework's SQL from the app's functions:** `ub_email.send_to_user`, `ub_realtime.notify_user`, `ub_storage.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
-- **Several projects side by side:** each project from `unobase create` has its own port block (`102xx`, `103xx`, `104xx`), so the stacks run at once.
+- **Several projects side by side:** each project from `unobase create` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
 - **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `private.realtime_authorize`. Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
 - **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.auth.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
@@ -81,7 +81,7 @@ Withdrawn on the account page, the partner's open tab kept working: its access t
 
 Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
 
-- **The examples:** CI sets `UB_AUTH_RATE_LIMIT=false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
+- **The examples:** CI sets `auth.rate-limit: false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
 - **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
 
 ### Seeds can't read settings
@@ -92,9 +92,9 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 ### The generated Compose file passed a fixed list of settings (fixed)
 
-`unobase create`'s `compose.yaml` passed the backend a list of settings: `UB_BACKEND_URL` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
+`unobase create`'s `compose.yaml` passed the backend a list of settings: `backend-url` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
 
-- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#settings-unobaseunobaseyaml)). accounts and shop have it too.
+- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). accounts and shop have it too.
 - **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
 
 ### No frontend from `unobase create`

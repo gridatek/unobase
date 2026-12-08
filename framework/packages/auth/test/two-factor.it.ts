@@ -24,7 +24,12 @@ let off: RunningServer;
 
 before(async () => {
   db = await startDatabase();
-  const env = { ...db.env(), UB_AUTH_TWO_FACTOR: 'true', UB_AUTH_EMAIL_LOGIN: 'true', UB_AUTH_PASSKEYS: 'true' };
+  const env = {
+    ...db.env(),
+    UB_AUTH_TWO_FACTOR_ENABLED: 'true',
+    UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
+    UB_AUTH_PASSKEYS_ENABLED: 'true',
+  };
   server = await start({ env, handleSignals: false });
   strict = await start({ env: { ...env, UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: 'admin' }, handleSignals: false });
   off = await start({ env: db.env(), handleSignals: false });

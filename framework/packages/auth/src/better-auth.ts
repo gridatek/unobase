@@ -19,7 +19,7 @@ export interface AuthCallbacks {
   rolesOf(userId: string, app: string): Promise<string[]>;
 }
 
-/** The generic OpenID Connect provider's id (`UB_AUTH_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
+/** The generic OpenID Connect provider's id (`UB_AUTH_PROVIDERS_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
 export const OIDC_PROVIDER = 'oidc';
 
 /** Better Auth's paths for login providers (docs/social-login.md): only these of its endpoints are served. */
@@ -317,7 +317,7 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       ...(local && {
         allowInsecureRedirectUri: (url: URL) => url.hostname === 'localhost' || url.hostname === '127.0.0.1',
       }),
-      // What an app's backend needs (docs/external-auth.md): the address, and its roles (UB_AUTH_ROLES_CLAIM=roles): the
+      // What an app's backend needs (docs/external-auth.md): the address, and its roles (UB_AUTH_EXTERNAL_ROLES_CLAIM=roles): the
       // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
       customAccessTokenClaims: async ({ user, metadata }) =>
         user

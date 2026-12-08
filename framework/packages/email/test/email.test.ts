@@ -11,7 +11,7 @@ const NO_SMTP = {
 test('without an SMTP server, emails are written to the log', async () => {
   const lines: string[] = [];
   const mailer = createMailer(NO_SMTP, (line) => lines.push(line));
-  assert.equal(mailer.description, 'log (no UB_SMTP_HOST)');
+  assert.equal(mailer.description, 'log (no email.smtp.host)');
   await mailer.send({ to: 'me@example.com', subject: 'Hello', text: 'Hi there' });
   assert.deepEqual(lines, ['Unobase: email to me@example.com: Hello\nHi there']);
 });

@@ -114,7 +114,7 @@ export async function startDatabase(): Promise<Database> {
     migrate,
     pool,
     env: () => ({
-      UB_BACKEND_PORT: '0',
+      UB_SERVER_PORT: '0',
       UB_DB_HOST: container.getHost(),
       UB_DB_PORT: String(container.getPort()),
       UB_DB_NAME: container.getDatabase(),

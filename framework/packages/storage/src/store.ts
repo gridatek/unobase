@@ -70,7 +70,7 @@ export class S3FileStore implements FileStore {
   constructor(config: UnobaseConfig['storage']['s3'], options: { bucket?: string; publicRead?: boolean } = {}) {
     const bucket = options.bucket ?? config.bucket;
     if (!bucket) {
-      throw new Error('UB_S3_BUCKET is required when UB_STORAGE_TYPE=s3');
+      throw new Error('UB_STORAGE_S3_BUCKET is required when UB_STORAGE_TYPE=s3');
     }
     this.#bucket = bucket;
     this.#publicRead = options.publicRead ?? false;
@@ -82,7 +82,14 @@ export class S3FileStore implements FileStore {
       region: config.region,
       retries: 2,
     });
-    this.#bucketUrl = `${endpoint}/${encodeURIComponent(bucket)}`;
+    // storage.s3.path-style: the bucket in the path (most S3 services), else in the host name (virtual-hosted).
+    if (config.pathStyle) {
+      this.#bucketUrl = `${endpoint}/${encodeURIComponent(bucket)}`;
+    } else {
+      const url = new URL(endpoint);
+      url.hostname = `${bucket}.${url.hostname}`;
+      this.#bucketUrl = url.toString().replace(/\/+$/, '');
+    }
     this.#bucketReady = config.createBucket ? undefined : Promise.resolve();
     this.description = `s3 (bucket '${bucket}' at ${config.endpoint || 'AWS'})`;
   }
@@ -172,7 +179,7 @@ export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
 }
 
 /**
- * The store of public files (docs/storage.md): a bucket browsers read straight from (`UB_S3_PUBLIC_BUCKET`), or the
+ * The store of public files (docs/storage.md): a bucket browsers read straight from (`UB_STORAGE_S3_PUBLIC_BUCKET`), or the
  * `public` folder of local storage, which the backend serves at `/storage/public/<id>`.
  */
 export function createPublicFileStore(storage: UnobaseConfig['storage']): FileStore {

@@ -7,7 +7,7 @@
 # unobase/compose.yaml, which Docker Compose merges on top of this file.
 #
 # The unobase command runs it with the project's name (-p), its unobase/ folder as the project folder (relative paths
-# are from there), its settings (unobase/.env, which it writes from unobase/unobase.yaml) and where the SQL is:
+# are from there), the local environment's settings as variables (from unobase.yaml) and where the SQL is:
 #   UB_FRAMEWORK_SQL        the framework's SQL (@unobase/core's sql/)
 #   UB_DB_DIR               the project's SQL (unobase/db/)
 
@@ -78,16 +78,16 @@ services:
       migrate-framework:
         condition: service_completed_successfully
 
-  # S3-compatible storage (RustFS), used when UB_STORAGE_TYPE=s3. Console: http://localhost:${UB_S3_CONSOLE_PORT}
+  # S3-compatible storage (RustFS), used when UB_STORAGE_TYPE=s3. Console: http://localhost:${UB_SERVICES_S3_CONSOLE}
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: ${UB_S3_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${UB_S3_SECRET_KEY}
+      RUSTFS_ACCESS_KEY: ${UB_STORAGE_S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${UB_STORAGE_S3_SECRET_KEY}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
       - "${UB_S3_PORT}:9000"
-      - "${UB_S3_CONSOLE_PORT}:9001"
+      - "${UB_SERVICES_S3_CONSOLE}:9001"
     volumes:
       - s3-data:/data
     healthcheck:
@@ -97,12 +97,12 @@ services:
       retries: 30
 
   # Catches the emails the backend sends (docs/email.md): nothing leaves the machine. Read them at
-  # http://localhost:${UB_MAIL_PORT}; the backend sends to SMTP port ${UB_SMTP_PORT}.
+  # http://localhost:${UB_SERVICES_MAILPIT}; the backend sends to SMTP port ${UB_EMAIL_SMTP_PORT}.
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
-      - "${UB_MAIL_PORT}:8025"
-      - "${UB_SMTP_PORT}:1025"
+      - "${UB_SERVICES_MAILPIT}:8025"
+      - "${UB_EMAIL_SMTP_PORT}:1025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
@@ -111,8 +111,8 @@ services:
 
   # Keycloak, an OpenID Connect server, only with --profile keycloak: a login provider (docs/social-login.md) or the
   # login server of external mode (docs/external-auth.md), to try them on this machine. It imports the realms of the
-  # project's unobase/keycloak/ (the demo's: keycloak/demo-realm.json). Admin console: http://localhost:${UB_KEYCLOAK_PORT}
-  # (admin / admin). Browsers and the backend reach it at localhost:${UB_KEYCLOAK_PORT}, its issuer.
+  # project's unobase/keycloak/ (the demo's: keycloak/demo-realm.json). Admin console: http://localhost:${UB_SERVICES_KEYCLOAK}
+  # (admin / admin). Browsers and the backend reach it at localhost:${UB_SERVICES_KEYCLOAK}, its issuer.
   #   unobase compose --profile keycloak up -d --wait
   keycloak:
     profiles: [keycloak]
@@ -121,11 +121,11 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
-      KC_HOSTNAME: http://localhost:${UB_KEYCLOAK_PORT}
+      KC_HOSTNAME: http://localhost:${UB_SERVICES_KEYCLOAK}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "${UB_KEYCLOAK_PORT}:8080"
+      - "${UB_SERVICES_KEYCLOAK}:8080"
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     healthcheck:

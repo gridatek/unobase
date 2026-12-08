@@ -47,6 +47,8 @@ export function createDb(config: UnobaseConfig['db']): Db {
     username: config.user,
     password: config.password,
     max: config.poolMax,
+    // db.ssl: verify-full checks the server's certificate against the system's authorities; require only encrypts.
+    ...(config.ssl === 'disable' ? {} : { ssl: config.ssl === 'verify-full' ? 'verify-full' : 'require' }),
     connection: { application_name: 'unobase' },
   });
   return dbFor(sql);

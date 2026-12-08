@@ -3,7 +3,7 @@
  * dev mode and outside it. Needs Docker.
  */
 import assert from 'node:assert/strict';
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -17,22 +17,18 @@ let db: Database;
 const servers: ChildProcess[] = [];
 
 /**
- * Starts the admin backend on this port, as nx serve does: the demo's settings from their file (unobase env writes it
- * from unobase.yaml, Node reads it), the test database's address and accounts winning over them.
+ * Starts the admin backend on this port, as nx serve does: the demo's unobase.yaml (UB_CONFIG_FILE), the test
+ * database's address and accounts winning over it.
  */
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';
   const demo = join(import.meta.dirname, '../../../../projects/demo');
-  const cli = join(import.meta.dirname, '../../../packages/cli/src/main.ts');
-  const written = spawnSync(process.execPath, [cli, '--project', demo, 'env'], { encoding: 'utf8' });
-  assert.equal(written.status, 0, written.stderr);
-  const args = [`--env-file=${join(demo, 'unobase', '.env')}`, join(import.meta.dirname, '../src/main.ts')];
-  const server = spawn(process.execPath, args, {
+  const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts')], {
     env: {
       ...process.env,
       ...db.env(),
-      UB_DB_LOCATION: join(demo, 'unobase', 'db'),
-      UB_ADMIN_BACKEND_PORT: String(port),
+      UB_CONFIG_FILE: join(demo, 'unobase', 'unobase.yaml'),
+      UB_SERVICES_ADMIN: String(port),
       UB_DEV_MODE: String(devMode),
       UB_JOBS_CONCURRENCY: '0',
     },

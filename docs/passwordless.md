@@ -38,7 +38,7 @@ Each is turned on by a setting, next to the password and the social providers; `
 | Lifetime | 15 minutes, single use; a new email replaces the previous code |
 | Attempts | 5 wrong codes and the code is dead (`too_many_attempts`; a new email is needed): 6 digits can't be guessed in 5 tries |
 | Emails | At most one a minute per address (as the other auth emails); within the minute, 204 and no email |
-| Unknown email | `UB_AUTH_EMAIL_LOGIN_SIGNUP=true` (default): the code creates the account, verified, without a password; `false`: no email is sent, still 204 |
+| Unknown email | `auth.email-login.signup: true` (default): the code creates the account, verified, without a password; `false`: no email is sent, still 204 |
 | An unconfirmed account | Logging in by code to an account that never confirmed its address **removes its password, its linked providers and its sessions**, then confirms it: whoever set them didn't prove they read the email (someone may have signed up with another person's address). Better Auth's own protection |
 | Storage | `ub_auth.verifications`, the code hashed (identifier `sign-in-otp-<email>`) |
 | Errors | `400 invalid_code` (wrong, used or replaced), `code_expired`, `too_many_attempts`, `invalid_email`; `404` when email login is off |
@@ -51,12 +51,12 @@ Sent from SQL, `ub_auth.send_email_login_email(recipient, link, code)`, kind `em
 
 ### Settings
 
-| Variable | Default |
+| Setting | Default |
 |---|---|
-| `UB_AUTH_EMAIL_LOGIN` | `false` (on: `true`; the demo has it on) |
-| `UB_AUTH_EMAIL_LOGIN_SIGNUP` | `true` |
+| `auth.email-login.enabled` | `false` (on: `true`; the demo has it on) |
+| `auth.email-login.signup` | `true` |
 
-`GET /auth/providers` says whether it is on: `{ "password": true, "emailLogin": true, "providers": […] }`. With `UB_AUTH_PASSWORD_LOGIN=false`, email login alone is enough for the backend to start.
+`GET /auth/providers` says whether it is on: `{ "password": true, "emailLogin": true, "providers": […] }`. With `auth.password-login: false`, email login alone is enough for the backend to start.
 
 ## Passkeys
 
@@ -95,7 +95,7 @@ Each ceremony is two calls. The first gives the **options** for the browser and 
 
 ### The app's identity
 
-A passkey belongs to a domain: the **RP ID**, by default the host of `UB_APP_URL` (`app.example.com`); `UB_AUTH_PASSKEY_RP_ID` can set a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `UB_APP_URL`, and the `UB_CORS_ORIGINS` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
+A passkey belongs to a domain: the **RP ID**, by default the host of `app-url` (`app.example.com`); `auth.passkeys.rp-id` can set a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `app-url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
 
 Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
@@ -112,11 +112,11 @@ Errors: `invalid_passkey` (400 when adding, 401 when logging in: wrong origin, R
 
 ### Settings
 
-| Variable | Default |
+| Setting | Default |
 |---|---|
-| `UB_AUTH_PASSKEYS` | `false` (on: `true`; the demo has them on) |
-| `UB_AUTH_PASSKEY_RP_ID` | The host of `UB_APP_URL` |
-| `UB_AUTH_PASSKEY_RP_NAME` | The app's name the device shows; default the RP ID |
+| `auth.passkeys.enabled` | `false` (on: `true`; the demo has them on) |
+| `auth.passkeys.rp-id` | The host of `app-url` |
+| `auth.passkeys.rp-name` | The app's name the device shows; default the RP ID |
 
 `GET /auth/providers` says whether they are on: `{ …, "passkeys": true }`.
 

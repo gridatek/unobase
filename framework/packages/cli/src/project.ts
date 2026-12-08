@@ -1,20 +1,13 @@
 /**
  * A Unobase project (docs/cli.md): a folder with its Unobase folder in it (`unobase/` by default, any name: the one
- * with `unobase.yaml`), like Supabase's `supabase/`: its settings (`unobase.yaml`, which the CLI turns into the local
- * `.env`), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
+ * with `unobase.yaml`), like Supabase's `supabase/`: its configuration (`unobase.yaml`, every environment's), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
  * of the folder is the builder's: backends, frontends.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import {
-  checkEnvironments,
-  CONFIG_FILES,
-  type Config,
-  environmentSettings,
-  readConfig,
-  writeLocalEnv,
-} from './config.ts';
+import { checkEnvironments, CONFIG_FILES, type Config, localSettings, readConfig } from './config.ts';
+import { checkRepositoryPorts, projectPorts } from './ports.ts';
 import { CliError } from './errors.ts';
 
 export { CliError } from './errors.ts';
@@ -23,7 +16,7 @@ export interface Project {
   /** The project folder, absolute. */
   dir: string;
   /**
-   * Its Unobase folder, absolute (`unobase/` by default): `unobase.yaml`, `.env`, `db/`, its own `compose.yaml`. Docker
+   * Its Unobase folder, absolute (`unobase/` by default): `unobase.yaml`, `db/`, its own `compose.yaml`. Docker
    * Compose runs there.
    */
   unobase: string;
@@ -33,10 +26,13 @@ export interface Project {
   name: string;
   /** Its settings: `unobase/unobase.yaml`. */
   config: Config;
-  /** The local environment's settings, as written to `envFile`. */
+  /** Its configuration file, absolute: what a backend started here reads (UB_CONFIG_FILE). */
+  configFile: string;
+  /**
+   * The local environment's settings as variables, as the backend gets them (this machine's variables win), and the
+   * local services' ports: what Docker Compose and the migrations run with.
+   */
   env: Record<string, string>;
-  /** `unobase/.env`, absolute: generated from unobase.yaml. */
-  envFile: string;
 }
 
 /** The Unobase folder `unobase create` makes. Any name works: the folder with unobase.yaml is the one. */
@@ -109,7 +105,7 @@ export function findProject(start: string): Project {
   }
 }
 
-/** The project in `dir`: its unobase.yaml read and checked, its local .env written when it changed. */
+/** The project in `dir`: its unobase.yaml read and checked, its local settings worked out. */
 export function loadProject(dir: string): Project {
   const unobase = unobaseFolder(dir);
   if (!unobase) {
@@ -121,30 +117,12 @@ export function loadProject(dir: string): Project {
   const config = readConfig(unobase);
   const db = join(unobase, 'db');
   checkEnvironments(config, db);
-  const env = environmentSettings(config, 'local');
-  return { dir, unobase, db, name: config.project, config, env, envFile: writeLocalEnv(unobase, env, config.file) };
-}
-
-/**
- * A `.env` file, like Docker Compose reads it for the cases Unobase uses: `KEY=value` lines, `#` comments, values
- * optionally in single or double quotes.
- */
-export function parseEnv(text: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === '' || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq <= 0) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    const quote = value[0];
-    if ((quote === '"' || quote === "'") && value.length >= 2 && value.endsWith(quote)) {
-      value = value.slice(1, -1);
-    }
-    env[key] = value;
+  const env = localSettings(config);
+  const root = workspaceRoot(dir);
+  if (root && resolve(dir).startsWith(resolve(root, 'projects'))) {
+    checkRepositoryPorts(dir, projectPorts(env), join(root, 'projects'), join(unobase, config.file));
   }
-  return env;
+  return { dir, unobase, db, name: config.project, config, configFile: join(unobase, config.file), env };
 }
 
 /** The Unobase repository's root (it has framework/packages/core) at or above `dir`; null elsewhere. */

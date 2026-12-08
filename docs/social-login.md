@@ -27,30 +27,30 @@ ub_auth.accounts   user_id → users, provider_id ('credential' for the password
 | Provider | Id | Notes |
 |---|---|---|
 | **Google** | `google` | Verified email in the ID token; the account chooser is always shown |
-| **Microsoft** | `microsoft` | Personal and work accounts (`UB_AUTH_MICROSOFT_TENANT`, default `common`) |
+| **Microsoft** | `microsoft` | Personal and work accounts (`auth.providers.microsoft.tenant`, default `common`) |
 | **Apple** | `apple` | Sends the user back by `POST`; its client secret is a JWT the backend signs with the app's Apple key at start (valid 150 days: restart at least that often); the name comes only on the first login; the email may be a relay address (`…@privaterelay.appleid.com`) |
 | **GitHub** | `github` | No ID token: the user and their verified primary email from GitHub's API |
 | **Facebook** | `facebook` | No ID token; gives no "verified" flag (see [Linking](#linking-accounts)) |
-| **Any OpenID Connect provider** | `oidc` | `UB_AUTH_OIDC_*`: found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
+| **Any OpenID Connect provider** | `oidc` | `UB_AUTH_PROVIDERS_OIDC_*`: found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
 
 A provider is on when its settings are set; the backend refuses to start when some are missing, and names them.
 
-| Variable | |
+| Setting | |
 |---|---|
-| `UB_AUTH_GOOGLE_CLIENT_ID`, `_CLIENT_SECRET` | From Google Cloud's console |
-| `UB_AUTH_MICROSOFT_CLIENT_ID`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common` (default), `consumers`, `organizations` or a tenant id |
-| `UB_AUTH_APPLE_CLIENT_ID`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
-| `UB_AUTH_GITHUB_CLIENT_ID`, `_CLIENT_SECRET` | |
-| `UB_AUTH_FACEBOOK_CLIENT_ID`, `_CLIENT_SECRET` | |
-| `UB_AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label (default `Single sign-on`) |
-| `UB_AUTH_PASSWORD_LOGIN` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
-| `UB_BACKEND_URL` | The API's public URL. Default `UB_APP_URL` (the frontend forwards `/auth` to the backend) |
+| `auth.providers.google.client-id`, `_CLIENT_SECRET` | From Google Cloud's console |
+| `auth.providers.microsoft.client-id`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common` (default), `consumers`, `organizations` or a tenant id |
+| `auth.providers.apple.client-id`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
+| `auth.providers.github.client-id`, `_CLIENT_SECRET` | |
+| `auth.providers.facebook.client-id`, `_CLIENT_SECRET` | |
+| `auth.providers.oidc.issuer`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label (default `Single sign-on`) |
+| `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
+| `backend-url` | The API's public URL. Default `app-url` (the frontend forwards `/auth` to the backend) |
 
-Each provider's redirect address is `UB_BACKEND_URL` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
+Each provider's redirect address is `backend-url` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
 
 ## The login flow
 
-The backend runs it (the app owns the accounts: the provider's tokens never reach the frontend; they are stored encrypted with `UB_AUTH_SECRET`):
+The backend runs it (the app owns the accounts: the provider's tokens never reach the frontend; they are stored encrypted with `auth.secret`):
 
 ```text
 browser                                    backend                                Google
@@ -62,12 +62,12 @@ browser                                    backend                              
    │ ─────────────────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
    │                                        │  checks the ID token, finds or creates the user,
    │                                        │  opens a session
-   │ ◀── 302 UB_APP_URL/projects ────────── │  (session cookie; token mode: through /auth/providers/finish)
+   │ ◀── 302 <app-url>/projects ─────────── │  (session cookie; token mode: through /auth/providers/finish)
 ```
 
 - **Bound to the browser that started it:** the state cookie. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
 - **Checked:** state (single use, 10 minutes), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
-- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `UB_APP_URL`; anything else gives `/` (no open redirect).
+- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `app-url`; anything else gives `/` (no open redirect).
 - **Cookie mode (browsers):** the callback sets the session cookie.
 - **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `UB_APP_URL/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
 - **Errors** go back to `UB_APP_URL/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
@@ -126,15 +126,15 @@ await client.auth.unlink(method.id); // a method from loginMethods()
 
 ## The demo
 
-- **The login page** shows a button per provider that is on ("Continue with Keycloak"), and the email and password form unless `UB_AUTH_PASSWORD_LOGIN=false`. An error coming back from a provider (`?error=`) is shown in words.
+- **The login page** shows a button per provider that is on ("Continue with Keycloak"), and the email and password form unless `auth.password-login: false`. An error coming back from a provider (`?error=`) is shown in words.
 - **"Ways to log in"**, when logged in: the password and the linked providers, a "Link" button for each other provider, "Unlink" (never the last one).
-- **Keycloak** (`unobase compose --profile keycloak up -d`, port `…07`, admin console `admin` / `admin`): the realm `unobase/keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in the demo's `unobase/unobase.yaml` (the `UB_AUTH_OIDC_*` lines). Browsers and the backend reach it at `localhost:10107`, its issuer, which is `UB_AUTH_OIDC_ISSUER`.
+- **Keycloak** (`unobase compose --profile keycloak up -d`, port `…07`, admin console `admin` / `admin`): the realm `unobase/keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in the demo's `unobase/unobase.yaml` (the `UB_AUTH_PROVIDERS_OIDC_*` lines). Browsers and the backend reach it at `localhost:10107`, its issuer, which is `auth.providers.oidc.issuer`.
 
 ## Tests
 
 Real providers can't log in from CI. So:
 
-- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, the `redirect` rule, token mode's code (once), linking from the settings, never removing the last way, Better Auth's other endpoints not served, `UB_AUTH_PASSWORD_LOGIN=false`.
+- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, the `redirect` rule, token mode's code (once), linking from the settings, never removing the last way, Better Auth's other endpoints not served, `auth.password-login: false`.
 - **E2E (CI):** Keycloak as the `oidc` provider (`tests/ui/social.spec.ts`; users created through Keycloak's admin API, `E2E_KEYCLOAK_URL`): sign up through its login page, log out, log in again; link it to a password account and unlink it; an unconfirmed password account with the same email not linked.
 - **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](development-and-testing.md)). Their settings never go into the repository.
 

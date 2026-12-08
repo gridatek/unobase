@@ -8,7 +8,7 @@ See also: [authentication.md](authentication.md) · [passwordless.md](passwordle
 
 A stolen password (or email account) must not be enough. After the first step, the user proves a second thing they have: a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, …). Optional for users; an app can require it for some roles (`admin`). Default mode only: in [external mode](external-auth.md), Keycloak does it.
 
-On with `UB_AUTH_TWO_FACTOR=true` (off by default: the endpoints answer 404). `GET /auth/providers` says whether it is on (`twoFactor`), and `GET /auth/me` whether the user turned it on (`twoFactor`).
+On with `auth.two-factor.enabled: true` (off by default: the endpoints answer 404). `GET /auth/providers` says whether it is on (`twoFactor`), and `GET /auth/me` whether the user turned it on (`twoFactor`).
 
 ## The second step: authenticator app codes (TOTP)
 
@@ -59,7 +59,7 @@ POST /auth/two-factor/verify { ticket, code }             or { ticket, recoveryC
 
 ## Requiring it
 
-`UB_AUTH_TWO_FACTOR_REQUIRED_ROLES=admin,finance`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/auth/me`, `/auth/providers`, `/auth/logout`, and setting up or passing two-factor (`/auth/two-factor/setup`, `enable`, `verify`).
+`auth.two-factor.required-roles: admin,finance`: users with one of these roles must use two-factor. A session of theirs that hasn't passed a second step gets `403 two_factor_required` everywhere except `/auth/me`, `/auth/providers`, `/auth/logout`, and setting up or passing two-factor (`/auth/two-factor/setup`, `enable`, `verify`).
 
 - **Without it set up:** they log in, then set it up before anything else; after `enable`, the session is allowed everywhere.
 - **With it, after a social login:** a code on `/auth/two-factor/verify` (no ticket).
@@ -84,19 +84,19 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 
 | Data | Stored as |
 |---|---|
-| The TOTP secret | **Encrypted** with `UB_AUTH_SECRET` (Better Auth's symmetric encryption): the backend must read it to check codes, so it can't be a hash; a database leak alone gives nothing |
+| The TOTP secret | **Encrypted** with `auth.secret` (Better Auth's symmetric encryption): the backend must read it to check codes, so it can't be a hash; a database leak alone gives nothing |
 | Recovery codes | Encrypted the same way (Better Auth's default) |
 | Used codes | `ub_auth.verifications` rows `totp-used:<user>:<code>`, 2 minutes |
 
-**Changing `UB_AUTH_SECRET` makes every user's two-factor unusable** (the secrets can't be read): it already logs everyone out; with two-factor on, keep it with the database's backups. Rotating it while keeping the old one for reading is [later](#later).
+**Changing `auth.secret` makes every user's two-factor unusable** (the secrets can't be read): it already logs everyone out; with two-factor on, keep it with the database's backups. Rotating it while keeping the old one for reading is [later](#later).
 
 ## Settings
 
-| Variable | Default |
+| Setting | Default |
 |---|---|
-| `UB_AUTH_TWO_FACTOR` | `false` (on: `true`, users can turn it on) |
-| `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES` | None (comma-separated roles; needs `UB_AUTH_TWO_FACTOR=true`) |
-| `UB_AUTH_TWO_FACTOR_ISSUER` | The name shown in the authenticator app. Default: the host of `UB_APP_URL` |
+| `auth.two-factor.enabled` | `false` (on: `true`, users can turn it on) |
+| `auth.two-factor.required-roles` | None (comma-separated roles; needs `auth.two-factor.enabled: true`) |
+| `auth.two-factor.issuer` | The name shown in the authenticator app. Default: the host of `app-url` |
 
 ## The client
 
@@ -131,7 +131,7 @@ The demo has the second step on its login page and a "Two-factor authentication"
 
 ## Later
 
-- **Rotating `UB_AUTH_SECRET`** with the old one still reading (Better Auth supports versioned secrets).
+- **Rotating `auth.secret`** with the old one still reading (Better Auth supports versioned secrets).
 - **Security keys as a second step** (a YubiKey after a password): passkeys already cover these devices as a first step.
 - **"Trust this device for 30 days":** a signed cookie that skips the code on a known browser.
 - **SMS codes:** only if a project needs them, with a pluggable SMS sender.

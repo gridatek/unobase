@@ -23,7 +23,7 @@ before(async () => {
   // No auth piece: no secret needed.
   const { UB_AUTH_SECRET: _secret, ...env } = db.env();
   rpcOnly = await start({
-    env: { ...env, UB_BACKEND_PORT: '0' },
+    env: { ...env, UB_SERVER_PORT: '0' },
     pieces: [rpc()],
     handleSignals: false,
     configure: (app) => {
@@ -32,7 +32,7 @@ before(async () => {
     },
   });
   withAuth = await start({
-    env: { ...db.env(), UB_BACKEND_PORT: '0' },
+    env: { ...db.env(), UB_SERVER_PORT: '0' },
     pieces: [auth(), rpc()],
     handleSignals: false,
     configure: (app) => {

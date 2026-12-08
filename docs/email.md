@@ -40,13 +40,13 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 | **Production** | A **transactional email provider** (Brevo, Resend, Amazon SES, Postmark…) | Delivered to real inboxes |
 | **No server set** | — | Written to the backend's log (`Unobase: email to …`) |
 
-| Variable | Meaning | Default |
+| Setting | Meaning | Default |
 |---|---|---|
-| `UB_SMTP_HOST` | The SMTP server. Empty: emails go to the log | empty (demo: `localhost`, Mailpit) |
-| `UB_SMTP_PORT` | Its port | `587` (demo: `10106`) |
-| `UB_SMTP_USERNAME` / `UB_SMTP_PASSWORD` | Login, if the server needs one (providers do) | empty |
-| `UB_SMTP_SECURITY` | `starttls` (port 587), `tls` (port 465) or `none` (Mailpit only) | `starttls` (demo: `none`) |
-| `UB_EMAIL_FROM` | The sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server | `Unobase <no-reply@localhost>` without one |
+| `email.smtp.host` | The SMTP server. Empty: emails go to the log | empty (demo: `localhost`, Mailpit) |
+| `email.smtp.port` | Its port | `587` (demo: `10106`) |
+| `email.smtp.username` / `email.smtp.password` | Login, if the server needs one (providers do) | empty |
+| `email.smtp.security` | `starttls` (port 587), `tls` (port 465) or `none` (Mailpit only) | `starttls` (demo: `none`) |
+| `email.from` | The sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server | `Unobase <no-reply@localhost>` without one |
 
 - The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when emails only go to the log.
 - The mailer is `backend.mailer` (the backend `createBackend()` gives).

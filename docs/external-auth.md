@@ -10,7 +10,7 @@ A company builds several internal apps with Unobase. Its employees must use **on
 
 ## The decision
 
-The accounts live in **one login server**, Keycloak or one of the company's Unobase apps ([login-server.md](login-server.md)), not in the apps. An app set to `UB_AUTH_MODE=external` has no logins of its own: it trusts the access tokens the login server signs.
+The accounts live in **one login server**, Keycloak or one of the company's Unobase apps ([login-server.md](login-server.md)), not in the apps. An app set to `auth.mode: external` has no logins of its own: it trusts the access tokens the login server signs.
 
 ```text
 Keycloak (one for the company)           realm "company": users, groups, passwords, 2FA
@@ -20,7 +20,7 @@ Keycloak (one for the company)           realm "company": users, groups, passwor
    └── client "finance"   ←  finance app   (its own database)
 ```
 
-| `UB_AUTH_MODE` | Who has the accounts | Used for |
+| `auth.mode` | Who has the accounts | Used for |
 |---|---|---|
 | `default` | The app itself: `ub_auth`, on Better Auth ([authentication.md](authentication.md)) | A public app, a single app |
 | `external` | A login server: Keycloak, or any OpenID Connect provider | Apps that share their users |
@@ -36,7 +36,7 @@ Single sign-on comes from the login server's own session: the second app sends t
 
 1. The **frontend** logs in at the login server, through the client (`auth: 'external'`): the authorization code flow with PKCE, as a public client. It gets an access token (Keycloak: 5 minutes) and refreshes it before it expires.
 2. It calls the backend with `Authorization: Bearer <access token>`.
-3. The **backend** checks the token without asking the login server (`framework/packages/auth/src/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`UB_AUTH_AUDIENCE`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
+3. The **backend** checks the token without asking the login server (`framework/packages/auth/src/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`auth.external.audience`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
 4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub_auth.user_id()` and everything built on them work unchanged. No token: `anon`. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
 
 Nothing is stored per request, and no Unobase session exists in this mode: the token is the session.
@@ -62,7 +62,7 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 ## Roles
 
-Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub_auth.has_role('admin')` and `ub_auth.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `requireRole(c, 'admin')` checks them.
+Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub_auth.has_role('admin')` and `ub_auth.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `requireRole(c, 'admin')` checks them.
 
 - `ub_auth.user_roles` is not used; `ub_auth.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
@@ -92,7 +92,7 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 
 **Back-channel logout: at once.** When the login server knows the app's `/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
-- The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`UB_AUTH_CLIENT_ID`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
+- The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`auth.external.client-id`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
 - It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
@@ -100,17 +100,17 @@ Roles come **from the token**, read on each request: `UB_AUTH_ROLES_CLAIM` names
 
 ## Settings
 
-| Variable | Example | Default |
+| Setting | Example | Default |
 |---|---|---|
-| `UB_AUTH_MODE` | `external` | `default` |
-| `UB_AUTH_ISSUER` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `UB_AUTH_ISSUER` |
-| `UB_AUTH_AUDIENCE` | `shop-api` | Required in external mode: tokens made for another app are refused |
-| `UB_AUTH_CLIENT_ID` | `shop` (the frontend's public client, given to it by `/auth/config`) | Required in external mode |
-| `UB_AUTH_ROLES_CLAIM` | `realm_access.roles` | None: no roles |
-| `UB_AUTH_SCOPE` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | `openid email profile`. Given to the frontend by `/auth/config`; must include `openid` |
+| `auth.mode` | `external` | `default` |
+| `auth.external.issuer` | `https://login.company.com/realms/company` | Required in external mode: where the backend reads the discovery document. The tokens' issuer is the document's `issuer` (with Keycloak in Docker, the backend reads `http://keycloak:8080/realms/…` and the tokens say `http://localhost:…/realms/…`). Keys the document gives under that issuer are read under `auth.external.issuer` |
+| `auth.external.audience` | `shop-api` | Required in external mode: tokens made for another app are refused |
+| `auth.external.client-id` | `shop` (the frontend's public client, given to it by `/auth/config`) | Required in external mode |
+| `auth.external.roles-claim` | `realm_access.roles` | None: no roles |
+| `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | `openid email profile`. Given to the frontend by `/auth/config`; must include `openid` |
 
-- The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `UB_AUTH_MODE=external` are an error too.
-- `UB_AUTH_SECRET` isn't needed. Default mode's settings (`UB_AUTH_PASSKEYS`, `UB_AUTH_OIDC_*`, …) are ignored, with a warning in the log.
+- The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `auth.mode: external` are an error too.
+- `auth.secret` isn't needed. Default mode's settings (`auth.passkeys.enabled`, `UB_AUTH_PROVIDERS_OIDC_*`, …) are ignored, with a warning in the log.
 
 **At the login server, per app:** a public client (`shop`) with the app's URL as redirect URI (`https://shop.company.com/*`), its origin as web origin (for the token requests from the browser), the same URL as post-logout redirect URI, PKCE S256, and an **audience mapper** adding `shop-api` to its access tokens. The demo's realm (`projects/demo/keycloak/demo-realm.json`, clients `demo-web` and `demo-two`) is a working example.
 
@@ -123,7 +123,7 @@ await client.auth.me();                // the user, once back
 await client.auth.logout();            // logs out of the login server: every app
 ```
 
-- The login request asks for `UB_AUTH_SCOPE` and, when `UB_AUTH_AUDIENCE` is an absolute URI, sends it as `resource` (RFC 8707): a Unobase login server makes the access token for that API. A plain name such as Keycloak's `demo-api` isn't sent (Keycloak refuses it as a resource).
+- The login request asks for `auth.external.scope` and, when `auth.external.audience` is an absolute URI, sends it as `resource` (RFC 8707): a Unobase login server makes the access token for that API. A plain name such as Keycloak's `demo-api` isn't sent (Keycloak refuses it as a resource).
 - On the page the login server sends the browser back to (`redirectUri`, default the app's root), the client finishes the login by itself (the code, the PKCE verifier) and goes back to the page that called `login()`. Calls made meanwhile wait for it.
 - The tokens are kept for the browser tab (sessionStorage), the access token refreshed 30 seconds before it expires. A page load checks the login server's session with a refresh.
 - `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.

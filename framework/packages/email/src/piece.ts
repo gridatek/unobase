@@ -20,7 +20,7 @@ export function email(): Piece {
       const mailer = createMailer(config.email);
       log(`email = ${mailer.description}`);
       if (!config.email.smtp.host && config.environment !== 'local') {
-        log(`warning: no UB_SMTP_HOST in ${config.environment}: emails are only written to the log`);
+        log(`warning: no email.smtp.host in ${config.environment}: emails are only written to the log`);
       }
       backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer));
       backend.mailer = mailer;

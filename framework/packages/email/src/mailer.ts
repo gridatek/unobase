@@ -16,7 +16,7 @@ export interface EmailMessage {
 
 /** Sends emails: over SMTP, or to the log when no SMTP server is set (local development). */
 export interface Mailer {
-  /** For the startup log, e.g. `smtp (smtp.example.com:587)` or `log (no UB_SMTP_HOST)`. */
+  /** For the startup log, e.g. `smtp (smtp.example.com:587)` or `log (no email.smtp.host)`. */
   readonly description: string;
   send(message: EmailMessage): Promise<void>;
 }
@@ -25,7 +25,7 @@ export function createMailer(email: UnobaseConfig['email'], log: (line: string) 
   const { smtp, from } = email;
   if (!smtp.host) {
     return {
-      description: 'log (no UB_SMTP_HOST)',
+      description: 'log (no email.smtp.host)',
       send: async (message) => {
         log(`Unobase: email to ${message.to}: ${message.subject}\n${message.text}`);
       },

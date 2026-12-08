@@ -108,10 +108,10 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## Configuration
 
-| Variable | Meaning | Default |
+| Setting | Meaning | Default |
 |---|---|---|
-| `UB_JOBS_CONCURRENCY` | Jobs one instance runs at the same time. `0`: this instance runs no jobs and no schedules (for example an API-only instance) | `2` |
-| `UB_JOBS_RETENTION_DAYS` | Done and failed jobs are deleted after this many days | `7` |
+| `jobs.concurrency` | Jobs one instance runs at the same time. `0`: this instance runs no jobs and no schedules (for example an API-only instance) | `2` |
+| `jobs.retention-days` | Done and failed jobs are deleted after this many days | `7` |
 
 ## How it works
 

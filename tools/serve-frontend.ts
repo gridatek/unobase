@@ -1,6 +1,6 @@
 /**
  * Serves a built frontend (CI, the E2E jobs): its files, index.html for the app's own paths, and config.json from
- * UB_BACKEND_URL, UB_STORAGE_URL and UB_AUTH_CLIENT_ID (docs/deployment.md). With UB_PROXY_URL, it also forwards the
+ * UB_BACKEND_URL, UB_STORAGE_PUBLIC_URL and UB_AUTH_EXTERNAL_CLIENT_ID (docs/deployment.md). With UB_PROXY_URL, it also forwards the
  * backend's paths there, WebSocket too, as the Angular dev server does (proxy.conf.json): the backend on the same
  * origin.
  *
@@ -19,8 +19,8 @@ if (!folder || !port) {
 const root = resolve(folder);
 const config = JSON.stringify({
   backendUrl: process.env['UB_BACKEND_URL'] ?? '',
-  storageUrl: process.env['UB_STORAGE_URL'] ?? '',
-  authClientId: process.env['UB_AUTH_CLIENT_ID'] ?? '',
+  storageUrl: process.env['UB_STORAGE_PUBLIC_URL'] ?? '',
+  authClientId: process.env['UB_AUTH_EXTERNAL_CLIENT_ID'] ?? '',
 });
 const proxy = process.env['UB_PROXY_URL'] ? new URL(process.env['UB_PROXY_URL']) : null;
 const BACKEND_PATHS = /^\/(auth|rpc|storage|custom|realtime|docs|actuator)(\/|$)|^\/openapi\.json$/;

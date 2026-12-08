@@ -176,7 +176,7 @@ projects/
 - `db` — see [database-structure.md](database-structure.md).
 
 - The services (the framework's `compose.yaml`, and the project's own on top) — see [Docker](development-and-testing.md#docker).
-- `unobase/unobase.yaml`, the generated `.env`, and ports — see [configuration.md](configuration.md).
+- `unobase/unobase.yaml` (every environment's settings) and ports — see [configuration.md](configuration.md).
 
 ## Later
 

@@ -1,5 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
 
 import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
@@ -8,6 +9,7 @@ import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { verifyDatabase } from './migrations/check.ts';
+import { fileSettings } from './settings.ts';
 import type { Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -98,9 +100,15 @@ export class SessionEvents {
 const NO_SESSIONS: Sessions = { session: async () => null };
 
 export interface BackendOptions {
-  /** Defaults to `process.env`. */
+  /**
+   * The project's unobase.yaml (docs/configuration.md): the settings of the environment UB_ENV names (local by
+   * default), `${…}` taken from the environment variables. `UB_CONFIG_FILE` wins (a deployment with the file
+   * elsewhere). None: the environment variables only.
+   */
+  config?: string;
+  /** Defaults to `process.env`. A variable wins over the file. */
   env?: Env;
-  /** The project's local defaults, used when a variable is unset (see {@link loadConfig}). */
+  /** Used when neither a variable nor the file sets it: the backend's own files (`UB_OPENAPI_FILE`). */
   defaults?: Env;
   /** The backend's pieces, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   pieces?: readonly Piece[];
@@ -151,7 +159,7 @@ export interface Unobase extends Backend {
 }
 
 export interface RunningBackend extends Backend {
-  /** The port actually listened on (useful with `UB_BACKEND_PORT=0`). */
+  /** The port actually listened on (useful with `UB_SERVER_PORT=0`). */
   port: number;
   /** Stops accepting requests and the pieces, then closes the database pool. */
   close(): Promise<void>;
@@ -165,9 +173,13 @@ export interface RunningBackend extends Backend {
 export async function createBackend(options: BackendOptions = {}): Promise<Unobase> {
   const pieces = options.pieces ?? [];
   checkPieces(pieces);
-  const config = loadConfig(options.env ?? process.env, options.defaults, {
-    auth: pieces.some((piece) => piece.name === 'auth'),
-  });
+  const env = options.env ?? process.env;
+  const file = env['UB_CONFIG_FILE'] || options.config;
+  const config = loadConfig(
+    env,
+    { ...options.defaults, ...(file ? fileSettings(resolve(file), env) : {}) },
+    { auth: pieces.some((piece) => piece.name === 'auth') },
+  );
   const db = createDb(config.db);
   log(`dev mode = ${config.devMode ? 'on' : 'off'}, environment = ${config.environment}`);
 

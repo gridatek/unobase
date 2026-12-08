@@ -218,7 +218,7 @@ paths:
     post:
       tags: [auth]
       operationId: emailLogin
-      summary: Sends a login code by email (docs/passwordless.md); only when UB_AUTH_EMAIL_LOGIN=true
+      summary: Sends a login code by email (docs/passwordless.md); only when UB_AUTH_EMAIL_LOGIN_ENABLED=true
       description: >-
         The email has a 6-digit code and a link to the frontend's /email-login?email=…&code=… page. Always 204, whether
         an account has the address or not; at most one email a minute per address; a new code replaces the previous one.
@@ -279,7 +279,7 @@ paths:
     post:
       tags: [auth]
       operationId: twoFactorSetup
-      summary: A new authenticator secret for the logged-in user (docs/two-factor.md); only when UB_AUTH_TWO_FACTOR=true
+      summary: A new authenticator secret for the logged-in user (docs/two-factor.md); only when UB_AUTH_TWO_FACTOR_ENABLED=true
       description: >-
         The `otpauth://` URL (for a QR code) and the secret (to type). Nothing is on until `enable` gets a code from it.
         Needs the password when the account has one, else a login less than a day old.
@@ -492,7 +492,7 @@ paths:
     post:
       tags: [auth]
       operationId: passkeyRegisterOptions
-      summary: Starts adding a passkey to the logged-in user (docs/passwordless.md); only when UB_AUTH_PASSKEYS=true
+      summary: Starts adding a passkey to the logged-in user (docs/passwordless.md); only when UB_AUTH_PASSKEYS_ENABLED=true
       description: >-
         The options for `navigator.credentials.create()`, and the flow to send back with the device's answer (5
         minutes, once). Needs a confirmed email address and a session less than a day old.

@@ -13,7 +13,7 @@ const backend = await createBackend({ pieces: [auth(), rpc()] });
 const app = Fastify();
 await app.register(unobase(backend)); // first: an onRequest hook, before Fastify reads the body
 app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
-await serve(app, backend); // listens on UB_BACKEND_PORT
+await serve(app, backend); // listens on UB_SERVER_PORT
 ```
 
 Also `requireRole(request, role)`, `userOf(request)` and `sqlOptions(request)`. Errors and unknown paths answer the framework's JSON. `npx @unobase/cli new backend --framework fastify` generates such a backend. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md#frameworks).

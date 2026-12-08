@@ -19,10 +19,10 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  // Its settings come from the environment: on this machine, the project's unobase/.env, which unobase dev and nx serve
-  // pass to it; deployed, the server's (docs/configuration.md). Only where its own files are is set here.
+  // The project's configuration (docs/configuration.md): the environment UB_ENV names (local by default), ${…} and
+  // UB_ variables from the environment. Deployed elsewhere: UB_CONFIG_FILE.
+  config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
   defaults: {
-    UB_DB_LOCATION: resolve(import.meta.dirname, '../../unobase/db'),
     // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
   },

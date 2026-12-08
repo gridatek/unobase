@@ -164,7 +164,15 @@ function stage(name: Name): string {
     cpSync(from, join(target, to), { recursive: true });
   }
   cpSync(join(dir, 'README.md'), join(target, 'README.md'));
-  const { private: _p, devDependencies: _d, exports: _e, bin: _b, ...rest } = manifests[name]!;
+  const { private: _p, devDependencies: _d, exports, bin: _b, ...rest } = manifests[name]!;
+  // Each entry point, from its source (./src/settings.ts) to what is built from it (./dist/settings.js).
+  const built = (source: string) => {
+    const file = source.replace(/^\.\/src\//, './dist/').replace(/\.ts$/, '');
+    return { types: `${file}.d.ts`, default: `${file}.js` };
+  };
+  const entries = Object.entries((exports ?? {}) as Record<string, string>).filter(
+    ([path]) => path !== '.' && path !== './package.json',
+  );
   const manifest =
     name === 'cli'
       ? { ...rest, bin: { unobase: './dist/main.js' } }
@@ -175,6 +183,7 @@ function stage(name: Name): string {
             exports: {
               './package.json': './package.json',
               '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+              ...Object.fromEntries(entries.map(([path, source]) => [path, built(source)])),
             },
           };
   writeFileSync(
