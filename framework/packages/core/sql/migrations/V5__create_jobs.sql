@@ -5,7 +5,7 @@
 
 CREATE SCHEMA IF NOT EXISTS ub_jobs;
 
--- SQL handlers are the project's: a function private.job_<kind>(payload jsonb) runs the jobs of that kind
+-- SQL handlers are the project's: a function protected.job_<kind>(payload jsonb) runs the jobs of that kind
 -- (docs/jobs.md).
 
 CREATE TABLE ub_jobs.jobs (

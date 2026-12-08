@@ -77,7 +77,7 @@ jobs:
           flyway -e FLYWAY_LOCATIONS=filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions \
                  -e FLYWAY_DEFAULT_SCHEMA=ub_flyway -e FLYWAY_SCHEMAS=ub_flyway -e FLYWAY_TABLE=schema_history
           flyway -e FLYWAY_LOCATIONS=filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/production \
-                 -e FLYWAY_DEFAULT_SCHEMA=private -e FLYWAY_SCHEMAS=private
+                 -e FLYWAY_DEFAULT_SCHEMA=protected -e FLYWAY_SCHEMAS=protected
 ```
 
 - **The paths** are a project in its own repository (`npx @unobase/cli create`). For a project inside a monorepo like this one, the framework's SQL is `framework/packages/core/sql` and the project's is `projects/<name>/db`.

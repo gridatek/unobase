@@ -60,7 +60,7 @@ What a project gets:
 
 | What | Contents |
 |---|---|
-| `unobase/db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `private.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
+| `unobase/db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with the framework and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
 | `backend/` | The backend, as `unobase new backend` makes it ([below](#generating-the-backend)): Hono (or Express, Fastify, NestJS) with every piece, the project's settings, ready for its own routes. `create` takes the same options: `--framework`, `--with`, `--dir` |
 | `unobase/unobase.yaml` | The project's name, and in `local` its **ports**, the first free ones (`--ports <block>` to choose; edit them later, [configuration.md](configuration.md#ports)), from which come its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`); empty `settings`; `staging` and `production`, with the settings and secrets they will need, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)) |
 | `backend/openapi.yaml` | Empty: the backend's own endpoints go there ([openapi.md](openapi.md)). Each backend has its own |

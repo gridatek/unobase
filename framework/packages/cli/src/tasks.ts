@@ -150,8 +150,8 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
           location(project.db, f),
         ),
       ].join(','),
-      FLYWAY_DEFAULT_SCHEMA: 'private',
-      FLYWAY_SCHEMAS: 'private',
+      FLYWAY_DEFAULT_SCHEMA: 'protected',
+      FLYWAY_SCHEMAS: 'protected',
     },
   ];
 }

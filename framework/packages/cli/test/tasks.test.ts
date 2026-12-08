@@ -60,8 +60,8 @@ test('migrate --flyway: the same two runs as the migrate services, at the databa
       `filesystem:${fw}/callbacks`,
       ...['migrations', 'functions', 'policies', 'seeds/shared', 'seeds/local'].map((f) => `filesystem:${db}/${f}`),
     ].join(','),
-    FLYWAY_DEFAULT_SCHEMA: 'private',
-    FLYWAY_SCHEMAS: 'private',
+    FLYWAY_DEFAULT_SCHEMA: 'protected',
+    FLYWAY_SCHEMAS: 'protected',
   });
 });
 

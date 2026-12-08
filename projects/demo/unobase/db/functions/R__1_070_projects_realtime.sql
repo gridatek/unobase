@@ -1,6 +1,6 @@
 -- Realtime events for projects (docs/realtime.md): the owner's other tabs and devices see their project list change,
 -- and subscribers of a project's channel learn that it was deleted.
-CREATE OR REPLACE FUNCTION private.projects_realtime()
+CREATE OR REPLACE FUNCTION protected.projects_realtime()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -17,5 +17,5 @@ END
 $$;
 
 CREATE OR REPLACE TRIGGER projects_realtime
-    AFTER INSERT OR DELETE ON private.projects
-    FOR EACH ROW EXECUTE FUNCTION private.projects_realtime();
+    AFTER INSERT OR DELETE ON protected.projects
+    FOR EACH ROW EXECUTE FUNCTION protected.projects_realtime();

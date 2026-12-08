@@ -40,17 +40,17 @@ Every event and live message belongs to a **channel**, a string:
 
 ```sql
 -- unobase/db/functions/R__…_realtime_authorize.sql
-CREATE OR REPLACE FUNCTION private.realtime_authorize(channel text) RETURNS boolean
+CREATE OR REPLACE FUNCTION protected.realtime_authorize(channel text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT CASE
         WHEN channel LIKE 'project:%' THEN EXISTS (
-            SELECT 1 FROM private.projects WHERE id = CAST(split_part(channel, ':', 2) AS uuid))  -- RLS: mine only
+            SELECT 1 FROM protected.projects WHERE id = CAST(split_part(channel, ':', 2) AS uuid))  -- RLS: mine only
         ELSE false
     END
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](migrations.md#the-frameworks-sql)): it lives in `private`, so it is never exposed at `/rpc`. `unobase create` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](migrations.md#the-frameworks-sql)): it lives in `protected`, so it is never exposed at `/rpc`. `unobase create` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
@@ -86,7 +86,7 @@ Last-Event-ID: 7301-118-1764930000            (on reconnect)
 |---|---|
 | `401 unauthorized` | Not logged in (the session cookie or `Authorization: Bearer`) |
 | `400 invalid_channel` | A channel name is malformed (same rule as `ub_realtime.publish`), or more than 20 channels |
-| `403 channel_forbidden` | `private.realtime_authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
+| `403 channel_forbidden` | `protected.realtime_authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
 | `200 text/event-stream` | The stream, below |
 
 `channels` is a comma-separated list; default `user`. The stream sends:
@@ -119,7 +119,7 @@ data: {}
 For messages that only matter now (typing, cursors, a chat message in flight): not stored, delivered to whoever is in the channel at that moment. A client that is disconnected misses them; for anything that must not be lost, use events.
 
 - **One WebSocket per tab** (`GET /realtime/socket`), for all its channels, opened on first use.
-- **Same channels, same rule:** joining runs `private.realtime_authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
+- **Same channels, same rule:** joining runs `protected.realtime_authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
 - **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
 - **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin or a frontend of `cors-origins`, [deployment.md](deployment.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
 
@@ -207,7 +207,7 @@ Realtime adds a `ub_realtime` schema to each project's database (a migration of 
 | `ub_realtime.events` | Stored events: id, transaction id, channel, event, payload, created at |
 | `ub_realtime.presence` | Live channel presence: channel, connection id, user, state, last seen |
 | `ub_realtime.publish()`, `ub_realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
-| `private.realtime_authorize()` | Written by the project: who may subscribe to which channel |
+| `protected.realtime_authorize()` | Written by the project: who may subscribe to which channel |
 
 In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realtime.sql` (tables) and `framework/packages/core/sql/functions/R__1_015_realtime_publish.sql` (publishing). In the demo's `unobase/db/functions/`: `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/packages/realtime/test/realtime-sql.it.ts`.
 
@@ -223,7 +223,7 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realt
 
 ## Implementation order
 
-1. ✅ **SQL foundation:** the `ub_realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `private.realtime_authorize` for `project:<id>`.
+1. ✅ **SQL foundation:** the `ub_realtime` schema migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `protected.realtime_authorize` for `project:<id>`.
 2. ✅ **Events (SSE):** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
    - Code: `framework/packages/realtime/src/` (hub, route, positions).
    - Tests: `framework/packages/realtime/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).

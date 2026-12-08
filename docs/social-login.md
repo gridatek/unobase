@@ -140,6 +140,6 @@ Real providers can't log in from CI. So:
 
 ## Later
 
-- A SQL hook when a user signs up (`private.on_signup(user_id, provider)`), for example to create a profile.
+- A SQL hook when a user signs up (`protected.on_signup(user_id, provider)`), for example to create a profile.
 - The provider's picture (`image` is stored) shown by the demo.
 - Linking in token mode (today: cookie mode, in a browser).

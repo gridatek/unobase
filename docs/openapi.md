@@ -60,14 +60,14 @@ becomes:
       '200':
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/private.projects' }
+            schema: { $ref: '#/components/schemas/protected.projects' }
       '400': { $ref: '#/components/responses/FunctionError' }
       '403': { $ref: '#/components/responses/Forbidden' }
 ```
 
 - **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
-- **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
+- **Results:** a scalar, a row (`RETURNS protected.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
 - **How the backend gets the files:** the openapi piece reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
@@ -101,10 +101,10 @@ Hints say the rest, in the comments that already describe the API, each on a lin
 
 ```sql
 -- A composite type: every field is never null (@not-null), or only those listed.
-COMMENT ON TYPE private.order_line IS E'An order, with its product.\n@not-null id, product_name, quantity, status';
+COMMENT ON TYPE protected.order_line IS E'An order, with its product.\n@not-null id, product_name, quantity, status';
 
 -- A json/jsonb column (of a table or a composite type): the JSON Schema of its values.
-COMMENT ON COLUMN private.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
+COMMENT ON COLUMN protected.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
 
 -- A function: its RETURNS TABLE columns (@not-null), a column's JSON (@schema col), or its json/jsonb result (@schema).
 COMMENT ON FUNCTION public.admin_users(text) IS E'Admins: the users.\n@not-null\n@schema app_roles {"type": "array", "items": {"type": "object", "properties": {"app": {"type": "string"}}, "required": ["app"]}}';
@@ -160,7 +160,7 @@ export interface DemoFunctions {
 - **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
 - **Committed, and checked by CI:** an E2E job runs `api-types-check` (`unobase api-types --check`) on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
 - **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
-- **Names:** one interface per table or composite type a function uses, named after it in the singular (`private.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
+- **Names:** one interface per table or composite type a function uses, named after it in the singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
 - **A small generator of our own** (`framework/packages/openapi/src/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
 ## Custom endpoints: the project's own spec
@@ -198,7 +198,7 @@ components:
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
   - Paths must not be the framework's: nothing under `/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
-  - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`private.projects`).
+  - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`protected.projects`).
   - Every `$ref` must point to a component that exists (the project's or the framework's).
 - **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the contract tests catch real differences.
 

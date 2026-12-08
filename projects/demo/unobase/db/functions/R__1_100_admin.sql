@@ -16,7 +16,7 @@ BEGIN
     END IF;
     RETURN jsonb_build_object(
         'users', (SELECT count(*) FROM ub_auth.users),
-        'projects', (SELECT count(*) FROM private.projects));
+        'projects', (SELECT count(*) FROM protected.projects));
 END;
 $$;
 

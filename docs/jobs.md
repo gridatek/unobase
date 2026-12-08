@@ -45,15 +45,15 @@ A request can never create a system job. If the user is deleted, their pending j
 
 A job's `kind` names its handler. Two kinds of handler:
 
-**SQL**: a function `private.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `private`, it is never exposed at `/rpc`.
+**SQL**: a function `protected.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `protected`, it is never exposed at `/rpc`.
 
 ```sql
-CREATE OR REPLACE FUNCTION private.job_rebuild_report(payload jsonb)
+CREATE OR REPLACE FUNCTION protected.job_rebuild_report(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    UPDATE private.reports SET ... WHERE project_id = (payload ->> 'project_id')::uuid;
+    UPDATE protected.reports SET ... WHERE project_id = (payload ->> 'project_id')::uuid;
 END
 $$;
 ```

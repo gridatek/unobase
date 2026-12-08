@@ -1,18 +1,18 @@
 -- The demo's profile picture (docs/storage.md, "Example: a profile picture"): the frontend uploads a public file,
 -- saves its id here, and shows it with client.storage.publicUrl(avatar_path), straight from the storage.
 
--- They returned private.profiles before (V10__profile_avatar_path.sql): a new return type needs a new function.
+-- They returned protected.profiles before (V10__profile_avatar_path.sql): a new return type needs a new function.
 DROP FUNCTION IF EXISTS public.my_profile();
 DROP FUNCTION IF EXISTS public.set_avatar(uuid);
 
 -- Exposed at POST /rpc/my_profile
 CREATE FUNCTION public.my_profile()
-RETURNS private.profile
+RETURNS protected.profile
 LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-    profile private.profile;
+    profile protected.profile;
 BEGIN
     IF ub_auth.user_id() IS NULL THEN
         RAISE EXCEPTION 'You must be logged in to see your profile' USING ERRCODE = '42501';
@@ -20,7 +20,7 @@ BEGIN
     -- RLS: only the current user's row.
     SELECT p.user_id, p.avatar_file_id, ub_storage.public_path(p.avatar_file_id), p.updated_at
     INTO profile
-    FROM private.profiles p;
+    FROM protected.profiles p;
     IF NOT FOUND THEN
         -- Not saved yet: a profile without a picture.
         profile := ROW(ub_auth.user_id(), NULL, NULL, now());
@@ -33,11 +33,11 @@ COMMENT ON FUNCTION public.my_profile() IS 'The logged-in user''s profile (no pi
 
 -- Exposed at POST /rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
 CREATE FUNCTION public.set_avatar(file_id uuid)
-RETURNS private.profile
+RETURNS protected.profile
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    saved private.profiles;
+    saved protected.profiles;
 BEGIN
     IF ub_auth.user_id() IS NULL THEN
         RAISE EXCEPTION 'You must be logged in to set a profile picture' USING ERRCODE = '42501';
@@ -46,7 +46,7 @@ BEGIN
         RAISE EXCEPTION 'The profile picture must be a public file you uploaded';
     END IF;
 
-    INSERT INTO private.profiles (user_id, avatar_file_id)
+    INSERT INTO protected.profiles (user_id, avatar_file_id)
     VALUES (ub_auth.user_id(), file_id)
     ON CONFLICT (user_id) DO UPDATE SET avatar_file_id = EXCLUDED.avatar_file_id, updated_at = now()
     RETURNING * INTO saved;

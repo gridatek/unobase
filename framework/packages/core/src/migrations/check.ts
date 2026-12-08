@@ -6,7 +6,7 @@ import { checkPublicSchema } from '../public-schema-guard.ts';
 import { compareVersions, findScripts, locations, type Script, versionKey } from './scripts.ts';
 
 /** Flyway's default schema: project tables and the project's history table live here, never in public. */
-export const DEFAULT_SCHEMA = 'private';
+export const DEFAULT_SCHEMA = 'protected';
 const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/migrations.md). */
 export const FRAMEWORK_HISTORY_TABLE = 'ub_flyway.schema_history';

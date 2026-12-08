@@ -56,7 +56,7 @@ describe('checksums', () => {
   test("Node's checksum equals the one Flyway stored, for every script in db/", async () => {
     const stored = await db.owner<{ script: string; checksum: number }[]>`
       SELECT DISTINCT ON (script) script, checksum
-      FROM private.flyway_schema_history
+      FROM protected.flyway_schema_history
       WHERE type = 'SQL' AND success
       ORDER BY script, installed_rank DESC`;
     const byScript = new Map(stored.map((row) => [row.script, row.checksum]));

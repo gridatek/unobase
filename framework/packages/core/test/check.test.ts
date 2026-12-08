@@ -38,7 +38,7 @@ const schemaRow: AppliedMigration = {
   version: '0',
   description: '<< Flyway Schema Creation >>',
   type: 'SCHEMA',
-  script: '"private"',
+  script: '"protected"',
   checksum: null,
   success: true,
 };

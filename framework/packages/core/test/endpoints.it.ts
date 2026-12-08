@@ -27,8 +27,8 @@ before(async () => {
   // A SQL function a project route replaces (docs/architecture.md, "Where the logic lives").
   await db.owner`CREATE FUNCTION public.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
   // A function returning one row, or none (a project id that doesn't exist).
-  await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS private.projects LANGUAGE sql
-    AS $$ SELECT * FROM private.projects WHERE id = project_id $$`;
+  await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql
+    AS $$ SELECT * FROM protected.projects WHERE id = project_id $$`;
   server = await start({
     env: { ...db.env(), UB_STORAGE_LOCAL_PATH: storageDir },
     handleSignals: false,
