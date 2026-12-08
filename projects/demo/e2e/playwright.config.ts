@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Black-box tests against a running stack (frontend + backend + PostgreSQL), e.g. started with
- * `npx unobase up --full` in projects/demo.
+ * Black-box tests against a running demo (frontend + backend + PostgreSQL), e.g. npx unobase dev in projects/demo and
+ * npx nx serve demo-frontend (CI: .github/workflows/ci.yml).
  *
  * - api: HTTP tests of the backend contract.
  * - client: the TypeScript client (framework/packages/client) in Node, token mode, against the same backend.

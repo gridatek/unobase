@@ -69,7 +69,7 @@ becomes:
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS private.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
-- **How the backend gets the files:** the openapi piece reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package and the Docker image carry.
+- **How the backend gets the files:** the openapi piece reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema
@@ -193,7 +193,7 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `UB_OPENAPI_FILE` (the generated `main.ts` sets it). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types` reads the project's backend (`unobase.json`'s `backend`). Optional: without the file, a backend simply has no documented custom endpoints. The Docker image copies it with the backend.
+- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `UB_OPENAPI_FILE` (the generated `main.ts` sets it). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types` reads the project's backend (`unobase.json`'s `backend`). Optional: without the file, a backend simply has no documented custom endpoints.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**

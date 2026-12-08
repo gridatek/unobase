@@ -12,7 +12,6 @@ import {
   backendFiles,
   FRAMEWORK_LIBRARIES,
   FRAMEWORK_TYPES,
-  frameworkCopies,
   LIBRARIES,
   newBackend,
   parsePieces,
@@ -82,13 +81,9 @@ test('a backend with some pieces: only their packages, imports and settings', ()
   // Its settings come from the environment: main.ts only says where its own files are.
   assert.doesNotMatch(main, /UB_DB_PORT|UB_BACKEND_PORT|UB_AUTH_SECRET|UB_SMTP_HOST/);
   assert.match(main, /^ {4}UB_DB_LOCATION: resolve\(import\.meta\.dirname, '\.\.\/\.\.\/unobase\/db'\),$/m);
-  // Its own spec, next to its code: the image copies it, main.ts points at it.
+  // Its own spec, next to its code: main.ts points at it.
   assert.match(files['api-server/openapi.yaml']!, /^paths: \{\}$/m);
   assert.match(main, /^ {4}UB_OPENAPI_FILE: resolve\(import\.meta\.dirname, '\.\.\/openapi\.yaml'\),$/m);
-  assert.match(files['api-server/Dockerfile']!, /^COPY api-server\/openapi\.yaml api-server\/openapi\.yaml$/m);
-  assert.doesNotMatch(files['api-server/Dockerfile']!, /COPY api |UB_API_LOCATION/);
-  assert.match(files['api-server/Dockerfile']!, /--workspace shop-api-server/);
-  assert.match(files['api-server/Dockerfile']!, /^CMD \["node", "api-server\/src\/main\.ts"\]$/m);
 });
 
 test('every piece, the jobs hint', () => {
@@ -165,10 +160,9 @@ test('NestJS: the Express adapter, Nest and SWC, a module, its decorators compil
   const tsconfig = files['backend/tsconfig.json']!;
   assert.match(tsconfig, /"experimentalDecorators": true/);
   assert.doesNotMatch(tsconfig, /erasableSyntaxOnly/);
-  assert.match(files['backend/Dockerfile']!, /^CMD \["node", "backend\/src\/main\.ts"\]$/m);
 });
 
-test('in the repository: the packages from the workspaces, their sources in the image', () => {
+test('in the repository: the packages from the workspaces', () => {
   const files = backendFiles(newProject('shop', 2), { framework: 'hono', pieces: ['rpc', 'openapi'], dir: 'backend' });
   const pkg = JSON.parse(files['backend/package.json']!);
   // Every library it uses, at `*`: the root package.json has the one version of each for the whole repository.
@@ -191,12 +185,6 @@ test('in the repository: the packages from the workspaces, their sources in the 
     'hono',
     'shop-unobase',
   ]);
-  const dockerfile = files['backend/Dockerfile']!;
-  assert.ok(dockerfile.includes(frameworkCopies(['core', 'rpc', 'openapi', 'hono'], 'app')));
-  assert.match(dockerfile, /^COPY framework\/packages\/core\/sql framework\/packages\/core\/sql$/m);
-  assert.match(dockerfile, /^COPY framework\/packages\/openapi\/spec framework\/packages\/openapi\/spec$/m);
-  assert.doesNotMatch(dockerfile, /framework\/auth/);
-  assert.doesNotMatch(frameworkCopies(['core', 'rpc'], 'app'), /openapi\/spec/);
 });
 
 test('unobase new backend in a project: another folder, the workspaces and unobase/unobase.json', () => {
@@ -247,7 +235,6 @@ test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the worksp
   assert.equal(root.dependencies['express'], 'catalog:');
   assert.equal(root.devDependencies['@types/express'], 'catalog:');
   assert.equal(JSON.parse(readFileSync(join(dir, 'api', 'package.json'), 'utf8')).dependencies['express'], 'catalog:');
-  assert.match(readFileSync(join(dir, 'api', 'Dockerfile'), 'utf8'), /pnpm install --frozen-lockfile/);
 });
 
 test('unobase new backend needs the project settings', () => {

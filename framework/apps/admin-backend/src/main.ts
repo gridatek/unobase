@@ -2,7 +2,7 @@
 /**
  * The admin backend (docs/admin.md): the auth and admin pieces on a project's database, apart from the project's
  * backend, in Hono; it serves the admin frontend at /admin/ (the admin piece's). The framework's app, the same for every
- * project: run it, don't copy it. A normal backend of the framework: any mode, its image (Dockerfile); the admin API for
+ * project: run it, don't copy it. A normal backend of the framework, in any mode: the admin API for
  * the project's users with the admin role, and in dev mode for this machine without logging in.
  *
  *   npx unobase admin                         # in a project: dev mode, on its database

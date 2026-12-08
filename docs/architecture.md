@@ -168,17 +168,15 @@ projects/
     │   ├── .env.example   (environment variables, committed — .env is gitignored)
     │   └── unobase.json   (optional: what the unobase command can't guess)
     ├── frontend/      (client app — Angular by default; any framework can be used)
-    │   └── Dockerfile
     ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
     │   ├── openapi.yaml   (its own OpenAPI spec: its custom endpoints, see openapi.md)
-    │   └── Dockerfile
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.
 - `backend` — see [backend.md](backend.md); its `openapi.yaml`, [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
 - `db` — see [database-structure.md](database-structure.md).
 
-- The services (the framework's `compose.yaml`, and the project's own on top) and the `Dockerfile`s — see [Docker](development-and-testing.md#docker).
+- The services (the framework's `compose.yaml`, and the project's own on top) — see [Docker](development-and-testing.md#docker).
 - `unobase/.env` / `unobase/.env.example` and ports — see [configuration.md](configuration.md).
 
 ## Later

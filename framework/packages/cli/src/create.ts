@@ -199,7 +199,7 @@ UB_DB_APP_PASSWORD=${p.id}_app_local
 
 # Which deployment: local, staging, production or your own (selects db/seeds/<env>, which must exist).
 UB_ENV=local
-# The session cookie is HTTPS-only by default outside dev mode (Docker images). Locally everything is plain HTTP.
+# The session cookie is HTTPS-only by default outside dev mode. Locally everything is plain HTTP.
 UB_AUTH_COOKIE_SECURE=false
 # The frontend's URL, for the links in the verification and password reset emails (docs/authentication.md).
 UB_APP_URL=http://localhost:${port(p, 0)}
@@ -238,12 +238,15 @@ UB_S3_ACCESS_KEY=${p.id}_s3_local
 UB_S3_SECRET_KEY=${p.id}_s3_local_secret
 
 # Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}. The backend on this
-# machine sends to it here (in Docker: mailpit:1025).
+# machine sends to it here.
 UB_MAIL_PORT=${port(p, 5)}
 UB_SMTP_HOST=localhost
 UB_SMTP_PORT=${port(p, 6)}
 UB_SMTP_SECURITY=none
 UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
+
+# Keycloak, an OpenID Connect server to try on this machine (unobase compose --profile keycloak up -d): its port.
+UB_KEYCLOAK_PORT=${port(p, 7)}
 `;
 }
 
@@ -271,7 +274,6 @@ function nxUnobaseProject(p: NewProject): string {
     tags: [`project:${p.name}`, 'type:unobase'],
     targets: {
       up: unobaseTarget(p, 'up'),
-      'up-full': unobaseTarget(p, 'up --full'),
       down: unobaseTarget(p, 'down'),
       migrate: unobaseTarget(p, 'migrate'),
       'db-reset': unobaseTarget(p, 'db-reset'),
@@ -297,7 +299,6 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
 - Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`unobase/.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
-- Everything in Docker, the backend from its image: \`${ub} up --full\`.
 
 ## Add to it
 
@@ -329,8 +330,7 @@ $$;
 /**
  * A standalone project's package.json: its backend is a workspace, and the unobase command a dev tool. It has the
  * versions of everything the backend uses, which lists them at `*` (docs/backend.md, "Versions"). npm's and Yarn's
- * workspaces are here, pnpm's in pnpm-workspace.yaml; with pnpm and Yarn, `packageManager` says which (its version is
- * the image's).
+ * workspaces are here, pnpm's in pnpm-workspace.yaml; with pnpm and Yarn, `packageManager` says which.
  */
 /** What a standalone project's root has: the backend's @unobase packages and libraries, and its dev tools. */
 function rootVersions(backend: BackendChoice) {

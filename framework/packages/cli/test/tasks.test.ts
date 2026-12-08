@@ -99,22 +99,16 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       '--file',
       FRAMEWORK_COMPOSE,
     ]);
-    // Outside the repository, the image is built from the project.
+    // Where the SQL is: the framework's and the project's.
     assert.deepEqual(base.env, {
       UB_FRAMEWORK_SQL: '/fw/sql',
       UB_DB_DIR: join(unobase, 'db'),
-      UB_ENV_FILE: join(unobase, '.env'),
-      UB_BUILD_CONTEXT: dir,
-      UB_BACKEND_DOCKERFILE: 'backend/Dockerfile',
     });
 
     writeFileSync(join(unobase, '.env.example'), 'UB_DB_PORT=10302\n');
     writeFileSync(join(unobase, 'compose.yaml'), 'services: {}\n');
     writeFileSync(join(unobase, 'compose.override.yaml'), 'services: {}\n');
-    const own = composeCommand(
-      { ...project, envFile: join(unobase, '.env.example'), settings: { backend: 'api-server' } },
-      '/fw/sql',
-    );
+    const own = composeCommand({ ...project, envFile: join(unobase, '.env.example') }, '/fw/sql');
     assert.deepEqual(own.args.slice(5), [
       '--env-file',
       join(unobase, '.env.example'),
@@ -125,44 +119,24 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       '--file',
       join(unobase, 'compose.override.yaml'),
     ]);
-    assert.equal(own.env['UB_ENV_FILE'], join(unobase, '.env.example'));
-    assert.equal(own.env['UB_BACKEND_DOCKERFILE'], 'api-server/Dockerfile');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("compose: in this repository, the backend's image is built from its root", () => {
-  const dir = join(import.meta.dirname, '..', '..', '..', '..', 'projects', 'shop');
-  const unobase = join(dir, 'unobase');
-  const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', env: ENV, settings: {} };
-  const { env } = composeCommand(project, '/fw/sql');
-  assert.equal(env['UB_BUILD_CONTEXT'], join(dir, '..', '..'));
-  assert.equal(env['UB_BACKEND_DOCKERFILE'], 'projects/shop/backend/Dockerfile');
-});
-
-test("the framework's compose.yaml: the backend gets every setting of .env, with what differs inside Docker on top", () => {
+test("the framework's compose.yaml: the project's services, never its apps (like Supabase's)", () => {
   const file = parse(readFileSync(FRAMEWORK_COMPOSE, 'utf8'));
-  assert.deepEqual(Object.keys(file.services), [
-    'postgres',
-    'migrate-framework',
-    'migrate',
-    'rustfs',
-    'mailpit',
-    'backend',
-  ]);
-  const backend = file.services.backend;
-  assert.deepEqual(backend.profiles, ['full']);
-  assert.deepEqual(backend.env_file, [{ path: '${UB_ENV_FILE:?run it with the unobase command}', required: false }]);
-  // .env has the host's ports: inside Docker, the image's port and the services' own.
-  assert.equal(backend.environment.UB_BACKEND_PORT, '8080');
-  assert.deepEqual([backend.environment.UB_DB_HOST, backend.environment.UB_DB_PORT], ['postgres', '5432']);
-  assert.deepEqual([backend.environment.UB_SMTP_HOST, backend.environment.UB_SMTP_PORT], ['mailpit', '1025']);
-  assert.equal(backend.environment.UB_S3_ENDPOINT, 'http://rustfs:9000');
-  assert.equal(backend.environment.UB_STORAGE_LOCAL_PATH, '/app/data/storage');
-  // Not the owner account: it is for the migrations.
-  assert.deepEqual([backend.environment.UB_DB_MIGRATION_USER, backend.environment.UB_DB_MIGRATION_PASSWORD], ['', '']);
-  assert.deepEqual(backend.ports, ['${UB_BACKEND_PORT}:8080']);
-  // Another project's ports, through this machine: a login server (projects/accounts for the shop).
-  assert.deepEqual(backend.extra_hosts, ['host.docker.internal:host-gateway']);
+  assert.deepEqual(Object.keys(file.services), ['postgres', 'migrate-framework', 'migrate', 'rustfs', 'mailpit', 'keycloak']);
+  // Keycloak only when asked for, with the project's realms (unobase/keycloak/).
+  assert.deepEqual(file.services.keycloak.profiles, ['keycloak']);
+  assert.deepEqual(file.services.keycloak.volumes, ['./keycloak:/opt/keycloak/data/import:ro']);
+  // The SQL from the unobase command; the ports from the project's .env.
+  assert.deepEqual(
+    file['x-flyway'].volumes.map((v: { source: string; target: string }) => [v.source, v.target]),
+    [
+      ['${UB_FRAMEWORK_SQL:?run it with the unobase command}', '/framework'],
+      ['${UB_DB_DIR:?run it with the unobase command}', '/db'],
+    ],
+  );
+  assert.deepEqual(file.services.postgres.ports, ['${UB_DB_PORT}:5432']);
 });

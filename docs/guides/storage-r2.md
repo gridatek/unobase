@@ -1,5 +1,7 @@
 # Guide: files on Cloudflare R2
 
+> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
+
 > A deployment guide ([deployment.md](../deployment.md#guides)): one way, not the only one. Any S3-compatible storage works the same (AWS S3, Backblaze B2, a RustFS of your own); the settings are in [storage.md](../storage.md).
 
 Uploaded files (profile pictures, product photos, documents) need a home that outlives the server. Local disk (`UB_STORAGE_TYPE=local`) works on one server with a volume you back up yourself, but it is lost if the VM goes, and it can't be shared between two backends. In production, use **S3-compatible storage**.

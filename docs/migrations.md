@@ -49,14 +49,13 @@ framework/packages/core/sql/
 | **CI tests** | The same `migrate` service (E2E), or a Flyway container in Testcontainers (backend integration tests) | `flyway/flyway` |
 | **Production** | A GitHub Actions step, **before** the deploy | `flyway/flyway` |
 
-The same image, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside the Flyway image: not on the developer's machine, not in the app image, not on the production server (unless you choose the Flyway command line, [without Docker](#without-docker-unobase-migrate---flyway), which brings its own).
+The same image, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside the Flyway image: not on the developer's machine, not on the production server (unless you choose the Flyway command line, [without Docker](#without-docker-unobase-migrate---flyway), which brings its own).
 
 ### Local and CI: the migrate services
 
 - The framework's `compose.yaml` ([Docker](development-and-testing.md#docker)) has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The `unobase` command gives them where both are: the framework's SQL is `@unobase/core`'s `sql/` (`framework/packages/core/sql` in this repository).
 - Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
-- In full Docker mode (`--profile full`), the backend waits for both to finish successfully.
 
 ### Without Docker: `unobase migrate --flyway`
 

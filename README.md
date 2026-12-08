@@ -25,8 +25,7 @@ framework/
 projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
   ├── unobase/                    Unobase's folder (like Supabase's supabase/), one Nx project:
   │   ├── db/                    the project's SQL: migrations, functions, policies, seeds
-  │   ├── compose.yaml           its own services (frontend, Keycloak), on top of the framework's: PostgreSQL,
-  │   │                          RustFS (S3), Mailpit (+ the backend with --profile full)
+  │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   └── .env                   the settings every part shares
   ├── backend/                   The backend app: Hono, Express, Fastify or NestJS, with @unobase/core and the pieces,
   │                              and its own OpenAPI spec (openapi.yaml: its custom endpoints)
@@ -45,10 +44,10 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 
 - **TypeScript:** builds and typechecks the client and the tests.
 - **Backend:** typecheck, unit tests, and integration tests (startup check, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
-- **E2E:** the full stack in Docker Compose, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
+- **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
 - **Company apps:** `accounts` and `shop`, each its own stack, then the browser through both: login on the login server, orders and their emails, a product picture, live order status, roles per app given on the login server's page, back-channel logout.
-- **New project:** `unobase create`, started in Docker; signup, login, and a migration and function added with `unobase new`.
-- **Standalone project:** the npm packages as published, from a local registry: `npx @unobase/cli create` outside the repository, its image built and started, then used.
+- **New project:** `unobase create`, its services in Docker and its backend on the runner; signup, login, and a migration and function added with `unobase new`.
+- **Standalone project:** the npm packages as published, from a local registry: `npx @unobase/cli create` outside the repository, started, then used.
 
 ## Running locally (requires Docker, Node 26+)
 
@@ -61,8 +60,6 @@ npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
 After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](docs/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
-
-Or everything in Docker: `npx nx run demo-unobase:up-full`, then open http://localhost:10100.
 
 ## Docs
 
