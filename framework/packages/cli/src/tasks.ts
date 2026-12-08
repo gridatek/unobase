@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { environmentSettings, missingSettings, toDotenv } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
-import { CliError, type Project } from './project.ts';
+import { CliError, inFolder, type Project } from './project.ts';
 
 /** Runs a command in the project folder, showing its output; throws when it fails. */
 function run(
@@ -112,7 +112,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     // As the backend: the project's own environment needs its seeds folder (docs/configuration.md).
     if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
-      throw new CliError(`UB_ENV=${environment}: no unobase/db/seeds/${environment} folder`);
+      throw new CliError(`UB_ENV=${environment}: no ${inFolder(project, 'db', 'seeds', environment)}/ folder`);
     }
   }
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
@@ -229,13 +229,13 @@ export function environmentOutput(project: Project, name: string, format = 'dote
   const missing = name === 'local' ? [] : missingSettings(project.config, name);
   if (missing.length > 0) {
     throw new CliError(
-      `${name}: ${missing.join(', ')} required, but neither in unobase/${project.config.file} (settings, ` +
+      `${name}: ${missing.join(', ')} required, but neither in ${inFolder(project, project.config.file)} (settings, ` +
         `environments.${name}.settings) nor in its secrets (environments.${name}.secrets)`,
     );
   }
   if (format === 'json') return JSON.stringify({ environment: name, settings, secrets }, null, 2) + '\n';
   return toDotenv(settings, [
-    `# ${name}: its settings, from unobase/${project.config.file}.`,
+    `# ${name}: its settings, from ${inFolder(project, project.config.file)}.`,
     ...(secrets.length > 0 ? [`# Its secrets, from its own store: ${secrets.join(', ')}.`] : []),
   ]);
 }
@@ -259,7 +259,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   if (!out || !name) {
     throw new CliError(
       'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for the backend spec, openapi.yaml), ' +
-        `or set them in unobase/${project.config.file}: api-types: { out: ..., name: ..., endpoints: ... }`,
+        `or set them in ${inFolder(project, project.config.file)}: api-types: { out: ..., name: ..., endpoints: ... }`,
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).

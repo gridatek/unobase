@@ -4,7 +4,7 @@
  * framework updates the packages, never these files. `unobase create` uses it for the new project's backend.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, relative, sep } from 'node:path';
+import { basename, dirname, join, posix, relative, sep } from 'node:path';
 
 import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
 import { setTopLevel } from './config.ts';
@@ -381,7 +381,7 @@ function backendMain(p: NewProject, framework: Framework, pieces: PieceName[]): 
   const adapter = ADAPTERS[framework];
   // Only where its own files are: every other setting comes from the environment (docs/configuration.md).
   const defaults = [
-    `UB_DB_LOCATION: resolve(import.meta.dirname, '../../unobase/db'),`,
+    `UB_DB_LOCATION: resolve(import.meta.dirname, '../../${p.folder ?? 'unobase'}/db'),`,
     `// This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").`,
     `UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),`,
   ];
@@ -448,7 +448,7 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
               dependsOn: [{ projects: [unobaseProjectName(p)], target: 'env' }],
               options: {
                 // The project's settings: Node reads its unobase/.env (the environment wins).
-                command: `node --env-file=${posix.relative(dir, 'unobase')}/.env --watch src/main.ts`,
+                command: `node --env-file=${posix.relative(dir, p.folder ?? 'unobase')}/.env --watch src/main.ts`,
                 cwd: path,
                 env: { UB_DEV_MODE: 'true' },
               },
@@ -481,6 +481,7 @@ export interface NewBackendResult {
 export function newBackend(project: Project, choice: BackendChoice, repositoryRoot: string | null): NewBackendResult {
   const target = join(project.dir, choice.dir);
   if (existsSync(target)) throw new CliError(`${choice.dir}/ already exists in ${project.dir}`);
+  if (choice.dir === basename(project.unobase)) throw new CliError(`--dir: ${choice.dir}/ is the Unobase folder`);
   const inRepository =
     repositoryRoot !== null &&
     relative(repositoryRoot, project.dir).split(sep).join('/') === `projects/${project.name}`;
@@ -490,6 +491,7 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     number: (project.config.ports - 10000) / 100,
     layout: inRepository ? 'repository' : 'standalone',
     packageManager: inRepository ? NPM : projectPackageManager(project.dir),
+    folder: basename(project.unobase),
   };
   // The package manager links the packages of the workspaces: the repository's, or the project's own. The project's
   // package.json also has the versions of what its backends use.

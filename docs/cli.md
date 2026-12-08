@@ -8,7 +8,7 @@ See also: [development-and-testing.md](development-and-testing.md) · [migration
 
 - **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-unobase:up` runs `unobase up`).
 - **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
-- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has `unobase/`, like Supabase's `supabase/`: `unobase.yaml` (the settings), `db/` (the SQL), the `.env` generated from the settings, and the project's own services if it has some (`compose.yaml`). The rest of the folder is the builder's: backends, frontends.
+- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has its Unobase folder, like Supabase's `supabase/`: `unobase.yaml` (the settings), `db/` (the SQL), the `.env` generated from the settings, and the project's own services if it has some (`compose.yaml`). It is `unobase/` when `unobase create` makes it; any name works, as the folder with `unobase.yaml` is the one (one per project). The rest of the folder is the builder's: backends, frontends.
 - **Settings come from the project's `unobase/unobase.yaml`**, never from the command's own config: its name, its port block, its settings for each environment ([configuration.md](configuration.md#settings-unobaseunobaseyaml)). Every command writes the local ones to `unobase/.env`, which the backend and Docker read.
 
 ## Creating a project

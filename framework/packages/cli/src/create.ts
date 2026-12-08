@@ -19,7 +19,7 @@ import {
 import { addToYaml, at, catalogFile } from './catalog.ts';
 import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
 import { CONFIG_FILES, parseConfig } from './config.ts';
-import { CliError } from './project.ts';
+import { CliError, unobaseFolder } from './project.ts';
 import { DOCS, type Layout, type NewProject, port, VERSION } from './template.ts';
 
 export { type Layout, type NewProject, VERSION } from './template.ts';
@@ -48,7 +48,13 @@ export function nextProjectNumber(projectsDir: string): number {
   let max = 0;
   if (existsSync(projectsDir)) {
     for (const entry of readdirSync(projectsDir)) {
-      const config = CONFIG_FILES.map((name) => join(projectsDir, entry, 'unobase', name)).find((f) => existsSync(f));
+      let folder: string | null = null;
+      try {
+        folder = unobaseFolder(join(projectsDir, entry));
+      } catch {
+        continue; // Two of them: its own command says why.
+      }
+      const config = folder && CONFIG_FILES.map((name) => join(folder, name)).find((f) => existsSync(f));
       if (!config) continue;
       let port = 0;
       try {

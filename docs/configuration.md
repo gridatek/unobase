@@ -38,7 +38,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 Like Supabase's `config.toml`, in YAML: **one committed file per project, the only one to edit.** The `unobase` command turns it into what each place needs.
 
-`unobase/unobase.yml` works too (`unobase create` writes `.yaml`); both at once is refused. The name is Unobase's alone, so tools can find a project by it (an Nx plugin, later).
+`unobase.yml` works too (`unobase create` writes `.yaml`); both at once is refused. The file's name is Unobase's alone, so tools can find a project by it (an Nx plugin, later); the folder's is yours: `unobase/` by default, any other works, `db/` and the generated `.env` next to the file. Renamed later: the backend has the folder's name in two paths, `UB_DB_LOCATION` in its `src/main.ts` and `--env-file` in its `serve` target (`unobase new backend` writes the current name).
 
 ```yaml
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json

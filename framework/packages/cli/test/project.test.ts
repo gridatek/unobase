@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { findProject, parseEnv, workspaceRoot } from '../src/project.ts';
+import { findProject, loadProject, parseEnv, workspaceRoot } from '../src/project.ts';
 
 test('.env: KEY=value, comments, quotes', () => {
   assert.deepEqual(
@@ -55,11 +55,31 @@ test('the project is found from a folder inside it; its unobase.yaml makes unoba
 
 test('unobase.yaml is required; a .env unobase did not write is never overwritten', () => {
   withProject({ 'unobase/.env.example': 'UB_DB_PORT=10302\n' }, (dir) => {
-    assert.throws(() => findProject(dir), /unobase.yaml is missing/);
+    assert.throws(() => findProject(dir), /no folder with unobase\.yaml.*made before 0\.6/);
+    assert.throws(() => loadProject(dir), /unobase\.yaml is missing.*made before 0\.6/);
     writeFileSync(join(dir, 'unobase', 'unobase.yaml'), CONFIG);
     writeFileSync(join(dir, 'unobase', '.env'), 'UB_SMTP_PASSWORD=mine\n');
     assert.throws(() => findProject(dir), /was not made by unobase.*then delete it/);
     assert.equal(readFileSync(join(dir, 'unobase', '.env'), 'utf8'), 'UB_SMTP_PASSWORD=mine\n');
+  });
+});
+
+test('the Unobase folder: any name, the one with unobase.yaml; one per project', () => {
+  withProject({ 'database/unobase.yaml': CONFIG, 'database/db/functions/x.sql': '' }, (dir) => {
+    for (const start of [dir, join(dir, 'database'), join(dir, 'database', 'db', 'functions'), join(dir, 'backend')]) {
+      mkdirSync(start, { recursive: true });
+      const project = findProject(start);
+      assert.equal(project.dir, dir);
+      assert.equal(project.unobase, join(dir, 'database'));
+      assert.equal(project.db, join(dir, 'database', 'db'));
+      assert.equal(project.envFile, join(dir, 'database', '.env'));
+    }
+    // unobase/ (withProject's, without unobase.yaml) is just another folder; a second one with it is refused.
+    writeFileSync(join(dir, 'unobase', 'unobase.yml'), CONFIG);
+    assert.throws(
+      () => findProject(dir),
+      /two folders with unobase\.yaml, (database\/ and unobase\/|unobase\/ and database\/)/,
+    );
   });
 });
 

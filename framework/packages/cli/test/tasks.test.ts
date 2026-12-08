@@ -78,7 +78,7 @@ test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment nee
     const [framework, own] = flywayRuns(project({ UB_DB_HOST: 'db.internal', UB_ENV: 'staging' }), '/fw');
     assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:10302/shop');
     assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/staging$/);
-    assert.throws(() => flywayRuns(project({ UB_ENV: 'qa' }), '/fw'), /UB_ENV=qa: no unobase\/db\/seeds\/qa folder/);
+    assert.throws(() => flywayRuns(project({ UB_ENV: 'qa' }), '/fw'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
     assert.match(flywayRuns(project({ UB_ENV: 'qa' }), '/fw')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
     assert.throws(() => flywayRuns(project({ UB_DB_MIGRATION_USER: '' }), '/fw'), /UB_DB_MIGRATION_USER is empty/);

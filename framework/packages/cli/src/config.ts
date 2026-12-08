@@ -227,7 +227,7 @@ export function environmentSettings(config: Config, name: string): Record<string
   if (name === 'local') return { ...localDefaults(config), ...config.settings, ...own };
   if (!config.environments[name]) {
     const known = ['local', ...Object.keys(config.environments).filter((e) => e !== 'local')];
-    throw new CliError(`No environment "${name}" in unobase/${config.file} (${known.join(', ')})`);
+    throw new CliError(`No environment "${name}" in ${config.file} (${known.join(', ')})`);
   }
   return { UB_ENV: name, ...config.settings, ...own };
 }
@@ -271,14 +271,14 @@ export function checkEnvironments(config: Config, db: string): void {
   for (const name of Object.keys(config.environments)) {
     if (!folders.includes(name)) {
       throw new CliError(
-        `environments.${name} in unobase/${config.file}, but no unobase/db/seeds/${name}/ folder: create it (unobase new seed <name> --env ${name}), or remove the environment`,
+        `environments.${name} in ${config.file}, but no db/seeds/${name}/ folder next to it: create it (unobase new seed <name> --env ${name}), or remove the environment`,
       );
     }
   }
   for (const folder of folders) {
     if (folder !== 'shared' && folder !== 'local' && !config.environments[folder]) {
       throw new CliError(
-        `unobase/db/seeds/${folder}/ has no environment in unobase/${config.file}: add environments.${folder}, or remove the folder`,
+        `db/seeds/${folder}/ has no environment in ${config.file}: add environments.${folder}, or remove the folder`,
       );
     }
   }
@@ -313,7 +313,7 @@ export function writeLocalEnv(unobase: string, settings: Record<string, string>,
   const before = existsSync(file) ? readFileSync(file, 'utf8') : null;
   if (before !== null && !before.startsWith(GENERATED)) {
     throw new CliError(
-      `${file} was not made by unobase: since 0.6 it is generated from unobase/${from}. Move what you changed ` +
+      `${file} was not made by unobase: since 0.6 it is generated from ${from}. Move what you changed ` +
         `into ${from} (secrets: environment variables), then delete it.`,
     );
   }

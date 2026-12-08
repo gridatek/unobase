@@ -157,7 +157,7 @@ test('environments and seeds folders: each has the other', () => {
     checkEnvironments(config(`${base}environments:\n  staging:`), dir);
     assert.throws(
       () => checkEnvironments(config(`${base}environments:\n  staging:\n  qa:`), dir),
-      /environments\.qa in .*no unobase\/db\/seeds\/qa\/ folder/,
+      /environments\.qa in unobase\.yaml, but no db\/seeds\/qa\/ folder next to it/,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

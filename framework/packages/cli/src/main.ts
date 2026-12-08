@@ -15,7 +15,7 @@ import {
   runningPackageManager,
   unobaseCommand,
 } from './package-manager.ts';
-import { CliError, findProject, workspaceRoot } from './project.ts';
+import { CliError, findProject, inFolder, workspaceRoot } from './project.ts';
 import { relative } from 'node:path';
 
 import {
@@ -118,7 +118,9 @@ async function main(argv: string[]): Promise<number> {
     case 'env': {
       const p = project();
       if (values.env === undefined) {
-        console.log(`${relative(process.cwd(), p.envFile) || '.env'}: the local settings, from unobase/unobase.yaml.`);
+        console.log(
+          `${relative(process.cwd(), p.envFile) || '.env'}: the local settings, from ${inFolder(p, p.config.file)}.`,
+        );
       } else {
         process.stdout.write(environmentOutput(p, values.env, values.format));
       }
