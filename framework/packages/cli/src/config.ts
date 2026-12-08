@@ -141,9 +141,11 @@ export function checkEnvironments(config: Config, db: string): void {
     }
   }
   for (const folder of folders) {
-    if (folder !== 'shared' && folder !== 'local' && !config.environments[folder]) {
+    // With the app's settings in unobase.yaml, a seeds folder's environment runs with them: no file of its own needed.
+    const app = Object.keys(config.settings).length > 0;
+    if (folder !== 'shared' && folder !== 'local' && !app && !config.environments[folder]) {
       throw new CliError(
-        `db/seeds/${folder}/ has no environment: add ${environmentFile(folder)} (or environments.${folder} in ${config.file}), or remove the folder`,
+        `db/seeds/${folder}/ has no environment: write the app's settings in ${config.file}, or add ${environmentFile(folder)}, or remove the folder`,
       );
     }
   }
@@ -179,7 +181,7 @@ export function addEnvironment(unobase: string, name: string): string {
     const schema = text.match(/^# yaml-language-server: \$schema=(.*)config\.schema\.json$/m);
     const lines = [
       ...(schema ? [`# yaml-language-server: $schema=${schema[1]}environment.schema.json`] : []),
-      `# The ${name} environment (docs/configuration.md): complete on its own, every value written.`,
+      `# The ${name} environment (docs/configuration.md): what differs from unobase.yaml's settings there.`,
       `# Its seeds: db/seeds/${name}/.`,
     ];
     writeFileSync(own, lines.join('\n') + '\n', { flag: 'wx' });

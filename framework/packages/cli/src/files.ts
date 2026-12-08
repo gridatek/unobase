@@ -136,8 +136,9 @@ export function createFile(project: Project, kind: FileKind, name: string, env?:
   mkdirSync(folder, { recursive: true });
   const path = join(folder, file.fileName);
   writeFileSync(path, file.content, { flag: 'wx' });
-  // A new environment: its settings go where the others' are (its own file, or unobase.yaml).
-  if (kind === 'seed' && env && env !== 'shared' && env !== 'local' && !project.config.environments[env]) {
+  // A new environment: it runs with unobase.yaml's settings; without any there, it gets a file of its own (or a block).
+  const app = Object.keys(project.config.settings).length > 0;
+  if (kind === 'seed' && env && env !== 'shared' && env !== 'local' && !app && !project.config.environments[env]) {
     addEnvironment(project.unobase, env);
   }
   return relative(project.dir, path).replaceAll('\\', '/');

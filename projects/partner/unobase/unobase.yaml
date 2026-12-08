@@ -1,6 +1,41 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
-# partner (docs/configuration.md). Each environment is in its own file next to this one, unobase-<name>.yaml,
-# complete on its own and named like its db/seeds/<name>/ folder; the backend runs with the one UB_ENV names.
+# partner (docs/configuration.md): the app as it runs, every environment's settings. A deployment provides the
+# ${…} variables (unobase config --env production lists them, docs/deployment.md): never a secret in this file.
+# An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml:
+# this machine). A UB_ variable wins over its key, by name: storage.type is UB_STORAGE_TYPE.
 # One of the company's apps: its users log in on accounts (projects/accounts, docs/login-server.md).
 
 project: partner
+
+app-url: https://partner.company.com
+backend-url: https://partner.company.com
+server:
+  port: ${PORT:8080}
+db:
+  host: db.company.com
+  port: 5432
+  name: partner
+  app-user: partner_app
+  app-password: ${PARTNER_DB_APP_PASSWORD}
+  migration-user: partner_owner
+  migration-password: ${PARTNER_DB_MIGRATION_PASSWORD}
+  ssl: require
+  pool-size: 10
+auth:
+  mode: external
+  external:
+    issuer: https://accounts.company.com/auth
+    audience: https://partner.company.com
+    client-id: partner
+    roles-claim: roles
+    scope: openid email profile offline_access
+storage:
+  type: local
+  max-file-size-mb: 10
+  local:
+    path: data/storage
+realtime:
+  retention-hours: 24
+jobs:
+  concurrency: 2
+  retention-days: 7

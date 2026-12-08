@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
-# The demo: the local environment (docs/configuration.md). A UB_ variable wins over its key, by name:
-# storage.type is UB_STORAGE_TYPE.
-# This machine: every value the backend and its services (Docker Compose) run with. Its ports: unobase create
+# The demo on this machine (docs/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase create
 # chose free ones, change any (two projects never share one).
 
 app-url: http://localhost:10100 # the frontend
@@ -12,34 +11,22 @@ server:
 db:
   host: localhost
   port: 10102
-  name: demo
-  app-user: demo_app
   app-password: demo_app_local
-  migration-user: demo_owner
   migration-password: demo_owner_local
   ssl: disable
-  pool-size: 10
 auth:
-  mode: default
   secret: demo_local_auth_secret_not_for_production
   cookie-secure: false # plain HTTP here
-  rate-limit: true
-  password-login: true
-  # Login with a code sent by email (docs/passwordless.md); an unknown address gets its account (signup).
-  email-login:
-    enabled: true
-    signup: true
   # Passkeys (docs/passwordless.md). They belong to app-url's host (or rp-id, a parent domain): changing it later
   # makes every passkey useless.
   passkeys:
-    enabled: true
     rp-id: localhost
     rp-name: localhost
   # Two-factor authentication (docs/two-factor.md): codes from an authenticator app; required-roles lists the roles
   # that must use it, e.g. [admin].
   two-factor:
-    enabled: true
     issuer: localhost
+    required-roles:
   # A login provider (docs/social-login.md): Keycloak, started with unobase compose --profile keycloak up -d (port
   # 10107, user alice / alice-password). Uncomment to show "Continue with Keycloak". (Its client secret is
   # Keycloak's local one: a real provider's is a ${NAME}.)
@@ -69,14 +56,12 @@ email:
     host: localhost
     port: 10106 # Mailpit
     security: none
+    username:
+    password:
 # Files: local (disk) or s3 (here: RustFS). Upload limits (docs/storage.md): max-file-size-mb, allowed-types, e.g.
 # [image/*, application/pdf]. public-url: where browsers read public files (profile pictures) without the backend,
 # e.g. http://localhost:10103/demo-public.
 storage:
-  type: local # or s3
-  max-file-size-mb: 10
-  local:
-    path: data/storage
   s3:
     endpoint: http://localhost:10103 # RustFS
     region: us-east-1
@@ -86,11 +71,6 @@ storage:
     secret-key: demo_s3_local_secret
     path-style: true
     create-bucket: true
-realtime:
-  retention-hours: 24
-jobs:
-  concurrency: 2
-  retention-days: 7
 services:
   s3-console: 10104
   mailpit: 10105 # its page, the emails

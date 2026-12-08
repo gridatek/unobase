@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
-# accounts: the local environment (docs/configuration.md). A UB_ variable wins over its key, by name:
-# auth.mode is UB_AUTH_MODE.
-# This machine: every value the backend and its services (Docker Compose) run with. Its ports: unobase create
+# accounts on this machine (docs/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase create
 # chose free ones, change any (two projects never share one).
 
 app-url: http://localhost:10200 # the frontend
@@ -13,20 +12,12 @@ server:
 db:
   host: localhost
   port: 10202
-  name: accounts
-  app-user: accounts_app
   app-password: accounts_app_local
-  migration-user: accounts_owner
   migration-password: accounts_owner_local
   ssl: disable
-  pool-size: 10
 auth:
-  mode: default
   secret: accounts_local_auth_secret_not_for_production
   cookie-secure: false
-  rate-limit: true
-  password-login: true
-  login-server: true
 email:
   from: Accounts <no-reply@accounts.localhost>
   smtp:
@@ -34,10 +25,6 @@ email:
     port: 10206 # Mailpit
     security: none
 storage:
-  type: local
-  max-file-size-mb: 10
-  local:
-    path: data/storage
   s3:
     endpoint: http://localhost:10203 # RustFS
     region: us-east-1
@@ -47,11 +34,6 @@ storage:
     secret-key: accounts_s3_local_secret
     path-style: true
     create-bucket: true
-realtime:
-  retention-hours: 24
-jobs:
-  concurrency: 2
-  retention-days: 7
 services:
   s3-console: 10204
   mailpit: 10205 # its page, the emails

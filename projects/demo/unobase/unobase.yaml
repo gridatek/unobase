@@ -1,5 +1,57 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
-# The demo (docs/configuration.md). Each environment is in its own file next to this one, unobase-<name>.yaml,
-# complete on its own and named like its db/seeds/<name>/ folder; the backend runs with the one UB_ENV names.
+# The demo (docs/configuration.md): the app as it runs, every environment's settings. A deployment provides the
+# ${…} variables (unobase config --env production lists them, docs/deployment.md): never a secret in this file.
+# An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml:
+# this machine). A UB_ variable wins over its key, by name: storage.type is UB_STORAGE_TYPE.
 
 project: demo
+
+app-url: https://demo.example.com
+backend-url: https://demo.example.com
+server:
+  port: ${PORT:8080}
+db:
+  host: db.example.com
+  port: 5432
+  name: demo
+  app-user: demo_app
+  app-password: ${DEMO_DB_APP_PASSWORD}
+  migration-user: demo_owner
+  migration-password: ${DEMO_DB_MIGRATION_PASSWORD}
+  ssl: require
+  pool-size: 10
+auth:
+  mode: default
+  secret: ${DEMO_AUTH_SECRET}
+  cookie-secure: true
+  rate-limit: true
+  password-login: true
+  email-login:
+    enabled: true
+    signup: true
+  passkeys:
+    enabled: true
+    rp-id: demo.example.com
+    rp-name: demo.example.com
+  two-factor:
+    enabled: true
+    issuer: demo.example.com
+    required-roles: [admin]
+email:
+  from: Unobase Demo <no-reply@demo.example.com>
+  smtp:
+    host: smtp.example.com
+    port: 587
+    username: ${DEMO_SMTP_USERNAME}
+    password: ${DEMO_SMTP_PASSWORD}
+    security: starttls
+storage:
+  type: local
+  max-file-size-mb: 10
+  local:
+    path: data/storage
+realtime:
+  retention-hours: 24
+jobs:
+  concurrency: 2
+  retention-days: 7

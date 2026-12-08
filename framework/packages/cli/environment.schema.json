@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/environment.schema.json",
   "title": "unobase-<name>.yaml",
-  "description": "One environment's settings, in its own file next to unobase.yaml (docs/configuration.md): complete on its own, every value written. A value may take a variable's: ${NAME} or ${NAME:default}.",
+  "description": "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
   "type": ["object", "null"],
   "additionalProperties": false,
   "properties": {

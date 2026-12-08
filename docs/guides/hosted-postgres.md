@@ -88,10 +88,10 @@ jobs:
 
 ## 3. The backend's settings
 
-The backend connects with its own account ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm)), in `unobase/unobase-production.yaml`:
+The backend connects with its own account ([backend-oracle-cloud.md](backend-oracle-cloud.md#3-the-files-on-the-vm)), in `unobase/unobase.yaml`:
 
 ```yaml
-# unobase/unobase-production.yaml
+# unobase/unobase.yaml
 db:
   host: ep-example-123456.eu-central-1.aws.neon.tech   # direct, not pooled
   port: 5432

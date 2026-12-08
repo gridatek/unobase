@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
-# shop: the local environment (docs/configuration.md). A UB_ variable wins over its key, by name:
-# auth.mode is UB_AUTH_MODE.
-# This machine: every value the backend and its services (Docker Compose) run with. Its ports: unobase create
+# shop on this machine (docs/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase create
 # chose free ones, change any (two projects never share one).
 
 app-url: http://localhost:10300 # the frontend
@@ -12,24 +11,16 @@ server:
 db:
   host: localhost
   port: 10302
-  name: shop
-  app-user: shop_app
   app-password: shop_app_local
-  migration-user: shop_owner
   migration-password: shop_owner_local
   ssl: disable
-  pool-size: 10
 # External mode (docs/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
 # with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
 # are made for this app's API, its URL (audience).
 auth:
-  mode: external
   external:
     issuer: http://localhost:10201/auth
     audience: http://localhost:10301
-    client-id: shop
-    roles-claim: roles
-    scope: openid email profile offline_access
 email:
   from: Shop <no-reply@shop.localhost>
   smtp:
@@ -37,10 +28,6 @@ email:
     port: 10306 # Mailpit
     security: none
 storage:
-  type: local
-  max-file-size-mb: 10
-  local:
-    path: data/storage
   s3:
     endpoint: http://localhost:10303 # RustFS
     region: us-east-1
@@ -50,11 +37,6 @@ storage:
     secret-key: shop_s3_local_secret
     path-style: true
     create-bucket: true
-realtime:
-  retention-hours: 24
-jobs:
-  concurrency: 2
-  retention-days: 7
 services:
   s3-console: 10304
   mailpit: 10305 # its page, the emails
