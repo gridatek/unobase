@@ -148,3 +148,32 @@ test("without package.json: the folder's name; a name that can't be one is refus
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+test('in a monorepo (Nx, workspaces): each project its own block, not another unobase/ folder ports', () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'unobase-monorepo-'));
+  try {
+    writeFileSync(join(workspace, 'nx.json'), '{}');
+    const folder = (path: string) => {
+      mkdirSync(join(workspace, path), { recursive: true });
+      return join(workspace, path);
+    };
+    assert.equal(init(folder('packages/shop'), FREE).project.number, 1);
+    assert.equal(init(folder('apps/deep/billing'), FREE).project.number, 2);
+    assert.throws(
+      () => init(folder('packages/blog'), { ...FREE, basePort: '10100' }),
+      /ports 10100-10199: packages\/shop has 1010\d/,
+    );
+    // Workspaces in package.json are a monorepo too (npm, Yarn, Bun).
+    const npmWorkspace = mkdtempSync(join(tmpdir(), 'unobase-workspaces-'));
+    try {
+      writeFileSync(join(npmWorkspace, 'package.json'), '{ "workspaces": ["packages/*"] }');
+      for (const name of ['alpha', 'beta']) mkdirSync(join(npmWorkspace, 'packages', name), { recursive: true });
+      init(join(npmWorkspace, 'packages', 'alpha'), FREE);
+      assert.equal(init(join(npmWorkspace, 'packages', 'beta'), FREE).project.number, 2);
+    } finally {
+      rmSync(npmWorkspace, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "UnobaseNxProject",
+  "title": "A project's unobase/ folder (unobase init)",
+  "type": "object",
+  "properties": {
+    "directory": {
+      "type": "string",
+      "description": "The project's folder, from the workspace's root: packages/my-app. Made if missing.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "In which folder? (packages/my-app)"
+    },
+    "name": {
+      "type": "string",
+      "description": "The project's name (unobase init --name): else the folder's package.json name, else the folder's name."
+    },
+    "basePort": {
+      "type": "string",
+      "description": "The first port of its block of 100 (unobase init --base-port), e.g. 10700: else the next free block."
+    },
+    "skipFormat": {
+      "type": "boolean",
+      "description": "Don't format the files changed.",
+      "default": false
+    }
+  },
+  "required": ["directory"],
+  "additionalProperties": false
+}

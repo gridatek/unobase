@@ -2,13 +2,14 @@
  * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its local environment,
  * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
  * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
- * one --ports gives.
+ * one --base-port gives (its first port).
  *
- * A block is free when no other project of the repository uses one of its ports, and none is in use on this machine.
+ * A block is free when no other project of the repository (or of the monorepo around it: Nx, Turborepo, workspaces)
+ * uses one of its ports, and none is in use on this machine.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import { readProjectFile } from '@unobase/core/settings';
 
@@ -47,11 +48,13 @@ export const portsInUse: PortsInUse = (ports) => {
   return JSON.parse(run.stdout.trim() || '[]') as number[];
 };
 
-/** A block as given (`--ports 10700`): a multiple of 100, from 10100 to 65400. */
+/** A block as given by its base port (`--base-port 10700`): a multiple of 100, from 10100 to 65400. */
 export function parseBlock(value: string): number {
   const block = Number(value);
   if (!/^\d+$/.test(value) || block % 100 !== 0 || block < FIRST_BLOCK || block > LAST_BLOCK) {
-    throw new CliError(`ports: ${value} is not a port block: a multiple of 100, from ${FIRST_BLOCK} to ${LAST_BLOCK}.`);
+    throw new CliError(
+      `--base-port: ${value} can't start a port block: a multiple of 100, from ${FIRST_BLOCK} to ${LAST_BLOCK}.`,
+    );
   }
   return block;
 }
@@ -97,6 +100,60 @@ export function repositoryPorts(projectsDir: string, except?: string): Map<numbe
   return taken;
 }
 
+/**
+ * The monorepo around `dir`: the nearest folder above it with nx.json, turbo.json, pnpm-workspace.yaml, or a
+ * package.json with workspaces; null if none.
+ */
+export function monorepoRoot(dir: string): string | null {
+  for (let current = dirname(resolve(dir)); ; current = dirname(current)) {
+    if (['nx.json', 'turbo.json', 'pnpm-workspace.yaml'].some((name) => existsSync(join(current, name))))
+      return current;
+    const pkg = join(current, 'package.json');
+    if (existsSync(pkg)) {
+      try {
+        if ((JSON.parse(readFileSync(pkg, 'utf8')) as { workspaces?: unknown }).workspaces) return current;
+      } catch {
+        // Not JSON: not a workspace's.
+      }
+    }
+    if (dirname(current) === current) return null;
+  }
+}
+
+/**
+ * The ports of the Unobase projects in the monorepo `root`: each folder with a unobase.yaml (six levels down at most;
+ * not node_modules, nor hidden folders). Port → the project's folder, from the root.
+ */
+export function monorepoPorts(root: string): Map<number, string> {
+  const taken = new Map<number, string>();
+  const visit = (dir: string, depth: number) => {
+    const file = CONFIG_FILES.map((name) => join(dir, name)).find((f) => existsSync(f));
+    if (file) {
+      try {
+        const project = relative(root, dirname(dir)).replaceAll('\\', '/') || '.';
+        for (const port of projectPorts(localSettings(readProjectFile(file), {}))) taken.set(port, project);
+      } catch {
+        // Not readable: its own commands say why.
+      }
+      return;
+    }
+    if (depth === 0) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+        visit(join(dir, entry.name), depth - 1);
+      }
+    }
+  };
+  visit(root, 6);
+  return taken;
+}
+
 /** Why this block can't be the project's, or null: a port another project has, or one in use now. */
 function problem(block: number, taken: Map<number, string>, inUse: PortsInUse): string | null {
   const ports = Array.from({ length: BLOCK_PORTS }, (_, i) => block + i);
@@ -121,7 +178,7 @@ export function freeBlock(
   for (let block = after + 100; block <= LAST_BLOCK; block += 100) {
     if (!problem(block, taken, inUse)) return block;
   }
-  throw new CliError(`No free port block after ${after}: choose one with --ports <block>.`);
+  throw new CliError(`No free port block after ${after}: choose one with --base-port <port>.`);
 }
 
 /** In the repository: refuses two projects with a port in common (each command, for the project it runs on). */

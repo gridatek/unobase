@@ -24,7 +24,7 @@ const BUSY_10200: PortsInUse = (ports) => ports.filter((p) => p >= 10200 && p <=
 test('a block: a multiple of 100, from 10100 to 65400', () => {
   assert.equal(parseBlock('10700'), 10700);
   for (const bad of ['10750', '10000', '65500', 'x', '10700.0', '']) {
-    assert.throws(() => parseBlock(bad), /is not a port block/, bad);
+    assert.throws(() => parseBlock(bad), /can't start a port block/, bad);
   }
 });
 
@@ -83,7 +83,7 @@ function repository() {
   return { root, project };
 }
 
-test('init: every port written in local, from the first free block, or --ports', () => {
+test('init: every port written in local, from the first free block, or --base-port', () => {
   const { root, project } = repository();
   try {
     const port = (name: string) => findProject(join(root, 'projects', name)).env['UB_SERVER_PORT'];
@@ -106,9 +106,9 @@ test('init: every port written in local, from the first free block, or --ports',
     );
     project('two', { inUse: BUSY_10200 });
     assert.equal(port('two'), '10301', '10200 in use');
-    project('three', { ports: '10900', inUse: FREE });
+    project('three', { basePort: '10900', inUse: FREE });
     assert.equal(port('three'), '10901');
-    assert.throws(() => project('four', { ports: '10300', inUse: FREE }), /projects\/two has 10300/);
+    assert.throws(() => project('four', { basePort: '10300', inUse: FREE }), /projects\/two has 10300/);
     assert.equal(repositoryPorts(join(root, 'projects')).get(10905), 'projects/three');
     // A project of its own: the first block free on this machine.
     mkdirSync(join(root, 'elsewhere'));
