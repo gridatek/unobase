@@ -1,7 +1,7 @@
 /**
  * Builds every npm package of Unobase, released together with one version, into dist-packages/, ready for `npm publish`
  * (docs/cli.md, "Publishing"): the client (@unobase/client), the backend (@unobase/core, the pieces, the framework
- * adapters), the admin (@unobase/admin-backend) and @unobase/cli. The backend's source package.json files point at the
+ * adapters), the admin (@unobase/admin-backend), @unobase/cli and the Nx plugin (@unobase/nx). The backend's source package.json files point at the
  * TypeScript, which Node runs in this repository but not from node_modules: those packages get the compiled JavaScript,
  * and core the framework's SQL, openapi the framework's spec, admin the admin frontend's build. The client's
  * package.json is the published one already.
@@ -39,6 +39,7 @@ const PACKAGES = [
   'fastify',
   'admin-backend',
   'cli',
+  'nx',
 ] as const;
 
 type Name = (typeof PACKAGES)[number];
@@ -58,6 +59,8 @@ const EXTRAS: Partial<Record<Name, [string, string][]>> = {
     [join(dirOf('cli'), 'environment.schema.json'), 'environment.schema.json'],
   ],
   openapi: [[join(dirOf('openapi'), 'spec'), 'spec']],
+  // The init generator's options (nx add @unobase/nx runs it); generators.json is written by stage(), pointing at dist/.
+  nx: [[join(dirOf('nx'), 'generators'), 'generators']],
   // The admin frontend's build (nx build admin-frontend, below), which the admin piece serves at /admin/.
   admin: [[join(ROOT, 'framework', 'packages', 'admin', 'app'), 'app']],
 };
@@ -65,6 +68,7 @@ const EXTRAS: Partial<Record<Name, [string, string][]>> = {
 const KEYWORDS: Partial<Record<Name, string[]>> = {
   cli: ['cli', 'migrations'],
   'admin-backend': ['admin'],
+  nx: ['nx', 'nx-plugin'],
 };
 
 /** The libraries' versions in this repository: the root package.json's (a workspace lists them at `*`). */
@@ -187,6 +191,17 @@ function stage(name: Name): string {
               ...Object.fromEntries(entries.map(([path, source]) => [path, built(source)])),
             },
           };
+  // The Nx plugin's generators, from their source (./src/generators/init.ts) to what is built (./dist/generators/init.js).
+  const generators = name === 'nx' ? ['generators.json'] : [];
+  if (name === 'nx') {
+    const file = JSON.parse(readFileSync(join(dir, 'generators.json'), 'utf8')) as {
+      generators: Record<string, { factory: string }>;
+    };
+    for (const generator of Object.values(file.generators)) {
+      generator.factory = generator.factory.replace(/^\.\/src\//, './dist/').replace(/\.ts$/, '.js');
+    }
+    writeFileSync(join(target, 'generators.json'), JSON.stringify(file, null, 2) + '\n');
+  }
   writeFileSync(
     join(target, 'package.json'),
     JSON.stringify(
@@ -195,7 +210,7 @@ function stage(name: Name): string {
         keywords: ['unobase', 'postgres', ...(KEYWORDS[name] ?? (name === 'core' ? ['backend'] : ['backend', name]))],
         ...common(name),
         dependencies: dependencies(manifests[name]!.dependencies),
-        files: ['dist', ...extras.map(([, to]) => to)],
+        files: ['dist', ...extras.map(([, to]) => to), ...generators],
       },
       null,
       2,

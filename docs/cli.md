@@ -1,6 +1,6 @@
 # The `unobase` command
 
-> Status: built — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`) and creating SQL files (`new …`). Your backend and frontend are yours: the CLI generates neither (decided 2026-12-08). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
+> Status: built — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`), creating SQL files (`new …`) and the Nx plugin (`@unobase/nx`, [Nx](#nx)). Your backend and frontend are yours: the CLI generates neither (decided 2026-12-08). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
 
 See also: [development-and-testing.md](development-and-testing.md) · [migrations.md](migrations.md) · [database-structure.md](database-structure.md)
 
@@ -29,7 +29,6 @@ What `unobase/` gets:
 |---|---|
 | `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--ports <block>` to choose; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`) |
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
-| `project.json` | Inside this repository only (`projects/<name>/unobase/`): `<name>-unobase`, an Nx project with `up`, `down`, `migrate`, `db-reset`. The project's folder is no Nx project, its parts are |
 
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
 - **Nothing else of yours changes:** no `package.json`, workspaces or catalog written. A folder with a Unobase folder already is refused.
@@ -56,6 +55,29 @@ Tested as builders get it by [unobase-tests](https://github.com/klagrida/unobase
 
 - **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its local settings and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own.
 - **Your backend runs on its own**, in dev mode on your machine (`UB_DEV_MODE=true`): it reads the project's settings itself, its `local` environment ([configuration.md](configuration.md#who-reads-it)). `admin` runs the admin backend the same way, the project's `unobase.yaml` as its argument.
+
+## Nx
+
+**`@unobase/nx`, an Nx plugin:** each project's Unobase folder, the folder with `unobase.yaml`, is an Nx project, `<project>-unobase`, whose targets are the `unobase` commands (inferred tasks: no `project.json` to write or keep up to date; a new version of the plugin changes them all).
+
+```bash
+npx nx add @unobase/nx                      # installs it, and registers it in nx.json (its init generator)
+cd apps/shop && npx unobase init            # apps/shop/unobase/: the Nx project shop-unobase
+npx nx run shop-unobase:up
+```
+
+| Target | Runs, in the project's folder (the one above `unobase/`) |
+|---|---|
+| `up`, `down`, `migrate`, `db-reset` | `unobase up`, `down`, `migrate`, `db-reset` |
+| `admin` | `unobase admin` (continuous) |
+| `config` | `unobase config` |
+| `api-types`, `api-types-check` | `unobase api-types`, `--check`: only when `unobase.yaml` has `api-types` with `out` and `name` |
+
+- **Its name and tags:** `<project>-unobase` (`unobase.yaml`'s `project`), tagged `project:<project>` and `type:unobase`. Nothing is cached: each target acts on the database or Docker.
+- **Target names** are the plugin's options in `nx.json`: `{ "plugin": "@unobase/nx", "options": { "upTargetName": "db-up" } }` (`upTargetName`, `downTargetName`, `migrateTargetName`, `dbResetTargetName`, `adminTargetName`, `configTargetName`, `apiTypesTargetName`, `apiTypesCheckTargetName`).
+- **Your backend depends on it**, so that `nx affected` sees a change to the SQL or the settings: `"implicitDependencies": ["shop-unobase"]` in the backend's `project.json` (or `nx.implicitDependencies` in its `package.json`). Its dev target can start the services first: `"dependsOn": ["shop-unobase:up"]`.
+- **`unobase init` doesn't touch `nx.json`:** in an Nx workspace without the plugin, it prints `nx add @unobase/nx`.
+- **Nx 24.1 and later** (the version tested); `@nx/devkit` and `yaml` are its peer dependencies. This repository uses it for its examples (`demo-unobase`…).
 
 ## Creating SQL files
 
@@ -97,11 +119,11 @@ The commands say what to move when they find a project made by an older version.
 - **Made before 0.5** (`compose.yaml` and `.env` in the project's folder): move `db/` into `unobase/`.
 - **Then the settings** (`.env.example`, `.env`, `unobase.json`): into `unobase/unobase.yaml` and `unobase-local.yaml` (`unobase init` in an empty folder writes them to start from): each environment's settings under its keys, secrets as `${NAME}` ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). Then delete the old `.env`: nothing reads it.
 - **Then `compose.yaml`:** its services are the framework's now ([Running a project](#running-a-project)). Delete it, or keep in `unobase/compose.yaml` only the services you added (a frontend…), without `name:`; their paths are from `unobase/`.
-- **Inside this repository**, the Nx projects `<project>-db` and `<project>-infra` are one now, `<project>-unobase` (`unobase/project.json`), and a backend's `serve` is `node --watch src/main.ts`: its `src/main.ts` names the project's `unobase.yaml` (`config:`).
+- **Inside this repository**, the Nx projects `<project>-db` and `<project>-infra` are one now, `<project>-unobase` (inferred by `@unobase/nx`, [Nx](#nx)), and a backend's `serve` is `node --watch src/main.ts`: its `src/main.ts` names the project's `unobase.yaml` (`config:`).
 
 ## Publishing
 
-Every package of Unobase is **released together, with one version**: the client (`@unobase/client`), the backend packages (`@unobase/core`, the pieces and the framework adapters), the admin (`@unobase/admin-backend`) and `@unobase/cli` (each depends on `^` that version of the others). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
+Every package of Unobase is **released together, with one version**: the client (`@unobase/client`), the backend packages (`@unobase/core`, the pieces and the framework adapters), the admin (`@unobase/admin-backend`), `@unobase/cli` and `@unobase/nx` (each depends on `^` that version of the others). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
 
 | Package | Contents |
 |---|---|
@@ -113,6 +135,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`api-types`) |
+| `@unobase/nx` | The Nx plugin ([Nx](#nx)), compiled, and its `init` generator (`generators.json`, pointing at `dist/`); `nx`, `@nx/devkit` and `yaml` are peer dependencies |
 
 ```bash
 node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz files

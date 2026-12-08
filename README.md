@@ -64,7 +64,7 @@ After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task 
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
 - [Limits](docs/limits.md) — what building example apps together (accounts, shop) showed Unobase lacks, and what would fix it
-- [The unobase command](docs/cli.md) — a project's `unobase/` folder (`npx unobase init`, in your repository), its services (up, migrate, admin, api-types) and SQL files with the next number
+- [The unobase command](docs/cli.md) — a project's `unobase/` folder (`npx unobase init`, in your repository), its services (up, migrate, admin, api-types), SQL files with the next number, and the Nx plugin (`@unobase/nx`)
 - [Backend](docs/backend.md) — yours, in your stack: the packages in Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's; startup check
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules

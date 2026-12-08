@@ -3,7 +3,7 @@
  * The unobase command (docs/cli.md). Run it in a project folder, or pass --project <folder>.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
@@ -47,12 +47,28 @@ Create a SQL file with the next number:
 
 `;
 
-/** Whether the package.json in `dir` has @unobase/cli (a dependency or a dev dependency). */
+/** Whether a package.json at or above `dir` (a monorepo's root) has @unobase/cli, as a dependency or a dev dependency. */
+/** Whether `dir` is in an Nx workspace (nx.json at or above it) that doesn't register @unobase/nx yet. */
+function nxWithoutPlugin(dir: string): boolean {
+  for (let current = resolve(dir); ; current = dirname(current)) {
+    const file = join(current, 'nx.json');
+    if (existsSync(file)) {
+      const plugins = (JSON.parse(readFileSync(file, 'utf8')) as { plugins?: (string | { plugin: string })[] }).plugins;
+      return !(plugins ?? []).some((p) => (typeof p === 'string' ? p : p.plugin) === '@unobase/nx');
+    }
+    if (dirname(current) === current) return false;
+  }
+}
+
 function hasCli(dir: string): boolean {
-  const file = join(dir, 'package.json');
-  if (!existsSync(file)) return false;
-  const pkg = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, string> | undefined>;
-  return Boolean(pkg['dependencies']?.['@unobase/cli'] ?? pkg['devDependencies']?.['@unobase/cli']);
+  for (let current = resolve(dir); ; current = dirname(current)) {
+    const file = join(current, 'package.json');
+    if (existsSync(file)) {
+      const pkg = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, string> | undefined>;
+      if (pkg['dependencies']?.['@unobase/cli'] ?? pkg['devDependencies']?.['@unobase/cli']) return true;
+    }
+    if (dirname(current) === current) return false;
+  }
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -125,6 +141,11 @@ async function main(argv: string[]): Promise<number> {
       }
       console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
       console.log('  then your backend, with @unobase/core and the pieces it needs (docs/backend.md)');
+      if (nxWithoutPlugin(process.cwd())) {
+        console.log(
+          `  ${unobaseCommand(pm).replace(/unobase$/, 'nx')} add @unobase/nx   # Nx: unobase/ an Nx project, its targets the commands`,
+        );
+      }
       return 0;
     }
     case 'new': {

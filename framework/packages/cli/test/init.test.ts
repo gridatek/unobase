@@ -45,7 +45,7 @@ test('names are checked', () => {
   }
 });
 
-test('init in the repository: unobase/ only, with its own db/, the next port block, an Nx project', () => {
+test('init in the repository: unobase/ only, with its own db/, the next port block (Nx: @unobase/nx, no project.json)', () => {
   const created = init(projectFolder('shop'), FREE);
   assert.equal(created.project.number, 2);
   assert.equal(created.project.layout, 'repository');
@@ -53,7 +53,6 @@ test('init in the repository: unobase/ only, with its own db/, the next port blo
   assert.deepEqual(readdirSync(join(root, 'projects/shop')), ['unobase']);
   assert.deepEqual(readdirSync(join(root, 'projects/shop/unobase')).sort(), [
     'db',
-    'project.json',
     'unobase-local.yaml',
     'unobase.yaml',
   ]);
@@ -70,11 +69,6 @@ test('init in the repository: unobase/ only, with its own db/, the next port blo
   }
   // The services are the framework's compose.yaml: the project has none of its own.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/compose.yaml')));
-  // unobase/ as an Nx project, with every command.
-  const unobase = JSON.parse(read('projects/shop/unobase/project.json'));
-  assert.deepEqual([unobase.name, unobase.tags], ['shop-unobase', ['project:shop', 'type:unobase']]);
-  assert.deepEqual(Object.keys(unobase.targets), ['up', 'down', 'migrate', 'db-reset']);
-  assert.equal(unobase.targets['up'].options.cwd, 'projects/shop');
 
   // Its configuration: the name; local has its ports, the next free ones, written one by one.
   const config = parseProjectText(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;

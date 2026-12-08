@@ -4,7 +4,8 @@
  * free ports) and its SQL (db/). The backend and the frontend are the builder's, in their own stack: the backend uses
  * the @unobase packages (docs/backend.md).
  *
- * In the Unobase repository, in projects/<name>: the ports after the other projects', and unobase/ an Nx project.
+ * In the Unobase repository, in projects/<name>: the ports after the other projects'. With Nx, @unobase/nx makes unobase/ an
+ * Nx project (docs/cli.md, "Nx"): no project.json written.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
@@ -86,7 +87,6 @@ export function init(dir: string, options: InitOptions = {}): InitResult {
     : '../node_modules/@unobase/cli';
   const files: Record<string, string> = {
     ...configFiles(project, schemas),
-    ...(inRepository ? { 'project.json': nxUnobaseProject(project) } : {}),
     'db/migrations/.gitkeep': '',
     'db/functions/R__1_010_realtime_authorize.sql': REALTIME_AUTHORIZE,
     'db/policies/.gitkeep': '',
@@ -208,37 +208,6 @@ services:                                   # this machine's other services
   keycloak: ${port(p, 7)}
   admin: ${port(p, 8)}                        # unobase admin
 `;
-}
-
-/** A `unobase` command as an Nx target, run in the project's folder. */
-function unobaseTarget(p: NewProject, command: string, continuous = false) {
-  return {
-    executor: 'nx:run-commands',
-    ...(continuous ? { continuous: true } : {}),
-    options: { command: `npx unobase ${command}`, cwd: `projects/${p.name}` },
-  };
-}
-
-const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
-
-/**
- * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its settings (unobase.yaml), its
- * SQL (db/), and every command on them. Its backends depend on it: a change to the SQL or the configuration affects
- * them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
- */
-function nxUnobaseProject(p: NewProject): string {
-  return nxJson({
-    name: `${p.name}-unobase`,
-    $schema: '../../../node_modules/nx/schemas/project-schema.json',
-    projectType: 'library',
-    tags: [`project:${p.name}`, 'type:unobase'],
-    targets: {
-      up: unobaseTarget(p, 'up'),
-      down: unobaseTarget(p, 'down'),
-      migrate: unobaseTarget(p, 'migrate'),
-      'db-reset': unobaseTarget(p, 'db-reset'),
-    },
-  });
 }
 
 const REALTIME_AUTHORIZE = `-- Who may subscribe to which realtime channel (docs/realtime.md, "Channels"). Run by the backend as the user, so RLS
