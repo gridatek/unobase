@@ -214,6 +214,35 @@ test('a standalone project with pnpm: pnpm-workspace.yaml, packageManager, pnpm 
   );
 });
 
+test('a standalone project with Bun: its workspaces and catalog in package.json, packageManager, Bun in the README', () => {
+  const parent = join(root, 'with-bun');
+  mkdirSync(parent);
+  createStandalone(parent, 'my-app', undefined, { name: 'bun', version: '1.4.5' }, FREE);
+  const file = (path: string) => readFileSync(join(parent, 'my-app', path), 'utf8');
+
+  const pkg = JSON.parse(file('package.json'));
+  assert.equal(pkg.packageManager, 'bun@1.4.5');
+  assert.deepEqual(pkg.workspaces.packages, ['backend']);
+  // The versions are in Bun's catalog, every one the root lists; the root and the backend list them at catalog:.
+  assert.equal(pkg.workspaces.catalog['@unobase/core'], `^${VERSION}`);
+  assert.deepEqual(
+    Object.keys(pkg.workspaces.catalog).sort(),
+    Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).sort(),
+  );
+  for (const range of [...Object.values(pkg.dependencies), ...Object.values(pkg.devDependencies)]) {
+    assert.equal(range, 'catalog:');
+  }
+  assert.ok(
+    Object.values(JSON.parse(file('backend/package.json')).dependencies).every((range) => range === 'catalog:'),
+  );
+  for (const other of ['pnpm-workspace.yaml', '.yarnrc.yml']) assert.ok(!existsSync(join(parent, 'my-app', other)));
+  assert.equal(file('.gitignore'), 'node_modules/\ndist/\n');
+
+  const readme = file('README.md');
+  assert.ok(readme.includes('bun install\nbun x unobase dev'), readme);
+  assert.doesNotMatch(readme, /npx |pnpm|yarn/);
+});
+
 test('a standalone project with Yarn: workspaces, packageManager, node_modules, Yarn in the README', () => {
   const parent = join(root, 'with-yarn');
   mkdirSync(parent);

@@ -38,7 +38,7 @@ Create a project:
                         The frontend is yours. Inside the Unobase repository: projects/<name>; elsewhere: its own
                         repository. Its ports: the first free ones, or --ports <block> (e.g. 10700).
                         Takes new backend's options, and
-                        --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
+                        --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx, bunx)
 
 Run a project (in its folder, or with --project <folder>):
   up                    Start PostgreSQL, storage and Mailpit, then migrate (the apps run on their own: dev)
