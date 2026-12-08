@@ -28,11 +28,11 @@ export interface Project {
   name: string;
   /** Its settings: `unobase/unobase.yaml`. */
   config: Config;
-  /** Its configuration file, absolute: what a backend started here reads (UB_CONFIG_FILE). */
+  /** Its configuration file, absolute: what its backend reads. */
   configFile: string;
   /**
-   * The local environment's settings as variables, as the backend gets them (this machine's variables win), and the
-   * local services' ports: what Docker Compose and the migrations run with.
+   * The local environment's settings as variables, as the backend gets them from the files, and the local services'
+   * ports: what Docker Compose and the migrations run with.
    */
   env: Record<string, string>;
 }

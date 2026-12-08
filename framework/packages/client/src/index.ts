@@ -43,13 +43,13 @@ export type SecondFactor = { code: string } | { recoveryCode: string };
 
 /** The ways to log in the backend offers (`GET /auth/providers`): the buttons to show. */
 export interface LoginProviders {
-  /** Email and password login is on (`UB_AUTH_PASSWORD_LOGIN`). */
+  /** Email and password login is on (`auth.password-login`). */
   password: boolean;
-  /** Login with a code sent by email is on (`UB_AUTH_EMAIL_LOGIN_ENABLED`): {@link AuthApi.emailLogin}. */
+  /** Login with a code sent by email is on (`auth.email-login.enabled`): {@link AuthApi.emailLogin}. */
   emailLogin: boolean;
-  /** Passkeys are on (`UB_AUTH_PASSKEYS_ENABLED`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
+  /** Passkeys are on (`auth.passkeys.enabled`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
   passkeys: boolean;
-  /** Two-factor authentication is on (`UB_AUTH_TWO_FACTOR_ENABLED`): {@link TwoFactorApi}. */
+  /** Two-factor authentication is on (`auth.two-factor.enabled`): {@link TwoFactorApi}. */
   twoFactor: boolean;
   /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
   providers: { id: string; name: string }[];
@@ -621,7 +621,7 @@ export class AuthApi {
 
   /**
    * Creates an account and logs in, and sends the verification email. When the backend requires a confirmed address
-   * (`UB_AUTH_REQUIRE_VERIFIED_EMAIL`), there is no session yet: no `token` in the answer.
+   * (`auth.require-verified-email`), there is no session yet: no `token` in the answer.
    */
   async signup(email: string, password: string): Promise<Signup> {
     const signup = await this.client.request<Signup>('POST', '/auth/signup', {

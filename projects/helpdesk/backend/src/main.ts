@@ -18,8 +18,8 @@ import { admin } from '@unobase/admin';
 import Fastify from 'fastify';
 
 const backend = await createBackend({
-  // The project's configuration (docs/configuration.md): the environment UB_ENV names (local by default), ${…} and
-  // UB_ variables from the environment. Deployed elsewhere: UB_CONFIG_FILE.
+  // The project's configuration (docs/configuration.md): unobase.yaml, with what the environment UB_ENV names (local
+  // by default) changes; ${…} from the environment.
   config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
   defaults: {
     // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").

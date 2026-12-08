@@ -85,8 +85,8 @@ test('UB_CORS_ORIGINS: comma-separated, none when not written, every bad entry r
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'cors-origins (UB_CORS_ORIGINS): "https://a.com/" is not an origin (scheme://host[:port], no path or trailing slash)',
-        'cors-origins (UB_CORS_ORIGINS): "*" is not an origin (scheme://host[:port], no path or trailing slash)',
+        'cors-origins: "https://a.com/" is not an origin (scheme://host[:port], no path or trailing slash)',
+        'cors-origins: "*" is not an origin (scheme://host[:port], no path or trailing slash)',
       ]);
       return true;
     },

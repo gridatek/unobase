@@ -63,10 +63,10 @@ An option, for a machine or a CI job without Docker: the same two runs with the 
 
 - **Install it yourself:** the `flyway-commandline-13.13.0-<system>` download from [Flyway's releases](https://github.com/flyway/flyway/releases) (free, open source), with its own Java runtime and the PostgreSQL driver. Put its folder on the `PATH`. Use the same version as the image.
 - **The same settings** as the migrate services ([below](#flyway-configuration)): the locations, schemas, history tables and placeholders, passed as `FLYWAY_*` environment variables (the password is not on the command line). The framework's SQL comes from `@unobase/core`.
-- **The database from this machine:** `db.host`, `db.port`, `db.name`, the migration account (`db.migration-user` / `db.migration-password`) and `UB_ENV`: the project's `local` environment by default. `UB_` variables win over the file, so a CI job can point it at another database:
+- **The database of the environment `UB_ENV` names**, `local` by default: its `db.host`, `db.port`, `db.name` and migration account (`db.migration-user` / `db.migration-password`), as its backend gets them, the files' `${…}` from the variables. So a CI job migrates production with what the backend's deployment gives:
 
 ```bash
-UB_DB_HOST=db.example.com UB_DB_PORT=5432 UB_ENV=production UB_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" npx unobase migrate --flyway
+UB_ENV=production SHOP_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" npx unobase migrate --flyway
 ```
 
 - **The PostgreSQL itself is yours**, already running: `unobase up` starts it in Docker.

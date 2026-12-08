@@ -39,15 +39,15 @@ In this repository, to work on the admin:
 
 ```bash
 npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
-UB_ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend    # a project's backend with the admin piece (1)
+ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend       # a project's backend with the admin piece (1)
 # Another project's: its admin backend, then the page on its port (its local services.admin)
 npx unobase admin -C projects/shop
-UB_SERVICES_ADMIN=10308 npx nx serve admin-frontend --exclude-task-dependencies
+ADMIN_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies
 ```
 
 Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin/api` and `/auth` to the admin backend (`framework/apps/admin-frontend/proxy.conf.mjs`), which `nx serve admin-frontend` starts too (`nx serve admin-backend` alone). `nx build admin-frontend` writes the build where the admin piece serves it from: `framework/packages/admin/app` (not in git).
 
-- **The admin backend's settings are the project's,** from its `unobase.yaml`, like a project's backend: `unobase admin` names the project's (`UB_CONFIG_FILE`), `nx serve admin-backend` the demo's. `UB_` variables win. Its port is the one the project's block keeps for it, ending in **08** (10108 for the demo, 10308 for the shop), or `UB_ADMIN_BACKEND_PORT`.
+- **The admin backend's settings are the project's,** from its `unobase.yaml`, like a project's backend: its argument names the file, `unobase admin` gives it the project's, `nx serve admin-backend` the demo's. Its port is the local `services.admin`, ending in **08** (10108 for the demo, 10308 for the shop).
 - **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
 - **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `app-url`…). No image for now ([deployment.md](deployment.md)).
 - **The page apart:** the admin frontend is built like the project frontends (`nx build admin-frontend`); its `config.json` (`/admin/config.json`) says where the admin backend is.

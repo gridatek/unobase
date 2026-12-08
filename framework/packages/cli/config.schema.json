@@ -8,15 +8,15 @@
   "required": ["project"],
   "properties": {
     "app-url": {
-      "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required. Variable: UB_APP_URL.",
+      "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
       "type": ["string", "number", "boolean"]
     },
     "backend-url": {
-      "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required. Variable: UB_BACKEND_URL.",
+      "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required.",
       "type": ["string", "number", "boolean"]
     },
     "cors-origins": {
-      "description": "Frontends on another origin allowed to call the API with the session cookie. Variable: UB_CORS_ORIGINS.",
+      "description": "Frontends on another origin allowed to call the API with the session cookie.",
       "type": "array",
       "items": { "type": "string" }
     },
@@ -25,7 +25,7 @@
       "additionalProperties": false,
       "properties": {
         "port": {
-          "description": "The backend's HTTP port. Required. Variable: UB_SERVER_PORT.",
+          "description": "The backend's HTTP port. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 0, "maximum": 65535 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -38,44 +38,38 @@
       "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
-        "host": {
-          "description": "The database server's host. Required. Variable: UB_DB_HOST.",
-          "type": ["string", "number", "boolean"]
-        },
+        "host": { "description": "The database server's host. Required.", "type": ["string", "number", "boolean"] },
         "port": {
-          "description": "The database server's port. Required. Variable: UB_DB_PORT.",
+          "description": "The database server's port. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 0, "maximum": 65535 },
             { "type": "string", "pattern": "^[0-9]+$" },
             { "type": "string", "pattern": "\\$\\{" }
           ]
         },
-        "name": {
-          "description": "The database. Required. Variable: UB_DB_NAME.",
-          "type": ["string", "number", "boolean"]
-        },
+        "name": { "description": "The database. Required.", "type": ["string", "number", "boolean"] },
         "app-user": {
-          "description": "The account the backend runs as (never the owner). Required. Variable: UB_DB_APP_USER.",
+          "description": "The account the backend runs as (never the owner). Required.",
           "type": ["string", "number", "boolean"]
         },
         "app-password": {
-          "description": "The backend's account's password: ${…}. Required. Variable: UB_DB_APP_PASSWORD.",
+          "description": "The backend's account's password: ${…}. Required.",
           "type": ["string", "number", "boolean"]
         },
         "migration-user": {
-          "description": "The account migrations run as: the owner of the project's objects. Required. Variable: UB_DB_MIGRATION_USER.",
+          "description": "The account migrations run as: the owner of the project's objects. Required.",
           "type": ["string", "number", "boolean"]
         },
         "migration-password": {
-          "description": "The migrations' account's password: ${…}. Required. Variable: UB_DB_MIGRATION_PASSWORD.",
+          "description": "The migrations' account's password: ${…}. Required.",
           "type": ["string", "number", "boolean"]
         },
         "ssl": {
-          "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required. Variable: UB_DB_SSL.",
+          "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required.",
           "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "pool-size": {
-          "description": "Connections the backend keeps open. Required. Variable: UB_DB_POOL_SIZE.",
+          "description": "Connections the backend keeps open. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 1000 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -89,27 +83,27 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "description": "default: the app has its accounts. external: a login server has them (auth.external). Required. Variable: UB_AUTH_MODE.",
+          "description": "default: the app has its accounts. external: a login server has them (auth.external). Required.",
           "anyOf": [{ "enum": ["default", "external"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "secret": {
-          "description": "Signs the cookies and tokens, at least 32 characters: ${…}. Required when auth.mode is default. Variable: UB_AUTH_SECRET.",
+          "description": "Signs the cookies and tokens, at least 32 characters: ${…}. Required when auth.mode is default.",
           "type": ["string", "number", "boolean"]
         },
         "cookie-secure": {
-          "description": "HTTPS-only session cookie: false on plain HTTP (this machine). Required when auth.mode is default. Variable: UB_AUTH_COOKIE_SECURE.",
+          "description": "HTTPS-only session cookie: false on plain HTTP (this machine). Required when auth.mode is default.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "rate-limit": {
-          "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default. Variable: UB_AUTH_RATE_LIMIT.",
+          "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "password-login": {
-          "description": "Email and password login. Required when auth.mode is default. Variable: UB_AUTH_PASSWORD_LOGIN.",
+          "description": "Email and password login. Required when auth.mode is default.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "require-verified-email": {
-          "description": "No session before the email address is confirmed. Not written: off. Variable: UB_AUTH_REQUIRE_VERIFIED_EMAIL.",
+          "description": "No session before the email address is confirmed. Not written: off.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "email-login": {
@@ -117,11 +111,11 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Login with a code sent by email (docs/passwordless.md). Not written: off. Variable: UB_AUTH_EMAIL_LOGIN_ENABLED.",
+              "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "signup": {
-              "description": "An email login for an unknown address creates the account. Required when auth.email-login.enabled is true. Variable: UB_AUTH_EMAIL_LOGIN_SIGNUP.",
+              "description": "An email login for an unknown address creates the account. Required when auth.email-login.enabled is true.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             }
           }
@@ -131,15 +125,15 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Passkeys (docs/passwordless.md). Not written: off. Variable: UB_AUTH_PASSKEYS_ENABLED.",
+              "description": "Passkeys (docs/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "rp-id": {
-              "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true. Variable: UB_AUTH_PASSKEYS_RP_ID.",
+              "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true.",
               "type": ["string", "number", "boolean"]
             },
             "rp-name": {
-              "description": "The app's name devices show. Required when auth.passkeys.enabled is true. Variable: UB_AUTH_PASSKEYS_RP_NAME.",
+              "description": "The app's name devices show. Required when auth.passkeys.enabled is true.",
               "type": ["string", "number", "boolean"]
             }
           }
@@ -149,22 +143,22 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Two-factor authentication (docs/two-factor.md). Not written: off. Variable: UB_AUTH_TWO_FACTOR_ENABLED.",
+              "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "issuer": {
-              "description": "The name authenticator apps show. Required when auth.two-factor.enabled is true. Variable: UB_AUTH_TWO_FACTOR_ISSUER.",
+              "description": "The name authenticator apps show. Required when auth.two-factor.enabled is true.",
               "type": ["string", "number", "boolean"]
             },
             "required-roles": {
-              "description": "Users with one of these roles must use two-factor authentication. Variable: UB_AUTH_TWO_FACTOR_REQUIRED_ROLES.",
+              "description": "Users with one of these roles must use two-factor authentication.",
               "type": "array",
               "items": { "type": "string" }
             }
           }
         },
         "login-server": {
-          "description": "This app is the company's login server too (docs/login-server.md). Not written: off. Variable: UB_AUTH_LOGIN_SERVER.",
+          "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "external": {
@@ -172,23 +166,23 @@
           "additionalProperties": false,
           "properties": {
             "issuer": {
-              "description": "The login server's issuer, where its discovery document is. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_ISSUER.",
+              "description": "The login server's issuer, where its discovery document is. Required when auth.mode is external.",
               "type": ["string", "number", "boolean"]
             },
             "audience": {
-              "description": "The tokens must be made for this API. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_AUDIENCE.",
+              "description": "The tokens must be made for this API. Required when auth.mode is external.",
               "type": ["string", "number", "boolean"]
             },
             "client-id": {
-              "description": "The frontend's public client at the login server. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_CLIENT_ID.",
+              "description": "The frontend's public client at the login server. Required when auth.mode is external.",
               "type": ["string", "number", "boolean"]
             },
             "roles-claim": {
-              "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles. Variable: UB_AUTH_EXTERNAL_ROLES_CLAIM.",
+              "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles.",
               "type": ["string", "number", "boolean"]
             },
             "scope": {
-              "description": "What the frontend asks the login server for, e.g. openid email profile. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_SCOPE.",
+              "description": "What the frontend asks the login server for, e.g. openid email profile. Required when auth.mode is external.",
               "type": ["string", "number", "boolean"]
             }
           }
@@ -202,11 +196,11 @@
               "additionalProperties": false,
               "properties": {
                 "client-id": {
-                  "description": "Login with Google: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_GOOGLE_CLIENT_ID.",
+                  "description": "Login with Google: the OAuth client's id.",
                   "type": ["string", "number", "boolean"]
                 },
                 "client-secret": {
-                  "description": "Login with Google: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_GOOGLE_CLIENT_SECRET.",
+                  "description": "Login with Google: the OAuth client's secret: ${…}.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -216,15 +210,15 @@
               "additionalProperties": false,
               "properties": {
                 "client-id": {
-                  "description": "Login with Microsoft: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_ID.",
+                  "description": "Login with Microsoft: the OAuth client's id.",
                   "type": ["string", "number", "boolean"]
                 },
                 "client-secret": {
-                  "description": "Login with Microsoft: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_SECRET.",
+                  "description": "Login with Microsoft: the OAuth client's secret: ${…}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "tenant": {
-                  "description": "Login with Microsoft: common, consumers, organizations or a tenant id. Required when auth.providers.microsoft.client-id is written. Variable: UB_AUTH_PROVIDERS_MICROSOFT_TENANT.",
+                  "description": "Login with Microsoft: common, consumers, organizations or a tenant id. Required when auth.providers.microsoft.client-id is written.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -234,11 +228,11 @@
               "additionalProperties": false,
               "properties": {
                 "client-id": {
-                  "description": "Login with GitHub: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_GITHUB_CLIENT_ID.",
+                  "description": "Login with GitHub: the OAuth client's id.",
                   "type": ["string", "number", "boolean"]
                 },
                 "client-secret": {
-                  "description": "Login with GitHub: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_GITHUB_CLIENT_SECRET.",
+                  "description": "Login with GitHub: the OAuth client's secret: ${…}.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -248,11 +242,11 @@
               "additionalProperties": false,
               "properties": {
                 "client-id": {
-                  "description": "Login with Facebook: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_ID.",
+                  "description": "Login with Facebook: the OAuth client's id.",
                   "type": ["string", "number", "boolean"]
                 },
                 "client-secret": {
-                  "description": "Login with Facebook: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_SECRET.",
+                  "description": "Login with Facebook: the OAuth client's secret: ${…}.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -262,19 +256,16 @@
               "additionalProperties": false,
               "properties": {
                 "client-id": {
-                  "description": "Login with Apple: the Services ID. Variable: UB_AUTH_PROVIDERS_APPLE_CLIENT_ID.",
+                  "description": "Login with Apple: the Services ID.",
                   "type": ["string", "number", "boolean"]
                 },
                 "team-id": {
-                  "description": "Login with Apple: the team's id. Variable: UB_AUTH_PROVIDERS_APPLE_TEAM_ID.",
+                  "description": "Login with Apple: the team's id.",
                   "type": ["string", "number", "boolean"]
                 },
-                "key-id": {
-                  "description": "Login with Apple: the key's id. Variable: UB_AUTH_PROVIDERS_APPLE_KEY_ID.",
-                  "type": ["string", "number", "boolean"]
-                },
+                "key-id": { "description": "Login with Apple: the key's id.", "type": ["string", "number", "boolean"] },
                 "private-key": {
-                  "description": "Login with Apple: the key's .p8 file, as PEM: ${…}. Variable: UB_AUTH_PROVIDERS_APPLE_PRIVATE_KEY.",
+                  "description": "Login with Apple: the key's .p8 file, as PEM: ${…}.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -284,19 +275,19 @@
               "additionalProperties": false,
               "properties": {
                 "issuer": {
-                  "description": "Login with any OpenID Connect provider: its issuer. Variable: UB_AUTH_PROVIDERS_OIDC_ISSUER.",
+                  "description": "Login with any OpenID Connect provider: its issuer.",
                   "type": ["string", "number", "boolean"]
                 },
                 "client-id": {
-                  "description": "OpenID Connect provider: the client's id. Variable: UB_AUTH_PROVIDERS_OIDC_CLIENT_ID.",
+                  "description": "OpenID Connect provider: the client's id.",
                   "type": ["string", "number", "boolean"]
                 },
                 "client-secret": {
-                  "description": "OpenID Connect provider: the client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET.",
+                  "description": "OpenID Connect provider: the client's secret: ${…}.",
                   "type": ["string", "number", "boolean"]
                 },
                 "name": {
-                  "description": "OpenID Connect provider: the login button's label. Required when auth.providers.oidc.issuer is written. Variable: UB_AUTH_PROVIDERS_OIDC_NAME.",
+                  "description": "OpenID Connect provider: the login button's label. Required when auth.providers.oidc.issuer is written.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -310,7 +301,7 @@
       "additionalProperties": false,
       "properties": {
         "from": {
-          "description": "The sender, e.g. My App <no-reply@example.com>. Required when email.smtp.host is written. Variable: UB_EMAIL_FROM.",
+          "description": "The sender, e.g. My App <no-reply@example.com>. Required when email.smtp.host is written.",
           "type": ["string", "number", "boolean"]
         },
         "smtp": {
@@ -318,11 +309,11 @@
           "additionalProperties": false,
           "properties": {
             "host": {
-              "description": "The SMTP server. Not written: emails are written to the log instead. Variable: UB_EMAIL_SMTP_HOST.",
+              "description": "The SMTP server. Not written: emails are written to the log instead.",
               "type": ["string", "number", "boolean"]
             },
             "port": {
-              "description": "The SMTP server's port. Required when email.smtp.host is written. Variable: UB_EMAIL_SMTP_PORT.",
+              "description": "The SMTP server's port. Required when email.smtp.host is written.",
               "anyOf": [
                 { "type": "integer", "minimum": 0, "maximum": 65535 },
                 { "type": "string", "pattern": "^[0-9]+$" },
@@ -330,15 +321,15 @@
               ]
             },
             "username": {
-              "description": "The SMTP account. Not written: no login. Variable: UB_EMAIL_SMTP_USERNAME.",
+              "description": "The SMTP account. Not written: no login.",
               "type": ["string", "number", "boolean"]
             },
             "password": {
-              "description": "The SMTP account's password: ${…}. Variable: UB_EMAIL_SMTP_PASSWORD.",
+              "description": "The SMTP account's password: ${…}.",
               "type": ["string", "number", "boolean"]
             },
             "security": {
-              "description": "starttls (port 587), tls (port 465) or none (e.g. Mailpit). Required when email.smtp.host is written. Variable: UB_EMAIL_SMTP_SECURITY.",
+              "description": "starttls (port 587), tls (port 465) or none (e.g. Mailpit). Required when email.smtp.host is written.",
               "anyOf": [{ "enum": ["starttls", "tls", "none"] }, { "type": "string", "pattern": "\\$\\{" }]
             }
           }
@@ -350,11 +341,11 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "description": "Where files go: local (disk) or s3. Required. Variable: UB_STORAGE_TYPE.",
+          "description": "Where files go: local (disk) or s3. Required.",
           "anyOf": [{ "enum": ["local", "s3"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "max-file-size-mb": {
-          "description": "The largest file accepted, in MB. Required. Variable: UB_STORAGE_MAX_FILE_SIZE_MB.",
+          "description": "The largest file accepted, in MB. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 1024 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -362,12 +353,12 @@
           ]
         },
         "allowed-types": {
-          "description": "The content types accepted, e.g. [image/*, application/pdf]. Not written: any. Variable: UB_STORAGE_ALLOWED_TYPES.",
+          "description": "The content types accepted, e.g. [image/*, application/pdf]. Not written: any.",
           "type": "array",
           "items": { "type": "string" }
         },
         "public-url": {
-          "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend. Variable: UB_STORAGE_PUBLIC_URL.",
+          "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
           "type": ["string", "number", "boolean"]
         },
         "local": {
@@ -375,7 +366,7 @@
           "additionalProperties": false,
           "properties": {
             "path": {
-              "description": "The folder of the files. Required when storage.type is local. Variable: UB_STORAGE_LOCAL_PATH.",
+              "description": "The folder of the files. Required when storage.type is local.",
               "type": ["string", "number", "boolean"]
             }
           }
@@ -385,35 +376,35 @@
           "additionalProperties": false,
           "properties": {
             "endpoint": {
-              "description": "s3: the service's URL. Not written: AWS S3. Variable: UB_STORAGE_S3_ENDPOINT.",
+              "description": "s3: the service's URL. Not written: AWS S3.",
               "type": ["string", "number", "boolean"]
             },
             "region": {
-              "description": "The region, e.g. auto, us-east-1. Required when storage.type is s3. Variable: UB_STORAGE_S3_REGION.",
+              "description": "The region, e.g. auto, us-east-1. Required when storage.type is s3.",
               "type": ["string", "number", "boolean"]
             },
             "bucket": {
-              "description": "The bucket of private files. Required when storage.type is s3. Variable: UB_STORAGE_S3_BUCKET.",
+              "description": "The bucket of private files. Required when storage.type is s3.",
               "type": ["string", "number", "boolean"]
             },
             "public-bucket": {
-              "description": "The bucket of public files. Required when storage.type is s3. Variable: UB_STORAGE_S3_PUBLIC_BUCKET.",
+              "description": "The bucket of public files. Required when storage.type is s3.",
               "type": ["string", "number", "boolean"]
             },
             "access-key": {
-              "description": "The access key. Required when storage.type is s3. Variable: UB_STORAGE_S3_ACCESS_KEY.",
+              "description": "The access key. Required when storage.type is s3.",
               "type": ["string", "number", "boolean"]
             },
             "secret-key": {
-              "description": "The secret key: ${…}. Required when storage.type is s3. Variable: UB_STORAGE_S3_SECRET_KEY.",
+              "description": "The secret key: ${…}. Required when storage.type is s3.",
               "type": ["string", "number", "boolean"]
             },
             "path-style": {
-              "description": "Bucket in the path (most S3 services), not in the host name. Required when storage.type is s3. Variable: UB_STORAGE_S3_PATH_STYLE.",
+              "description": "Bucket in the path (most S3 services), not in the host name. Required when storage.type is s3.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "create-bucket": {
-              "description": "s3: create the buckets when they don't exist. Not written: off. Variable: UB_STORAGE_S3_CREATE_BUCKET.",
+              "description": "s3: create the buckets when they don't exist. Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             }
           }
@@ -425,7 +416,7 @@
       "additionalProperties": false,
       "properties": {
         "retention-hours": {
-          "description": "How long events are kept for clients to resume. Required. Variable: UB_REALTIME_RETENTION_HOURS.",
+          "description": "How long events are kept for clients to resume. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 8760 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -439,7 +430,7 @@
       "additionalProperties": false,
       "properties": {
         "concurrency": {
-          "description": "Jobs this instance runs at once. 0: none, and no schedules. Required. Variable: UB_JOBS_CONCURRENCY.",
+          "description": "Jobs this instance runs at once. 0: none, and no schedules. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 0, "maximum": 100 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -447,7 +438,7 @@
           ]
         },
         "retention-days": {
-          "description": "Done and failed jobs are deleted after this many days. Required. Variable: UB_JOBS_RETENTION_DAYS.",
+          "description": "Done and failed jobs are deleted after this many days. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 3650 },
             { "type": "string", "pattern": "^[0-9]+$" },
@@ -478,15 +469,15 @@
           "additionalProperties": false,
           "properties": {
             "app-url": {
-              "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required. Variable: UB_APP_URL.",
+              "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
               "type": ["string", "number", "boolean"]
             },
             "backend-url": {
-              "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required. Variable: UB_BACKEND_URL.",
+              "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required.",
               "type": ["string", "number", "boolean"]
             },
             "cors-origins": {
-              "description": "Frontends on another origin allowed to call the API with the session cookie. Variable: UB_CORS_ORIGINS.",
+              "description": "Frontends on another origin allowed to call the API with the session cookie.",
               "type": "array",
               "items": { "type": "string" }
             },
@@ -495,7 +486,7 @@
               "additionalProperties": false,
               "properties": {
                 "port": {
-                  "description": "The backend's HTTP port. Required. Variable: UB_SERVER_PORT.",
+                  "description": "The backend's HTTP port. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 0, "maximum": 65535 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -509,46 +500,43 @@
               "additionalProperties": false,
               "properties": {
                 "host": {
-                  "description": "The database server's host. Required. Variable: UB_DB_HOST.",
+                  "description": "The database server's host. Required.",
                   "type": ["string", "number", "boolean"]
                 },
                 "port": {
-                  "description": "The database server's port. Required. Variable: UB_DB_PORT.",
+                  "description": "The database server's port. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 0, "maximum": 65535 },
                     { "type": "string", "pattern": "^[0-9]+$" },
                     { "type": "string", "pattern": "\\$\\{" }
                   ]
                 },
-                "name": {
-                  "description": "The database. Required. Variable: UB_DB_NAME.",
-                  "type": ["string", "number", "boolean"]
-                },
+                "name": { "description": "The database. Required.", "type": ["string", "number", "boolean"] },
                 "app-user": {
-                  "description": "The account the backend runs as (never the owner). Required. Variable: UB_DB_APP_USER.",
+                  "description": "The account the backend runs as (never the owner). Required.",
                   "type": ["string", "number", "boolean"]
                 },
                 "app-password": {
-                  "description": "The backend's account's password: ${…}. Required. Variable: UB_DB_APP_PASSWORD.",
+                  "description": "The backend's account's password: ${…}. Required.",
                   "type": ["string", "number", "boolean"]
                 },
                 "migration-user": {
-                  "description": "The account migrations run as: the owner of the project's objects. Required. Variable: UB_DB_MIGRATION_USER.",
+                  "description": "The account migrations run as: the owner of the project's objects. Required.",
                   "type": ["string", "number", "boolean"]
                 },
                 "migration-password": {
-                  "description": "The migrations' account's password: ${…}. Required. Variable: UB_DB_MIGRATION_PASSWORD.",
+                  "description": "The migrations' account's password: ${…}. Required.",
                   "type": ["string", "number", "boolean"]
                 },
                 "ssl": {
-                  "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required. Variable: UB_DB_SSL.",
+                  "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required.",
                   "anyOf": [
                     { "enum": ["disable", "require", "verify-full"] },
                     { "type": "string", "pattern": "\\$\\{" }
                   ]
                 },
                 "pool-size": {
-                  "description": "Connections the backend keeps open. Required. Variable: UB_DB_POOL_SIZE.",
+                  "description": "Connections the backend keeps open. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 1000 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -562,15 +550,15 @@
               "additionalProperties": false,
               "properties": {
                 "mode": {
-                  "description": "default: the app has its accounts. external: a login server has them (auth.external). Required. Variable: UB_AUTH_MODE.",
+                  "description": "default: the app has its accounts. external: a login server has them (auth.external). Required.",
                   "anyOf": [{ "enum": ["default", "external"] }, { "type": "string", "pattern": "\\$\\{" }]
                 },
                 "secret": {
-                  "description": "Signs the cookies and tokens, at least 32 characters: ${…}. Required when auth.mode is default. Variable: UB_AUTH_SECRET.",
+                  "description": "Signs the cookies and tokens, at least 32 characters: ${…}. Required when auth.mode is default.",
                   "type": ["string", "number", "boolean"]
                 },
                 "cookie-secure": {
-                  "description": "HTTPS-only session cookie: false on plain HTTP (this machine). Required when auth.mode is default. Variable: UB_AUTH_COOKIE_SECURE.",
+                  "description": "HTTPS-only session cookie: false on plain HTTP (this machine). Required when auth.mode is default.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -578,7 +566,7 @@
                   ]
                 },
                 "rate-limit": {
-                  "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default. Variable: UB_AUTH_RATE_LIMIT.",
+                  "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -586,7 +574,7 @@
                   ]
                 },
                 "password-login": {
-                  "description": "Email and password login. Required when auth.mode is default. Variable: UB_AUTH_PASSWORD_LOGIN.",
+                  "description": "Email and password login. Required when auth.mode is default.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -594,7 +582,7 @@
                   ]
                 },
                 "require-verified-email": {
-                  "description": "No session before the email address is confirmed. Not written: off. Variable: UB_AUTH_REQUIRE_VERIFIED_EMAIL.",
+                  "description": "No session before the email address is confirmed. Not written: off.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -606,7 +594,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Login with a code sent by email (docs/passwordless.md). Not written: off. Variable: UB_AUTH_EMAIL_LOGIN_ENABLED.",
+                      "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -614,7 +602,7 @@
                       ]
                     },
                     "signup": {
-                      "description": "An email login for an unknown address creates the account. Required when auth.email-login.enabled is true. Variable: UB_AUTH_EMAIL_LOGIN_SIGNUP.",
+                      "description": "An email login for an unknown address creates the account. Required when auth.email-login.enabled is true.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -628,7 +616,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Passkeys (docs/passwordless.md). Not written: off. Variable: UB_AUTH_PASSKEYS_ENABLED.",
+                      "description": "Passkeys (docs/passwordless.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -636,11 +624,11 @@
                       ]
                     },
                     "rp-id": {
-                      "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true. Variable: UB_AUTH_PASSKEYS_RP_ID.",
+                      "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true.",
                       "type": ["string", "number", "boolean"]
                     },
                     "rp-name": {
-                      "description": "The app's name devices show. Required when auth.passkeys.enabled is true. Variable: UB_AUTH_PASSKEYS_RP_NAME.",
+                      "description": "The app's name devices show. Required when auth.passkeys.enabled is true.",
                       "type": ["string", "number", "boolean"]
                     }
                   }
@@ -650,7 +638,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Two-factor authentication (docs/two-factor.md). Not written: off. Variable: UB_AUTH_TWO_FACTOR_ENABLED.",
+                      "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -658,18 +646,18 @@
                       ]
                     },
                     "issuer": {
-                      "description": "The name authenticator apps show. Required when auth.two-factor.enabled is true. Variable: UB_AUTH_TWO_FACTOR_ISSUER.",
+                      "description": "The name authenticator apps show. Required when auth.two-factor.enabled is true.",
                       "type": ["string", "number", "boolean"]
                     },
                     "required-roles": {
-                      "description": "Users with one of these roles must use two-factor authentication. Variable: UB_AUTH_TWO_FACTOR_REQUIRED_ROLES.",
+                      "description": "Users with one of these roles must use two-factor authentication.",
                       "type": "array",
                       "items": { "type": "string" }
                     }
                   }
                 },
                 "login-server": {
-                  "description": "This app is the company's login server too (docs/login-server.md). Not written: off. Variable: UB_AUTH_LOGIN_SERVER.",
+                  "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -681,23 +669,23 @@
                   "additionalProperties": false,
                   "properties": {
                     "issuer": {
-                      "description": "The login server's issuer, where its discovery document is. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_ISSUER.",
+                      "description": "The login server's issuer, where its discovery document is. Required when auth.mode is external.",
                       "type": ["string", "number", "boolean"]
                     },
                     "audience": {
-                      "description": "The tokens must be made for this API. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_AUDIENCE.",
+                      "description": "The tokens must be made for this API. Required when auth.mode is external.",
                       "type": ["string", "number", "boolean"]
                     },
                     "client-id": {
-                      "description": "The frontend's public client at the login server. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_CLIENT_ID.",
+                      "description": "The frontend's public client at the login server. Required when auth.mode is external.",
                       "type": ["string", "number", "boolean"]
                     },
                     "roles-claim": {
-                      "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles. Variable: UB_AUTH_EXTERNAL_ROLES_CLAIM.",
+                      "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles.",
                       "type": ["string", "number", "boolean"]
                     },
                     "scope": {
-                      "description": "What the frontend asks the login server for, e.g. openid email profile. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_SCOPE.",
+                      "description": "What the frontend asks the login server for, e.g. openid email profile. Required when auth.mode is external.",
                       "type": ["string", "number", "boolean"]
                     }
                   }
@@ -711,11 +699,11 @@
                       "additionalProperties": false,
                       "properties": {
                         "client-id": {
-                          "description": "Login with Google: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_GOOGLE_CLIENT_ID.",
+                          "description": "Login with Google: the OAuth client's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "client-secret": {
-                          "description": "Login with Google: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_GOOGLE_CLIENT_SECRET.",
+                          "description": "Login with Google: the OAuth client's secret: ${…}.",
                           "type": ["string", "number", "boolean"]
                         }
                       }
@@ -725,15 +713,15 @@
                       "additionalProperties": false,
                       "properties": {
                         "client-id": {
-                          "description": "Login with Microsoft: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_ID.",
+                          "description": "Login with Microsoft: the OAuth client's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "client-secret": {
-                          "description": "Login with Microsoft: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_SECRET.",
+                          "description": "Login with Microsoft: the OAuth client's secret: ${…}.",
                           "type": ["string", "number", "boolean"]
                         },
                         "tenant": {
-                          "description": "Login with Microsoft: common, consumers, organizations or a tenant id. Required when auth.providers.microsoft.client-id is written. Variable: UB_AUTH_PROVIDERS_MICROSOFT_TENANT.",
+                          "description": "Login with Microsoft: common, consumers, organizations or a tenant id. Required when auth.providers.microsoft.client-id is written.",
                           "type": ["string", "number", "boolean"]
                         }
                       }
@@ -743,11 +731,11 @@
                       "additionalProperties": false,
                       "properties": {
                         "client-id": {
-                          "description": "Login with GitHub: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_GITHUB_CLIENT_ID.",
+                          "description": "Login with GitHub: the OAuth client's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "client-secret": {
-                          "description": "Login with GitHub: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_GITHUB_CLIENT_SECRET.",
+                          "description": "Login with GitHub: the OAuth client's secret: ${…}.",
                           "type": ["string", "number", "boolean"]
                         }
                       }
@@ -757,11 +745,11 @@
                       "additionalProperties": false,
                       "properties": {
                         "client-id": {
-                          "description": "Login with Facebook: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_ID.",
+                          "description": "Login with Facebook: the OAuth client's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "client-secret": {
-                          "description": "Login with Facebook: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_SECRET.",
+                          "description": "Login with Facebook: the OAuth client's secret: ${…}.",
                           "type": ["string", "number", "boolean"]
                         }
                       }
@@ -771,19 +759,19 @@
                       "additionalProperties": false,
                       "properties": {
                         "client-id": {
-                          "description": "Login with Apple: the Services ID. Variable: UB_AUTH_PROVIDERS_APPLE_CLIENT_ID.",
+                          "description": "Login with Apple: the Services ID.",
                           "type": ["string", "number", "boolean"]
                         },
                         "team-id": {
-                          "description": "Login with Apple: the team's id. Variable: UB_AUTH_PROVIDERS_APPLE_TEAM_ID.",
+                          "description": "Login with Apple: the team's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "key-id": {
-                          "description": "Login with Apple: the key's id. Variable: UB_AUTH_PROVIDERS_APPLE_KEY_ID.",
+                          "description": "Login with Apple: the key's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "private-key": {
-                          "description": "Login with Apple: the key's .p8 file, as PEM: ${…}. Variable: UB_AUTH_PROVIDERS_APPLE_PRIVATE_KEY.",
+                          "description": "Login with Apple: the key's .p8 file, as PEM: ${…}.",
                           "type": ["string", "number", "boolean"]
                         }
                       }
@@ -793,19 +781,19 @@
                       "additionalProperties": false,
                       "properties": {
                         "issuer": {
-                          "description": "Login with any OpenID Connect provider: its issuer. Variable: UB_AUTH_PROVIDERS_OIDC_ISSUER.",
+                          "description": "Login with any OpenID Connect provider: its issuer.",
                           "type": ["string", "number", "boolean"]
                         },
                         "client-id": {
-                          "description": "OpenID Connect provider: the client's id. Variable: UB_AUTH_PROVIDERS_OIDC_CLIENT_ID.",
+                          "description": "OpenID Connect provider: the client's id.",
                           "type": ["string", "number", "boolean"]
                         },
                         "client-secret": {
-                          "description": "OpenID Connect provider: the client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET.",
+                          "description": "OpenID Connect provider: the client's secret: ${…}.",
                           "type": ["string", "number", "boolean"]
                         },
                         "name": {
-                          "description": "OpenID Connect provider: the login button's label. Required when auth.providers.oidc.issuer is written. Variable: UB_AUTH_PROVIDERS_OIDC_NAME.",
+                          "description": "OpenID Connect provider: the login button's label. Required when auth.providers.oidc.issuer is written.",
                           "type": ["string", "number", "boolean"]
                         }
                       }
@@ -819,7 +807,7 @@
               "additionalProperties": false,
               "properties": {
                 "from": {
-                  "description": "The sender, e.g. My App <no-reply@example.com>. Required when email.smtp.host is written. Variable: UB_EMAIL_FROM.",
+                  "description": "The sender, e.g. My App <no-reply@example.com>. Required when email.smtp.host is written.",
                   "type": ["string", "number", "boolean"]
                 },
                 "smtp": {
@@ -827,11 +815,11 @@
                   "additionalProperties": false,
                   "properties": {
                     "host": {
-                      "description": "The SMTP server. Not written: emails are written to the log instead. Variable: UB_EMAIL_SMTP_HOST.",
+                      "description": "The SMTP server. Not written: emails are written to the log instead.",
                       "type": ["string", "number", "boolean"]
                     },
                     "port": {
-                      "description": "The SMTP server's port. Required when email.smtp.host is written. Variable: UB_EMAIL_SMTP_PORT.",
+                      "description": "The SMTP server's port. Required when email.smtp.host is written.",
                       "anyOf": [
                         { "type": "integer", "minimum": 0, "maximum": 65535 },
                         { "type": "string", "pattern": "^[0-9]+$" },
@@ -839,15 +827,15 @@
                       ]
                     },
                     "username": {
-                      "description": "The SMTP account. Not written: no login. Variable: UB_EMAIL_SMTP_USERNAME.",
+                      "description": "The SMTP account. Not written: no login.",
                       "type": ["string", "number", "boolean"]
                     },
                     "password": {
-                      "description": "The SMTP account's password: ${…}. Variable: UB_EMAIL_SMTP_PASSWORD.",
+                      "description": "The SMTP account's password: ${…}.",
                       "type": ["string", "number", "boolean"]
                     },
                     "security": {
-                      "description": "starttls (port 587), tls (port 465) or none (e.g. Mailpit). Required when email.smtp.host is written. Variable: UB_EMAIL_SMTP_SECURITY.",
+                      "description": "starttls (port 587), tls (port 465) or none (e.g. Mailpit). Required when email.smtp.host is written.",
                       "anyOf": [{ "enum": ["starttls", "tls", "none"] }, { "type": "string", "pattern": "\\$\\{" }]
                     }
                   }
@@ -859,11 +847,11 @@
               "additionalProperties": false,
               "properties": {
                 "type": {
-                  "description": "Where files go: local (disk) or s3. Required. Variable: UB_STORAGE_TYPE.",
+                  "description": "Where files go: local (disk) or s3. Required.",
                   "anyOf": [{ "enum": ["local", "s3"] }, { "type": "string", "pattern": "\\$\\{" }]
                 },
                 "max-file-size-mb": {
-                  "description": "The largest file accepted, in MB. Required. Variable: UB_STORAGE_MAX_FILE_SIZE_MB.",
+                  "description": "The largest file accepted, in MB. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 1024 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -871,12 +859,12 @@
                   ]
                 },
                 "allowed-types": {
-                  "description": "The content types accepted, e.g. [image/*, application/pdf]. Not written: any. Variable: UB_STORAGE_ALLOWED_TYPES.",
+                  "description": "The content types accepted, e.g. [image/*, application/pdf]. Not written: any.",
                   "type": "array",
                   "items": { "type": "string" }
                 },
                 "public-url": {
-                  "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend. Variable: UB_STORAGE_PUBLIC_URL.",
+                  "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
                   "type": ["string", "number", "boolean"]
                 },
                 "local": {
@@ -884,7 +872,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "path": {
-                      "description": "The folder of the files. Required when storage.type is local. Variable: UB_STORAGE_LOCAL_PATH.",
+                      "description": "The folder of the files. Required when storage.type is local.",
                       "type": ["string", "number", "boolean"]
                     }
                   }
@@ -894,31 +882,31 @@
                   "additionalProperties": false,
                   "properties": {
                     "endpoint": {
-                      "description": "s3: the service's URL. Not written: AWS S3. Variable: UB_STORAGE_S3_ENDPOINT.",
+                      "description": "s3: the service's URL. Not written: AWS S3.",
                       "type": ["string", "number", "boolean"]
                     },
                     "region": {
-                      "description": "The region, e.g. auto, us-east-1. Required when storage.type is s3. Variable: UB_STORAGE_S3_REGION.",
+                      "description": "The region, e.g. auto, us-east-1. Required when storage.type is s3.",
                       "type": ["string", "number", "boolean"]
                     },
                     "bucket": {
-                      "description": "The bucket of private files. Required when storage.type is s3. Variable: UB_STORAGE_S3_BUCKET.",
+                      "description": "The bucket of private files. Required when storage.type is s3.",
                       "type": ["string", "number", "boolean"]
                     },
                     "public-bucket": {
-                      "description": "The bucket of public files. Required when storage.type is s3. Variable: UB_STORAGE_S3_PUBLIC_BUCKET.",
+                      "description": "The bucket of public files. Required when storage.type is s3.",
                       "type": ["string", "number", "boolean"]
                     },
                     "access-key": {
-                      "description": "The access key. Required when storage.type is s3. Variable: UB_STORAGE_S3_ACCESS_KEY.",
+                      "description": "The access key. Required when storage.type is s3.",
                       "type": ["string", "number", "boolean"]
                     },
                     "secret-key": {
-                      "description": "The secret key: ${…}. Required when storage.type is s3. Variable: UB_STORAGE_S3_SECRET_KEY.",
+                      "description": "The secret key: ${…}. Required when storage.type is s3.",
                       "type": ["string", "number", "boolean"]
                     },
                     "path-style": {
-                      "description": "Bucket in the path (most S3 services), not in the host name. Required when storage.type is s3. Variable: UB_STORAGE_S3_PATH_STYLE.",
+                      "description": "Bucket in the path (most S3 services), not in the host name. Required when storage.type is s3.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -926,7 +914,7 @@
                       ]
                     },
                     "create-bucket": {
-                      "description": "s3: create the buckets when they don't exist. Not written: off. Variable: UB_STORAGE_S3_CREATE_BUCKET.",
+                      "description": "s3: create the buckets when they don't exist. Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -942,7 +930,7 @@
               "additionalProperties": false,
               "properties": {
                 "retention-hours": {
-                  "description": "How long events are kept for clients to resume. Required. Variable: UB_REALTIME_RETENTION_HOURS.",
+                  "description": "How long events are kept for clients to resume. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 8760 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -956,7 +944,7 @@
               "additionalProperties": false,
               "properties": {
                 "concurrency": {
-                  "description": "Jobs this instance runs at once. 0: none, and no schedules. Required. Variable: UB_JOBS_CONCURRENCY.",
+                  "description": "Jobs this instance runs at once. 0: none, and no schedules. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 0, "maximum": 100 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -964,7 +952,7 @@
                   ]
                 },
                 "retention-days": {
-                  "description": "Done and failed jobs are deleted after this many days. Required. Variable: UB_JOBS_RETENTION_DAYS.",
+                  "description": "Done and failed jobs are deleted after this many days. Required.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 3650 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -978,7 +966,7 @@
               "additionalProperties": false,
               "properties": {
                 "s3-console": {
-                  "description": "local only: the port of RustFS's console (S3), on this machine. Variable: UB_SERVICES_S3_CONSOLE.",
+                  "description": "local only: the port of RustFS's console (S3), on this machine.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 65535 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -986,7 +974,7 @@
                   ]
                 },
                 "mailpit": {
-                  "description": "local only: the port of Mailpit's page, where this machine's emails are. Variable: UB_SERVICES_MAILPIT.",
+                  "description": "local only: the port of Mailpit's page, where this machine's emails are.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 65535 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -994,7 +982,7 @@
                   ]
                 },
                 "keycloak": {
-                  "description": "local only: the port of Keycloak (unobase compose --profile keycloak), on this machine. Variable: UB_SERVICES_KEYCLOAK.",
+                  "description": "local only: the port of Keycloak (unobase compose --profile keycloak), on this machine.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 65535 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -1002,7 +990,7 @@
                   ]
                 },
                 "admin": {
-                  "description": "local only: the port of The admin backend and its page (unobase admin), on this machine. Variable: UB_SERVICES_ADMIN.",
+                  "description": "local only: the port of The admin backend and its page (unobase admin), on this machine.",
                   "anyOf": [
                     { "type": "integer", "minimum": 1, "maximum": 65535 },
                     { "type": "string", "pattern": "^[0-9]+$" },
@@ -1019,15 +1007,15 @@
         "additionalProperties": false,
         "properties": {
           "app-url": {
-            "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required. Variable: UB_APP_URL.",
+            "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
             "type": ["string", "number", "boolean"]
           },
           "backend-url": {
-            "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required. Variable: UB_BACKEND_URL.",
+            "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required.",
             "type": ["string", "number", "boolean"]
           },
           "cors-origins": {
-            "description": "Frontends on another origin allowed to call the API with the session cookie. Variable: UB_CORS_ORIGINS.",
+            "description": "Frontends on another origin allowed to call the API with the session cookie.",
             "type": "array",
             "items": { "type": "string" }
           },
@@ -1036,7 +1024,7 @@
             "additionalProperties": false,
             "properties": {
               "port": {
-                "description": "The backend's HTTP port. Required. Variable: UB_SERVER_PORT.",
+                "description": "The backend's HTTP port. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 0, "maximum": 65535 },
                   { "type": "string", "pattern": "^[0-9]+$" },
@@ -1050,43 +1038,40 @@
             "additionalProperties": false,
             "properties": {
               "host": {
-                "description": "The database server's host. Required. Variable: UB_DB_HOST.",
+                "description": "The database server's host. Required.",
                 "type": ["string", "number", "boolean"]
               },
               "port": {
-                "description": "The database server's port. Required. Variable: UB_DB_PORT.",
+                "description": "The database server's port. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 0, "maximum": 65535 },
                   { "type": "string", "pattern": "^[0-9]+$" },
                   { "type": "string", "pattern": "\\$\\{" }
                 ]
               },
-              "name": {
-                "description": "The database. Required. Variable: UB_DB_NAME.",
-                "type": ["string", "number", "boolean"]
-              },
+              "name": { "description": "The database. Required.", "type": ["string", "number", "boolean"] },
               "app-user": {
-                "description": "The account the backend runs as (never the owner). Required. Variable: UB_DB_APP_USER.",
+                "description": "The account the backend runs as (never the owner). Required.",
                 "type": ["string", "number", "boolean"]
               },
               "app-password": {
-                "description": "The backend's account's password: ${…}. Required. Variable: UB_DB_APP_PASSWORD.",
+                "description": "The backend's account's password: ${…}. Required.",
                 "type": ["string", "number", "boolean"]
               },
               "migration-user": {
-                "description": "The account migrations run as: the owner of the project's objects. Required. Variable: UB_DB_MIGRATION_USER.",
+                "description": "The account migrations run as: the owner of the project's objects. Required.",
                 "type": ["string", "number", "boolean"]
               },
               "migration-password": {
-                "description": "The migrations' account's password: ${…}. Required. Variable: UB_DB_MIGRATION_PASSWORD.",
+                "description": "The migrations' account's password: ${…}. Required.",
                 "type": ["string", "number", "boolean"]
               },
               "ssl": {
-                "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required. Variable: UB_DB_SSL.",
+                "description": "TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). Required.",
                 "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
               },
               "pool-size": {
-                "description": "Connections the backend keeps open. Required. Variable: UB_DB_POOL_SIZE.",
+                "description": "Connections the backend keeps open. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 1, "maximum": 1000 },
                   { "type": "string", "pattern": "^[0-9]+$" },
@@ -1100,15 +1085,15 @@
             "additionalProperties": false,
             "properties": {
               "mode": {
-                "description": "default: the app has its accounts. external: a login server has them (auth.external). Required. Variable: UB_AUTH_MODE.",
+                "description": "default: the app has its accounts. external: a login server has them (auth.external). Required.",
                 "anyOf": [{ "enum": ["default", "external"] }, { "type": "string", "pattern": "\\$\\{" }]
               },
               "secret": {
-                "description": "Signs the cookies and tokens, at least 32 characters: ${…}. Required when auth.mode is default. Variable: UB_AUTH_SECRET.",
+                "description": "Signs the cookies and tokens, at least 32 characters: ${…}. Required when auth.mode is default.",
                 "type": ["string", "number", "boolean"]
               },
               "cookie-secure": {
-                "description": "HTTPS-only session cookie: false on plain HTTP (this machine). Required when auth.mode is default. Variable: UB_AUTH_COOKIE_SECURE.",
+                "description": "HTTPS-only session cookie: false on plain HTTP (this machine). Required when auth.mode is default.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },
@@ -1116,7 +1101,7 @@
                 ]
               },
               "rate-limit": {
-                "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default. Variable: UB_AUTH_RATE_LIMIT.",
+                "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },
@@ -1124,7 +1109,7 @@
                 ]
               },
               "password-login": {
-                "description": "Email and password login. Required when auth.mode is default. Variable: UB_AUTH_PASSWORD_LOGIN.",
+                "description": "Email and password login. Required when auth.mode is default.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },
@@ -1132,7 +1117,7 @@
                 ]
               },
               "require-verified-email": {
-                "description": "No session before the email address is confirmed. Not written: off. Variable: UB_AUTH_REQUIRE_VERIFIED_EMAIL.",
+                "description": "No session before the email address is confirmed. Not written: off.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },
@@ -1144,7 +1129,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Login with a code sent by email (docs/passwordless.md). Not written: off. Variable: UB_AUTH_EMAIL_LOGIN_ENABLED.",
+                    "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1152,7 +1137,7 @@
                     ]
                   },
                   "signup": {
-                    "description": "An email login for an unknown address creates the account. Required when auth.email-login.enabled is true. Variable: UB_AUTH_EMAIL_LOGIN_SIGNUP.",
+                    "description": "An email login for an unknown address creates the account. Required when auth.email-login.enabled is true.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1166,7 +1151,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Passkeys (docs/passwordless.md). Not written: off. Variable: UB_AUTH_PASSKEYS_ENABLED.",
+                    "description": "Passkeys (docs/passwordless.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1174,11 +1159,11 @@
                     ]
                   },
                   "rp-id": {
-                    "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true. Variable: UB_AUTH_PASSKEYS_RP_ID.",
+                    "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true.",
                     "type": ["string", "number", "boolean"]
                   },
                   "rp-name": {
-                    "description": "The app's name devices show. Required when auth.passkeys.enabled is true. Variable: UB_AUTH_PASSKEYS_RP_NAME.",
+                    "description": "The app's name devices show. Required when auth.passkeys.enabled is true.",
                     "type": ["string", "number", "boolean"]
                   }
                 }
@@ -1188,7 +1173,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Two-factor authentication (docs/two-factor.md). Not written: off. Variable: UB_AUTH_TWO_FACTOR_ENABLED.",
+                    "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1196,18 +1181,18 @@
                     ]
                   },
                   "issuer": {
-                    "description": "The name authenticator apps show. Required when auth.two-factor.enabled is true. Variable: UB_AUTH_TWO_FACTOR_ISSUER.",
+                    "description": "The name authenticator apps show. Required when auth.two-factor.enabled is true.",
                     "type": ["string", "number", "boolean"]
                   },
                   "required-roles": {
-                    "description": "Users with one of these roles must use two-factor authentication. Variable: UB_AUTH_TWO_FACTOR_REQUIRED_ROLES.",
+                    "description": "Users with one of these roles must use two-factor authentication.",
                     "type": "array",
                     "items": { "type": "string" }
                   }
                 }
               },
               "login-server": {
-                "description": "This app is the company's login server too (docs/login-server.md). Not written: off. Variable: UB_AUTH_LOGIN_SERVER.",
+                "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },
@@ -1219,23 +1204,23 @@
                 "additionalProperties": false,
                 "properties": {
                   "issuer": {
-                    "description": "The login server's issuer, where its discovery document is. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_ISSUER.",
+                    "description": "The login server's issuer, where its discovery document is. Required when auth.mode is external.",
                     "type": ["string", "number", "boolean"]
                   },
                   "audience": {
-                    "description": "The tokens must be made for this API. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_AUDIENCE.",
+                    "description": "The tokens must be made for this API. Required when auth.mode is external.",
                     "type": ["string", "number", "boolean"]
                   },
                   "client-id": {
-                    "description": "The frontend's public client at the login server. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_CLIENT_ID.",
+                    "description": "The frontend's public client at the login server. Required when auth.mode is external.",
                     "type": ["string", "number", "boolean"]
                   },
                   "roles-claim": {
-                    "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles. Variable: UB_AUTH_EXTERNAL_ROLES_CLAIM.",
+                    "description": "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles.",
                     "type": ["string", "number", "boolean"]
                   },
                   "scope": {
-                    "description": "What the frontend asks the login server for, e.g. openid email profile. Required when auth.mode is external. Variable: UB_AUTH_EXTERNAL_SCOPE.",
+                    "description": "What the frontend asks the login server for, e.g. openid email profile. Required when auth.mode is external.",
                     "type": ["string", "number", "boolean"]
                   }
                 }
@@ -1249,11 +1234,11 @@
                     "additionalProperties": false,
                     "properties": {
                       "client-id": {
-                        "description": "Login with Google: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_GOOGLE_CLIENT_ID.",
+                        "description": "Login with Google: the OAuth client's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "client-secret": {
-                        "description": "Login with Google: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_GOOGLE_CLIENT_SECRET.",
+                        "description": "Login with Google: the OAuth client's secret: ${…}.",
                         "type": ["string", "number", "boolean"]
                       }
                     }
@@ -1263,15 +1248,15 @@
                     "additionalProperties": false,
                     "properties": {
                       "client-id": {
-                        "description": "Login with Microsoft: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_ID.",
+                        "description": "Login with Microsoft: the OAuth client's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "client-secret": {
-                        "description": "Login with Microsoft: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_SECRET.",
+                        "description": "Login with Microsoft: the OAuth client's secret: ${…}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "tenant": {
-                        "description": "Login with Microsoft: common, consumers, organizations or a tenant id. Required when auth.providers.microsoft.client-id is written. Variable: UB_AUTH_PROVIDERS_MICROSOFT_TENANT.",
+                        "description": "Login with Microsoft: common, consumers, organizations or a tenant id. Required when auth.providers.microsoft.client-id is written.",
                         "type": ["string", "number", "boolean"]
                       }
                     }
@@ -1281,11 +1266,11 @@
                     "additionalProperties": false,
                     "properties": {
                       "client-id": {
-                        "description": "Login with GitHub: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_GITHUB_CLIENT_ID.",
+                        "description": "Login with GitHub: the OAuth client's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "client-secret": {
-                        "description": "Login with GitHub: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_GITHUB_CLIENT_SECRET.",
+                        "description": "Login with GitHub: the OAuth client's secret: ${…}.",
                         "type": ["string", "number", "boolean"]
                       }
                     }
@@ -1295,11 +1280,11 @@
                     "additionalProperties": false,
                     "properties": {
                       "client-id": {
-                        "description": "Login with Facebook: the OAuth client's id. Variable: UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_ID.",
+                        "description": "Login with Facebook: the OAuth client's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "client-secret": {
-                        "description": "Login with Facebook: the OAuth client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_SECRET.",
+                        "description": "Login with Facebook: the OAuth client's secret: ${…}.",
                         "type": ["string", "number", "boolean"]
                       }
                     }
@@ -1309,19 +1294,19 @@
                     "additionalProperties": false,
                     "properties": {
                       "client-id": {
-                        "description": "Login with Apple: the Services ID. Variable: UB_AUTH_PROVIDERS_APPLE_CLIENT_ID.",
+                        "description": "Login with Apple: the Services ID.",
                         "type": ["string", "number", "boolean"]
                       },
                       "team-id": {
-                        "description": "Login with Apple: the team's id. Variable: UB_AUTH_PROVIDERS_APPLE_TEAM_ID.",
+                        "description": "Login with Apple: the team's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "key-id": {
-                        "description": "Login with Apple: the key's id. Variable: UB_AUTH_PROVIDERS_APPLE_KEY_ID.",
+                        "description": "Login with Apple: the key's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "private-key": {
-                        "description": "Login with Apple: the key's .p8 file, as PEM: ${…}. Variable: UB_AUTH_PROVIDERS_APPLE_PRIVATE_KEY.",
+                        "description": "Login with Apple: the key's .p8 file, as PEM: ${…}.",
                         "type": ["string", "number", "boolean"]
                       }
                     }
@@ -1331,19 +1316,19 @@
                     "additionalProperties": false,
                     "properties": {
                       "issuer": {
-                        "description": "Login with any OpenID Connect provider: its issuer. Variable: UB_AUTH_PROVIDERS_OIDC_ISSUER.",
+                        "description": "Login with any OpenID Connect provider: its issuer.",
                         "type": ["string", "number", "boolean"]
                       },
                       "client-id": {
-                        "description": "OpenID Connect provider: the client's id. Variable: UB_AUTH_PROVIDERS_OIDC_CLIENT_ID.",
+                        "description": "OpenID Connect provider: the client's id.",
                         "type": ["string", "number", "boolean"]
                       },
                       "client-secret": {
-                        "description": "OpenID Connect provider: the client's secret: ${…}. Variable: UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET.",
+                        "description": "OpenID Connect provider: the client's secret: ${…}.",
                         "type": ["string", "number", "boolean"]
                       },
                       "name": {
-                        "description": "OpenID Connect provider: the login button's label. Required when auth.providers.oidc.issuer is written. Variable: UB_AUTH_PROVIDERS_OIDC_NAME.",
+                        "description": "OpenID Connect provider: the login button's label. Required when auth.providers.oidc.issuer is written.",
                         "type": ["string", "number", "boolean"]
                       }
                     }
@@ -1357,7 +1342,7 @@
             "additionalProperties": false,
             "properties": {
               "from": {
-                "description": "The sender, e.g. My App <no-reply@example.com>. Required when email.smtp.host is written. Variable: UB_EMAIL_FROM.",
+                "description": "The sender, e.g. My App <no-reply@example.com>. Required when email.smtp.host is written.",
                 "type": ["string", "number", "boolean"]
               },
               "smtp": {
@@ -1365,11 +1350,11 @@
                 "additionalProperties": false,
                 "properties": {
                   "host": {
-                    "description": "The SMTP server. Not written: emails are written to the log instead. Variable: UB_EMAIL_SMTP_HOST.",
+                    "description": "The SMTP server. Not written: emails are written to the log instead.",
                     "type": ["string", "number", "boolean"]
                   },
                   "port": {
-                    "description": "The SMTP server's port. Required when email.smtp.host is written. Variable: UB_EMAIL_SMTP_PORT.",
+                    "description": "The SMTP server's port. Required when email.smtp.host is written.",
                     "anyOf": [
                       { "type": "integer", "minimum": 0, "maximum": 65535 },
                       { "type": "string", "pattern": "^[0-9]+$" },
@@ -1377,15 +1362,15 @@
                     ]
                   },
                   "username": {
-                    "description": "The SMTP account. Not written: no login. Variable: UB_EMAIL_SMTP_USERNAME.",
+                    "description": "The SMTP account. Not written: no login.",
                     "type": ["string", "number", "boolean"]
                   },
                   "password": {
-                    "description": "The SMTP account's password: ${…}. Variable: UB_EMAIL_SMTP_PASSWORD.",
+                    "description": "The SMTP account's password: ${…}.",
                     "type": ["string", "number", "boolean"]
                   },
                   "security": {
-                    "description": "starttls (port 587), tls (port 465) or none (e.g. Mailpit). Required when email.smtp.host is written. Variable: UB_EMAIL_SMTP_SECURITY.",
+                    "description": "starttls (port 587), tls (port 465) or none (e.g. Mailpit). Required when email.smtp.host is written.",
                     "anyOf": [{ "enum": ["starttls", "tls", "none"] }, { "type": "string", "pattern": "\\$\\{" }]
                   }
                 }
@@ -1397,11 +1382,11 @@
             "additionalProperties": false,
             "properties": {
               "type": {
-                "description": "Where files go: local (disk) or s3. Required. Variable: UB_STORAGE_TYPE.",
+                "description": "Where files go: local (disk) or s3. Required.",
                 "anyOf": [{ "enum": ["local", "s3"] }, { "type": "string", "pattern": "\\$\\{" }]
               },
               "max-file-size-mb": {
-                "description": "The largest file accepted, in MB. Required. Variable: UB_STORAGE_MAX_FILE_SIZE_MB.",
+                "description": "The largest file accepted, in MB. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 1, "maximum": 1024 },
                   { "type": "string", "pattern": "^[0-9]+$" },
@@ -1409,12 +1394,12 @@
                 ]
               },
               "allowed-types": {
-                "description": "The content types accepted, e.g. [image/*, application/pdf]. Not written: any. Variable: UB_STORAGE_ALLOWED_TYPES.",
+                "description": "The content types accepted, e.g. [image/*, application/pdf]. Not written: any.",
                 "type": "array",
                 "items": { "type": "string" }
               },
               "public-url": {
-                "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend. Variable: UB_STORAGE_PUBLIC_URL.",
+                "description": "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
                 "type": ["string", "number", "boolean"]
               },
               "local": {
@@ -1422,7 +1407,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "path": {
-                    "description": "The folder of the files. Required when storage.type is local. Variable: UB_STORAGE_LOCAL_PATH.",
+                    "description": "The folder of the files. Required when storage.type is local.",
                     "type": ["string", "number", "boolean"]
                   }
                 }
@@ -1432,31 +1417,31 @@
                 "additionalProperties": false,
                 "properties": {
                   "endpoint": {
-                    "description": "s3: the service's URL. Not written: AWS S3. Variable: UB_STORAGE_S3_ENDPOINT.",
+                    "description": "s3: the service's URL. Not written: AWS S3.",
                     "type": ["string", "number", "boolean"]
                   },
                   "region": {
-                    "description": "The region, e.g. auto, us-east-1. Required when storage.type is s3. Variable: UB_STORAGE_S3_REGION.",
+                    "description": "The region, e.g. auto, us-east-1. Required when storage.type is s3.",
                     "type": ["string", "number", "boolean"]
                   },
                   "bucket": {
-                    "description": "The bucket of private files. Required when storage.type is s3. Variable: UB_STORAGE_S3_BUCKET.",
+                    "description": "The bucket of private files. Required when storage.type is s3.",
                     "type": ["string", "number", "boolean"]
                   },
                   "public-bucket": {
-                    "description": "The bucket of public files. Required when storage.type is s3. Variable: UB_STORAGE_S3_PUBLIC_BUCKET.",
+                    "description": "The bucket of public files. Required when storage.type is s3.",
                     "type": ["string", "number", "boolean"]
                   },
                   "access-key": {
-                    "description": "The access key. Required when storage.type is s3. Variable: UB_STORAGE_S3_ACCESS_KEY.",
+                    "description": "The access key. Required when storage.type is s3.",
                     "type": ["string", "number", "boolean"]
                   },
                   "secret-key": {
-                    "description": "The secret key: ${…}. Required when storage.type is s3. Variable: UB_STORAGE_S3_SECRET_KEY.",
+                    "description": "The secret key: ${…}. Required when storage.type is s3.",
                     "type": ["string", "number", "boolean"]
                   },
                   "path-style": {
-                    "description": "Bucket in the path (most S3 services), not in the host name. Required when storage.type is s3. Variable: UB_STORAGE_S3_PATH_STYLE.",
+                    "description": "Bucket in the path (most S3 services), not in the host name. Required when storage.type is s3.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1464,7 +1449,7 @@
                     ]
                   },
                   "create-bucket": {
-                    "description": "s3: create the buckets when they don't exist. Not written: off. Variable: UB_STORAGE_S3_CREATE_BUCKET.",
+                    "description": "s3: create the buckets when they don't exist. Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1480,7 +1465,7 @@
             "additionalProperties": false,
             "properties": {
               "retention-hours": {
-                "description": "How long events are kept for clients to resume. Required. Variable: UB_REALTIME_RETENTION_HOURS.",
+                "description": "How long events are kept for clients to resume. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 1, "maximum": 8760 },
                   { "type": "string", "pattern": "^[0-9]+$" },
@@ -1494,7 +1479,7 @@
             "additionalProperties": false,
             "properties": {
               "concurrency": {
-                "description": "Jobs this instance runs at once. 0: none, and no schedules. Required. Variable: UB_JOBS_CONCURRENCY.",
+                "description": "Jobs this instance runs at once. 0: none, and no schedules. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 0, "maximum": 100 },
                   { "type": "string", "pattern": "^[0-9]+$" },
@@ -1502,7 +1487,7 @@
                 ]
               },
               "retention-days": {
-                "description": "Done and failed jobs are deleted after this many days. Required. Variable: UB_JOBS_RETENTION_DAYS.",
+                "description": "Done and failed jobs are deleted after this many days. Required.",
                 "anyOf": [
                   { "type": "integer", "minimum": 1, "maximum": 3650 },
                   { "type": "string", "pattern": "^[0-9]+$" },

@@ -10,9 +10,10 @@
  *       host: db.example.com
  *       app-password: ${SHOP_DB_APP_PASSWORD}
  *
- * Each key has one environment variable, by a rule: `UB_` + the key in uppercase, dots and dashes as underscores
- * (`storage.s3.bucket`: `UB_STORAGE_S3_BUCKET`). A variable wins over the file. `${NAME}` and `${NAME:default}` take a
- * value from the environment: secrets, and what the platform gives.
+ * The settings come from the files only. `${NAME}` and `${NAME:default}` take a value from the environment: secrets,
+ * and what the platform gives. Inside the code each key has a name, by a rule: `UB_` + the key in uppercase, dots and
+ * dashes as underscores (`storage.s3.bucket`: `UB_STORAGE_S3_BUCKET`); the environment's own, of that form, are not
+ * read (only `UB_ENV` and `UB_DEV_MODE`).
  *
  * The catalog below lists every setting: the backend reads them, the editor schema and the docs come from it.
  */
@@ -37,7 +38,7 @@ export class ConfigError extends Error {
 export interface Setting {
   /** Its key in unobase.yaml, e.g. `storage.s3.bucket`. */
   key: string;
-  /** `list`: a YAML list in the file; comma-separated in a variable. */
+  /** `list`: a YAML list in the file. */
   type: 'string' | 'boolean' | 'integer' | 'list';
   /** Its allowed values. */
   values?: readonly string[];
@@ -94,7 +95,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   facebook: 'Facebook',
 };
 
-/** Every setting, in the order of the docs. None has a value in the code: unobase.yaml (or a variable) gives it. */
+/** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
   s('app-url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys.", ALWAYS),
   s(
@@ -263,10 +264,10 @@ const BY_VARIABLE = new Map(SETTINGS.map((setting) => [variableName(setting.key)
 /** The setting a variable sets, if any. */
 export const settingOf = (variable: string): Setting | undefined => BY_VARIABLE.get(variable);
 
-/** How messages name a setting: its key and its variable, `storage.s3.bucket (UB_STORAGE_S3_BUCKET)`. */
+/** How messages name a setting: its key, `storage.s3.bucket`. */
 export function label(variable: string): string {
   const setting = BY_VARIABLE.get(variable);
-  return setting ? `${setting.key} (${variable})` : variable;
+  return setting ? setting.key : variable;
 }
 
 /** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
@@ -599,9 +600,22 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
 
 /**
  * The settings the backend gets from its project's unobase.yaml: the app's, with what its environment changes (UB_ENV,
- * local by default; its own file next to it), `${…}` taken from `env`, and where the SQL is (the db/ folder next to the file). The variables still win
- * over them (loadConfig).
+ * local by default; its own file next to it), `${…}` taken from `env`, and where the SQL is (the db/ folder next to
+ * the file).
  */
+/** The only variables the framework reads from the environment, besides the files' `${…}`. */
+export const RUNTIME_VARIABLES = ['UB_ENV', 'UB_DEV_MODE'] as const;
+
+/** Of `env`, what the backend reads itself: which environment, and dev mode. Every setting is the files'. */
+export function runtimeVariables(env: Env): Record<string, string> {
+  const variables: Record<string, string> = {};
+  for (const name of RUNTIME_VARIABLES) {
+    const value = env[name];
+    if (value) variables[name] = value;
+  }
+  return variables;
+}
+
 export function fileSettings(path: string, env: Env): Record<string, string> {
   const project = readProjectFile(path);
   const environment = env['UB_ENV'] || 'local';
@@ -611,7 +625,7 @@ export function fileSettings(path: string, env: Env): Record<string, string> {
 // ---------------------------------------------------------------------------------------------------------------------
 // The editor's schema, the docs' table
 
-/** Every setting as a Markdown table (docs/configuration.md, "Every setting"): key, variable, when required, what. */
+/** Every setting as a Markdown table (docs/configuration.md, "Every setting"): key, when required, what. */
 export function settingsTable(): string {
   const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const rows = SETTINGS.map((setting) => {
@@ -620,12 +634,12 @@ export function settingsTable(): string {
       setting.minimum !== undefined && setting.maximum !== undefined
         ? ` From ${setting.minimum} to ${setting.maximum}.`
         : '';
-    const list = setting.type === 'list' ? ' A list (comma-separated in the variable).' : '';
+    const list = setting.type === 'list' ? ' A list.' : '';
     const required =
       setting.required === undefined ? '' : setting.required === true ? 'Yes' : `When ${setting.required.when}`;
-    return `| \`${setting.key}\` | \`${variableName(setting.key)}\` | ${cell(required)} | ${cell(setting.description + values + range + list)} |`;
+    return `| \`${setting.key}\` | ${cell(required)} | ${cell(setting.description + values + range + list)} |`;
   });
-  return ['| Key | Variable | Required | What |', '|---|---|---|---|', ...rows].join('\n') + '\n';
+  return ['| Key | Required | What |', '|---|---|---|', ...rows].join('\n') + '\n';
 }
 
 /** The JSON schema of unobase.yaml (config.schema.json): what editors complete and check. */
@@ -698,7 +712,7 @@ function blockSchema(local: boolean): Record<string, unknown> {
 function settingSchema(setting: Setting): Record<string, unknown> {
   const placeholder = { type: 'string', pattern: '\\$\\{' };
   const required = requiredWords(setting);
-  const description = `${setting.description}${required ? ` ${required}` : ''} Variable: ${variableName(setting.key)}.`;
+  const description = `${setting.description}${required ? ` ${required}` : ''}`;
   let value: Record<string, unknown>;
   switch (setting.type) {
     case 'boolean':

@@ -7,8 +7,8 @@ import { ConfigError, type Env, ENVIRONMENT_NAME, label } from './settings.ts';
 export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
 /**
- * Unobase settings, read from environment variables (docs/configuration.md): each key of unobase.yaml has its
- * variable (src/settings.ts); createBackend gives the file's as defaults, the variables win.
+ * Unobase settings (docs/configuration.md), by variable: each key of unobase.yaml has its name (src/settings.ts).
+ * createBackend gives the files'; from the environment, only UB_ENV and UB_DEV_MODE.
  */
 /** A provider's OAuth application: from its console. */
 export interface OAuthClient {

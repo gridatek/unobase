@@ -64,8 +64,8 @@ paths:
       operationId: signup
       summary: Create an account and log in
       description: |
-        Also sends the verification email (`/verify-email` page of `UB_APP_URL`). With
-        `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`, no session is started: the answer has no `token` and sets no cookie.
+        Also sends the verification email (`/verify-email` page of `app-url`). When
+        `auth.require-verified-email` is true, no session is started: the answer has no `token` and sets no cookie.
       security: []
       requestBody:
         required: true
@@ -124,7 +124,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: '`email_not_verified`: the right password, but the address is not confirmed yet (only with `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`)'
+          description: '`email_not_verified`: the right password, but the address is not confirmed yet (only when `auth.require-verified-email` is true)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -218,7 +218,7 @@ paths:
     post:
       tags: [auth]
       operationId: emailLogin
-      summary: Sends a login code by email (docs/passwordless.md); only when UB_AUTH_EMAIL_LOGIN_ENABLED=true
+      summary: Sends a login code by email (docs/passwordless.md); only when auth.email-login.enabled is true
       description: >-
         The email has a 6-digit code and a link to the frontend's /email-login?email=…&code=… page. Always 204, whether
         an account has the address or not; at most one email a minute per address; a new code replaces the previous one.
@@ -245,7 +245,7 @@ paths:
     post:
       tags: [auth]
       operationId: verifyEmailLogin
-      summary: Logs in with the code of the email; an unknown address gets its account (unless UB_AUTH_EMAIL_LOGIN_SIGNUP=false)
+      summary: Logs in with the code of the email; an unknown address gets its account (unless auth.email-login.signup is false)
       security: []
       requestBody:
         required: true
@@ -279,7 +279,7 @@ paths:
     post:
       tags: [auth]
       operationId: twoFactorSetup
-      summary: A new authenticator secret for the logged-in user (docs/two-factor.md); only when UB_AUTH_TWO_FACTOR_ENABLED=true
+      summary: A new authenticator secret for the logged-in user (docs/two-factor.md); only when auth.two-factor.enabled is true
       description: >-
         The `otpauth://` URL (for a QR code) and the secret (to type). Nothing is on until `enable` gets a code from it.
         Needs the password when the account has one, else a login less than a day old.
@@ -492,7 +492,7 @@ paths:
     post:
       tags: [auth]
       operationId: passkeyRegisterOptions
-      summary: Starts adding a passkey to the logged-in user (docs/passwordless.md); only when UB_AUTH_PASSKEYS_ENABLED=true
+      summary: Starts adding a passkey to the logged-in user (docs/passwordless.md); only when auth.passkeys.enabled is true
       description: >-
         The options for `navigator.credentials.create()`, and the flow to send back with the device's answer (5
         minutes, once). Needs a confirmed email address and a session less than a day old.
@@ -661,7 +661,7 @@ paths:
     get:
       tags: [auth]
       operationId: listConsents
-      summary: "The login server (UB_AUTH_LOGIN_SERVER): the apps of other companies the user allowed on the consent page"
+      summary: "The login server (auth.login-server): the apps of other companies the user allowed on the consent page"
       responses:
         '200':
           description: The apps, by name
@@ -807,7 +807,7 @@ paths:
       summary: Send a password reset link by email
       description: |
         Always 204, whether an account has this address or not, so the answer reveals nothing. At most one email a
-        minute per account. The link opens the `/reset-password` page of `UB_APP_URL` and lasts 1 hour.
+        minute per account. The link opens the `/reset-password` page of `app-url` and lasts 1 hour.
       security: []
       requestBody:
         required: true
@@ -1008,7 +1008,7 @@ paths:
       operationId: uploadFile
       summary: Upload a file
       description: |
-        At most `UB_STORAGE_MAX_FILE_SIZE_MB` (10 MB by default), of a type `UB_STORAGE_ALLOWED_TYPES` lists (any by
+        At most `storage.max-file-size-mb` (10 MB by default), of a type `storage.allowed-types` lists (any by
         default). With `public=true`, the file goes to the public store: anyone can read it, straight from the storage
         (`<storage URL>/<path>`) or at `GET /storage/public/{path}`.
       requestBody:
@@ -1039,12 +1039,12 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '413':
-          description: '`payload_too_large`: over `UB_STORAGE_MAX_FILE_SIZE_MB`'
+          description: '`payload_too_large`: over `storage.max-file-size-mb`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '415':
-          description: '`unsupported_type`: a content type `UB_STORAGE_ALLOWED_TYPES` does not list'
+          description: '`unsupported_type`: a content type `storage.allowed-types` does not list'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1212,7 +1212,7 @@ components:
         token:
           type: string
           minLength: 1
-          description: The session token, also set as the cookie. Absent with `UB_AUTH_REQUIRE_VERIFIED_EMAIL=true`
+          description: The session token, also set as the cookie. Absent when `auth.require-verified-email` is true
       required: [user]
       additionalProperties: false
 

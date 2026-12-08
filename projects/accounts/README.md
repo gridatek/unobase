@@ -5,7 +5,7 @@ The company's login server (docs/login-server.md): its users log in here for eve
 [`partner`](../partner). An example project, with those and [`company-e2e`](../company-e2e), of apps built together on
 Unobase ([docs/limits.md](../../docs/limits.md)).
 
-- `UB_AUTH_LOGIN_SERVER=true`: it signs the apps' tokens.
+- `auth.login-server: true`: it signs the apps' tokens.
 - **Its page** (`frontend/`): the login page the apps send their users to, the consent page for apps of other
   companies, the apps the user allowed, and for the admins, the users' roles in each app.
 - **Its SQL**: the admins' functions (`unobase/db/functions/R__1_020_admin.sql`); locally, its admin

@@ -2,14 +2,14 @@ import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 
-import { type Env, loadConfig, type UnobaseConfig } from './config.ts';
+import { ConfigError, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { verifyDatabase } from './migrations/check.ts';
-import { fileSettings } from './settings.ts';
+import { fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -101,14 +101,18 @@ const NO_SESSIONS: Sessions = { session: async () => null };
 
 export interface BackendOptions {
   /**
-   * The project's unobase.yaml (docs/configuration.md): the settings of the environment UB_ENV names (local by
-   * default), `${…}` taken from the environment variables. `UB_CONFIG_FILE` wins (a deployment with the file
-   * elsewhere). None: the environment variables only.
+   * The project's unobase.yaml (docs/configuration.md): the app's settings, with what the environment UB_ENV names
+   * (local by default) changes, `${…}` taken from the environment variables. The settings come from the files only.
    */
   config?: string;
-  /** Defaults to `process.env`. A variable wins over the file. */
+  /**
+   * Settings given in code, by variable, over the file's (the admin backend's port); without a file, all of them
+   * (tests).
+   */
+  settings?: Env;
+  /** Where `${…}`, `UB_ENV` and `UB_DEV_MODE` are read: `process.env` by default. No other variable is read. */
   env?: Env;
-  /** Used when neither a variable nor the file sets it: the backend's own files (`UB_OPENAPI_FILE`). */
+  /** Used when the file doesn't set it: the backend's own files (`UB_OPENAPI_FILE`). */
   defaults?: Env;
   /** The backend's pieces, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   pieces?: readonly Piece[];
@@ -174,10 +178,16 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   const pieces = options.pieces ?? [];
   checkPieces(pieces);
   const env = options.env ?? process.env;
-  const file = env['UB_CONFIG_FILE'] || options.config;
+  if (options.config === undefined && options.settings === undefined) {
+    throw new ConfigError(["createBackend: no configuration, config names the project's unobase.yaml"]);
+  }
   const config = loadConfig(
-    env,
-    { ...options.defaults, ...(file ? fileSettings(resolve(file), env) : {}) },
+    runtimeVariables(env),
+    {
+      ...options.defaults,
+      ...(options.config !== undefined ? fileSettings(resolve(options.config), env) : {}),
+      ...options.settings,
+    },
     { auth: pieces.some((piece) => piece.name === 'auth') },
   );
   const db = createDb(config.db);

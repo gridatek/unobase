@@ -116,26 +116,34 @@ export function migrate(project: Project, all = services(project)): void {
 
 /**
  * The two Flyway runs of `unobase migrate`, as the Flyway command line's settings (environment variables): the same as
- * the migrate services of compose.yaml, with the database at its address from this machine (UB_DB_HOST, default
- * localhost, and UB_DB_PORT).
+ * the migrate services of compose.yaml, with the database of the environment UB_ENV names (local by default), as its
+ * backend gets it: the files' settings, their `${…}` from this machine's variables.
  */
 export function flywayRuns(project: Project, frameworkSql: string): Record<string, string>[] {
-  const get = (key: string, fallback?: string) => process.env[key] || project.env[key] || fallback;
-  const environment = get('UB_ENV', 'local')!;
+  const environment = process.env['UB_ENV'] || 'local';
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     // As the backend: the project's own environment needs its seeds folder (docs/configuration.md).
     if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
       throw new CliError(`UB_ENV=${environment}: no ${inFolder(project, 'db', 'seeds', environment)}/ folder`);
     }
   }
+  let settings = project.env;
+  if (environment !== 'local') {
+    try {
+      settings = environmentVariables(project.config, environment, process.env);
+    } catch (e) {
+      throw cliError(e);
+    }
+  }
+  const get = (key: string) => setting(project, key, environment, settings);
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
   const shared = {
-    FLYWAY_URL: `jdbc:postgresql://${setting(project, 'UB_DB_HOST')}:${setting(project, 'UB_DB_PORT')}/${setting(project, 'UB_DB_NAME')}`,
-    FLYWAY_USER: setting(project, 'UB_DB_MIGRATION_USER'),
-    FLYWAY_PASSWORD: setting(project, 'UB_DB_MIGRATION_PASSWORD'),
+    FLYWAY_URL: `jdbc:postgresql://${get('UB_DB_HOST')}:${get('UB_DB_PORT')}/${get('UB_DB_NAME')}`,
+    FLYWAY_USER: get('UB_DB_MIGRATION_USER'),
+    FLYWAY_PASSWORD: get('UB_DB_MIGRATION_PASSWORD'),
     FLYWAY_CREATE_SCHEMAS: 'true',
-    FLYWAY_PLACEHOLDERS_APP_USER: setting(project, 'UB_DB_APP_USER'),
-    FLYWAY_PLACEHOLDERS_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
+    FLYWAY_PLACEHOLDERS_APP_USER: get('UB_DB_APP_USER'),
+    FLYWAY_PLACEHOLDERS_APP_PASSWORD: get('UB_DB_APP_PASSWORD'),
     REDGATE_DISABLE_TELEMETRY: 'true',
   };
   const callbacks = location(frameworkSql, 'callbacks');
@@ -303,9 +311,10 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const result = spawnSync(process.execPath, args, {
     cwd: project.dir,
     stdio: 'inherit',
-    // The local settings, as the backend gets them (the database's among them).
+    // The local settings, as the backend gets them from the files (the database's among them): no UB_ variable of
+    // this machine's.
     env: {
-      ...process.env,
+      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('UB_'))),
       ...project.env,
       // The spec of the project's backend (unobase.yaml's backend, backend/ by default).
       UB_OPENAPI_FILE: join(project.dir, project.config.backend ?? 'backend', 'openapi.yaml'),
@@ -326,15 +335,12 @@ export async function dev(project: Project): Promise<number> {
     throw new CliError(`This project has no backend: no ${backend}/package.json (unobase new backend makes one).`);
   }
   up(project);
-  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), projectEnv(project));
+  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), projectEnv());
 }
 
-/**
- * What a backend started here gets: dev mode on, and the project's unobase.yaml (UB_CONFIG_FILE), whose local
- * environment it reads; this machine's variables win.
- */
-function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  return { UB_DEV_MODE: 'true', UB_CONFIG_FILE: project.configFile, ...extra, ...process.env };
+/** What a backend started here gets: dev mode on. It reads its settings from the project's files itself. */
+function projectEnv(): NodeJS.ProcessEnv {
+  return { UB_DEV_MODE: 'true', ...process.env };
 }
 
 /**
@@ -345,20 +351,23 @@ function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.Pro
  */
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
-  // Like a project's backend, the admin backend reads the project's unobase.yaml (and so finds its db/), and its
-  // own port there: the local environment's services.admin.
+  // Like a project's backend, the admin backend reads the project's unobase.yaml, named as its argument (and so
+  // finds its db/), and its own port there: the local environment's services.admin.
   const port = setting(project, 'UB_SERVICES_ADMIN');
-  const env = projectEnv(project);
+  const env = projectEnv();
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
-    return wait(process.execPath, [main], project.dir, env);
+    return wait(process.execPath, [main, project.configFile], project.dir, env);
   }
   const installed = installedAdmin(project);
-  if (installed) return wait(process.execPath, [installed], project.dir, env);
+  if (installed) return wait(process.execPath, [installed, project.configFile], project.dir, env);
   // Through a shell, where npx is npx.cmd on Windows. npx asks before installing: --yes.
   const pm = projectPackageManager(project.dir);
-  const run = command(pm, 'execute', [`@unobase/admin-backend@${VERSION}`]).replace(/^npx /, 'npx --yes ');
+  const run = command(pm, 'execute', [`@unobase/admin-backend@${VERSION}`, JSON.stringify(project.configFile)]).replace(
+    /^npx /,
+    'npx --yes ',
+  );
   return wait(run, [], project.dir, env, true);
 }
 
@@ -387,10 +396,10 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
 }
 
 /** A database setting: the environment, else the project's local settings (unobase.yaml). */
-function setting(project: Project, key: string): string {
-  const value = process.env[key] || project.env[key];
+function setting(project: Project, key: string, environment = 'local', settings = project.env): string {
+  const value = settings[key];
   if (value) return value;
-  const place = environmentPlace(project.config, 'local', (file) => join(project.unobase, file));
+  const place = environmentPlace(project.config, environment, (file) => join(project.unobase, file));
   throw new CliError(`${label(key)} is empty: see ${place}`);
 }
 
