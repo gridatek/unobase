@@ -97,7 +97,7 @@ Generates the project's backend **once**: then it's the developer's code, and th
 | `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs postgres`, `unobase compose ps`, `unobase compose --profile keycloak up -d` |
 
 - **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its local settings and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own (`unobase dev`).
-- `dev` runs the backend in dev mode; it reads the project's settings itself, its `local` environment, and `UB_` variables win ([configuration.md](configuration.md#who-reads-it)). `admin` does the same for the admin backend, naming the project's file (`UB_CONFIG_FILE`).
+- `dev` runs the backend in dev mode; it reads the project's settings itself, its `local` environment ([configuration.md](configuration.md#who-reads-it)). `admin` does the same for the admin backend, naming the project's file (`UB_CONFIG_FILE`).
 
 ## Creating SQL files
 

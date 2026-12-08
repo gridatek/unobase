@@ -45,7 +45,8 @@ export interface StartOptions extends BackendOptions {
 /** Starts the backend with every piece (or `pieces`), in a Hono app. */
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
   const { configure, ...rest } = options;
-  const backend = await createBackend({ pieces: allPieces(), ...rest });
+  // No file: the settings in code, `env` (the test database's, with each test's).
+  const backend = await createBackend({ pieces: allPieces(), ...rest, settings: rest.settings ?? rest.env ?? {} });
   try {
     const app = new Hono();
     app.use(unobase(backend));

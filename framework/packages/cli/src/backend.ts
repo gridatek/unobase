@@ -399,8 +399,8 @@ import { serve, unobase } from '@unobase/${adapter}';
 ${imports.join('\n')}${imports.length > 0 ? '\n' : ''}${template.imports.join('\n')}
 
 const backend = await createBackend({
-  // The project's configuration (docs/configuration.md): the environment UB_ENV names (local by default), \${…} and
-  // UB_ variables from the environment. Deployed elsewhere: UB_CONFIG_FILE.
+  // The project's configuration (docs/configuration.md): unobase.yaml, with what the environment UB_ENV names (local
+  // by default) changes; \${…} from the environment.
   config: resolve(import.meta.dirname, '../../${p.folder ?? 'unobase'}/unobase.yaml'),
   defaults: {
 ${defaults.map((line) => `    ${line}`).join('\n')}

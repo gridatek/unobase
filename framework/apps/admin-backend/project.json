@@ -10,11 +10,10 @@
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "node --watch src/main.ts",
+        "command": "node --watch src/main.ts ../../../projects/demo/unobase/unobase.yaml",
         "cwd": "framework/apps/admin-backend",
         "env": {
-          "UB_DEV_MODE": "true",
-          "UB_CONFIG_FILE": "../../../projects/demo/unobase/unobase.yaml"
+          "UB_DEV_MODE": "true"
         }
       }
     },

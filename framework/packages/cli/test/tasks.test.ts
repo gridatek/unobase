@@ -66,29 +66,51 @@ test('migrate --flyway: the same two runs as the migrate services, at the databa
   });
 });
 
-test("migrate --flyway: UB_DB_HOST and UB_ENV; the project's own environment needs its seeds folder", () => {
+test("migrate --flyway: UB_ENV's database and seeds, from the files; the project's own environment needs its seeds folder", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-flyway-'));
+  const before = process.env['UB_ENV'];
+  // The environment, from UB_ENV (as the backend).
+  const runs = (env: string, settings: Record<string, string> = {}) => {
+    process.env['UB_ENV'] = env;
+    return flywayRuns(project(settings), '/fw');
+  };
+  const project = (env: Record<string, string>): Project => ({
+    dir,
+    unobase: join(dir, 'unobase'),
+    db: join(dir, 'unobase', 'db'),
+    name: 'p',
+    config: {
+      ...CONFIG,
+      settings: {
+        db: {
+          host: 'db.internal',
+          port: '5432',
+          name: 'shop',
+          'app-user': 'shop_app',
+          'app-password': 'x',
+          'migration-user': 'shop_owner',
+          'migration-password': '${SHOP_OWNER_PASSWORD}',
+        },
+      },
+    },
+    env: { ...ENV, ...env },
+    configFile: join(dir, 'unobase', 'unobase.yaml'),
+  });
   try {
-    const project = (env: Record<string, string>): Project => ({
-      dir,
-      unobase: join(dir, 'unobase'),
-      db: join(dir, 'unobase', 'db'),
-      name: 'p',
-      config: CONFIG,
-      env: { ...ENV, ...env },
-      configFile: join(dir, 'unobase', 'unobase.yaml'),
-    });
-    const [framework, own] = flywayRuns(project({ UB_DB_HOST: 'db.internal', UB_ENV: 'staging' }), '/fw');
-    assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:10302/shop');
+    // Another environment: its database as the files say, ${…} from this machine's variables.
+    process.env['SHOP_OWNER_PASSWORD'] = 'prod-secret';
+    const [framework, own] = runs('staging');
+    assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:5432/shop');
+    assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
     assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/staging$/);
-    assert.throws(() => flywayRuns(project({ UB_ENV: 'qa' }), '/fw'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
+    assert.throws(() => runs('qa'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
-    assert.match(flywayRuns(project({ UB_ENV: 'qa' }), '/fw')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
-    assert.throws(
-      () => flywayRuns(project({ UB_DB_MIGRATION_USER: '' }), '/fw'),
-      /db\.migration-user \(UB_DB_MIGRATION_USER\) is empty/,
-    );
+    assert.match(runs('qa')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
+    assert.throws(() => runs('local', { UB_DB_MIGRATION_USER: '' }), /db\.migration-user is empty/);
   } finally {
+    delete process.env['SHOP_OWNER_PASSWORD'];
+    if (before === undefined) delete process.env['UB_ENV'];
+    else process.env['UB_ENV'] = before;
     rmSync(dir, { recursive: true, force: true });
   }
 });

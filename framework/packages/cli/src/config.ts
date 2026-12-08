@@ -58,8 +58,8 @@ export function readConfig(unobase: string): Config {
 }
 
 /**
- * The local environment's settings, as variables, as the backend gets them: as written, `${…}` from
- * this machine's variables, which win over the file.
+ * The local environment's settings, as variables, as the backend gets them: as written in the files, `${…}` from this
+ * machine's variables.
  */
 export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   try {
@@ -68,9 +68,6 @@ export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.e
       'local',
       env,
     );
-    for (const [name, value] of Object.entries(env)) {
-      if (value && settingOf(name)) settings[name] = value;
-    }
     return settings;
   } catch (e) {
     throw cliError(e);

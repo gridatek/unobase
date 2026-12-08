@@ -70,7 +70,7 @@ export class S3FileStore implements FileStore {
   constructor(config: UnobaseConfig['storage']['s3'], options: { bucket?: string; publicRead?: boolean } = {}) {
     const bucket = options.bucket ?? config.bucket;
     if (!bucket) {
-      throw new Error('UB_STORAGE_S3_BUCKET is required when UB_STORAGE_TYPE=s3');
+      throw new Error('storage.s3.bucket is required with storage.type: s3');
     }
     this.#bucket = bucket;
     this.#publicRead = options.publicRead ?? false;

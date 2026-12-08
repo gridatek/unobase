@@ -2,7 +2,7 @@
 # helpdesk (docs/configuration.md): the app as it runs, every environment's settings. A deployment provides the
 # ${…} variables (unobase config --env production lists them, docs/deployment.md): never a secret in this file.
 # An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml:
-# this machine). A UB_ variable wins over its key, by name: storage.type is UB_STORAGE_TYPE.
+# this machine).
 # One of the company's apps: its users log in on accounts (projects/accounts, docs/login-server.md).
 
 project: helpdesk

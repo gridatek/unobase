@@ -205,8 +205,7 @@ function appYaml(p: NewProject, schema: string, backendDir: string): string {
 # ${p.name} (${DOCS}/configuration.md): the app as it runs, every environment's settings. A deployment provides the
 # \${…} variables (unobase config --env production lists them, ${DOCS}/deployment.md): never a secret in this file.
 # An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this
-# machine). Your editor completes and checks it (the schema above; VS Code: the YAML extension). A UB_ variable wins
-# over its key: storage.s3.bucket is UB_STORAGE_S3_BUCKET.
+# machine). Your editor completes and checks it (the schema above; VS Code: the YAML extension).
 
 project: ${p.name}
 ${

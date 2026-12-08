@@ -103,13 +103,14 @@ jobs:
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
           npx nx build demo-frontend
-          # This run's settings, over unobase.yaml's (a UB_ variable wins over its key): the storage, the frontend's
-          # addresses, and Keycloak as the login provider ("Continue with Keycloak").
-          UB_STORAGE_TYPE=${{ matrix.storage }} UB_BACKEND_URL=$E2E_BACKEND_URL UB_STORAGE_PUBLIC_URL=$E2E_STORAGE_URL \
-            UB_AUTH_PROVIDERS_OIDC_ISSUER=http://localhost:10107/realms/demo UB_AUTH_PROVIDERS_OIDC_CLIENT_ID=demo \
-            UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET=demo_keycloak_local_secret UB_AUTH_PROVIDERS_OIDC_NAME=Keycloak \
-            tools/start-backend.sh projects/demo
-          (UB_BACKEND_URL=$E2E_BACKEND_URL UB_STORAGE_PUBLIC_URL=$E2E_STORAGE_URL UB_PROXY_URL=http://localhost:10101 \
+          # This run's settings, in this machine's unobase-local.yaml: the storage, the frontend's addresses, and
+          # Keycloak as the login provider ("Continue with Keycloak").
+          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend-url=$E2E_BACKEND_URL \
+            storage.public-url=$E2E_STORAGE_URL auth.providers.oidc.issuer=http://localhost:10107/realms/demo \
+            auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
+            auth.providers.oidc.name=Keycloak
+          tools/start-backend.sh projects/demo
+          (BACKEND_URL=$E2E_BACKEND_URL STORAGE_URL=$E2E_STORAGE_URL PROXY_URL=http://localhost:10101 \
             nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10100/ && break; sleep 1; done
           # The frontend serves the deployment's config.json.
@@ -202,18 +203,19 @@ jobs:
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
           npx nx build demo-frontend
-          # External mode, over unobase.yaml's settings (a UB_ variable wins over its key).
-          UB_AUTH_MODE=external UB_AUTH_EXTERNAL_ISSUER=http://localhost:10107/realms/demo UB_AUTH_EXTERNAL_AUDIENCE=demo-api \
-            UB_AUTH_EXTERNAL_CLIENT_ID=demo-web UB_AUTH_EXTERNAL_ROLES_CLAIM=realm_access.roles \
-            UB_AUTH_EXTERNAL_SCOPE="openid email profile" tools/start-backend.sh projects/demo
+          # External mode, in this machine's unobase-local.yaml.
+          node tools/set-local.ts projects/demo auth.mode=external auth.external.issuer=http://localhost:10107/realms/demo \
+            auth.external.audience=demo-api auth.external.client-id=demo-web auth.external.roles-claim=realm_access.roles \
+            "auth.external.scope=openid email profile"
+          tools/start-backend.sh projects/demo
           grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo" "$RUNNER_TEMP/demo-backend.log"
           curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
           # Default mode's endpoints are off.
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:10101/auth/login)" = 404
           # The app, and the same frontend as a second app of the company, with its own client at Keycloak (demo-two).
-          (UB_PROXY_URL=http://localhost:10101 nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 \
+          (PROXY_URL=http://localhost:10101 nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 \
             > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
-          (UB_PROXY_URL=http://localhost:10101 UB_AUTH_EXTERNAL_CLIENT_ID=demo-two \
+          (PROXY_URL=http://localhost:10101 AUTH_CLIENT_ID=demo-two \
             nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10108 > "$RUNNER_TEMP/demo-second-app.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10108/ && break; sleep 1; done
           curl -fsS http://localhost:10108/config.json | tee /dev/stderr | grep -F '"authClientId":"demo-two"'
@@ -270,7 +272,8 @@ jobs:
         run: |
           npx unobase -C projects/accounts up
           # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
-          UB_AUTH_RATE_LIMIT=false tools/start-backend.sh projects/accounts
+          node tools/set-local.ts projects/accounts auth.rate-limit=false
+          tools/start-backend.sh projects/accounts
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 
       - name: Start the shop, the helpdesk and the partner, in external mode, logging in at accounts
@@ -291,7 +294,7 @@ jobs:
           npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
           for p in accounts:2 shop:3 helpdesk:4 partner:5; do
             name=${p%%:*}; n=${p##*:}
-            (UB_BACKEND_URL=http://localhost:10${n}01 \
+            (BACKEND_URL=http://localhost:10${n}01 \
               nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser 10${n}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
           done
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10500/ && break; sleep 1; done
@@ -398,9 +401,13 @@ jobs:
           cd ../..
           npm install --no-audit --no-fund
           (cd projects/ci-app/backend-rpc && npx tsc -p tsconfig.json)
-          # Its own port; the rest is the project's configuration, from unobase.yaml (it reads it, as nx serve does).
-          port=$(( $(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]') + 50 ))
-          (cd projects/ci-app/backend-rpc && UB_SERVER_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
+          # Its own port: server.port a ${NAME} of the project's, the first backend's by default; the rest is the
+          # project's configuration, from unobase.yaml (it reads it, as nx serve does).
+          main=$(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]')
+          echo "CI_APP_PORT=$main" >> "$GITHUB_ENV"
+          node tools/set-local.ts projects/ci-app "server.port=\${CI_APP_BACKEND_PORT:$main}"
+          port=$(( main + 50 ))
+          (cd projects/ci-app/backend-rpc && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
           grep -q 'pieces: rpc' "$RUNNER_TEMP/backend-rpc.log"
@@ -414,7 +421,7 @@ jobs:
       - name: Backends in Express, Fastify and NestJS (unobase new backend --framework), on the same database
         run: |
           set -euo pipefail
-          base=$(( $(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]') + 51 ))
+          base=$(( CI_APP_PORT + 51 ))
           for framework in express fastify nestjs; do
             (cd projects/ci-app && npx unobase new backend --framework $framework --with auth,rpc --dir backend-$framework)
           done
@@ -449,7 +456,7 @@ jobs:
             port=$base; base=$(( base + 1 ))
             dir=projects/ci-app/backend-$framework
             (cd $dir && npx tsc -p tsconfig.json)
-            (cd $dir && UB_SERVER_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-$framework.log" 2>&1 &)
+            (cd $dir && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-$framework.log" 2>&1 &)
             for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
             cat "$RUNNER_TEMP/backend-$framework.log"
             grep -q 'pieces: auth, rpc' "$RUNNER_TEMP/backend-$framework.log"

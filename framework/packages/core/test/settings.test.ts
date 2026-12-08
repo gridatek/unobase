@@ -18,6 +18,7 @@ import {
   placeholders,
   type ProjectFile,
   requiredWords,
+  runtimeVariables,
   SETTINGS,
   variableName,
 } from '../src/settings.ts';
@@ -159,8 +160,8 @@ environments:
   assert.deepEqual(
     problems(() => environmentVariables(shop, 'production', { SHOP_SECRET: 's' })),
     [
-      'db.app-password (UB_DB_APP_PASSWORD): ${SHOP_DB_PASSWORD} is not set (environments.production in unobase.yaml)',
-      'db.migration-password (UB_DB_MIGRATION_PASSWORD): ${SHOP_DB_OWNER_PASSWORD} is not set (environments.production in unobase.yaml)',
+      'db.app-password: ${SHOP_DB_PASSWORD} is not set (environments.production in unobase.yaml)',
+      'db.migration-password: ${SHOP_DB_OWNER_PASSWORD} is not set (environments.production in unobase.yaml)',
     ],
   );
   // Left as written: a deployment's check.
@@ -375,7 +376,7 @@ environments:
   ]);
 });
 
-test('the backend reads its environment from the file; a variable wins', () => {
+test('the backend reads its environment from the file; of the variables, only UB_ENV, UB_DEV_MODE and the ${…}', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-settings-'));
   try {
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'staging'), { recursive: true });
@@ -457,17 +458,21 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
       SHOP_AUTH_SECRET: 'a-staging-secret-of-at-least-32-characters',
       UB_SERVER_PORT: '9100',
     };
-    const deployed = loadConfig(env, fileSettings(file, env));
+    const deployed = loadConfig(runtimeVariables(env), fileSettings(file, env));
     assert.equal(deployed.environment, 'staging');
-    assert.equal(deployed.port, 9100, 'the variable wins over the file');
+    assert.notEqual(deployed.port, 9100, "a setting's variable is not read");
+    assert.deepEqual(runtimeVariables({ ...env, UB_DEV_MODE: 'true', UB_DB_HOST: 'x' }), {
+      UB_ENV: 'staging',
+      UB_DEV_MODE: 'true',
+    });
     assert.equal(deployed.db.host, 'db.example.com');
     assert.equal(deployed.db.password, 'secret');
     assert.equal(deployed.auth.twoFactor, null, "local's settings are local's only");
     assert.deepEqual(
       problems(() => fileSettings(file, { UB_ENV: 'staging' })),
       [
-        'db.app-password (UB_DB_APP_PASSWORD): ${SHOP_DB_PASSWORD} is not set (unobase-staging.yaml)',
-        'auth.secret (UB_AUTH_SECRET): ${SHOP_AUTH_SECRET} is not set (unobase-staging.yaml)',
+        'db.app-password: ${SHOP_DB_PASSWORD} is not set (unobase-staging.yaml)',
+        'auth.secret: ${SHOP_AUTH_SECRET} is not set (unobase-staging.yaml)',
       ],
     );
     // Both places: one only.
@@ -483,17 +488,17 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
   }
 });
 
-test('the schema: every setting, by section, with its variable', () => {
+test('the schema: every setting, by section', () => {
   const schema = configSchema() as { properties: { environments: { additionalProperties: Record<string, any> } } };
   const block = schema.properties.environments.additionalProperties;
   const bucket = block['properties'].storage.properties.s3.properties.bucket;
-  assert.match(bucket.description, /Variable: UB_STORAGE_S3_BUCKET\./);
+  assert.doesNotMatch(bucket.description, /UB_/, 'no variable: the files only');
   assert.deepEqual(Object.keys(block['properties'].auth.properties.passkeys.properties), [
     'enabled',
     'rp-id',
     'rp-name',
   ]);
-  assert.match(block['properties'].db.properties.ssl.description, /Required\. Variable: UB_DB_SSL\.$/);
+  assert.match(block['properties'].db.properties.ssl.description, /Required\.$/);
   assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');
   // The local services: in local only.
   assert.equal(block['properties'].services, undefined);
@@ -521,8 +526,8 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
   assert.deepEqual(
     problems(() => loadConfig({ ...required, UB_DB_SSL: 'on', UB_DB_POOL_SIZE: '0' })),
     [
-      'db.ssl (UB_DB_SSL) must be one of disable, require, verify-full, got: on',
-      'db.pool-size (UB_DB_POOL_SIZE) must be a number of connections (1 to 1000), got: 0',
+      'db.ssl must be one of disable, require, verify-full, got: on',
+      'db.pool-size must be a number of connections (1 to 1000), got: 0',
     ],
   );
 });

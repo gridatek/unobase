@@ -259,7 +259,7 @@ export class App implements OnInit {
         this.password(),
       );
       if (signup.token === undefined) {
-        // The backend requires a confirmed address before the first login (UB_AUTH_REQUIRE_VERIFIED_EMAIL).
+        // The backend requires a confirmed address before the first login (auth.require-verified-email).
         this.notice.set(
           'Account created: open the link we sent you by email, then log in.',
         );

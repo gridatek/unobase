@@ -25,7 +25,7 @@ import {
 
 const config = (text: string): Config => checkProjectFile(parseProjectText(text), 'unobase.yaml');
 
-test("local: what the backend gets, this machine's variables winning; the services' ports", () => {
+test("local: what the backend gets, from the files only; the services' ports", () => {
   const shop = config(`
 project: shop
 environments:
@@ -48,7 +48,7 @@ environments:
   const local = localSettings(shop, { UB_STORAGE_TYPE: 'local', UB_ENV: 'staging', OTHER: 'x' });
   assert.equal(local['UB_DB_PORT'], '10302');
   assert.equal(local['UB_DB_APP_PASSWORD'], 'from-default');
-  assert.equal(local['UB_STORAGE_TYPE'], 'local', 'the variable wins');
+  assert.equal(local['UB_STORAGE_TYPE'], 's3', 'as written: a variable of a setting is not read');
   assert.equal(local['UB_ENV'], undefined, 'not a setting');
   assert.equal(local['OTHER'], undefined);
   // No local block: nothing made up.

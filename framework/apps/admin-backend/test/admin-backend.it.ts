@@ -1,37 +1,54 @@
 /**
- * The admin backend (docs/admin.md): src/main.ts started as it runs, on a test database with the demo's settings, in
- * dev mode and outside it. Needs Docker.
+ * The admin backend (docs/admin.md): src/main.ts started as it runs, with a project's unobase.yaml (the demo's SQL, the
+ * test database), in dev mode and outside it. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { settingOf } from '@unobase/core/settings';
 import { type Database, startDatabase } from '@unobase/testing';
+import { stringify } from 'yaml';
 
 const DEV = 18108;
 const PROD = 18109;
 let db: Database;
 const servers: ChildProcess[] = [];
+const folders: string[] = [];
 
 /**
- * Starts the admin backend on this port, as nx serve does: the demo's unobase.yaml (UB_CONFIG_FILE), the test
- * database's address and accounts winning over it.
+ * A project's folder for the test: its unobase.yaml, its unobase-local.yaml with these settings (by variable; this
+ * machine's, services.admin among them), a copy of the demo's db/ next to them.
  */
+function projectFolder(variables: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-admin-'));
+  folders.push(dir);
+  const settings: Record<string, unknown> = {};
+  for (const [variable, value] of Object.entries(variables)) {
+    const key = settingOf(variable)?.key;
+    if (!key) continue;
+    const parts = key.split('.');
+    let node = settings;
+    for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
+    node[parts.at(-1)!] = value;
+  }
+  writeFileSync(join(dir, 'unobase.yaml'), 'project: demo\n');
+  writeFileSync(join(dir, 'unobase-local.yaml'), stringify(settings));
+  cpSync(join(import.meta.dirname, '../../../../projects/demo/unobase/db'), join(dir, 'db'), { recursive: true });
+  return dir;
+}
+
+/** Starts the admin backend on this port, as unobase admin does: a project's unobase.yaml, the test database's. */
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';
-  const demo = join(import.meta.dirname, '../../../../projects/demo');
-  const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts')], {
-    env: {
-      ...process.env,
-      ...db.env(),
-      UB_CONFIG_FILE: join(demo, 'unobase', 'unobase.yaml'),
-      UB_SERVICES_ADMIN: String(port),
-      UB_DEV_MODE: String(devMode),
-      UB_JOBS_CONCURRENCY: '0',
-    },
+  const dir = projectFolder({ ...db.env(), UB_SERVICES_ADMIN: String(port), UB_JOBS_CONCURRENCY: '0' });
+  const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), join(dir, 'unobase.yaml')], {
+    env: { ...process.env, UB_DEV_MODE: String(devMode) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   servers.push(server);
@@ -65,6 +82,7 @@ after(async () => {
     }
   }
   await db?.stop();
+  for (const dir of folders) rmSync(dir, { recursive: true, force: true });
 });
 
 const at = (port: number, path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${path}`, init);

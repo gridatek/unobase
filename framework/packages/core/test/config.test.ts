@@ -50,7 +50,7 @@ test('every value from the settings: none in the code', () => {
   assert.equal(config.storage.s3.region, '', 's3 unused: not required');
 });
 
-test("environment variables win over the file's settings; empty counts as unset", () => {
+test("loadConfig: its variables over its defaults (the backend's: UB_ENV and UB_DEV_MODE); empty counts as unset", () => {
   const config = loadConfig(
     { ...REQUIRED, UB_SERVER_PORT: '10101', UB_DB_PORT: '', UB_ENV: 'staging' },
     { UB_SERVER_PORT: '9999', UB_DB_PORT: '10102', UB_DB_LOCATION: '../db' },
@@ -94,7 +94,7 @@ test("a project's own environment: any lowercase name with a db/seeds/<name> fol
     assert.equal(loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: 'qa-eu' }).environment, 'qa-eu');
     // Treated like staging or production, not local: turning the login limit off warns.
     const qa = loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: 'qa-eu', UB_AUTH_RATE_LIMIT: 'false' });
-    assert.ok(qa.warnings.some((w) => w.startsWith('auth.rate-limit (UB_AUTH_RATE_LIMIT) false')));
+    assert.ok(qa.warnings.some((w) => w.startsWith('auth.rate-limit false')));
     for (const name of ['Prod', 'qa_eu', '../x', 'shared']) {
       assert.throws(
         () => loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: name }),
@@ -120,8 +120,8 @@ test('background jobs: concurrency and retention, with their limits', () => {
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'jobs.concurrency (UB_JOBS_CONCURRENCY) must be a number of jobs (0 to 100), got: -1',
-        'jobs.retention-days (UB_JOBS_RETENTION_DAYS) must be a number of days (1 to 3650), got: 0',
+        'jobs.concurrency must be a number of jobs (0 to 100), got: -1',
+        'jobs.retention-days must be a number of days (1 to 3650), got: 0',
       ]);
       return true;
     },
@@ -140,9 +140,9 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
         [
-          'email.smtp.security (UB_EMAIL_SMTP_SECURITY) is required',
-          'email.from (UB_EMAIL_FROM) is required',
-          'email.smtp.port (UB_EMAIL_SMTP_PORT) is required',
+          'email.smtp.security is required',
+          'email.from is required',
+          'email.smtp.port is required',
         ].join(' | '),
   );
   const smtp = {
@@ -163,8 +163,8 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'email.smtp.security (UB_EMAIL_SMTP_SECURITY) must be one of starttls, tls, none, got: ssl',
-        'email.from (UB_EMAIL_FROM) is required',
+        'email.smtp.security must be one of starttls, tls, none, got: ssl',
+        'email.from is required',
       ]);
       return true;
     },
@@ -201,10 +201,10 @@ test('storage: upload limits, and the public bucket', () => {
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'storage.allowed-types (UB_STORAGE_ALLOWED_TYPES): "image" is not a content type (type/subtype or type/*)',
-        'storage.allowed-types (UB_STORAGE_ALLOWED_TYPES): "*/*" is not a content type (type/subtype or type/*)',
-        'storage.allowed-types (UB_STORAGE_ALLOWED_TYPES): ".pdf" is not a content type (type/subtype or type/*)',
-        'storage.max-file-size-mb (UB_STORAGE_MAX_FILE_SIZE_MB) must be a number of MB (1 to 1024), got: 0',
+        'storage.allowed-types: "image" is not a content type (type/subtype or type/*)',
+        'storage.allowed-types: "*/*" is not a content type (type/subtype or type/*)',
+        'storage.allowed-types: ".pdf" is not a content type (type/subtype or type/*)',
+        'storage.max-file-size-mb must be a number of MB (1 to 1024), got: 0',
       ]);
       return true;
     },
@@ -225,7 +225,7 @@ test('allowed content types: exact, type/*, parameters ignored, any when empty',
 test('the auth secret: at least 32 characters', () => {
   assert.throws(
     () => loadConfig({ ...REQUIRED, UB_AUTH_SECRET: 'short' }),
-    /auth\.secret \(UB_AUTH_SECRET\) must have at least 32 characters/,
+    /auth\.secret must have at least 32 characters/,
   );
 });
 
@@ -235,26 +235,26 @@ test('every problem is listed at once: each value not given, named (the code has
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'storage.type (UB_STORAGE_TYPE) must be local or s3, got: ftp',
-        'app-url (UB_APP_URL) is required',
-        'backend-url (UB_BACKEND_URL) is required',
-        'auth.mode (UB_AUTH_MODE) is required',
-        'auth.password-login (UB_AUTH_PASSWORD_LOGIN) is required',
-        'auth.secret (UB_AUTH_SECRET) is required',
-        'auth.rate-limit (UB_AUTH_RATE_LIMIT) is required',
-        'db.ssl (UB_DB_SSL) is required',
-        'server.port (UB_SERVER_PORT) is required',
-        'db.host (UB_DB_HOST) is required',
-        'db.port (UB_DB_PORT) must be a port number, got: abc',
-        'db.name (UB_DB_NAME) is required',
-        'db.app-user (UB_DB_APP_USER) is required',
-        'db.app-password (UB_DB_APP_PASSWORD) is required',
-        'db.pool-size (UB_DB_POOL_SIZE) is required',
-        'auth.cookie-secure (UB_AUTH_COOKIE_SECURE) must be true or false, got: yes',
-        'realtime.retention-hours (UB_REALTIME_RETENTION_HOURS) is required',
-        'jobs.concurrency (UB_JOBS_CONCURRENCY) is required',
-        'jobs.retention-days (UB_JOBS_RETENTION_DAYS) is required',
-        'storage.max-file-size-mb (UB_STORAGE_MAX_FILE_SIZE_MB) is required',
+        'storage.type must be local or s3, got: ftp',
+        'app-url is required',
+        'backend-url is required',
+        'auth.mode is required',
+        'auth.password-login is required',
+        'auth.secret is required',
+        'auth.rate-limit is required',
+        'db.ssl is required',
+        'server.port is required',
+        'db.host is required',
+        'db.port must be a port number, got: abc',
+        'db.name is required',
+        'db.app-user is required',
+        'db.app-password is required',
+        'db.pool-size is required',
+        'auth.cookie-secure must be true or false, got: yes',
+        'realtime.retention-hours is required',
+        'jobs.concurrency is required',
+        'jobs.retention-days is required',
+        'storage.max-file-size-mb is required',
       ]);
       return true;
     },
@@ -267,12 +267,12 @@ test('s3 storage requires its bucket and keys', () => {
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'storage.s3.bucket (UB_STORAGE_S3_BUCKET) is required',
-        'storage.s3.region (UB_STORAGE_S3_REGION) is required',
-        'storage.s3.public-bucket (UB_STORAGE_S3_PUBLIC_BUCKET) is required',
-        'storage.s3.access-key (UB_STORAGE_S3_ACCESS_KEY) is required',
-        'storage.s3.secret-key (UB_STORAGE_S3_SECRET_KEY) is required',
-        'storage.s3.path-style (UB_STORAGE_S3_PATH_STYLE) is required',
+        'storage.s3.bucket is required',
+        'storage.s3.region is required',
+        'storage.s3.public-bucket is required',
+        'storage.s3.access-key is required',
+        'storage.s3.secret-key is required',
+        'storage.s3.path-style is required',
       ]);
       return true;
     },
@@ -304,7 +304,7 @@ test('the app URL, for the links in emails: http(s), no trailing slash; verified
       (e: unknown) => {
         assert.ok(e instanceof ConfigError);
         assert.deepEqual(e.problems, [
-          `app-url (UB_APP_URL) must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
+          `app-url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
         ]);
         return true;
       },
@@ -357,12 +357,12 @@ test('login providers: on when their settings are set, all of them required; pas
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'backend-url (UB_BACKEND_URL) must be an http(s) URL without a trailing slash, got: https://api.example.com/',
-        'auth.providers.github.client-secret (UB_AUTH_PROVIDERS_GITHUB_CLIENT_SECRET) is required',
-        'auth.providers.oidc.client-id (UB_AUTH_PROVIDERS_OIDC_CLIENT_ID) is required',
-        'auth.providers.oidc.client-secret (UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET) is required',
-        'auth.providers.oidc.issuer (UB_AUTH_PROVIDERS_OIDC_ISSUER) must be an http(s) URL without a trailing slash, got: https://sso.example.com/',
-        'auth.providers.oidc.name (UB_AUTH_PROVIDERS_OIDC_NAME) is required',
+        'backend-url must be an http(s) URL without a trailing slash, got: https://api.example.com/',
+        'auth.providers.github.client-secret is required',
+        'auth.providers.oidc.client-id is required',
+        'auth.providers.oidc.client-secret is required',
+        'auth.providers.oidc.issuer must be an http(s) URL without a trailing slash, got: https://sso.example.com/',
+        'auth.providers.oidc.name is required',
       ]);
       return true;
     },
@@ -372,7 +372,7 @@ test('login providers: on when their settings are set, all of them required; pas
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
-        'auth.password-login (UB_AUTH_PASSWORD_LOGIN) false needs another way to log in: a login provider (docs/social-login.md) or ' +
+        'auth.password-login false needs another way to log in: a login provider (docs/social-login.md) or ' +
           'auth.email-login.enabled (docs/passwordless.md)',
   );
   // Email login alone is enough.
@@ -393,8 +393,8 @@ test('passkeys (docs/passwordless.md): off when not written; the RP ID is the ap
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
         [
-          'auth.passkeys.rp-id (UB_AUTH_PASSKEYS_RP_ID) is required',
-          'auth.passkeys.rp-name (UB_AUTH_PASSKEYS_RP_NAME) is required',
+          'auth.passkeys.rp-id is required',
+          'auth.passkeys.rp-name is required',
         ].join(' | '),
   );
   const passkeys = { ...REQUIRED, UB_AUTH_PASSKEYS_ENABLED: 'true', UB_AUTH_PASSKEYS_RP_NAME: 'App' };
@@ -422,7 +422,7 @@ test('passkeys (docs/passwordless.md): off when not written; the RP ID is the ap
       (e: unknown) =>
         e instanceof ConfigError &&
         e.problems[0] ===
-          `auth.passkeys.rp-id (UB_AUTH_PASSKEYS_RP_ID) must be the host of app-url or a parent domain of it, got: ${rpId}`,
+          `auth.passkeys.rp-id must be the host of app-url or a parent domain of it, got: ${rpId}`,
     );
   }
 });
@@ -432,7 +432,7 @@ test('two-factor (docs/two-factor.md): off when not written; its issuer; the req
   assert.throws(
     () => loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR_ENABLED: 'true' }),
     (e: unknown) =>
-      e instanceof ConfigError && e.problems[0] === 'auth.two-factor.issuer (UB_AUTH_TWO_FACTOR_ISSUER) is required',
+      e instanceof ConfigError && e.problems[0] === 'auth.two-factor.issuer is required',
   );
   assert.deepEqual(
     loadConfig({
@@ -448,7 +448,7 @@ test('two-factor (docs/two-factor.md): off when not written; its issuer; the req
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
-        'auth.two-factor.required-roles (UB_AUTH_TWO_FACTOR_REQUIRED_ROLES) needs auth.two-factor.enabled',
+        'auth.two-factor.required-roles needs auth.two-factor.enabled',
   );
 });
 
@@ -493,23 +493,23 @@ test('external mode (docs/external-auth.md): its settings required; default mode
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
         [
-          'auth.external.issuer (UB_AUTH_EXTERNAL_ISSUER) must be an http(s) URL without a trailing slash, got: https://login.example.com/',
-          'auth.external.audience (UB_AUTH_EXTERNAL_AUDIENCE) is required',
-          'auth.external.client-id (UB_AUTH_EXTERNAL_CLIENT_ID) is required',
-          'auth.external.scope (UB_AUTH_EXTERNAL_SCOPE) is required',
+          'auth.external.issuer must be an http(s) URL without a trailing slash, got: https://login.example.com/',
+          'auth.external.audience is required',
+          'auth.external.client-id is required',
+          'auth.external.scope is required',
         ].join(' | '),
   );
   assert.throws(
     () => loadConfig({ ...REQUIRED, UB_AUTH_MODE: 'keycloak' }),
     (e: unknown) =>
       e instanceof ConfigError &&
-      e.problems[0] === 'auth.mode (UB_AUTH_MODE) must be one of default, external, got: keycloak',
+      e.problems[0] === 'auth.mode must be one of default, external, got: keycloak',
   );
   assert.throws(
     () => loadConfig({ ...REQUIRED, UB_AUTH_EXTERNAL_AUDIENCE: 'shop-api' }),
     (e: unknown) =>
       e instanceof ConfigError &&
-      e.problems[0] === 'auth.external.audience (UB_AUTH_EXTERNAL_AUDIENCE) needs auth.mode: external',
+      e.problems[0] === 'auth.external.audience needs auth.mode: external',
   );
 
   // UB_AUTH_EXTERNAL_SCOPE: spaces tidied, openid required; the login server is default mode's.
@@ -530,8 +530,8 @@ test('external mode (docs/external-auth.md): its settings required; default mode
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
         [
-          'auth.external.scope (UB_AUTH_EXTERNAL_SCOPE) must include openid, got: email',
-          'auth.login-server (UB_AUTH_LOGIN_SERVER) needs default mode: the login server has its own accounts',
+          'auth.external.scope must include openid, got: email',
+          'auth.login-server needs default mode: the login server has its own accounts',
         ].join(' | '),
   );
   assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_LOGIN_SERVER: 'true' }).auth.loginServer, true);
@@ -543,5 +543,5 @@ test('auth.rate-limit: as written; off warns outside local', () => {
   assert.equal(off.auth.rateLimit, false);
   assert.ok(!off.warnings.some((w) => w.includes('UB_AUTH_RATE_LIMIT')), 'local: no warning');
   const staging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', UB_AUTH_RATE_LIMIT: 'false' });
-  assert.ok(staging.warnings.some((w) => w.includes('auth.rate-limit (UB_AUTH_RATE_LIMIT) false')));
+  assert.ok(staging.warnings.some((w) => w.includes('auth.rate-limit false')));
 });
