@@ -2,11 +2,15 @@
   "name": "accounts-unobase",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
-  "tags": [
-    "project:accounts",
-    "type:unobase"
-  ],
+  "tags": ["project:accounts", "type:unobase"],
   "targets": {
+    "env": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx unobase env",
+        "cwd": "projects/accounts"
+      }
+    },
     "up": {
       "executor": "nx:run-commands",
       "options": {

@@ -48,15 +48,19 @@ test('creates the file in the project, once per name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
     mkdirSync(join(dir, 'unobase', 'db', 'migrations'), { recursive: true });
-    writeFileSync(join(dir, 'unobase', 'compose.yaml'), 'services: {}\n');
+    writeFileSync(join(dir, 'unobase', 'unobase.yaml'), 'project: shop\nports: 10300\n');
     writeFileSync(join(dir, 'unobase', 'db', 'migrations', 'V1__create_auth.sql'), '');
     const project = loadProject(dir);
 
     assert.equal(createFile(project, 'migration', 'add invoices'), 'unobase/db/migrations/V2__add_invoices.sql');
     assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- Add invoices\./);
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
-    // A missing folder is created.
+    // A missing folder is created; a new environment is added to unobase.yaml, so the two still match.
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'unobase/db/seeds/staging/R__4_010_admins.sql');
+    assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^environments:\n {2}staging: \{\}$/m);
+    assert.deepEqual(Object.keys(loadProject(dir).config.environments), ['staging']);
+    createFile(loadProject(dir), 'seed', 'more admins', 'staging');
+    assert.equal(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8').split('staging:').length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

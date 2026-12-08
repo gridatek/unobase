@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
+# The demo's settings (docs/configuration.md): the one file to edit. Committed: never a secret in it.
+# For this machine, unobase works out the rest from the name and the ports, and writes unobase/.env (gitignored), which
+# the backend and Docker read: every unobase command rewrites it. Every value is read as written, as text.
+
+project: demo
+# The project's 100 ports, from this one: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5
+# (SMTP +6), Keycloak +7, admin +8.
+ports: 10100
+
+# Every environment's settings, by the names the backend reads (docs/configuration.md).
+settings:
+  # Login with a code sent by email (docs/passwordless.md); an unknown address gets its account
+  # (UB_AUTH_EMAIL_LOGIN_SIGNUP).
+  UB_AUTH_EMAIL_LOGIN: true
+  # Passkeys (docs/passwordless.md). They belong to UB_APP_URL's host (or UB_AUTH_PASSKEY_RP_ID, a parent domain):
+  # changing it later makes every passkey useless.
+  UB_AUTH_PASSKEYS: true
+  # Two-factor authentication (docs/two-factor.md): codes from an authenticator app. UB_AUTH_TWO_FACTOR_REQUIRED_ROLES
+  # lists the roles that must use it, e.g. [admin].
+  UB_AUTH_TWO_FACTOR: true
+  # Files: local (disk, the default) or s3 (on this machine: RustFS). Upload limits (docs/storage.md):
+  # UB_STORAGE_MAX_FILE_SIZE_MB (default 10), UB_STORAGE_ALLOWED_TYPES, e.g. [image/*, application/pdf].
+  # UB_STORAGE_TYPE: s3
+
+# Each environment's own, after settings, named like its unobase/db/seeds/<name>/ folder. Only local gets the
+# worked-out values (ports, accounts, Mailpit); another has only what is written here, and its secrets come from its own
+# store. unobase env --env <name> prints its settings for the deployment, and says what is missing (docs/deployment.md).
+environments:
+  local:
+    settings:
+      UB_EMAIL_FROM: Unobase Demo <no-reply@demo.localhost>
+      # Where browsers read public files (profile pictures), without the backend: with s3, the public bucket
+      # (http://localhost:10103/demo-public) or a CDN in front of it. Empty: from the backend.
+      # UB_STORAGE_URL: http://localhost:10103/demo-public
+      #
+      # A login provider (docs/social-login.md): Keycloak, started with unobase compose --profile keycloak up -d (port
+      # 10107, user alice / alice-password). Uncomment to show "Continue with Keycloak". The issuer is where the backend
+      # reads Keycloak's discovery document. (Its client secret is Keycloak's local one: a real provider's is an
+      # environment variable.)
+      # UB_AUTH_OIDC_ISSUER: http://localhost:10107/realms/demo
+      # UB_AUTH_OIDC_CLIENT_ID: demo
+      # UB_AUTH_OIDC_CLIENT_SECRET: demo_keycloak_local_secret
+      # UB_AUTH_OIDC_NAME: Keycloak
+      #
+      # Or external mode (docs/external-auth.md): Keycloak (--profile keycloak) has the accounts instead of the app, and
+      # the demo's login page is Keycloak's (users alice / alice-password, an admin, and bob / bob-password).
+      # UB_AUTH_MODE: external
+      # UB_AUTH_ISSUER: http://localhost:10107/realms/demo
+      # UB_AUTH_AUDIENCE: demo-api
+      # UB_AUTH_CLIENT_ID: demo-web
+      # UB_AUTH_ROLES_CLAIM: realm_access.roles
+      #
+      # Or the login server of the company's other apps (docs/login-server.md): projects/accounts is one, for
+      # projects/shop.
+      # UB_AUTH_LOGIN_SERVER: true
+      #
+      # Frontend on another origin than the backend (docs/deployment.md): the backend's URL. Empty: the same origin (the
+      # frontend's server forwards the API paths).
+      # UB_BACKEND_URL: http://localhost:10101
+
+  staging:
+    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET]
+    settings:
+      # UB_APP_URL: https://staging.demo.example.com
+      # UB_CORS_ORIGINS: https://staging.demo.example.com
+      # UB_DB_HOST: db.example.com
+      # UB_DB_NAME: demo
+      # UB_DB_APP_USER: demo_app
+      # UB_DB_MIGRATION_USER: demo_owner
+
+  production:
+    secrets: [UB_DB_APP_PASSWORD, UB_DB_MIGRATION_PASSWORD, UB_AUTH_SECRET]
+    settings:
+      # UB_APP_URL: https://demo.example.com
+      # UB_CORS_ORIGINS: https://demo.example.com
+      # UB_DB_HOST: db.example.com
+      # UB_DB_NAME: demo
+      # UB_DB_APP_USER: demo_app
+      # UB_DB_MIGRATION_USER: demo_owner

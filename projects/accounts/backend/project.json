@@ -21,6 +21,12 @@
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
+      "dependsOn": [
+        {
+          "projects": ["accounts-unobase"],
+          "target": "env"
+        }
+      ],
       "options": {
         "command": "node --env-file=../unobase/.env --watch src/main.ts",
         "cwd": "projects/accounts/backend",

@@ -27,9 +27,8 @@ node_modules
 .vscode/*
 !.vscode/extensions.json
 
-# Environment variables (secrets) — .env.example is committed
+# The local settings, generated from unobase/unobase.yaml
 .env
-!.env.example
 
 # Local runtime data (e.g. local file storage)
 data/

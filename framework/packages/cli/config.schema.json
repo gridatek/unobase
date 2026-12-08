@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json",
+  "title": "unobase/unobase.yaml",
+  "description": "A Unobase project's settings (docs/configuration.md). The unobase command checks the same, reading every value as text, and writes unobase/.env (the local environment) from it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["project", "ports"],
+  "properties": {
+    "project": {
+      "description": "The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+    },
+    "ports": {
+      "description": "The first port of the project's block of 100: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5 (SMTP +6), Keycloak +7, admin +8.",
+      "type": ["integer", "string"],
+      "pattern": "^[0-9]{3,5}00$"
+    },
+    "backend": {
+      "description": "The backend unobase dev runs, its folder: backend by default.",
+      "type": "string",
+      "minLength": 1
+    },
+    "api-types": {
+      "description": "unobase api-types: where the TypeScript types go, and their names (docs/openapi.md).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "out": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "endpoints": {
+          "type": "string"
+        }
+      }
+    },
+    "settings": {
+      "description": "Every environment's settings, by the names the backend reads (docs/configuration.md).",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/settings"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "environments": {
+      "description": "Each environment's own settings, after settings, named like its unobase/db/seeds/<name>/ folder. Only local gets the worked-out values.",
+      "type": ["object", "null"],
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "not": {
+          "const": "shared"
+        }
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "settings": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/settings"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "secrets": {
+                "description": "Settings the environment's own store gives: never in this file.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "value": {
+      "type": ["string", "number", "boolean", "null"]
+    },
+    "settings": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9_]*$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/value"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/value"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

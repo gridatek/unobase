@@ -99,7 +99,7 @@ Set per deployment:
 - A wrong value stops the backend at startup, with the reason.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
-> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `UB_STORAGE_TYPE=s3` in `.env` to use it; the bucket is created automatically (`UB_S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `UB_STORAGE_TYPE: s3` in `unobase/unobase.yaml`'s `settings` to use it: on this machine, its address, keys and bucket are worked out, and the bucket is created automatically (`UB_S3_CREATE_BUCKET=true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 
 ## Storage table
 

@@ -5,7 +5,8 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { CliError, type Project } from './project.ts';
+import { addEnvironment } from './config.ts';
+import { CliError, inFolder, type Project } from './project.ts';
 
 export type FileKind = 'migration' | 'function' | 'policy' | 'seed';
 
@@ -130,11 +131,15 @@ export function createFile(project: Project, kind: FileKind, name: string, env?:
   const id = slug(name);
   const sameName = existing.find((f) => f.replace(/^(V\d+__|R__\d_\d{3}_)/, '') === `${id}.sql`);
   if (sameName) {
-    throw new CliError(`unobase/db/${file.folder}/${sameName} already exists: pick another name.`);
+    throw new CliError(`${inFolder(project, 'db', file.folder, sameName)} already exists: pick another name.`);
   }
   mkdirSync(folder, { recursive: true });
   const path = join(folder, file.fileName);
   writeFileSync(path, file.content, { flag: 'wx' });
+  // A new environment: its settings go in unobase.yaml, next to the others'.
+  if (kind === 'seed' && env && env !== 'shared' && env !== 'local' && !project.config.environments[env]) {
+    addEnvironment(project.unobase, env);
+  }
   return relative(project.dir, path).replaceAll('\\', '/');
 }
 

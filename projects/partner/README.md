@@ -18,8 +18,6 @@ trusted. Each user allows it first, on the consent page there, and can take that
 Start `accounts` first, then:
 
 ```bash
-cd unobase
-cp .env.example .env
 npx unobase dev              # the services in Docker, the migrations, then the backend
 npx nx serve partner-frontend# the frontend, in another terminal
 ```

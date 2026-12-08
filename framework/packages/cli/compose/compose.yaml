@@ -7,7 +7,7 @@
 # unobase/compose.yaml, which Docker Compose merges on top of this file.
 #
 # The unobase command runs it with the project's name (-p), its unobase/ folder as the project folder (relative paths
-# are from there), its settings (unobase/.env, else .env.example) and where the SQL is:
+# are from there), its settings (unobase/.env, which it writes from unobase/unobase.yaml) and where the SQL is:
 #   UB_FRAMEWORK_SQL        the framework's SQL (@unobase/core's sql/)
 #   UB_DB_DIR               the project's SQL (unobase/db/)
 

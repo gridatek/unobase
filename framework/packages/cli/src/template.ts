@@ -25,6 +25,8 @@ export interface NewProject {
   layout: Layout;
   /** The builder's (standalone): npm or pnpm. In the repository, npm. */
   packageManager: PackageManager;
+  /** Its Unobase folder's name (unobase.yaml, db/): `unobase` by default. */
+  folder?: string;
 }
 
 export const port = (p: NewProject, offset: number) => 10000 + p.number * 100 + offset;

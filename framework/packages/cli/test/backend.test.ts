@@ -187,7 +187,7 @@ test('in the repository: the packages from the workspaces', () => {
   ]);
 });
 
-test('unobase new backend in a project: another folder, the workspaces and unobase/unobase.json', () => {
+test('unobase new backend in a project: another folder, the workspaces and unobase.yaml', () => {
   createStandalone(temp, 'my-app');
   const dir = join(temp, 'my-app');
   const project = loadProject(dir);
@@ -211,8 +211,8 @@ test('unobase new backend in a project: another folder, the workspaces and unoba
   assert.equal(after.devDependencies['@types/express'], '^5.0.6');
   assert.equal(after.dependencies['postgres'], '^4.3.0');
   assert.equal(JSON.parse(readFileSync(join(dir, 'api-server', 'package.json'), 'utf8')).dependencies['express'], '*');
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'unobase', 'unobase.json'), 'utf8')), { backend: 'api-server' });
-  assert.equal(loadProject(dir).settings.backend, 'api-server');
+  assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^ports: 10100\nbackend: api-server$/m);
+  assert.equal(loadProject(dir).config.backend, 'api-server');
   assert.match(readFileSync(join(dir, 'api-server', 'src', 'main.ts'), 'utf8'), /UB_OPENAPI_FILE/);
 });
 
@@ -237,18 +237,10 @@ test('unobase new backend in a pnpm project: pnpm-workspace.yaml gets the worksp
   assert.equal(JSON.parse(readFileSync(join(dir, 'api', 'package.json'), 'utf8')).dependencies['express'], 'catalog:');
 });
 
-test('unobase new backend needs the project settings', () => {
+test('a project needs its unobase.yaml', () => {
   const dir = join(temp, 'bare');
   mkdirSync(join(dir, 'unobase', 'db'), { recursive: true });
-  assert.throws(
-    () =>
-      newBackend(
-        { dir, unobase: join(dir, 'unobase'), db: join(dir, 'unobase', 'db'), name: 'bare', env: {}, settings: {} },
-        backendChoice({}),
-        null,
-      ),
-    /UB_DB_NAME and UB_DB_PORT must be set/,
-  );
+  assert.throws(() => loadProject(dir), /unobase.yaml is missing/);
 });
 
 test('the libraries the backend lists are the peer dependencies of the packages, at their tested versions', () => {

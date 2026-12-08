@@ -3,10 +3,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "projects/demo/backend/src",
-  "tags": [
-    "project:demo",
-    "type:backend"
-  ],
+  "tags": ["project:demo", "type:backend"],
   "implicitDependencies": [
     "core",
     "auth",
@@ -24,6 +21,12 @@
     "serve": {
       "executor": "nx:run-commands",
       "continuous": true,
+      "dependsOn": [
+        {
+          "projects": ["demo-unobase"],
+          "target": "env"
+        }
+      ],
       "options": {
         "command": "node --env-file=../unobase/.env --watch src/main.ts",
         "cwd": "projects/demo/backend",
@@ -35,10 +38,7 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": [
-        "default",
-        "^default"
-      ],
+      "inputs": ["default", "^default"],
       "options": {
         "command": "tsc -p tsconfig.json",
         "cwd": "projects/demo/backend"

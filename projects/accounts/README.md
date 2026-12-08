@@ -15,8 +15,6 @@ Unobase ([docs/limits.md](../../docs/limits.md)).
 ## Run it
 
 ```bash
-cd unobase
-cp .env.example .env
 npx unobase dev              # the services in Docker, the migrations, then the backend
 npx nx serve accounts-frontend# the frontend, in another terminal
 ```

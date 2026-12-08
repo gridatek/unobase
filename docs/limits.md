@@ -94,7 +94,7 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 `unobase create`'s `compose.yaml` passed the backend a list of settings: `UB_BACKEND_URL` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
 
-- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#environment-variables)). accounts and shop have it too.
+- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#settings-unobaseunobaseyaml)). accounts and shop have it too.
 - **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
 
 ### No frontend from `unobase create`
