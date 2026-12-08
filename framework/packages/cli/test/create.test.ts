@@ -4,18 +4,20 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { parse as parseToml } from 'smol-toml';
 import { parse } from 'yaml';
 
 import { createProject, createStandalone, newProject, nextProjectNumber, VERSION } from '../src/create.ts';
-import { CliError, parseEnv } from '../src/project.ts';
+import { CliError, loadProject, parseEnv } from '../src/project.ts';
+import { environmentOutput } from '../src/tasks.ts';
 
 const REPO = resolve(import.meta.dirname, '../../../..');
 let root: string;
 
-/** A copy of what create reads and changes: package.json and the demo's unobase/.env.example. */
+/** A copy of what create reads and changes: package.json and the demo's unobase/config.toml. */
 before(() => {
   root = mkdtempSync(join(tmpdir(), 'unobase-create-'));
-  for (const file of ['package.json', 'projects/demo/unobase/.env.example']) {
+  for (const file of ['package.json', 'projects/demo/unobase/config.toml']) {
     cpSync(join(REPO, file), join(root, file));
   }
 });
@@ -64,7 +66,7 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/project.json')));
   const unobase = JSON.parse(read('projects/shop/unobase/project.json'));
   assert.deepEqual([unobase.name, unobase.tags], ['shop-unobase', ['project:shop', 'type:unobase']]);
-  assert.deepEqual(Object.keys(unobase.targets), ['up', 'down', 'migrate', 'db-reset']);
+  assert.deepEqual(Object.keys(unobase.targets), ['env', 'up', 'down', 'migrate', 'db-reset']);
   assert.equal(unobase.implicitDependencies, undefined);
   assert.equal(unobase.targets['up'].options.cwd, 'projects/shop');
   const backendNx = JSON.parse(read('projects/shop/backend/project.json'));
@@ -72,11 +74,22 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!backendNx.implicitDependencies.some((name: string) => /-(db|infra)$/.test(name)));
   // serve: Node gives the backend the project's settings (it reads only its environment).
   assert.equal(backendNx.targets['serve'].options.command, 'node --env-file=../unobase/.env --watch src/main.ts');
+  // ...written from config.toml first.
+  assert.deepEqual(backendNx.targets['serve'].dependsOn, [{ projects: ['shop-unobase'], target: 'env' }]);
   assert.match(read('projects/shop/backend/src/main.ts'), /'\.\.\/\.\.\/unobase\/db'/);
   assert.equal(backendNx.targets['dev'].options.command, 'npx unobase dev');
 
-  const env = parseEnv(read('projects/shop/unobase/.env.example'));
-  assert.equal(read('projects/shop/unobase/.env'), read('projects/shop/unobase/.env.example'));
+  // Its settings: the name and the ports; unobase/.env comes from them, at the first command.
+  const config = parseToml(read('projects/shop/unobase/config.toml'));
+  assert.deepEqual([config['project'], config['ports']], ['shop', 10200]);
+  assert.match(
+    read('projects/shop/unobase/config.toml'),
+    /^#:schema \.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,
+  );
+  assert.ok(!existsSync(join(root, 'projects/shop/unobase/.env')));
+  const project = loadProject(join(root, 'projects/shop'));
+  const env = parseEnv(read('projects/shop/unobase/.env'));
+  assert.deepEqual(env, project.env);
   assert.deepEqual(
     [env['UB_BACKEND_PORT'], env['UB_DB_PORT'], env['UB_SMTP_PORT'], env['UB_APP_URL'], env['UB_CORS_ORIGINS']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
@@ -86,8 +99,14 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.deepEqual([env['UB_SMTP_HOST'], env['UB_SMTP_SECURITY']], ['localhost', 'none']);
   assert.doesNotMatch(read('projects/shop/backend/src/main.ts'), /UB_DB_PORT/);
   assert.equal(JSON.parse(read('projects/shop/backend/package.json')).name, 'shop-backend');
-  // Nothing to say: no unobase.json.
-  assert.ok(!existsSync(join(root, 'projects/shop/unobase/unobase.json')));
+  // The backend is backend/: config.toml doesn't say it.
+  assert.equal(project.config.backend, undefined);
+  // staging and production: named, with their seeds folders, and nothing to deploy with until they are filled in.
+  assert.deepEqual(Object.keys(project.config.environments), ['local', 'staging', 'production']);
+  assert.throws(
+    () => environmentOutput(project, 'production'),
+    /production: UB_APP_URL, UB_DB_HOST, UB_DB_NAME, UB_DB_APP_USER, UB_DB_MIGRATION_USER required/,
+  );
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));
 
   assert.throws(() => createProject(root, 'shop'), /already exists/);
@@ -96,8 +115,8 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
 test('the next project gets the next port block', () => {
   const created = createProject(root, 'my-books');
   assert.equal(created.project.number, 3);
-  assert.equal(parseEnv(read('projects/my-books/unobase/.env'))['UB_DB_PORT'], '10302');
-  assert.equal(parseEnv(read('projects/my-books/unobase/.env'))['UB_DB_MIGRATION_USER'], 'my_books_owner');
+  const env = loadProject(join(root, 'projects/my-books')).env;
+  assert.deepEqual([env['UB_DB_PORT'], env['UB_DB_MIGRATION_USER']], ['10302', 'my_books_owner']);
 });
 
 test('a standalone project: its own repository, the @unobase packages from npm', () => {
@@ -122,7 +141,8 @@ test('a standalone project: its own repository, the @unobase packages from npm',
   const deps = JSON.parse(file('backend/package.json')).dependencies;
   assert.deepEqual(Object.keys(deps).sort(), Object.keys(pkg.dependencies).sort());
   assert.ok(Object.values(deps).every((range) => range === '*'));
-  assert.equal(parseEnv(file('unobase/.env'))['UB_BACKEND_PORT'], '10101');
+  assert.match(file('unobase/config.toml'), /^#:schema \.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m);
+  assert.equal(loadProject(join(parent, 'my-app')).env['UB_BACKEND_PORT'], '10101');
   assert.match(file('.gitignore'), /^\.env$/m);
   assert.ok(!existsSync(join(parent, 'my-app', 'project.json')), 'no Nx files');
   assert.ok(!existsSync(join(parent, 'my-app', 'backend', 'project.json')), 'no Nx files');

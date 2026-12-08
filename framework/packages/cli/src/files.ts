@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { addEnvironment } from './config.ts';
 import { CliError, type Project } from './project.ts';
 
 export type FileKind = 'migration' | 'function' | 'policy' | 'seed';
@@ -135,6 +136,10 @@ export function createFile(project: Project, kind: FileKind, name: string, env?:
   mkdirSync(folder, { recursive: true });
   const path = join(folder, file.fileName);
   writeFileSync(path, file.content, { flag: 'wx' });
+  // A new environment: its settings go in config.toml, next to the others'.
+  if (kind === 'seed' && env && env !== 'shared' && env !== 'local' && !project.config.environments[env]) {
+    addEnvironment(project.unobase, env);
+  }
   return relative(project.dir, path).replaceAll('\\', '/');
 }
 

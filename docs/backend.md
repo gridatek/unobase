@@ -41,7 +41,7 @@ Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the environment ([configuration.md](configuration.md#environment-variables)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
+The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the environment ([configuration.md](configuration.md#settings-unobaseconfigtoml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
 
 ```ts
 const backend = await createBackend({ pieces: [auth(), rpc() /* … */] });

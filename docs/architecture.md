@@ -163,10 +163,9 @@ Each project in `projects/` has the same layout:
 projects/
 └── <project>/
     ├── unobase/       (Unobase's folder, like Supabase's supabase/)
+    │   ├── config.toml    (its settings, every environment's; the local .env is generated from it)
     │   ├── db/            (SQL: migrations, functions, policies, seeds)
-    │   ├── compose.yaml   (optional: its own services, on top of the framework's)
-    │   ├── .env.example   (environment variables, committed — .env is gitignored)
-    │   └── unobase.json   (optional: what the unobase command can't guess)
+    │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
     │   ├── openapi.yaml   (its own OpenAPI spec: its custom endpoints, see openapi.md)
@@ -177,7 +176,7 @@ projects/
 - `db` — see [database-structure.md](database-structure.md).
 
 - The services (the framework's `compose.yaml`, and the project's own on top) — see [Docker](development-and-testing.md#docker).
-- `unobase/.env` / `unobase/.env.example` and ports — see [configuration.md](configuration.md).
+- `unobase/config.toml`, the generated `.env`, and ports — see [configuration.md](configuration.md).
 
 ## Later
 

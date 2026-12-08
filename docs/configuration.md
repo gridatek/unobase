@@ -8,7 +8,7 @@ A monorepo can contain **many projects**, and a developer may run several at the
 
 ## Ports
 
-Each project gets a **project number** (1, 2, 3…) when it is created, and its own **block of ports** derived from it:
+Each project gets a **project number** (1, 2, 3…) when it is created, and its own **block of ports** derived from it, written in its `config.toml` (`ports = 10200`):
 
 ```text
 base = 10000 + project number × 100
@@ -32,43 +32,88 @@ base = 10000 + project number × 100
 
 ## Docker names
 
-Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`UB_PROJECT_NAME`, else its folder's), so two projects never share containers or a **database volume**.
+Docker Compose names containers, networks and volumes after the project: the `unobase` command runs it with the project's name (`config.toml`'s `project`), so two projects never share containers or a **database volume**.
 
-## Environment variables
+## Settings: `unobase/config.toml`
 
-- **A backend reads only its environment.** It knows no file and no folder: deployed, it may have neither (a container, a
-  serverless platform). Each place gives it its settings its own way, and environment variables always win:
+Like Supabase's `config.toml`: **one committed file per project, the only one to edit.** The `unobase` command turns it into what each place needs.
 
-  | Where | Who gives it the settings |
-  |---|---|
-  | `unobase dev`, `unobase admin` | The CLI: the project's `unobase/.env` (else `.env.example`) |
-  | `nx run <project>-backend:serve` | Node: `node --env-file=../unobase/.env` |
-  | A server, a platform | Its own way: `docker run --env-file`, systemd's `EnvironmentFile=`, the platform's secrets |
+```toml
+#:schema ../../../framework/packages/cli/config.schema.json
+project = "shop"
+ports = 10300                         # the port block: 10300 to 10399
 
-  In its code, `createBackend({ defaults })` only says where its own files are (`UB_DB_LOCATION`, `UB_OPENAPI_FILE`).
-  A required setting that is missing stops it at startup, naming the variable.
-- **One `.env` file per project**, in its `unobase/` folder. The `unobase` command gives it to Docker Compose (else `.env.example`).
-- **`.env.example` is committed** to Git: every variable, with safe local defaults.
-- **`.env` is gitignored**: secrets never go into Git.
-- **The project generator writes the first `.env`**, including the project's port block.
-- **Same variable names in every environment.** Locally, values come from `.env`; in CI and production they come from GitHub secrets or the server. The application code never changes.
+[settings]                            # every environment
+UB_AUTH_MODE = "external"
+UB_AUTH_CLIENT_ID = "shop"
+
+[environments.local.settings]         # this machine only
+UB_AUTH_ISSUER = "http://localhost:10201/auth"
+
+[environments.production]
+secrets = ["UB_DB_APP_PASSWORD", "UB_DB_MIGRATION_PASSWORD"]
+
+[environments.production.settings]
+UB_APP_URL = "https://shop.company.com"
+UB_AUTH_ISSUER = "https://accounts.company.com/auth"
+UB_DB_HOST = "db.company.com"
+```
+
+| Key | What |
+|---|---|
+| `project` | The project's name: Docker Compose's (its containers and volumes), and the base of the local names: database `shop`, accounts `shop_owner` and `shop_app`, bucket `shop` (dashes become underscores in PostgreSQL's names) |
+| `ports` | The first port of the project's block ([Ports](#ports)) |
+| `backend` | The backend `unobase dev` runs: `backend` by default (`unobase new backend --dir` writes it) |
+| `[api-types]` | `unobase api-types`: `out`, `name`, `endpoints` ([openapi.md](openapi.md)); the flags win |
+| `[settings]` | Every environment's settings, by the names the backend reads ([Variables](#variables)): strings, numbers, booleans, or lists (comma-separated for the backend) |
+| `[environments.<name>]` | One environment: its own `settings`, after `[settings]`, and its `secrets` |
+
+- **Checked by every command:** an unknown key, a wrong name or port block is refused, naming the file and the problem. Editors check it too, with the schema of its first line (`config.schema.json`, part of `@unobase/cli`).
+- **Environments and seeds go together:** each `[environments.<name>]` has its `unobase/db/seeds/<name>/` folder, and each seeds folder (but `shared/` and `local/`) its environment. `unobase new seed <name> --env qa` makes both.
+- **Never a secret in it:** it is committed. Locally there is none to keep: every local password is a made-up one, worked out from the name. A real one on this machine (a Google client secret, an SMTP password) is an environment variable; elsewhere, the environment's own store gives them.
+
+### Local: the generated `.env`
+
+For `local`, the command works out what this machine needs from `project` and `ports`: the ports, the database and its two accounts, the bucket and RustFS's keys, Mailpit, `UB_APP_URL` and `UB_CORS_ORIGINS` (the frontend's port), a local `UB_AUTH_SECRET`. Then come `[settings]` and `[environments.local.settings]`. It writes them all to **`unobase/.env`**:
+
+- **Generated, gitignored, never edited.** Every `unobase` command rewrites it when `config.toml` changed, and so does `unobase env`; the backends' `nx serve` runs it first. A `.env` the command didn't write (a project made before 0.6) is never overwritten: it says to move its settings into `config.toml`.
+- **Environment variables win over it:** for a secret, or a change on one machine. CI changes a run's settings this way (`UB_STORAGE_TYPE=s3 tools/start-backend.sh projects/demo`).
 
 ```text
 <project>/
 ├── unobase/
-│   ├── db/
+│   ├── config.toml     (committed: the settings)
+│   ├── .env            (generated, gitignored)
 │   ├── compose.yaml    (optional: its own services)
-│   ├── .env.example    (committed)
-│   └── .env            (gitignored)
+│   └── db/
 ├── frontend/
 └── backend/
 ```
+
+**A backend reads only its environment.** It knows no file and no folder: deployed, it may have neither (a container, a serverless platform). Each place gives it its settings its own way, and environment variables always win:
+
+| Where | Who gives it the settings |
+|---|---|
+| `unobase dev`, `unobase admin` | The command: the local settings |
+| `nx run <project>-backend:serve`, CI (`tools/start-backend.sh`) | Node: `node --env-file=../unobase/.env` |
+| Docker Compose (the services) | The command: `--env-file unobase/.env` |
+| A server, a platform | Its own way: `docker run --env-file`, systemd's `EnvironmentFile=`, the platform's secrets |
+
+In its code, `createBackend({ defaults })` only says where its own files are (`UB_DB_LOCATION`, `UB_OPENAPI_FILE`). A required setting that is missing stops it at startup, naming the variable.
+
+### The other environments
+
+`staging`, `production` and the project's own get **only what is written**: `UB_ENV`, `[settings]`, then their own. Nothing is worked out for them, so a forgotten setting can't become a local one (`localhost`).
+
+**`unobase env --env production`** prints them for the deployment: `KEY=value` lines, or JSON with `--format json`, the secrets named. It refuses when something the backend or the migrations require is neither written nor named in `secrets`: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server. So a gap shows in a pull request, not at the first deploy.
+
+The command deploys nothing: where the settings go is the target's ([deployment.md](deployment.md)). The same names everywhere: the application code never changes.
 
 ### Variables
 
 | Variable | Purpose | `demo` (project 1) |
 |---|---|---|
-| `UB_PROJECT_NAME` | Project name | `demo` |
+| `UB_PROJECT_NAME` | Project name (`config.toml`'s `project`) | `demo` |
 | `UB_FRONTEND_PORT` / `UB_BACKEND_PORT` / `UB_DB_PORT` | Host ports (port block) | `10100` / `10101` / `10102` |
 | `UB_DB_NAME` | Database name | `demo` |
 | `UB_DB_MIGRATION_USER` / `UB_DB_MIGRATION_PASSWORD` | Migration account, the owner of the tables — used only by the migrate step (`migrate` service, CI), never given to the app | `demo_owner` |
@@ -117,7 +162,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 | `UB_EMAIL_FROM` | The sender of emails; required with an SMTP server | `Unobase Demo <no-reply@demo.localhost>` |
 | `UB_MAIL_PORT` | Host port of Mailpit's web page (the SMTP port is `UB_SMTP_PORT`) | `10105` |
 
-See `projects/demo/unobase/.env.example` for a complete example.
+Each example's `unobase/config.toml` (`projects/demo`, `projects/shop`…) shows them in use; its generated `.env`, all of them.
 
 ## Dev mode and environment
 
@@ -153,7 +198,7 @@ Off is the default, so a server that forgets the variable is safe. Only the dev 
 
 **Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
-- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder.
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder, and adds `[environments.qa]` to `config.toml`.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `UB_AUTH_RATE_LIMIT=false`).
 
 Both settings are **decided by `UB_ENV` and `UB_DEV_MODE`**, set where the backend runs (the Nx serve targets, CI, the servers). The backend reads only environment variables.

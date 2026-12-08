@@ -1,41 +1,32 @@
 /**
- * A Unobase project (docs/cli.md): a folder with `unobase/` in it, like Supabase's `supabase/`: the SQL (`db/`), the
- * settings (`.env`), the CLI's settings (`unobase.json`) and, optionally, services of its own (`compose.yaml`, on top
- * of the framework's). The rest of
- * the folder is the builder's: backends, frontends.
+ * A Unobase project (docs/cli.md): a folder with `unobase/` in it, like Supabase's `supabase/`: its settings
+ * (`config.toml`, which the CLI turns into the local `.env`), the SQL (`db/`) and, optionally, services of its own
+ * (`compose.yaml`, on top of the framework's). The rest of the folder is the builder's: backends, frontends.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-/** `unobase/unobase.json`: settings the commands can't guess. Every field is optional; paths are from the project. */
-export interface ProjectSettings {
-  /** `unobase api-types`: where to write the TypeScript types, and their names. */
-  apiTypes?: {
-    out?: string;
-    name?: string;
-    endpoints?: string;
-  };
-  /** The backend's folder, which `unobase dev` runs: `backend` by default (`unobase new backend --dir`). */
-  backend?: string;
-}
+import { checkEnvironments, type Config, environmentSettings, readConfig, writeLocalEnv } from './config.ts';
+import { CliError } from './errors.ts';
+
+export { CliError } from './errors.ts';
 
 export interface Project {
   /** The project folder, absolute. */
   dir: string;
-  /** Its `unobase/` folder, absolute: `db/`, `.env`, `unobase.json`, its own `compose.yaml`. Docker Compose runs there. */
+  /** Its `unobase/` folder, absolute: `config.toml`, `.env`, `db/`, its own `compose.yaml`. Docker Compose runs there. */
   unobase: string;
   /** Its SQL, absolute: `unobase/db/`. */
   db: string;
-  /** The project's name: UB_PROJECT_NAME, else the folder name. */
+  /** The project's name (config.toml's `project`). */
   name: string;
-  /** `unobase/.env`, or `.env.example` when there is no `.env` yet. */
+  /** Its settings: `unobase/config.toml`. */
+  config: Config;
+  /** The local environment's settings, as written to `envFile`. */
   env: Record<string, string>;
-  /** The file `env` comes from, absolute; none when the project has neither. */
-  envFile?: string;
-  settings: ProjectSettings;
+  /** `unobase/.env`, absolute: generated from config.toml. */
+  envFile: string;
 }
-
-export class CliError extends Error {}
 
 /** The folder of Unobase in a project. */
 export const UNOBASE = 'unobase';
@@ -49,10 +40,10 @@ const OWN_COMPOSE =
 function olderLayout(dir: string): string {
   // 0.5: infra/ (compose.yaml, .env) and db/ side by side. Before: compose.yaml and .env in the project folder.
   if (existsSync(join(dir, 'infra', 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ` A project made by 0.5: move db/, infra/.env, infra/.env.example and unobase.json into unobase/.${OWN_COMPOSE}`;
+    return ` A project made by 0.5: move db/ into unobase/, its settings into unobase/config.toml.${OWN_COMPOSE}`;
   }
   if (existsSync(join(dir, 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ` A project made before 0.5: move db/, .env, .env.example and unobase.json into unobase/.${OWN_COMPOSE}`;
+    return ` A project made before 0.5: move db/ into unobase/, its settings into unobase/config.toml.${OWN_COMPOSE}`;
   }
   return '';
 }
@@ -74,28 +65,14 @@ export function findProject(start: string): Project {
   return loadProject(dir);
 }
 
+/** The project in `dir`: its config.toml read and checked, its local .env written when it changed. */
 export function loadProject(dir: string): Project {
   const unobase = join(dir, UNOBASE);
-  const envFile = [join(unobase, '.env'), join(unobase, '.env.example')].find((f) => existsSync(f));
-  const env = envFile ? parseEnv(readFileSync(envFile, 'utf8')) : {};
-  const settingsFile = join(unobase, 'unobase.json');
-  let settings: ProjectSettings = {};
-  if (existsSync(settingsFile)) {
-    try {
-      settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as ProjectSettings;
-    } catch (e) {
-      throw new CliError(`${settingsFile} is not valid JSON: ${(e as Error).message}`);
-    }
-  }
-  return {
-    dir,
-    unobase,
-    db: join(unobase, 'db'),
-    name: env['UB_PROJECT_NAME'] || dir.split(/[\\/]/).pop()!,
-    env,
-    ...(envFile ? { envFile } : {}),
-    settings,
-  };
+  const config = readConfig(unobase);
+  const db = join(unobase, 'db');
+  checkEnvironments(config, db);
+  const env = environmentSettings(config, 'local');
+  return { dir, unobase, db, name: config.project, config, env, envFile: writeLocalEnv(unobase, env) };
 }
 
 /**

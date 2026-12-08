@@ -53,7 +53,6 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 
 ```bash
 npm ci
-cp projects/demo/unobase/.env.example projects/demo/unobase/.env
 npx nx run demo-unobase:up           # = unobase up: PostgreSQL + RustFS + Mailpit in Docker, then migrations (Flyway)
 npx nx run demo-backend:serve # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100

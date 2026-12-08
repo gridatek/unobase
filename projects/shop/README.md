@@ -16,8 +16,6 @@ accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase 
 Start `accounts` first, then:
 
 ```bash
-cd unobase
-cp .env.example .env
 npx unobase dev              # the services in Docker, the migrations, then the backend
 npx nx serve shop-frontend   # the frontend, in another terminal
 ```

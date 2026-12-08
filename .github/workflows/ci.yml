@@ -99,20 +99,16 @@ jobs:
       - name: Start the demo's services (PostgreSQL + RustFS + Mailpit + Keycloak), then its backend and frontend
         working-directory: projects/demo/unobase
         run: |
-          cp .env.example .env
-          sed -i "s/^UB_STORAGE_TYPE=.*/UB_STORAGE_TYPE=${{ matrix.storage }}/" .env
-          sed -i "s#^UB_BACKEND_URL=.*#UB_BACKEND_URL=$E2E_BACKEND_URL#" .env
-          sed -i "s#^UB_STORAGE_URL=.*#UB_STORAGE_URL=$E2E_STORAGE_URL#" .env
-          sed -i "s#^UB_CORS_ORIGINS=.*#UB_CORS_ORIGINS=http://localhost:10100#" .env
-          # RustFS, from this machine; the backend makes the buckets.
-          printf 'UB_S3_ENDPOINT=http://localhost:10103\nUB_S3_REGION=us-east-1\nUB_S3_CREATE_BUCKET=true\n' >> .env
-          # Keycloak as the login provider ("Continue with Keycloak").
-          sed -i "s/^# UB_AUTH_OIDC_/UB_AUTH_OIDC_/" .env
           npx unobase up
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
           npx nx build demo-frontend
-          tools/start-backend.sh projects/demo
+          # This run's settings, over config.toml's (the environment wins over unobase/.env): the storage, the frontend's
+          # addresses, and Keycloak as the login provider ("Continue with Keycloak").
+          UB_STORAGE_TYPE=${{ matrix.storage }} UB_BACKEND_URL=$E2E_BACKEND_URL UB_STORAGE_URL=$E2E_STORAGE_URL \
+            UB_AUTH_OIDC_ISSUER=http://localhost:10107/realms/demo UB_AUTH_OIDC_CLIENT_ID=demo \
+            UB_AUTH_OIDC_CLIENT_SECRET=demo_keycloak_local_secret UB_AUTH_OIDC_NAME=Keycloak \
+            tools/start-backend.sh projects/demo
           (UB_BACKEND_URL=$E2E_BACKEND_URL UB_STORAGE_URL=$E2E_STORAGE_URL UB_PROXY_URL=http://localhost:10101 \
             nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10100/ && break; sleep 1; done
@@ -202,13 +198,13 @@ jobs:
       - name: Start the demo in external mode (docs/external-auth.md), with a second app
         run: |
           cd projects/demo/unobase
-          cp .env.example .env
-          sed -i -E "s/^# (UB_AUTH_(MODE|ISSUER|AUDIENCE|CLIENT_ID|ROLES_CLAIM)=)/\1/" .env
           npx unobase up
           npx unobase compose --profile keycloak up -d --wait --wait-timeout 300
           cd ../../..
           npx nx build demo-frontend
-          tools/start-backend.sh projects/demo
+          # External mode, over config.toml's settings (the environment wins over unobase/.env).
+          UB_AUTH_MODE=external UB_AUTH_ISSUER=http://localhost:10107/realms/demo UB_AUTH_AUDIENCE=demo-api \
+            UB_AUTH_CLIENT_ID=demo-web UB_AUTH_ROLES_CLAIM=realm_access.roles tools/start-backend.sh projects/demo
           grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo" "$RUNNER_TEMP/demo-backend.log"
           curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
           # Default mode's endpoints are off.
@@ -271,17 +267,14 @@ jobs:
 
       - name: Start accounts, the login server (docs/login-server.md)
         run: |
-          cp projects/accounts/unobase/.env.example projects/accounts/unobase/.env
-          # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
-          echo UB_AUTH_RATE_LIMIT=false >> projects/accounts/unobase/.env
           npx unobase -C projects/accounts up
-          tools/start-backend.sh projects/accounts
+          # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
+          UB_AUTH_RATE_LIMIT=false tools/start-backend.sh projects/accounts
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 
       - name: Start the shop, the helpdesk and the partner, in external mode, logging in at accounts
         run: |
           for p in shop helpdesk partner; do
-            cp projects/$p/unobase/.env.example projects/$p/unobase/.env
             npx unobase -C projects/$p up
             tools/start-backend.sh projects/$p
           done
@@ -372,7 +365,7 @@ jobs:
         run: |
           set -euo pipefail
           # The next free port block (the example projects have the first ones): from the project's settings.
-          base=http://localhost:$(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/unobase/.env.example)
+          base=http://localhost:$(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/unobase/.env)
           echo "backend: $base"
           signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}')
@@ -405,7 +398,7 @@ jobs:
           npm install --no-audit --no-fund
           (cd projects/ci-app/backend-rpc && npx tsc -p tsconfig.json)
           # Its own port; the rest is the project's settings, from unobase/.env (Node reads it, as nx serve does).
-          port=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/unobase/.env.example) + 50 ))
+          port=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/unobase/.env) + 50 ))
           (cd projects/ci-app/backend-rpc && UB_BACKEND_PORT=$port UB_DEV_MODE=true node --env-file=../unobase/.env src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
@@ -420,7 +413,7 @@ jobs:
       - name: Backends in Express, Fastify and NestJS (unobase new backend --framework), on the same database
         run: |
           set -euo pipefail
-          base=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/unobase/.env.example) + 51 ))
+          base=$(( $(sed -n 's/^UB_BACKEND_PORT=//p' projects/ci-app/unobase/.env) + 51 ))
           for framework in express fastify nestjs; do
             (cd projects/ci-app && npx unobase new backend --framework $framework --with auth,rpc --dir backend-$framework)
           done

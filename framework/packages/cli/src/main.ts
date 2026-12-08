@@ -16,12 +16,25 @@ import {
   unobaseCommand,
 } from './package-manager.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
-import { admin, apiTypes, composeAny, dbReset, dev, down, migrate, migrateWithFlyway, up } from './tasks.ts';
+import { relative } from 'node:path';
+
+import {
+  admin,
+  apiTypes,
+  composeAny,
+  dbReset,
+  dev,
+  down,
+  environmentOutput,
+  migrate,
+  migrateWithFlyway,
+  up,
+} from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
 Create a project:
-  create <name>         <name>/: unobase/ (db/: the SQL; .env), the backend (as new backend makes it).
+  create <name>         <name>/: unobase/ (config.toml: the settings; db/: the SQL), the backend (as new backend makes it).
                         The frontend is yours. Inside the Unobase repository: projects/<name> with the next free
                         ports; elsewhere: its own repository. Takes new backend's options, and
                         --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx)
@@ -33,12 +46,15 @@ Run a project (in its folder, or with --project <folder>):
   dev                   up, then run the backend with dev mode on, restarted on code changes
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
                         backend and the admin frontend, at http://localhost:<port ending in 08>/admin/
-  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase/unobase.json's apiTypes,
+  api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (config.toml's [api-types],
                         or --out <file.ts> --name <Type> [--endpoints <Type>])
+  env [--env <name>] [--format dotenv|json]
+                        Write unobase/.env from unobase/config.toml (every command does). With --env: print that
+                        environment's settings, for its deployment, after checking none it requires is missing
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
-                        unobase/compose.yaml's (e.g. unobase compose logs backend)
+                        unobase/compose.yaml's (e.g. unobase compose logs postgres)
 
 Create a SQL file with the next number:
   new migration <name>  unobase/db/migrations/V<next>__<name>.sql
@@ -74,6 +90,7 @@ async function main(argv: string[]): Promise<number> {
       'package-manager': { type: 'string' },
       dir: { type: 'string' },
       env: { type: 'string' },
+      format: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -98,6 +115,15 @@ async function main(argv: string[]): Promise<number> {
     case 'db-reset':
       dbReset(project());
       return 0;
+    case 'env': {
+      const p = project();
+      if (values.env === undefined) {
+        console.log(`${relative(process.cwd(), p.envFile) || '.env'}: the local settings, from unobase/config.toml.`);
+      } else {
+        process.stdout.write(environmentOutput(p, values.env, values.format));
+      }
+      return 0;
+    }
     case 'api-types':
       apiTypes(project(), values);
       return 0;
@@ -127,7 +153,7 @@ async function main(argv: string[]): Promise<number> {
           );
         }
         createStandalone(process.cwd(), name, backend, pm);
-        console.log(`Created ${name}/ (ports 10100-10199, in its unobase/.env; package manager: ${pm.name}).`);
+        console.log(`Created ${name}/ (ports 10100-10199, in its unobase/config.toml; package manager: ${pm.name}).`);
         console.log('Next:');
         console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
       }

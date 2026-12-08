@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 
 import { at, catalogFile, updateYaml, versionSpec } from './catalog.ts';
+import { CONFIG_FILE, setTopLevel } from './config.ts';
 import { NPM, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
 import { type NewProject, VERSION } from './template.ts';
@@ -443,6 +444,8 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
             serve: {
               executor: 'nx:run-commands',
               continuous: true,
+              // unobase/.env written from config.toml first.
+              dependsOn: [{ projects: [unobaseProjectName(p)], target: 'env' }],
               options: {
                 // The project's settings: Node reads its unobase/.env (the environment wins).
                 command: `node --env-file=${posix.relative(dir, 'unobase')}/.env --watch src/main.ts`,
@@ -467,28 +470,24 @@ function repositoryFiles(p: NewProject, choice: BackendChoice): Record<string, s
 export interface NewBackendResult {
   /** The backend's folder, absolute. */
   dir: string;
-  /** Other files changed: the npm workspaces, unobase/unobase.json. */
+  /** Other files changed: the npm workspaces, unobase/config.toml. */
   changed: string[];
 }
 
 /**
  * Generates a backend in an existing project (`unobase new backend`). Its folder must not exist. The project's
- * name, database and ports come from its unobase/.env.
+ * name and ports come from its unobase/config.toml.
  */
 export function newBackend(project: Project, choice: BackendChoice, repositoryRoot: string | null): NewBackendResult {
   const target = join(project.dir, choice.dir);
   if (existsSync(target)) throw new CliError(`${choice.dir}/ already exists in ${project.dir}`);
-  const dbPort = Number(project.env['UB_DB_PORT']);
-  const id = project.env['UB_DB_NAME'];
-  if (!id || !(dbPort >= 10102))
-    throw new CliError(`UB_DB_NAME and UB_DB_PORT must be set in ${join(project.unobase, '.env')}`);
   const inRepository =
     repositoryRoot !== null &&
     relative(repositoryRoot, project.dir).split(sep).join('/') === `projects/${project.name}`;
   const p: NewProject = {
     name: project.name,
-    id,
-    number: Math.floor((dbPort - 10000) / 100),
+    id: project.name.replaceAll('-', '_'),
+    number: (project.config.ports - 10000) / 100,
     layout: inRepository ? 'repository' : 'standalone',
     packageManager: inRepository ? NPM : projectPackageManager(project.dir),
   };
@@ -540,12 +539,10 @@ export function newBackend(project: Project, choice: BackendChoice, repositoryRo
     writeFileSync(workspacesFile, after);
     changed.push(relative(process.cwd(), workspacesFile) || 'package.json');
   }
-  // `unobase dev` runs the backend of unobase/unobase.json, `backend/` by default.
+  // `unobase dev` runs config.toml's backend, `backend/` by default.
   if (choice.dir !== DEFAULT_BACKEND.dir) {
-    const settingsFile = join(project.unobase, 'unobase.json');
-    const settings = existsSync(settingsFile) ? (JSON.parse(readFileSync(settingsFile, 'utf8')) as object) : {};
-    writeFileSync(settingsFile, JSON.stringify({ ...settings, backend: choice.dir }, null, 2) + '\n');
-    changed.push(relative(process.cwd(), settingsFile) || 'unobase/unobase.json');
+    setTopLevel(project.unobase, 'backend', choice.dir);
+    changed.push(relative(process.cwd(), join(project.unobase, CONFIG_FILE)) || CONFIG_FILE);
   }
   return { dir: target, changed };
 }

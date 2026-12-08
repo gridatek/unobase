@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { environmentSettings, missingSettings, toDotenv } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, type Project } from './project.ts';
@@ -45,7 +46,7 @@ export function composeCommand(
   frameworkSql: string,
 ): { args: string[]; env: Record<string, string> } {
   const files = [FRAMEWORK_COMPOSE, ...['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f))];
-  const envFile = project.envFile ?? join(project.unobase, '.env');
+  const envFile = project.envFile;
   return {
     args: [
       'compose',
@@ -216,6 +217,29 @@ export const down = (project: Project) => compose(project, ...everyProfile(proje
 /** `unobase db-reset`: stops every service and deletes the data (database and storage volumes). */
 export const dbReset = (project: Project) => compose(project, ...everyProfile(project), 'down', '-v');
 
+/**
+ * `unobase env --env <name>`: an environment's settings, from config.toml, for its deployment (docs/deployment.md):
+ * `KEY=value` lines, or JSON (`--format json`). Another environment than local must have everything the backend and
+ * the migrations require, in the file or named in its secrets (which its own store gives).
+ */
+export function environmentOutput(project: Project, name: string, format = 'dotenv'): string {
+  if (format !== 'dotenv' && format !== 'json') throw new CliError(`--format must be dotenv or json, got: ${format}`);
+  const settings = environmentSettings(project.config, name);
+  const secrets = project.config.environments[name]?.secrets ?? [];
+  const missing = name === 'local' ? [] : missingSettings(project.config, name);
+  if (missing.length > 0) {
+    throw new CliError(
+      `${name}: ${missing.join(', ')} required, but neither in unobase/config.toml ([settings], ` +
+        `[environments.${name}.settings]) nor in its secrets ([environments.${name}] secrets = [...])`,
+    );
+  }
+  if (format === 'json') return JSON.stringify({ environment: name, settings, secrets }, null, 2) + '\n';
+  return toDotenv(settings, [
+    `# ${name}: its settings, from unobase/config.toml.`,
+    ...(secrets.length > 0 ? [`# Its secrets, from its own store: ${secrets.join(', ')}.`] : []),
+  ]);
+}
+
 export interface ApiTypesOptions {
   out?: string;
   name?: string;
@@ -225,17 +249,17 @@ export interface ApiTypesOptions {
 
 /**
  * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
- * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase/unobase.json's apiTypes.
+ * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else config.toml's [api-types].
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
-  const settings = project.settings.apiTypes ?? {};
+  const settings = project.config.apiTypes ?? {};
   const out = options.out ?? settings.out;
   const name = options.name ?? settings.name;
   const endpoints = options.endpoints ?? settings.endpoints;
   if (!out || !name) {
     throw new CliError(
       'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for the backend spec, openapi.yaml), ' +
-        'or set them in unobase/unobase.json: { "apiTypes": { "out": "...", "name": "...", "endpoints": "..." } }',
+        'or set them in unobase/config.toml: [api-types] out = "...", name = "...", endpoints = "..."',
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
@@ -255,8 +279,8 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
       UB_DB_NAME: setting(project, 'UB_DB_NAME'),
       UB_DB_APP_USER: setting(project, 'UB_DB_APP_USER'),
       UB_DB_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
-      // The spec of the project's backend (unobase.json's backend, backend/ by default).
-      UB_OPENAPI_FILE: join(project.dir, project.settings.backend ?? 'backend', 'openapi.yaml'),
+      // The spec of the project's backend (config.toml's backend, backend/ by default).
+      UB_OPENAPI_FILE: join(project.dir, project.config.backend ?? 'backend', 'openapi.yaml'),
     },
   });
   if (result.status !== 0) {
@@ -269,7 +293,7 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
  * reads only its environment: it gets the project's (see {@link projectEnv}).
  */
 export async function dev(project: Project): Promise<number> {
-  const backend = project.settings.backend ?? 'backend';
+  const backend = project.config.backend ?? 'backend';
   if (!existsSync(join(project.dir, backend, 'package.json'))) {
     throw new CliError(`This project has no backend: no ${backend}/package.json (unobase new backend makes one).`);
   }
@@ -278,7 +302,7 @@ export async function dev(project: Project): Promise<number> {
 }
 
 /**
- * What a backend started here gets: dev mode on, the project's settings (its unobase/.env; empty values left out, so the
+ * What a backend started here gets: dev mode on, the project's local settings (its unobase/.env; empty values left out, so the
  * backend's own defaults apply), the environment winning.
  */
 function projectEnv(project: Project, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -338,11 +362,11 @@ function wait(command: string, args: string[], cwd: string, env: NodeJS.ProcessE
   });
 }
 
-/** A database setting: the environment, else .env (or .env.example). */
+/** A database setting: the environment, else the project's local settings (config.toml). */
 function setting(project: Project, key: string): string {
   const value = process.env[key] || project.env[key];
   if (value) return value;
-  throw new CliError(`${key} is not set in ${join(project.unobase, '.env')} (or .env.example)`);
+  throw new CliError(`${key} is empty: see [settings] in ${join(project.unobase, 'config.toml')}`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

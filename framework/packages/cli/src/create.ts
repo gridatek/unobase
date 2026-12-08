@@ -7,6 +7,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { parse } from 'smol-toml';
+
 import {
   type BackendChoice,
   backendFiles,
@@ -18,8 +20,8 @@ import {
 } from './backend.ts';
 import { addToYaml, at, catalogFile } from './catalog.ts';
 import { command, NPM, type PackageManager, unobaseCommand, versionOf } from './package-manager.ts';
-import { CliError, parseEnv } from './project.ts';
-import { DOCS, type Layout, type NewProject, pascal, port, VERSION } from './template.ts';
+import { CliError } from './project.ts';
+import { DOCS, type Layout, type NewProject, port, VERSION } from './template.ts';
 
 export { type Layout, type NewProject, VERSION } from './template.ts';
 
@@ -40,16 +42,21 @@ export function newProject(
 }
 
 /**
- * The next free project number: one more than the highest used by projects/* (read from the ports of their
- * unobase/.env.example, as the demo's 10102 is number 1).
+ * The next free project number: one more than the highest used by projects/* (the ports of their
+ * unobase/config.toml, as the demo's 10100 is number 1).
  */
 export function nextProjectNumber(projectsDir: string): number {
   let max = 0;
   if (existsSync(projectsDir)) {
     for (const entry of readdirSync(projectsDir)) {
-      const example = join(projectsDir, entry, 'unobase', '.env.example');
-      if (!existsSync(example)) continue;
-      const port = Number(parseEnv(readFileSync(example, 'utf8'))['UB_DB_PORT']);
+      const config = join(projectsDir, entry, 'unobase', 'config.toml');
+      if (!existsSync(config)) continue;
+      let port = 0;
+      try {
+        port = Number(parse(readFileSync(config, 'utf8'))['ports']);
+      } catch {
+        continue; // Not readable: its own command says why.
+      }
       if (port >= 10100) max = Math.max(max, Math.floor((port - 10000) / 100));
     }
   }
@@ -60,12 +67,8 @@ export function nextProjectNumber(projectsDir: string): number {
 /** The project's files, by path relative to its folder (the starter SQL is copied separately). */
 export function projectFiles(p: NewProject, backend: BackendChoice = DEFAULT_BACKEND): Record<string, string> {
   const files: Record<string, string> = {
-    // The settings every part of the project shares (the services are the framework's compose.yaml).
-    'unobase/.env.example': envExample(p),
-    // `unobase dev` runs the backend in backend/, or in the folder named here (unobase.json: only when needed).
-    ...(backend.dir === DEFAULT_BACKEND.dir
-      ? {}
-      : { 'unobase/unobase.json': JSON.stringify({ backend: backend.dir }, null, 2) + '\n' }),
+    // The project's settings: unobase writes unobase/.env from them.
+    'unobase/config.toml': configToml(p, backend.dir),
     ...(p.layout === 'repository'
       ? { 'unobase/project.json': nxUnobaseProject(p) }
       : {
@@ -122,7 +125,7 @@ export function createProject(root: string, name: string, backend: BackendChoice
 
 /**
  * Creates <name>/ in `parent`: a project in its own repository, using the @unobase packages from npm. Port block 1
- * (10100-10199), as nothing tells which blocks the developer's other projects use; .env changes them.
+ * (10100-10199), as nothing tells which blocks the developer's other projects use; config.toml's ports changes them.
  */
 export function createStandalone(
   parent: string,
@@ -141,8 +144,6 @@ export function createStandalone(
  * framework's package (docs/migrations.md). */
 function writeProject(dir: string, project: NewProject, backend: BackendChoice): void {
   const files = projectFiles(project, backend);
-  // The local .env, like .env.example (gitignored: secrets go there).
-  files['unobase/.env'] = files['unobase/.env.example']!;
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
@@ -178,76 +179,45 @@ function addWorkspace(root: string, workspace: string): string {
   return 'package.json';
 }
 
-function envExample(p: NewProject): string {
-  return `# Copy to .env (gitignored). See docs/configuration.md.
-# ${p.name} is project number ${p.number} -> port block ${port(p, 0)}-${port(p, 99)}.
+export function configToml(p: NewProject, backendDir = DEFAULT_BACKEND.dir): string {
+  const schema =
+    p.layout === 'repository'
+      ? '../../../framework/packages/cli/config.schema.json'
+      : '../node_modules/@unobase/cli/config.schema.json';
+  const environment = (name: string) => `[environments.${name}]
+secrets = ["UB_DB_APP_PASSWORD", "UB_DB_MIGRATION_PASSWORD", "UB_AUTH_SECRET"]
 
-UB_PROJECT_NAME=${p.name}
-
-# The frontend's port (yours: the project has none): its URL goes in UB_APP_URL and UB_CORS_ORIGINS.
-UB_FRONTEND_PORT=${port(p, 0)}
-UB_BACKEND_PORT=${port(p, 1)}
-UB_DB_PORT=${port(p, 2)}
-
-UB_DB_NAME=${p.id}
-# Owner account: used only by the migrate step (Flyway), never by the backend.
-UB_DB_MIGRATION_USER=${p.id}_owner
-UB_DB_MIGRATION_PASSWORD=${p.id}_owner_local
-# Application account: used by the backend; created by the framework's migrate step.
-UB_DB_APP_USER=${p.id}_app
-UB_DB_APP_PASSWORD=${p.id}_app_local
-
-# Which deployment: local, staging, production or your own (selects db/seeds/<env>, which must exist).
-UB_ENV=local
-# The session cookie is HTTPS-only by default outside dev mode. Locally everything is plain HTTP.
-UB_AUTH_COOKIE_SECURE=false
-# The frontend's URL, for the links in the verification and password reset emails (docs/authentication.md).
-UB_APP_URL=http://localhost:${port(p, 0)}
-# true: no session before the email address is confirmed (signup gives none, login answers 403).
-UB_AUTH_REQUIRE_VERIFIED_EMAIL=false
-# Signs the session cookie (docs/better-auth.md): at least 32 characters. This one is for local use only: set your
-# own in staging and production (openssl rand -base64 32). Changing it logs everyone out.
-UB_AUTH_SECRET=${p.id}_local_auth_secret_not_for_production
-# External mode (docs/external-auth.md): a login server (Keycloak, any OpenID Connect provider) has the accounts, shared
-# by the company's apps, instead of this app. The backend reads the server's keys at UB_AUTH_ISSUER; the tokens must be
-# made for UB_AUTH_AUDIENCE; the frontend logs in with the public client UB_AUTH_CLIENT_ID.
-# UB_AUTH_MODE=external
-# UB_AUTH_ISSUER=https://login.example.com/realms/company
-# UB_AUTH_AUDIENCE=${p.id}-api
-# UB_AUTH_CLIENT_ID=${p.id}
-# UB_AUTH_ROLES_CLAIM=realm_access.roles
-# With a Unobase app as the login server (docs/login-server.md): its issuer is its URL + /auth, the audience is this
-# app's API URL, UB_AUTH_ROLES_CLAIM=roles, and the frontend asks for refresh tokens:
-# UB_AUTH_SCOPE=openid email profile offline_access
-# Or this app is the company's login server itself: it signs tokens for the apps registered with
-# ub_auth.register_client (not with external mode):
-# UB_AUTH_LOGIN_SERVER=true
-# Origins allowed to call the backend with the session cookie, comma-separated (docs/deployment.md): your frontend.
-UB_CORS_ORIGINS=http://localhost:${port(p, 0)}
-
-# Storage: local (disk) or s3 (RustFS in Docker Compose).
-UB_STORAGE_TYPE=local
-# Upload limits (docs/storage.md): the largest file in MB (1 to 1024), and the content types accepted, comma-separated,
-# e.g. image/*,application/pdf. Empty: any.
-UB_STORAGE_MAX_FILE_SIZE_MB=10
-UB_STORAGE_ALLOWED_TYPES=
-UB_S3_PORT=${port(p, 3)}
-UB_S3_CONSOLE_PORT=${port(p, 4)}
-UB_S3_BUCKET=${p.name}
-UB_S3_ACCESS_KEY=${p.id}_s3_local
-UB_S3_SECRET_KEY=${p.id}_s3_local_secret
-
-# Email (docs/email.md): Mailpit catches every email; read them at http://localhost:${port(p, 5)}. The backend on this
-# machine sends to it here.
-UB_MAIL_PORT=${port(p, 5)}
-UB_SMTP_HOST=localhost
-UB_SMTP_PORT=${port(p, 6)}
-UB_SMTP_SECURITY=none
-UB_EMAIL_FROM=${pascal(p.name)} <no-reply@${p.name}.localhost>
-
-# Keycloak, an OpenID Connect server to try on this machine (unobase compose --profile keycloak up -d): its port.
-UB_KEYCLOAK_PORT=${port(p, 7)}
+[environments.${name}.settings]
+# UB_APP_URL = "https://${name === 'production' ? '' : `${name}.`}${p.name}.example.com"
+# UB_CORS_ORIGINS = "https://${name === 'production' ? '' : `${name}.`}${p.name}.example.com"
+# UB_DB_HOST = "db.example.com"
+# UB_DB_NAME = "${p.id}"
+# UB_DB_APP_USER = "${p.id}_app"
+# UB_DB_MIGRATION_USER = "${p.id}_owner"
 `;
+  return `#:schema ${schema}
+# ${p.name}'s settings (${DOCS}/configuration.md): the one file to edit. Committed: never a secret in it.
+# For this machine, unobase works out the rest from the name and the ports, and writes unobase/.env (gitignored), which
+# the backend and Docker read: every unobase command rewrites it.
+
+project = "${p.name}"
+# The project's 100 ports, from this one: frontend +0 (yours), backend +1, PostgreSQL +2, S3 +3 (console +4),
+# Mailpit +5 (SMTP +6), Keycloak +7, admin +8.
+ports = ${port(p, 0)}
+${backendDir === DEFAULT_BACKEND.dir ? '' : `# The backend unobase dev runs.\nbackend = "${backendDir}"\n`}
+# Every environment's settings, by the names the backend reads (${DOCS}/configuration.md), e.g.
+# UB_STORAGE_TYPE = "s3"                   # the files in S3 (on this machine: RustFS)
+# UB_AUTH_REQUIRE_VERIFIED_EMAIL = true    # no session before the email address is confirmed
+[settings]
+
+# Each environment's own, after [settings], named like its unobase/db/seeds/<name>/ folder. Only local gets the
+# worked-out values (ports, accounts, Mailpit); another has only what is written here, and its secrets come from its own
+# store. unobase env --env <name> prints its settings for the deployment, and says what is missing
+# (${DOCS}/deployment.md).
+[environments.local.settings]
+
+${environment('staging')}
+${environment('production')}`;
 }
 
 /** A `unobase` command as an Nx target, run in the project's folder. */
@@ -262,8 +232,8 @@ function unobaseTarget(p: NewProject, command: string, continuous = false) {
 const nxJson = (project: object) => JSON.stringify(project, null, 2) + '\n';
 
 /**
- * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its SQL (db/) and settings
- * (.env), and every command on them. Its backends depend on it: a change to the SQL or the environment
+ * The project's unobase/ as an Nx project (`<project>-unobase`, in this repository): its settings (config.toml), its
+ * SQL (db/), and every command on them; `env` writes unobase/.env, before the backends' serve. Its backends depend on it: a change to the SQL or the environment
  * affects them. The project's folder is no Nx project: its parts are (unobase, the backends, the frontends).
  */
 function nxUnobaseProject(p: NewProject): string {
@@ -273,6 +243,7 @@ function nxUnobaseProject(p: NewProject): string {
     projectType: 'library',
     tags: [`project:${p.name}`, 'type:unobase'],
     targets: {
+      env: unobaseTarget(p, 'env'),
       up: unobaseTarget(p, 'up'),
       down: unobaseTarget(p, 'down'),
       migrate: unobaseTarget(p, 'migrate'),
@@ -298,7 +269,7 @@ ${install}${ub} dev        # PostgreSQL, storage and Mailpit in Docker, the migr
 
 - API: http://localhost:${port(p, 1)} (documentation: http://localhost:${port(p, 1)}/docs)
 - Emails: http://localhost:${port(p, 5)} (Mailpit)
-- Your frontend: http://localhost:${port(p, 0)} is expected (\`UB_APP_URL\`, \`UB_CORS_ORIGINS\` in \`unobase/.env\`); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
+- Your frontend: http://localhost:${port(p, 0)} is expected (\`ports\` in \`unobase/config.toml\` changes them); call the API with the TypeScript client, \`@unobase/client\` (${DOCS}/client.md).
 
 ## Add to it
 

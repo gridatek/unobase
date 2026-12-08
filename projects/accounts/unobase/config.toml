@@ -1,0 +1,45 @@
+#:schema ../../../framework/packages/cli/config.schema.json
+# accounts (the company's login server)'s settings (docs/configuration.md): the one file to edit. Committed: never a secret in it.
+# For this machine, unobase works out the rest from the name and the ports, and writes unobase/.env (gitignored), which
+# the backend and Docker read: every unobase command rewrites it.
+
+project = "accounts"
+# The project's 100 ports, from this one: frontend +0, backend +1, PostgreSQL +2, S3 +3 (console +4), Mailpit +5
+# (SMTP +6), Keycloak +7, admin +8.
+ports = 10200
+
+# Every environment's settings, by the names the backend reads (docs/configuration.md).
+[settings]
+# The company's login server (docs/login-server.md): it signs tokens for the apps registered with ub_auth.register_client.
+UB_AUTH_LOGIN_SERVER = true
+
+# Each environment's own, after [settings], named like its unobase/db/seeds/<name>/ folder. Only local gets the
+# worked-out values (ports, accounts, Mailpit); another has only what is written here, and its secrets come from its own
+# store. unobase env --env <name> prints its settings for the deployment, and says what is missing (docs/deployment.md).
+[environments.local.settings]
+# Its own URL: the tokens' issuer is this + /auth, which the apps read.
+UB_BACKEND_URL = "http://localhost:10201"
+
+[environments.staging]
+secrets = ["UB_DB_APP_PASSWORD", "UB_DB_MIGRATION_PASSWORD", "UB_AUTH_SECRET"]
+
+[environments.staging.settings]
+# UB_APP_URL = "https://staging.accounts.company.com"
+# UB_CORS_ORIGINS = "https://staging.accounts.company.com"
+# UB_DB_HOST = "db.company.com"
+# UB_DB_NAME = "accounts"
+# UB_DB_APP_USER = "accounts_app"
+# UB_DB_MIGRATION_USER = "accounts_owner"
+# UB_BACKEND_URL = "https://staging.accounts.company.com"
+
+[environments.production]
+secrets = ["UB_DB_APP_PASSWORD", "UB_DB_MIGRATION_PASSWORD", "UB_AUTH_SECRET"]
+
+[environments.production.settings]
+# UB_APP_URL = "https://accounts.company.com"
+# UB_CORS_ORIGINS = "https://accounts.company.com"
+# UB_DB_HOST = "db.company.com"
+# UB_DB_NAME = "accounts"
+# UB_DB_APP_USER = "accounts_app"
+# UB_DB_MIGRATION_USER = "accounts_owner"
+# UB_BACKEND_URL = "https://accounts.company.com"

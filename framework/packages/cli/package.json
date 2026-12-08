@@ -15,6 +15,7 @@
     "@unobase/core": "*",
     "@unobase/openapi": "*",
     "package-manager-detector": "*",
+    "smol-toml": "*",
     "yaml": "*"
   }
 }
