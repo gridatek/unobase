@@ -1,4 +1,6 @@
-# Unobase
+<p align="center"><img src="docs/assets/logo.svg" width="96" height="96" alt="Unobase"></p>
+
+<h1 align="center">Unobase</h1>
 
 **Build apps faster on PostgreSQL.** Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email already there. Your backend stays yours: Unobase is a set of packages inside your own Node app (Hono, Express, Fastify or NestJS), not a platform you deploy to.
 
