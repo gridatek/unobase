@@ -63,14 +63,14 @@ app.post('/rpc/hello', async (c) => {
 // The worker is there: the jobs piece is in the list.
 backend.jobs!.handle('announce_project', async (job) => {
   const { id } = job.payload as { id: string };
-  const [project] = await job.db((sql) => sql`SELECT name FROM private.projects WHERE id = ${id}`);
+  const [project] = await job.db((sql) => sql`SELECT name FROM protected.projects WHERE id = ${id}`);
   if (project) console.log(`Demo: project "${project.name}" created`);
 });
 
 // Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.
 app.get('/custom/project-stats', async (c) => {
   const user = requireUser(c);
-  const [row] = await db.asUser(user.id, (sql) => sql`SELECT count(*) AS count FROM private.projects`);
+  const [row] = await db.asUser(user.id, (sql) => sql`SELECT count(*) AS count FROM protected.projects`);
   return c.json({ projectCount: Number(row!.count) });
 });
 
@@ -79,7 +79,7 @@ app.get('/custom/projects/:id', async (c) => {
   const user = requireUser(c);
   const [project] = await db.asUser(
     user.id,
-    (sql) => sql`SELECT id, name FROM private.projects WHERE id::text = ${c.req.param('id')}`,
+    (sql) => sql`SELECT id, name FROM protected.projects WHERE id::text = ${c.req.param('id')}`,
   );
   if (!project) throw ApiError.notFound('No such project');
   return c.json({ id: project.id, name: project.name });

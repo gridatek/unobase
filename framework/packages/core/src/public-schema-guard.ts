@@ -17,7 +17,7 @@ export async function checkPublicSchema(sql: Sql): Promise<void> {
   if (tables.length > 0) {
     throw new Error(
       "Unobase refuses to start: tables are not allowed in the 'public' schema " +
-        "(only exposed functions go there). Move these tables to 'private' or another schema: " +
+        "(only exposed functions go there). Move these tables to 'protected' or another schema: " +
         tables.join(', '),
     );
   }

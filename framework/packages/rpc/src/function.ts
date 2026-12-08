@@ -7,7 +7,7 @@ export interface RpcFunction {
   returnsSet: boolean;
   /** `pg_type.typtype` of the return type: `c` composite (row), `b` base, `p` pseudo… */
   returnKind: string;
-  /** For example `integer`, `private.projects`, `void`. */
+  /** For example `integer`, `protected.projects`, `void`. */
   returnType: string;
   /** Input arguments, in order. */
   args: RpcArg[];

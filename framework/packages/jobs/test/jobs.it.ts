@@ -20,9 +20,9 @@ before(async () => {
   database = await startDatabase();
   db = dbFor(database.app);
   await database.owner`
-    CREATE FUNCTION private.job_test_fails(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
+    CREATE FUNCTION protected.job_test_fails(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
     BEGIN
-        UPDATE private.projects SET name = 'changed' WHERE id = CAST(payload ->> 'id' AS uuid);
+        UPDATE protected.projects SET name = 'changed' WHERE id = CAST(payload ->> 'id' AS uuid);
         RAISE EXCEPTION 'test_fails always fails';
     END
     $$`;
@@ -91,7 +91,7 @@ test("the demo's SQL handler fills a new project's summary, as its owner", async
   const summary = await waitFor('the summary', async () => {
     const [row] = await database.owner<
       { summary: string | null }[]
-    >`SELECT summary FROM private.projects WHERE id = ${project.id}`;
+    >`SELECT summary FROM protected.projects WHERE id = ${project.id}`;
     return row?.summary ?? undefined;
   });
   assert.match(summary, /^"Background", created on \d{4}-\d\d-\d\d at \d\d:\d\d UTC by you\.$/);
@@ -119,7 +119,7 @@ test('a code handler gets the job, and job.db runs as its user (RLS)', async () 
   const got: { job: Job; visible: string[]; userId: string }[] = [];
   const w = worker().handle('inspect', async (j) => {
     const rows = await j.db(
-      (sql) => sql<{ name: string; me: string }[]>`SELECT name, ub_auth.user_id() AS me FROM private.projects`,
+      (sql) => sql<{ name: string; me: string }[]>`SELECT name, ub_auth.user_id() AS me FROM protected.projects`,
     );
     got.push({ job: j, visible: rows.map((r) => r.name), userId: rows[0]?.me ?? '' });
   });
@@ -164,7 +164,7 @@ test("a failed SQL handler's changes are rolled back", async () => {
 
   await waitFor('the failure', async () => (await job(id)).last_error !== null);
   assert.deepEqual(await job(id), { status: 'pending', attempts: 1, last_error: 'test_fails always fails' });
-  const [row] = await database.owner<{ name: string }[]>`SELECT name FROM private.projects WHERE id = ${project.id}`;
+  const [row] = await database.owner<{ name: string }[]>`SELECT name FROM protected.projects WHERE id = ${project.id}`;
   assert.equal(row!.name, 'Unchanged');
 });
 

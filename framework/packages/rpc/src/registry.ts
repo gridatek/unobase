@@ -91,7 +91,7 @@ export class FunctionRegistry {
     const [{ version }] = (await this.#db.sql`
       SELECT CAST(
         (SELECT coalesce(max(installed_rank), 0) FROM ub_flyway.schema_history)
-        + (SELECT coalesce(max(installed_rank), 0) FROM private.flyway_schema_history) AS integer) AS version`) as unknown as [
+        + (SELECT coalesce(max(installed_rank), 0) FROM protected.flyway_schema_history) AS integer) AS version`) as unknown as [
       { version: number },
     ];
     if (force || !this.#functions || version !== this.#version) {

@@ -29,7 +29,7 @@ The first five are Better Auth's tables with our names ([better-auth.md](better-
 Project tables can reference users:
 
 ```text
-private.projects.owner_id  →  ub_auth.users.id
+protected.projects.owner_id  →  ub_auth.users.id
 ```
 
 ## Passing the user to PostgreSQL
@@ -105,18 +105,18 @@ Settings are **transaction-only** on purpose: connections are reused, and a sett
 ```sql
 -- unobase/db/functions/R__1_010_list_my_projects.sql
 CREATE OR REPLACE FUNCTION public.list_my_projects()
-RETURNS SETOF private.projects
+RETURNS SETOF protected.projects
 LANGUAGE sql
 AS $$
-  SELECT * FROM private.projects;   -- no "WHERE owner = ..." needed
+  SELECT * FROM protected.projects;   -- no "WHERE owner = ..." needed
 $$;
 ```
 
 ```sql
 -- unobase/db/policies/R__2_010_projects.sql
-ALTER TABLE private.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY own_projects ON private.projects
+CREATE POLICY own_projects ON protected.projects
   USING (owner_id = ub_auth.user_id());
 ```
 
@@ -163,11 +163,11 @@ Both are emails with a link to the **frontend**: `app-url` + `/verify-email?toke
 
 ### Email texts
 
-To change the wording, add HTML or translate, the project defines the hook `private.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `app-url`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `private.auth_email(kind text, link text, code text)` (null for the other kinds).
+To change the wording, add HTML or translate, the project defines the hook `protected.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `app-url`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `protected.auth_email(kind text, link text, code text)` (null for the other kinds).
 
 ```sql
 -- unobase/db/functions/R__1_090_auth_email.sql
-CREATE OR REPLACE FUNCTION private.auth_email(kind text, link text)
+CREATE OR REPLACE FUNCTION protected.auth_email(kind text, link text)
 RETURNS TABLE (subject text, body text, html text)
 LANGUAGE sql
 AS $$
@@ -198,7 +198,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   ```
 
   ```sql
-  CREATE POLICY moderators_see_all ON private.posts FOR SELECT USING (ub_auth.has_role('moderator'));
+  CREATE POLICY moderators_see_all ON protected.posts FOR SELECT USING (ub_auth.has_role('moderator'));
   ```
 
 - **Checked in code** for custom endpoints: `requireRole(c, 'admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.

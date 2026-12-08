@@ -31,7 +31,7 @@ const document = {
     ...fn(
       'list_things',
       { properties: { m: { type: 'string', enum: ['happy', "it's"] }, limit: { type: 'integer' } }, required: ['m'] },
-      { type: 'array', items: ref('private.things') },
+      { type: 'array', items: ref('protected.things') },
       'Lists things.\nNewest first.',
     ),
     ...fn('ping', { properties: {} }, null),
@@ -42,20 +42,20 @@ const document = {
   components: {
     schemas: {
       StoredFile: { type: 'object' },
-      'private.things': {
+      'protected.things': {
         type: 'object',
         description: 'A thing.',
         properties: {
           tags: nullable({ type: 'array', items: { type: 'string' } }),
           id: { type: 'string', format: 'uuid' },
           'odd name': { type: 'boolean' },
-          location: nullable(ref('private.points')),
-          status: ref('private.statuses'),
+          location: nullable(ref('protected.points')),
+          status: ref('protected.statuses'),
         },
         required: ['id', 'tags', 'odd name', 'location', 'status'],
       },
-      'private.points': { type: 'object', properties: { x: nullable({ type: 'number' }) }, required: ['x'] },
-      'private.statuses': {
+      'protected.points': { type: 'object', properties: { x: nullable({ type: 'number' }) }, required: ['x'] },
+      'protected.statuses': {
         type: 'object',
         properties: { code: { type: 'string', description: 'Short code.' } },
         required: ['code'],
@@ -80,7 +80,7 @@ export interface Point {
   x: number | null;
 }
 
-export interface PrivateStatus {
+export interface ProtectedStatus {
   /** Short code. */
   code: string;
 }
@@ -91,7 +91,7 @@ export interface Thing {
   tags: string[] | null;
   'odd name': boolean;
   location: Point | null;
-  status: PrivateStatus;
+  status: ProtectedStatus;
 }
 
 /** The exposed SQL functions, to type \`client.rpc\` (createClient<Fns>). */
@@ -113,8 +113,8 @@ export interface Fns {
 
 test('names: singular, with the schema only when two would collide', () => {
   const source = generateApiTypes(document, { name: 'Fns', command: 'x' });
-  // private.statuses and other.statuses both become "Status": both get their schema.
-  assert.match(source, /export interface PrivateStatus \{/);
+  // protected.statuses and other.statuses both become "Status": both get their schema.
+  assert.match(source, /export interface ProtectedStatus \{/);
   assert.match(source, /export interface OtherStatus \{/);
   // The framework's own schemas (StoredFile) are not repeated.
   assert.doesNotMatch(source, /StoredFile/);
@@ -161,7 +161,7 @@ test('the endpoint map and the schemas of a project spec', () => {
         kind: { enum: ['plain', 'todo'] },
         meta: { type: 'object', additionalProperties: { type: 'integer' } },
         owner: { $ref: '#/components/schemas/User' },
-        thing: { $ref: '#/components/schemas/private.things' },
+        thing: { $ref: '#/components/schemas/protected.things' },
       },
       required: ['id', 'text'],
     },
@@ -269,9 +269,9 @@ test('a project schema with the TypeScript name of a row type is refused', () =>
     components: { schemas: { ...document.components!.schemas, Thing: { type: 'object' } } },
   } as unknown as ApiDocument;
   const spec = { paths: {}, components: { schemas: { Thing: { type: 'object' } }, responses: {} }, tags: [] } as never;
-  // Thing is only a row type when a function uses private.things: list_things does.
+  // Thing is only a row type when a function uses protected.things: list_things does.
   assert.throws(
     () => generateApiTypes(merged, { name: 'Fns', command: 'x', endpoints: { name: 'Api', spec } }),
-    /Schema "Thing" of the project spec has the same TypeScript name as the row type private\.things/,
+    /Schema "Thing" of the project spec has the same TypeScript name as the row type protected\.things/,
   );
 });

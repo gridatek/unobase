@@ -54,7 +54,7 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.ok(!existsSync(join(root, 'projects/shop/api')));
   assert.match(
     read('projects/shop/unobase/db/functions/R__1_010_realtime_authorize.sql'),
-    /private\.realtime_authorize/,
+    /protected\.realtime_authorize/,
   );
   // The services are the framework's compose.yaml: the project has none of its own.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/compose.yaml')));

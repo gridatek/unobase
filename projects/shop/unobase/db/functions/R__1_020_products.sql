@@ -2,17 +2,17 @@
 -- shows it with client.storage.publicUrl(image_path).
 
 -- What list_products and create_product answer. Its fields are never null but the picture (docs/openapi.md, "Hints").
-COMMENT ON TYPE private.product IS
+COMMENT ON TYPE protected.product IS
     E'A product, with its picture''s path.\n@not-null id, name, description, price_cents, created_at';
 
 -- Exposed at POST /rpc/list_products
 CREATE OR REPLACE FUNCTION public.list_products()
-RETURNS SETOF private.product
+RETURNS SETOF protected.product
 LANGUAGE sql
 STABLE
 AS $$
     SELECT p.id, p.name, p.description, p.price_cents, ub_storage.public_path(p.image_file_id), p.created_at
-    FROM private.products p
+    FROM protected.products p
     ORDER BY p.created_at DESC, p.name
 $$;
 
@@ -25,11 +25,11 @@ CREATE OR REPLACE FUNCTION public.create_product(
     description text DEFAULT '',
     image_file_id uuid DEFAULT NULL
 )
-RETURNS private.product
+RETURNS protected.product
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    created private.products;
+    created protected.products;
 BEGIN
     IF NOT ub_auth.has_role('admin') THEN
         RAISE EXCEPTION 'Only the shop''s admins can add products' USING ERRCODE = '42501';
@@ -37,7 +37,7 @@ BEGIN
     IF image_file_id IS NOT NULL AND NOT ub_storage.is_my_public_file(image_file_id) THEN
         RAISE EXCEPTION 'The picture must be a public file you uploaded';
     END IF;
-    INSERT INTO private.products (name, description, price_cents, image_file_id)
+    INSERT INTO protected.products (name, description, price_cents, image_file_id)
     VALUES (trim(product_name), coalesce(create_product.description, ''), create_product.price_cents,
             create_product.image_file_id)
     RETURNING * INTO created;

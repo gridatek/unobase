@@ -89,7 +89,7 @@ test('the SQL call passes only provided arguments, cast from the JSON body', () 
   const create = fn({
     name: 'create_project',
     returnKind: 'c',
-    returnType: 'private.projects',
+    returnType: 'protected.projects',
     args: [
       { name: 'project_name', type: 'text', hasDefault: false },
       { name: 'tags', type: 'text[]', hasDefault: true },

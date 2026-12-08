@@ -32,11 +32,11 @@ before(async () => {
     LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
   await db.owner`CREATE FUNCTION public.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
   // Hints in comments (docs/openapi.md): @not-null and @schema, on a composite type, its columns, and functions.
-  await db.owner`CREATE TYPE private.hinted AS (id uuid, label text, tags jsonb, note text)`;
-  await db.owner`COMMENT ON TYPE private.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
-  await db.owner`COMMENT ON COLUMN private.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
-  await db.owner`CREATE FUNCTION public.hinted() RETURNS private.hinted LANGUAGE sql
-    AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::private.hinted $$`;
+  await db.owner`CREATE TYPE protected.hinted AS (id uuid, label text, tags jsonb, note text)`;
+  await db.owner`COMMENT ON TYPE protected.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
+  await db.owner`COMMENT ON COLUMN protected.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
+  await db.owner`CREATE FUNCTION public.hinted() RETURNS protected.hinted LANGUAGE sql
+    AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::protected.hinted $$`;
   await db.owner`CREATE FUNCTION public.tagged() RETURNS TABLE (name text, tags jsonb, note text) LANGUAGE sql
     AS $$ SELECT 'b', CAST('["y"]' AS jsonb), NULL $$`;
   await db.owner`COMMENT ON FUNCTION public.tagged() IS
@@ -119,7 +119,7 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
   const tags = { type: 'array', items: { type: 'string' } };
 
   // A composite type: @not-null on the type, @schema on a jsonb field.
-  assert.deepEqual(doc.components.schemas['private.hinted'], {
+  assert.deepEqual(doc.components.schemas['protected.hinted'], {
     type: 'object',
     description: 'A hinted row.',
     properties: {
@@ -226,7 +226,7 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
 test('results: a value, a row, a set of rows; rows are shared schemas', async () => {
   const doc = await document();
   const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
-  const projectRef = { $ref: '#/components/schemas/private.projects' };
+  const projectRef = { $ref: '#/components/schemas/protected.projects' };
 
   // hello is answered by code in the demo (docs/architecture.md, "Moving an RPC function to code"): its path is the
   // project spec's, which replaces the generated one (a SQL function could return null; the code never does).
@@ -235,7 +235,7 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
   assert.deepEqual(result('create_project'), { anyOf: [projectRef, { type: 'null' }] });
   assert.deepEqual(result('list_my_projects'), { type: 'array', items: projectRef });
 
-  assert.deepEqual(doc.components.schemas['private.projects'], {
+  assert.deepEqual(doc.components.schemas['protected.projects'], {
     type: 'object',
     description: 'A project, owned by one user.',
     properties: {

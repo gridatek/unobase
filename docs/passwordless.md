@@ -47,7 +47,7 @@ With [two-factor](two-factor.md) on for the account, the email code is followed 
 
 ### The email
 
-Sent from SQL, `ub_auth.send_email_login_email(recipient, link, code)`, kind `email_login` in the project's hook ([authentication.md](authentication.md#email-texts)). The hook can take the code: `private.auth_email(kind text, link text, code text)`; a two-argument hook still works (it gets no code).
+Sent from SQL, `ub_auth.send_email_login_email(recipient, link, code)`, kind `email_login` in the project's hook ([authentication.md](authentication.md#email-texts)). The hook can take the code: `protected.auth_email(kind text, link text, code text)`; a two-argument hook still works (it gets no code).
 
 ### Settings
 

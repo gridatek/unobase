@@ -3,44 +3,44 @@
 -- browsers, without SQL.
 
 -- What the functions answer: never null, but the customer's address (docs/openapi.md, "Hints").
-COMMENT ON TYPE private.ticket_row IS E'A ticket.\n@not-null id, subject, status, created_at, updated_at';
-COMMENT ON TYPE private.message_row IS E'A message of a ticket.\n@not-null';
+COMMENT ON TYPE protected.ticket_row IS E'A ticket.\n@not-null id, subject, status, created_at, updated_at';
+COMMENT ON TYPE protected.message_row IS E'A message of a ticket.\n@not-null';
 
 -- The customer's address: for the customer, or an agent (ub_auth.user_email).
-CREATE OR REPLACE FUNCTION private.ticket_row(t private.tickets)
-RETURNS private.ticket_row
+CREATE OR REPLACE FUNCTION protected.ticket_row(t protected.tickets)
+RETURNS protected.ticket_row
 LANGUAGE sql
 STABLE
 AS $$
     SELECT ROW(t.id, t.subject, t.status, ub_auth.user_email(t.user_id, 'agent'), t.created_at,
-               t.updated_at)::private.ticket_row
+               t.updated_at)::protected.ticket_row
 $$;
 
-CREATE OR REPLACE FUNCTION private.message_row(m private.messages)
-RETURNS private.message_row
+CREATE OR REPLACE FUNCTION protected.message_row(m protected.messages)
+RETURNS protected.message_row
 LANGUAGE sql
 STABLE
 AS $$
     SELECT ROW(m.id, m.ticket_id, m.from_agent, m.user_id = ub_auth.user_id(), m.body,
-               m.created_at)::private.message_row
+               m.created_at)::protected.message_row
 $$;
 
 -- Exposed at POST /rpc/open_ticket
 CREATE OR REPLACE FUNCTION public.open_ticket(subject text, body text)
-RETURNS private.ticket_row
+RETURNS protected.ticket_row
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    opened private.tickets;
+    opened protected.tickets;
 BEGIN
     IF ub_auth.user_id() IS NULL THEN
         RAISE EXCEPTION 'You must be logged in to open a ticket' USING ERRCODE = '42501';
     END IF;
-    INSERT INTO private.tickets (user_id, subject) VALUES (ub_auth.user_id(), open_ticket.subject)
+    INSERT INTO protected.tickets (user_id, subject) VALUES (ub_auth.user_id(), open_ticket.subject)
     RETURNING * INTO opened;
-    INSERT INTO private.messages (ticket_id, user_id, body) VALUES (opened.id, ub_auth.user_id(), open_ticket.body);
+    INSERT INTO protected.messages (ticket_id, user_id, body) VALUES (opened.id, ub_auth.user_id(), open_ticket.body);
     PERFORM ub_realtime.publish('agents', 'ticket_opened', jsonb_build_object('ticket_id', opened.id));
-    RETURN private.ticket_row(opened);
+    RETURN protected.ticket_row(opened);
 END;
 $$;
 
@@ -48,11 +48,11 @@ COMMENT ON FUNCTION public.open_ticket(text, text) IS 'Opens a ticket with its f
 
 -- Exposed at POST /rpc/my_tickets
 CREATE OR REPLACE FUNCTION public.my_tickets()
-RETURNS SETOF private.ticket_row
+RETURNS SETOF protected.ticket_row
 LANGUAGE sql
 STABLE
 AS $$
-    SELECT r.* FROM private.tickets t, LATERAL private.ticket_row(t) r
+    SELECT r.* FROM protected.tickets t, LATERAL protected.ticket_row(t) r
     WHERE t.user_id = ub_auth.user_id()
     ORDER BY t.updated_at DESC
 $$;
@@ -61,7 +61,7 @@ COMMENT ON FUNCTION public.my_tickets() IS 'My tickets, the last updated first.'
 
 -- Exposed at POST /rpc/all_tickets — agents only.
 CREATE OR REPLACE FUNCTION public.all_tickets()
-RETURNS SETOF private.ticket_row
+RETURNS SETOF protected.ticket_row
 LANGUAGE plpgsql
 STABLE
 AS $$
@@ -70,7 +70,7 @@ BEGIN
         RAISE EXCEPTION 'Only the agents can see every ticket' USING ERRCODE = '42501';
     END IF;
     RETURN QUERY
-        SELECT r.* FROM private.tickets t, LATERAL private.ticket_row(t) r
+        SELECT r.* FROM protected.tickets t, LATERAL protected.ticket_row(t) r
         ORDER BY t.status = 'closed', t.updated_at DESC
         LIMIT 200;
 END;
@@ -80,17 +80,17 @@ COMMENT ON FUNCTION public.all_tickets() IS 'Agents: the last 200 tickets, open 
 
 -- Exposed at POST /rpc/ticket_messages
 CREATE OR REPLACE FUNCTION public.ticket_messages(ticket_id uuid)
-RETURNS SETOF private.message_row
+RETURNS SETOF protected.message_row
 LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
     -- RLS: the customer's own tickets, or any for an agent.
-    IF NOT EXISTS (SELECT 1 FROM private.tickets t WHERE t.id = ticket_messages.ticket_id) THEN
+    IF NOT EXISTS (SELECT 1 FROM protected.tickets t WHERE t.id = ticket_messages.ticket_id) THEN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
     RETURN QUERY
-        SELECT r.* FROM private.messages m, LATERAL private.message_row(m) r
+        SELECT r.* FROM protected.messages m, LATERAL protected.message_row(m) r
         WHERE m.ticket_id = ticket_messages.ticket_id
         ORDER BY m.created_at;
 END;
@@ -100,27 +100,27 @@ COMMENT ON FUNCTION public.ticket_messages(uuid) IS 'The messages of a ticket, o
 
 -- Exposed at POST /rpc/reply
 CREATE OR REPLACE FUNCTION public.reply(ticket_id uuid, body text)
-RETURNS private.message_row
+RETURNS protected.message_row
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    ticket private.tickets;
-    written private.messages;
+    ticket protected.tickets;
+    written protected.messages;
 BEGIN
-    SELECT * INTO ticket FROM private.tickets t WHERE t.id = reply.ticket_id;
+    SELECT * INTO ticket FROM protected.tickets t WHERE t.id = reply.ticket_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
     IF ticket.status = 'closed' THEN
         RAISE EXCEPTION 'This ticket is closed' USING ERRCODE = 'P0001';
     END IF;
-    INSERT INTO private.messages (ticket_id, user_id, from_agent, body)
+    INSERT INTO protected.messages (ticket_id, user_id, from_agent, body)
     VALUES (ticket.id, ub_auth.user_id(), ticket.user_id <> ub_auth.user_id() AND ub_auth.has_role('agent'), reply.body)
     RETURNING * INTO written;
-    UPDATE private.tickets t SET updated_at = now() WHERE t.id = ticket.id;
+    UPDATE protected.tickets t SET updated_at = now() WHERE t.id = ticket.id;
     PERFORM ub_realtime.publish('ticket:' || ticket.id, 'message', jsonb_build_object('message_id', written.id));
     PERFORM ub_realtime.publish('agents', 'ticket_updated', jsonb_build_object('ticket_id', ticket.id));
-    RETURN private.message_row(written);
+    RETURN protected.message_row(written);
 END;
 $$;
 
@@ -128,13 +128,13 @@ COMMENT ON FUNCTION public.reply(uuid, text) IS 'Writes on a ticket: its open pa
 
 -- Exposed at POST /rpc/close_ticket
 CREATE OR REPLACE FUNCTION public.close_ticket(ticket_id uuid)
-RETURNS private.ticket_row
+RETURNS protected.ticket_row
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    closed private.tickets;
+    closed protected.tickets;
 BEGIN
-    UPDATE private.tickets t SET status = 'closed', updated_at = now()
+    UPDATE protected.tickets t SET status = 'closed', updated_at = now()
     WHERE t.id = close_ticket.ticket_id
     RETURNING * INTO closed;
     IF NOT FOUND THEN
@@ -142,7 +142,7 @@ BEGIN
     END IF;
     PERFORM ub_realtime.publish('ticket:' || closed.id, 'closed', '{}');
     PERFORM ub_realtime.publish('agents', 'ticket_updated', jsonb_build_object('ticket_id', closed.id));
-    RETURN private.ticket_row(closed);
+    RETURN protected.ticket_row(closed);
 END;
 $$;
 

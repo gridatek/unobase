@@ -13,7 +13,7 @@ The backend's authentication moves to **[Better Auth](https://better-auth.com)**
 **What stays Unobase's:**
 - The database: Better Auth's tables live in `ub_auth`, created by **our** framework migrations ([migrations.md](migrations.md#the-frameworks-sql)), with UUID ids; project tables keep referencing `ub_auth.users (id)`.
 - The request flow: the session gives the user, the backend sets `authenticated` and `app.user_id`, RLS does the rest ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub_auth.user_id()`, `email_verified()`, roles and `has_role()` are unchanged.
-- Emails: Better Auth's email callbacks go through `ub_email.send` and the `private.auth_email` hook ([authentication.md](authentication.md#email-texts)).
+- Emails: Better Auth's email callbacks go through `ub_email.send` and the `protected.auth_email` hook ([authentication.md](authentication.md#email-texts)).
 - The API the client sees today, for what exists today (see [Endpoints](#endpoints)).
 
 **Rejected:** our own implementation on libraries (much more work and security risk); Better Auth as a separate service (a sidecar: only useful for a backend not in Node); Supabase's auth server (its own schema and sessions, a Go service).
@@ -60,7 +60,7 @@ The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours a
 
 ## Emails
 
-Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](email.md)), and the project's `private.auth_email` hook changes its text. The links point at the frontend's pages (`app-url`), as today.
+Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](email.md)), and the project's `protected.auth_email` hook changes its text. The links point at the frontend's pages (`app-url`), as today.
 
 ## Plugins, in build order
 

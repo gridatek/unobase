@@ -1,6 +1,6 @@
 -- Authentication in SQL (docs/authentication.md): whether the current user confirmed their address, and the
 -- emails the backend sends. Their text is the framework's, unless the project defines the hook
--- private.auth_email(kind, link[, code]) (docs/authentication.md, "Email texts").
+-- protected.auth_email(kind, link[, code]) (docs/authentication.md, "Email texts").
 -- Runs after R__1_019_email.sql: the emails call ub_email.send().
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
@@ -18,8 +18,8 @@ $$;
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
 -- the project's text when its hook returns a row with a subject for that kind, else the given default. The hook is
--- private.auth_email(kind text, link text, code text) (code: the email login's code, else null), or the older
--- private.auth_email(kind text, link text). It returns (subject text, body text, html text); html may be null.
+-- protected.auth_email(kind text, link text, code text) (code: the email login's code, else null), or the older
+-- protected.auth_email(kind text, link text). It returns (subject text, body text, html text); html may be null.
 DROP FUNCTION IF EXISTS ub_auth.send_auth_email(text, text, text, text, text);
 CREATE OR REPLACE FUNCTION ub_auth.send_auth_email(
     kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL)
@@ -31,11 +31,11 @@ DECLARE
     custom_body text;
     custom_html text;
 BEGIN
-    IF to_regprocedure('private.auth_email(text,text,text)') IS NOT NULL THEN
-        EXECUTE 'SELECT subject, body, html FROM private.auth_email($1, $2, $3)'
+    IF to_regprocedure('protected.auth_email(text,text,text)') IS NOT NULL THEN
+        EXECUTE 'SELECT subject, body, html FROM protected.auth_email($1, $2, $3)'
             INTO custom_subject, custom_body, custom_html USING kind, link, code;
-    ELSIF to_regprocedure('private.auth_email(text,text)') IS NOT NULL THEN
-        EXECUTE 'SELECT subject, body, html FROM private.auth_email($1, $2)'
+    ELSIF to_regprocedure('protected.auth_email(text,text)') IS NOT NULL THEN
+        EXECUTE 'SELECT subject, body, html FROM protected.auth_email($1, $2)'
             INTO custom_subject, custom_body, custom_html USING kind, link;
     END IF;
     IF custom_subject IS NOT NULL THEN

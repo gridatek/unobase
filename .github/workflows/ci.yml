@@ -378,7 +378,7 @@ jobs:
           # The SQL files a new project can add: a migration and a function, exposed once migrated.
           cd projects/ci-app
           npx unobase new migration create_notes
-          echo "CREATE TABLE private.notes (id serial PRIMARY KEY, text text NOT NULL);" >> unobase/db/migrations/V1__create_notes.sql
+          echo "CREATE TABLE protected.notes (id serial PRIMARY KEY, text text NOT NULL);" >> unobase/db/migrations/V1__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
           # The same migrate with the Flyway command line instead of Docker (docs/migrations.md, "Without Docker").

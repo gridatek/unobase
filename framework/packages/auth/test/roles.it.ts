@@ -141,7 +141,7 @@ describe('roles', () => {
     assert.equal(overview.status, 200);
     const figures = await overview.json();
     const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub_auth.users)::int AS users,
-      (SELECT count(*) FROM private.projects)::int AS projects`;
+      (SELECT count(*) FROM protected.projects)::int AS projects`;
     assert.deepEqual(figures, { users: counts!.users, projects: counts!.projects });
   });
 
@@ -165,11 +165,11 @@ describe('roles', () => {
     const [system] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${buyer.id}) AS email`);
     assert.equal(system!.email, buyer.email);
     // From a project's SECURITY DEFINER function, the request's role still counts.
-    await db.owner`CREATE FUNCTION private.email_as_owner(id uuid) RETURNS text LANGUAGE sql SECURITY DEFINER
+    await db.owner`CREATE FUNCTION protected.email_as_owner(id uuid) RETURNS text LANGUAGE sql SECURITY DEFINER
       AS $$ SELECT ub_auth.user_email(id) $$`;
     const [nested] = await server.db.asUser(
       other.id,
-      (sql) => sql`SELECT private.email_as_owner(${buyer.id}) AS email`,
+      (sql) => sql`SELECT protected.email_as_owner(${buyer.id}) AS email`,
     );
     assert.equal(nested!.email, null);
     const [unknown] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${randomUUID()}) AS email`);

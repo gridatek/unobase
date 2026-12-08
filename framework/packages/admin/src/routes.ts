@@ -58,7 +58,7 @@ export function adminRoutes(app: Router, { db, project, devMode }: AdminOptions)
     >`
       SELECT (SELECT version FROM ub_flyway.schema_history WHERE success AND version IS NOT NULL
               ORDER BY installed_rank DESC LIMIT 1) AS framework_migration,
-             (SELECT version FROM private.flyway_schema_history WHERE success AND version IS NOT NULL
+             (SELECT version FROM protected.flyway_schema_history WHERE success AND version IS NOT NULL
               ORDER BY installed_rank DESC LIMIT 1) AS project_migration,
              (SELECT count(*)::int FROM ub_auth.users) AS users,
              (SELECT count(*)::int FROM ub_auth.users WHERE created_at > now() - interval '7 days') AS new_users,

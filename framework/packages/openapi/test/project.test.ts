@@ -74,7 +74,7 @@ paths:
 components:
   schemas:
     User: { type: object }
-    private.things: { type: object }
+    protected.things: { type: object }
   examples: {}
   responses:
     Broken: { $ref: '#/components/schemas/Missing' }
@@ -87,7 +87,7 @@ components:
     'path "custom" must start with /',
     'path "/custom/x": unknown method "fetch"',
     'schemas name "User" is the framework\'s',
-    'schemas name "private.things" must match',
+    'schemas name "protected.things" must match',
     'unknown component kind "examples"',
     '$ref "#/components/schemas/Missing" points to no schema',
   ]) {

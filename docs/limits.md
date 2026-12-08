@@ -23,7 +23,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 - **The framework's SQL from the app's functions:** `ub_email.send_to_user`, `ub_realtime.notify_user`, `ub_storage.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
 - **Several projects side by side:** each project from `unobase create` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
-- **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `private.realtime_authorize`. Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
+- **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `protected.realtime_authorize`. Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
 - **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.auth.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
 
 ## Limits found
@@ -53,16 +53,16 @@ PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE
 
 ### Reading a user's email address needed `SECURITY DEFINER` (fixed)
 
-Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `private.order_line` was `SECURITY DEFINER`, and had to be written carefully.
+Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `protected.order_line` was `SECURITY DEFINER`, and had to be written carefully.
 
-- **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](authentication.md#a-users-email-address)). `private.order_line` is a plain function again.
+- **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](authentication.md#a-users-email-address)). `protected.order_line` is a plain function again.
 
 ### Presence state is what the browser says
 
-A presence member carries its user id, checked by the backend, and a state the page sends. The helpdesk's page sends `{ "agent": true }` for an agent, to show "an agent is here": any customer's page could send the same. The channel itself is protected (`private.realtime_authorize`), the state isn't.
+A presence member carries its user id, checked by the backend, and a state the page sends. The helpdesk's page sends `{ "agent": true }` for an agent, to show "an agent is here": any customer's page could send the same. The channel itself is protected (`protected.realtime_authorize`), the state isn't.
 
 - **The helpdesk:** the state is only a label; nothing relies on it. Who wrote a message comes from SQL (`from_agent`, set by `reply`).
-- **Fix:** the backend adds checked facts to each member (its roles, as `ub_auth.roles()` gives them), or a hook such as `private.realtime_presence_state(channel, state)`, run as the user, that may change or refuse the state.
+- **Fix:** the backend adds checked facts to each member (its roles, as `ub_auth.roles()` gives them), or a hook such as `protected.realtime_presence_state(channel, state)`, run as the user, that may change or refuse the state.
 
 ### `unobase api-types` didn't create its output folder (fixed)
 

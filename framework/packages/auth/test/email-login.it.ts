@@ -196,10 +196,10 @@ describe('email login', () => {
   });
 });
 
-describe("the project's email texts: private.auth_email(kind, link, code)", () => {
+describe("the project's email texts: protected.auth_email(kind, link, code)", () => {
   test('the three-argument hook gets the code', async () => {
     await db.owner.unsafe(`
-      CREATE FUNCTION private.auth_email(kind text, link text, code text)
+      CREATE FUNCTION protected.auth_email(kind text, link text, code text)
       RETURNS TABLE (subject text, body text, html text)
       LANGUAGE sql
       AS $$
@@ -216,7 +216,7 @@ describe("the project's email texts: private.auth_email(kind, link, code)", () =
       // The verification email, which the hook doesn't answer: the framework's text.
       await call(server, '/auth/signup', { email: uniqueEmail(), password: PASSWORD });
     } finally {
-      await db.owner.unsafe('DROP FUNCTION private.auth_email(text, text, text)');
+      await db.owner.unsafe('DROP FUNCTION protected.auth_email(text, text, text)');
     }
   });
 });

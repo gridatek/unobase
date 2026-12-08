@@ -7,7 +7,7 @@ accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built t
 
 - **Its SQL**: tickets and their messages (`unobase/db/migrations`); row-level security, a customer's own tickets or any for an
   agent (`unobase/db/policies`); each new message is an event on the ticket's channel, and each new or updated ticket one on the
-  agents' channel (`unobase/db/functions`). Who may join which channel: `private.realtime_authorize`. The customer's address,
+  agents' channel (`unobase/db/functions`). Who may join which channel: `protected.realtime_authorize`. The customer's address,
   for the agents: `ub_auth.user_email`.
 - **Its page** (`frontend/`): log in, open a ticket, my tickets, and for its agents every ticket. On a ticket, the
   messages arrive at once (events), and its live channel shows who else is there and who is typing (presence and

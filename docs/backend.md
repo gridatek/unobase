@@ -53,7 +53,7 @@ const app = new Hono();
 app.use(unobase(backend));
 app.get('/custom/project-stats', async (c) => {
   const user = requireUser(c); // 401 without a session; requireRole(c, 'admin') also checks an app role
-  const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM private.projects`); // RLS applies
+  const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM protected.projects`); // RLS applies
   if (!stats) throw ApiError.notFound('No such project'); // the usual {"error", "message"} answer
   return c.json(stats);
 });

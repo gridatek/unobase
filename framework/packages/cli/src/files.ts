@@ -95,9 +95,9 @@ COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API docu
         folder: 'policies',
         fileName: `R__2_${nextOrder(existing, 2)}_${id}.sql`,
         content: `-- Row-level security for ${words(id).toLowerCase()} (docs/authentication.md). Repeatable: drop, then create.
--- ALTER TABLE private.${id} ENABLE ROW LEVEL SECURITY;
--- DROP POLICY IF EXISTS ${id}_owner ON private.${id};
--- CREATE POLICY ${id}_owner ON private.${id}
+-- ALTER TABLE protected.${id} ENABLE ROW LEVEL SECURITY;
+-- DROP POLICY IF EXISTS ${id}_owner ON protected.${id};
+-- CREATE POLICY ${id}_owner ON protected.${id}
 --     USING (owner_id = ub_auth.user_id())
 --     WITH CHECK (owner_id = ub_auth.user_id());
 `,

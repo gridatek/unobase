@@ -5,7 +5,7 @@
 --   - announce_project: a code handler in the demo backend (backend/src/main.ts), logs a line;
 --   - an email to the owner (docs/email.md): ub_email.send_to_user, a send_email job sent by the backend.
 
-CREATE OR REPLACE FUNCTION private.projects_jobs()
+CREATE OR REPLACE FUNCTION protected.projects_jobs()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -21,22 +21,22 @@ END
 $$;
 
 CREATE OR REPLACE TRIGGER projects_jobs
-    AFTER INSERT ON private.projects
-    FOR EACH ROW EXECUTE FUNCTION private.projects_jobs();
+    AFTER INSERT ON protected.projects
+    FOR EACH ROW EXECUTE FUNCTION protected.projects_jobs();
 
 -- Runs as the owner (RLS applies): another user's project would be invisible here.
-CREATE OR REPLACE FUNCTION private.job_summarize_project(payload jsonb)
+CREATE OR REPLACE FUNCTION protected.job_summarize_project(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    project private.projects;
+    project protected.projects;
 BEGIN
-    SELECT * INTO project FROM private.projects WHERE id = CAST(payload ->> 'id' AS uuid);
+    SELECT * INTO project FROM protected.projects WHERE id = CAST(payload ->> 'id' AS uuid);
     IF NOT FOUND THEN
         RETURN; -- deleted meanwhile
     END IF;
-    UPDATE private.projects
+    UPDATE protected.projects
     SET summary = format('"%s", created on %s UTC by you.', project.name,
                          to_char(project.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD at HH24:MI'))
     WHERE id = project.id;
@@ -45,7 +45,7 @@ $$;
 
 -- A recurring job: every night at 03:00 UTC, run as system (the application account, without a user: RLS would
 -- hide every project, but it can read ub_auth.users).
-CREATE OR REPLACE FUNCTION private.job_count_users(payload jsonb)
+CREATE OR REPLACE FUNCTION protected.job_count_users(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$

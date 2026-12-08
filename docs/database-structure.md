@@ -67,12 +67,14 @@ projects/
 
 ### The rule
 
-> **Only functions in `public` are exposed. Every other schema is private.**
+> **Only functions in `public` are exposed. No other schema ever is.**
+
+`protected` is the project's own: never exposed, but used by the framework, which calls the project's hooks there. The name says nothing about row-level security: a table there has policies only if the project writes them ([`policies/`](#policies--security-repeatable)).
 
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|
 | `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
-| `private` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
+| `protected` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
 | `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](authentication.md)) | The framework | **Never** directly |
 | `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | The framework | **Never** directly |
 | `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
@@ -88,11 +90,11 @@ database
 ├── public
 │     ├── public.create_project()    → POST /rpc/create_project
 │     └── public.list_my_projects()  → POST /rpc/list_my_projects
-├── private
-│     ├── private.projects           (table)
-│     ├── private.some_helper()      (internal helper)
-│     ├── private.realtime_authorize()  (a hook, called by the framework)
-│     └── private.job_summarize_project()  (a SQL job handler)
+├── protected
+│     ├── protected.projects           (table)
+│     ├── protected.some_helper()      (internal helper)
+│     ├── protected.realtime_authorize()  (a hook, called by the framework)
+│     └── protected.job_summarize_project()  (a SQL job handler)
 ├── auth
 │     ├── ub_auth.users, ub_auth.sessions, ub_auth.tokens, ub_auth.user_roles  (tables)
 │     └── ub_auth.user_id(), ub_auth.email_verified(), ub_auth.has_role()  (helpers)
@@ -110,28 +112,28 @@ database
 
 ### Handled by the framework
 
-- Creates the `private` schema before the project's first migration runs (`public` exists in every database).
+- Creates the `protected` schema before the project's first migration runs (`public` exists in every database).
 - Exposes **only** functions in `public` at `/rpc/*`. Every other schema is unreachable from outside — the framework only looks at `public`, so new schemas need no configuration.
-- Sets `private` as Flyway's **default schema**: anything created without a schema prefix lands in `private`, so nothing is exposed by accident. Exposing a function always requires writing `public.` explicitly.
+- Sets `protected` as Flyway's **default schema**: anything created without a schema prefix lands in `protected`, so nothing is exposed by accident. Exposing a function always requires writing `public.` explicitly.
 - Never exposes functions that belong to a Postgres extension, even if the extension was installed in `public`.
 - **Rejects tables in `public`** — a table there is almost always a mistake. The migration fails with an error naming the table(s) (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app also refuses to start on such a database.
 
 ### What the developer writes
 
 ```text
-migrations/  →  CREATE TABLE private.projects ...
+migrations/  →  CREATE TABLE protected.projects ...
 functions/   →  CREATE OR REPLACE FUNCTION public.create_project ...   (exposed)
-                CREATE OR REPLACE FUNCTION private.current_user_id ... (internal)
-policies/    →  CREATE POLICY ... ON private.projects ...
+                CREATE OR REPLACE FUNCTION protected.current_user_id ... (internal)
+policies/    →  CREATE POLICY ... ON protected.projects ...
 ```
 
-RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`private`). The `policies/` folder is only how the files are organized in Git.
+RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`protected`). The `policies/` folder is only how the files are organized in Git.
 
 ### Names reserved by the framework: the `ub_` prefix
 
-Any **table** name is free for the project: its tables live in `private` or its own schemas, so `private.users` doesn't clash with the framework's `ub_auth.users`. Table prefixes aren't needed: the schema is the namespace.
+Any **table** name is free for the project: its tables live in `protected` or its own schemas, so `protected.users` doesn't clash with the framework's `ub_auth.users`. Table prefixes aren't needed: the schema is the namespace.
 
-The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_email`, `ub_flyway`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `private` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
+The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_email`, `ub_flyway`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `protected` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
 
 - **Clear ownership:** the framework changes the `ub_` schemas, the project never has to; its own SQL lives everywhere else. That line matters once framework updates bring SQL changes to existing projects.
 - **No silent clash:** with plain names, a project's `CREATE SCHEMA IF NOT EXISTS jobs` would quietly put its tables into the framework's schema.
