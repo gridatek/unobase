@@ -1,6 +1,6 @@
 # Configuration: Ports & Environment Variables
 
-> Status: built. `unobase create` chooses each project's ports; they are written in its local environment, `unobase-local.yaml`.
+> Status: built. `unobase init` chooses each project's ports; they are written in its local environment, `unobase-local.yaml`.
 
 See also: [architecture.md](architecture.md) · [development-and-testing.md](development-and-testing.md)
 
@@ -30,7 +30,7 @@ services:                             # this machine's other services: local onl
   admin: 10108                        # unobase admin
 ```
 
-**`unobase create` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose with `--ports <block>` (`unobase create my-app --ports 10700`).
+**`unobase init` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose with `--ports <block>` (`unobase init --ports 10700`).
 
 - **No clashes:** in this repository, every command refuses a project with a port another one has.
 - **Only host ports change.** Inside Docker, services keep their standard ports (e.g. PostgreSQL stays on `5432` inside its container).
@@ -47,7 +47,7 @@ Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **commit
 - **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files.
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret or what the platform gives, as a `${NAME}` in the file (the names are yours); and the framework's two, `UB_ENV` and `UB_DEV_MODE` ([Variables of the machine](#variables-of-the-machine)).
 
-**`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase create` writes.
+**`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase init` writes.
 
 ```text
 unobase/
@@ -113,16 +113,15 @@ auth:
 
 | Key | What |
 |---|---|
-| `project` | The project's name: Docker Compose's (its containers and volumes). `unobase create` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
-| `backend` | The backend `unobase dev` runs: `backend` by default (`unobase new backend --dir` writes it) |
-| `api-types` | `unobase api-types`: `out`, `name`, `endpoints` ([openapi.md](openapi.md)); the flags win |
+| `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
+| `api-types` | `unobase api-types`: `out`, `name`, `endpoints`, `spec` (your backend's `openapi.yaml`, [openapi.md](openapi.md)); the flags win |
 | `app-url`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
-- **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase create` writes them), for this machine's services only.
-- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (an Nx plugin, later). The folder's is yours: any name works, `db/` next to the files. Renamed later, the backend's `src/main.ts` has the path (`config:`; `unobase new backend` writes the current name).
+- **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase init` writes them), for this machine's services only.
+- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (an Nx plugin, later). The folder's is yours: any name works, `db/` next to the files. Renamed later, the backend's `src/main.ts` has the path (`config:`): change it there too.
 
 ### Environments
 
@@ -144,7 +143,7 @@ auth:
 
 | Where | How it gets the settings |
 |---|---|
-| `unobase dev`, `unobase admin`, `nx run <project>-backend:serve`, CI (`tools/start-backend.sh`) | The backend reads the file: `local`, in dev mode (but CI's) |
+| Your backend (`nx run <project>-backend:serve`, `nx dev`), `unobase admin`, CI (`tools/start-backend.sh`) | The backend reads the file: `local`, in dev mode (but CI's) |
 | Docker Compose (the services) | The command gives it the local values as variables |
 | A server, a platform | The backend reads the file shipped with it, `UB_ENV` and the `${…}` from the platform ([deployment.md](deployment.md)) |
 
@@ -270,7 +269,7 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 | How it runs | Dev mode | Environment |
 |---|---|---|
-| `nx run demo-backend:serve`, `unobase dev` | on (set by the serve target, the CLI) | `local` |
+| `nx run demo-backend:serve`, `nx dev demo-backend`, `unobase admin` | on (`UB_DEV_MODE=true`: the targets, the CLI) | `local` |
 | CI and E2E (`tools/start-backend.sh`) | off (unset) | `local` |
 | Staging server | off | `staging` |
 | Production server | off | `production` |
@@ -288,7 +287,7 @@ Off when unset, so a server that forgets the variable is safe. Only the dev tool
 
 **Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step, and its settings, `unobase.yaml`'s with its own `unobase-<env>.yaml` if it has one (database, storage, secrets as `${…}`).
 
-**Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase create`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
+**Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase init`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
 - **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder; the environment runs with `unobase.yaml`'s settings, and `unobase-qa.yaml` changes what differs, if anything.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `auth.rate-limit: false`).

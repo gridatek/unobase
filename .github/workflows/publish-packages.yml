@@ -108,11 +108,10 @@ jobs:
           # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/migrations.md).
           test -f node_modules/@unobase/core/sql/migrations/V8__create_user_roles.sql
           test -f node_modules/@unobase/admin-backend/dist/main.js
-          npx unobase create my-app
-          test -d my-app/unobase/db/migrations
-          # The project's root package.json has the versions; its backend lists them at * (docs/backend.md, "Versions").
-          grep -q '"@unobase/core": "\^'"${VERSION}"'"' my-app/package.json
-          grep -q '"@unobase/core": "\*"' my-app/backend/package.json
+          # unobase init in the builder's repository (here): unobase/ only, its package.json unchanged.
+          npx unobase init --name my-app
+          test -f unobase/unobase.yaml && test -d unobase/db/migrations
+          node -e "if (require('./package.json').workspaces) process.exit(1)"
 
       # In order: each package after the ones it depends on (exactly this version of them). A version already on npm
       # is skipped, so that a release that failed half way can run again.

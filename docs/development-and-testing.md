@@ -49,7 +49,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 - **its local settings**, from `unobase/unobase-local.yaml`, as variables (no file is written);
 - **where the SQL is**: the framework's (`@unobase/core`'s `sql/`) and the project's `unobase/db/`.
 
-**A project adds its own services**, or changes the framework's, in `unobase/compose.yaml` (and `compose.override.yaml`, e.g. for one machine), which Docker Compose merges on top. None of the examples has one, nor a project made by `unobase create`.
+**A project adds its own services**, or changes the framework's, in `unobase/compose.yaml` (and `compose.override.yaml`, e.g. for one machine), which Docker Compose merges on top. None of the examples has one, nor a project started by `unobase init`.
 
 ```text
 projects/

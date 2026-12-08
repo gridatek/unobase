@@ -21,11 +21,11 @@ A project that doesn't want an admin uses neither: nothing changes for it.
 **Where the admin comes from** (decided 2026-12-07), the builder's choice:
 
 1. **The admin piece in the project's backend:** `pieces: [..., admin()]`, as the examples do. The backend then serves the admin at `/admin/` too (`admin({ page: false })`: the API only).
-2. **The framework's admin backend:** `npx unobase admin`, run as it is, not copied: the project's backend keeps only the app's API. A backend the builder writes for it is just another backend of theirs (`unobase new backend --with admin`).
+2. **The framework's admin backend:** `npx unobase admin`, run as it is, not copied: the project's backend keeps only the app's API. A backend the builder writes for it is just another backend of theirs (`pieces: [auth(), admin()]`).
 
 ## Running it
 
-In a builder's project (made with `npx @unobase/cli create`), nothing to install or build:
+In a builder's project (its `unobase/` made by `unobase init`), nothing to install or build:
 
 ```bash
 npx unobase admin       # up, then the admin on the project's database, dev mode on: http://localhost:10108/admin/

@@ -1,12 +1,50 @@
 # Backend
 
-> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…); the demo's app is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
+> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…); a project's backend is the builder's, in their stack, using them ([Your backend](#your-backend)); the demo's is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
 See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
 
 `backend` is the app every request goes through (see [Access rule](architecture.md#access-rule)). It is the only component that holds database credentials. It runs on **Node**.
 
 > A Java backend (Spring Boot) existed until 2026-12-06, with the same API. It was removed to build new features once, in Node; it is in the git history (before the commit that removed it) if it is ever needed again.
+
+## Your backend
+
+**The backend is yours, in your stack** (decided 2026-12-08): the framework gives packages, never generated code. Write it in your repository, next to the project's `unobase/` ([`unobase init`](cli.md#starting-a-project)):
+
+1. **Install** `@unobase/core`, the [pieces](#pieces) you need, and your framework's [adapter](#frameworks) with the framework:
+
+   ```bash
+   npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
+   ```
+
+   Their libraries (`postgres`, `better-auth`…) are peer dependencies, whose versions are yours ([Versions](#versions)).
+2. **Write `src/main.ts`:** the backend, from the project's `unobase.yaml` with its pieces, then your framework's app, the adapter first:
+
+   ```ts
+   import { resolve } from 'node:path';
+
+   import { auth } from '@unobase/auth';
+   import { createBackend } from '@unobase/core';
+   import { requireUser, serve, unobase } from '@unobase/hono';
+   import { rpc } from '@unobase/rpc';
+   import { Hono } from 'hono';
+
+   const backend = await createBackend({
+     config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'), // the project's settings
+     pieces: [auth(), rpc()],
+   });
+   const app = new Hono();
+   app.use(unobase(backend)); // the framework's routes (/auth, /rpc…), the user, the access rule
+   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email })); // your own routes
+   await serve(app, backend);
+   ```
+
+3. **Run it**, after `unobase up`: `UB_DEV_MODE=true node --watch src/main.ts`. It reads its settings itself, `unobase.yaml` with this machine's `unobase-local.yaml` on top ([configuration.md](configuration.md#who-reads-it)), and listens on `server.port`.
+
+- **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
+- **Your endpoints' spec**, `openapi.yaml`: `defaults: { UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` ([Custom endpoints](#custom-endpoints)).
+- **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
 ## Endpoints
 
@@ -81,7 +119,7 @@ Because TypeScript runs directly, only syntax that can simply be removed is allo
 
 ## Pieces
 
-The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](architecture.md#the-backend-split-into-packages-and-a-generator-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A project's backend is generated once with the pieces it needs (`unobase new backend --with …`, [cli.md](cli.md#generating-the-backend)), and is then its own code:
+The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the pieces it uses, and installs only their packages:
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -105,25 +143,58 @@ await serve(app, backend);
 
 ## Frameworks
 
-The project's backend is an app of its framework: **Hono, Express, Fastify or NestJS** (`unobase new backend --framework hono|express|fastify|nestjs`, Hono by default). The pieces don't depend on any of them (decided 2026-12-07): their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
+Your backend is an app of its framework: **Hono, Express, Fastify or NestJS**. The pieces don't depend on any of them (decided 2026-12-07): their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
 
 | | Hono | Express | Fastify |
 |---|---|---|---|
 | First in the app | `app.use(unobase(backend))` | `app.use(unobase(backend))`, before `express.json()` | `await app.register(unobase(backend))` |
 | The user in a route | `requireUser(c)` | `requireUser(req)` | `requireUser(request)` |
 | Serving | `await serve(app, backend)` | `await serve(app, backend)` | `await serve(app, backend)` |
+| Install | `@unobase/hono hono` | `@unobase/express express` (and `@types/express`) | `@unobase/fastify fastify` |
+
+The app of [Your backend](#your-backend), in Express and in Fastify (`backend` made the same way):
+
+```ts
+import { requireUser, serve, unobase } from '@unobase/express';
+import express from 'express';
+
+const app = express();
+app.use(unobase(backend));
+app.use(express.json()); // after it: the framework's routes read their own bodies
+app.get('/custom/hello', (req, res) => {
+  res.json({ hello: requireUser(req).email });
+});
+await serve(app, backend);
+```
+
+```ts
+import { requireUser, serve, unobase } from '@unobase/fastify';
+import Fastify from 'fastify';
+
+const app = Fastify();
+await app.register(unobase(backend));
+app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
+await serve(app, backend);
+```
 
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the pieces' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the pieces, listens on `server.port`, then attaches what needs the HTTP server (realtime's WebSockets).
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
-- **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a generated backend in Express, Fastify and NestJS.
+- **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every piece and with `rpc` only.
 
 ### NestJS
 
 **NestJS runs on Express, and uses `@unobase/express`: no adapter of its own** (decided 2026-12-07).
 
 ```ts
+import { NestFactory } from '@nestjs/core';
+import { serve, unobase } from '@unobase/express';
+import 'reflect-metadata';
+
+import './decorators.ts'; // from here on, SWC compiles the files Node loads (below)
+
+// const backend = await createBackend(…), as in Your backend
 const { AppModule } = await import('./app.module.ts');
 const app = await NestFactory.create(AppModule);
 app.use(unobase(backend)); // before Nest's body parsers, which it adds when the app starts
@@ -132,20 +203,49 @@ await serve(app, backend);
 
 - **In a controller:** `hello(@Req() req: Request) { return requireUser(req).email; }` (with `requireUser` from `@unobase/express`, `import type { Request } from 'express'`).
 - **`serve(app, backend)`** recognizes a Nest app: it adds `errorFilter(backend)` as a global exception filter (the framework's JSON for every error: an `ApiError` keeps its status, Nest's own exceptions theirs, `NotFoundException` is `not_found`), starts the app (`init`) so that the backend knows its routes, then listens.
-- **No build step, like the other backends.** Node's type stripping doesn't run decorators, nor the type metadata Nest's dependency injection reads. The generated `src/decorators.ts` registers a module hook (`registerHooks`) that compiles the backend's `.ts` files with **SWC** as Node loads them (legacy decorators, `emitDecoratorMetadata`). `main.ts` stays plain TypeScript: it imports `./decorators.ts`, then the decorated files with `await import(…)`, after the hook. `node --watch` restarts on their changes too.
+- **No build step, like the other backends.** Node's type stripping doesn't run decorators, nor the type metadata Nest's dependency injection reads. `src/decorators.ts` registers a module hook (`registerHooks`) that compiles the backend's `.ts` files with **SWC** as Node loads them (legacy decorators, `emitDecoratorMetadata`). `main.ts` stays plain TypeScript: it imports `./decorators.ts`, then the decorated files with `await import(…)`, after the hook. `node --watch` restarts on their changes too. With a build step of your own (`nest build`), none of this is needed.
+
+```ts
+// src/decorators.ts
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+import { transformSync } from '@swc/core';
+
+registerHooks({
+  load(url, context, nextLoad) {
+    if (!url.startsWith('file:') || !url.endsWith('.ts') || url.includes('/node_modules/')) {
+      return nextLoad(url, context);
+    }
+    const filename = fileURLToPath(url);
+    const { code } = transformSync(readFileSync(filename, 'utf8'), {
+      filename,
+      sourceMaps: 'inline',
+      module: { type: 'es6' },
+      jsc: {
+        target: 'es2024',
+        keepClassNames: true,
+        parser: { syntax: 'typescript', decorators: true },
+        transform: { legacyDecorator: true, decoratorMetadata: true },
+      },
+    });
+    return { format: 'module', source: code, shortCircuit: true };
+  },
+});
+```
+
 - **Its `tsconfig.json`:** `experimentalDecorators` and `emitDecoratorMetadata`, without `erasableSyntaxOnly` (constructor parameter properties, for injection).
-- **Its libraries:** `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` and `@swc/core`, in its `package.json` ([Versions](#versions)).
+- **Its libraries:** `@unobase/express` and `express`, `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` and `@swc/core` (and `@types/express`) ([Versions](#versions)).
 
 ## Versions
 
 **The versions of the libraries are the builder's** (decided 2026-12-07): security fixes without waiting for a release of ours, and the same versions as their other projects.
 
 - **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` (openapi), the framework (the adapters). It is installed once, at the backend's version.
-- **A project is a monorepo, with one version of each library, written once** (workspaces: its backends, later its frontends). `unobase create` writes the backend's `@unobase/*` packages (`^` the release) and their libraries (`^` the tested versions: `LIBRARIES` in `framework/packages/cli/src/backend.ts`, a unit test checks it against the packages' peer dependencies); `unobase new backend` adds what a new backend uses and the project lacks, keeping the versions already there. Where they are written depends on the package manager ([cli.md](cli.md#creating-a-project)):
-  - **npm:** in the root `package.json`, and **each backend lists everything it uses at `*`**: npm installs the root's copy for it. The builder changes them at the root like any other dependency (`npm update`, `npm audit fix`, `overrides`).
-  - **pnpm, Yarn and Bun:** in their **catalog** (`pnpm-workspace.yaml`, `.yarnrc.yml`, Bun's in the root `package.json`: `workspaces.catalog`), and the root and each backend list everything at **`catalog:`**. They resolve a `*` on its own (the newest release, never a prerelease), which would give a backend another copy than the root's: a catalog is their way to one version.
+- **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
 - **Between the @unobase packages:** `^` their version, so that one can be updated without the others.
-- **This repository, the same way:** its root `package.json` lists every library, at the version we test with (a unit test checks it against `LIBRARIES`). The examples' backends, and a backend generated in the repository, list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.
+- **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.
 - **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](better-auth.md)).
 
 ## Layout
@@ -161,7 +261,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
 - **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
-- **No image for now:** the backend runs with Node on the machine (`unobase dev`, `nx serve`); images come back with deployment ([deployment.md](deployment.md)).
+- **No image for now:** the backend runs with Node on the machine (`nx serve`, `nx dev`); images come back with deployment ([deployment.md](deployment.md)).
 
 ## Database conventions
 

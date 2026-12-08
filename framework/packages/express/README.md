@@ -19,6 +19,6 @@ app.get('/custom/hello', (req, res) => {
 await serve(app, backend); // unknown paths and errors as JSON, then listens on UB_SERVER_PORT
 ```
 
-Also `requireRole(req, role)`, `userOf(req)` and `sqlOptions(req)`. `npx @unobase/cli new backend --framework express` generates such a backend.
+Also `requireRole(req, role)`, `userOf(req)` and `sqlOptions(req)`.
 
-**NestJS** (on Express) uses this package too: `app.use(unobase(backend))` after `NestFactory.create(AppModule)`, `requireUser(req)` with `@Req() req` in a controller, and `await serve(app, backend)`, which adds `errorFilter(backend)` (the framework's JSON for every error) and starts the app. `npx @unobase/cli new backend --framework nestjs` generates one, run by Node without a build step ([NestJS](https://github.com/klagrida/unobase/blob/main/docs/backend.md#nestjs)). Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md#frameworks).
+**NestJS** (on Express) uses this package too: `app.use(unobase(backend))` after `NestFactory.create(AppModule)`, `requireUser(req)` with `@Req() req` in a controller, and `await serve(app, backend)`, which adds `errorFilter(backend)` (the framework's JSON for every error) and starts the app. Run by Node without a build step: [NestJS](https://github.com/klagrida/unobase/blob/main/docs/backend.md#nestjs). Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md#frameworks).

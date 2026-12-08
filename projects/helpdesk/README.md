@@ -20,8 +20,8 @@ accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built t
 Start `accounts` first, then:
 
 ```bash
-npx unobase dev              # the services in Docker, the migrations, then the backend
-npx nx serve helpdesk-frontend# the frontend, in another terminal
+npx nx dev helpdesk-backend     # the services in Docker, the migrations, then the backend
+npx nx serve helpdesk-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10400 (the company's admin, `admin@accounts.localhost`, is an agent)

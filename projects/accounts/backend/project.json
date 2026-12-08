@@ -42,8 +42,11 @@
       "executor": "nx:run-commands",
       "continuous": true,
       "options": {
-        "command": "npx unobase dev",
-        "cwd": "projects/accounts"
+        "command": "npx unobase up && node --watch src/main.ts",
+        "cwd": "projects/accounts/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
       }
     }
   }

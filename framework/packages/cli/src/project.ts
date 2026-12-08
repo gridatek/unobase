@@ -37,7 +37,7 @@ export interface Project {
   env: Record<string, string>;
 }
 
-/** The Unobase folder `unobase create` makes. Any name works: the folder with unobase.yaml is the one. */
+/** The Unobase folder `unobase init` makes. Any name works: the folder with unobase.yaml is the one. */
 export const UNOBASE = 'unobase';
 
 const hasSettings = (dir: string) => CONFIG_FILES.some((name) => existsSync(join(dir, name)));
@@ -76,7 +76,7 @@ const OWN_COMPOSE =
 function olderLayout(dir: string): string {
   // Before 0.6: unobase/ with its db/, and .env.example instead of unobase.yaml.
   if (existsSync(join(dir, UNOBASE, 'db')) && !hasSettings(join(dir, UNOBASE))) {
-    return ' A project made before 0.6: its settings are in unobase/unobase.yaml now (docs/configuration.md; unobase create writes one to start from).';
+    return ' A project made before 0.6: its settings are in unobase/unobase.yaml now (docs/configuration.md; unobase init, in another folder, writes one to copy from).';
   }
   // 0.5: infra/ (compose.yaml, .env) and db/ side by side. Before: compose.yaml and .env in the project folder.
   if (existsSync(join(dir, 'infra', 'compose.yaml')) && existsSync(join(dir, 'db'))) {

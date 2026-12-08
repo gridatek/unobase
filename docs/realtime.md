@@ -50,7 +50,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](migrations.md#the-frameworks-sql)): it lives in `protected`, so it is never exposed at `/rpc`. `unobase create` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](migrations.md#the-frameworks-sql)): it lives in `protected`, so it is never exposed at `/rpc`. `unobase init` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
@@ -72,7 +72,7 @@ PERFORM ub_realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build
 - `NOTIFY` only **wakes** the backends; it carries no data. Each backend instance reads the new rows from `ub_realtime.events` (as the application account, through its pool) and sends each one to its connected subscribers of that channel. It also checks every second, in case a wake-up was missed or a slow transaction held events back.
 - **No event skipped, in order:** rows are read in `(tx, id)` order, and only from transactions that are finished (`tx` below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in its place, instead of being passed over. The cost: while a writing transaction runs, events of later transactions wait for it (usually milliseconds; keep long transactions out of the app's database).
 - **Resume after a disconnect:** each event's SSE `id:` is a position. On reconnect, the client sends it back as `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance (any instance can resume any position).
-- **Retention:** events are kept `realtime.retention-hours` (24 in the files `unobase create` writes), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
+- **Retention:** events are kept `realtime.retention-hours` (24 in the files `unobase init` writes), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
 - **Heartbeat:** a comment line every 25 seconds keeps proxies from closing an idle stream, and finds closed connections.
 
 ### The stream

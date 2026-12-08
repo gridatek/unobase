@@ -15,8 +15,8 @@ Unobase ([docs/limits.md](../../docs/limits.md)).
 ## Run it
 
 ```bash
-npx unobase dev              # the services in Docker, the migrations, then the backend
-npx nx serve accounts-frontend# the frontend, in another terminal
+npx nx dev accounts-backend     # the services in Docker, the migrations, then the backend
+npx nx serve accounts-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10200

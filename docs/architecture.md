@@ -1,6 +1,6 @@
 # Unobase — Architecture
 
-> Status: built, except the parts in [Later](#later). The backend runs on Node; a Java backend existed until 2026-12-06 and was removed ([backend.md](backend.md)). Since 2026-12-07 [the backend is split into packages](#the-backend-split-into-packages-and-a-generator-per-framework), and generated per framework.
+> Status: built, except the parts in [Later](#later). The backend runs on Node; a Java backend existed until 2026-12-06 and was removed ([backend.md](backend.md)). Since 2026-12-07 [the backend is split into packages](#the-backend-split-into-packages-with-an-adapter-per-framework); since 2026-12-08 the builder writes it, in their stack.
 
 See also: [backend.md](backend.md) · [database-structure.md](database-structure.md) · [authentication.md](authentication.md) · [storage.md](storage.md) · [email.md](email.md) · [development-and-testing.md](development-and-testing.md) · [configuration.md](configuration.md)
 
@@ -21,13 +21,13 @@ Three kinds of things, with different owners:
 
 | Kind | What | Who changes it |
 |---|---|---|
-| **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-and-a-generator-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
+| **Libraries** | The client (`@unobase/client`), the backend packages ([below](#the-backend-split-into-packages-with-an-adapter-per-framework)), the framework's SQL, the `unobase` CLI | We do, through new versions |
 | **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
-| **Generated code** | What the CLI creates once: the project's backend and `unobase/` (`db/`, `.env`) | The builder, from then on: we never update it |
+| **The builder's code** | Their backend and frontend, in their stack (the backend on the libraries, [backend.md](backend.md#your-backend)), and the project's `unobase/` (`unobase.yaml`, `db/`), which `unobase init` starts once | The builder: we never update it |
 
-The frontend is the builder's, in any technology: the framework doesn't generate it ([cli.md](cli.md)).
+The framework generates no backend and no frontend (decided 2026-12-08): the builder's stack is theirs ([cli.md](cli.md#starting-a-project)).
 
-## The backend: split into packages, and a generator per framework
+## The backend: split into packages, with an adapter per framework
 
 > Built (decided 2026-12-07). The rest of this document describes the backend with every piece, as the example projects use it.
 
@@ -51,16 +51,10 @@ The frontend is the builder's, in any technology: the framework doesn't generate
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some pieces still has all of it: unused tables cost nothing.
 
-**A generator per framework.** The builder chooses the backend's framework; the CLI generates it, with the chosen pieces:
+**An adapter per framework.** The builder's backend is an app of their framework, with the pieces they choose ([backend.md](backend.md#your-backend)):
 
-```bash
-unobase new backend --framework hono --with auth,rpc,storage,realtime,jobs,email,openapi,admin --dir backend
-```
-
-- It writes a `main.ts` that assembles only those pieces, and a `package.json` with only those packages. Default: every piece, in `backend/` ([cli.md](cli.md#generating-the-backend)).
-- **Hono, Express, Fastify or NestJS** (decided 2026-12-07; NestJS uses the Express adapter). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](backend.md#frameworks)). Another framework is another adapter, about 100 lines, and a template.
-- `unobase create` uses it for the project's backend (it takes the same options).
-- Generated code is the builder's afterwards: a new version of the packages brings the fixes, not the template's.
+- **Hono, Express, Fastify or NestJS** (decided 2026-12-07; NestJS uses the Express adapter). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](backend.md#frameworks)). Another framework is another adapter, about 100 lines.
+- **No generator** (decided 2026-12-08, it existed from 2026-12-07): `unobase new backend` wrote a `main.ts` and a `package.json` per framework. The builder writes those few lines in their stack instead; a new version of the packages brings the fixes.
 
 **Publishing:** every package is released with the others, one version ([cli.md](cli.md#publishing)). Each new npm name needs a first publish with a temporary token, then trusted publishing.
 
@@ -182,4 +176,4 @@ projects/
 ## Later
 
 - **Admin accounts apart from the app's users** ([admin.md](admin.md#next-steps)), if the `admin` role proves too little.
-- **Backends in other frameworks** (Koa…): [the generator](#the-backend-split-into-packages-and-a-generator-per-framework) has Hono, Express, Fastify and NestJS.
+- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express and Fastify (NestJS on Express).

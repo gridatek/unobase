@@ -290,7 +290,7 @@ export function requiredWords(setting: Setting): string {
 // ---------------------------------------------------------------------------------------------------------------------
 // The file
 
-/** The name `unobase create` writes. */
+/** The name `unobase init` writes. */
 export const CONFIG_FILE = 'unobase.yaml';
 /** The names read: one of them, never both. */
 export const CONFIG_FILES = [CONFIG_FILE, 'unobase.yml'] as const;
@@ -314,10 +314,8 @@ export interface ProjectFile {
   file: string;
   /** The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket). */
   project: string;
-  /** The backend `unobase dev` runs: `backend` by default. */
-  backend?: string;
-  /** `unobase api-types`: where the TypeScript types go, and their names. */
-  apiTypes?: { out?: string; name?: string; endpoints?: string };
+  /** `unobase api-types`: where the TypeScript types go, their names, and the backend's spec. */
+  apiTypes?: { out?: string; name?: string; endpoints?: string; spec?: string };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -388,11 +386,13 @@ export function checkProjectFile(
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
   // The project's keys; the rest are the app's settings, every environment's.
-  const known = ['project', 'backend', 'api-types', 'environments'];
+  const known = ['project', 'api-types', 'environments'];
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
     if (key === 'ports') {
       fail('ports: each port is written in the local environment now (server.port, db.port, services…)');
+    } else if (key === 'backend') {
+      fail('backend: no longer a key (unobase dev is gone: your backend runs on its own), remove it');
     } else if (!known.includes(key)) {
       settings[key] = value;
     }
@@ -403,16 +403,14 @@ export function checkProjectFile(
   if (typeof project !== 'string' || !PROJECT_NAME.test(project) || project.includes('--')) {
     fail("project must be the project's name: 2 to 32 lowercase letters, digits and single dashes, e.g. project: shop");
   }
-  const backend = data['backend'];
-  if (backend !== undefined && (typeof backend !== 'string' || backend === '')) {
-    fail("backend must be the backend's folder, e.g. backend: api-server");
-  }
   const apiTypes = data['api-types'];
   if (apiTypes !== undefined) {
-    if (!isMap(apiTypes)) fail('api-types must be a map: out, name, endpoints');
+    if (!isMap(apiTypes)) fail('api-types must be a map: out, name, endpoints, spec');
     else {
       for (const [key, value] of Object.entries(apiTypes)) {
-        if (!['out', 'name', 'endpoints'].includes(key)) fail(`api-types: unknown key "${key}" (out, name, endpoints)`);
+        if (!['out', 'name', 'endpoints', 'spec'].includes(key)) {
+          fail(`api-types: unknown key "${key}" (out, name, endpoints, spec)`);
+        }
         if (typeof value !== 'string') fail(`api-types.${key} must be a string`);
       }
     }
@@ -460,7 +458,6 @@ export function checkProjectFile(
   return {
     file: basename(path),
     project: project as string,
-    ...(backend ? { backend: backend as string } : {}),
     ...(apiTypes ? { apiTypes: { ...(apiTypes as ProjectFile['apiTypes']) } } : {}),
     settings,
     environments,
@@ -662,12 +659,17 @@ export function configSchema(): Record<string, unknown> {
         type: 'string',
         pattern: PROJECT_NAME.source,
       },
-      backend: { description: 'The backend unobase dev runs, its folder: backend by default.', type: 'string' },
       'api-types': {
-        description: 'unobase api-types: where the TypeScript types go, and their names (docs/openapi.md).',
+        description:
+          "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/openapi.md).",
         type: 'object',
         additionalProperties: false,
-        properties: { out: { type: 'string' }, name: { type: 'string' }, endpoints: { type: 'string' } },
+        properties: {
+          out: { type: 'string', description: 'The file the types go to.' },
+          name: { type: 'string', description: "The SQL functions' type." },
+          endpoints: { type: 'string', description: "Your backend's endpoints' type (with spec)." },
+          spec: { type: 'string', description: "Your backend's openapi.yaml, from the project's folder." },
+        },
       },
       environments: {
         description:
