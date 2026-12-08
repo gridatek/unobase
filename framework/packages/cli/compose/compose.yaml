@@ -1,6 +1,6 @@
 # The services of a Unobase project, like Supabase's (docs/development-and-testing.md, "Docker"): PostgreSQL, the
 # migrations, RustFS (S3) and Mailpit. Never the project's apps: its backends and frontends run on their own
-# (unobase dev, nx serve). Keycloak too, only with --profile keycloak. Run by the unobase command:
+# (your backend, nx serve). Keycloak too, only with --profile keycloak. Run by the unobase command:
 #   unobase up            start them, then migrate
 #   unobase compose ...   any Docker Compose command on them: logs, ps...
 # Part of @unobase/cli: it is updated with it, never copied into a project. A project adds services of its own in

@@ -1,7 +1,7 @@
 /**
  * The shop backend: Hono, with the Unobase pieces it uses, plus the project's own routes
  * (docs/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<piece>: add or remove one
- * here and in package.json. Generated once by `unobase new backend`: this file is yours. Run: npx unobase dev
+ * here and in package.json. Run: npx nx dev shop-backend (unobase up, then this backend in dev mode)
  */
 import { resolve } from 'node:path';
 

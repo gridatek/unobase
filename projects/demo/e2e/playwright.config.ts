@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Black-box tests against a running demo (frontend + backend + PostgreSQL), e.g. npx unobase dev in projects/demo and
+ * Black-box tests against a running demo (frontend + backend + PostgreSQL), e.g. npx nx dev demo-backend and
  * npx nx serve demo-frontend (CI: .github/workflows/ci.yml).
  *
  * - api: HTTP tests of the backend contract.

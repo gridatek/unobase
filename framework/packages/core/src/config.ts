@@ -30,7 +30,7 @@ export interface LoginProviders {
 }
 
 /**
- * The usual deployments, made by `unobase create` (one `db/seeds/<environment>` folder each). A project may add its
+ * The usual deployments, made by `unobase init` (one `db/seeds/<environment>` folder each). A project may add its
  * own: any other name that has a `db/seeds/<name>` folder (docs/configuration.md#dev-mode-and-environment).
  */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
@@ -124,7 +124,7 @@ export interface UnobaseConfig {
   api: {
     /**
      * Absolute path of the backend's OpenAPI file, its custom endpoints (`UB_OPENAPI_FILE`, docs/openapi.md): the
-     * generated backend's `openapi.yaml`. Optional: the file may not exist.
+     * backend's own `openapi.yaml`. Optional: the file may not exist.
      */
     spec: string;
   };

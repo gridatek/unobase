@@ -16,8 +16,8 @@ accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase 
 Start `accounts` first, then:
 
 ```bash
-npx unobase dev              # the services in Docker, the migrations, then the backend
-npx nx serve shop-frontend   # the frontend, in another terminal
+npx nx dev shop-backend     # the services in Docker, the migrations, then the backend
+npx nx serve shop-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10300

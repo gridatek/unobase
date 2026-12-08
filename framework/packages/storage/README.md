@@ -14,4 +14,4 @@ app.use(unobase(backend));
 await serve(app, backend);
 ```
 
-`npx @unobase/cli new backend --with <pieces>` generates such a backend, in Hono, Express or Fastify (`--framework`). Needs Node 26 or later. Documentation: [storage](https://github.com/klagrida/unobase/blob/main/docs/storage.md).
+Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [storage](https://github.com/klagrida/unobase/blob/main/docs/storage.md).

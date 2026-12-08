@@ -335,7 +335,7 @@ jobs:
         run: for p in partner helpdesk shop accounts; do npx unobase -C projects/$p db-reset; done
 
   new-project:
-    name: A new project from unobase create
+    name: A new project from unobase init, with a builder's backend
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -349,11 +349,13 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Create the project (docs/cli.md)
+      - name: Its unobase/ (unobase init, docs/cli.md), then the builder's backend next to it (tools/builder-backend.ts)
         run: |
-          npx unobase create ci-app
-          # The backend joins the npm workspaces: the lockfile gets it, as on a developer's machine.
-          npm install --no-audit --no-fund
+          mkdir -p projects/ci-app/backend/src
+          (cd projects/ci-app && npx unobase init)
+          # Hono with every piece, as docs/backend.md shows it; the @unobase packages from the repository's workspaces.
+          cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
+          echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
 
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         run: |
@@ -379,6 +381,9 @@ jobs:
           curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           curl -fsS $base/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
+          # The builder's own route, behind the access rule.
+          curl -fsS $base/custom/hello -H "Authorization: Bearer $token" | jq -e '.hello == "first@example.com"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/custom/hello)" = 401
           # The SQL files a new project can add: a migration and a function, exposed once migrated.
           cd projects/ci-app
           npx unobase new migration create_notes
@@ -393,21 +398,15 @@ jobs:
           curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           curl -fsS -X POST $base/rpc/bye_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
 
-      - name: A backend with only some pieces (unobase new backend --with rpc), on the same database
+      - name: The same backend with only the rpc piece, on the same database
         run: |
           set -euo pipefail
-          cd projects/ci-app
-          npx unobase new backend --with rpc --dir backend-rpc
-          cd ../..
-          npm install --no-audit --no-fund
-          (cd projects/ci-app/backend-rpc && npx tsc -p tsconfig.json)
           # Its own port: server.port a ${NAME} of the project's, the first backend's by default; the rest is the
           # project's configuration, from unobase.yaml (it reads it, as nx serve does).
           main=$(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]')
-          echo "CI_APP_PORT=$main" >> "$GITHUB_ENV"
           node tools/set-local.ts projects/ci-app "server.port=\${CI_APP_BACKEND_PORT:$main}"
           port=$(( main + 50 ))
-          (cd projects/ci-app/backend-rpc && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
+          (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
           grep -q 'pieces: rpc' "$RUNNER_TEMP/backend-rpc.log"
@@ -417,60 +416,6 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/auth/login)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/storage/files)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/rpc/hello_notes -H 'Authorization: Bearer x')" = 401
-
-      - name: Backends in Express, Fastify and NestJS (unobase new backend --framework), on the same database
-        run: |
-          set -euo pipefail
-          base=$(( CI_APP_PORT + 51 ))
-          for framework in express fastify nestjs; do
-            (cd projects/ci-app && npx unobase new backend --framework $framework --with auth,rpc --dir backend-$framework)
-          done
-          # NestJS: a controller with a service it gets by dependency injection, compiled by the generated hook (SWC).
-          cat > projects/ci-app/backend-nestjs/src/app.module.ts <<'EOF'
-          import { Controller, Get, Injectable, Module, Req } from '@nestjs/common';
-          import { requireUser } from '@unobase/express';
-          import type { Request } from 'express';
-
-          @Injectable()
-          export class Greeter {
-            greet(email: string) {
-              return `Hello, ${email}`;
-            }
-          }
-
-          @Controller('custom')
-          export class HelloController {
-            constructor(private readonly greeter: Greeter) {}
-
-            @Get('hello')
-            hello(@Req() req: Request) {
-              return { hello: this.greeter.greet(requireUser(req).email) };
-            }
-          }
-
-          @Module({ controllers: [HelloController], providers: [Greeter] })
-          export class AppModule {}
-          EOF
-          npm install --no-audit --no-fund
-          for framework in express fastify nestjs; do
-            port=$base; base=$(( base + 1 ))
-            dir=projects/ci-app/backend-$framework
-            (cd $dir && npx tsc -p tsconfig.json)
-            (cd $dir && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts > "$RUNNER_TEMP/backend-$framework.log" 2>&1 &)
-            for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
-            cat "$RUNNER_TEMP/backend-$framework.log"
-            grep -q 'pieces: auth, rpc' "$RUNNER_TEMP/backend-$framework.log"
-            # The framework's routes through the adapter: signup, the user, an SQL function as the user.
-            token=$(curl -fsS -X POST http://localhost:$port/auth/signup -H 'Content-Type: application/json'               -d "{\"email\":\"$framework-$RANDOM@example.com\",\"password\":\"correct-horse-battery\"}" | jq -r .token)
-            curl -fsS http://localhost:$port/auth/me -H "Authorization: Bearer $token" | jq -e '.email | startswith("'$framework'")'
-            curl -fsS -X POST http://localhost:$port/rpc/hello_notes -H "Authorization: Bearer $token"               -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
-            # The access rule, and the framework's JSON for a path no route answers.
-            test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/custom/hello)" = 401
-            curl -s http://localhost:$port/custom/nothing -H "Authorization: Bearer $token" | jq -e '.error == "not_found"'
-            if [ $framework = nestjs ]; then
-              curl -fsS http://localhost:$port/custom/hello -H "Authorization: Bearer $token" | jq -e '.hello | startswith("Hello, nestjs-")'
-            fi
-          done
 
       - name: Show the logs
         if: failure()
@@ -528,21 +473,32 @@ jobs:
               --//registry.local:4873/:_authToken=local
           done
 
-      - name: Create a project outside the repository (npx @unobase/cli create), install it
+      - name: A builder's repository outside this one, its packages from the registry, then unobase init
         working-directory: ${{ runner.temp }}
         run: |
-          npx --yes @unobase/cli create my-app
-          cd my-app
-          npm install --no-audit --no-fund
-          npm run typecheck
-          # The versions are the root package.json's; a backend lists what it uses at *.
-          jq -e '.dependencies["better-auth"] | startswith("^")' package.json
-          jq -e '.dependencies["better-auth"] == "*"' backend/package.json
-          # Another backend, in Express: its versions join the root's, then it installs and typechecks.
-          npx unobase new backend --framework express --with rpc --dir api-server
-          jq -e '.dependencies.express | startswith("^")' package.json
-          npm install --no-audit --no-fund
-          (cd api-server && npx tsc -p tsconfig.json)
+          set -euo pipefail
+          mkdir -p my-app/backend/src && cd my-app
+          npm init -y > /dev/null
+          npm pkg set type=module
+          # The packages of a Hono backend with every piece (docs/backend.md, "Install"), and their libraries (their
+          # peer dependencies) at the versions we test: the least each package accepts.
+          packages="core auth rpc storage realtime jobs email openapi admin hono"
+          libraries=$(node -e '
+            const names = new Map();
+            for (const p of process.argv.slice(1)) {
+              const peers = require(`${process.env.GITHUB_WORKSPACE}/dist-packages/${p}/package.json`).peerDependencies ?? {};
+              for (const [name, range] of Object.entries(peers)) if (!name.startsWith("@unobase/")) names.set(name, range.replace(/^>=/, "^"));
+            }
+            console.log([...names].map(([name, range]) => `${name}@${range}`).join(" "));
+          ' $packages)
+          echo "libraries: $libraries"
+          npm install --no-audit --no-fund $(for p in $packages; do echo "@unobase/$p"; done) $libraries
+          npm install --no-audit --no-fund -D @unobase/cli
+          npx unobase init
+          test -f unobase/unobase.yaml && test -f unobase/unobase-local.yaml && test -d unobase/db/migrations
+          # unobase init wrote unobase/ only: the builder's package.json is theirs.
+          jq -e '.name == "my-app" and (.workspaces == null)' package.json
+          cp "$GITHUB_WORKSPACE/tools/builder-backend.ts" backend/src/main.ts
 
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         working-directory: ${{ runner.temp }}/my-app

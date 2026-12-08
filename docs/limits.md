@@ -21,7 +21,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 - **Single sign-on and roles per app:** the shop runs in external mode with six settings, and its SQL checks `ub_auth.has_role('admin')` as in default mode; the role comes from accounts, given there on a page.
 - **Logging out everywhere at once:** logging out on accounts cut the shop's token within the same second (back-channel logout), with no code in the shop's backend.
 - **The framework's SQL from the app's functions:** `ub_email.send_to_user`, `ub_realtime.notify_user`, `ub_storage.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
-- **Several projects side by side:** each project from `unobase create` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
+- **Several projects side by side:** each project from `unobase init` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
 - **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `protected.realtime_authorize`. Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
 - **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.auth.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
@@ -97,11 +97,11 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 - **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). accounts and shop have it too.
 - **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
 
-### No frontend from `unobase create`
+### No backend or frontend from `unobase init`
 
-`unobase create` makes the backend and the database only (a decision: the frontend is yours). The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`, `public/config.json`. About ten files of boilerplate per app.
+`unobase init` makes the project's `unobase/` folder only, its settings and its SQL (a decision, 2026-12-08: the builder's stack is theirs). The backend is the builder's, with the `@unobase` packages ([backend.md](backend.md)); the frontend too. The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`, `public/config.json`. About ten files of boilerplate per app.
 
-- **Out of scope:** the frontend is the project's own. The example apps share their scaffolding by copy.
+- **Out of scope:** the backend and the frontend are the project's own. The example apps share their scaffolding by copy.
 
 ### Roles reach an app at its next token
 

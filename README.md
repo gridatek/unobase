@@ -46,8 +46,8 @@ Tests run in **GitHub Actions** on every push and pull request (`.github/workflo
 - **Backend:** typecheck, unit tests, and integration tests (startup check, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
 - **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
 - **Company apps:** `accounts` and `shop`, each its own stack, then the browser through both: login on the login server, orders and their emails, a product picture, live order status, roles per app given on the login server's page, back-channel logout.
-- **New project:** `unobase create`, its services in Docker and its backend on the runner; signup, login, and a migration and function added with `unobase new`.
-- **Standalone project:** the npm packages as published, from a local registry: `npx @unobase/cli create` outside the repository, started, then used.
+- **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
+- **Standalone project:** the npm packages as published, from a local registry: a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
 
 ## Running locally (requires Docker, Node 26+)
 
@@ -64,8 +64,8 @@ After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task 
 
 - [Architecture](docs/architecture.md) — vision, goals, workspace and project structure
 - [Limits](docs/limits.md) — what building example apps together (accounts, shop) showed Unobase lacks, and what would fix it
-- [The unobase command](docs/cli.md) — create a project (`npx @unobase/cli create my-app`), run it (up, migrate, dev, api-types) and create SQL files with the next number
-- [Backend](docs/backend.md) — Node, Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
+- [The unobase command](docs/cli.md) — a project's `unobase/` folder (`npx unobase init`, in your repository), its services (up, migrate, admin, api-types) and SQL files with the next number
+- [Backend](docs/backend.md) — yours, in your stack: the packages in Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
 - [Migrations](docs/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's; startup check
 - [Database structure](docs/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Authentication](docs/authentication.md) — email + password, passing the user to PostgreSQL (RLS)

@@ -2,7 +2,7 @@
   "name": "@unobase/cli",
   "version": "0.5.0",
   "private": true,
-  "description": "The unobase command: run a project's database and backend, create migrations and functions (docs/cli.md).",
+  "description": "The unobase command: a project's unobase/ folder, its database and services, its migrations and functions (docs/cli.md).",
   "license": "MIT",
   "type": "module",
   "engines": {

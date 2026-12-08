@@ -37,7 +37,7 @@ export function configFile(unobase: string): string {
   if (found.length === 0) {
     throw new CliError(
       `${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/configuration.md). ` +
-        'A project made before 0.6 has unobase/.env.example instead: unobase create writes the new file.',
+        'A project made before 0.6 has unobase/.env.example instead: unobase init, in another folder, writes the new files to copy from.',
     );
   }
   return join(unobase, found[0]!);
@@ -112,7 +112,7 @@ export function composeSettings(config: Config, settings: Record<string, string>
   );
   if (missing.length > 0) {
     throw new CliError(
-      `${environmentPlace(config, 'local')}: ${missing.join(', ')} missing: the services on this machine run with them (unobase create writes them)`,
+      `${environmentPlace(config, 'local')}: ${missing.join(', ')} missing: the services on this machine run with them (unobase init writes them)`,
     );
   }
   return { UB_S3_PORT: String(urlPort(settings['UB_STORAGE_S3_ENDPOINT'])) };
@@ -146,21 +146,6 @@ export function checkEnvironments(config: Config, db: string): void {
       );
     }
   }
-}
-
-/** Sets a top-level key of unobase.yaml (`backend: api-server`), after `project`, keeping the rest of the file as is. */
-export function setTopLevel(unobase: string, key: string, value: string): void {
-  const file = configFile(unobase);
-  const lines = readFileSync(file, 'utf8').split('\n');
-  const line = `${key}: ${value}`;
-  const existing = lines.findIndex((l) => l.startsWith(`${key}:`));
-  if (existing >= 0) {
-    lines[existing] = line;
-  } else {
-    const project = lines.findIndex((l) => l.startsWith('project:'));
-    lines.splice(project + 1, 0, line);
-  }
-  writeFileSync(file, lines.join('\n'));
 }
 
 /**

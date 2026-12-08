@@ -2,53 +2,34 @@
 /**
  * The unobase command (docs/cli.md). Run it in a project folder, or pass --project <folder>.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { backendChoice, FRAMEWORKS, newBackend, PIECES } from './backend.ts';
-import { createProject, createStandalone } from './create.ts';
 import { createFile, type FileKind } from './files.ts';
-import { port } from './template.ts';
-import {
-  command as pmCommand,
-  packageManagerOption,
-  PACKAGE_MANAGERS,
-  projectPackageManager,
-  runningPackageManager,
-  unobaseCommand,
-} from './package-manager.ts';
+import { init } from './init.ts';
+import { command as pmCommand, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, findProject, workspaceRoot } from './project.ts';
+import { port } from './template.ts';
 
-import {
-  admin,
-  apiTypes,
-  composeAny,
-  dbReset,
-  dev,
-  down,
-  configReport,
-  migrate,
-  migrateWithFlyway,
-  up,
-} from './tasks.ts';
+import { admin, apiTypes, composeAny, dbReset, down, configReport, migrate, migrateWithFlyway, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
-Create a project:
-  create <name>         <name>/: unobase/ (unobase.yaml: the configuration; db/: the SQL), the backend (as new backend makes it).
-                        The frontend is yours. Inside the Unobase repository: projects/<name>; elsewhere: its own
-                        repository. Its ports: the first free ones, or --ports <block> (e.g. 10700).
-                        Takes new backend's options, and
-                        --package-manager ${PACKAGE_MANAGERS.join('|')} (default: the one running it: pnpm dlx, yarn dlx, bunx)
+Start (in your repository, as supabase init):
+  init [--name <name>] [--ports <block>]
+                        unobase/: unobase.yaml (the configuration), unobase-local.yaml (this machine's, with free
+                        ports, or --ports <block>, e.g. 10700) and db/ (the SQL). The backend and the frontend are
+                        yours: the backend uses the @unobase packages (docs/backend.md).
 
 Run a project (in its folder, or with --project <folder>):
-  up                    Start PostgreSQL, storage and Mailpit, then migrate (the apps run on their own: dev)
+  up                    Start PostgreSQL, storage and Mailpit, then migrate (your backend runs on its own)
   migrate [--flyway]    Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file)
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
-  dev                   up, then run the backend with dev mode on, restarted on code changes
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
                         backend and the admin frontend, at http://localhost:<services.admin>/admin/
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.yaml's api-types,
-                        or --out <file.ts> --name <Type> [--endpoints <Type>])
+                        or --out <file.ts> --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         deployment provides; another environment is checked: what it requires must be there
@@ -64,11 +45,15 @@ Create a SQL file with the next number:
   new seed <name> [--env shared|local|staging|production|<your own>]
                         unobase/db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
 
-Generate the backend (once: then it's yours; the framework updates its packages, not its files):
-  new backend [--framework ${FRAMEWORKS.join('|')}] [--with <pieces>] [--dir <folder>]
-                        <folder>/ (default backend/): the backend in that framework (default hono) with the
-                        pieces it needs, comma-separated (default all): ${PIECES.join(', ')}
 `;
+
+/** Whether the package.json in `dir` has @unobase/cli (a dependency or a dev dependency). */
+function hasCli(dir: string): boolean {
+  const file = join(dir, 'package.json');
+  if (!existsSync(file)) return false;
+  const pkg = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, string> | undefined>;
+  return Boolean(pkg['dependencies']?.['@unobase/cli'] ?? pkg['devDependencies']?.['@unobase/cli']);
+}
 
 async function main(argv: string[]): Promise<number> {
   // unobase [--project <folder>] compose <arguments>: Docker Compose's own arguments, passed as they are.
@@ -86,10 +71,7 @@ async function main(argv: string[]): Promise<number> {
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
       flyway: { type: 'boolean', default: false },
-      framework: { type: 'string' },
-      with: { type: 'string' },
-      'package-manager': { type: 'string' },
-      dir: { type: 'string' },
+      spec: { type: 'string' },
       env: { type: 'string' },
       format: { type: 'string' },
       ports: { type: 'string' },
@@ -123,59 +105,42 @@ async function main(argv: string[]): Promise<number> {
     case 'api-types':
       apiTypes(project(), values);
       return 0;
-    case 'dev':
-      return dev(project());
     case 'admin':
       return admin(project(), workspaceRoot(process.cwd()));
-    case 'create': {
-      const [name, ...extra] = rest;
-      if (!name || extra.length > 0) throw new CliError('Usage: unobase create <name>');
-      const backend = backendChoice(values);
-      const root = workspaceRoot(process.cwd());
-      if (root) {
-        const created = createProject(root, name, backend, { ports: values.ports });
-        const n = created.project.number;
-        console.log(`Created projects/${name} (project number ${n}, ports ${10000 + n * 100}-${10099 + n * 100}).`);
-        console.log(`Changed ${created.changed.join(', ')} so its backend builds in this repository.`);
-        console.log('Next:');
-        console.log('  npm install');
-        console.log(`  cd projects/${name} && npx unobase dev`);
-      } else {
-        const running = runningPackageManager();
-        const pm = values['package-manager'] ? packageManagerOption(values['package-manager']) : running;
-        if (!values['package-manager'] && running.unsupported) {
-          console.log(
-            `${running.unsupported} isn't supported yet: the project uses npm (--package-manager ${PACKAGE_MANAGERS.join('|')}).`,
-          );
-        }
-        const created = createStandalone(process.cwd(), name, backend, pm, { ports: values.ports });
-        const block = port(created.project, 0);
-        console.log(
-          `Created ${name}/ (ports ${block}-${block + 99}, in its unobase/unobase.yaml; package manager: ${pm.name}).`,
-        );
-        console.log('Next:');
-        console.log(`  cd ${name} && ${pmCommand(pm, 'install')} && ${unobaseCommand(pm)} dev`);
+    case 'init': {
+      if (rest.length > 0) throw new CliError('Usage: unobase init [--name <name>] [--ports <block>]');
+      const created = init(process.cwd(), {
+        ...(values.name ? { name: values.name } : {}),
+        ...(values.ports ? { ports: values.ports } : {}),
+      });
+      const block = port(created.project, 0);
+      const pm = projectPackageManager(process.cwd());
+      console.log(
+        `Created unobase/ for ${created.project.name} (ports ${block}-${block + 99}, in unobase/unobase-local.yaml).`,
+      );
+      console.log('Next:');
+      // Run through npx @unobase/cli (pnpm dlx…): the repository gets the command, in its versions.
+      if (!workspaceRoot(process.cwd()) && !hasCli(process.cwd())) {
+        console.log(`  ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])}`);
       }
+      console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
+      console.log('  then your backend, with @unobase/core and the pieces it needs (docs/backend.md)');
       return 0;
     }
     case 'new': {
       const [kind, ...words] = rest;
-      if (kind === 'backend' && words.length === 0) {
-        const choice = backendChoice(values);
-        const created = newBackend(project(), choice, workspaceRoot(process.cwd()));
-        console.log(`Created ${created.dir} (${choice.framework}, pieces: ${choice.pieces.join(', ') || 'none'}).`);
-        if (created.changed.length > 0) console.log(`Changed ${created.changed.join(', ')}.`);
-        const pm = projectPackageManager(project().dir);
-        console.log(`Next: ${pmCommand(pm, 'install')}, then ${unobaseCommand(pm)} dev`);
-        return 0;
-      }
       if (!['migration', 'function', 'policy', 'seed'].includes(kind ?? '') || words.length === 0) {
-        throw new CliError('Usage: unobase new migration|function|policy|seed <name>, or unobase new backend');
+        throw new CliError('Usage: unobase new migration|function|policy|seed <name>');
       }
       const path = createFile(project(), kind as FileKind, words.join(' '), values.env);
       console.log(`Created ${path}`);
       return 0;
     }
+    // 0.5's: the backend is the builder's now (docs/backend.md).
+    case 'create':
+      throw new CliError('unobase create is unobase init now: run it in your repository, it makes unobase/ only.');
+    case 'dev':
+      throw new CliError('unobase dev is gone: run unobase up, then your backend with UB_DEV_MODE=true.');
     default:
       throw new CliError(`Unknown command: ${command}. Run unobase help.`);
   }

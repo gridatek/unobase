@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createProject, createStandalone } from '../src/create.ts';
+import { init } from '../src/init.ts';
 import { findProject } from '../src/project.ts';
 import {
   checkBlock,
@@ -71,12 +71,23 @@ test("a project's ports: the frontend's, the backend's, the services'", () => {
   );
 });
 
-test('create: every port written in local, from the first free block, or --ports', () => {
+/** A repository like Unobase's (framework/packages/core marks it), for init in its projects/<name>. */
+function repository() {
   const root = mkdtempSync(join(tmpdir(), 'ub-ports-'));
+  mkdirSync(join(root, 'framework', 'packages', 'core'), { recursive: true });
+  writeFileSync(join(root, 'framework', 'packages', 'core', 'package.json'), '{}\n');
+  const project = (name: string, options: Parameters<typeof init>[1]) => {
+    mkdirSync(join(root, 'projects', name), { recursive: true });
+    init(join(root, 'projects', name), options);
+  };
+  return { root, project };
+}
+
+test('init: every port written in local, from the first free block, or --ports', () => {
+  const { root, project } = repository();
   try {
-    writeFileSync(join(root, 'package.json'), '{ "workspaces": [] }\n');
     const port = (name: string) => findProject(join(root, 'projects', name)).env['UB_SERVER_PORT'];
-    createProject(root, 'one', undefined, { inUse: BUSY_10200 });
+    project('one', { inUse: BUSY_10200 });
     // Nothing else in the repository, 10100 free.
     assert.equal(port('one'), '10101');
     const local = findProject(join(root, 'projects', 'one')).env;
@@ -93,20 +104,15 @@ test('create: every port written in local, from the first free block, or --ports
       ],
       ['10104', '10105', '10107', '10108'],
     );
-    createProject(root, 'two', undefined, { inUse: BUSY_10200 });
+    project('two', { inUse: BUSY_10200 });
     assert.equal(port('two'), '10301', '10200 in use');
-    createProject(root, 'three', undefined, { ports: '10900', inUse: FREE });
+    project('three', { ports: '10900', inUse: FREE });
     assert.equal(port('three'), '10901');
-    assert.throws(
-      () => createProject(root, 'four', undefined, { ports: '10300', inUse: FREE }),
-      /projects\/two has 10300/,
-    );
+    assert.throws(() => project('four', { ports: '10300', inUse: FREE }), /projects\/two has 10300/);
     assert.equal(repositoryPorts(join(root, 'projects')).get(10905), 'projects/three');
     // A project of its own: the first block free on this machine.
     mkdirSync(join(root, 'elsewhere'));
-    const own = createStandalone(join(root, 'elsewhere'), 'mine', undefined, undefined, {
-      inUse: (ports) => ports.filter((p) => p < 10200),
-    });
+    const own = init(join(root, 'elsewhere'), { name: 'mine', inUse: (ports) => ports.filter((p) => p < 10200) });
     assert.equal(own.project.number, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -114,14 +120,11 @@ test('create: every port written in local, from the first free block, or --ports
 });
 
 test('ports changed by hand in unobase-local.yaml: used at once; two projects of the repository never share one', () => {
-  const root = mkdtempSync(join(tmpdir(), 'ub-ports-'));
+  const { root, project } = repository();
   try {
-    writeFileSync(join(root, 'package.json'), '{ "workspaces": [] }\n');
-    mkdirSync(join(root, 'framework', 'packages', 'core'), { recursive: true });
-    writeFileSync(join(root, 'framework', 'packages', 'core', 'package.json'), '{}\n');
     const projects = join(root, 'projects');
-    createProject(root, 'one', undefined, { inUse: FREE });
-    createProject(root, 'two', undefined, { inUse: FREE });
+    project('one', { inUse: FREE });
+    project('two', { inUse: FREE });
     const file = join(projects, 'two', 'unobase', 'unobase-local.yaml');
     const setDbPort = (from: number, to: number) =>
       writeFileSync(file, readFileSync(file, 'utf8').replace(`  port: ${from}\n`, `  port: ${to}\n`));

@@ -5,7 +5,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -96,7 +96,7 @@ export function composeAny(project: Project, args: string[]): number {
 
 /**
  * `unobase up`: the project's services (every one without a profile: PostgreSQL, storage, Mailpit), then the
- * migrations. Its apps run on their own: `unobase dev` for the backend.
+ * migrations. Its apps run on their own: the builder's backend and frontend.
  */
 export function up(project: Project): void {
   const all = services(project);
@@ -283,6 +283,7 @@ export interface ApiTypesOptions {
   out?: string;
   name?: string;
   endpoints?: string;
+  spec?: string;
   check?: boolean;
 }
 
@@ -295,10 +296,16 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const out = options.out ?? settings.out;
   const name = options.name ?? settings.name;
   const endpoints = options.endpoints ?? settings.endpoints;
+  const spec = options.spec ?? settings.spec;
+  if (endpoints && !spec) {
+    throw new CliError(
+      `--endpoints needs the backend's spec: --spec <openapi.yaml>, or api-types.spec in ${inFolder(project, project.config.file)}`,
+    );
+  }
   if (!out || !name) {
     throw new CliError(
-      'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> for the backend spec, openapi.yaml), ' +
-        `or set them in ${inFolder(project, project.config.file)}: api-types: { out: ..., name: ..., endpoints: ... }`,
+      'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> --spec <openapi.yaml> for ' +
+        `your backend's endpoints), or set them in ${inFolder(project, project.config.file)}: api-types: { out, name, endpoints, spec }`,
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
@@ -316,26 +323,13 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
     env: {
       ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('UB_'))),
       ...project.env,
-      // The spec of the project's backend (unobase.yaml's backend, backend/ by default).
-      UB_OPENAPI_FILE: join(project.dir, project.config.backend ?? 'backend', 'openapi.yaml'),
+      // Your backend's spec, for its endpoints' types: a path from the project's folder.
+      ...(spec ? { UB_OPENAPI_FILE: resolve(project.dir, spec) } : {}),
     },
   });
   if (result.status !== 0) {
     throw new CliError(`unobase api-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
   }
-}
-
-/**
- * `unobase dev`: `up`, then the backend with dev mode on, restarted on code changes (`node --watch`). It reads the
- * project's unobase.yaml itself (see {@link projectEnv}).
- */
-export async function dev(project: Project): Promise<number> {
-  const backend = project.config.backend ?? 'backend';
-  if (!existsSync(join(project.dir, backend, 'package.json'))) {
-    throw new CliError(`This project has no backend: no ${backend}/package.json (unobase new backend makes one).`);
-  }
-  up(project);
-  return wait(process.execPath, ['--watch', 'src/main.ts'], join(project.dir, backend), projectEnv());
 }
 
 /** What a backend started here gets: dev mode on. It reads its settings from the project's files itself. */

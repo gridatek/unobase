@@ -20,7 +20,6 @@ import {
   composeSettings,
   localSettings,
   parseProjectText,
-  setTopLevel,
 } from '../src/config.ts';
 
 const config = (text: string): Config => checkProjectFile(parseProjectText(text), 'unobase.yaml');
@@ -91,25 +90,20 @@ test('environments and seeds folders: each has the other', () => {
   }
 });
 
-test('unobase.yaml changed by commands: backend, a new environment, its comments kept', () => {
+test('unobase.yaml changed by commands: a new environment, its comments kept', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-config-'));
   try {
     const file = join(dir, 'unobase.yaml');
     writeFileSync(file, '# The project.\nproject: shop\n\n# Its environments.\nenvironments:\n  local:\n');
-    setTopLevel(dir, 'backend', 'api');
-    assert.equal(
-      readFileSync(file, 'utf8'),
-      '# The project.\nproject: shop\nbackend: api\n\n# Its environments.\nenvironments:\n  local:\n',
-    );
-    setTopLevel(dir, 'backend', 'api-server');
-    assert.match(readFileSync(file, 'utf8'), /\nbackend: api-server\n\n# Its environments\./);
     addEnvironment(dir, 'qa');
     const text = readFileSync(file, 'utf8');
     assert.match(text, /^# The project\.\n/);
     assert.match(text, /# Its environments\.\nenvironments:\n/);
     const updated = config(text);
-    assert.equal(updated.backend, 'api-server');
     assert.deepEqual(Object.keys(updated.environments), ['local', 'qa']);
+    // 0.5's backend key (unobase dev's folder): reported, there is no unobase dev now; api-types names the spec.
+    assert.throws(() => config('project: shop\nbackend: api\n'), /backend: no longer a key/);
+    assert.equal(config('project: shop\napi-types: { spec: api/openapi.yaml }\n').apiTypes?.spec, 'api/openapi.yaml');
     // The environments in their own files: a new one too, with the environment files' schema.
     writeFileSync(
       file,

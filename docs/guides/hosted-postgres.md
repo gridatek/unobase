@@ -80,7 +80,7 @@ jobs:
                  -e FLYWAY_DEFAULT_SCHEMA=protected -e FLYWAY_SCHEMAS=protected
 ```
 
-- **The paths** are a project in its own repository (`npx @unobase/cli create`). For a project inside a monorepo like this one, the framework's SQL is `framework/packages/core/sql` and the project's is `projects/<name>/db`.
+- **The paths** are a project in its own repository (`unobase init` in it). For a project inside a monorepo like this one, the framework's SQL is `framework/packages/core/sql` and the project's is `projects/<name>/db`.
 - **`sslmode=verify-full`** with Java's own certificate list (`DefaultJavaSSLFactory`): the connection is encrypted and the server's certificate is checked.
 - **`unobase/db/seeds/production`**: the seeds of the environment (`UB_ENV`). Use `staging` for a staging database, in its own GitHub environment.
 - **A failed migration stops the workflow**: the next jobs don't run, and the running backend keeps the database it knows. Migrations must stay compatible with that running version: add before you remove ([migrations.md](../migrations.md#production-migrate-in-ci-then-deploy)).

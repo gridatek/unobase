@@ -1,7 +1,7 @@
 /**
  * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its local environment,
  * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
- * developer. `unobase create` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
+ * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
  * one --ports gives.
  *
  * A block is free when no other project of the repository uses one of its ports, and none is in use on this machine.

@@ -18,8 +18,8 @@ trusted. Each user allows it first, on the consent page there, and can take that
 Start `accounts` first, then:
 
 ```bash
-npx unobase dev              # the services in Docker, the migrations, then the backend
-npx nx serve partner-frontend# the frontend, in another terminal
+npx nx dev partner-backend     # the services in Docker, the migrations, then the backend
+npx nx serve partner-frontend  # the frontend, in another terminal
 ```
 
 - The page: http://localhost:10500

@@ -2,7 +2,7 @@
 
 The admin of a [Unobase](https://github.com/klagrida/unobase) project: the state the framework keeps in its database (users and their roles, background jobs, emails, schedules, files), at a glance, with the actions to fix what isn't fine. The admin backend, in Hono, with the auth and admin pieces, and the admin frontend at `/admin/`. The framework's app, the same for every project: run it, don't copy it.
 
-In a project made with `npx @unobase/cli create`, with its database up:
+In a project with its `unobase/` folder (`npx unobase init`), with its database up:
 
 ```bash
 npx unobase admin     # dev mode, on the project's database: http://localhost:10108/admin/
