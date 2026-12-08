@@ -43,7 +43,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 ## The project's configuration: `unobase.yaml`
 
-Like Spring Boot's `application.yaml`: **one committed file per project, the only one to edit**, in its Unobase folder (`unobase/` by default). Two things are kept apart:
+Like Spring Boot's `application.yaml`: **one committed file per project, the only one to edit**, in its Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in this file (or comes from a variable), so what an environment runs with is read in one place. Two things are kept apart:
 
 - **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in `unobase.yaml`, one block per environment.
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret (`${NAME}` in the file), a change on one machine or for one run (`UB_STORAGE_TYPE=s3`), the platform's own.
@@ -53,52 +53,65 @@ Like Spring Boot's `application.yaml`: **one committed file per project, the onl
 project: shop
 
 environments:
-  local:                              # this machine: its ports, the rest is worked out
+  local:                              # this machine: every value written, its made-up accounts
     app-url: http://localhost:10300
+    backend-url: http://localhost:10301
     server:
       port: 10301
-    # … the other ports (Ports, above)
-    auth:
-      mode: external
-      external:
-        issuer: http://localhost:10201/auth
-        client-id: shop
+    db:
+      host: localhost
+      port: 10302
+      name: shop
+      app-user: shop_app
+      app-password: shop_app_local      # this machine's only
+    # … auth, email, storage, realtime, jobs, services
 
   production:                         # complete on its own
     app-url: https://shop.company.com
+    backend-url: https://shop.company.com
+    server:
+      port: ${PORT:8080}              # a default, in the file: the platform's PORT, else 8080
     db:
       host: db.company.com
+      port: 5432
       name: shop
       app-user: shop_app
       app-password: ${SHOP_DB_APP_PASSWORD}
       migration-user: shop_owner
       migration-password: ${SHOP_DB_MIGRATION_PASSWORD}
       ssl: require
+      pool-size: 10
     auth:
       mode: external
       external:
         issuer: https://accounts.company.com/auth
+        audience: https://shop.company.com
         client-id: shop
+        scope: openid email profile
+    # … storage, realtime, jobs
 ```
+
+**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). One missing stops the backend at startup, naming the key and the file; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: emails go to the log). A default, when you want one, is the file's: `${PORT:8080}`.
 
 | Key | What |
 |---|---|
-| `project` | The project's name: Docker Compose's (its containers and volumes), and the base of the local names: database `shop`, accounts `shop_owner` and `shop_app`, bucket `shop` (dashes become underscores in PostgreSQL's names) |
+| `project` | The project's name: Docker Compose's (its containers and volumes). `unobase create` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
 | `backend` | The backend `unobase dev` runs: `backend` by default (`unobase new backend --dir` writes it) |
 | `api-types` | `unobase api-types`: `out`, `name`, `endpoints` ([openapi.md](openapi.md)); the flags win |
 | `environments.<name>` | One environment's settings ([Every setting](#every-setting)) |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
-- **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: every local password is a made-up one, worked out from the name.
+- **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase create` writes them), for this machine's services only.
 - **The name is Unobase's**, `unobase.yaml` (`unobase.yml` works too, both at once is refused), so tools find a project by it (an Nx plugin, later). The folder's is yours: any name works, `db/` next to the file. Renamed later, the backend's `src/main.ts` has the path (`config:`; `unobase new backend` writes the current name).
 
 ### Environments
 
 Each environment is **complete on its own**: there is no shared block. Settings two environments have in common are written in both, on purpose: what production runs with is read in one place, and a change for one can't leak into another.
 
-- **`local`**, this machine, has its ports written ([Ports](#ports)), and starts from what `project` gives: the database's name and its two accounts, the bucket and RustFS's keys, Mailpit as the mail server, `cors-origins` (`app-url`'s origin), a local `auth.secret`. Its block adds to it, or changes it.
-- **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)) get **only what is written**. Nothing is worked out for them, so a forgotten setting can't become a local one (`localhost`).
+- **Every environment gets only what is written**, `local` too: nothing is worked out or added, so a forgotten setting is an error, never a value from somewhere else.
+- **`local`**, this machine: its ports ([Ports](#ports)), the made-up accounts of its services (the database's two, RustFS's keys), Mailpit as the mail server, a local `auth.secret`. Docker Compose runs the services with them, the backend connects with them.
+- **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)): their secrets as `${NAME}` the deployment provides.
 - **The backend runs with the one `UB_ENV` names**, `local` when unset.
 - **Environments and seeds go together:** each environment but `local` has its `db/seeds/<name>/` folder, and each seeds folder (but `shared/` and `local/`) its environment. `unobase new seed <name> --env qa` makes both.
 
@@ -135,41 +148,41 @@ Each environment is **complete on its own**: there is no shared block. Settings 
 The keys, their variables and defaults. Generated from the catalog in `@unobase/core` (`node tools/config-reference.ts`), like the editor's schema.
 
 <!-- settings-table:start -->
-| Key | Variable | Default | What |
+| Key | Variable | Required | What |
 |---|---|---|---|
-| `app-url` | `UB_APP_URL` |  | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required. |
-| `backend-url` | `UB_BACKEND_URL` |  | The API's public URL, where login providers send users back. Default: app-url (the frontend forwards the API paths). |
+| `app-url` | `UB_APP_URL` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
+| `backend-url` | `UB_BACKEND_URL` | Yes | The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. |
 | `cors-origins` | `UB_CORS_ORIGINS` |  | Frontends on another origin allowed to call the API with the session cookie. A list (comma-separated in the variable). |
-| `server.port` | `UB_SERVER_PORT` | `8080` | The backend's HTTP port. From 0 to 65535. |
-| `db.host` | `UB_DB_HOST` | `localhost` | The database server's host. |
-| `db.port` | `UB_DB_PORT` | `5432` | The database server's port. From 0 to 65535. |
-| `db.name` | `UB_DB_NAME` |  | The database. Required. |
-| `db.app-user` | `UB_DB_APP_USER` |  | The account the backend runs as (never the owner). Required. |
-| `db.app-password` | `UB_DB_APP_PASSWORD` |  | The backend's account's password: ${…}. Required. |
-| `db.migration-user` | `UB_DB_MIGRATION_USER` |  | The account migrations run as: the owner of the project's objects. |
-| `db.migration-password` | `UB_DB_MIGRATION_PASSWORD` |  | The migrations' account's password: ${…}. |
-| `db.ssl` | `UB_DB_SSL` | `disable` | TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). One of: `disable`, `require`, `verify-full`. |
-| `db.pool-size` | `UB_DB_POOL_SIZE` | `10` | Connections the backend keeps open. From 1 to 1000. |
-| `auth.mode` | `UB_AUTH_MODE` | `default` | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
-| `auth.secret` | `UB_AUTH_SECRET` |  | Signs the cookies and tokens, at least 32 characters: ${…}. Required in default mode. |
-| `auth.cookie-secure` | `UB_AUTH_COOKIE_SECURE` |  | HTTPS-only session cookie. Default: false in dev mode, true otherwise. |
-| `auth.rate-limit` | `UB_AUTH_RATE_LIMIT` | `true` | Limits per address on logins and signups. false: for tests only. |
-| `auth.require-verified-email` | `UB_AUTH_REQUIRE_VERIFIED_EMAIL` | `false` | No session before the email address is confirmed. |
-| `auth.password-login` | `UB_AUTH_PASSWORD_LOGIN` | `true` | Email and password login. |
-| `auth.email-login.enabled` | `UB_AUTH_EMAIL_LOGIN_ENABLED` | `false` | Login with a code sent by email (docs/passwordless.md). |
-| `auth.email-login.signup` | `UB_AUTH_EMAIL_LOGIN_SIGNUP` | `true` | An email login for an unknown address creates the account. |
-| `auth.passkeys.enabled` | `UB_AUTH_PASSKEYS_ENABLED` | `false` | Passkeys (docs/passwordless.md). |
-| `auth.passkeys.rp-id` | `UB_AUTH_PASSKEYS_RP_ID` |  | The domain passkeys belong to: app-url's host (default) or a parent domain. |
-| `auth.passkeys.rp-name` | `UB_AUTH_PASSKEYS_RP_NAME` |  | The app's name devices show. Default: rp-id. |
-| `auth.two-factor.enabled` | `UB_AUTH_TWO_FACTOR_ENABLED` | `false` | Two-factor authentication (docs/two-factor.md). |
-| `auth.two-factor.issuer` | `UB_AUTH_TWO_FACTOR_ISSUER` |  | The name authenticator apps show. Default: app-url's host. |
+| `server.port` | `UB_SERVER_PORT` | Yes | The backend's HTTP port. From 0 to 65535. |
+| `db.host` | `UB_DB_HOST` | Yes | The database server's host. |
+| `db.port` | `UB_DB_PORT` | Yes | The database server's port. From 0 to 65535. |
+| `db.name` | `UB_DB_NAME` | Yes | The database. |
+| `db.app-user` | `UB_DB_APP_USER` | Yes | The account the backend runs as (never the owner). |
+| `db.app-password` | `UB_DB_APP_PASSWORD` | Yes | The backend's account's password: ${…}. |
+| `db.migration-user` | `UB_DB_MIGRATION_USER` | Yes | The account migrations run as: the owner of the project's objects. |
+| `db.migration-password` | `UB_DB_MIGRATION_PASSWORD` | Yes | The migrations' account's password: ${…}. |
+| `db.ssl` | `UB_DB_SSL` | Yes | TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). One of: `disable`, `require`, `verify-full`. |
+| `db.pool-size` | `UB_DB_POOL_SIZE` | Yes | Connections the backend keeps open. From 1 to 1000. |
+| `auth.mode` | `UB_AUTH_MODE` | Yes | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
+| `auth.secret` | `UB_AUTH_SECRET` | When auth.mode is default | Signs the cookies and tokens, at least 32 characters: ${…}. |
+| `auth.cookie-secure` | `UB_AUTH_COOKIE_SECURE` | When auth.mode is default | HTTPS-only session cookie: false on plain HTTP (this machine). |
+| `auth.rate-limit` | `UB_AUTH_RATE_LIMIT` | When auth.mode is default | Limits per address on logins and signups. false: for tests only. |
+| `auth.password-login` | `UB_AUTH_PASSWORD_LOGIN` | When auth.mode is default | Email and password login. |
+| `auth.require-verified-email` | `UB_AUTH_REQUIRE_VERIFIED_EMAIL` |  | No session before the email address is confirmed. Not written: off. |
+| `auth.email-login.enabled` | `UB_AUTH_EMAIL_LOGIN_ENABLED` |  | Login with a code sent by email (docs/passwordless.md). Not written: off. |
+| `auth.email-login.signup` | `UB_AUTH_EMAIL_LOGIN_SIGNUP` | When auth.email-login.enabled is true | An email login for an unknown address creates the account. |
+| `auth.passkeys.enabled` | `UB_AUTH_PASSKEYS_ENABLED` |  | Passkeys (docs/passwordless.md). Not written: off. |
+| `auth.passkeys.rp-id` | `UB_AUTH_PASSKEYS_RP_ID` | When auth.passkeys.enabled is true | The domain passkeys belong to: app-url's host or a parent domain. |
+| `auth.passkeys.rp-name` | `UB_AUTH_PASSKEYS_RP_NAME` | When auth.passkeys.enabled is true | The app's name devices show. |
+| `auth.two-factor.enabled` | `UB_AUTH_TWO_FACTOR_ENABLED` |  | Two-factor authentication (docs/two-factor.md). Not written: off. |
+| `auth.two-factor.issuer` | `UB_AUTH_TWO_FACTOR_ISSUER` | When auth.two-factor.enabled is true | The name authenticator apps show. |
 | `auth.two-factor.required-roles` | `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES` |  | Users with one of these roles must use two-factor authentication. A list (comma-separated in the variable). |
-| `auth.login-server` | `UB_AUTH_LOGIN_SERVER` | `false` | This app is the company's login server too (docs/login-server.md). |
-| `auth.external.issuer` | `UB_AUTH_EXTERNAL_ISSUER` |  | external mode: the login server's issuer, where its discovery document is. |
-| `auth.external.audience` | `UB_AUTH_EXTERNAL_AUDIENCE` |  | external mode: the tokens must be made for this API. |
-| `auth.external.client-id` | `UB_AUTH_EXTERNAL_CLIENT_ID` |  | external mode: the frontend's public client at the login server. |
-| `auth.external.roles-claim` | `UB_AUTH_EXTERNAL_ROLES_CLAIM` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. |
-| `auth.external.scope` | `UB_AUTH_EXTERNAL_SCOPE` | `openid email profile` | external mode: what the frontend asks the login server for. |
+| `auth.login-server` | `UB_AUTH_LOGIN_SERVER` |  | This app is the company's login server too (docs/login-server.md). Not written: off. |
+| `auth.external.issuer` | `UB_AUTH_EXTERNAL_ISSUER` | When auth.mode is external | The login server's issuer, where its discovery document is. |
+| `auth.external.audience` | `UB_AUTH_EXTERNAL_AUDIENCE` | When auth.mode is external | The tokens must be made for this API. |
+| `auth.external.client-id` | `UB_AUTH_EXTERNAL_CLIENT_ID` | When auth.mode is external | The frontend's public client at the login server. |
+| `auth.external.roles-claim` | `UB_AUTH_EXTERNAL_ROLES_CLAIM` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles. |
+| `auth.external.scope` | `UB_AUTH_EXTERNAL_SCOPE` | When auth.mode is external | What the frontend asks the login server for, e.g. openid email profile. |
 | `auth.providers.google.client-id` | `UB_AUTH_PROVIDERS_GOOGLE_CLIENT_ID` |  | Login with Google: the OAuth client's id. |
 | `auth.providers.google.client-secret` | `UB_AUTH_PROVIDERS_GOOGLE_CLIENT_SECRET` |  | Login with Google: the OAuth client's secret: ${…}. |
 | `auth.providers.microsoft.client-id` | `UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_ID` |  | Login with Microsoft: the OAuth client's id. |
@@ -178,7 +191,7 @@ The keys, their variables and defaults. Generated from the catalog in `@unobase/
 | `auth.providers.github.client-secret` | `UB_AUTH_PROVIDERS_GITHUB_CLIENT_SECRET` |  | Login with GitHub: the OAuth client's secret: ${…}. |
 | `auth.providers.facebook.client-id` | `UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_ID` |  | Login with Facebook: the OAuth client's id. |
 | `auth.providers.facebook.client-secret` | `UB_AUTH_PROVIDERS_FACEBOOK_CLIENT_SECRET` |  | Login with Facebook: the OAuth client's secret: ${…}. |
-| `auth.providers.microsoft.tenant` | `UB_AUTH_PROVIDERS_MICROSOFT_TENANT` | `common` | common, consumers, organizations or a tenant id. |
+| `auth.providers.microsoft.tenant` | `UB_AUTH_PROVIDERS_MICROSOFT_TENANT` | When auth.providers.microsoft.client-id is written | Login with Microsoft: common, consumers, organizations or a tenant id. |
 | `auth.providers.apple.client-id` | `UB_AUTH_PROVIDERS_APPLE_CLIENT_ID` |  | Login with Apple: the Services ID. |
 | `auth.providers.apple.team-id` | `UB_AUTH_PROVIDERS_APPLE_TEAM_ID` |  | Login with Apple: the team's id. |
 | `auth.providers.apple.key-id` | `UB_AUTH_PROVIDERS_APPLE_KEY_ID` |  | Login with Apple: the key's id. |
@@ -186,29 +199,29 @@ The keys, their variables and defaults. Generated from the catalog in `@unobase/
 | `auth.providers.oidc.issuer` | `UB_AUTH_PROVIDERS_OIDC_ISSUER` |  | Login with any OpenID Connect provider: its issuer. |
 | `auth.providers.oidc.client-id` | `UB_AUTH_PROVIDERS_OIDC_CLIENT_ID` |  | OpenID Connect provider: the client's id. |
 | `auth.providers.oidc.client-secret` | `UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET` |  | OpenID Connect provider: the client's secret: ${…}. |
-| `auth.providers.oidc.name` | `UB_AUTH_PROVIDERS_OIDC_NAME` | `Single sign-on` | The login button's label. |
-| `email.from` | `UB_EMAIL_FROM` |  | The sender, e.g. My App &lt;no-reply@example.com&gt;. Required with an SMTP server. |
-| `email.smtp.host` | `UB_EMAIL_SMTP_HOST` |  | The SMTP server. None: emails are written to the log instead. |
-| `email.smtp.port` | `UB_EMAIL_SMTP_PORT` | `587` | The SMTP server's port. From 0 to 65535. |
-| `email.smtp.username` | `UB_EMAIL_SMTP_USERNAME` |  | The SMTP account. |
+| `auth.providers.oidc.name` | `UB_AUTH_PROVIDERS_OIDC_NAME` | When auth.providers.oidc.issuer is written | OpenID Connect provider: the login button's label. |
+| `email.from` | `UB_EMAIL_FROM` | When email.smtp.host is written | The sender, e.g. My App &lt;no-reply@example.com&gt;. |
+| `email.smtp.host` | `UB_EMAIL_SMTP_HOST` |  | The SMTP server. Not written: emails are written to the log instead. |
+| `email.smtp.port` | `UB_EMAIL_SMTP_PORT` | When email.smtp.host is written | The SMTP server's port. From 0 to 65535. |
+| `email.smtp.username` | `UB_EMAIL_SMTP_USERNAME` |  | The SMTP account. Not written: no login. |
 | `email.smtp.password` | `UB_EMAIL_SMTP_PASSWORD` |  | The SMTP account's password: ${…}. |
-| `email.smtp.security` | `UB_EMAIL_SMTP_SECURITY` | `starttls` | starttls (port 587), tls (port 465) or none (e.g. Mailpit). One of: `starttls`, `tls`, `none`. |
-| `storage.type` | `UB_STORAGE_TYPE` | `local` | Where files go: local (disk) or s3. One of: `local`, `s3`. |
-| `storage.max-file-size-mb` | `UB_STORAGE_MAX_FILE_SIZE_MB` | `10` | The largest file accepted, in MB. From 1 to 1024. |
-| `storage.allowed-types` | `UB_STORAGE_ALLOWED_TYPES` |  | The content types accepted, e.g. [image/*, application/pdf]. Empty: any. A list (comma-separated in the variable). |
+| `email.smtp.security` | `UB_EMAIL_SMTP_SECURITY` | When email.smtp.host is written | starttls (port 587), tls (port 465) or none (e.g. Mailpit). One of: `starttls`, `tls`, `none`. |
+| `storage.type` | `UB_STORAGE_TYPE` | Yes | Where files go: local (disk) or s3. One of: `local`, `s3`. |
+| `storage.max-file-size-mb` | `UB_STORAGE_MAX_FILE_SIZE_MB` | Yes | The largest file accepted, in MB. From 1 to 1024. |
+| `storage.allowed-types` | `UB_STORAGE_ALLOWED_TYPES` |  | The content types accepted, e.g. [image/*, application/pdf]. Not written: any. A list (comma-separated in the variable). |
 | `storage.public-url` | `UB_STORAGE_PUBLIC_URL` |  | Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend. |
-| `storage.local.path` | `UB_STORAGE_LOCAL_PATH` | `data/storage` | local: the folder of the files. |
-| `storage.s3.endpoint` | `UB_STORAGE_S3_ENDPOINT` |  | s3: the service's URL. Empty: AWS S3. |
-| `storage.s3.region` | `UB_STORAGE_S3_REGION` | `auto` | s3: the region. |
-| `storage.s3.bucket` | `UB_STORAGE_S3_BUCKET` |  | s3: the bucket of private files. Required with s3. |
-| `storage.s3.public-bucket` | `UB_STORAGE_S3_PUBLIC_BUCKET` |  | s3: the bucket of public files. Default: &lt;bucket&gt;-public. |
-| `storage.s3.access-key` | `UB_STORAGE_S3_ACCESS_KEY` |  | s3: the access key. Required with s3. |
-| `storage.s3.secret-key` | `UB_STORAGE_S3_SECRET_KEY` |  | s3: the secret key: ${…}. Required with s3. |
-| `storage.s3.path-style` | `UB_STORAGE_S3_PATH_STYLE` | `true` | s3: bucket in the path (most S3 services), not in the host name. |
-| `storage.s3.create-bucket` | `UB_STORAGE_S3_CREATE_BUCKET` | `false` | s3: create the buckets when they don't exist. |
-| `realtime.retention-hours` | `UB_REALTIME_RETENTION_HOURS` | `24` | How long events are kept for clients to resume. From 1 to 8760. |
-| `jobs.concurrency` | `UB_JOBS_CONCURRENCY` | `2` | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
-| `jobs.retention-days` | `UB_JOBS_RETENTION_DAYS` | `7` | Done and failed jobs are deleted after this many days. From 1 to 3650. |
+| `storage.local.path` | `UB_STORAGE_LOCAL_PATH` | When storage.type is local | The folder of the files. |
+| `storage.s3.endpoint` | `UB_STORAGE_S3_ENDPOINT` |  | s3: the service's URL. Not written: AWS S3. |
+| `storage.s3.region` | `UB_STORAGE_S3_REGION` | When storage.type is s3 | The region, e.g. auto, us-east-1. |
+| `storage.s3.bucket` | `UB_STORAGE_S3_BUCKET` | When storage.type is s3 | The bucket of private files. |
+| `storage.s3.public-bucket` | `UB_STORAGE_S3_PUBLIC_BUCKET` | When storage.type is s3 | The bucket of public files. |
+| `storage.s3.access-key` | `UB_STORAGE_S3_ACCESS_KEY` | When storage.type is s3 | The access key. |
+| `storage.s3.secret-key` | `UB_STORAGE_S3_SECRET_KEY` | When storage.type is s3 | The secret key: ${…}. |
+| `storage.s3.path-style` | `UB_STORAGE_S3_PATH_STYLE` | When storage.type is s3 | Bucket in the path (most S3 services), not in the host name. |
+| `storage.s3.create-bucket` | `UB_STORAGE_S3_CREATE_BUCKET` |  | s3: create the buckets when they don't exist. Not written: off. |
+| `realtime.retention-hours` | `UB_REALTIME_RETENTION_HOURS` | Yes | How long events are kept for clients to resume. From 1 to 8760. |
+| `jobs.concurrency` | `UB_JOBS_CONCURRENCY` | Yes | Jobs this instance runs at once. 0: none, and no schedules. From 0 to 100. |
+| `jobs.retention-days` | `UB_JOBS_RETENTION_DAYS` | Yes | Done and failed jobs are deleted after this many days. From 1 to 3650. |
 | `services.s3-console` | `UB_SERVICES_S3_CONSOLE` |  | local only: the port of RustFS's console (S3), on this machine. From 1 to 65535. |
 | `services.mailpit` | `UB_SERVICES_MAILPIT` |  | local only: the port of Mailpit's page, where this machine's emails are. From 1 to 65535. |
 | `services.keycloak` | `UB_SERVICES_KEYCLOAK` |  | local only: the port of Keycloak (unobase compose --profile keycloak), on this machine. From 1 to 65535. |
@@ -254,12 +267,11 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 | | On | Off (default) |
 |---|---|---|
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
-| Session cookie (`UB_AUTH_COOKIE_SECURE` unset) | Not `Secure` (plain HTTP) | `Secure` (HTTPS only) |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
 | API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](openapi.md)) | 404 |
 | Admin API (`/admin/...`, for the admin frontend) | Served, from this machine only ([admin.md](admin.md)) | 404 |
 
-Off is the default, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on.
+Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
 
 **Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step, and its block of `unobase.yaml` (database, storage, secrets as `${…}`).
 

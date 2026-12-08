@@ -8,26 +8,24 @@ project: shop
 
 # Named like their db/seeds/<name>/ folders; the backend runs with the one UB_ENV names (local by default).
 environments:
-  # This machine: its ports below; the rest is worked out from the project's name (the database and its accounts,
-  # Mailpit, RustFS), and the backend runs in dev mode.
+  # This machine: every value the backend and its services (Docker Compose) run with. Its ports: unobase create
+  # chose free ones, change any (two projects never share one).
   local:
-    # Its ports, chosen by unobase create: change any (two projects never share one).
-    app-url: http://localhost:10300      # the frontend
+    app-url: http://localhost:10300 # the frontend
+    backend-url: http://localhost:10300 # the same: the frontend forwards the API paths
+    cors-origins: [http://localhost:10300]
     server:
       port: 10301
     db:
+      host: localhost
       port: 10302
-    email:
-      smtp:
-        port: 10306                     # Mailpit
-    storage:
-      s3:
-        endpoint: http://localhost:10303   # RustFS
-    services:
-      s3-console: 10304
-      mailpit: 10305                    # its page, the emails
-      keycloak: 10307
-      admin: 10308                      # unobase admin
+      name: shop
+      app-user: shop_app
+      app-password: shop_app_local
+      migration-user: shop_owner
+      migration-password: shop_owner_local
+      ssl: disable
+      pool-size: 10
     # External mode (docs/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
     # with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
     # are made for this app's API, its URL (audience).
@@ -39,17 +37,53 @@ environments:
         client-id: shop
         roles-claim: roles
         scope: openid email profile offline_access
+    email:
+      from: Shop <no-reply@shop.localhost>
+      smtp:
+        host: localhost
+        port: 10306 # Mailpit
+        security: none
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+      s3:
+        endpoint: http://localhost:10303 # RustFS
+        region: us-east-1
+        bucket: shop
+        public-bucket: shop-public
+        access-key: shop_s3_local
+        secret-key: shop_s3_local_secret
+        path-style: true
+        create-bucket: true
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7
+    services:
+      s3-console: 10304
+      mailpit: 10305 # its page, the emails
+      keycloak: 10307
+      admin: 10308 # unobase admin
 
+  # Deployed: only what is written here (unobase config --env <name>, docs/deployment.md).
   staging:
     app-url: https://staging.shop.company.com
+    backend-url: https://staging.shop.company.com
+    server:
+      port: ${PORT:8080}
     db:
       host: db.company.com
+      port: 5432
       name: shop
       app-user: shop_app
       app-password: ${SHOP_DB_APP_PASSWORD}
       migration-user: shop_owner
       migration-password: ${SHOP_DB_MIGRATION_PASSWORD}
       ssl: require
+      pool-size: 10
     auth:
       mode: external
       external:
@@ -58,17 +92,32 @@ environments:
         client-id: shop
         roles-claim: roles
         scope: openid email profile offline_access
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7
 
   production:
     app-url: https://shop.company.com
+    backend-url: https://shop.company.com
+    server:
+      port: ${PORT:8080}
     db:
       host: db.company.com
+      port: 5432
       name: shop
       app-user: shop_app
       app-password: ${SHOP_DB_APP_PASSWORD}
       migration-user: shop_owner
       migration-password: ${SHOP_DB_MIGRATION_PASSWORD}
       ssl: require
+      pool-size: 10
     auth:
       mode: external
       external:
@@ -77,3 +126,13 @@ environments:
         client-id: shop
         roles-claim: roles
         scope: openid email profile offline_access
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7

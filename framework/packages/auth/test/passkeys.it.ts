@@ -23,11 +23,23 @@ let off: RunningServer;
 before(async () => {
   db = await startDatabase();
   server = await start({
-    env: { ...db.env(), UB_AUTH_PASSKEYS_ENABLED: 'true' },
+    env: {
+      ...db.env(),
+      UB_AUTH_PASSKEYS_ENABLED: 'true',
+      UB_AUTH_PASSKEYS_RP_ID: 'localhost',
+      UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
+    },
     handleSignals: false,
   });
   withEmailLogin = await start({
-    env: { ...db.env(), UB_AUTH_PASSKEYS_ENABLED: 'true', UB_AUTH_EMAIL_LOGIN_ENABLED: 'true' },
+    env: {
+      ...db.env(),
+      UB_AUTH_PASSKEYS_ENABLED: 'true',
+      UB_AUTH_PASSKEYS_RP_ID: 'localhost',
+      UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
+      UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
+      UB_AUTH_EMAIL_LOGIN_SIGNUP: 'true',
+    },
     handleSignals: false,
   });
   off = await start({ env: db.env(), handleSignals: false });

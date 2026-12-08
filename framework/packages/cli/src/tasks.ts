@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { environmentVariables, label, missingSettings, placeholders, settingOf } from '@unobase/core/settings';
 
-import { cliError, composePorts } from './config.ts';
+import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, inFolder, type Project } from './project.ts';
@@ -60,7 +60,7 @@ export function composeCommand(
     ],
     env: {
       ...project.env,
-      ...composePorts(project.config, project.env),
+      ...composeSettings(project.config, project.env),
       UB_FRAMEWORK_SQL: frameworkSql,
       UB_DB_DIR: project.db,
     },
@@ -123,7 +123,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
   }
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
   const shared = {
-    FLYWAY_URL: `jdbc:postgresql://${get('UB_DB_HOST', 'localhost')}:${setting(project, 'UB_DB_PORT')}/${setting(project, 'UB_DB_NAME')}`,
+    FLYWAY_URL: `jdbc:postgresql://${setting(project, 'UB_DB_HOST')}:${setting(project, 'UB_DB_PORT')}/${setting(project, 'UB_DB_NAME')}`,
     FLYWAY_USER: setting(project, 'UB_DB_MIGRATION_USER'),
     FLYWAY_PASSWORD: setting(project, 'UB_DB_MIGRATION_PASSWORD'),
     FLYWAY_CREATE_SCHEMAS: 'true',
@@ -225,8 +225,8 @@ export const dbReset = (project: Project) => compose(project, ...everyProfile(pr
 
 /**
  * `unobase config [--env <name>]`: an environment's settings, as unobase.yaml gives them (`${…}` as written), and the
- * variables its deployment provides (docs/deployment.md). Another environment than local must have what the backend
- * and the migrations require, written or as `${…}`: else a CliError naming what is missing.
+ * variables its deployment provides (docs/deployment.md). Each environment, local too, must have what the backend and
+ * the migrations require, written or as `${…}`: else a CliError naming what is missing.
  */
 export function configReport(project: Project, name = 'local', format = 'text'): string {
   if (format !== 'text' && format !== 'json') throw new CliError(`--format must be text or json, got: ${format}`);
@@ -237,7 +237,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
     throw cliError(e);
   }
   const file = inFolder(project, project.config.file);
-  const missing = name === 'local' ? [] : missingSettings(variables);
+  const missing = missingSettings(variables);
   if (missing.length > 0) {
     throw new CliError(`environments.${name} in ${file}: ${missing.join(', ')} required, written or as \${NAME}`);
   }
@@ -252,7 +252,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   }
   const width = Math.max(0, ...Object.keys(settings).map((k) => k.length));
   const lines = [
-    `${name} (${file}${name === 'local' ? ', with what this machine needs' : ''}):`,
+    `${name} (${file}):`,
     ...Object.entries(settings).map(([key, value]) => `  ${key.padEnd(width)}  ${value}`),
   ];
   if (name !== 'local') {
@@ -294,13 +294,10 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const result = spawnSync(process.execPath, args, {
     cwd: project.dir,
     stdio: 'inherit',
+    // The local settings, as the backend gets them (the database's among them).
     env: {
       ...process.env,
-      UB_DB_HOST: process.env['UB_DB_HOST'] ?? 'localhost',
-      UB_DB_PORT: setting(project, 'UB_DB_PORT'),
-      UB_DB_NAME: setting(project, 'UB_DB_NAME'),
-      UB_DB_APP_USER: setting(project, 'UB_DB_APP_USER'),
-      UB_DB_APP_PASSWORD: setting(project, 'UB_DB_APP_PASSWORD'),
+      ...project.env,
       // The spec of the project's backend (unobase.yaml's backend, backend/ by default).
       UB_OPENAPI_FILE: join(project.dir, project.config.backend ?? 'backend', 'openapi.yaml'),
     },

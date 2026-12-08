@@ -108,7 +108,7 @@ test('a project: unobase/ with its own db/ only, the next port block, the backen
   assert.deepEqual(Object.keys(project.config.environments), ['local', 'staging', 'production']);
   assert.match(
     configReport(project, 'production'),
-    /Its deployment provides: UB_ENV=production, SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
+    /Its deployment provides: UB_ENV=production, PORT \(default 8080\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
   );
   assert.match(configReport(project, 'staging'), /^  app-url +https:\/\/staging\.shop\.example\.com$/m);
   assert.ok(JSON.parse(read('package.json')).workspaces.includes('projects/shop/backend'));

@@ -27,7 +27,7 @@ ub_auth.accounts   user_id → users, provider_id ('credential' for the password
 | Provider | Id | Notes |
 |---|---|---|
 | **Google** | `google` | Verified email in the ID token; the account chooser is always shown |
-| **Microsoft** | `microsoft` | Personal and work accounts (`auth.providers.microsoft.tenant`, default `common`) |
+| **Microsoft** | `microsoft` | Personal and work accounts (`auth.providers.microsoft.tenant`, e.g. `common`) |
 | **Apple** | `apple` | Sends the user back by `POST`; its client secret is a JWT the backend signs with the app's Apple key at start (valid 150 days: restart at least that often); the name comes only on the first login; the email may be a relay address (`…@privaterelay.appleid.com`) |
 | **GitHub** | `github` | No ID token: the user and their verified primary email from GitHub's API |
 | **Facebook** | `facebook` | No ID token; gives no "verified" flag (see [Linking](#linking-accounts)) |
@@ -38,11 +38,11 @@ A provider is on when its settings are set; the backend refuses to start when so
 | Setting | |
 |---|---|
 | `auth.providers.google.client-id`, `_CLIENT_SECRET` | From Google Cloud's console |
-| `auth.providers.microsoft.client-id`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common` (default), `consumers`, `organizations` or a tenant id |
+| `auth.providers.microsoft.client-id`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common`, `consumers`, `organizations` or a tenant id |
 | `auth.providers.apple.client-id`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
 | `auth.providers.github.client-id`, `_CLIENT_SECRET` | |
 | `auth.providers.facebook.client-id`, `_CLIENT_SECRET` | |
-| `auth.providers.oidc.issuer`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label (default `Single sign-on`) |
+| `auth.providers.oidc.issuer`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
 | `backend-url` | The API's public URL. Default `app-url` (the frontend forwards `/auth` to the backend) |
 

@@ -8,26 +8,24 @@ project: helpdesk
 
 # Named like their db/seeds/<name>/ folders; the backend runs with the one UB_ENV names (local by default).
 environments:
-  # This machine: its ports below; the rest is worked out from the project's name (the database and its accounts,
-  # Mailpit, RustFS), and the backend runs in dev mode.
+  # This machine: every value the backend and its services (Docker Compose) run with. Its ports: unobase create
+  # chose free ones, change any (two projects never share one).
   local:
-    # Its ports, chosen by unobase create: change any (two projects never share one).
-    app-url: http://localhost:10400      # the frontend
+    app-url: http://localhost:10400 # the frontend
+    backend-url: http://localhost:10400 # the same: the frontend forwards the API paths
+    cors-origins: [http://localhost:10400]
     server:
       port: 10401
     db:
+      host: localhost
       port: 10402
-    email:
-      smtp:
-        port: 10406                     # Mailpit
-    storage:
-      s3:
-        endpoint: http://localhost:10403   # RustFS
-    services:
-      s3-console: 10404
-      mailpit: 10405                    # its page, the emails
-      keycloak: 10407
-      admin: 10408                      # unobase admin
+      name: helpdesk
+      app-user: helpdesk_app
+      app-password: helpdesk_app_local
+      migration-user: helpdesk_owner
+      migration-password: helpdesk_owner_local
+      ssl: disable
+      pool-size: 10
     # External mode (docs/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
     # with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
     # are made for this app's API, its URL (audience).
@@ -39,17 +37,53 @@ environments:
         client-id: helpdesk
         roles-claim: roles
         scope: openid email profile offline_access
+    email:
+      from: Helpdesk <no-reply@helpdesk.localhost>
+      smtp:
+        host: localhost
+        port: 10406 # Mailpit
+        security: none
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+      s3:
+        endpoint: http://localhost:10403 # RustFS
+        region: us-east-1
+        bucket: helpdesk
+        public-bucket: helpdesk-public
+        access-key: helpdesk_s3_local
+        secret-key: helpdesk_s3_local_secret
+        path-style: true
+        create-bucket: true
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7
+    services:
+      s3-console: 10404
+      mailpit: 10405 # its page, the emails
+      keycloak: 10407
+      admin: 10408 # unobase admin
 
+  # Deployed: only what is written here (unobase config --env <name>, docs/deployment.md).
   staging:
     app-url: https://staging.helpdesk.company.com
+    backend-url: https://staging.helpdesk.company.com
+    server:
+      port: ${PORT:8080}
     db:
       host: db.company.com
+      port: 5432
       name: helpdesk
       app-user: helpdesk_app
       app-password: ${HELPDESK_DB_APP_PASSWORD}
       migration-user: helpdesk_owner
       migration-password: ${HELPDESK_DB_MIGRATION_PASSWORD}
       ssl: require
+      pool-size: 10
     auth:
       mode: external
       external:
@@ -58,17 +92,32 @@ environments:
         client-id: helpdesk
         roles-claim: roles
         scope: openid email profile offline_access
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7
 
   production:
     app-url: https://helpdesk.company.com
+    backend-url: https://helpdesk.company.com
+    server:
+      port: ${PORT:8080}
     db:
       host: db.company.com
+      port: 5432
       name: helpdesk
       app-user: helpdesk_app
       app-password: ${HELPDESK_DB_APP_PASSWORD}
       migration-user: helpdesk_owner
       migration-password: ${HELPDESK_DB_MIGRATION_PASSWORD}
       ssl: require
+      pool-size: 10
     auth:
       mode: external
       external:
@@ -77,3 +126,13 @@ environments:
         client-id: helpdesk
         roles-claim: roles
         scope: openid email profile offline_access
+    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7

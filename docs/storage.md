@@ -14,8 +14,8 @@ See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [aut
 
 | Option | Private files | Public files | Use |
 |---|---|---|---|
-| **Local disk** (default) | `storage.local.path` | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
-| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `storage.s3.bucket` | `storage.s3.public-bucket` (default `<bucket>-public`), read by browsers directly | Production |
+| **Local disk** (`storage.type: local`) | `storage.local.path` | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
+| **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `storage.s3.bucket` | `storage.s3.public-bucket` (e.g. `<bucket>-public`), read by browsers directly | Production |
 
 Switching between them changes only configuration, not code.
 
@@ -99,7 +99,7 @@ Set per deployment:
 - A wrong value stops the backend at startup, with the reason.
 - A proxy in front of the backend must accept bodies at least that large, so the backend decides and answers with its JSON error.
 
-> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase.yaml`'s `local` environment to use it: on this machine, its address, keys and bucket are worked out, and the bucket is created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. CI tests both local and S3 storage.
+> **Local S3:** Docker Compose includes **RustFS** (S3-compatible). Set `storage.type: s3` in `unobase/unobase.yaml`'s `local` environment to use it: its address, keys and buckets are written there already (`unobase create` writes them), and the buckets are created automatically (`storage.s3.create-bucket: true`). Console: http://localhost:10104. CI tests both local and S3 storage.
 
 ## Storage table
 

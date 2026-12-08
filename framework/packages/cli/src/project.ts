@@ -105,7 +105,7 @@ export function findProject(start: string): Project {
   }
 }
 
-/** The project in `dir`: its unobase.yaml read and checked, its local settings worked out. */
+/** The project in `dir`: its unobase.yaml read and checked, its local settings read. */
 export function loadProject(dir: string): Project {
   const unobase = unobaseFolder(dir);
   if (!unobase) {

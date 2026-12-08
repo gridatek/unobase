@@ -16,7 +16,7 @@ import {
   addEnvironment,
   checkEnvironments,
   type Config,
-  composePorts,
+  composeSettings,
   localSettings,
   parseProjectText,
   setTopLevel,
@@ -50,14 +50,22 @@ environments:
   assert.equal(local['UB_STORAGE_TYPE'], 'local', 'the variable wins');
   assert.equal(local['UB_ENV'], undefined, 'not a setting');
   assert.equal(local['OTHER'], undefined);
-  // No local block: still what this machine needs.
+  // No local block: nothing made up.
   const bare = config('project: shop\n');
-  assert.equal(localSettings(bare, {})['UB_DB_NAME'], 'shop');
-  // Docker Compose: the services' ports as written; RustFS's S3 port is its endpoint's.
-  assert.deepEqual(composePorts(shop, local), { UB_S3_PORT: '10303' });
+  assert.deepEqual(localSettings(bare, {}), {});
+  // Docker Compose: the services' settings as written; RustFS's S3 port is its endpoint's.
+  const accounts = {
+    UB_DB_NAME: 'shop',
+    UB_DB_APP_USER: 'shop_app',
+    UB_DB_MIGRATION_USER: 'shop_owner',
+    UB_DB_MIGRATION_PASSWORD: 'x',
+    UB_STORAGE_S3_ACCESS_KEY: 'k',
+    UB_STORAGE_S3_SECRET_KEY: 's',
+  };
+  assert.deepEqual(composeSettings(shop, { ...local, ...accounts }), { UB_S3_PORT: '10303' });
   assert.throws(
-    () => composePorts(bare, localSettings(bare, {})),
-    /environments\.local in unobase\.yaml: db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
+    () => composeSettings(bare, localSettings(bare, {})),
+    /environments\.local in unobase\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
   );
 });
 

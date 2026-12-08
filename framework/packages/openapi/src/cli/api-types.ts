@@ -38,12 +38,8 @@ if (!values.out || !values.name) {
   process.exit(2);
 }
 
-// No emails and no sessions here: the app URL and the auth secret (required by the backend) are not used.
-const config = loadConfig({
-  UB_APP_URL: 'http://localhost',
-  UB_AUTH_SECRET: 'unused-by-api-types-'.repeat(2),
-  ...process.env,
-});
+// The project's settings, as its backend reads them (unobase api-types gives its local ones): the database's.
+const config = loadConfig(process.env);
 const db = createDb(config.db);
 let source: string;
 try {

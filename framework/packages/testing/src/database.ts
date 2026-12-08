@@ -15,6 +15,8 @@ import { Network, type StartedNetwork } from 'testcontainers';
 
 import { FRAMEWORK_SQL, type Sql } from '@unobase/core';
 
+import { TEST_SETTINGS } from './settings.ts';
+
 /** The framework's SQL: @unobase/core's sql/ folder. */
 export { FRAMEWORK_SQL };
 export const FLYWAY_IMAGE = 'flyway/flyway:13.13.0-alpine';
@@ -114,6 +116,7 @@ export async function startDatabase(): Promise<Database> {
     migrate,
     pool,
     env: () => ({
+      ...TEST_SETTINGS,
       UB_SERVER_PORT: '0',
       UB_DB_HOST: container.getHost(),
       UB_DB_PORT: String(container.getPort()),
@@ -122,6 +125,7 @@ export async function startDatabase(): Promise<Database> {
       UB_DB_APP_PASSWORD: APP_PASSWORD,
       UB_DB_LOCATION: DEMO_DB,
       UB_APP_URL: 'http://localhost:10100',
+      UB_BACKEND_URL: 'http://localhost:10100',
       UB_AUTH_SECRET: 'unobase-integration-tests-secret-0123456789',
     }),
     copyDb: () => {

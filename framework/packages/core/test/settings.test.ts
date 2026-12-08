@@ -4,17 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { TEST_SETTINGS } from '@unobase/testing/settings';
+
 import { ConfigError, loadConfig } from '../src/config.ts';
 import {
   checkProjectFile,
   configSchema,
-  DEFAULTS,
   environmentVariables,
   fileSettings,
   missingSettings,
   parseProjectText,
   placeholders,
   type ProjectFile,
+  requiredWords,
   SETTINGS,
   variableName,
 } from '../src/settings.ts';
@@ -35,8 +37,16 @@ test('each key has its variable, by the rule; every variable is different', () =
   assert.equal(variableName('auth.two-factor.required-roles'), 'UB_AUTH_TWO_FACTOR_REQUIRED_ROLES');
   const names = SETTINGS.map((s) => variableName(s.key));
   assert.equal(new Set(names).size, names.length);
-  assert.equal(DEFAULTS['UB_SERVER_PORT'], '8080');
-  assert.equal(DEFAULTS['UB_DB_SSL'], 'disable');
+});
+
+test('no setting has a value in the code: each says when it is required', () => {
+  const setting = (key: string) => SETTINGS.find((s) => s.key === key)!;
+  assert.ok(SETTINGS.every((s) => !('default' in s)));
+  assert.equal(requiredWords(setting('server.port')), 'Required.');
+  assert.equal(requiredWords(setting('storage.s3.bucket')), 'Required when storage.type is s3.');
+  assert.equal(requiredWords(setting('auth.passkeys.rp-id')), 'Required when auth.passkeys.enabled is true.');
+  assert.equal(requiredWords(setting('email.from')), 'Required when email.smtp.host is written.');
+  assert.equal(requiredWords(setting('auth.passkeys.enabled')), '', 'a switch: off when not written');
 });
 
 test('an environment: its block as variables, lists comma-separated, every value as written', () => {
@@ -74,7 +84,7 @@ environments:
   });
 });
 
-test('local: what this machine needs, from the name, then its block, its ports as written', () => {
+test('local: its block as written, like any environment: nothing added', () => {
   const shop = project(`
 project: my-shop
 environments:
@@ -98,12 +108,17 @@ environments:
   const local = environmentVariables(shop, 'local', {});
   assert.equal(local['UB_SERVER_PORT'], '10301');
   assert.equal(local['UB_DB_PORT'], '10302');
-  assert.equal(local['UB_DB_NAME'], 'my_shop');
-  assert.equal(local['UB_DB_APP_USER'], 'my_shop_app');
   assert.equal(local['UB_APP_URL'], 'http://localhost:10300');
-  assert.equal(local['UB_CORS_ORIGINS'], 'http://localhost:10300', "app-url's origin");
   assert.equal(local['UB_STORAGE_S3_ENDPOINT'], 'http://localhost:10303');
-  assert.equal(local['UB_STORAGE_S3_BUCKET'], 'my-shop');
+  for (const variable of [
+    'UB_DB_NAME',
+    'UB_DB_APP_USER',
+    'UB_CORS_ORIGINS',
+    'UB_STORAGE_S3_BUCKET',
+    'UB_AUTH_SECRET',
+  ]) {
+    assert.equal(local[variable], undefined, `${variable}: not made up`);
+  }
   assert.equal(local['UB_EMAIL_SMTP_PORT'], '10306');
   assert.equal(local['UB_SERVICES_MAILPIT'], '10305');
   assert.equal(local['UB_STORAGE_TYPE'], 's3');
@@ -181,7 +196,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
 `),
     ),
     [
-      'unobase.yaml: environments.production.auth.passkey: unknown setting (auth: mode, secret, cookie-secure, rate-limit, require-verified-email, password-login, email-login, passkeys, two-factor, login-server, external, providers)',
+      'unobase.yaml: environments.production.auth.passkey: unknown setting (auth: mode, secret, cookie-secure, rate-limit, password-login, require-verified-email, email-login, passkeys, two-factor, login-server, external, providers)',
       'unobase.yaml: environments.production.auth.passkeys: a section (enabled, rp-id, rp-name), not a value',
       'unobase.yaml: environments.production.storage.s3: a section (endpoint, region, bucket, public-bucket, access-key, secret-key, path-style, create-bucket), not a value',
       'unobase.yaml: environments.production.app-url: one value, not a list',
@@ -215,13 +230,26 @@ environments:
       type: s3
 `);
   assert.deepEqual(missingSettings(environmentVariables(shop, 'production', null)), [
+    'backend-url',
+    'server.port',
+    'db.port',
     'db.migration-password',
+    'db.ssl',
+    'db.pool-size',
     'auth.external.issuer',
     'auth.external.audience',
     'auth.external.client-id',
+    'auth.external.scope',
+    'storage.max-file-size-mb',
+    'storage.s3.region',
     'storage.s3.bucket',
+    'storage.s3.public-bucket',
     'storage.s3.access-key',
     'storage.s3.secret-key',
+    'storage.s3.path-style',
+    'realtime.retention-hours',
+    'jobs.concurrency',
+    'jobs.retention-days',
   ]);
 });
 
@@ -230,31 +258,51 @@ test('the backend reads its environment from the file; a variable wins', () => {
   try {
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'staging'), { recursive: true });
     const file = join(dir, 'unobase', 'unobase.yaml');
+    // Every value written, in both: the same, but what differs.
+    const block = (
+      name: string,
+      url: string,
+      port: number,
+      host: string,
+      password: string,
+      secret: string,
+    ) => `  ${name}:
+    app-url: ${url}
+    backend-url: ${url}
+    server:
+      port: ${port}
+    db:
+      host: ${host}
+      port: ${port + 1}
+      name: shop
+      app-user: shop_app
+      app-password: ${password}
+      migration-user: shop_owner
+      migration-password: x
+      ssl: disable
+      pool-size: 10
+    auth:
+      mode: default
+      secret: ${secret}
+      cookie-secure: false
+      rate-limit: true
+      password-login: true
+${name === 'local' ? '      two-factor:\n        enabled: true\n        issuer: Shop\n' : ''}    storage:
+      type: local
+      max-file-size-mb: 10
+      local:
+        path: data/storage
+    realtime:
+      retention-hours: 24
+    jobs:
+      concurrency: 2
+      retention-days: 7
+`;
     writeFileSync(
       file,
       `project: shop
 environments:
-  local:
-    app-url: http://localhost:10300
-    server:
-      port: 10301
-    db:
-      port: 10302
-    auth:
-      two-factor:
-        enabled: true
-  staging:
-    app-url: https://staging.shop.example.com
-    server:
-      port: 9000
-    db:
-      host: db.example.com
-      name: shop
-      app-user: shop_app
-      app-password: \${SHOP_DB_PASSWORD}
-    auth:
-      secret: \${SHOP_AUTH_SECRET}
-`,
+${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local', 'shop_local_auth_secret_not_for_production')}${block('staging', 'https://staging.shop.example.com', 9000, 'db.example.com', '${SHOP_DB_PASSWORD}', '${SHOP_AUTH_SECRET}')}`,
     );
     const local = loadConfig({}, fileSettings(file, {}));
     assert.equal(local.environment, 'local');
@@ -291,7 +339,8 @@ test('the schema: every setting, by section, with its variable', () => {
     'rp-id',
     'rp-name',
   ]);
-  assert.equal(block['properties'].db.properties.ssl.default, 'disable');
+  assert.match(block['properties'].db.properties.ssl.description, /Required\. Variable: UB_DB_SSL\.$/);
+  assert.equal(block['properties'].db.properties.ssl.default, undefined, 'no value in the code');
   // The local services: in local only.
   assert.equal(block['properties'].services, undefined);
   const local = (schema.properties.environments as unknown as { properties: { local: Record<string, any> } }).properties
@@ -305,13 +354,7 @@ test('the schema: every setting, by section, with its variable', () => {
 });
 
 test('db.ssl and db.pool-size; storage.s3.path-style', () => {
-  const required = {
-    UB_DB_NAME: 'demo',
-    UB_DB_APP_USER: 'demo_app',
-    UB_DB_APP_PASSWORD: 'secret',
-    UB_APP_URL: 'https://app.example.com',
-    UB_AUTH_SECRET: 'a-test-secret-of-at-least-32-characters',
-  };
+  const required = TEST_SETTINGS;
   const config = loadConfig({
     ...required,
     UB_DB_SSL: 'require',
