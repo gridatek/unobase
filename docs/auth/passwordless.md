@@ -1,6 +1,6 @@
 # Passwordless login: email link, email code, passkeys
 
-> Status: **built** (2026-12-06): email login ([Better Auth](better-auth.md) step 3) and passkeys (step 4).
+> Status: **built**: email login ([Better Auth](better-auth.md) step 3) and passkeys (step 4).
 
 See also: [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md) · [email.md](../features/email.md)
 
@@ -21,7 +21,7 @@ Each is turned on by a setting, next to the password and the social providers; `
 
 ## Email link or code
 
-> **Built** (2026-12-06, [Better Auth](better-auth.md) step 3), on Better Auth's `emailOTP` plugin.
+> **Built** ([Better Auth](better-auth.md) step 3), on Better Auth's `emailOTP` plugin.
 
 ### How it works
 
@@ -60,7 +60,7 @@ Sent from SQL, `ub_auth.send_email_login_email(recipient, link, code)`, kind `em
 
 ## Passkeys
 
-> **Built** (2026-12-06, [Better Auth](better-auth.md) step 4), on Better Auth's `@better-auth/passkey` plugin (which checks with `@simplewebauthn/server`).
+> **Built** ([Better Auth](better-auth.md) step 4), on Better Auth's `@better-auth/passkey` plugin (which checks with `@simplewebauthn/server`).
 
 ### How it works
 

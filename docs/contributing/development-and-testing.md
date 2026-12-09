@@ -36,9 +36,9 @@ Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · Mailpit
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`). After changing a SQL file, run `unobase migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](../database/openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](../features/admin.md)). When a function changes, also run `unobase api-types` to update the frontend's TypeScript types (CI checks they are up to date).
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`). After changing a SQL file, run `unobase migrate`: the backend doesn't need a restart. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](../database/openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](../features/admin.md)). When a function changes, also run `unobase api-types` to update the frontend's TypeScript types (CI checks they are up to date).
 
-**No Docker for the apps, for now:** no Dockerfiles, no full Docker mode. CI runs the same way: the services in Docker, the backend with Node (`tools/start-backend.sh`, the project's `.env`) and the built frontend (`tools/serve-frontend.ts`, which writes `config.json` and, for the demo, forwards the API paths like the dev server). Images come back with deployment ([deployment.md](../deploy/README.md)).
+**No Docker for the apps:** no Dockerfiles, no full Docker mode. CI runs the same way: the services in Docker, the backend with Node (`tools/start-backend.sh`: `unobase backend-config`, then the backend) and the built frontend (`tools/serve-frontend.ts`, which serves `config.json` and, for the demo, forwards the API paths like the dev server). A deployment builds its own image ([deployment.md](../deploy/README.md)).
 
 ## Docker
 
@@ -57,7 +57,7 @@ projects/
     ├── unobase/
     │   ├── compose.yaml  ← optional: its own services, on top of the framework's
     │   ├── keycloak/     ← optional: its Keycloak realms (--profile keycloak)
-    │   ├── .env
+    │   ├── unobase.yaml, unobase-local.yaml
     │   └── db/
     ├── frontend/
     └── backend/
@@ -78,11 +78,14 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 | Job | What it does |
 |---|---|
-| **TypeScript** | Builds the client (`framework/packages/client`) and typechecks it and the tests |
-| **Backend** | Typechecks the backend packages (`framework/packages/core`, the pieces and the framework adapters), runs their unit tests, then their integration tests, one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the backend computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some pieces, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
+| **TypeScript** | Builds the client (`framework/packages/client`), the frontends and the admin, and typechecks them and the tests |
+| **Website** | The built unobase.dev, in Playwright: desktop, phones and tablet |
+| **Backend** | Typechecks the backend packages (`framework/packages/core`, the pieces and the framework adapters), runs their unit tests, then their integration tests, one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the startup check (for tests) computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some pieces, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
 | **E2E** (×2) | Starts the services (`unobase up`), the backend and the built frontend on the runner, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](../database/openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
 | **E2E (external mode)** | The demo in external mode, Keycloak as its login server, and a second frontend: login, single sign-on, logout |
-| **E2E (company apps)** | `projects/accounts` (the login server) and `projects/shop` (external mode), each with its own services, their backends and frontends on the runner; then `projects/company-e2e`: the user's journey across both ([limits.md](limits.md)) |
+| **E2E (company apps)** | `projects/accounts` (the login server), `projects/shop`, `projects/helpdesk` and `projects/partner` (external mode), each with its own services, their backends and frontends on the runner; then `projects/company-e2e`: the user's journey across them ([limits.md](limits.md)) |
+| **New project** | `unobase init` in a new folder, its services in Docker and a builder's backend on the runner |
+| **Standalone project** | The packages as published, from a local registry (Verdaccio): a builder's repository outside this one, `unobase init` and a backend, started, then used |
 
 > **Why RustFS, not MinIO:** MinIO's GitHub repository is archived and its Docker image is no longer published. RustFS is an actively maintained, Apache-2.0, S3-compatible server designed as a MinIO drop-in.
 

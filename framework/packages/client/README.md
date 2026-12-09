@@ -2,7 +2,7 @@
 
 TypeScript client for a [Unobase](https://github.com/gridatek/unobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
 
-> Status: early POC (0.x) — the API may change.
+> Before 1.0: the API may change between versions.
 
 ```bash
 npm install @unobase/client

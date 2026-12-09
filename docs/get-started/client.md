@@ -1,6 +1,6 @@
 # TypeScript Client
 
-> Status: built, published on npm as `@unobase/client`, with the other packages and their version (0.3.0).
+> Status: built, published on npm as `@unobase/client`, with the other packages and their version.
 
 See also: [backend.md](backend.md) · [authentication.md](../auth/authentication.md) · [storage.md](../features/storage.md)
 

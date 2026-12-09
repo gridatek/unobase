@@ -1,6 +1,6 @@
 # The limits of Unobase, found by building apps
 
-> Status: started 2026-12-07 with `projects/accounts` and `projects/shop`, then `projects/helpdesk` (live channels, logging out at once across apps) and `projects/partner` (an app of another company, through the consent page). Filled as more example apps are built.
+> Status: from `projects/accounts` and `projects/shop`, `projects/helpdesk` (live channels, logging out at once across apps) and `projects/partner` (an app of another company, through the consent page). Filled as more example apps are built.
 
 See also: [login-server.md](../auth/login-server.md) · [external-auth.md](../auth/external-auth.md) · [architecture.md](architecture.md)
 
@@ -30,32 +30,23 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 
 Each with what the example does about it, and what would fix it.
 
-### A refused token ran as anonymous, not as a 401 (fixed)
+### A stale session cookie is anonymous, not a 401
 
-A request whose token the backend refused (expired, forged, or of a session ended on the login server) ran **as anonymous**: the shop got the function's own error ("You must be logged in to order") and had to ask `auth.me()` to tell.
+A refused Bearer token is a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)): the shop uses that. A stale session **cookie** stays anonymous (browsers send it to public files and the login page), so in cookie mode a function sees an anonymous caller.
 
-- **Fixed:** a refused Bearer token is now a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)). The shop uses that.
-- **Still:** a stale session **cookie** stays anonymous (browsers send it to public files and the login page), so cookie mode can't tell.
+- **The shop:** its functions say "You must be logged in", and the page asks `auth.me()`.
 
-### Functions returning `TABLE` weren't exposed (fixed)
+### OUT arguments aren't exposed
 
-`RETURNS TABLE (…)` wasn't exposed at `/rpc`; only `SETOF <type>` was. A function returning a few columns needed a composite type, and a type is a migration.
+A function with OUT arguments isn't exposed at `/rpc` (a single OUT argument returns a bare value, several a record).
 
-- **Fixed:** `RETURNS TABLE (…)` is exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types` ([backend.md](../get-started/backend.md)). accounts' admin functions use it, without a migration.
-- **Still:** OUT arguments aren't exposed (a single OUT argument returns a bare value, several a record): use `RETURNS TABLE`, or a row type.
+- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types`), or a row type. accounts' admin functions use `RETURNS TABLE`.
 
-### Generated types: every field of a composite type was nullable (fixed)
+### Type hints are promises
 
-PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns, so `unobase api-types` typed them all `| null`, and `jsonb` as `unknown`. The frontends filled in with `!`, `?? 0` and casts (`order.id!`, `user.app_roles as AppRole[]`).
+PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase api-types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them.
 
-- **Fixed:** hints in the comments, `@not-null` and `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them; their frontends have no `!` or casts left for API values.
-- **Still:** a hint is a promise; nothing checks that the function keeps it.
-
-### Reading a user's email address needed `SECURITY DEFINER` (fixed)
-
-Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `protected.order_line` was `SECURITY DEFINER`, and had to be written carefully.
-
-- **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](../auth/authentication.md#a-users-email-address)). `protected.order_line` is a plain function again.
+- **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase api-types`, would.
 
 ### Presence state is what the browser says
 
@@ -63,12 +54,6 @@ A presence member carries its user id, checked by the backend, and a state the p
 
 - **The helpdesk:** the state is only a label; nothing relies on it. Who wrote a message comes from SQL (`from_agent`, set by `reply`).
 - **Fix:** the backend adds checked facts to each member (its roles, as `ub_auth.roles()` gives them), or a hook such as `protected.realtime_presence_state(channel, state)`, run as the user, that may change or refuse the state.
-
-### `unobase api-types` didn't create its output folder (fixed)
-
-The first `npx unobase api-types` of a project without its frontend yet failed with `ENOENT` on `frontend/src/app/api-types.ts`.
-
-- **Fixed:** it makes the folder (0.4.0).
 
 ### Taking an app's access back doesn't end its open session
 
@@ -81,7 +66,7 @@ Withdrawn on the account page, the partner's open tab kept working: its access t
 
 Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
 
-- **The examples:** CI sets `auth.rate-limit: false` for accounts (a new setting, for tests only: [configuration.md](../get-started/configuration.md)).
+- **The examples:** CI sets `auth.rate-limit: false` for accounts (for tests only: [configuration.md](../get-started/configuration.md)).
 - **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
 
 ### Seeds can't read settings
@@ -90,16 +75,9 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 - **Out of scope:** how a project gets each environment's addresses into SQL is its own choice. The example apps use plain seeds.
 
-### The generated Compose file passed a fixed list of settings (fixed)
-
-`unobase create`'s `compose.yaml` passed the backend a list of settings: `backend-url` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
-
-- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](../get-started/configuration.md#the-projects-configuration-unobaseyaml)). accounts and shop have it too.
-- **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
-
 ### No backend or frontend from `unobase init`
 
-`unobase init` makes the project's `unobase/` folder only, its settings and its SQL (a decision, 2026-12-08: the builder's stack is theirs). The backend is the builder's, with the `@unobase` packages ([backend.md](../get-started/backend.md)); the frontend too. The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`, `public/config.json`. About ten files of boilerplate per app.
+`unobase init` makes the project's `unobase/` folder only, its settings and its SQL (the builder's stack is theirs). The backend is the builder's, with the `@unobase` packages ([backend.md](../get-started/backend.md)); the frontend too. The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`. About ten files of boilerplate per app.
 
 - **Out of scope:** the backend and the frontend are the project's own. The example apps share their scaffolding by copy.
 
@@ -111,6 +89,6 @@ A role given on accounts reaches the shop when its next token is made: the user 
 
 ### A removed seed breaks existing local databases
 
-Removing a repeatable seed that already ran (the demo's `R__4_020_company_apps.sql`, now in accounts) makes Flyway refuse the database ("applied migration not resolved locally"). Locally: `npx unobase db-reset`.
+Removing a repeatable seed that already ran makes Flyway refuse the database ("applied migration not resolved locally"). Locally: `npx unobase db-reset`.
 
 - **Fix:** none needed before v1; after, a documented way to retire a seed (`ignoreMigrationPatterns: *:missing` for seeds).

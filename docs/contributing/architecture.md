@@ -1,12 +1,12 @@
 # Unobase — Architecture
 
-> Status: built, except the parts in [Later](#later). The backend runs on Node; a Java backend existed until 2026-12-06 and was removed ([backend.md](../get-started/backend.md)). Since 2026-12-07 [the backend is split into packages](#the-backend-split-into-packages-with-an-adapter-per-framework); since 2026-12-08 the builder writes it, in their stack.
+> Status: built, except the parts in [Later](#later). The backend runs on Node, [split into packages](#the-backend-split-into-packages-with-an-adapter-per-framework); the builder writes it, in their stack.
 
 See also: [backend.md](../get-started/backend.md) · [database-structure.md](../database/database-structure.md) · [authentication.md](../auth/authentication.md) · [storage.md](../features/storage.md) · [email.md](../features/email.md) · [development-and-testing.md](development-and-testing.md) · [configuration.md](../get-started/configuration.md)
 
 ## Vision
 
-> **Name:** Unobase ("uno": one base), domain **unobase.dev** (bought 2026-12-04). npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/core`). The working name was **Monobase**, renamed because its domains were taken: the client versions 0.1.0 to 0.1.2 were published as `@monobase-dev/client`, and the GitHub repository was `klagrida/monobase`, then `klagrida/unobase` (now `gridatek/unobase`; GitHub redirects the old URLs).
+> **Name:** Unobase ("uno": one base), domain **unobase.dev**, repository `gridatek/unobase`. npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/core`…).
 
 Unobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
 
@@ -25,17 +25,17 @@ Three kinds of things, with different owners:
 | **Working apps** | The admin (`admin-frontend`, `admin-backend`, [admin.md](../features/admin.md)): run as they are, never generated into a project | We do, through new versions. A builder who doesn't like ours builds their own on the libraries |
 | **The builder's code** | Their backend and frontend, in their stack (the backend on the libraries, [backend.md](../get-started/backend.md#your-backend)), and the project's `unobase/` (`unobase.yaml`, `db/`), which `unobase init` starts once | The builder: we never update it |
 
-The framework generates no backend and no frontend (decided 2026-12-08): the builder's stack is theirs ([cli.md](../get-started/cli.md#starting-a-project)).
+The framework generates no backend and no frontend: the builder's stack is theirs ([cli.md](../get-started/cli.md#starting-a-project)).
 
 ## The backend: split into packages, with an adapter per framework
 
-> Built (decided 2026-12-07). The rest of this document describes the backend with every piece, as the example projects use it.
+The rest of this document describes the backend with every piece, as the example projects use it.
 
 **Why split.** The client is one package with everything, and that's fine: a frontend's build drops the code it doesn't use. A backend has no such step: a package brings all its code and all its dependencies (Better Auth, an S3 client, a mail library…), used or not. So the backend takes **only the pieces it needs**:
 
 | Package | What | The libraries it uses (peer dependencies: [their versions are the builder's](../get-started/backend.md#versions)) |
 |---|---|---|
-| `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the startup check of migrations, the framework's SQL, `createBackend()` with the pieces, and the small HTTP layer their routes are written on | `postgres` |
+| `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the framework's SQL, `createBackend()` with the pieces, and the small HTTP layer their routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
 | `@unobase/rpc` | `/rpc`: the exposed SQL functions | |
 | `@unobase/storage` | `/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
@@ -47,16 +47,16 @@ The framework generates no backend and no frontend (decided 2026-12-08): the bui
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 
 - **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
-- **A piece** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `createBackend({ pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
+- **A piece** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Piece`): its open paths, its setup, middleware, routes, start and stop. `createBackend({ config, pieces: [auth(), rpc()] })` of `core` runs them in order. What a piece creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some pieces still has all of it: unused tables cost nothing.
 
 **An adapter per framework.** The builder's backend is an app of their framework, with the pieces they choose ([backend.md](../get-started/backend.md#your-backend)):
 
-- **Hono, Express, Fastify or NestJS** (decided 2026-12-07; NestJS uses the Express adapter). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](../get-started/backend.md#frameworks)). Another framework is another adapter, about 100 lines.
-- **No generator** (decided 2026-12-08, it existed from 2026-12-07): `unobase new backend` wrote a `main.ts` and a `package.json` per framework. The builder writes those few lines in their stack instead; a new version of the packages brings the fixes.
+- **Hono, Express, Fastify or NestJS** (NestJS uses the Express adapter). The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](../get-started/backend.md#frameworks)). Another framework is another adapter, about 100 lines.
+- **No generator:** the builder writes the few lines of their backend in their stack ([backend.md](../get-started/backend.md#your-backend)); a new version of the packages brings the fixes.
 
-**Publishing:** every package is released with the others, one version ([cli.md](../get-started/cli.md#publishing)). Each new npm name needs a first publish with a temporary token, then trusted publishing.
+**Publishing:** every package is released with the others, one version ([cli.md](../get-started/cli.md#publishing)).
 
 ## Access rule
 
@@ -114,19 +114,22 @@ unobase/                           (Nx workspace)
 │   │   ├── hono/ express/ fastify/
 │   │   │                           (the adapters: the backend in the project's framework — see backend.md)
 │   │   ├── client/                 (TypeScript client: @unobase/client — see client.md)
-│   │   └── cli/                    (the unobase command: @unobase/cli — see cli.md)
-│   ├── apps/                       (the working apps the framework provides, optional for each project)
-│   │   ├── admin-frontend/         (the admin app — see admin.md)
-│   │   └── admin-backend/          (its own backend: the admin piece on a project's database, in Hono)
-│   ├── sql/                        (the framework's SQL, applied before each project's — see migrations.md)
-│   └── spec/                       (the contract: HTTP API + Postgres conventions — see The specification)
+│   │   ├── cli/                    (the unobase command: @unobase/cli — see cli.md)
+│   │   ├── nx/                     (the Nx plugin: @unobase/nx — see cli.md)
+│   │   └── testing/                (the tests' helpers: @unobase/testing, never published)
+│   └── apps/                       (the working apps the framework provides, optional for each project)
+│       ├── admin-frontend/         (the admin page — see admin.md)
+│       └── admin-backend/          (its own backend: the admin piece on a project's database, in Hono)
 └── projects/                       ← projects built with the framework
-    └── demo/                       (example project — see below)
+    ├── demo/                       (the example of every feature — see below)
+    ├── accounts/ shop/ helpdesk/ partner/
+    │                               (a company's apps: one login server, its apps, an app of another company)
+    └── company-e2e/                (their E2E tests)
 ```
 
-- **Built:** `framework/packages/openapi/spec` (the OpenAPI document of the fixed endpoints, see [openapi.md](../database/openapi.md)), the backend packages (`framework/packages/core`, and its pieces), `framework/packages/cli`, `framework/packages/core/sql`, `framework/packages/client` (see [client.md](../get-started/client.md)), `framework/apps/admin-frontend` (see [admin.md](../features/admin.md)) and `projects/demo`. `framework/apps/admin-backend` is planned: the folder is there, empty.
+- **The framework's SQL** is in `framework/packages/core/sql` (applied before each project's, [migrations.md](../database/migrations.md)); **the contract** (the OpenAPI document of the fixed endpoints) in `framework/packages/openapi/spec` ([openapi.md](../database/openapi.md)).
 - **Projects depend on the framework only through its libraries** (e.g. `backend` depends on `@unobase/core` and the pieces, built from `framework/packages/`), exactly as an outside user's project would.
-- The **`unobase` CLI** creates new projects with the standard layout; Nx is optional ([cli.md](../get-started/cli.md)).
+- The **`unobase` CLI** starts a project's `unobase/` folder (`unobase init`) and runs its services; Nx is optional ([cli.md](../get-started/cli.md)).
 
 ## The specification
 
@@ -134,16 +137,16 @@ The backend's behavior is written down, not only coded, so the backend could be 
 
 1. **A written specification** (`framework/packages/openapi/spec/`) defines the HTTP endpoints and their JSON (in OpenAPI, see [openapi.md](../database/openapi.md)), the Postgres conventions (roles, settings, schemas) and the folder layout.
 2. **A black-box test suite:** API and E2E tests are HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they don't depend on its code.
-3. **Migrations outside the app:** Flyway runs **before** the app starts: `migrate` services in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in Flyway SQL callbacks. The app only checks that nothing is pending. See [migrations.md](../database/migrations.md).
+3. **Migrations outside the app:** Flyway runs **before** the app starts: `migrate` services in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in Flyway SQL callbacks. See [migrations.md](../database/migrations.md).
 
-Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub_auth.user_id()`), the HTTP API, the frontend and the client, Docker, ports and `.env` are SQL, HTTP or configuration. (A Java backend implemented the same spec and passed the same tests until 2026-12-06.)
+Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub_auth.user_id()`), the HTTP API, the frontend and the client, Docker, ports and settings are SQL, HTTP or configuration.
 
 ### `demo` — the example project (dogfooding)
 
 `projects/demo` is built **with the framework**, like any user project, to prove the framework works and surface its pain points early.
 
 - It gets **no shortcuts or special access**: it uses the framework the same way an outside project would.
-- It also uses the shared admin (once built), like every project.
+- It also uses the framework's admin, like every project.
 
 ### Admin: working apps, one admin per project
 
@@ -162,8 +165,9 @@ projects/
     │   ├── db/            (SQL: migrations, functions, policies, seeds)
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
-    ├── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
-    │   ├── openapi.yaml   (its own OpenAPI spec: its custom endpoints, see openapi.md)
+    └── backend/       (the app every request goes through — Node with @unobase/core and the pieces)
+        ├── config.yaml    (its settings, written by unobase backend-config: not committed)
+        └── openapi.yaml   (its own OpenAPI spec: its custom endpoints, see openapi.md)
 ```
 
 - `frontend` — talks only to `backend`, over HTTP. The framework does not depend on a specific frontend technology: Angular is the default, but React, Vue, a mobile app or anything else that can make HTTP calls works the same way.

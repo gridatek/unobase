@@ -64,7 +64,7 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
           node-version: 26
       - run: npm ci
       - run: npm run build   # the frontend's build
-      - name: This environment's config.json, from unobase.yaml (backend-url, storage.public-url)
+      - name: This environment's config.json, from unobase.yaml (backend.url, storage.public-url)
         run: npx unobase frontend-config --env production   # into dist/browser: production's frontend.config-dir
         working-directory: unobase
       - run: npx wrangler deploy

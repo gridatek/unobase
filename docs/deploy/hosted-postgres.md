@@ -102,7 +102,7 @@ db:
 ```
 
 - **`db.ssl`**: `verify-full` encrypts and checks the server's certificate against Node's list of authorities; `require` encrypts without checking. `disable`: no TLS (this machine's database), which a hosted database refuses.
-- At startup the backend checks that the database is up to date and **refuses to start** otherwise ([migrations.md](../database/migrations.md#startup-check)): a deploy that skipped the migrate job fails loudly instead of running against the wrong tables.
+- **Migrate first:** the backend doesn't migrate, nor check that the database is up to date: keep the migrate job before the deploy, so the backend never runs against old tables ([migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)).
 
 ## Backups
 

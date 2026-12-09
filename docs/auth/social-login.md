@@ -1,6 +1,6 @@
 # Social login (Google, Facebook, …)
 
-> Status: **built** (2026-12-06, [Better Auth](better-auth.md) step 2): the backend, the client, the demo's buttons, and Keycloak in Compose for the E2E tests.
+> Status: **built** ([Better Auth](better-auth.md) step 2): the backend, the client, the demo's buttons, and Keycloak in Compose for the E2E tests.
 
 See also: [authentication.md](authentication.md) (email and password) · [better-auth.md](better-auth.md) (what it is built on) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](../get-started/client.md)
 

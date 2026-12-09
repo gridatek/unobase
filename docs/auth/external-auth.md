@@ -1,6 +1,6 @@
 # External authentication (Keycloak)
 
-> Status: **built** (2026-12-06): external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak and with a Unobase app as the login server ([login-server.md](login-server.md)); any OpenID Connect provider works.
+> Status: **built**: external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak and with a Unobase app as the login server ([login-server.md](login-server.md)); any OpenID Connect provider works.
 
 See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [realtime.md](../features/realtime.md) · [client.md](../get-started/client.md)
 

@@ -12,7 +12,7 @@ For a first project, start with the [README](../README.md): what Unobase is, and
 ## Database
 
 - [Database structure](database/database-structure.md) — Flyway folders, Postgres schemas, naming rules
-- [Migrations](database/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's; startup check
+- [Migrations](database/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's
 - [OpenAPI](database/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI in dev mode, and TypeScript types generated from the database (`unobase api-types`)
 
 ## Authentication
@@ -45,4 +45,4 @@ For working on Unobase itself:
 - [The repository](contributing/repository.md) — what is where, how it is tested, how to run the example apps
 - [Architecture](contributing/architecture.md) — vision, goals, workspace and project structure
 - [Development & testing](contributing/development-and-testing.md) — real components, Docker, test data
-- [Limits](contributing/limits.md) — what building example apps together (accounts, shop) showed Unobase lacks, and what would fix it
+- [Limits](contributing/limits.md) — what building example apps together showed Unobase lacks (accounts, shop, helpdesk, partner), and what would fix it

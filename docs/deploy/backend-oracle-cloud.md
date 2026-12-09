@@ -1,7 +1,5 @@
 # Guide: the backend on an Oracle Cloud VM
 
-> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../contributing/development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
-
 > A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](README.md#guides)). One VM on Oracle Cloud's free tier runs the backend's Docker image; a Cloudflare Tunnel gives it HTTPS without opening a port.
 
 See also: [hosted-postgres.md](hosted-postgres.md) · [frontend-cloudflare.md](frontend-cloudflare.md) · [configuration.md](../get-started/configuration.md) · [backend.md](../get-started/backend.md)

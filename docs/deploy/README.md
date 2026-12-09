@@ -1,8 +1,6 @@
 # Deployment
 
-> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../contributing/development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
-
-> Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend image and a PostgreSQL database, and each goes where you like. This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
+> Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend and a PostgreSQL database, and each goes where you like. The framework and the examples ship no Dockerfile: locally the apps run on the machine and only the services in Docker; an image for your backend is yours to write (the [Oracle Cloud guide](backend-oracle-cloud.md) builds one). This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
 
 See also: [configuration.md](../get-started/configuration.md) · [client.md](../get-started/client.md) · [authentication.md](../auth/authentication.md) · [realtime.md](../features/realtime.md) · [migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)
 
@@ -32,7 +30,7 @@ One workflow on every push to `main`, in this order: **migrate the database → 
 
 ## The frontend
 
-The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/frontend/browser`). Docker is one way to serve them, not a requirement: upload them to a CDN or a static host by hand, or from a GitHub Actions workflow.
+The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/frontend/browser`): upload them to a CDN or a static host by hand, or from a GitHub Actions workflow.
 
 **One build for every environment.** The build doesn't contain the backend's URL. The app reads it at startup from **`config.json`**, next to `index.html`:
 
@@ -40,7 +38,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 { "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "authClientId": "", "devMode": false }
 ```
 
-- `backendUrl` empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
+- `backendUrl` empty (`""`): the backend is on the page's own origin.
 - `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](../features/storage.md#example-a-profile-picture)). Empty: from the backend.
 - `authClientId`: in [external mode](../auth/external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`frontend.auth-client-id`). Empty: the backend's, from `GET /auth/config`.
 - `devMode`: Unobase's dev mode, for the app's own dev tools (a debug panel, details on errors). `unobase frontend-config` writes it from `UB_DEV_MODE`, as the backend reads it: the variable of the shell it runs in (`UB_DEV_MODE=true npx unobase frontend-config`), so set it there too. Not written: `false`.
@@ -59,7 +57,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 ### A. Same origin, through the host (recommended)
 
-The host serves the frontend and forwards the API paths to the backend: `https://app.example.com/rpc/...`. This is what nginx does in the demo's Docker image, and what the Angular dev server does locally.
+The host serves the frontend and forwards the API paths to the backend: `https://app.example.com/rpc/...`. This is what the Angular dev server does locally (`proxy.conf.json`), and `tools/serve-frontend.ts` in CI.
 
 - `backendUrl` stays empty, and the backend needs no CORS.
 - The session cookie works as is (`SameSite=Lax`).
@@ -73,7 +71,7 @@ Most hosts can do it, for example:
 | Vercel | `vercel.json`: `"rewrites": [{ "source": "/rpc/:path*", "destination": "https://api.example.com/rpc/:path*" }]` |
 | CloudFront | A behavior per path (`/rpc/*`, …) with the backend as origin, caching disabled, all headers, cookies and query strings forwarded |
 | Cloudflare | A Worker or Origin Rules sending these paths to the backend |
-| Your own nginx or Caddy | `projects/demo/frontend/nginx.conf` |
+| Your own nginx or Caddy | `proxy_pass` (nginx) or `reverse_proxy` (Caddy) for these paths, with the WebSocket upgrade and no buffering |
 
 Check that the host forwards cookies, doesn't cache API answers, and supports WebSockets for live channels (otherwise they stay unavailable, while SSE events still work).
 
@@ -98,4 +96,4 @@ What the backend answers (`cors.ts`):
 ## Tests
 
 - **Unit:** `framework/packages/core/test/cors.test.ts`, including the startup check of `cors-origins`.
-- **E2E (CI):** every job allows the frontend's origin (the backend does it by itself; the demo also lists it, `cors-origins: http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`backend.url: http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`storage.public-url: http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.
+- **E2E (CI):** every job allows the frontend's origin (the backend does it by itself from `frontend.url`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`backend.url: http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`storage.public-url: http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through `tools/serve-frontend.ts`'s proxy, and reads public files from the backend.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { test } from 'node:test';
 
@@ -78,12 +78,41 @@ test("the Oracle guide's storage volume is storage.local.path, absolute: config.
   assert.match(guide, new RegExp(`path: ${volume}\\b`), 'storage.local.path names the volume');
 });
 
-test("cli.md: an older Unobase folder gets init's .gitignore by hand (data/)", () => {
-  const cli = readFileSync(resolve(REPO, 'docs/get-started/cli.md'), 'utf8');
-  assert.match(cli, /^- \*\*From 0\.9:\*\*.*`unobase\/\.gitignore`.*`data\/`/m);
+/** Every doc a reader may open: the README, the docs, the packages' and the examples' READMEs. */
+function allDocs(): string[] {
+  const readmes = (dir: string): string[] =>
+    readdirSync(resolve(REPO, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() && existsSync(resolve(REPO, dir, e.name, 'README.md')) ? [`${dir}/${e.name}/README.md`] : [],
+    );
+  return [...typedDocs(), ...docsIn('docs/deploy'), ...readmes('framework/packages'), ...readmes('framework/apps'), ...readmes('projects')];
+}
+
+function docsIn(dir: string): string[] {
+  return readdirSync(resolve(REPO, dir)).filter((name) => name.endsWith('.md')).map((name) => `${dir}/${name}`);
+}
+
+test('the docs describe this version only: no upgrade notes from older ones, no dated decisions', () => {
+  const found: string[] = [];
+  for (const file of allDocs()) {
+    const lines = readFileSync(resolve(REPO, file), 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      if (/From 0\.\d|Made (by|before) 0\.\d|From an older version|\(decided 20\d\d|\b20\d\d-\d\d-\d\d\)/.test(line)) {
+        found.push(`${file}:${i + 1}: ${line.slice(0, 80)}`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
 });
 
-test("cli.md: an older Unobase folder gets services.mailpit-smtp by hand (Mailpit's SMTP port)", () => {
-  const cli = readFileSync(resolve(REPO, 'docs/get-started/cli.md'), 'utf8');
-  assert.match(cli, /^- \*\*From 0\.9:\*\*.*`services\.mailpit-smtp`.*`unobase-local\.yaml`/m);
+test("every createBackend in the docs names the backend's config.yaml: without it, it refuses to start", () => {
+  const found: string[] = [];
+  for (const file of allDocs()) {
+    const text = readFileSync(resolve(REPO, file), 'utf8');
+    for (const block of text.matchAll(/```ts\n([\s\S]*?)```/g)) {
+      for (const call of block[1]!.matchAll(/createBackend\(\{([\s\S]*?)\}\);/g)) {
+        if (!/config:/.test(call[1]!)) found.push(`${file}: createBackend({${call[1]!.trim().slice(0, 60)}`);
+      }
+    }
+  }
+  assert.deepEqual(found, []);
 });

@@ -1,16 +1,14 @@
 # Backend
 
-> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…); a project's backend is the builder's, in their stack, using them ([Your backend](#your-backend)); the demo's is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
+> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), published with the `unobase` command ([cli.md](cli.md#publishing)); a project's backend is the builder's, in their stack, using them ([Your backend](#your-backend)); the demo's is `projects/demo/backend`. Deployment: the [guides](../deploy/README.md).
 
 See also: [architecture.md](../contributing/architecture.md) · [database-structure.md](../database/database-structure.md) · [migrations.md](../database/migrations.md)
 
 `backend` is the app every request goes through (see [Access rule](../contributing/architecture.md#access-rule)). It is the only component that holds database credentials. It runs on **Node**.
 
-> A Java backend (Spring Boot) existed until 2026-12-06, with the same API. It was removed to build new features once, in Node; it is in the git history (before the commit that removed it) if it is ever needed again.
-
 ## Your backend
 
-**The backend is yours, in your stack** (decided 2026-12-08): the framework gives packages, never generated code. Write it in your repository, next to the project's `unobase/` ([`unobase init`](cli.md#starting-a-project)):
+**The backend is yours, in your stack:** the framework gives packages, never generated code. Write it in your repository, next to the project's `unobase/` ([`unobase init`](cli.md#starting-a-project)):
 
 1. **Install** `@unobase/core`, the [pieces](#pieces) you need, and your framework's [adapter](#frameworks) with the framework:
 
@@ -19,7 +17,7 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    ```
 
    Their libraries (`postgres`, `better-auth`…) are peer dependencies, whose versions are yours ([Versions](#versions)).
-2. **Write `src/main.ts`:** the backend, from the project's `unobase.yaml` with its pieces, then your framework's app, the adapter first:
+2. **Write `src/main.ts`:** the backend, from its `config.yaml` with its pieces, then your framework's app, the adapter first:
 
    ```ts
    import { resolve } from 'node:path';
@@ -51,7 +49,7 @@ backend:
   config-dir: ../backend
 ```
 
-`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. The backend reads it with `config: resolve(import.meta.dirname, '../config.yaml')`, filling the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. A backend started this way doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. The backend reads it with `config: resolve(import.meta.dirname, '../config.yaml')`, filling the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
 - **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
@@ -73,7 +71,7 @@ backend:
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
-| `/actuator/health` | Health check (Spring Boot Actuator's path and body, which deployment tools know) |
+| `/actuator/health` | Health check (`{"status":"UP"}`, the path and body deployment tools know from Spring Boot) |
 
 **`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
 
@@ -122,7 +120,7 @@ await serve(app, backend);
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
 | Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](../auth/better-auth.md)) |
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
-| Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
+| Migration check (tests) | **`node:zlib` `crc32`** | Built in, no dependency |
 
 **Why Node:** a Node server needs much less memory than a JVM (~50–80 MB at idle, against ~250–400 MB), starts in under a second, and fits the cheapest instances and plans. **In production, the server only runs Node**: Flyway, which needs Java, runs in GitHub Actions before each deploy, never on the production server ([migrations.md](../database/migrations.md)).
 
@@ -133,6 +131,8 @@ Because TypeScript runs directly, only syntax that can simply be removed is allo
 The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](../contributing/architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the pieces it uses, and installs only their packages:
 
 ```ts
+import { resolve } from 'node:path';
+
 import { createBackend } from '@unobase/core';
 import { auth } from '@unobase/auth';
 import { requireUser, serve, unobase } from '@unobase/hono';
@@ -140,7 +140,7 @@ import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
-const backend = await createBackend({ pieces: [auth(), rpc(), jobs()] });
+const backend = await createBackend({ config: resolve(import.meta.dirname, '../config.yaml'), pieces: [auth(), rpc(), jobs()] });
 const app = new Hono();
 app.use(unobase(backend));
 app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
@@ -154,7 +154,7 @@ await serve(app, backend);
 
 ## Frameworks
 
-Your backend is an app of its framework: **Hono, Express, Fastify or NestJS**. The pieces don't depend on any of them (decided 2026-12-07): their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
+Your backend is an app of its framework: **Hono, Express, Fastify or NestJS**. The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
 
 | | Hono | Express | Fastify |
 |---|---|---|---|
@@ -196,7 +196,7 @@ await serve(app, backend);
 
 ### NestJS
 
-**NestJS runs on Express, and uses `@unobase/express`: no adapter of its own** (decided 2026-12-07).
+**NestJS runs on Express, and uses `@unobase/express`: no adapter of its own.**
 
 ```ts
 import { NestFactory } from '@nestjs/core';
@@ -251,7 +251,7 @@ registerHooks({
 
 ## Versions
 
-**The versions of the libraries are the builder's** (decided 2026-12-07): security fixes without waiting for a release of ours, and the same versions as their other projects.
+**The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
 - **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` (openapi), the framework (the adapters). It is installed once, at the backend's version.
 - **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
@@ -271,8 +271,8 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
-- **No image for now:** the backend runs with Node on the machine (`nx serve`, `nx dev`); images come back with deployment ([deployment.md](../deploy/README.md)).
+- **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every piece). `demo-backend` (the app): `serve` and `dev` (Node `--watch`, reloads on changes to the app or the framework; `backend-config` first), `typecheck`.
+- **No image:** the backend runs with Node on the machine (`nx serve`, `nx dev`); a deployment builds its own ([deployment.md](../deploy/README.md)).
 
 ## Database conventions
 
@@ -284,7 +284,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 
 ## Startup check rules
 
-The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](../database/migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/packages/core/src/migrations/check.ts`):
+When the code gives it the project's `db/` folder (`db.location`, as the framework's tests do), the backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](../database/migrations.md#startup-check)); a backend reading its `config.yaml` doesn't. It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/packages/core/src/migrations/check.ts`):
 
 | Found | Result |
 |---|---|

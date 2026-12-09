@@ -1,13 +1,13 @@
 # Authentication
 
-> Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`), on [Better Auth](better-auth.md) since 2026-12-06.
+> Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`), on [Better Auth](better-auth.md).
 
-See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [database-structure.md](../database/database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
+See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [database-structure.md](../database/database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (a code by email, passkeys) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md) (accounts on a login server, shared by several apps)
 
 ## Decisions
 
 - **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login, with the [Better Auth](better-auth.md) library inside it. No external auth service.
-- **Email + password only** for now.
+- **This page: email and password**, the base every other way to log in builds on ([social-login.md](social-login.md), [passwordless.md](passwordless.md), [two-factor.md](two-factor.md)).
 - **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
 - **The framework owns the auth tables:** they are framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and changes the emails' text through a hook ([Email texts](#email-texts)).
 
@@ -149,7 +149,7 @@ CREATE POLICY own_projects ON protected.projects
 | `POST /auth/reset-password` `{token, password}` | Choose a new password (the link of the reset email) |
 
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
-- Session tokens are random (Better Auth's), stored in `ub_auth.sessions` as given to the client ([decided](better-auth.md#spike-results-2026-12-06-better-auth-1729)). Passwords are hashed with **scrypt**: 8 to 128 characters.
+- Session tokens are random (Better Auth's), stored in `ub_auth.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**.
 
 ## Email verification and password reset

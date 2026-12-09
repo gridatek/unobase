@@ -1,6 +1,6 @@
 # Two-factor authentication
 
-> Status: **built** (2026-12-06), on [Better Auth](better-auth.md)'s `twoFactor` plugin, behind our own `/auth/two-factor/*` endpoints.
+> Status: **built**, on [Better Auth](better-auth.md)'s `twoFactor` plugin, behind our own `/auth/two-factor/*` endpoints.
 
 See also: [authentication.md](authentication.md) · [passwordless.md](passwordless.md) · [social-login.md](social-login.md)
 

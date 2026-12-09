@@ -6,14 +6,13 @@ See also: [database-structure.md](database-structure.md) (what the `unobase/db/`
 
 ## The rule
 
-> **Flyway runs before the app starts, never inside it. The app only checks that the database is up to date.**
+> **Flyway runs before the app starts, never inside it.**
 
 | Step | Who does it |
 |---|---|
 | Apply migrations: the [framework's SQL](#the-frameworks-sql), then the project's `unobase/db/` folder | **Flyway**, as its own step: two services in Docker Compose (`migrate-framework`, then `migrate`), or a GitHub Actions step |
 | Create roles, grant rights, check for tables in `public` | **Flyway SQL callbacks**, the framework's (`framework/packages/core/sql/callbacks/`), run by that same step |
-| Start the app | Only after migrating succeeded |
-| At startup | The app **checks** the database is up to date, and refuses to start otherwise |
+| Start the app | Only after migrating succeeded: `unobase up` and `unobase migrate` locally, the migrate step before the deploy |
 
 There is one migration path, and it doesn't depend on the backend's code.
 
@@ -46,7 +45,7 @@ framework/packages/core/sql/
 
 | Environment | Who runs Flyway | Image |
 |---|---|---|
-| **Local development** | The `migrate` service in Docker Compose, before the backend starts | `flyway/flyway:13.13.0-alpine` |
+| **Local development** | The `migrate` services in Docker Compose (`unobase up`, `unobase migrate`), before the backend starts | `flyway/flyway:13.13.0-alpine` |
 | **CI tests** | The same `migrate` service (E2E), or a Flyway container in Testcontainers (backend integration tests) | `flyway/flyway` |
 | **Production** | A GitHub Actions step, **before** the deploy | `flyway/flyway` |
 
@@ -54,8 +53,8 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 
 ### Local and CI: the migrate services
 
-- The framework's `compose.yaml` ([Docker](../contributing/development-and-testing.md#docker)) has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The `unobase` command gives them where both are: the framework's SQL is `@unobase/core`'s `sql/` (`framework/packages/core/sql` in this repository).
-- Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
+- The framework's `compose.yaml` ([Docker](../contributing/development-and-testing.md#docker)) has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's local settings (`unobase.yaml` and `unobase-local.yaml`). The `unobase` command gives them where both are: the framework's SQL is `@unobase/core`'s `sql/` (`framework/packages/core/sql` in this repository).
+- Each runs `migrate` and exits; `migrate` starts only after `migrate-framework` succeeded (`depends_on: condition: service_completed_successfully`). The backends are not in Compose: start yours after `unobase up`.
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](../get-started/configuration.md#dev-mode-and-environment)).
 
 ### Without Docker: `unobase migrate --flyway`
@@ -102,13 +101,15 @@ Flyway runs these files automatically around every `migrate` (both runs), even w
 | Callback | Does |
 |---|---|
 | `beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS). |
-| `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub_` schemas, which only the app login reaches). Gives the app login read-only access (`SELECT`) to both history tables for the startup check, with no access for `anon` and `authenticated`. **Fails if a table exists in `public`**: a `DO` block raises an error naming the tables, so the migration fails and the app never starts. |
+| `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub_` schemas, which only the app login reaches). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `anon` and `authenticated`. **Fails if a table exists in `public`**: a `DO` block raises an error naming the tables, so the migration fails. |
 
 They are framework files (`framework/packages/core/sql/callbacks/`), not copied into projects.
 
 ## Startup check
 
-The backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `unobase/db/` against `protected.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
+**Only when the code gives the backend the project's `db/` folder** (`createBackend({ settings: { 'db.location': … } })`, as the framework's own tests do). A backend that reads its `config.yaml` doesn't check: `unobase migrate`, and the migrate step before each deploy, keep the database current.
+
+Then the backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `unobase/db/` against `protected.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
 
 | Found | Means |
 |---|---|
@@ -118,14 +119,13 @@ The backend checks at startup, using the app login (read-only), and **refuses to
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
 - **How:** it compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend.md](../get-started/backend.md#startup-check-rules)). It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
-- The check catches a deploy that skipped the migrate step, or a developer who forgot `unobase migrate`.
 
 ## Accounts and credentials
 
 | Account | Used by | Credentials live in |
 |---|---|---|
-| **Migration** (`db.migration-user`) | The migrate step only: `migrate` service, CI step | `.env` locally, a GitHub secret in CI. **Never given to the app.** |
-| **App login** (`db.app-user`) | The running app (connection pool and startup check) | `.env` locally, the server's environment in production |
+| **Migration** (`db.migration-user`) | The migrate step only: `migrate` services, CI step | `unobase-local.yaml` locally (made-up), a GitHub secret in CI. **Never given to the app.** |
+| **App login** (`db.app-user`) | The running app (its connection pool) | `unobase-local.yaml` locally (made-up), the server's environment in production (`${…}`) |
 
 The app login's password is set by `beforeMigrate.sql` from the `app_password` placeholder, so the migrate step also needs `db.app-password`. The password must not contain a single quote (`'`).
 

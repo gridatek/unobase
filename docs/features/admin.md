@@ -1,7 +1,7 @@
 # Admin
 
 > Status: built — the admin frontend and the admin backend, for one project, in any mode: a user of the project with
-> the admin role, or the developer's machine in dev mode. Decided 2026-12-07; the next steps below.
+> the admin role, or the developer's machine in dev mode. The next steps below.
 
 The framework keeps state of its own in every project: users and their roles, background jobs, emails, schedules,
 files. Reading it with SQL works, but the builder needs to see at a glance that each app is fine, and fix what isn't,
@@ -18,7 +18,7 @@ Every project may have two optional parts, next to its backend and frontend, on 
 
 A project that doesn't want an admin uses neither: nothing changes for it.
 
-**Where the admin comes from** (decided 2026-12-07), the builder's choice:
+**Where the admin comes from**, the builder's choice:
 
 | Option | What runs | In `unobase.yaml` | Example |
 |---|---|---|---|
@@ -64,7 +64,7 @@ Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev m
 
 - **The admin backend's settings are the project's,** in a `config.yaml` like a project's backend, never `unobase.yaml`: its argument names the file, and `unobase admin` writes it one from the project's local environment (in `admin-backend.config-dir`, else `data/admin/` of the Unobase folder); `nx serve admin-backend` runs `unobase admin` for the demo. Its address is the local `admin-backend`, its port ending in **08** (10108 for the demo, 10308 for the shop).
 - **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
-- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `frontend.url`…). No image for now ([deployment.md](../deploy/README.md)).
+- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `frontend.url`…): `unobase backend-config --admin --env <name>` writes its `config.yaml` ([deployment.md](../deploy/README.md)).
 - **The page apart:** the admin frontend is built like the project frontends (`nx build admin-frontend`); its `config.json` (`/admin/config.json`) says where the admin backend is.
 - **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs, page included; CI's standalone-project job runs `npx unobase admin` from the packages, as builders get them.
 
@@ -82,7 +82,7 @@ The admin piece serves it (`framework/packages/admin/src/routes.ts`), under `/ad
 `users/{id}/roles`, `jobs`, `jobs/{id}/retry`, `schedules`, `files`. The rest of `/admin/` is the page, open to
 all: it holds no data.
 
-- **For a user of the project with the `admin` role** (decided 2026-12-07), logged in like any user: in the admin
+- **For a user of the project with the `admin` role**, logged in like any user: in the admin
   frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.
   Give the role like any other ([authentication.md](../auth/authentication.md#roles)):
   `SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';`
@@ -93,9 +93,9 @@ all: it holds no data.
 
 ## Next steps
 
-Decided with the first step, built when it has proven useful:
+Built when they prove useful:
 
 1. **Admin accounts apart from the app's users**, if the `admin` role proves too little: the builder of a game may
-   not want to be one of its players. Until then (decided 2026-12-07), the admin is a user of the project with the
+   not want to be one of its players. For now, the admin is a user of the project with the
    `admin` role, and each action is done as that user.
 2. **Staff of an app** (support, moderators) get the project's own pages, built on its roles.

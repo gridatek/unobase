@@ -29,7 +29,9 @@ services:                             # this machine's other services: local onl
   mailpit: 10105                      # its page, the emails
   mailpit-smtp: 10106                 # its SMTP server: Docker maps it, whatever email.smtp.port says
   keycloak: 10107                     # unobase compose --profile keycloak
-  admin: 10108                        # unobase admin
+admin-backend:                        # unobase admin: the admin apart from the backend
+  url: http://localhost:10108
+  port: 10108
 ```
 
 **`unobase init` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces, else in the repository where `@unobase/cli` is installed: every other Unobase folder in it), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10708).
@@ -125,7 +127,7 @@ auth:
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
 - **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase init` writes them), for this machine's services only.
-- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: the one you make and run `unobase init` in names it ([cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, the backend's `src/main.ts` has the path (`config:`): change it there too.
+- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: the one you make and run `unobase init` in names it ([cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, check the paths written from it (`config-dir`, `api-types`, `storage.local.path`).
 
 ### Environments
 
@@ -265,7 +267,7 @@ Not settings, so not in the file: how this process runs. The framework reads the
 
 | Variable | What |
 |---|---|
-| `UB_ENV` | The environment the backend runs with: `local` (default), `staging`, `production` or the project's own. Selects `db/seeds/<env>` too (no seeds in production) |
+| `UB_ENV` | The environment the backend runs with: `local` (default), `staging`, `production` or the project's own. For `unobase migrate`, it selects `db/seeds/<env>` too (no seeds in production) |
 | `UB_DEV_MODE` | Dev mode: `true` or `false` (default). See [Dev mode and environment](#dev-mode-and-environment) |
 
 Each example's `unobase/` files (`projects/demo`, `projects/shop`…) show them in use; `unobase config` shows what its backend gets.
@@ -304,7 +306,7 @@ Off when unset, so a server that forgets the variable is safe. Only the dev tool
 
 **Your own environments.** `local`, `staging` and `production` are the usual ones (`unobase init` makes the seeds folders of the first two: seeds never run in production). A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
-- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder; the environment runs with `unobase.yaml`'s settings, and `unobase-qa.yaml` changes what differs, if anything.
+- **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, `unobase migrate` stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder; the environment runs with `unobase.yaml`'s settings, and `unobase-qa.yaml` changes what differs, if anything.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `auth.rate-limit: false`).
 
 Both are **decided by `UB_ENV` and `UB_DEV_MODE`**, variables set where the backend runs (the Nx serve targets, CI, the servers): the same files serve every environment.
@@ -315,4 +317,4 @@ There are no profiles: a project branches on `config.environment` and `config.de
 
 ## The frontend
 
-The frontend reads the backend's URL, and where public files are, **at startup** from `config.json` (`backendUrl`, `storageUrl`), so one build serves every environment. See [deployment.md](../deploy/README.md#the-frontend).
+The frontend reads its settings **at startup** from `config.json` (`backendUrl`, `storageUrl`, `authClientId`, `devMode`), which `unobase frontend-config` writes, so one build serves every environment. See [client.md](client.md#runtime-configuration-configjson) and [deployment.md](../deploy/README.md#the-frontend).

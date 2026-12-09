@@ -156,8 +156,8 @@ export interface DemoFunctions {
 }
 ```
 
-- **How:** `framework/packages/openapi/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the Node framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. The project's Nx target gives it the database settings and the names: `--out`, `--name` (`DemoFunctions`).
-- **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
+- **How:** `framework/packages/openapi/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. It reads the database settings from the Unobase folder, the names from `unobase.yaml`'s `api-types` or the flags: `--out`, `--name` (`DemoFunctions`).
+- **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand.
 - **Committed, and checked by CI:** an E2E job runs `api-types-check` (`unobase api-types --check`) on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
 - **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
 - **Names:** one interface per table or composite type a function uses, named after it in the singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`; when a table has the name (a project's own `users` table gives `User`), the table keeps it and the client's is imported as `UnobaseUser`.
