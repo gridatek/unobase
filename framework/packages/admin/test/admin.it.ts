@@ -80,6 +80,14 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
   for (const path of paths) assert.equal((await as(path)).status, 200, `${path}, with the admin role`);
 });
 
+test('dev mode, through a proxy on this machine: a login, as from anywhere else', async () => {
+  // The proxy (Caddy, nginx) reaches the backend from this machine; the browser is wherever the header says.
+  for (const headers of [{ 'X-Forwarded-For': '203.0.113.9' }, { Forwarded: 'for=203.0.113.9' }]) {
+    const response = await fetch(url(dev, '/admin/api/overview'), { headers });
+    assert.equal(response.status, 401, JSON.stringify(headers));
+  }
+});
+
 test('from this machine only', () => {
   for (const address of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.1.1']) assert.ok(isLoopback(address), address);
   for (const address of [undefined, '', '10.0.0.2', '192.168.1.4', '::ffff:10.0.0.2', 'fe80::1']) {

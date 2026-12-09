@@ -126,7 +126,7 @@ MYAPP_SMTP_PASSWORD=...
 - **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](README.md#b-the-api-on-its-own-origin)).
 - **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage-r2.md](storage-r2.md)).
 - **Email:** Oracle Cloud blocks outgoing port 25; providers take 587 (`starttls`) or 465 (`tls`). Setting up the provider and the sending domain: [email-provider.md](email-provider.md).
-- **Dev mode is off** in the image (`UB_DEV_MODE=false`): no API docs, secure cookie, no internals in errors.
+- **Dev mode is off** in the image (`UB_DEV_MODE=false`): no API docs, secure cookie, no internals in errors. To debug, `UB_DEV_MODE=true` works for a while: the backend warns at startup that the error details and the API docs are public, and the admin still needs a login (behind Caddy, every request comes from this machine). Turn it off when you are done.
 - Keep both files readable only by you: `chmod 600 /opt/myapp/.env /opt/myapp/backend.env`.
 
 **The image is private** on GitHub's registry by default: log the VM in once with a token that can read packages (a classic personal access token with `read:packages`):

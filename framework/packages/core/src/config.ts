@@ -258,6 +258,18 @@ const EXTERNAL_SETTINGS = new Set([
 const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$/;
 
 /**
+ * What the backend says at startup when dev mode is on outside the local environment, or null. Allowed there, as the
+ * way to debug a deployment, but meant to be short: its error details and API docs are public.
+ */
+export function devModeWarning(config: Pick<UnobaseConfig, 'devMode' | 'environment'>): string | null {
+  if (!config.devMode || config.environment === 'local') return null;
+  return (
+    `dev mode is on in ${config.environment}: error details and the API docs are public. Turn it off when you are ` +
+    'done (UB_DEV_MODE=false). The admin still needs a login here.'
+  );
+}
+
+/**
  * Reads the configuration. It has no values of its own: each comes from `env` or `defaults` (the project's
  * unobase.yaml), and a setting the backend needs that neither has is a problem, named. A feature switch not written
  * is off; an optional setting not written is not used.

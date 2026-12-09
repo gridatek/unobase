@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { test } from 'node:test';
 
 import { appleClientSecret } from '../../auth/src/apple.ts';
-import { providerList } from '../../auth/src/better-auth.ts';
+import { localRedirectUris, providerList } from '../../auth/src/better-auth.ts';
 import { frontendPath } from '../../auth/src/routes.ts';
 
 test("Apple's client secret: an ES256 JWT from the team, for the Services ID, valid less than 6 months", () => {
@@ -50,4 +50,15 @@ test('the login buttons: the providers that are on, in a fixed order, the OpenID
       { id: 'oidc', name: 'Acme SSO' },
     ],
   );
+});
+
+test("the login server's http://localhost redirect URIs: in the local environment only, dev mode or not", () => {
+  const local = localRedirectUris({ environment: 'local' });
+  assert.ok(local, 'local');
+  for (const uri of ['http://localhost:10108/', 'http://127.0.0.1:10108/']) assert.equal(local(new URL(uri)), true, uri);
+  assert.equal(local(new URL('http://shop.example.com/')), false, 'another host');
+  // Debugging another environment in dev mode doesn't loosen OAuth there.
+  for (const environment of ['staging', 'production', 'qa-eu']) {
+    assert.equal(localRedirectUris({ environment }), undefined, environment);
+  }
 });
