@@ -231,7 +231,7 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend.",
   ),
-  s('storage.local.path', 'string', "The folder of the files. Relative: from unobase.yaml's folder, as db/.", {
+  s('storage.local.path', 'string', "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so).", {
     required: is('storage.type', 'local'),
   }),
   s('storage.s3.endpoint', 'string', "s3: the service's URL. Not written: AWS S3."),
