@@ -90,7 +90,7 @@ jobs:
         run: node --test "tools/*.test.ts"
 
       - name: Typecheck, unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend cli nx-plugin --output-style=static
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend partner-admin-backend cli nx-plugin --output-style=static
         env:
           NX_DAEMON: 'false'
 
