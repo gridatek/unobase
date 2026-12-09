@@ -1,6 +1,6 @@
 # @unobase/express
 
-A [Unobase](https://github.com/klagrida/unobase) backend in an [Express](https://expressjs.com) 5 app: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
+A [Unobase](https://github.com/gridatek/unobase) backend in an [Express](https://expressjs.com) 5 app: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -21,4 +21,4 @@ await serve(app, backend); // unknown paths and errors as JSON, then listens on 
 
 Also `requireRole(req, role)`, `userOf(req)` and `sqlOptions(req)`.
 
-**NestJS** (on Express) uses this package too: `app.use(unobase(backend))` after `NestFactory.create(AppModule)`, `requireUser(req)` with `@Req() req` in a controller, and `await serve(app, backend)`, which adds `errorFilter(backend)` (the framework's JSON for every error) and starts the app. Run by Node without a build step: [NestJS](https://github.com/klagrida/unobase/blob/main/docs/get-started/backend.md#nestjs). Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/get-started/backend.md#frameworks).
+**NestJS** (on Express) uses this package too: `app.use(unobase(backend))` after `NestFactory.create(AppModule)`, `requireUser(req)` with `@Req() req` in a controller, and `await serve(app, backend)`, which adds `errorFilter(backend)` (the framework's JSON for every error) and starts the app. Run by Node without a build step: [NestJS](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#nestjs). Needs Node 26 or later. Documentation: [the backend](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).

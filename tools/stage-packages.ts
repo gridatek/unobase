@@ -99,8 +99,8 @@ for (const name of PACKAGES) manifests[name]!.version = version;
 const common = (name: Name) => ({
   license: 'MIT',
   homepage: 'https://unobase.dev',
-  repository: { type: 'git', url: 'git+https://github.com/klagrida/unobase.git', directory: relativeDir(name) },
-  bugs: 'https://github.com/klagrida/unobase/issues',
+  repository: { type: 'git', url: 'git+https://github.com/gridatek/unobase.git', directory: relativeDir(name) },
+  bugs: 'https://github.com/gridatek/unobase/issues',
   publishConfig: { access: 'public' },
 });
 

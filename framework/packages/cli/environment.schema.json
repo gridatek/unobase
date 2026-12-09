@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/environment.schema.json",
+  "$id": "https://github.com/gridatek/unobase/blob/main/framework/packages/cli/environment.schema.json",
   "title": "unobase-<name>.yaml",
   "description": "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/get-started/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
   "type": ["object", "null"],

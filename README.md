@@ -124,7 +124,7 @@ Your backend is a Node app and your database is PostgreSQL, so they run wherever
 
 ## Contributing
 
-The [repository page](docs/contributing/repository.md) shows what is where, how everything is tested in CI, and how to run the example apps locally. [unobase-tests](https://github.com/klagrida/unobase-tests) checks the published packages as a new user gets them: npm, pnpm, Yarn and Bun, each framework, Nx and Turborepo.
+The [repository page](docs/contributing/repository.md) shows what is where, how everything is tested in CI, and how to run the example apps locally. [unobase-tests](https://github.com/gridatek/unobase-tests) checks the published packages as a new user gets them: npm, pnpm, Yarn and Bun, each framework, Nx and Turborepo.
 
 ## License
 

@@ -1,6 +1,6 @@
 # @unobase/hono
 
-A [Unobase](https://github.com/klagrida/unobase) backend in a [Hono](https://hono.dev) app, served on Node: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
+A [Unobase](https://github.com/gridatek/unobase) backend in a [Hono](https://hono.dev) app, served on Node: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -16,4 +16,4 @@ app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
 await serve(app, backend); // errors as JSON, then listens on UB_SERVER_PORT
 ```
 
-Also `requireRole(c, role)`, `userOf(c)` and `sqlOptions(c)`. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/get-started/backend.md#frameworks).
+Also `requireRole(c, role)`, `userOf(c)` and `sqlOptions(c)`. Needs Node 26 or later. Documentation: [the backend](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).

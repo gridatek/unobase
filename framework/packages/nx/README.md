@@ -1,6 +1,6 @@
 # @unobase/nx
 
-The Nx plugin of [Unobase](https://github.com/klagrida/unobase): each project's `unobase/` folder (the folder with its `unobase.yaml`) is an Nx project, `<project>-unobase`, whose targets are the `unobase` commands: `up`, `down`, `migrate`, `db-reset`, `admin`, `config`, and `api-types` when `unobase.yaml` sets its file and names. No `project.json` to write: Nx infers them.
+The Nx plugin of [Unobase](https://github.com/gridatek/unobase): each project's `unobase/` folder (the folder with its `unobase.yaml`) is an Nx project, `<project>-unobase`, whose targets are the `unobase` commands: `up`, `down`, `migrate`, `db-reset`, `admin`, `config`, and `api-types` when `unobase.yaml` sets its file and names. No `project.json` to write: Nx infers them.
 
 ```bash
 npx nx add @unobase/nx                         # installs it, registers it in nx.json, adds @unobase/cli if missing
@@ -8,4 +8,4 @@ npx nx g @unobase/nx:project packages/my-app   # from the root: unobase init in 
 npx nx run my-app-unobase:up
 ```
 
-Needs Nx 24.1 or later and `@unobase/cli`. Documentation: [Nx](https://github.com/klagrida/unobase/blob/main/docs/get-started/cli.md#nx).
+Needs Nx 24.1 or later and `@unobase/cli`. Documentation: [Nx](https://github.com/gridatek/unobase/blob/main/docs/get-started/cli.md#nx).

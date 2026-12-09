@@ -13,10 +13,10 @@
   "homepage": "https://unobase.dev",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/klagrida/unobase.git",
+    "url": "git+https://github.com/gridatek/unobase.git",
     "directory": "framework/packages/client"
   },
-  "bugs": "https://github.com/klagrida/unobase/issues",
+  "bugs": "https://github.com/gridatek/unobase/issues",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

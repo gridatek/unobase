@@ -1,5 +1,5 @@
 /** Where the site's links go: its own pages (routes), and GitHub and npm. */
-export const GITHUB = 'https://github.com/klagrida/unobase';
+export const GITHUB = 'https://github.com/gridatek/unobase';
 export const NPM = 'https://www.npmjs.com/org/unobase';
 
 /** A doc's page: `docs('deploy/hosted-postgres')` for docs/deploy/hosted-postgres.md. */

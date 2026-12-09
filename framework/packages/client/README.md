@@ -1,6 +1,6 @@
 # @unobase/client
 
-TypeScript client for a [Unobase](https://github.com/klagrida/unobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
+TypeScript client for a [Unobase](https://github.com/gridatek/unobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
 
 > Status: early POC (0.x) — the API may change.
 
@@ -25,4 +25,4 @@ const stats = await client.get('/custom/project-stats');
 - **Typed functions:** `createClient<MyFunctions>()` checks function names, arguments and results at compile time.
 - **Errors:** thrown as `UnobaseError` with `status`, `code` and `message`.
 
-Full documentation: [docs/get-started/client.md](https://github.com/klagrida/unobase/blob/main/docs/get-started/client.md). License: MIT.
+Full documentation: [docs/get-started/client.md](https://github.com/gridatek/unobase/blob/main/docs/get-started/client.md). License: MIT.
