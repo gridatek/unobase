@@ -106,7 +106,7 @@ export interface BackendOptions {
    */
   config?: string;
   /**
-   * Settings given in code, by key as unobase.yaml writes them (`{ 'server.port': '0' }`), over the file's; without a
+   * Settings given in code, by key as unobase.yaml writes them (`{ 'backend.port': '0' }`), over the file's; without a
    * file, all of them (tests). A key that isn't a setting is refused.
    */
   settings?: Env;
@@ -163,7 +163,7 @@ export interface Unobase extends Backend {
 }
 
 export interface RunningBackend extends Backend {
-  /** The port actually listened on (useful with `server.port=0`). */
+  /** The port actually listened on (useful with `backend.port=0`). */
   port: number;
   /** Stops accepting requests and the pieces, then closes the database pool. */
   close(): Promise<void>;

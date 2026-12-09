@@ -15,7 +15,7 @@ test('every value from the settings: none in the code', () => {
   const config = loadConfig(REQUIRED);
   assert.equal(config.devMode, false);
   assert.equal(config.environment, 'local');
-  assert.equal(config.port, 8080);
+  assert.equal(config.port, 3000);
   assert.deepEqual(config.db, {
     host: 'localhost',
     port: 5432,
@@ -53,8 +53,8 @@ test('every value from the settings: none in the code', () => {
 
 test("loadConfig: its variables over its defaults (the backend's: UB_ENV and UB_DEV_MODE); empty counts as unset", () => {
   const config = loadConfig(
-    { ...REQUIRED, 'server.port': '10101', 'db.port': '', UB_ENV: 'staging' },
-    { 'server.port': '9999', 'db.port': '10102', 'db.location': '../db' },
+    { ...REQUIRED, 'backend.port': '10101', 'db.port': '', UB_ENV: 'staging' },
+    { 'backend.port': '9999', 'db.port': '10102', 'db.location': '../db' },
   );
   assert.equal(config.port, 10101);
   assert.equal(config.db.port, 10102);
@@ -262,7 +262,7 @@ test('every problem is listed at once: each value not given, named (the code has
         'auth.secret is required',
         'auth.rate-limit is required',
         'db.ssl is required',
-        'server.port is required',
+        'backend.port is required',
         'db.host is required',
         'db.port must be a port number, got: abc',
         'db.name is required',
@@ -573,11 +573,15 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
       return true;
     });
   await refused({ settings: { ...REQUIRED, UB_SERVER_PORT: '9000' } }, [
-    'settings: UB_SERVER_PORT is server.port now (settings are by key, as in unobase.yaml)',
+    'settings: UB_SERVER_PORT is backend.port now (settings are by key, as in unobase.yaml)',
   ]);
   await refused({ settings: REQUIRED, defaults: { 'server.prot': '9000', UB_OPENAPI_FILE: 'openapi.yaml' } }, [
     'defaults: server.prot: unknown setting',
     'defaults: UB_OPENAPI_FILE is openapi.file now (settings are by key, as in unobase.yaml)',
+  ]);
+  // A key that moved: where it is now.
+  await refused({ settings: { ...REQUIRED, 'server.port': '3000' } }, [
+    'settings: server.port is backend.port now (settings are by key, as in unobase.yaml)',
   ]);
   // UB_ENV and UB_DEV_MODE: the framework's variables, given in code too (tests).
   const backend = await createBackend({ settings: { ...REQUIRED, UB_ENV: 'staging', UB_DEV_MODE: 'true' } });

@@ -16,7 +16,7 @@ app.use(express.json());
 app.get('/custom/hello', (req, res) => {
   res.json({ hello: requireUser(req).email });
 });
-await serve(app, backend); // unknown paths and errors as JSON, then listens on server.port
+await serve(app, backend); // unknown paths and errors as JSON, then listens on backend.port
 ```
 
 Also `requireRole(req, role)`, `userOf(req)` and `sqlOptions(req)`.

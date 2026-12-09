@@ -217,8 +217,7 @@ environments:
       url: https://shop.com
     backend:
       url: https://shop.com
-    server:
-      port: 8080
+      port: 3000
     db:
       host: db.shop.com
       port: 5432
@@ -271,6 +270,7 @@ environments:
       '  auth.password-login       true',
       '  auth.rate-limit           true',
       '  auth.secret               ${SHOP_AUTH_SECRET}',
+      '  backend.port              3000',
       '  backend.url               https://shop.com',
       '  db.app-password           ${SHOP_DB_PASSWORD}',
       '  db.app-user               shop_app',
@@ -286,7 +286,6 @@ environments:
       '  jobs.concurrency          2',
       '  jobs.retention-days       7',
       '  realtime.retention-hours  24',
-      '  server.port               8080',
       '  storage.local.path        data/storage',
       '  storage.max-file-size-mb  10',
       '  storage.type              local',
@@ -300,7 +299,7 @@ environments:
   assert.deepEqual(json.variables[0], { name: 'SHOP_DB_PASSWORD' });
   assert.throws(
     () => configReport(project, 'staging'),
-    /environments\.staging in unobase\/unobase\.yaml: backend.url, server\.port, db\.host, .* required, written or as \$\{NAME\}/,
+    /environments\.staging in unobase\/unobase\.yaml: backend.url, backend\.port, db\.host, .* required, written or as \$\{NAME\}/,
   );
   // local: checked like any other, nothing made up for it.
   assert.throws(

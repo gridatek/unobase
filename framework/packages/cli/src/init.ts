@@ -189,9 +189,8 @@ frontend:
   # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json (production: its own)
 backend:
   url: ${url}
+  port: \${PORT:3000}                # the platform's PORT, if it gives one
   config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)
-server:
-  port: \${PORT:8080}           # the platform's PORT, if it gives one
 db:
   host: db.example.com
   port: 5432
@@ -238,9 +237,8 @@ frontend:
   url: http://localhost:${port(p, 0)}        # your frontend
 backend:
   url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
-cors-origins: [http://localhost:${port(p, 0)}]
-server:
   port: ${port(p, 1)}
+cors-origins: [http://localhost:${port(p, 0)}]
 db:
   host: localhost
   port: ${port(p, 2)}

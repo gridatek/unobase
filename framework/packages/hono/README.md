@@ -13,7 +13,7 @@ const backend = await createBackend({ pieces: [auth(), rpc()] });
 const app = new Hono();
 app.use(unobase(backend)); // first
 app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-await serve(app, backend); // errors as JSON, then listens on server.port
+await serve(app, backend); // errors as JSON, then listens on backend.port
 ```
 
 Also `requireRole(c, role)`, `userOf(c)` and `sqlOptions(c)`. Needs Node 26 or later. Documentation: [the backend](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).

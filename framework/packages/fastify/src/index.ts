@@ -57,7 +57,7 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
 }
 
 /**
- * Serves the app on `server.port`, after the project's routes, then the pieces start (WebSockets on the server,
+ * Serves the app on `backend.port`, after the project's routes, then the pieces start (WebSockets on the server,
  * workers).
  */
 export async function serve(app: FastifyInstance, backend: Unobase): Promise<RunningBackend> {

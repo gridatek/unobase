@@ -46,7 +46,7 @@ test('init writes the backend section: its URL and its config folder, in unobase
   }
   // The project's folder, every environment's (another one sets its own), not this machine's. A value: the backend
   // reads only the config.yaml backend-config writes there.
-  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}config-dir: \.\.\/backend +#/m);
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}config-dir: \.\.\/backend +#/m);
   assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
 
@@ -72,7 +72,7 @@ test("local: config.yaml in backend.config-dir, the environment's settings, as u
   const config = parse(text);
   const ports = parse(readFileSync(local, 'utf8'));
   // As the files say, merged: unobase-local.yaml's over unobase.yaml's; numbers and lists as such.
-  assert.equal(config.server.port, ports.server.port);
+  assert.equal(config.backend.port, ports.backend.port);
   assert.equal(config.db.port, ports.db.port);
   assert.equal(config.db.name, 'shop');
   assert.equal(config.backend.url, ports.backend.url);
@@ -111,7 +111,7 @@ test("unobase admin's file: the admin backend's config.yaml in data/admin/, its 
   assert.equal(out, join(folder, 'data', 'admin', 'config.yaml'));
   const config = parse(readFileSync(out, 'utf8'));
   const local = parse(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'));
-  assert.equal(config.server.port, local.services.admin);
+  assert.equal(config.backend.port, local.services.admin);
   assert.equal(config.db.port, local.db.port);
   assert.equal(config.services, undefined);
   // Its storage folder: the project's, from data/admin/.

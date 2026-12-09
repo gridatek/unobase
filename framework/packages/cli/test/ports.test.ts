@@ -57,7 +57,7 @@ test("a project's ports: the frontend's, the backend's, the services'", () => {
   assert.deepEqual(
     projectPorts({
       'frontend.url': 'http://localhost:10300',
-      'server.port': '10301',
+      'backend.port': '10301',
       'db.port': '10302',
       'storage.s3.endpoint': 'http://localhost:10303',
       'services.s3-console': '10304',
@@ -87,7 +87,7 @@ function repository() {
 test('init: every port written in local, from the first free block, or --base-port', () => {
   const { root, project } = repository();
   try {
-    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['server.port'];
+    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['backend.port'];
     project('one', { inUse: BUSY_10200 });
     // Nothing else in the repository, 10100 free.
     assert.equal(port('one'), '10101');

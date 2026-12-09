@@ -115,12 +115,17 @@ export const SETTINGS: readonly Setting[] = [
     ALWAYS,
   ),
   s(
+    'backend.port',
+    'integer',
+    "The port the backend listens on, on its machine or in its container (backend.url is its public address).",
+    { ...ALWAYS, ...PORT },
+  ),
+  s(
     'backend.config-dir',
     'string',
     "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
   ),
   s('cors-origins', 'list', 'Frontends on another origin allowed to call the API with the session cookie.'),
-  s('server.port', 'integer', "The backend's HTTP port.", { ...ALWAYS, ...PORT }),
 
   s('db.host', 'string', "The database server's host.", ALWAYS),
   s('db.port', 'integer', "The database server's port.", { ...ALWAYS, ...PORT }),
@@ -260,7 +265,7 @@ export const SETTINGS: readonly Setting[] = [
   }),
 
   // This machine's services (Docker Compose), local only: their ports. The backend's own are its settings above
-  // (server.port, db.port, email.smtp.port, storage.s3.endpoint).
+  // (backend.port, db.port, email.smtp.port, storage.s3.endpoint).
   ...(
     [
       ['s3-console', "RustFS's console (S3), on this machine."],
@@ -276,11 +281,18 @@ export const SETTINGS: readonly Setting[] = [
 /** Keys the code gives, never a file: the backend's own spec, and the project's db/ folder (for the startup check). */
 export const CODE_KEYS: readonly string[] = ['openapi.file', 'db.location'];
 
+/** Settings renamed before 1.0: their key now. */
+const MOVED: Record<string, string> = {
+  'app-url': 'frontend.url',
+  'backend-url': 'backend.url',
+  'server.port': 'backend.port',
+};
+
 /** Before 1.0, the code named a setting by a variable: `UB_` + the key in uppercase, dots and dashes as underscores. */
 const OLD_NAMES = new Map(
-  [...SETTINGS.map((setting) => setting.key), ...CODE_KEYS].map((key) => [
+  [...SETTINGS.map((setting) => setting.key), ...CODE_KEYS, ...Object.keys(MOVED)].map((key) => [
     `UB_${key.toUpperCase().replace(/[.-]/g, '_')}`,
-    key,
+    MOVED[key] ?? key,
   ]),
 );
 
@@ -292,7 +304,7 @@ export function codeSettingsProblems(where: string, settings: Record<string, unk
   return Object.keys(settings).flatMap((key) => {
     // UB_ENV and UB_DEV_MODE: the framework's two variables, which code may give too (tests).
     if (KEYS.has(key) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
-    const moved = OLD_NAMES.get(key);
+    const moved = OLD_NAMES.get(key) ?? MOVED[key];
     if (moved) return [`${where}: ${key} is ${moved} now (settings are by key, as in unobase.yaml)`];
     return [`${where}: ${key}: unknown setting`];
   });
@@ -418,7 +430,7 @@ export function checkProjectFile(
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
     if (key === 'ports') {
-      fail('ports: each port is written in the local environment now (server.port, db.port, services…)');
+      fail('ports: each port is written in the local environment now (backend.port, db.port, services…)');
     } else if (!known.includes(key)) {
       settings[key] = value;
     }
@@ -505,9 +517,6 @@ const SECTIONS = new Set(
  * An environment's block as variables (by the rule), its values as written; each unknown key, or value of the wrong
  * shape, a problem (relative to the block). A key written empty is `cleared`: unset, even if unobase.yaml sets it.
  */
-/** Settings renamed before 1.0: their key now. */
-const MOVED: Record<string, string> = { 'app-url': 'frontend.url', 'backend-url': 'backend.url' };
-
 function flatten(block: Record<string, unknown>): {
   variables: Record<string, string>;
   cleared: string[];
@@ -543,6 +552,11 @@ function flatten(block: Record<string, unknown>): {
         return;
       }
       for (const [key, child] of Object.entries(value)) walk(child, path === '' ? key : `${path}.${key}`);
+      return;
+    }
+    // A section that went before 1.0 (server:): its keys say where they are now.
+    if (isMap(value) && Object.keys(MOVED).some((old) => old.startsWith(`${path}.`))) {
+      for (const [key, child] of Object.entries(value)) walk(child, `${path}.${key}`);
       return;
     }
     // Moved before 1.0: where it is now.

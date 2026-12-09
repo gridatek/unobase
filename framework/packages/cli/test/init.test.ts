@@ -82,7 +82,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // Its configuration: the name; local has its ports, the next free ones, written one by one.
   const config = parseProjectText(read('projects/shop/unobase/unobase.yaml')) as Record<string, unknown>;
   assert.equal(config['project'], 'shop');
-  assert.deepEqual(config['backend'], { url: 'https://shop.example.com', 'config-dir': '../backend' });
+  assert.deepEqual(config['backend'], { url: 'https://shop.example.com', port: '${PORT:3000}', 'config-dir': '../backend' });
   assert.match(
     read('projects/shop/unobase/unobase.yaml'),
     /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/framework\/packages\/cli\/config\.schema\.json$/m,
@@ -94,7 +94,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   const project = loadProject(join(root, 'projects/shop'));
   const env = project.env;
   assert.deepEqual(
-    [env['server.port'], env['db.port'], env['email.smtp.port'], env['frontend.url'], env['cors-origins']],
+    [env['backend.port'], env['db.port'], env['email.smtp.port'], env['frontend.url'], env['cors-origins']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
   assert.deepEqual([env['db.name'], env['db.app-user']], ['shop', 'shop_app']);
@@ -105,7 +105,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   assert.equal((project.config.settings['frontend'] as { url: string }).url, 'https://shop.example.com');
   assert.match(
     configReport(project, 'production'),
-    /Its deployment provides: UB_ENV=production, PORT \(default 8080\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
+    /Its deployment provides: UB_ENV=production, PORT \(default 3000\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
   );
   assert.match(configReport(project, 'local'), /^  db\.pool-size +10$/m);
   assert.match(configReport(project, 'local'), /^  db\.ssl +disable$/m);

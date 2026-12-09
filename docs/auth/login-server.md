@@ -136,7 +136,7 @@ Limits:
         scope: openid email profile offline_access   # refresh tokens
 ```
 
-A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:8080/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `auth.external.issuer` instead.
+A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:3000/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `auth.external.issuer` instead.
 
 ## The login page
 

@@ -13,7 +13,7 @@ const backend = await createBackend({ pieces: [auth(), rpc()] });
 const app = Fastify();
 await app.register(unobase(backend)); // first: an onRequest hook, before Fastify reads the body
 app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
-await serve(app, backend); // listens on server.port
+await serve(app, backend); // listens on backend.port
 ```
 
 Also `requireRole(request, role)`, `userOf(request)` and `sqlOptions(request)`. Errors and unknown paths answer the framework's JSON. Needs Node 26 or later. Documentation: [the backend](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).

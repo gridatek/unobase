@@ -38,7 +38,7 @@ export function frameworkTests(
     db = await startDatabase();
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     const backend = await createBackend({
-      settings: { ...db.env(), 'server.port': '0', 'storage.local.path': storageDir, 'cors-origins': ORIGIN },
+      settings: { ...db.env(), 'backend.port': '0', 'storage.local.path': storageDir, 'cors-origins': ORIGIN },
       pieces: [auth(), rpc(), storage(), realtime()],
       handleSignals: false,
     });

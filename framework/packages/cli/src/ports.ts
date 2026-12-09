@@ -63,7 +63,7 @@ export function parseBlock(value: string): number {
 export function projectPorts(settings: Record<string, string>): number[] {
   const ports = [urlPort(settings['frontend.url']), urlPort(settings['storage.s3.endpoint'])];
   for (const variable of [
-    'server.port',
+    'backend.port',
     'db.port',
     'email.smtp.port',
     'services.s3-console',

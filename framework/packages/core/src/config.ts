@@ -96,7 +96,7 @@ export interface UnobaseConfig {
   devMode: boolean;
   /** `UB_ENV`: which deployment (local, staging, production or the project's own); selects `db/seeds/<environment>` (none in production). */
   environment: Environment;
-  /** `server.port`: HTTP port. */
+  /** `backend.port`: HTTP port. */
   port: number;
   /**
    * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
@@ -271,7 +271,7 @@ export function devModeWarning(config: Pick<UnobaseConfig, 'devMode' | 'environm
 
 /**
  * Reads the configuration. It has no values of its own: each comes from `settings` or `defaults`, by key
- * (`server.port`), and a setting the backend needs that neither has is a problem, named. A feature switch not written
+ * (`backend.port`), and a setting the backend needs that neither has is a problem, named. A feature switch not written
  * is off; an optional setting not written is not used.
  *
  * @param settings by key, with `UB_ENV` and `UB_DEV_MODE` (the environment's, the only variables read). An empty
@@ -533,7 +533,7 @@ export function loadConfig(
   const config: UnobaseConfig = {
     devMode,
     environment,
-    port: int('server.port'),
+    port: int('backend.port'),
     appUrl,
     backendUrl,
     db: {

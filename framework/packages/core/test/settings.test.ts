@@ -42,7 +42,7 @@ test('every key is different', () => {
 test('no setting has a value in the code: each says when it is required', () => {
   const setting = (key: string) => SETTINGS.find((s) => s.key === key)!;
   assert.ok(SETTINGS.every((s) => !('default' in s)));
-  assert.equal(requiredWords(setting('server.port')), 'Required.');
+  assert.equal(requiredWords(setting('backend.port')), 'Required.');
   assert.equal(requiredWords(setting('storage.s3.bucket')), 'Required when storage.type is s3.');
   assert.equal(requiredWords(setting('auth.passkeys.rp-id')), 'Required when auth.passkeys.enabled is true.');
   assert.equal(requiredWords(setting('email.from')), 'Required when email.smtp.host is written.');
@@ -92,7 +92,7 @@ environments:
   local:
     frontend:
       url: http://localhost:10300
-    server:
+    backend:
       port: 10301
     db:
       port: 10302
@@ -108,7 +108,7 @@ environments:
       mailpit: 10305
 `);
   const local = environmentSettings(shop, 'local', {});
-  assert.equal(local['server.port'], '10301');
+  assert.equal(local['backend.port'], '10301');
   assert.equal(local['db.port'], '10302');
   assert.equal(local['frontend.url'], 'http://localhost:10300');
   assert.equal(local['storage.s3.endpoint'], 'http://localhost:10303');
@@ -174,7 +174,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
     [
-      'unobase.yaml: port: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)',
+      'unobase.yaml: port: unknown setting (the sections: frontend, backend, cors-origins, db, auth, email, storage, realtime, jobs, services)',
     ],
   );
   // The frontend's URL moved: where it is now.
@@ -186,7 +186,11 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     ['unobase.yaml: environments.local.app-url: now frontend.url (frontend: url, config-dir, auth-client-id)'],
   );
   assert.deepEqual(problems(() => project(`${base}backend-url: https://shop.com`)), [
-    'unobase.yaml: backend-url: now backend.url (backend: url, config-dir)',
+    'unobase.yaml: backend-url: now backend.url (backend: url, port, config-dir)',
+  ]);
+  // The backend's port too: server.port is backend.port.
+  assert.deepEqual(problems(() => project(`${base}server:\n  port: 3000`)), [
+    'unobase.yaml: server.port: now backend.port (backend: url, port, config-dir)',
   ]);
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
@@ -370,7 +374,7 @@ environments:
 `);
   assert.deepEqual(missingSettings(environmentSettings(shop, 'production', null)), [
     'backend.url',
-    'server.port',
+    'backend.port',
     'db.port',
     'db.migration-password',
     'db.ssl',
@@ -412,7 +416,6 @@ test("an environment's settings: unobase.yaml with its own file on top (what bac
       url: ${url}
     backend:
       url: ${url}
-    server:
       port: ${port}
     db:
       host: ${host}
@@ -568,9 +571,8 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
         '  url: https://shop.example.com',
         'backend:',
         '  url: https://api.shop.example.com',
+        '  port: ${PORT:3000}',
         'cors-origins: [https://shop.example.com, https://admin.shop.example.com]',
-        'server:',
-        '  port: ${PORT:8080}',
         'auth:',
         '  secret: ${SHOP_AUTH_SECRET}',
         'storage:',
@@ -583,7 +585,7 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     assert.equal(variables['frontend.url'], 'https://shop.example.com');
     assert.equal(variables['backend.url'], 'https://api.shop.example.com');
     assert.equal(variables['cors-origins'], 'https://shop.example.com,https://admin.shop.example.com');
-    assert.equal(variables['server.port'], '8080');
+    assert.equal(variables['backend.port'], '3000');
     assert.equal(variables['auth.secret'], 'a-secret');
     // A relative folder counts from the file's folder: the one unobase.yaml's means.
     assert.equal(variables['storage.local.path'], join(dir, 'unobase', 'data', 'storage'));
@@ -591,10 +593,10 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     assert.equal(variables['db.location'], undefined);
     // A missing variable is named; unobase.yaml's own keys aren't settings here.
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
-    writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    server:\n      port: 1\n');
+    writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    backend:\n      port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
-      `${file}: project: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)`,
-      `${file}: environments: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: project: unknown setting (the sections: frontend, backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: environments: unknown setting (the sections: frontend, backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
     ]);
     // unobase.yaml (or .yml), the project's: refused, with what to do.
     for (const name of ['unobase.yaml', 'unobase.yml']) {
@@ -607,8 +609,8 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
       rmSync(project);
     }
     // Read as config.yml too.
-    writeFileSync(join(dir, 'backend', 'config.yml'), 'server:\n  port: 9000\n');
-    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['server.port'], '9000');
+    writeFileSync(join(dir, 'backend', 'config.yml'), 'backend:\n  port: 9000\n');
+    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['backend.port'], '9000');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

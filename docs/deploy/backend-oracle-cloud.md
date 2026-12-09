@@ -9,7 +9,7 @@ See also: [hosted-postgres.md](hosted-postgres.md) · [frontend-cloudflare.md](f
 ```text
 GitHub Actions ── build the image (Arm) ──> ghcr.io
                └─ ssh: pull, restart ──> Oracle Cloud VM: backend + cloudflared
-browser ──> https://api.example.com ──> Cloudflare ──tunnel──> backend:8080 ──> hosted PostgreSQL
+browser ──> https://api.example.com ──> Cloudflare ──tunnel──> backend:3000 ──> hosted PostgreSQL
 ```
 
 ## 1. The VM
@@ -33,7 +33,7 @@ browser ──> https://api.example.com ──> Cloudflare ──tunnel──> b
 The domain is on Cloudflare (the frontend is too: [frontend-cloudflare.md](frontend-cloudflare.md)).
 
 1. In the Cloudflare dashboard, create a tunnel (Zero Trust → Networks → Tunnels, type cloudflared) and copy its **token**.
-2. Give it a public hostname: `api.example.com` → service `http://backend:8080` (the backend's container, in the same Compose file below).
+2. Give it a public hostname: `api.example.com` → service `http://backend:3000` (the backend's container, in the same Compose file below).
 
 Through Cloudflare:
 
