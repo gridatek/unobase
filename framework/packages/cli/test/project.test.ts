@@ -8,6 +8,10 @@ import { findProject, loadProject, workspaceRoot } from '../src/project.ts';
 
 const CONFIG = 'project: shop\n';
 
+/** The error says what it says, and nothing of an older version's layout (what to move, from which version). */
+const OLDER = /before|0\.\d|move db/;
+const refused = (message: RegExp) => (e: Error) => message.test(e.message) && !OLDER.test(e.message);
+
 function withProject(files: Record<string, string>, check: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-cli-'));
   try {
@@ -50,9 +54,9 @@ test('the project is the one whose Unobase folder the command runs in; its local
 
 test('unobase.yaml is required: no older layout is looked for', () => {
   withProject({ 'unobase/.env.example': 'db.port=10302\n' }, (dir) => {
-    assert.throws(() => findProject(dir), (e: Error) => /No unobase\.yaml in/.test(e.message) && !/before|0\.\d/.test(e.message));
-    assert.throws(() => findProject(join(dir, 'unobase')), (e: Error) => /No unobase\.yaml in/.test(e.message) && !/before|0\.\d/.test(e.message));
-    assert.throws(() => loadProject(dir), (e: Error) => /unobase\.yaml is missing/.test(e.message) && !/before|0\.\d/.test(e.message));
+    assert.throws(() => findProject(dir), refused(/No unobase\.yaml in/));
+    assert.throws(() => findProject(join(dir, 'unobase')), refused(/No unobase\.yaml in/));
+    assert.throws(() => loadProject(dir), refused(/unobase\.yaml is missing/));
     writeFileSync(join(dir, 'unobase', 'unobase.yaml'), CONFIG);
     assert.equal(findProject(join(dir, 'unobase')).name, 'shop');
   });
@@ -121,11 +125,11 @@ test('a folder of another layout is no project: no unobase.yaml, nothing about o
     mkdirSync(join(dir, 'db'));
     mkdirSync(join(dir, 'infra'));
     writeFileSync(join(dir, 'infra', 'compose.yaml'), 'services: {}\n');
-    assert.throws(() => findProject(dir), (e: Error) => /No unobase\.yaml in/.test(e.message) && !/0\.5|move db/.test(e.message));
+    assert.throws(() => findProject(dir), refused(/No unobase\.yaml in/));
     // Before 0.5: compose.yaml in the project folder.
     rmSync(join(dir, 'infra'), { recursive: true });
     writeFileSync(join(dir, 'compose.yaml'), 'services: {}\n');
-    assert.throws(() => findProject(dir), (e: Error) => /No unobase\.yaml in/.test(e.message) && !/0\.5|move db/.test(e.message));
+    assert.throws(() => findProject(dir), refused(/No unobase\.yaml in/));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
