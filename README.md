@@ -36,7 +36,7 @@ npx unobase up            # PostgreSQL, storage and Mailpit in Docker, then the 
 **2. A SQL function:**
 
 ```bash
-npx unobase new function hello      # unobase/db/functions/…_hello.sql
+npx unobase new function hello      # db/functions/…_hello.sql, in unobase/
 ```
 
 ```sql
@@ -56,6 +56,7 @@ npx unobase migrate
 **3. Your backend**, next to `unobase/`, with the pieces you need:
 
 ```bash
+cd ..                     # back in your repository: the backend is next to unobase/
 npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
 ```
 
