@@ -12,15 +12,7 @@
         background jobs and email already there. Your backend stays yours.
       </p>
       <div class="flex flex-wrap gap-3">
-        <a
-          scLink
-          variant="button"
-          size="lg"
-          class="bg-brand hover:bg-brand/85 h-11 px-5 text-base text-white"
-          [href]="links.getStarted"
-        >
-          Get started
-        </a>
+        <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [href]="links.getStarted"> Get started </a>
         <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [href]="links.docs">Read the docs</a>
       </div>
       <code class="bg-muted text-muted-foreground self-start rounded-lg border px-3.5 py-2.5 font-mono text-sm">
@@ -59,7 +51,7 @@ $$;</pre>
       </div>
       <ol class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-5 p-0">
         <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
-          <span class="text-brand font-mono text-[13px] font-medium">01</span>
+          <span class="text-primary font-mono text-[13px] font-medium">01</span>
           <h3 class="m-0 text-lg font-semibold">Init and start</h3>
           <p class="text-muted-foreground m-0 text-[15px]">
             A <code class="font-mono">unobase/</code> folder in your repository. One command starts PostgreSQL, storage
@@ -70,7 +62,7 @@ npx unobase init
 npx unobase up</pre>
         </li>
         <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
-          <span class="text-brand font-mono text-[13px] font-medium">02</span>
+          <span class="text-primary font-mono text-[13px] font-medium">02</span>
           <h3 class="m-0 text-lg font-semibold">Write SQL</h3>
           <p class="text-muted-foreground m-0 text-[15px]">
             Functions, policies and migrations, numbered for you. Row-level security decides what each user sees.
@@ -80,7 +72,7 @@ npx unobase new function hello
 npx unobase migrate</pre>
         </li>
         <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
-          <span class="text-brand font-mono text-[13px] font-medium">03</span>
+          <span class="text-primary font-mono text-[13px] font-medium">03</span>
           <h3 class="m-0 text-lg font-semibold">Call it</h3>
           <p class="text-muted-foreground m-0 text-[15px]">
             Your backend mounts the pieces it needs; your frontend calls them with the typed client.
@@ -106,15 +98,15 @@ client.rpc('hello', &#123; name &#125;)</pre>
       @for (feature of features; track feature.title) {
       <li class="bg-background flex flex-col gap-2 p-6">
         @switch (feature.icon) { @case ('database') {
-        <svg siDatabaseIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('shield') {
-        <svg siShieldCheckIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('folder') {
-        <svg siFolderOpenIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('activity') {
-        <svg siActivityIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('mail') {
-        <svg siMailCheckIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('list') {
-        <svg siListOrderedIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('braces') {
-        <svg siBracesIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('dashboard') {
-        <svg siLayoutDashboardIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('terminal') {
-        <svg siSquareTerminalIcon class="text-brand size-5.5" aria-hidden="true"></svg> } }
+        <svg siDatabaseIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('shield') {
+        <svg siShieldCheckIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('folder') {
+        <svg siFolderOpenIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('activity') {
+        <svg siActivityIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('mail') {
+        <svg siMailCheckIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('list') {
+        <svg siListOrderedIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('braces') {
+        <svg siBracesIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('dashboard') {
+        <svg siLayoutDashboardIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('terminal') {
+        <svg siSquareTerminalIcon class="text-primary size-5.5" aria-hidden="true"></svg> } }
         <h3 class="m-0 text-[17px] font-semibold">{{ feature.title }}</h3>
         <p class="text-muted-foreground m-0 text-[15px]">{{ feature.text }}</p>
       </li>
@@ -122,7 +114,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
     </ul>
   </section>
 
-  <section class="dark bg-background text-foreground">
+  <section class="bg-muted/40 border-y">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-14 px-6 py-22">
       <div class="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
         <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Your backend stays yours</h2>
@@ -183,15 +175,7 @@ npx nx g &#64;unobase/nx:project apps/shop</pre>
       </h2>
       <p class="text-muted-foreground m-0 text-[17px]">You need Node 26 and Docker.</p>
       <div class="flex flex-wrap justify-center gap-3">
-        <a
-          scLink
-          variant="button"
-          size="lg"
-          class="bg-brand hover:bg-brand/85 h-11 px-5 text-base text-white"
-          [href]="links.getStarted"
-        >
-          Get started
-        </a>
+        <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [href]="links.getStarted"> Get started </a>
         <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [href]="links.github">Star on GitHub</a>
       </div>
     </div>

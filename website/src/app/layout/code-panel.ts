@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, input, ViewEncapsulation } from '@a
 /**
  * Code on a dark panel, whatever the page's theme, under its file name. The content is a `<pre>`, written in the
  * page's template (Angular and Prettier keep whitespace only there); spans with the classes `kw` (keyword), `str`
- * (string) and `cm` (comment) colour it.
+ * (string) and `cm` (comment) colour it, the same in light and dark mode.
  */
 @Component({
   selector: 'app-code-panel',
@@ -23,7 +23,8 @@ import { ChangeDetectionStrategy, Component, input, ViewEncapsulation } from '@a
       line-height: 1.7;
     }
     .code-panel .kw {
-      color: #8b9bff;
+      color: #fafafa;
+      font-weight: 600;
     }
     .code-panel .str {
       color: #86efac;

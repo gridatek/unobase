@@ -4,10 +4,11 @@ import { ScLink } from '@semantic-components/ui';
 
 import { LINKS } from '../links';
 import { Logo } from './logo';
+import { ThemeToggle } from './theme-toggle';
 
 @Component({
   selector: 'app-site-header',
-  imports: [RouterLink, ScLink, Logo],
+  imports: [RouterLink, ScLink, Logo, ThemeToggle],
   template: `
     <header class="border-b">
       <nav aria-label="Main" class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
@@ -19,6 +20,7 @@ import { Logo } from './logo';
           <a [href]="links.docs" class="text-muted-foreground hover:text-foreground">Docs</a>
           <a [href]="links.deploy" class="text-muted-foreground hover:text-foreground">Guides</a>
           <a [href]="links.github" class="text-muted-foreground hover:text-foreground">GitHub</a>
+          <app-theme-toggle />
           <a scLink variant="button" [href]="links.getStarted">Get started</a>
         </div>
       </nav>
