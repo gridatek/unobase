@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Meta } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
 import { ScLink } from '@semantic-components/ui';
 import {
   SiActivityIcon,
@@ -26,6 +28,7 @@ interface Feature {
 @Component({
   selector: 'app-home-page',
   imports: [
+    RouterLink,
     ScLink,
     CodePanel,
     Logo,
@@ -45,6 +48,15 @@ interface Feature {
 })
 export class HomePage {
   protected readonly links = LINKS;
+
+  constructor() {
+    // index.html's, again after a doc page set its own.
+    inject(Meta).updateTag({
+      name: 'description',
+      content:
+        'Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email.',
+    });
+  }
 
   protected readonly features: Feature[] = [
     {
@@ -91,11 +103,11 @@ export class HomePage {
   ];
 
   protected readonly guides = [
-    { label: 'Hosted PostgreSQL', href: docs('deploy/hosted-postgres.md') },
-    { label: 'Backend on Oracle Cloud', href: docs('deploy/backend-oracle-cloud.md') },
-    { label: 'Frontend on Cloudflare', href: docs('deploy/frontend-cloudflare.md') },
-    { label: 'Files on R2', href: docs('deploy/storage-r2.md') },
-    { label: 'The mail server', href: docs('deploy/email-provider.md') },
+    { label: 'Hosted PostgreSQL', href: docs('deploy/hosted-postgres') },
+    { label: 'Backend on Oracle Cloud', href: docs('deploy/backend-oracle-cloud') },
+    { label: 'Frontend on Cloudflare', href: docs('deploy/frontend-cloudflare') },
+    { label: 'Files on R2', href: docs('deploy/storage-r2') },
+    { label: 'The mail server', href: docs('deploy/email-provider') },
   ];
 
   protected readonly frameworks = ['Hono', 'Express', 'Fastify', 'NestJS'];

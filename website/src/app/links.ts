@@ -1,14 +1,15 @@
-/** Where the site's links go. The docs are on GitHub until the site renders them. */
+/** Where the site's links go: its own pages (routes), and GitHub and npm. */
 export const GITHUB = 'https://github.com/klagrida/unobase';
 export const NPM = 'https://www.npmjs.com/org/unobase';
 
-export const docs = (path: string): string => `${GITHUB}/blob/main/docs/${path}`;
+/** A doc's page: `docs('deploy/hosted-postgres')` for docs/deploy/hosted-postgres.md. */
+export const docs = (path: string): string => `/docs/${path}`;
 
 export const LINKS = {
-  getStarted: `${GITHUB}#quick-start`,
-  docs: docs('README.md'),
-  deploy: docs('deploy/README.md'),
-  contributing: docs('contributing/repository.md'),
+  getStarted: docs('quick-start'),
+  docs: '/docs',
+  deploy: docs('deploy'),
+  contributing: docs('contributing/repository'),
   github: GITHUB,
   npm: NPM,
 };

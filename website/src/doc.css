@@ -1,0 +1,77 @@
+/* A doc's Markdown, rendered (website/src/app/docs/markdown.ts) in semantic-components' typeset (`.typeset`); here,
+   what typeset leaves to the page: the headings' # links, the code blocks' copy button, and the highlighting's colours
+   (light and dark). */
+@layer components {
+  .doc {
+    max-width: 48rem;
+  }
+  .doc :is(h2, h3, h4) {
+    scroll-margin-top: 1.5rem;
+  }
+  .doc .heading-anchor {
+    margin-inline-start: 0.4em;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    opacity: 0;
+  }
+  .doc :is(h2, h3, h4):hover .heading-anchor,
+  .doc .heading-anchor:focus-visible {
+    opacity: 1;
+  }
+
+  .doc .code-block {
+    position: relative;
+    margin-block-start: var(--typeset-flow);
+  }
+  .doc .code-block > pre {
+    margin-block-start: 0;
+  }
+  .doc .copy {
+    position: absolute;
+    top: 0.5rem;
+    inset-inline-end: 0.5rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--background);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .doc .code-block:hover .copy,
+  .doc .copy:focus-visible {
+    opacity: 1;
+  }
+
+  .doc {
+    --code-string: oklch(0.527 0.154 150.069);
+    --code-number: oklch(0.555 0.163 48.998);
+    --code-name: oklch(0.5 0.134 242.749);
+  }
+  .dark .doc {
+    --code-string: oklch(0.871 0.15 154.449);
+    --code-number: oklch(0.879 0.169 91.605);
+    --code-name: oklch(0.828 0.111 230.318);
+  }
+  .doc :is(.hljs-keyword, .hljs-literal, .hljs-type, .hljs-selector-tag) {
+    font-weight: 600;
+  }
+  /* In a command line, "new", "function"… are arguments. */
+  .doc .language-bash .hljs-keyword {
+    font-weight: inherit;
+  }
+  .doc :is(.hljs-string, .hljs-regexp) {
+    color: var(--code-string);
+  }
+  .doc :is(.hljs-comment, .hljs-meta) {
+    color: var(--muted-foreground);
+  }
+  .doc :is(.hljs-number, .hljs-variable, .hljs-template-variable) {
+    color: var(--code-number);
+  }
+  .doc :is(.hljs-attr, .hljs-attribute, .hljs-built_in, .hljs-name) {
+    color: var(--code-name);
+  }
+}

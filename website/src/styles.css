@@ -11,6 +11,7 @@
 @import '@semantic-components/styles/nova/typeset-variables.css';
 @import '@semantic-components/styles/scrollbar.css';
 @import '@semantic-components/styles/nova/scrollbar-variables.css';
+@import './doc.css';
 
 /* The library and your style (its file only): Tailwind skips node_modules.
    node_modules is at the repository's root. */

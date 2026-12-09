@@ -10,8 +10,10 @@ import { SiteHeader } from './layout/site-header';
   template: `
     <app-site-header />
     <router-outlet />
-    <app-site-footer />
+    <app-site-footer class="mt-auto" />
   `,
+  // The footer at the bottom of a short page.
+  host: { class: 'flex min-h-screen flex-col' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {}

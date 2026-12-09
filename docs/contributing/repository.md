@@ -38,6 +38,7 @@ projects/shop/                   One of the company's apps, logging in on accoun
 projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents (backend in Fastify)
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
+website/                         unobase.dev: the home page and these docs, prerendered (Angular)
 ```
 
 ## Tests
@@ -65,3 +66,14 @@ After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task 
 ## Docs
 
 Every doc, by section: [docs/README.md](../README.md).
+
+## The website
+
+`website/` is unobase.dev, an Angular app prerendered to static pages: the home page, and every doc of `docs/` as a page (`docs/auth/login-server.md` at `/docs/auth/login-server`), plus the README's quick start at `/docs/quick-start`. The docs' sidebar is `docs/README.md`'s sections.
+
+```bash
+npx nx serve website         # http://localhost:4300
+npx nx build website         # dist/website/browser: the pages, for any static host
+```
+
+A new doc needs two lines: its import in `website/src/app/docs/doc-files.ts`, and its link in `docs/README.md`. The build checks it: a doc missing from either, or a link to a doc or a heading that doesn't exist, fails it with the file and the link. Unknown addresses are the host's to serve: `not-found/index.html` is the 404 page (as `404.html` on Cloudflare Pages).
