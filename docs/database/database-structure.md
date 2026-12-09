@@ -18,13 +18,12 @@ projects/
     └── unobase/
         └── db/
             ├── migrations/      (V__ table DDL)
-        ├── functions/       (R__ SQL functions)
-        ├── policies/        (R__ RLS policies)
-        └── seeds/
-            ├── shared/      (all environments)
-            ├── local/
-            ├── staging/
-            └── production/
+            ├── functions/       (R__ SQL functions)
+            ├── policies/        (R__ RLS policies)
+            └── seeds/           (R__ data, never in production)
+                ├── shared/      (every environment but production)
+                ├── local/
+                └── staging/
 ```
 
 ## Folders
