@@ -148,8 +148,11 @@ async function main(argv: string[]): Promise<number> {
       console.log('Next:');
       // Run through npx @unobase/cli (pnpm dlx…): the repository gets the command, in its versions.
       if (!workspaceRoot(here) && !hasCli(here)) {
-        // In the project folder: with no package.json above, npm would install it in the Unobase folder.
-        console.log(`  cd .. && ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])} && cd ${basename(created.unobase)}`);
+        // In the project folder: with no package.json above, npm would install it in the Unobase folder. One command
+        // per line: Windows PowerShell 5.1 (Windows' default) refuses &&.
+        console.log('  cd ..');
+        console.log(`  ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])}`);
+        console.log(`  cd ${basename(created.unobase)}`);
       }
       console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
       console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');

@@ -4,7 +4,8 @@ The `unobase` command: a [Unobase](https://github.com/gridatek/unobase) project'
 
 ```bash
 npm install -D @unobase/cli        # in your repository
-mkdir unobase && cd unobase        # the commands run in this folder, the one with unobase.yaml
+mkdir unobase
+cd unobase                         # the commands run in this folder, the one with unobase.yaml
 npx unobase init                   # here: unobase.yaml, unobase-local.yaml (free ports), db/ (your SQL)
 npx unobase up                     # PostgreSQL, storage and Mailpit in Docker, then the migrations
 npx unobase new migration create_invoices

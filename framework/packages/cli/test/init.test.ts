@@ -240,7 +240,9 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
     );
     assert.match(created.stdout, /^ {2}npx unobase up /m);
     // The CLI isn't installed: in the project folder, not in database/ (no package.json above: npm would install there).
-    assert.match(created.stdout, /^ {2}cd \.\. && npm install -D @unobase\/cli && cd database$/m);
+    // One command per line: Windows PowerShell 5.1 (Windows' default) refuses &&.
+    assert.match(created.stdout, /^ {2}cd \.\.\n {2}npm install -D @unobase\/cli\n {2}cd database$/m);
+    assert.ok(!created.stdout.includes('&&'), created.stdout);
     // npx in npm workspaces runs it in the package folder; INIT_CWD is the folder it was typed in, where init writes.
     const typed = made(join(dir, 'apps', 'store', 'unobase'));
     const moved = spawnSync(process.execPath, [main, 'init'], {

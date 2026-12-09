@@ -28,7 +28,8 @@ You need **Node 26** or later and **Docker**.
 
 ```bash
 npm install -D @unobase/cli
-mkdir unobase && cd unobase   # the commands run in this folder
+mkdir unobase
+cd unobase                    # the commands run in this folder
 npx unobase init          # here: the settings (unobase.yaml), this machine's free ports, db/ for your SQL
 npx unobase up            # PostgreSQL, storage and Mailpit in Docker, then the migrations
 ```
