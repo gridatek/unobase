@@ -92,7 +92,17 @@ function olderLayout(dir: string): string {
  */
 export function findProject(cwd: string): Project {
   const unobase = resolve(cwd);
-  if (hasSettings(unobase)) return load(dirname(unobase), unobase);
+  if (hasSettings(unobase)) {
+    // One per project: a copy next to it would be the same project (its name), its containers and its database.
+    const dir = dirname(unobase);
+    const found = unobaseFolder(dir);
+    if (found && found !== unobase) {
+      throw new CliError(
+        `${dir} has two folders with unobase.yaml, ${basename(unobase)}/ and ${basename(found)}/: one per project.`,
+      );
+    }
+    return load(dir, unobase);
+  }
   // The project folder instead (or another one): say where to go.
   let below: string | null = null;
   try {

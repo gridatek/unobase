@@ -72,8 +72,14 @@ test('the Unobase folder: any name, the one with unobase.yaml; one per project',
       () => loadProject(dir),
       /two folders with unobase\.yaml, (database\/ and unobase\/|unobase\/ and database\/)/,
     );
-    // Run in one of them, it is that one.
-    assert.equal(findProject(join(dir, 'unobase')).unobase, join(dir, 'unobase'));
+    // Run in either of them, refused too: a copy would be the same project (its name), its containers and database.
+    for (const folder of ['unobase', 'database']) {
+      assert.throws(
+        () => findProject(join(dir, folder)),
+        /two folders with unobase\.yaml, (database\/ and unobase\/|unobase\/ and database\/)/,
+        folder,
+      );
+    }
   });
 });
 
