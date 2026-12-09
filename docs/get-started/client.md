@@ -68,12 +68,13 @@ frontend:
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
 
-const { backendUrl, storageUrl } = await loadConfig(); // config.json next to index.html
+const { backendUrl, storageUrl, devMode } = await loadConfig(); // config.json next to index.html
 const client = createClient({ baseUrl: backendUrl, storageUrl });
 ```
 
 - The file is read relative to the page's base URL, without caching. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.
 - In Angular, read it before bootstrapping and provide it to the services: see `projects/demo/frontend/src/main.ts` and `app/api.ts`.
+- `devMode`: Unobase's dev mode (`UB_DEV_MODE`), for the app's own dev tools; `frontend-config` reads the variable where it runs: `UB_DEV_MODE=true npx unobase frontend-config`. Not the build's mode: that's your framework's (Angular's `isDevMode()`).
 - Cookie mode with a backend on another origin needs the same site (`app.example.com` and `api.example.com`) and the backend's `cors-origins`; across sites, use token mode.
 
 ## Session: cookie or token

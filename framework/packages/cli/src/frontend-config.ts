@@ -2,7 +2,8 @@
  * `unobase frontend-config` (docs/get-started/cli.md): the frontend's config.json, which it reads at startup
  * (`loadConfig()` of @unobase/client), written in the environment's `frontend.config-dir`, from the Unobase folder. The
  * frontend never reads unobase.yaml: it gets what the browser needs, never a secret: the backend's URL, the public
- * files' URL, and in external mode its own client at the login server if it has one.
+ * files' URL, in external mode its own client at the login server if it has one, and dev mode (UB_DEV_MODE, as the
+ * backend reads it: the variable of the shell it runs in).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -49,10 +50,18 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
     // External mode: a frontend's own client at the login server. Empty: the backend's (GET /auth/config), never copied
     // here, so it can't go stale.
     authClientId: value('UB_FRONTEND_AUTH_CLIENT_ID'),
+    devMode: devMode(env, problems),
   };
   const out = resolve(project.unobase, value('UB_FRONTEND_CONFIG_DIR'), 'config.json');
   if (problems.length > 0) throw new CliError(problems.join('\n'));
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(config, null, 2) + '\n');
   return out;
+}
+
+/** UB_DEV_MODE, as the backend reads it: true or false, not set: false; anything else a problem. */
+function devMode(env: NodeJS.ProcessEnv, problems: string[]): boolean {
+  const raw = (env['UB_DEV_MODE'] ?? '').toLowerCase();
+  if (raw !== '' && raw !== 'true' && raw !== 'false') problems.push(`UB_DEV_MODE must be true or false, got: ${raw}`);
+  return raw === 'true';
 }
