@@ -14,6 +14,8 @@ import {
   SiSquareTerminalIcon,
 } from '@semantic-icons/lucide-icons';
 
+// The version builders get from npm: every @unobase package has it (one version, one release), the CLI's here.
+import { version } from '../../../../../framework/packages/cli/package.json';
 import { CodePanel } from '../../layout/code-panel';
 import { Logo } from '../../layout/logo';
 import { docs, GITHUB, LINKS } from '../../links';
@@ -23,6 +25,12 @@ interface Feature {
   title: string;
   text: string;
   icon: 'database' | 'shield' | 'folder' | 'activity' | 'mail' | 'list' | 'braces' | 'dashboard' | 'terminal';
+}
+
+/** The packages' version, as the home page says it: 0.8 on npm, never a stale one (it is read at build time). */
+export function onNpm(packages: string): string {
+  const [major, minor] = packages.split('.');
+  return `${major}.${minor} on npm · MIT${major === '0' ? ' · not 1.0 yet' : ''}`;
 }
 
 @Component({
@@ -48,6 +56,7 @@ interface Feature {
 })
 export class HomePage {
   protected readonly links = LINKS;
+  protected readonly onNpm = onNpm(version);
 
   constructor() {
     inject(Seo).set({

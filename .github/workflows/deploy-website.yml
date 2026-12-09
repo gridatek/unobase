@@ -10,6 +10,7 @@ on:
       - 'website/**'
       - 'docs/**'
       - 'README.md'
+      - 'framework/packages/cli/package.json' # the version the home page says
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/deploy-website.yml'
