@@ -64,13 +64,12 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
     'unobase.yaml',
   ]);
 
-  // The framework's SQL is not copied (it comes with the framework, docs/database/migrations.md): db/ starts with a hook.
+  // The framework's SQL is not copied (it comes with the framework, docs/database/migrations.md), nor are its hooks
+  // (protected.realtime_authorize…: the framework calls them when the project writes them): db/ starts empty.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/callbacks')));
-  assert.ok(existsSync(join(root, 'projects/shop/unobase/db/migrations/.gitkeep')));
-  assert.match(
-    read('projects/shop/unobase/db/functions/R__1_010_realtime_authorize.sql'),
-    /protected\.realtime_authorize/,
-  );
+  for (const folder of ['migrations', 'functions', 'policies']) {
+    assert.deepEqual(readdirSync(join(root, `projects/shop/unobase/db/${folder}`)), ['.gitkeep'], folder);
+  }
   for (const env of ['shared', 'local', 'staging']) {
     assert.ok(existsSync(join(root, `projects/shop/unobase/db/seeds/${env}/.gitkeep`)));
   }
