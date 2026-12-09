@@ -152,3 +152,14 @@ test('pnpm exec moved the command to the package folder: the message says so, an
     assert.equal(findProject(join(dir, 'unobase'), pnpmExec).name, 'shop');
   });
 });
+
+test('npx in npm workspaces runs in the package folder: the folder it was typed in (INIT_CWD) is the one', () => {
+  withProject({ 'unobase/unobase.yaml': CONFIG }, (dir) => {
+    // npx moved the command up to the package folder; INIT_CWD is where it was typed, the Unobase folder.
+    assert.equal(findProject(dir, { INIT_CWD: join(dir, 'unobase') }).name, 'shop');
+    // Only from below the folder it runs in: elsewhere (a script that cds away), the folder it runs in, as always.
+    assert.throws(() => findProject(join(dir, 'other'), { INIT_CWD: join(dir, 'unobase') }), /No unobase\.yaml in /);
+    // INIT_CWD without unobase.yaml: the usual message.
+    assert.throws(() => findProject(dir, { INIT_CWD: dir }), /It is in unobase\/: cd unobase/);
+  });
+});

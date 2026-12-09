@@ -241,6 +241,15 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
     assert.match(created.stdout, /^ {2}npx unobase up /m);
     // The CLI isn't installed: in the project folder, not in database/ (no package.json above: npm would install there).
     assert.match(created.stdout, /^ {2}cd \.\. && npm install -D @unobase\/cli && cd database$/m);
+    // npx in npm workspaces runs it in the package folder; INIT_CWD is the folder it was typed in, where init writes.
+    const typed = made(join(dir, 'apps', 'store', 'unobase'));
+    const moved = spawnSync(process.execPath, [main, 'init'], {
+      cwd: join(dir, 'apps', 'store'),
+      env: { ...process.env, INIT_CWD: typed },
+      encoding: 'utf8',
+    });
+    assert.equal(moved.status, 0, moved.stderr);
+    assert.ok(existsSync(join(typed, 'unobase.yaml')));
     // init . is init: the folder it runs in.
     const here = run(made(join(dir, 'apps', 'notes', 'unobase')), '.');
     assert.equal(here.status, 0, here.stderr);

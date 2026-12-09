@@ -4,7 +4,7 @@
  * of the folder is the builder's: backends, frontends. The commands run in the Unobase folder.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { environmentPlace } from '@unobase/core/settings';
 
@@ -90,8 +90,19 @@ function olderLayout(dir: string): string {
  * The project whose Unobase folder is `cwd`: the folder the command runs in has the unobase.yaml, nothing is searched
  * (no folder above, no folder below). Its project folder is the one above.
  */
+/**
+ * The folder the command was typed in. npx in npm workspaces runs it in the package's folder, above that one, which
+ * INIT_CWD keeps: INIT_CWD when it is below the folder the command runs in; else that folder (a script that cds
+ * elsewhere runs where it cds to).
+ */
+export function typedFolder(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  const here = resolve(cwd);
+  const typed = env['INIT_CWD'] ? relative(here, resolve(env['INIT_CWD'])) : '';
+  return typed && !typed.startsWith('..') && !isAbsolute(typed) ? join(here, typed) : here;
+}
+
 export function findProject(cwd: string, env: NodeJS.ProcessEnv = process.env): Project {
-  const unobase = resolve(cwd);
+  const unobase = typedFolder(cwd, env);
   if (hasSettings(unobase)) {
     // One per project: a copy next to it would be the same project (its name), its containers and its database.
     const dir = dirname(unobase);
