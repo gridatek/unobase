@@ -8,13 +8,15 @@ import { LINKS } from '../links';
   imports: [RouterLink],
   template: `
     <footer class="border-t">
-      <div class="text-muted-foreground mx-auto flex max-w-7xl flex-wrap justify-between gap-4 px-6 py-7 text-sm">
+      <div
+        class="text-muted-foreground mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm sm:px-6"
+      >
         <span>Unobase · MIT license</span>
-        <div class="flex flex-wrap gap-5">
-          <a [routerLink]="links.docs" class="hover:text-foreground">Docs</a>
-          <a [href]="links.github" class="hover:text-foreground">GitHub</a>
-          <a [href]="links.npm" class="hover:text-foreground">npm</a>
-          <a [routerLink]="links.contributing" class="hover:text-foreground">Contributing</a>
+        <div class="-mx-2 flex flex-wrap gap-1">
+          <a [routerLink]="links.docs" class="px-2 py-2 hover:text-foreground">Docs</a>
+          <a [href]="links.github" class="px-2 py-2 hover:text-foreground">GitHub</a>
+          <a [href]="links.npm" class="px-2 py-2 hover:text-foreground">npm</a>
+          <a [routerLink]="links.contributing" class="px-2 py-2 hover:text-foreground">Contributing</a>
         </div>
       </div>
     </footer>

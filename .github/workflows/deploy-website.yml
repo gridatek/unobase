@@ -38,13 +38,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build
-        run: npx nx build website
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # Builds the site, prepares it for Pages (each page as a file, 404.html) and tests it on a desktop, phones and a
+      # tablet: a docs-only push to main has no PR, and a broken site is not deployed.
+      - name: Build, prepare for Pages, test
+        run: npx nx run website-e2e:e2e
         env:
           NX_DAEMON: 'false'
-
-      - name: Prepare for Pages (each page as a file, 404.html)
-        run: node website/tools/pages.ts
 
       - name: Deploy
         run: >-

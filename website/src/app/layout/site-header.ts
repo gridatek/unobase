@@ -11,22 +11,30 @@ import { ThemeToggle } from './theme-toggle';
   imports: [RouterLink, RouterLinkActive, ScLink, Logo, ThemeToggle],
   template: `
     <header class="border-b">
-      <nav aria-label="Main" class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+      <nav aria-label="Main" class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <a routerLink="/" class="flex items-center gap-2.5 text-lg font-semibold">
           <app-logo />
           Unobase
         </a>
-        <div class="flex items-center gap-4 text-sm sm:gap-6">
+        <div class="flex items-center gap-1 text-sm sm:gap-3">
           <a
             [routerLink]="links.docs"
             routerLinkActive="text-foreground"
-            class="text-muted-foreground hover:text-foreground"
+            class="rounded-md px-2 py-2 text-muted-foreground hover:text-foreground max-[359px]:hidden"
             >Docs</a
           >
-          <a [routerLink]="links.deploy" class="hidden text-muted-foreground hover:text-foreground sm:inline">Guides</a>
-          <a [href]="links.github" class="hidden text-muted-foreground hover:text-foreground sm:inline">GitHub</a>
+          <a
+            [routerLink]="links.deploy"
+            class="hidden rounded-md px-2 py-2 text-muted-foreground hover:text-foreground sm:inline"
+            >Guides</a
+          >
+          <a
+            [href]="links.github"
+            class="hidden rounded-md px-2 py-2 text-muted-foreground hover:text-foreground sm:inline"
+            >GitHub</a
+          >
           <app-theme-toggle />
-          <a scLink variant="button" [routerLink]="links.getStarted">Get started</a>
+          <a scLink variant="button" class="ms-1" [routerLink]="links.getStarted">Get started</a>
         </div>
       </nav>
     </header>

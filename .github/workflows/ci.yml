@@ -29,9 +29,41 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Build and typecheck
-        run: npx nx run-many -t build typecheck -p client admin-frontend website demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend partner-frontend
+        run: npx nx run-many -t build typecheck -p client admin-frontend website website-e2e demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend partner-frontend
         env:
           NX_DAEMON: 'false'
+
+  website:
+    name: Website (Playwright on the built site, desktop, phones and tablet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build, prepare as for Cloudflare Pages, test
+        run: npx nx run website-e2e:e2e
+        env:
+          NX_DAEMON: 'false'
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-website
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
   backend:
     name: Node backend (typecheck + tests, PostgreSQL + Flyway via Docker)

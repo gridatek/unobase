@@ -6,6 +6,8 @@
  *   links, canonical URLs and sitemap have none; a page as a file is served at its address as it is;
  * - the 404 page as 404.html, which Pages serves for any address the site doesn't have.
  *
+ * Run again on a build it already prepared, it changes nothing.
+ *
  *   node website/tools/pages.ts [dist/website/browser]
  */
 import { copyFileSync, existsSync, readdirSync, renameSync, rmdirSync } from 'node:fs';
@@ -24,7 +26,9 @@ function pageFolders(dir: string): string[] {
     });
 }
 
-copyFileSync(join(root, 'not-found', 'index.html'), join(root, '404.html'));
+const notFound = [join(root, 'not-found', 'index.html'), join(root, 'not-found.html')].find((file) => existsSync(file));
+if (!notFound) throw new Error(`${root}: no not-found page`);
+copyFileSync(notFound, join(root, '404.html'));
 const folders = pageFolders(root);
 for (const folder of folders) {
   renameSync(join(folder, 'index.html'), `${folder}.html`);
