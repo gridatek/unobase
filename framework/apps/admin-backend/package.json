@@ -1,6 +1,6 @@
 {
   "name": "@unobase/admin-backend",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "The admin: the admin backend and the admin frontend, on a project's database, apart from its backend (docs/features/admin.md).",
   "license": "MIT",

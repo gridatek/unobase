@@ -1,6 +1,6 @@
 {
   "name": "@unobase/auth",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Unobase auth piece: accounts and sessions (Better Auth), external mode, the login server.",
   "license": "MIT",

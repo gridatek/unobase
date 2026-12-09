@@ -1,6 +1,6 @@
 {
   "name": "@unobase/fastify",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Unobase for Fastify: the framework's routes and the request's user in a Fastify app.",
   "license": "MIT",
