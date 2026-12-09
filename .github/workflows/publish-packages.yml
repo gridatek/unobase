@@ -30,7 +30,11 @@ jobs:
   publish:
     name: Publish the @unobase packages
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The publishing, then up to 15 minutes for npm to serve every package.
+    timeout-minutes: 40
+    env:
+      # In order: each package after the ones it depends on (exactly this version of them).
+      PACKAGES: client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx
     steps:
       - uses: actions/checkout@v7
 
@@ -117,18 +121,22 @@ jobs:
           test -f unobase/unobase.yaml && test -d unobase/db/migrations
           node -e "if (require('./package.json').workspaces) process.exit(1)"
 
-      # In order: each package after the ones it depends on (exactly this version of them). A version already on npm
-      # is skipped, so that a release that failed half way can run again.
+      # In $PACKAGES' order. A version already on npm is skipped, so that a release that failed half way can run again.
       - name: Publish to npm
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           # Read by npm from the environment: the token itself is not written out.
           echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' >> ~/.npmrc
-          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx; do
+          for package in $PACKAGES; do
             if npm view "@unobase/$package@$VERSION" version > /dev/null 2>&1; then
               echo "@unobase/$package@$VERSION is on npm already"
               continue
             fi
             npm publish --provenance --access public --tag "$NPM_TAG" ./dist-packages/$package
           done
+
+      # npm may accept a package ("being processed") and serve it later, or never (0.9.0's @unobase/fastify for a while):
+      # the release is done when every package can be installed.
+      - name: Every package installable from npm
+        run: node tools/wait-for-npm.ts "$VERSION" $PACKAGES
