@@ -1,13 +1,15 @@
 /**
  * After publishing (.github/workflows/publish-packages.yml): waits until every package of the release can be installed
- * from npm, and fails otherwise. npm may accept a package ("Your package is being processed") and serve it minutes
- * later, or never: 0.9.0's @unobase/fastify answered 404 for a while after a successful publish.
+ * from npm, at its version and under its npm tag (`npm install @unobase/<name>` gets latest), and fails otherwise. npm
+ * may accept a package ("Your package is being processed") and serve it minutes later, or never; its tag may stay on
+ * the previous version a while. 0.9.0's @unobase/fastify did both.
  *
- *   node tools/wait-for-npm.ts 0.9.0 client core auth …
+ *   node tools/wait-for-npm.ts <version> <npm tag> <package>...
+ *   node tools/wait-for-npm.ts 0.9.0 latest client core auth …
  */
 export interface WaitOptions {
-  /** `@unobase/<name>@<version>` can be installed: npm knows it, and its tarball downloads. */
-  installable(spec: string): Promise<boolean>;
+  /** What keeps `spec` (`@unobase/<name>@<version>`) from being installed under `tag`, in npm's words; null: nothing. */
+  problem(spec: string, tag: string): Promise<string | null>;
   wait(ms: number): Promise<void>;
   /** Checks of each package, at most. */
   attempts: number;
@@ -16,51 +18,74 @@ export interface WaitOptions {
   log(message: string): void;
 }
 
-/** The packages still missing after the last attempt (none: all installable). Only the missing ones are checked again. */
-export async function waitForPackages(names: string[], version: string, options: WaitOptions): Promise<string[]> {
-  let missing = names.map((name) => `@unobase/${name}@${version}`);
+/**
+ * The packages still not ready after the last attempt, each with npm's last answer (none: all ready). Only the ones
+ * not ready are checked again.
+ */
+export async function waitForPackages(
+  names: string[],
+  version: string,
+  tag: string,
+  options: WaitOptions,
+): Promise<string[]> {
+  let pending = names.map((name) => ({ spec: `@unobase/${name}@${version}`, problem: '' }));
   for (let attempt = 1; ; attempt++) {
-    const results = await Promise.all(missing.map((spec) => options.installable(spec)));
-    missing = missing.filter((_, i) => !results[i]);
+    for (const p of pending) p.problem = (await options.problem(p.spec, tag)) ?? '';
+    pending = pending.filter((p) => p.problem !== '');
+    const missing = pending.map((p) => `${p.spec}: ${p.problem}`);
     if (missing.length === 0 || attempt === options.attempts) return missing;
-    options.log(`Not installable yet (attempt ${attempt} of ${options.attempts}): ${missing.join(', ')}`);
+    options.log(`Not ready yet (attempt ${attempt} of ${options.attempts}): ${missing.join(', ')}`);
     await options.wait(options.interval);
   }
 }
 
 const REGISTRY = 'https://registry.npmjs.org';
 
-/** The registry knows the version (its document, not a cache's), and its tarball downloads, as npm install gets it. */
-async function installable(spec: string): Promise<boolean> {
+/**
+ * What npm install would get: the version's document and its tarball, and the tag on that version. Straight from the
+ * registry (its CDN may answer from its cache for a moment: a later attempt sees the change).
+ */
+export async function npmProblem(spec: string, tag: string): Promise<string | null> {
   const at = spec.lastIndexOf('@');
   const name = spec.slice(0, at).replace('/', '%2f');
+  const version = spec.slice(at + 1);
   try {
-    const doc = await fetch(`${REGISTRY}/${name}/${spec.slice(at + 1)}`, { cache: 'no-store' });
-    if (!doc.ok) return false;
+    const doc = await fetch(`${REGISTRY}/${name}/${version}`);
+    if (!doc.ok) return `not on npm (${doc.status})`;
     const tarball = ((await doc.json()) as { dist?: { tarball?: string } }).dist?.tarball;
-    return !!tarball && (await fetch(tarball, { method: 'HEAD' })).ok;
-  } catch {
-    return false;
+    if (!tarball) return 'no tarball';
+    const download = await fetch(tarball, { method: 'HEAD' });
+    if (!download.ok) return `its tarball answers ${download.status}`;
+    const tags = await fetch(`${REGISTRY}/-/package/${name}/dist-tags`);
+    if (!tags.ok) return `its tags answer ${tags.status}`;
+    const tagged = ((await tags.json()) as Record<string, string>)[tag];
+    return tagged === version ? null : `${tag} is ${tagged ?? 'not set'}`;
+  } catch (e) {
+    return `the registry can't be reached (${(e as Error).message})`;
   }
 }
 
 if (import.meta.main) {
-  const [version, ...names] = process.argv.slice(2);
-  if (!version || names.length === 0) {
-    console.error('Usage: node tools/wait-for-npm.ts <version> <package>...');
+  const [version, tag, ...names] = process.argv.slice(2);
+  if (!version || !tag || names.length === 0) {
+    console.error('Usage: node tools/wait-for-npm.ts <version> <npm tag> <package>...');
     process.exit(2);
   }
-  const missing = await waitForPackages(names, version, {
-    installable,
+  const missing = await waitForPackages(names, version, tag, {
+    problem: npmProblem,
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     attempts: 30,
     interval: 30_000,
     log: console.log,
   });
   if (missing.length > 0) {
-    console.error(`Not installable from npm after 15 minutes: ${missing.join(', ')}`);
-    console.error('Run "Publish the packages" again on this version: it publishes only what is missing.');
+    console.error(`Not ready on npm after 15 minutes:\n  ${missing.join('\n  ')}`);
+    // A rerun skips the versions npm view finds, and npm refuses to publish over one it accepted: only for the others.
+    console.error(
+      `npm may still be processing them: check later with npm view @unobase/<name>@${version} (and npm dist-tag ls ` +
+        '@unobase/<name>). Rerun the workflow only for a package npm never accepted.',
+    );
     process.exit(1);
   }
-  console.log(`Every package installable from npm: ${names.length} at ${version}`);
+  console.log(`Every package installable from npm: ${names.length} at ${version}, under ${tag}`);
 }
