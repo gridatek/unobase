@@ -28,12 +28,13 @@ SELECT ub_auth.grant_role(id, 'agent', 'helpdesk') FROM ub_auth.users WHERE emai
 
 -- An app of another company: the partner, projects/partner (frontend 10500, backend 10501). Not trusted: each user
 -- allows it first, on the consent page here, and can take that back (docs/auth/login-server.md). No back-channel logout:
--- another company's app may not offer one.
+-- another company's app may not offer one. Its admin, apart from its backend (projects/partner/admin-backend, 10508),
+-- logs in here too and comes back to /admin/ (docs/features/admin.md).
 SELECT ub_auth.register_client(
     'partner',
     'Partner Rewards',
-    ARRAY['http://localhost:10500/'],
-    ARRAY['http://localhost:10500/'],
+    ARRAY['http://localhost:10500/', 'http://localhost:10508/admin/'],
+    ARRAY['http://localhost:10500/', 'http://localhost:10508/admin/'],
     'http://localhost:10501',
     trusted => false
 );

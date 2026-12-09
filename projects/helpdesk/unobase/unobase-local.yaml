@@ -8,6 +8,9 @@ frontend:
 backend:
   url: http://localhost:10401 # the backend: the frontend calls it directly (no proxy)
   port: 10401
+admin-backend: # unobase admin: the admin apart from the backend (deployed, it is in the backend)
+  url: http://localhost:10408
+  port: 10408
 cors-origins: [http://localhost:10400]
 db:
   host: localhost
@@ -45,4 +48,3 @@ services:
   mailpit: 10405 # its page, the emails
   mailpit-smtp: 10406 # its SMTP server, the email.smtp.port above by default
   keycloak: 10407
-  admin: 10408 # unobase admin

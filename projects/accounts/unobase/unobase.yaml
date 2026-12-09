@@ -15,6 +15,11 @@ backend:
   url: https://accounts.company.com
   port: ${PORT:3000}
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
+# The admin apart from the login server (docs/features/admin.md): the framework's admin backend, run as it is
+# (@unobase/admin-backend), on its own address: the accounts of every app, kept off accounts.company.com.
+admin-backend:
+  url: https://admin.accounts.company.com
+  port: ${PORT:3001}
 db:
   host: db.company.com
   port: 5432

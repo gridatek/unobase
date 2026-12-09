@@ -83,6 +83,17 @@ test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's 
   assert.equal(plain.targets['frontend-config'], undefined);
 });
 
+test("admin-backend-config when unobase.yaml has admin-backend.config-dir: the admin backend's config.yaml", async () => {
+  write('apps/crm/unobase/unobase.yaml', 'project: crm\nadmin-backend:\n  url: https://admin.crm.example.com\n  config-dir: ../admin-backend\n');
+  const crm = (await projects(['apps/crm/unobase/unobase.yaml']))['apps/crm/unobase'];
+  assert.deepEqual(crm.targets['admin-backend-config'].options, { command: 'unobase backend-config --admin', cwd: 'apps/crm/unobase' });
+  const renamed = await projects(['apps/crm/unobase/unobase.yaml'], { adminBackendConfigTargetName: 'admin-config' });
+  assert.ok(renamed['apps/crm/unobase'].targets['admin-config']);
+  // Without config-dir (the admin in the backend, or unobase admin's): no target.
+  write('apps/blog/unobase/unobase.yaml', 'project: blog\nadmin-backend:\n  url: https://admin.blog.example.com\n');
+  assert.equal((await projects(['apps/blog/unobase/unobase.yaml']))['apps/blog/unobase'].targets['admin-backend-config'], undefined);
+});
+
 test('nx add runs init: the plugin registered in nx.json, once', async () => {
   const tree = createTreeWithEmptyWorkspace();
   await initGenerator(tree, { skipFormat: true });
@@ -238,5 +249,11 @@ test("the example projects run their Unobase project's config targets the same w
         assert.ok(dependsOn.includes(`${p}-unobase:${target}`), `${p}/${app} ${name}: ${JSON.stringify(dependsOn)}`);
       }
     }
+  }  // The partner's admin backend, a backend of its own (option 3): its config.yaml first, as the backend's.
+  const { targets } = JSON.parse(readFileSync(join(projects, 'partner', 'admin-backend', 'project.json'), 'utf8')) as {
+    targets: Record<string, { dependsOn?: unknown[] }>;
+  };
+  for (const name of ['serve', 'dev']) {
+    assert.ok(targets[name]?.dependsOn?.includes('partner-unobase:admin-backend-config'), `partner/admin-backend ${name}`);
   }
 });

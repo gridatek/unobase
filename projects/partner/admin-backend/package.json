@@ -1,0 +1,28 @@
+{
+  "name": "partner-admin-backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The partner's admin backend: Express with the auth and admin pieces, apart from its backend.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/auth": "*",
+    "@unobase/admin": "*",
+    "@unobase/express": "*",
+    "@better-auth/oauth-provider": "*",
+    "@better-auth/passkey": "*",
+    "better-auth": "*",
+    "express": "*",
+    "jose": "*",
+    "kysely-postgres-js": "*",
+    "nodemailer": "*",
+    "postgres": "*",
+    "yaml": "*"
+  },
+  "devDependencies": {
+    "@types/express": "*"
+  }
+}

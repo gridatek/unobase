@@ -9,6 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  *   npx nx dev shop-backend, and npx nx serve shop-frontend
  *   npx nx dev helpdesk-backend, and npx nx serve helpdesk-frontend
  *   npx nx dev partner-backend, and npx nx serve partner-frontend
+ *   npx nx serve partner-admin-backend (without dev mode: UB_DEV_MODE=false), the partner's admin
  *
  * Each test creates its own users and data, so tests can run in parallel against the same databases.
  */

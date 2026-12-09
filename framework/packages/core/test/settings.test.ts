@@ -174,7 +174,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
     [
-      'unobase.yaml: port: unknown setting (the sections: frontend, backend, cors-origins, db, auth, email, storage, realtime, jobs, services)',
+      'unobase.yaml: port: unknown setting (the sections: frontend, backend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)',
     ],
   );
   // The frontend's URL moved: where it is now.
@@ -191,6 +191,10 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   // The backend's port too: server.port is backend.port.
   assert.deepEqual(problems(() => project(`${base}server:\n  port: 3000`)), [
     'unobase.yaml: server.port: now backend.port (backend: url, port, config-dir)',
+  ]);
+  // The admin's port: the admin backend's own section, as the backend's (it runs in any environment, not only here).
+  assert.deepEqual(problems(() => project(`${base}environments:\n  local:\n    services:\n      admin: 10108`)), [
+    'unobase.yaml: environments.local.services.admin: now admin-backend.port (admin-backend: url, port, config-dir)',
   ]);
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
@@ -536,8 +540,9 @@ test('the schema: every setting, by section', () => {
     'mailpit',
     'mailpit-smtp',
     'keycloak',
-    'admin',
   ]);
+  // The admin backend: a section of every environment, as the backend's, not one of this machine's services.
+  assert.deepEqual(Object.keys(block['properties']['admin-backend'].properties), ['url', 'port', 'config-dir']);
 });
 
 test('db.ssl and db.pool-size; storage.s3.path-style', () => {
@@ -596,8 +601,8 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
     writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    backend:\n      port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
-      `${file}: project: unknown setting (the sections: frontend, backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
-      `${file}: environments: unknown setting (the sections: frontend, backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: project: unknown setting (the sections: frontend, backend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: environments: unknown setting (the sections: frontend, backend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
     ]);
     // unobase.yaml (or .yml), the project's: refused, with what to do.
     for (const name of ['unobase.yaml', 'unobase.yml']) {

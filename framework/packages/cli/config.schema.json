@@ -47,6 +47,28 @@
         }
       }
     },
+    "admin-backend": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. Required when admin-backend.port is written.",
+          "type": ["string", "number", "boolean"]
+        },
+        "port": {
+          "description": "The port the admin backend listens on (admin-backend.url is its public address). Required when admin-backend.url is written.",
+          "anyOf": [
+            { "type": "integer", "minimum": 0, "maximum": 65535 },
+            { "type": "string", "pattern": "^[0-9]+$" },
+            { "type": "string", "pattern": "\\$\\{" }
+          ]
+        },
+        "config-dir": {
+          "description": "Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin).",
+          "type": ["string", "number", "boolean"]
+        }
+      }
+    },
     "cors-origins": {
       "description": "Frontends on another origin allowed to call the API with the session cookie.",
       "type": "array",
@@ -526,6 +548,28 @@
                 },
                 "config-dir": {
                   "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "admin-backend": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "description": "The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. Required when admin-backend.port is written.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "port": {
+                  "description": "The port the admin backend listens on (admin-backend.url is its public address). Required when admin-backend.url is written.",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
+                "config-dir": {
+                  "description": "Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin).",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -1036,14 +1080,6 @@
                     { "type": "string", "pattern": "^[0-9]+$" },
                     { "type": "string", "pattern": "\\$\\{" }
                   ]
-                },
-                "admin": {
-                  "description": "local only: the port of The admin backend and its page (unobase admin), on this machine.",
-                  "anyOf": [
-                    { "type": "integer", "minimum": 1, "maximum": 65535 },
-                    { "type": "string", "pattern": "^[0-9]+$" },
-                    { "type": "string", "pattern": "\\$\\{" }
-                  ]
                 }
               }
             }
@@ -1090,6 +1126,28 @@
               },
               "config-dir": {
                 "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
+                "type": ["string", "number", "boolean"]
+              }
+            }
+          },
+          "admin-backend": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "description": "The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. Required when admin-backend.port is written.",
+                "type": ["string", "number", "boolean"]
+              },
+              "port": {
+                "description": "The port the admin backend listens on (admin-backend.url is its public address). Required when admin-backend.url is written.",
+                "anyOf": [
+                  { "type": "integer", "minimum": 0, "maximum": 65535 },
+                  { "type": "string", "pattern": "^[0-9]+$" },
+                  { "type": "string", "pattern": "\\$\\{" }
+                ]
+              },
+              "config-dir": {
+                "description": "Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin).",
                 "type": ["string", "number", "boolean"]
               }
             }

@@ -125,6 +125,24 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
   ),
+  // The admin apart from the backend: the framework's (unobase admin) or a backend of the builder's. Unset: the admin
+  // is in the backend (its admin piece), or nowhere.
+  s(
+    'admin-backend.url',
+    'string',
+    'The admin\'s URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/.',
+    { required: written('admin-backend.port') },
+  ),
+  s('admin-backend.port', 'integer', 'The port the admin backend listens on (admin-backend.url is its public address).', {
+    required: written('admin-backend.url'),
+    ...PORT,
+  }),
+  s(
+    'admin-backend.config-dir',
+    'string',
+    "Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. " +
+      'Unset: data/admin (unobase admin).',
+  ),
   s('cors-origins', 'list', 'Frontends on another origin allowed to call the API with the session cookie.'),
 
   s('db.host', 'string', "The database server's host.", ALWAYS),
@@ -272,7 +290,6 @@ export const SETTINGS: readonly Setting[] = [
       ['mailpit', "Mailpit's page, where this machine's emails are."],
       ['mailpit-smtp', "Mailpit's SMTP server, where the backend sends this machine's emails (the local email.smtp.port)."],
       ['keycloak', 'Keycloak (unobase compose --profile keycloak), on this machine.'],
-      ['admin', 'The admin backend and its page (unobase admin), on this machine.'],
     ] as const
   ).map(([name, what]) =>
     s(`services.${name}`, 'integer', `local only: the port of ${what}`, { local: true, minimum: 1, maximum: 65535 }),
@@ -287,6 +304,7 @@ const MOVED: Record<string, string> = {
   'app-url': 'frontend.url',
   'backend-url': 'backend.url',
   'server.port': 'backend.port',
+  'services.admin': 'admin-backend.port',
 };
 
 /** Before 1.0, the code named a setting by a variable: `UB_` + the key in uppercase, dots and dashes as underscores. */

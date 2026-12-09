@@ -7,7 +7,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
-import { backendConfig } from './backend-config.ts';
+import { adminConfig, backendConfig } from './backend-config.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { command as pmCommand, projectPackageManager, unobaseCommand } from './package-manager.ts';
@@ -29,15 +29,16 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   migrate [--flyway]    Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file)
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
-                        backend and the admin frontend, at http://localhost:<services.admin>/admin/
+                        backend and the admin frontend, at the local admin-backend.url (/admin/)
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.yaml's api-types,
                         or --out <file.ts> --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         deployment provides; another environment is checked: what it requires must be there
-  backend-config [--env <name>]
+  backend-config [--env <name>] [--admin]
                         Write the backend's config.yaml (its settings, \${…} as written) in the environment's
-                        backend.config-dir (default local)
+                        backend.config-dir (default local); --admin: the admin backend's, at admin-backend.url, in
+                        admin-backend.config-dir (else data/admin)
   frontend-config [--env <name>]
                         Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
                         frontend.config-dir (default local)
@@ -97,6 +98,7 @@ async function main(argv: string[]): Promise<number> {
       name: { type: 'string' },
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
+      admin: { type: 'boolean', default: false },
       flyway: { type: 'boolean', default: false },
       spec: { type: 'string' },
       env: { type: 'string' },
@@ -135,7 +137,7 @@ async function main(argv: string[]): Promise<number> {
       apiTypes(project(), values);
       return 0;
     case 'backend-config': {
-      const file = backendConfig(project(), values.env);
+      const file = values.admin ? adminConfig(project(), values.env) : backendConfig(project(), values.env);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
       return 0;
     }

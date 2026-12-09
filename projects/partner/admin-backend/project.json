@@ -1,0 +1,43 @@
+{
+  "name": "partner-admin-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/partner/admin-backend/src",
+  "tags": ["project:partner", "type:admin-backend"],
+  "implicitDependencies": ["core", "auth", "admin", "express", "partner-unobase"],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/partner/admin-backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      },
+      "dependsOn": ["partner-unobase:admin-backend-config"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/partner/admin-backend"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["partner-unobase:up", "partner-unobase:admin-backend-config"],
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/partner/admin-backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    }
+  }
+}

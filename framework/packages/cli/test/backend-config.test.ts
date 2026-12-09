@@ -101,7 +101,7 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   assert.equal(config.db.host, 'db.example.com');
 });
 
-test("unobase admin's file: the admin backend's config.yaml in data/admin/, its port services.admin's", () => {
+test("unobase admin's file: the admin backend's config.yaml in data/admin/, its URL and port admin-backend's", () => {
   const folder = project('crm');
   // No backend.config-dir needed: the admin backend is the framework's, its file the CLI's.
   const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
@@ -111,9 +111,43 @@ test("unobase admin's file: the admin backend's config.yaml in data/admin/, its 
   assert.equal(out, join(folder, 'data', 'admin', 'config.yaml'));
   const config = parse(readFileSync(out, 'utf8'));
   const local = parse(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'));
-  assert.equal(config.backend.port, local.services.admin);
+  // Its own address: the admin backend's, in place of the project backend's.
+  assert.equal(config.backend.port, local['admin-backend'].port);
+  assert.equal(config.backend.url, local['admin-backend'].url);
+  assert.equal(config['admin-backend'], undefined);
   assert.equal(config.db.port, local.db.port);
   assert.equal(config.services, undefined);
   // Its storage folder: the project's, from data/admin/.
   assert.equal(config.storage.local.path, '../storage');
+});
+
+test('backend-config --admin: the admin backend\'s config.yaml (option 3, a backend of its own), in admin-backend.config-dir', () => {
+  const folder = project('billing');
+  const file = join(folder, 'unobase.yaml');
+  // Deployed: the admin apart, on its own address.
+  set(file, ['admin-backend'], { url: 'https://admin.billing.example.com', port: '${PORT:3001}', 'config-dir': '../admin-backend' });
+  const written = unobase(folder, ['backend-config', '--admin', '--env', 'production']);
+  assert.equal(written.status, 0, written.stderr);
+  assert.match(written.stdout, /Wrote \.\.\/admin-backend\/config\.yaml/);
+  const config = parse(readFileSync(join(dir, 'billing', 'admin-backend', 'config.yaml'), 'utf8'));
+  assert.deepEqual(config.backend, { url: 'https://admin.billing.example.com', port: '${PORT:3001}' });
+  assert.equal(config['admin-backend'], undefined);
+  // The project's settings otherwise: its database, its auth.
+  assert.equal(config.auth.secret, '${BILLING_AUTH_SECRET}');
+  assert.equal(config.db.host, 'db.example.com');
+  // The project backend's own file knows nothing of the admin's section.
+  assert.equal(unobase(folder, ['backend-config', '--env', 'production']).status, 0);
+  const own = parse(readFileSync(join(dir, 'billing', 'backend', 'config.yaml'), 'utf8'));
+  assert.equal(own['admin-backend'], undefined);
+  assert.equal(own.backend.port, '${PORT:3000}');
+});
+
+test('backend-config --admin: without admin-backend, refused: the admin is in the backend (its admin piece), or nowhere', () => {
+  const folder = project('wiki');
+  const refused = unobase(folder, ['backend-config', '--admin', '--env', 'production']);
+  assert.equal(refused.status, 1);
+  assert.match(
+    refused.stderr,
+    /admin-backend\.url is not set for production: where the admin runs apart from the backend\. In unobase\/unobase\.yaml:\n {2}admin-backend:\n {4}url: https:\/\/admin\.example\.com\n {4}port: \$\{PORT:3001\}\n/,
+  );
 });

@@ -90,7 +90,7 @@ jobs:
         run: node --test "tools/*.test.ts"
 
       - name: Typecheck, unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend cli nx-plugin --output-style=static
+        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend partner-admin-backend cli nx-plugin --output-style=static
         env:
           NX_DAEMON: 'false'
 
@@ -326,15 +326,21 @@ jobs:
           # The partner, an app of another company (not trusted on accounts).
           curl -fsS http://localhost:10501/auth/config | tee /dev/stderr | grep -F '"mode":"external","issuer":"http://localhost:10201/auth","clientId":"partner","audience":"http://localhost:10501"'
 
-      - name: Build and serve the four frontends, each calling its backend
+      - name: Build and serve the four frontends, each calling its backend; the partner's admin, apart from its backend
         run: |
-          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
+          npx nx run-many -t build -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend,admin-frontend
           for p in accounts:2 shop:3 helpdesk:4 partner:5; do
             name=${p%%:*}; n=${p##*:}
             (BACKEND_URL=http://localhost:10${n}01 \
               nohup node tools/serve-frontend.ts dist/projects/$name/frontend/browser 10${n}00 > "$RUNNER_TEMP/$name-frontend.log" 2>&1 &)
           done
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10500/ && break; sleep 1; done
+          # The partner's admin backend (docs/features/admin.md, option 3), not in dev mode: its page logs in at accounts. After
+          # admin-frontend's build, which it serves at /admin/.
+          (cd projects/partner/unobase && npx unobase backend-config --admin)
+          (cd projects/partner/admin-backend && nohup node src/main.ts > "$RUNNER_TEMP/partner-admin-backend.log" 2>&1 &)
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:10508/actuator/health && break; sleep 1; done
+          curl -fsS http://localhost:10508/admin/ | grep -q '<app-root'
         env:
           NX_DAEMON: 'false'
 
@@ -346,7 +352,7 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Log in, order, roles per app, live status, tickets and live channels, back-channel logout across apps, the consent page
+      - name: Log in, order, roles per app, live status, tickets and live channels, back-channel logout across apps, the consent page, the partner's admin
         run: npx nx run company-e2e:e2e
         env:
           CI: 'true'

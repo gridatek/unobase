@@ -16,7 +16,6 @@
     "@unobase/jobs": "*",
     "@unobase/email": "*",
     "@unobase/openapi": "*",
-    "@unobase/admin": "*",
     "@unobase/express": "*",
     "@better-auth/oauth-provider": "*",
     "@better-auth/passkey": "*",

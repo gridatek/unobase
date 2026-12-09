@@ -70,7 +70,7 @@ export function projectPorts(settings: Record<string, string>): number[] {
     // Mailpit's, never email.smtp.port: that one can be a real server's.
     'services.mailpit-smtp',
     'services.keycloak',
-    'services.admin',
+    'admin-backend.port',
   ]) {
     ports.push(settings[variable] ? Number(settings[variable]) : undefined);
   }

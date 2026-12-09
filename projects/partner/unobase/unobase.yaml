@@ -14,6 +14,12 @@ backend:
   url: https://partner.company.com
   port: ${PORT:3000}
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
+# The admin apart from the backend (docs/features/admin.md): a backend of the project's own, with the admin piece
+# (../admin-backend); unobase backend-config --admin writes its config.yaml there.
+admin-backend:
+  url: https://admin.partner.company.com
+  port: ${PORT:3001}
+  config-dir: ../admin-backend
 db:
   host: db.company.com
   port: 5432
