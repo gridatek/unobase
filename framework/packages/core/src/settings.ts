@@ -200,8 +200,20 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'auth.rate-limit.enabled',
     'boolean',
-    "Better Auth's limits per address: the login server's endpoints, login providers. false: on this machine and in tests only.",
+    'Limits per address on logins, signups and the login server. false: on this machine and in tests only.',
     DEFAULT_MODE,
+  ),
+  s(
+    'auth.rate-limit.login',
+    'integer',
+    'Login attempts (password, email code, passkey, two-factor code) a minute per address, each way its own count, e.g. 10.',
+    RATE,
+  ),
+  s(
+    'auth.rate-limit.signup',
+    'integer',
+    'Accounts made and emails asked (signup, email code, password reset, verification) a minute per address, e.g. 5.',
+    RATE,
   ),
   s('auth.rate-limit.authorize', 'integer', "Apps' logins (/auth/oauth2/authorize) a minute per address, e.g. 30.", RATE),
   s('auth.rate-limit.token', 'integer', 'Tokens made and refreshed (/auth/oauth2/token) a minute per address, e.g. 20.', RATE),

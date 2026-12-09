@@ -205,9 +205,11 @@ auth:
   mode: default
   secret: \${${prefix}_AUTH_SECRET}
   cookie-secure: true
-  rate-limit:                   # limits per address on the login server and login providers
+  rate-limit:                   # requests a minute per address
     enabled: true
-    authorize: 30                 # requests a minute per address: an app's logins
+    login: 10                     # login attempts
+    signup: 5                     # accounts made and emails asked
+    authorize: 30                 # an app's logins (the login server)
     token: 20                     # tokens made and refreshed
     userinfo: 60                  # the user read by apps
   password-login: true

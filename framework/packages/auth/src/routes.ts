@@ -1,6 +1,7 @@
 import { ApiError, type UnobaseConfig } from '@unobase/core';
 import { type Context, deleteCookie, readToken, requireUser, type Router, setCookie } from '@unobase/core/internal';
 
+import { clientAddress } from './address.ts';
 import { providerList } from './better-auth.ts';
 import type { AuthService, LoginResult } from './service.ts';
 
@@ -12,6 +13,14 @@ import type { AuthService, LoginResult } from './service.ts';
  */
 export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfig): void {
   const config = unobase.auth;
+  /**
+   * The limits per address on the backend's own routes (docs/auth/login-server.md, "Limits per address"): login attempts,
+   * and accounts made and emails asked; each route its own count. Off: nothing counted.
+   */
+  const limit = async (c: Context, kind: 'login' | 'signup') => {
+    if (!config.rateLimit.enabled) return;
+    await auth.countRequest(clientAddress(c, unobase.clientAddressHeader), c.req.path, config.rateLimit[kind]);
+  };
   const withCookie = (c: Context, session: LoginResult, status: 200 | 201) => {
     if ('ticket' in session) {
       // Two-factor (docs/auth/two-factor.md): no session before the code.
@@ -47,12 +56,14 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   // Email login (docs/auth/passwordless.md): a code by email, then the code for a session. Off: 404.
   if (config.emailLogin) {
     app.post('/auth/email-login', async (c) => {
+      await limit(c, 'signup');
       const { email } = await body(c, 'email');
       await auth.emailLogin(email);
       return c.body(null, 204);
     });
 
     app.post('/auth/email-login/verify', async (c) => {
+      await limit(c, 'login');
       const { email, code } = await body(c, 'email and code');
       return withCookie(c, await auth.verifyEmailLogin(email, code), 200);
     });
@@ -75,6 +86,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     app.post('/auth/passkeys/login/options', async (c) => c.json(await auth.passkeyLoginOptions()));
 
     app.post('/auth/passkeys/login', async (c) => {
+      await limit(c, 'login');
       const input = await body(c, 'response and flow');
       return withCookie(c, await auth.passkeyLogin(input), 200);
     });
@@ -108,6 +120,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     });
 
     app.post('/auth/two-factor/verify', async (c) => {
+      await limit(c, 'login');
       const input = await body(c, 'ticket and code or recoveryCode');
       const user = c.get('user');
       return withCookie(c, await auth.twoFactorVerify(input, user && { user, token: token(c) }), 200);
@@ -167,7 +180,9 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   });
 
   app.post('/auth/resend-verification', async (c) => {
-    await auth.resendVerification(requireUser(c));
+    const user = requireUser(c);
+    await limit(c, 'signup');
+    await auth.resendVerification(user);
     return c.body(null, 204);
   });
 
@@ -190,16 +205,19 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   }
 
   app.post('/auth/signup', async (c) => {
+    await limit(c, 'signup');
     const { email, password } = await body(c, 'email and password');
     return withCookie(c, await auth.signup(email, password), 201);
   });
 
   app.post('/auth/login', async (c) => {
+    await limit(c, 'login');
     const { email, password } = await body(c, 'email and password');
     return withCookie(c, await auth.login(email, password), 200);
   });
 
   app.post('/auth/forgot-password', async (c) => {
+    await limit(c, 'signup');
     const { email } = await body(c, 'email');
     await auth.forgotPassword(email);
     return c.body(null, 204);

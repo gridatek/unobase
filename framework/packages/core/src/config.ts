@@ -149,12 +149,13 @@ export interface UnobaseConfig {
      */
     loginServer: boolean;
     /**
-     * `auth.rate-limit`: Better Auth's limits per address (docs/auth/login-server.md, "Limits per address"), on the
-     * requests it answers itself (the login server's endpoints, login providers). `enabled`: `auth.rate-limit.enabled`,
-     * as written, whatever NODE_ENV (a local file turns it off: a machine's browsers share one address). Then each
-     * endpoint's requests a minute per address: an app's logins, tokens (made and refreshed), the user read by apps.
+     * `auth.rate-limit`: the limits per address (docs/auth/login-server.md, "Limits per address"). `enabled`:
+     * `auth.rate-limit.enabled`, as written, whatever NODE_ENV (a local file turns it off: a machine's browsers share
+     * one address). Then requests a minute per address and route: the backend's own login attempts and signups (with
+     * the emails asked), counted by the backend; Better Auth's: an app's logins, tokens (made and refreshed), the user
+     * read by apps.
      */
-    rateLimit: { enabled: boolean; authorize: number; token: number; userinfo: number };
+    rateLimit: { enabled: boolean; login: number; signup: number; authorize: number; token: number; userinfo: number };
     /**
      * `auth.secret`: Better Auth's secret: signs its cookies and tokens (docs/auth/better-auth.md). Required, at least 32
      * characters (not needed in external mode). Changing it logs everyone out.
@@ -541,7 +542,7 @@ export function loadConfig(
 
   const rateLimitOn = authBool('auth.rate-limit.enabled');
   if (accounts && !rateLimitOn && environment !== 'local') {
-    warnings.push(`auth.rate-limit.enabled false: no limit per address on the login server (for tests only)`);
+    warnings.push(`auth.rate-limit.enabled false: no limit per address on logins, signups and the login server (for tests only)`);
   }
   // Written when the limits are on (no value in the code); off and not written: 0, unused.
   const perMinute = (name: string) => {
@@ -550,6 +551,8 @@ export function loadConfig(
   };
   const rateLimit = {
     enabled: rateLimitOn,
+    login: perMinute('login'),
+    signup: perMinute('signup'),
     authorize: perMinute('authorize'),
     token: perMinute('token'),
     userinfo: perMinute('userinfo'),

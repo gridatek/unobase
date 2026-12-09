@@ -144,10 +144,12 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Better Auth counts the requests it answers (the login server's endpoints, and login providers) per browser address, and answers `429` over its limit. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes Better Auth's:
+Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit (`too_many_requests` on the backend's own routes). The backend counts its own routes; Better Auth the requests it answers (the login server's endpoints, and login providers), in the same table (`ub_auth.rate_limits`), so every instance shares the counts. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
 
-| Endpoint | Setting | `unobase init` writes |
+| Routes | Setting | `unobase init` writes |
 |---|---|---|
+| Login attempts: `/auth/login`, `/auth/email-login/verify`, `/auth/passkeys/login`, `/auth/two-factor/verify` | `auth.rate-limit.login` | 10 |
+| Accounts made and emails asked: `/auth/signup`, `/auth/email-login`, `/auth/forgot-password`, `/auth/resend-verification` | `auth.rate-limit.signup` | 5 |
 | `/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
 | `/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
 | `/auth/oauth2/userinfo`: the user, read by an app | `auth.rate-limit.userinfo` | 60 |
@@ -156,6 +158,8 @@ Better Auth counts the requests it answers (the login server's endpoints, and lo
 auth:
   rate-limit:
     enabled: true        # false: on this machine and in tests only (the backend warns elsewhere)
+    login: 10            # whatever the email: a password tried on many accounts counts too
+    signup: 5
     authorize: 300       # an office of many users behind one address
     token: 200
     userinfo: 60
@@ -174,7 +178,6 @@ auth:
 
 Behind two proxies, the header of the one nearest the browser: Cloudflare's `cf-connecting-ip` keeps the browser's address through a load balancer after it, while `x-forwarded-for`'s last address would be Cloudflare's.
 
-The backend's own `/auth/login` and `/auth/signup` have no limit per address yet ([limits.md](../contributing/limits.md#the-backends-own-logins-have-no-limit-per-address)).
 
 ## The login page
 
@@ -192,7 +195,7 @@ if (client.auth.continueLogin()) return;       // the browser goes back to the a
 
 - **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`unobase/db/functions/R__1_020_admin.sql`, over `ub_auth.grant_role`). `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts at its local address, and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts and the shop, and an agent of the helpdesk. What building them showed: [limits.md](../contributing/limits.md).
 - **Integration tests** (`framework/packages/auth/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its roles and not the login app's; roles per app granted and revoked; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
-- **Limits per address** (`framework/packages/auth/test/rate-limit.it.ts`): each endpoint's limit as a setting; counted per the connection's address whatever the browser sends, or behind a proxy per the header it names.
+- **Limits per address** (`framework/packages/auth/test/rate-limit.it.ts`): each endpoint's limit as a setting, the backend's own logins (whatever the email, the right password too) and signups; counted per the connection's address whatever the browser sends, or behind a proxy per the header it names.
 - **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
 
 ## Later

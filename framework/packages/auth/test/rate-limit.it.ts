@@ -1,6 +1,6 @@
 /**
- * The login server's limits per address (docs/auth/login-server.md, "Limits per address"): as settings, per endpoint, and
- * counted per browser address, the connection's or, behind a proxy, the header it names (backend.client-address-header).
+ * The limits per address (docs/auth/login-server.md, "Limits per address"): the login server's endpoints, and the backend's
+ * own logins and signups, as settings, counted per browser address, the connection's or, behind a proxy, the header it names (backend.client-address-header).
  * On a real server and PostgreSQL migrated by Flyway with the demo's db/ folder. Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -32,6 +32,8 @@ async function loginServer(settings: Record<string, string>): Promise<RunningSer
       'backend.url': `http://localhost:${port}`,
       'auth.login-server': 'true',
       'auth.rate-limit.enabled': 'true',
+      'auth.rate-limit.login': '2',
+      'auth.rate-limit.signup': '1',
       'auth.rate-limit.authorize': '2',
       'auth.rate-limit.token': '1',
       'auth.rate-limit.userinfo': '60',
@@ -115,4 +117,35 @@ test("a request without the proxy's header: counted per the connection's address
   assert.equal(await fromLocal('127.0.0.1'), 429);
   // Another address, without the header either: its own count, not the one above.
   assert.notEqual(await fromLocal('127.0.0.2'), 429);
+});
+
+const post = (server: RunningServer, path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`http://localhost:${server.port}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+
+test("the backend's own logins: auth.rate-limit.login a minute per address, whatever the email, the right password too", async () => {
+  const from = { 'X-Real-IP': '198.51.100.20' };
+  const email = `limit-${Date.now()}@example.com`;
+  // Made from another address (signups count apart).
+  assert.equal((await post(proxied, '/auth/signup', { email, password: 'correct-horse-battery' }, { 'X-Real-IP': '198.51.100.21' })).status, 201);
+
+  assert.equal((await post(proxied, '/auth/login', { email, password: 'wrong-password-1' }, from)).status, 401);
+  assert.equal((await post(proxied, '/auth/login', { email: 'other@example.com', password: 'wrong-password-2' }, from)).status, 401);
+  const refused = await post(proxied, '/auth/login', { email, password: 'correct-horse-battery' }, from);
+  assert.equal(refused.status, 429);
+  assert.equal(((await refused.json()) as { error: string }).error, 'too_many_requests');
+  // Another browser: its own count, so it logs in.
+  assert.equal((await post(proxied, '/auth/login', { email, password: 'correct-horse-battery' }, { 'X-Real-IP': '198.51.100.22' })).status, 200);
+});
+
+test('accounts made and emails asked: auth.rate-limit.signup a minute per address, each route its own count', async () => {
+  const from = { 'X-Real-IP': '198.51.100.30' };
+  const email = () => `signup-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  assert.equal((await post(proxied, '/auth/signup', { email: email(), password: 'correct-horse-battery' }, from)).status, 201);
+  assert.equal((await post(proxied, '/auth/signup', { email: email(), password: 'correct-horse-battery' }, from)).status, 429);
+  assert.equal((await post(proxied, '/auth/forgot-password', { email: email() }, from)).status, 204);
+  assert.equal((await post(proxied, '/auth/forgot-password', { email: email() }, from)).status, 429);
 });
