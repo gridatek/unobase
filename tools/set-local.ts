@@ -4,7 +4,7 @@
  * leaves the key as written (`backend.url=$URL`, with URL unset in some runs).
  *
  *   node tools/set-local.ts <project folder> <key>=<value>...
- *   node tools/set-local.ts projects/demo storage.type=s3 'server.port=${PORT:10101}'
+ *   node tools/set-local.ts projects/demo storage.type=s3 'backend.port=${PORT:10101}'
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

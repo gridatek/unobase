@@ -53,7 +53,7 @@ export interface NestExpressApp {
 }
 
 /**
- * Serves the app on `server.port`, after the project's routes: unknown paths and errors answer the framework's JSON
+ * Serves the app on `backend.port`, after the project's routes: unknown paths and errors answer the framework's JSON
  * (`{error, message}`), then the pieces start (WebSockets on the server, workers). An Express app, or a NestJS app on
  * Express: its errors go through {@link errorFilter}.
  */

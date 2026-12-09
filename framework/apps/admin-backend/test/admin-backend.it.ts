@@ -42,7 +42,7 @@ function configFile(values: Record<string, string>): string {
 /** Starts the admin backend on this port, as unobase admin does: its config.yaml, the test database's. */
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';
-  const file = configFile({ ...db.env(), 'server.port': String(port), 'jobs.concurrency': '0' });
+  const file = configFile({ ...db.env(), 'backend.port': String(port), 'jobs.concurrency': '0' });
   const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), file], {
     env: { ...process.env, UB_DEV_MODE: String(devMode) },
     stdio: ['ignore', 'pipe', 'pipe'],

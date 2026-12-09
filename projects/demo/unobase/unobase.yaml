@@ -11,9 +11,8 @@ frontend:
   config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: https://demo.example.com
+  port: ${PORT:3000}
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
-server:
-  port: ${PORT:8080}
 db:
   host: db.example.com
   port: 5432

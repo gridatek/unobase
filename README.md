@@ -98,7 +98,7 @@ npx unobase frontend-config     # frontend/public/config.json: backendUrl from b
 cd ..
 ```
 
-`backend.url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<server.port>`, and write the file again.
+`backend.url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<backend.port>`, and write the file again.
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';

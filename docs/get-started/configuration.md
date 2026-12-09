@@ -14,7 +14,7 @@ A monorepo can contain **many projects**, and a developer may run several at the
 # unobase-local.yaml
 frontend:
   url: http://localhost:10100       # the frontend
-server:
+backend:
   port: 10101
 db:
   port: 10102
@@ -45,7 +45,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files. Two things are kept apart:
 
-- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createBackend({ settings: { 'server.port': '0' } })`, tests).
+- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createBackend({ settings: { 'backend.port': '0' } })`, tests).
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret or what the platform gives, as a `${NAME}` in the file (the names are yours); and the framework's two, `UB_ENV` and `UB_DEV_MODE` ([Variables of the machine](#variables-of-the-machine)).
 
 **`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase init` writes.
@@ -66,8 +66,7 @@ frontend:
   url: https://shop.company.com
 backend:
   url: https://shop.company.com
-server:
-  port: ${PORT:8080}              # a default, in the file: the platform's PORT, else 8080
+  port: ${PORT:3000}              # a default, in the file: the platform's PORT, else 3000
 db:
   host: db.company.com
   port: 5432
@@ -95,7 +94,6 @@ frontend:
   url: http://localhost:10300
 backend:
   url: http://localhost:10300
-server:
   port: 10301
 db:
   host: localhost
@@ -114,7 +112,7 @@ auth:
 
 **Other environments, if you want them:** `staging`, `production` or [your own](#dev-mode-and-environment) run with `unobase.yaml` alone, their `${NAME}` from their deployment. One that differs more than variables allow gets its own file, the same way as local's: `unobase-staging.yaml`. Or, to keep one file, an `environments.<name>` block in `unobase.yaml` does the same (`environments.local` instead of `unobase-local.yaml`); one environment in both places is refused.
 
-**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). Checked on what an environment gets, both files together: one missing stops the backend at startup, naming the key and the files; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: emails go to the log). A default, when you want one, is the file's: `${PORT:8080}`.
+**Required, or off.** The [table below](#every-setting) says when each setting is required: always (the database, the ports, the limits), or when its feature is on (`storage.s3.bucket` with `storage.type: s3`, `auth.passkeys.rp-id` with passkeys). Checked on what an environment gets, both files together: one missing stops the backend at startup, naming the key and the files; `unobase config --env <name>` checks an environment before a deployment does. A feature switch not written is off (`auth.passkeys.enabled`), an optional setting not written is not used (no `email.smtp.host`: emails go to the log). A default, when you want one, is the file's: `${PORT:3000}`.
 
 | Key | What |
 |---|---|
@@ -177,9 +175,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
+| `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
-| `server.port` | Yes | The backend's HTTP port. From 0 to 65535. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
 | `db.name` | Yes | The database. |

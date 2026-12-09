@@ -56,7 +56,7 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
 export function adminConfig(project: Project): string {
   const variables = settings(project, 'local');
   const port = variables['services.admin'];
-  if (port) variables['server.port'] = port;
+  if (port) variables['backend.port'] = port;
   return write(project, variables, join(project.unobase, 'data', 'admin', 'config.yaml'), [
     `# Written by unobase admin from ${inFolder(project, project.config.file)} (local): the admin backend's settings.`,
     '# Written again at each unobase admin.',

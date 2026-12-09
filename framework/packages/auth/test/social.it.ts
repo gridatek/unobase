@@ -36,7 +36,7 @@ before(async () => {
   server = await start({
     env: {
       ...db.env(),
-      'server.port': String(port),
+      'backend.port': String(port),
       // The API on its own origin: providers send users back to it.
       'backend.url': base,
       'auth.providers.oidc.issuer': provider.issuer,
@@ -353,7 +353,7 @@ describe('auth.password-login=false', () => {
     const only = await start({
       env: {
         ...db.env(),
-        'server.port': String(port),
+        'backend.port': String(port),
         'auth.password-login': 'false',
         'auth.providers.oidc.issuer': provider.issuer,
         'auth.providers.oidc.client-id': provider.clientId,

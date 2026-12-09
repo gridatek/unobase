@@ -41,7 +41,7 @@ before(async () => {
   const port = await freePort();
   base = `http://localhost:${port}`;
   server = await start({
-    env: { ...db.env(), 'server.port': String(port), 'backend.url': base, 'auth.login-server': 'true' },
+    env: { ...db.env(), 'backend.port': String(port), 'backend.url': base, 'auth.login-server': 'true' },
     handleSignals: false,
   });
   await db.owner`SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;

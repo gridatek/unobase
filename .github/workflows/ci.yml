@@ -411,8 +411,8 @@ jobs:
       - name: Sign up, log in, read the user and the API document
         run: |
           set -euo pipefail
-          # The next free ports (the example projects have the first ones): server.port in its unobase-local.yaml.
-          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
+          # The next free ports (the example projects have the first ones): backend.port in its unobase-local.yaml.
+          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
           echo "backend: $base"
           signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}')
@@ -447,10 +447,10 @@ jobs:
       - name: The same backend with only the rpc piece, on the same database
         run: |
           set -euo pipefail
-          # Its own port: server.port a ${NAME} of the project's, the first backend's by default; the rest is the
+          # Its own port: backend.port a ${NAME} of the project's, the first backend's by default; the rest is the
           # project's configuration, from unobase.yaml, in the config.yaml backend-config writes (the backend reads it).
-          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
-          node tools/set-local.ts projects/ci-app "server.port=\${CI_APP_BACKEND_PORT:$main}"
+          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
+          node tools/set-local.ts projects/ci-app "backend.port=\${CI_APP_BACKEND_PORT:$main}"
           port=$(( main + 50 ))
           (cd projects/ci-app/unobase && npx unobase backend-config)
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
@@ -558,7 +558,7 @@ jobs:
         working-directory: ${{ runner.temp }}/my-app
         run: |
           set -euo pipefail
-          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
           token=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -r .token)
           curl -fsS $base/auth/me -H "Authorization: Bearer $token" | jq -e '.email == "first@example.com"'

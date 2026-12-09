@@ -117,7 +117,7 @@ export async function startDatabase(): Promise<Database> {
     pool,
     env: () => ({
       ...TEST_SETTINGS,
-      'server.port': '0',
+      'backend.port': '0',
       'db.host': container.getHost(),
       'db.port': String(container.getPort()),
       'db.name': container.getDatabase(),

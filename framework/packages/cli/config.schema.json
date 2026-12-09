@@ -33,6 +33,14 @@
           "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. Required.",
           "type": ["string", "number", "boolean"]
         },
+        "port": {
+          "description": "The port the backend listens on, on its machine or in its container (backend.url is its public address). Required.",
+          "anyOf": [
+            { "type": "integer", "minimum": 0, "maximum": 65535 },
+            { "type": "string", "pattern": "^[0-9]+$" },
+            { "type": "string", "pattern": "\\$\\{" }
+          ]
+        },
         "config-dir": {
           "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
           "type": ["string", "number", "boolean"]
@@ -43,20 +51,6 @@
       "description": "Frontends on another origin allowed to call the API with the session cookie.",
       "type": "array",
       "items": { "type": "string" }
-    },
-    "server": {
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "properties": {
-        "port": {
-          "description": "The backend's HTTP port. Required.",
-          "anyOf": [
-            { "type": "integer", "minimum": 0, "maximum": 65535 },
-            { "type": "string", "pattern": "^[0-9]+$" },
-            { "type": "string", "pattern": "\\$\\{" }
-          ]
-        }
-      }
     },
     "db": {
       "type": ["object", "null"],
@@ -522,6 +516,14 @@
                   "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. Required.",
                   "type": ["string", "number", "boolean"]
                 },
+                "port": {
+                  "description": "The port the backend listens on, on its machine or in its container (backend.url is its public address). Required.",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
                 "config-dir": {
                   "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
                   "type": ["string", "number", "boolean"]
@@ -532,20 +534,6 @@
               "description": "Frontends on another origin allowed to call the API with the session cookie.",
               "type": "array",
               "items": { "type": "string" }
-            },
-            "server": {
-              "type": ["object", "null"],
-              "additionalProperties": false,
-              "properties": {
-                "port": {
-                  "description": "The backend's HTTP port. Required.",
-                  "anyOf": [
-                    { "type": "integer", "minimum": 0, "maximum": 65535 },
-                    { "type": "string", "pattern": "^[0-9]+$" },
-                    { "type": "string", "pattern": "\\$\\{" }
-                  ]
-                }
-              }
             },
             "db": {
               "type": ["object", "null"],
@@ -1084,6 +1072,14 @@
                 "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. Required.",
                 "type": ["string", "number", "boolean"]
               },
+              "port": {
+                "description": "The port the backend listens on, on its machine or in its container (backend.url is its public address). Required.",
+                "anyOf": [
+                  { "type": "integer", "minimum": 0, "maximum": 65535 },
+                  { "type": "string", "pattern": "^[0-9]+$" },
+                  { "type": "string", "pattern": "\\$\\{" }
+                ]
+              },
               "config-dir": {
                 "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
                 "type": ["string", "number", "boolean"]
@@ -1094,20 +1090,6 @@
             "description": "Frontends on another origin allowed to call the API with the session cookie.",
             "type": "array",
             "items": { "type": "string" }
-          },
-          "server": {
-            "type": ["object", "null"],
-            "additionalProperties": false,
-            "properties": {
-              "port": {
-                "description": "The backend's HTTP port. Required.",
-                "anyOf": [
-                  { "type": "integer", "minimum": 0, "maximum": 65535 },
-                  { "type": "string", "pattern": "^[0-9]+$" },
-                  { "type": "string", "pattern": "\\$\\{" }
-                ]
-              }
-            }
           },
           "db": {
             "type": ["object", "null"],
