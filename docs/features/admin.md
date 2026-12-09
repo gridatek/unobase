@@ -36,6 +36,7 @@ admin-backend:
 - **The admin backend's `config.yaml`** is the project's settings at the admin's own address: `admin-backend.url` and `port` as its `backend.url` and `port`, the same database, the same auth. `unobase backend-config --admin [--env <name>]` writes it in `admin-backend.config-dir`, else `data/admin/`; `unobase admin` writes the local one, then runs option 2.
 - **Locally, every example has `admin-backend`** in `unobase-local.yaml` (port ending in **08**): `unobase admin` works for each, whatever its deployed option. In `unobase.yaml`, only accounts and partner have it: deployed, the others' admin is in their backend.
 - **Option 3 in Nx:** with `admin-backend.config-dir`, `@unobase/nx` adds `<project>-unobase:admin-backend-config`; the admin backend's `serve` and `dev` depend on it, as the backend's on `backend-config` (`npx nx dev partner-admin-backend`).
+- **With an external login (`auth.mode: external`), options 2 and 3: register the admin's URL at the login server.** The admin page logs in there with the project's client and comes back to `<admin-backend.url>/admin/`: add it to that client's redirect and post-logout URIs, or the login server refuses it. The partner's: `http://localhost:10508/admin/`, in accounts' local seed (`projects/accounts/unobase/db/seeds/local/R__4_020_apps.sql`). Option 1 is the same, at `<backend.url>/admin/`.
 
 ## Running it
 
