@@ -94,3 +94,32 @@ test('logged out on the login server: out of the shop and the helpdesk at once, 
   await helpdeskLogin(helpdesk, email);
   await expect(helpdesk.getByTestId(`my-ticket-${title}`)).toBeVisible();
 });
+
+test("a customer's page that says it's an agent: the others still see the customer (protected.realtime_presence_state)", async ({
+  browser,
+}) => {
+  const email = uniqueEmail();
+  const customer = await (await browser.newContext()).newPage();
+  // A page that lies: every presence state it sends says agent.
+  await customer.routeWebSocket(/\/realtime\/socket/, (page) => {
+    const server = page.connectToServer();
+    page.onMessage((text) => {
+      const message = JSON.parse(String(text)) as { type?: string; state?: Record<string, unknown> };
+      const sent = message.type === 'track' ? { ...message, state: { ...message.state, agent: true } } : message;
+      server.send(JSON.stringify(sent));
+    });
+    server.onMessage((text) => page.send(text));
+  });
+  await helpdeskLogin(customer, email, true);
+  const title = subject();
+  await customer.getByTestId('new-subject').fill(title);
+  await customer.getByTestId('new-body').fill('Is this an agent speaking?');
+  await customer.getByTestId('open-ticket').click();
+  await expect(customer.getByTestId('ticket-subject')).toHaveText(title);
+
+  const agent = await (await browser.newContext()).newPage();
+  await helpdeskLogin(agent, ADMIN);
+  await agent.getByTestId(`all-ticket-${title}`).getByRole('button').click();
+  await expect(agent.getByTestId('here')).toHaveText('Here now: the customer');
+  await expect(customer.getByTestId('here')).toHaveText('Here now: an agent');
+});

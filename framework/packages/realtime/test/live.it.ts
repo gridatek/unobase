@@ -394,3 +394,78 @@ test('presence: members not refreshed for a while are removed and announced; liv
   await server.live.refreshPresence();
   assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });
+
+test("presence: protected.realtime_presence_state, run as the user, checks the state: it may change or refuse it", async () => {
+  await allowRooms();
+  // A hook for these rooms only: `agent` is the user's role, not what the page says; `refuse` is refused (null).
+  await database.owner.unsafe(`
+    CREATE FUNCTION protected.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
+    LANGUAGE sql STABLE AS $$
+      SELECT CASE
+        WHEN channel NOT LIKE 'room:test-checked-%' THEN state
+        WHEN state ? 'refuse' THEN NULL
+        ELSE state || jsonb_build_object('agent', ub_auth.has_role('agent'), 'user', ub_auth.user_id())
+      END
+    $$`);
+  try {
+    const channel = `room:test-checked-${randomUUID()}`;
+    const alice = await signup();
+    const bob = await signup();
+    const a = await connect(alice, [channel]);
+    const b = await connect(bob, [channel], other);
+
+    // The page says it's an agent: the backend stores and announces what the hook returned.
+    a.send({ type: 'track', channel, state: { name: 'Alice', agent: true } });
+    const checked = { name: 'Alice', agent: false, user: alice.id };
+    assert.deepEqual((await a.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
+    assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
+
+    // Null: refused, as an error to that socket only; its state before stays.
+    a.send({ type: 'track', channel, state: { refuse: true }, ref: 'r1' });
+    const refused = await a.next();
+    assert.equal(refused.code, 'presence_forbidden');
+    assert.equal(refused.ref, 'r1');
+    const [row] = await database.owner`SELECT state FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
+    assert.deepEqual(row!.state, checked);
+
+    // Added back by the refresh: with the checked state, not the page's.
+    await database.owner`DELETE FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
+    await server.live.refreshPresence();
+    assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
+  } finally {
+    await database.owner.unsafe('DROP FUNCTION protected.realtime_presence_state(text, jsonb)');
+  }
+});
+
+test('presence: a hook that fails refuses the state, never lets the page say what it wants', async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const a = await connect(alice, [channel]);
+  a.send({ type: 'track', channel, state: { name: 'Alice' } });
+  await a.next();
+  const broken = [
+    // A function the hook calls doesn't exist (a typo): 42883, like a missing hook.
+    `CREATE FUNCTION protected.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
+     LANGUAGE sql STABLE AS $$ SELECT state || jsonb_build_object('agent', ub_auth.has_rolle('agent')) $$`,
+    // Another signature (json, not jsonb): not the hook the backend calls.
+    `CREATE FUNCTION protected.realtime_presence_state(channel text, state json) RETURNS json
+     LANGUAGE sql STABLE AS $$ SELECT state $$`,
+  ];
+  for (const hook of broken) {
+    // One transaction: the owner's pool has 2 connections, and the setting must hold for this CREATE, and only for it.
+    await database.owner.begin(async (sql) => {
+      await sql.unsafe('SET LOCAL check_function_bodies = off');
+      await sql.unsafe(hook);
+    });
+    try {
+      a.send({ type: 'track', channel, state: { name: 'Alice', agent: true } });
+      assert.equal((await a.next()).type, 'error', hook);
+      const [row] = await database.owner`SELECT state FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
+      assert.deepEqual(row!.state, { name: 'Alice' }, hook);
+    } finally {
+      await database.owner.unsafe('DROP FUNCTION IF EXISTS protected.realtime_presence_state(text, jsonb)');
+      await database.owner.unsafe('DROP FUNCTION IF EXISTS protected.realtime_presence_state(text, json)');
+    }
+  }
+});

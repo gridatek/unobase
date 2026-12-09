@@ -160,6 +160,15 @@ Who is in a channel right now ("online", "viewing this document"), with a small 
 - **Members are connections that tracked:** `track` (in a joined channel) adds the connection, or replaces its state; `untrack`, `leave` and closing remove it. The key of a member is its connection id (`ready.connection`): a user with two tabs is two members, grouped by `user` if needed.
 - **`joined` carries the members** at that moment; then each change comes as a `presence` message to every connection in the channel, on every instance, the one that tracked included (that's the confirmation: `track` has no other answer). A client applies `leaves` then `joins` by key; the same key in `joins` replaces the state.
 - **State:** any JSON of at most 4 KB, like a broadcast payload. Tracking counts in the rate limit.
+- **Checked state:** the state is what the page sends, unless the project writes `protected.realtime_presence_state(channel, state)`. Run as the user at each `track`, it returns the state to store and announce, so it can replace what the page says with checked facts (`ub_auth.has_role('agent')`, a name read from a table); `null` refuses it (`presence_forbidden`, the member's state before stays). A hook that fails, such as one calling a function that doesn't exist or written with other arguments, refuses it too (`internal_error`, and the backend logs why): the page's state is never taken as sent while the hook exists. Its result is at most 4 KB too. Without it, nothing tells a member's state from what any page could send: only its `user` is checked.
+
+```sql
+-- unobase/db/functions/R__…_realtime_presence_state.sql: "an agent is here" is the role, not the page's word
+CREATE OR REPLACE FUNCTION protected.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+    SELECT state || jsonb_build_object('agent', ub_auth.has_role('agent'))
+$$;
+```
 - **Stored in `ub_realtime.presence`** (channel, connection, user, state, last seen), so a joining connection gets the members of every instance, and SQL can read who is online.
 - **No ghosts:** each instance refreshes the last seen of its members every 20 seconds; any instance removes members not seen for 60 seconds (a backend that crashed, or lost the database) and announces them as leaves. A member removed that way while its connection is still alive is added back (and announced) at its instance's next refresh. A backend that stops removes its members first.
 - **Rechecks:** a connection that loses a channel (authorization, session) leaves its presence there too.
@@ -208,6 +217,7 @@ Realtime adds a `ub_realtime` schema to each project's database (a migration of 
 | `ub_realtime.presence` | Live channel presence: channel, connection id, user, state, last seen |
 | `ub_realtime.publish()`, `ub_realtime.notify_user()` | Publish an event from SQL (`SECURITY DEFINER`) |
 | `protected.realtime_authorize()` | Written by the project: who may subscribe to which channel |
+| `protected.realtime_presence_state()` | Written by the project, if it wants: the presence state to store, from what the page sent, or `null` to refuse it |
 
 In the framework's SQL: `framework/packages/core/sql/migrations/V4__create_realtime.sql` (tables) and `framework/packages/core/sql/functions/R__1_015_realtime_publish.sql` (publishing). In the demo's `unobase/db/functions/`: `R__1_060_realtime_authorize.sql` (`project:<id>` for the projects I can see, and `room:lobby`, a live chat room for every logged-in user) and `R__1_070_projects_realtime.sql` (triggers: `project_created` and `project_deleted` to the owner, `project_deleted` to `project:<id>`). The `afterMigrate` callback reserves the schema to the application account, like `ub_auth` and `ub_storage`. Tests: `framework/packages/realtime/test/realtime-sql.it.ts`.
 
