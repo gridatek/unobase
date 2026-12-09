@@ -13,7 +13,7 @@ See also: [development-and-testing.md](../contributing/development-and-testing.m
 
 ## Starting a project
 
-**`unobase init`, in your repository, makes its `unobase/` folder**, as `supabase init` makes `supabase/` (decided 2026-12-08). Your backend and your frontend are yours, in your stack: the backend uses `@unobase/core` and the pieces it needs, through the adapter of its framework ([backend.md](backend.md)); the frontend calls the API with the [client](client.md). The CLI generates neither.
+**`unobase init` fills your project's Unobase folder**, `unobase/`, which you make first in your repository (`mkdir unobase && cd unobase`), as `supabase init` makes `supabase/` (decided 2026-12-08). Your backend and your frontend are yours, in your stack: the backend uses `@unobase/core` and the pieces it needs, through the adapter of its framework ([backend.md](backend.md)); the frontend calls the API with the [client](client.md). The CLI generates neither.
 
 ```bash
 npm install -D @unobase/cli                 # in your repository

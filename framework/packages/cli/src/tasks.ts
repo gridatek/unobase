@@ -54,7 +54,7 @@ export const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml'
 export function composeCommand(
   project: Project,
   frameworkSql: string,
-): { args: string[]; env: Record<string, string> } {
+): { args: string[]; cwd: string; env: Record<string, string> } {
   const files = [FRAMEWORK_COMPOSE, ...['compose.yaml', 'compose.override.yaml'].map((f) => join(project.unobase, f))];
   return {
     args: [
@@ -65,6 +65,8 @@ export function composeCommand(
       project.unobase,
       ...files.filter((f, i) => i === 0 || existsSync(f)).flatMap((f) => ['--file', f]),
     ],
+    // Where Docker runs: unobase/, where the commands run (the paths of `unobase compose`'s arguments).
+    cwd: project.unobase,
     env: {
       ...project.env,
       ...composeSettings(project.config, project.env),
@@ -83,7 +85,7 @@ const compose = (project: Project, ...args: string[]) => {
 export function composeAny(project: Project, args: string[]): number {
   const command = composeCommand(project, frameworkSql());
   const result = spawnSync('docker', [...command.args, ...args], {
-    cwd: project.dir,
+    cwd: command.cwd,
     stdio: 'inherit',
     env: { ...process.env, ...command.env },
   });
