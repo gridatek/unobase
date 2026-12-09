@@ -106,6 +106,8 @@
     "@unobase/client": "*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "highlight.js": "^11.12.0",
+    "marked": "^18.4.1",
     "package-manager-detector": "^1.10.0",
     "qrcode": "^1.5.4",
     "shadcn": "^4.24.1",

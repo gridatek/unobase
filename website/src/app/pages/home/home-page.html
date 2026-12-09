@@ -1,5 +1,5 @@
 <main>
-  <section class="mx-auto flex max-w-6xl flex-wrap items-center gap-14 px-6 pt-22 pb-18">
+  <section class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-6 pt-22 pb-18">
     <div class="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
       <span class="text-muted-foreground self-start rounded-full border px-3 py-1 text-[13px]">
         0.6 on npm · MIT · not 1.0 yet
@@ -12,8 +12,10 @@
         background jobs and email already there. Your backend stays yours.
       </p>
       <div class="flex flex-wrap gap-3">
-        <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [href]="links.getStarted"> Get started </a>
-        <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [href]="links.docs">Read the docs</a>
+        <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [routerLink]="links.getStarted">
+          Get started
+        </a>
+        <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [routerLink]="links.docs">Read the docs</a>
       </div>
       <code class="bg-muted text-muted-foreground self-start rounded-lg border px-3.5 py-2.5 font-mono text-sm">
         npm install -D &#64;unobase/cli &amp;&amp; npx unobase init
@@ -40,7 +42,7 @@ $$;</pre>
   </section>
 
   <section class="bg-muted/40 border-y">
-    <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-20">
+    <div class="mx-auto flex max-w-7xl flex-col gap-10 px-6 py-20">
       <div class="flex max-w-2xl flex-col gap-2">
         <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">
           From an empty folder to an API in three steps
@@ -85,7 +87,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
     </div>
   </section>
 
-  <section class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-22">
+  <section class="mx-auto flex max-w-7xl flex-col gap-10 px-6 py-22">
     <div class="flex max-w-2xl flex-col gap-2">
       <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Everything an app needs, already there</h2>
       <p class="text-muted-foreground m-0 text-[17px]">
@@ -115,7 +117,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
   </section>
 
   <section class="bg-muted/40 border-y">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-14 px-6 py-22">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-6 py-22">
       <div class="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
         <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Your backend stays yours</h2>
         <p class="text-muted-foreground m-0 text-[17px]">
@@ -143,7 +145,7 @@ app.get(<span class="str">'/custom/report'</span>, report); <span class="cm">// 
     </div>
   </section>
 
-  <section class="mx-auto grid max-w-6xl grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5 px-6 py-22">
+  <section class="mx-auto grid max-w-7xl grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5 px-6 py-22">
     <div class="flex flex-col gap-3 rounded-xl border p-7">
       <h3 class="m-0 text-[22px] font-semibold tracking-tight">Fits your monorepo</h3>
       <p class="text-muted-foreground m-0 text-[15px]">
@@ -161,21 +163,23 @@ npx nx g &#64;unobase/nx:project apps/shop</pre>
       </p>
       <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1.5 p-0 text-[15px]">
         @for (guide of guides; track guide.href) {
-        <li><a scLink [href]="guide.href">{{ guide.label }}</a></li>
+        <li><a scLink [routerLink]="guide.href">{{ guide.label }}</a></li>
         }
       </ul>
     </div>
   </section>
 
   <section class="border-t">
-    <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-6 py-22 text-center">
+    <div class="mx-auto flex max-w-7xl flex-col items-center gap-5 px-6 py-22 text-center">
       <app-logo [size]="56" />
       <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight md:text-[40px]">
         One project, one database, one command.
       </h2>
       <p class="text-muted-foreground m-0 text-[17px]">You need Node 26 and Docker.</p>
       <div class="flex flex-wrap justify-center gap-3">
-        <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [href]="links.getStarted"> Get started </a>
+        <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [routerLink]="links.getStarted">
+          Get started
+        </a>
         <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [href]="links.github">Star on GitHub</a>
       </div>
     </div>

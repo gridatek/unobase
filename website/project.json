@@ -4,11 +4,16 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "website/src",
-  "tags": ["scope:website", "type:website"],
+  "tags": [
+    "scope:website",
+    "type:website"
+  ],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
-      "outputs": ["{options.outputPath}"],
+      "outputs": [
+        "{options.outputPath}"
+      ],
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/website",
@@ -20,7 +25,12 @@
             "input": "website/public"
           }
         ],
-        "styles": ["website/src/styles.css"],
+        "styles": [
+          "website/src/styles.css"
+        ],
+        "loader": {
+          ".md": "text"
+        },
         "server": "website/src/main.server.ts",
         "outputMode": "static"
       },
@@ -71,7 +81,9 @@
       "readyWhen": {
         "signal": true
       },
-      "dependsOn": ["build"],
+      "dependsOn": [
+        "build"
+      ],
       "executor": "@nx/web:file-server",
       "options": {
         "buildTarget": "website:build",
