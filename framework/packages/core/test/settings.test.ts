@@ -397,6 +397,8 @@ test("an environment's settings: unobase.yaml with its own file on top (what bac
   try {
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'staging'), { recursive: true });
     const file = join(dir, 'unobase', 'unobase.yaml');
+    /** A server's volume: an absolute folder, elsewhere. */
+    const volume = join(tmpdir(), 'shop-storage');
     // Every value written, in both: the same, but what differs.
     const block = (
       name: string,
@@ -460,7 +462,9 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
         .split('\n')
         .slice(1)
         .map((line) => line.slice(4))
-        .join('\n'),
+        .join('\n')
+        // An absolute folder, as a server's volume: as written.
+        .replace('path: data/storage', `path: ${volume.replaceAll('\\', '/')}`),
     );
     // The backend never reads unobase.yaml: the CLI writes it a config.yaml.
     const settings = (env: Record<string, string>) => environmentSettings(readProjectFile(file), env['UB_ENV'] || 'local', env);
@@ -485,6 +489,7 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
       UB_DEV_MODE: 'true',
     });
     assert.equal(deployed.db.host, 'db.example.com');
+    assert.equal(deployed.storage.local.path, volume);
     assert.equal(deployed.db.password, 'secret');
     assert.equal(deployed.auth.twoFactor, null, "local's settings are local's only");
     assert.deepEqual(

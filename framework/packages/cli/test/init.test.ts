@@ -59,6 +59,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // unobase/ only: no backend, no frontend, no package.json; the builder's stack is theirs.
   assert.deepEqual(readdirSync(join(root, 'projects/shop')), ['unobase']);
   assert.deepEqual(readdirSync(join(root, 'projects/shop/unobase')).sort(), [
+    '.gitignore',
     'db',
     'unobase-local.yaml',
     'unobase.yaml',
@@ -144,6 +145,9 @@ test("init in the builder's repository: its name from package.json, the schemas 
       /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
     );
     assert.equal(loadProject(dir).config.project, 'invoice-app');
+    // What the commands write on this machine stays out of Git: the uploaded files (data/storage), the admin's and
+    // api-types' config.yaml (data/admin, data/api-types).
+    assert.equal(readFileSync(join(dir, 'unobase', '.gitignore'), 'utf8').split('\n').filter((l) => !l.startsWith('#')).join('').trim(), 'data/');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

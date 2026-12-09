@@ -422,6 +422,11 @@ jobs:
           curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           curl -fsS $base/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
+          # A file, where unobase.yaml's storage.local.path says (data/storage) from its folder, as backend-config wrote
+          # it in the backend's config.yaml: not from the folder the backend started in (backend/).
+          curl -fsS -X POST $base/storage/files -H "Authorization: Bearer $token" -F 'file=@README.md;type=text/plain' | jq -e '.id'
+          test -n "$(find projects/ci-app/unobase/data/storage -type f)"
+          test ! -e projects/ci-app/backend/data
           # The builder's own route, behind the access rule.
           curl -fsS $base/custom/hello -H "Authorization: Bearer $token" | jq -e '.hello == "first@example.com"'
           test "$(curl -s -o /dev/null -w '%{http_code}' $base/custom/hello)" = 401

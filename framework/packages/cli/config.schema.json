@@ -390,7 +390,7 @@
           "additionalProperties": false,
           "properties": {
             "path": {
-              "description": "The folder of the files. Required when storage.type is local.",
+              "description": "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
               "type": ["string", "number", "boolean"]
             }
           }
@@ -924,7 +924,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "path": {
-                      "description": "The folder of the files. Required when storage.type is local.",
+                      "description": "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
                       "type": ["string", "number", "boolean"]
                     }
                   }
@@ -1483,7 +1483,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "path": {
-                    "description": "The folder of the files. Required when storage.type is local.",
+                    "description": "The folder of the files. Relative: from unobase.yaml's folder (unobase backend-config writes it so). Required when storage.type is local.",
                     "type": ["string", "number", "boolean"]
                   }
                 }

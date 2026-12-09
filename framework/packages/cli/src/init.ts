@@ -144,6 +144,8 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
   ).replaceAll('\\', '/');
   const files: Record<string, string> = {
     ...configFiles(project, schemas),
+    // What the commands write on this machine: the uploaded files, the admin's and api-types' config.yaml.
+    '.gitignore': '# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n',
     'db/migrations/.gitkeep': '',
     'db/functions/.gitkeep': '',
     'db/policies/.gitkeep': '',
@@ -212,7 +214,7 @@ storage:
   type: local                  # or s3 (storage.s3: endpoint, region, bucket, public-bucket, keys)
   max-file-size-mb: 10
   local:
-    path: data/storage
+    path: data/storage           # from this folder: unobase/data/storage (keep data/ out of Git)
 realtime:
   retention-hours: 24          # events kept for clients to resume
 jobs:
