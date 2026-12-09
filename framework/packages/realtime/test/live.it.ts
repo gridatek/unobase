@@ -436,3 +436,33 @@ test("presence: protected.realtime_presence_state, run as the user, checks the s
     await database.owner.unsafe('DROP FUNCTION protected.realtime_presence_state(text, jsonb)');
   }
 });
+
+test('presence: a hook that fails refuses the state, never lets the page say what it wants', async () => {
+  await allowRooms();
+  const channel = room();
+  const alice = await signup();
+  const a = await connect(alice, [channel]);
+  a.send({ type: 'track', channel, state: { name: 'Alice' } });
+  await a.next();
+  const broken = [
+    // A function the hook calls doesn't exist (a typo): 42883, like a missing hook.
+    `CREATE FUNCTION protected.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
+     LANGUAGE sql STABLE AS $$ SELECT state || jsonb_build_object('agent', ub_auth.has_rolle('agent')) $$`,
+    // Another signature (json, not jsonb): not the hook the backend calls.
+    `CREATE FUNCTION protected.realtime_presence_state(channel text, state json) RETURNS json
+     LANGUAGE sql STABLE AS $$ SELECT state $$`,
+  ];
+  for (const hook of broken) {
+    await database.owner.unsafe('SET check_function_bodies = off');
+    await database.owner.unsafe(hook);
+    try {
+      a.send({ type: 'track', channel, state: { name: 'Alice', agent: true } });
+      assert.equal((await a.next()).type, 'error', hook);
+      const [row] = await database.owner`SELECT state FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
+      assert.deepEqual(row!.state, { name: 'Alice' }, hook);
+    } finally {
+      await database.owner.unsafe('DROP FUNCTION IF EXISTS protected.realtime_presence_state(text, jsonb)');
+      await database.owner.unsafe('DROP FUNCTION IF EXISTS protected.realtime_presence_state(text, json)');
+    }
+  }
+});
