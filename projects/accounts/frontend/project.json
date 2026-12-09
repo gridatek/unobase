@@ -7,7 +7,7 @@
   "tags": ["project:accounts", "type:frontend"],
   "targets": {
     "build": {
-      "dependsOn": [{ "projects": ["accounts-unobase"], "target": "frontend-config" }],
+      "dependsOn": ["^build", { "projects": ["accounts-unobase"], "target": "frontend-config" }],
       "executor": "@angular/build:application",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
@@ -47,7 +47,7 @@
       }
     },
     "serve": {
-      "dependsOn": [{ "projects": ["accounts-unobase"], "target": "frontend-config" }],
+      "dependsOn": ["^build", { "projects": ["accounts-unobase"], "target": "frontend-config" }],
       "continuous": true,
       "readyWhen": {
         "signal": true
