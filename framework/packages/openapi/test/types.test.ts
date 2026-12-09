@@ -275,3 +275,24 @@ test('a project schema with the TypeScript name of a row type is refused', () =>
     /Schema "Thing" of the project spec has the same TypeScript name as the row type protected\.things/,
   );
 });
+
+test("a project's own users table keeps User; the framework's User is imported as UnobaseUser", () => {
+  const usersTable = {
+    paths: {
+      ...fn('members', { properties: {} }, { type: 'array', items: ref('protected.users') }),
+      ...fn('me', { properties: {} }, ref('User')),
+    },
+    components: {
+      schemas: {
+        User: { type: 'object' },
+        'protected.users': { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      },
+    },
+  } as unknown as ApiDocument;
+  const source = generateApiTypes(usersTable, { name: 'Fns', command: 'x' });
+
+  assert.match(source, /\nimport type \{ User as UnobaseUser \} from '@unobase\/client';\n/);
+  assert.match(source, /\nexport interface User \{\n {2}id: string;\n\}/);
+  assert.ok(source.includes('  members: { args: {}; returns: User[] };'), source);
+  assert.ok(source.includes('  me: { args: {}; returns: UnobaseUser };'), source);
+});
