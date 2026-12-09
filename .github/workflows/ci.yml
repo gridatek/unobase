@@ -140,7 +140,7 @@ jobs:
           npx nx build demo-frontend
           # This run's settings, in this machine's unobase-local.yaml: the storage, the frontend's addresses, and
           # Keycloak as the login provider ("Continue with Keycloak").
-          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend-url=$E2E_BACKEND_URL \
+          node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend.url=$E2E_BACKEND_URL \
             storage.public-url=$E2E_STORAGE_URL auth.providers.oidc.issuer=http://localhost:10107/realms/demo \
             auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
             auth.providers.oidc.name=Keycloak
@@ -443,10 +443,11 @@ jobs:
         run: |
           set -euo pipefail
           # Its own port: server.port a ${NAME} of the project's, the first backend's by default; the rest is the
-          # project's configuration, from unobase.yaml (it reads it, as nx serve does).
+          # project's configuration, from unobase.yaml, in the config.yaml backend-config writes (the backend reads it).
           main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
           node tools/set-local.ts projects/ci-app "server.port=\${CI_APP_BACKEND_PORT:$main}"
           port=$(( main + 50 ))
+          (cd projects/ci-app/unobase && npx unobase backend-config)
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"

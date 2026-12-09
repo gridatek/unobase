@@ -31,7 +31,7 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    import { Hono } from 'hono';
 
    const backend = await createBackend({
-     config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'), // the project's settings
+     config: resolve(import.meta.dirname, '../config.yaml'), // its settings, written by unobase backend-config
      pieces: [auth(), rpc()],
    });
    const app = new Hono();
@@ -40,7 +40,18 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    await serve(app, backend);
    ```
 
-3. **Run it**, after `unobase up`: `UB_DEV_MODE=true node --watch src/main.ts`. It reads its settings itself, `unobase.yaml` with this machine's `unobase-local.yaml` on top ([configuration.md](configuration.md#who-reads-it)), and listens on `server.port`.
+3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `UB_DEV_MODE=true node --watch src/main.ts`. It listens on `server.port`.
+
+### Its settings: `config.yaml`
+
+The backend never reads `unobase.yaml`: pointed at it, it stops and says to run `unobase backend-config`. The CLI reads `unobase.yaml` and writes the backend its own file, in the folder `backend.config-dir` names (`unobase init` writes `../backend`):
+
+```yaml
+backend:
+  config-dir: ../backend
+```
+
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. The backend reads it with `config: resolve(import.meta.dirname, '../config.yaml')`, filling the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. A backend started this way doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
 - **Your endpoints' spec**, `openapi.yaml`: `defaults: { UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` ([Custom endpoints](#custom-endpoints)).
@@ -79,11 +90,11 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the project's `unobase.yaml` ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
+The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the `config.yaml` that `unobase backend-config` writes from the project's `unobase.yaml` ([Its settings](#its-settings-configyaml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
 
 ```ts
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
+  config: resolve(import.meta.dirname, '../config.yaml'),
   pieces: [auth(), rpc() /* … */],
 });
 const { db } = backend;

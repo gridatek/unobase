@@ -64,7 +64,8 @@ project: shop
 
 frontend:
   url: https://shop.company.com
-backend-url: https://shop.company.com
+backend:
+  url: https://shop.company.com
 server:
   port: ${PORT:8080}              # a default, in the file: the platform's PORT, else 8080
 db:
@@ -92,7 +93,8 @@ auth:
 # unobase-local.yaml: on top of unobase.yaml
 frontend:
   url: http://localhost:10300
-backend-url: http://localhost:10300
+backend:
+  url: http://localhost:10300
 server:
   port: 10301
 db:
@@ -142,13 +144,14 @@ auth:
 
 ### Who reads it
 
-**The backend reads the file itself**, at startup: `createBackend({ config })` in its `src/main.ts` names it, the project's `db/` next to it. Then it takes the environment `UB_ENV` names and the `${…}`. A required setting that is missing stops it, naming the key.
+**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept ([backend.md](backend.md#its-settings-configyaml)). `createBackend({ config })` in its `src/main.ts` names that file; at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
 
 | Where | How it gets the settings |
 |---|---|
-| Your backend (`nx run <project>-backend:serve`, `nx dev`), `unobase admin`, CI (`tools/start-backend.sh`) | The backend reads the file: `local`, in dev mode (but CI's) |
+| Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
+| `unobase admin` | It writes the admin backend its own `config.yaml` (in `data/admin/`, its port `services.admin`) |
 | Docker Compose (the services) | The command gives it the local values as variables |
-| A server, a platform | The backend reads the file shipped with it, `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
+| A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
 **`unobase config --env production`** shows an environment as the backend reads it, the variables its deployment provides at the end (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server. So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 
@@ -173,7 +176,8 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
 | `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
-| `backend-url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
+| `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
+| `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
 | `server.port` | Yes | The backend's HTTP port. From 0 to 65535. |
 | `db.host` | Yes | The database server's host. |

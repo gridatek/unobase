@@ -19,7 +19,7 @@
  * The catalog below lists every setting: the backend reads them, the editor schema and the docs come from it.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
@@ -110,10 +110,15 @@ export const SETTINGS: readonly Setting[] = [
     "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
   ),
   s(
-    'backend-url',
+    'backend.url',
     'string',
     "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths.",
     ALWAYS,
+  ),
+  s(
+    'backend.config-dir',
+    'string',
+    "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
   ),
   s('cors-origins', 'list', 'Frontends on another origin allowed to call the API with the session cookie.'),
   s('server.port', 'integer', "The backend's HTTP port.", { ...ALWAYS, ...PORT }),
@@ -402,8 +407,6 @@ export function checkProjectFile(
   for (const [key, value] of Object.entries(data)) {
     if (key === 'ports') {
       fail('ports: each port is written in the local environment now (server.port, db.port, services…)');
-    } else if (key === 'backend') {
-      fail('backend: no longer a key (unobase dev is gone: your backend runs on its own), remove it');
     } else if (!known.includes(key)) {
       settings[key] = value;
     }
@@ -490,6 +493,9 @@ const SECTIONS = new Set(
  * An environment's block as variables (by the rule), its values as written; each unknown key, or value of the wrong
  * shape, a problem (relative to the block). A key written empty is `cleared`: unset, even if unobase.yaml sets it.
  */
+/** Settings renamed before 1.0: their key now. */
+const MOVED: Record<string, string> = { 'app-url': 'frontend.url', 'backend-url': 'backend.url' };
+
 function flatten(block: Record<string, unknown>): {
   variables: Record<string, string>;
   cleared: string[];
@@ -528,8 +534,10 @@ function flatten(block: Record<string, unknown>): {
       return;
     }
     // Moved before 1.0: where it is now.
-    if (path === 'app-url') {
-      problems.push(`${path}: now frontend.url (frontend: ${sectionKeys('frontend').join(', ')})`);
+    const moved = MOVED[path];
+    if (moved) {
+      const section = moved.split('.')[0]!;
+      problems.push(`${path}: now ${moved} (${section}: ${sectionKeys(section).join(', ')})`);
       return;
     }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
@@ -627,6 +635,37 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
  * local by default; its own file next to it), `${…}` taken from `env`, and where the SQL is (the db/ folder next to
  * the file).
  */
+/** The backend's own file, written by unobase backend-config: one environment's settings, without unobase.yaml's keys. */
+const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
+const PROJECT_FILE = /^unobase\.ya?ml$/;
+
+/**
+ * config.yaml's settings: checked as an environment's block, `${…}` taken from `env`, a relative storage folder from
+ * the file's folder. No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate
+ * keeps it current), and UB_ENV says the environment, as with unobase.yaml.
+ */
+function configFileSettings(path: string, env: Env): Record<string, string> {
+  let data: unknown;
+  try {
+    data = parseProjectText(readFileSync(path, 'utf8'));
+  } catch (e) {
+    throw new ConfigError([`${path}: ${(e as Error).message}`]);
+  }
+  if (!isMap(data)) throw new ConfigError([`${path}: must be a map of settings (frontend, db, auth…)`]);
+  const { variables, problems } = flatten(data);
+  if (problems.length > 0) throw new ConfigError(problems.map((problem) => `${path}: ${problem}`));
+  const missing: string[] = [];
+  for (const [variable, value] of Object.entries(variables)) {
+    const resolved = resolvePlaceholders(value, env);
+    variables[variable] = resolved.value;
+    for (const ref of resolved.missing) missing.push(`${label(variable)}: \${${ref}} is not set (${path})`);
+  }
+  if (missing.length > 0) throw new ConfigError(missing);
+  const storage = variables['UB_STORAGE_LOCAL_PATH'];
+  if (storage) variables['UB_STORAGE_LOCAL_PATH'] = resolve(dirname(path), storage);
+  return variables;
+}
+
 /** The only variables the framework reads from the environment, besides the files' `${…}`. */
 export const RUNTIME_VARIABLES = ['UB_ENV', 'UB_DEV_MODE'] as const;
 
@@ -640,10 +679,17 @@ export function runtimeVariables(env: Env): Record<string, string> {
   return variables;
 }
 
+/**
+ * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
+ * environment's, its `${…}` from `env`. The backend never reads unobase.yaml: the CLI does, and writes it this file.
+ */
 export function fileSettings(path: string, env: Env): Record<string, string> {
-  const project = readProjectFile(path);
-  const environment = env['UB_ENV'] || 'local';
-  return { ...environmentVariables(project, environment, env), UB_DB_LOCATION: join(dirname(path), 'db') };
+  const name = basename(path);
+  if (BACKEND_CONFIG_FILE.test(name)) return configFileSettings(path, env);
+  const what = PROJECT_FILE.test(name) ? 'never unobase.yaml' : `not ${name}`;
+  throw new ConfigError([
+    `${path}: the backend reads its own config.yaml, ${what}: run npx unobase backend-config in the Unobase folder (--env <name> for a deployment), then point config: at the config.yaml it writes`,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

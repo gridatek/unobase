@@ -33,8 +33,10 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   const shop = found['apps/shop/unobase'];
   assert.equal(shop.name, 'shop-unobase');
   assert.deepEqual(shop.tags, ['project:shop', 'type:unobase']);
-  assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'admin', 'config']);
+  assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'admin', 'config', 'backend-config']);
   assert.deepEqual(shop.targets.up.options, { command: 'unobase up', cwd: 'apps/shop/unobase' });
+  // The backend reads only the config.yaml it writes: a backend's serve depends on it.
+  assert.equal(shop.targets['backend-config'].options.command, 'unobase backend-config');
   assert.equal(shop.targets['db-reset'].options.command, 'unobase db-reset');
   // The admin keeps running; the others end.
   assert.equal(shop.targets.admin.continuous, true);
@@ -59,6 +61,7 @@ test("api-types and api-types-check when unobase.yaml has api-types' file and na
     'db-reset',
     'admin',
     'config',
+    'backend-config',
     'types',
     'api-types-check',
   ]);

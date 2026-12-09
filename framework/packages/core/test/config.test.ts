@@ -21,7 +21,7 @@ test('every value from the settings: none in the code', () => {
     name: 'demo',
     user: 'demo_app',
     password: 'secret',
-    location: resolve('db'),
+    location: '',
     poolMax: 10,
     ssl: 'disable',
   });
@@ -61,6 +61,12 @@ test("loadConfig: its variables over its defaults (the backend's: UB_ENV and UB_
   assert.equal(config.db.location, resolve('../db'));
 });
 
+test("db/ not given (config.yaml): no location, so neither the seeds folder nor the database is checked", () => {
+  assert.equal(loadConfig(REQUIRED).db.location, '');
+  // A project's own environment can't be checked for its seeds folder either: accepted.
+  assert.equal(loadConfig({ ...REQUIRED, UB_ENV: 'qa-eu' }).environment, 'qa-eu');
+});
+
 test('dev mode: true or false; the session cookie as written, dev mode or not', () => {
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' }).devMode, true);
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'false' }).devMode, false);
@@ -85,7 +91,7 @@ test('only true or false for dev mode, and environments with seeds, are accepted
     assert.equal(loadConfig({ ...REQUIRED, UB_ENV: environment }).environment, environment);
   }
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_DEV_MODE: 'dev', UB_ENV: 'prod' }),
+    () => loadConfig({ ...REQUIRED, UB_DB_LOCATION: 'db', UB_DEV_MODE: 'dev', UB_ENV: 'prod' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -249,7 +255,7 @@ test('every problem is listed at once: each value not given, named (the code has
       assert.deepEqual(e.problems, [
         'storage.type must be local or s3, got: ftp',
         'frontend.url is required',
-        'backend-url is required',
+        'backend.url is required',
         'auth.mode is required',
         'auth.password-login is required',
         'auth.secret is required',
@@ -369,7 +375,7 @@ test('login providers: on when their settings are set, all of them required; pas
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
-        'backend-url must be an http(s) URL without a trailing slash, got: https://api.example.com/',
+        'backend.url must be an http(s) URL without a trailing slash, got: https://api.example.com/',
         'auth.providers.github.client-secret is required',
         'auth.providers.oidc.client-id is required',
         'auth.providers.oidc.client-secret is required',

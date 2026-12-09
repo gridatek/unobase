@@ -1,6 +1,6 @@
 /**
  * `unobase frontend-config` (docs/get-started/cli.md): the frontend's config.json, from the environment's `frontend` and
- * `backend-url` settings, written in `frontend.config-dir` (from the Unobase folder). The frontend reads it at startup
+ * `backend.url` settings, written in `frontend.config-dir` (from the Unobase folder). The frontend reads it at startup
  * (`loadConfig()` of @unobase/client): it never reads unobase.yaml.
  */
 import assert from 'node:assert/strict';
@@ -70,7 +70,7 @@ test("local: config.json in frontend.config-dir, from the Unobase folder; the fr
   assert.equal(written.status, 0, written.stderr);
   const file = join(dir, 'shop', 'frontend', 'public', 'config.json');
   assert.match(written.stdout, /config\.json/);
-  const backend = /^backend-url: (\S+)/m.exec(readFileSync(local, 'utf8'))![1];
+  const backend = /^backend:\n {2}url: (\S+)/m.exec(readFileSync(local, 'utf8'))![1];
   assert.deepEqual(json(file), {
     backendUrl: backend,
     storageUrl: 'http://localhost:10303/shop-public',
@@ -85,7 +85,7 @@ test("another environment: its own values, its ${…} from the variables (named 
   const folder = project('helpdesk');
   const file = join(folder, 'unobase.yaml');
   set(file, ['frontend', 'config-dir'], '../dist/production');
-  set(file, ['backend-url'], '${API_URL}');
+  set(file, ['backend', 'url'], '${API_URL}');
   const missing = unobase(folder, ['frontend-config', '--env', 'production']);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /API_URL/);

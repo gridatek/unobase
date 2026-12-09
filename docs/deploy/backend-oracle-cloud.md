@@ -69,13 +69,14 @@ volumes:
 
 `/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
 
-The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../get-started/configuration.md)), committed and part of the image; what this server provides comes as `${NAME}`:
+The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../get-started/configuration.md)), committed; the workflow writes them into the backend's `config.yaml` (`unobase backend-config --env production`, [step 4](#4-build-and-deploy-from-github-actions)), part of the image. What this server provides comes as `${NAME}`:
 
 ```yaml
 # unobase/unobase.yaml
 frontend:
   url: https://app.example.com
-backend-url: https://api.example.com
+backend:
+  url: https://api.example.com
 cors-origins: [https://app.example.com]
 auth:
   secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
@@ -156,6 +157,15 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
       packages: write
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+      # The settings the backend reads (backend/config.yaml), production's, ${…} kept: no secret in the image.
+      - name: Write the backend's config.yaml
+        run: |
+          npm ci
+          cd unobase
+          npx unobase backend-config --env production
       - name: Build and push the image
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -175,8 +185,8 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
             'cd /opt/myapp && docker compose pull backend && docker compose up -d --wait backend'
 ```
 
-- **The Dockerfile** is the backend's own (`backend/Dockerfile`), built from the project's folder. Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend/Dockerfile`.
-- **`--wait`** waits for the image's health check (`/actuator/health`): a backend that refuses to start, for example because the database isn't migrated, fails the job.
+- **The Dockerfile** is the backend's own (`backend/Dockerfile`), built from the project's folder; it copies `backend/` with the `config.yaml` the step before wrote (don't list it in `.dockerignore`). Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend/Dockerfile`.
+- **`--wait`** waits for the image's health check (`/actuator/health`): a backend that refuses to start, for example because a secret its `config.yaml` names isn't set, fails the job.
 - **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../features/realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
 

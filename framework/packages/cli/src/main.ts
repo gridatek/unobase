@@ -7,6 +7,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
+import { backendConfig } from './backend-config.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { command as pmCommand, projectPackageManager, unobaseCommand } from './package-manager.ts';
@@ -34,6 +35,9 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         deployment provides; another environment is checked: what it requires must be there
+  backend-config [--env <name>]
+                        Write the backend's config.yaml (its settings, \${…} as written) in the environment's
+                        backend.config-dir (default local)
   frontend-config [--env <name>]
                         Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
                         frontend.config-dir (default local)
@@ -130,6 +134,11 @@ async function main(argv: string[]): Promise<number> {
     case 'api-types':
       apiTypes(project(), values);
       return 0;
+    case 'backend-config': {
+      const file = backendConfig(project(), values.env);
+      console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      return 0;
+    }
     case 'frontend-config': {
       const file = frontendConfig(project(), values.env);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);

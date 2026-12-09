@@ -17,6 +17,7 @@ import {
   settingOf,
 } from '@unobase/core/settings';
 
+import { adminConfig } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
@@ -365,20 +366,21 @@ function projectEnv(): NodeJS.ProcessEnv {
  */
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
-  // Like a project's backend, the admin backend reads the project's unobase.yaml, named as its argument (and so
-  // finds its db/), and its own port there: the local environment's services.admin.
+  // Like a project's backend, the admin backend reads a config.yaml, never unobase.yaml: this one, the local
+  // environment's settings, its port services.admin's.
+  const file = adminConfig(project);
   const port = setting(project, 'UB_SERVICES_ADMIN');
   const env = projectEnv();
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
-    return wait(process.execPath, [main, project.configFile], project.dir, env);
+    return wait(process.execPath, [main, file], project.dir, env);
   }
   const installed = installedAdmin(project);
-  if (installed) return wait(process.execPath, [installed, project.configFile], project.dir, env);
+  if (installed) return wait(process.execPath, [installed, file], project.dir, env);
   // Through a shell, where npx is npx.cmd on Windows. npx asks before installing: --yes.
   const pm = projectPackageManager(project.dir);
-  const run = command(pm, 'execute', [`@unobase/admin-backend@${VERSION}`, JSON.stringify(project.configFile)]).replace(
+  const run = command(pm, 'execute', [`@unobase/admin-backend@${VERSION}`, JSON.stringify(file)]).replace(
     /^npx /,
     'npx --yes ',
   );

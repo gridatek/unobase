@@ -1,0 +1,119 @@
+/**
+ * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, one environment's settings as written
+ * (`${…}` kept: the backend fills them in at startup, no secret in the file), in `backend.config-dir` (from the
+ * Unobase folder). The backend reads it (`createBackend({ config: '…/config.yaml' })`): never unobase.yaml.
+ */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+
+import { parse, parseDocument } from 'yaml';
+
+import { adminConfig } from '../src/backend-config.ts';
+import { loadProject } from '../src/project.ts';
+
+const main = resolve(import.meta.dirname, '../src/main.ts');
+const dir = mkdtempSync(join(tmpdir(), 'backend-config-'));
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+function unobase(cwd: string, args: string[]) {
+  return spawnSync(process.execPath, [main, ...args], { cwd, encoding: 'utf8' });
+}
+
+function set(file: string, path: string[], value: unknown): void {
+  const doc = parseDocument(readFileSync(file, 'utf8'));
+  doc.setIn(path, value);
+  writeFileSync(file, doc.toString());
+}
+
+function project(name: string): string {
+  const folder = join(dir, name, 'unobase');
+  mkdirSync(folder, { recursive: true });
+  const init = unobase(folder, ['init', '--name', name]);
+  assert.equal(init.status, 0, init.stderr);
+  return folder;
+}
+
+test('init writes the backend section: its URL and its config folder, in unobase.yaml', () => {
+  const folder = project('notes');
+  for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
+    const text = readFileSync(join(folder, file), 'utf8');
+    assert.match(text, /^backend:\n {2}url: /m, file);
+    assert.doesNotMatch(text, /^backend-url:/m, file);
+  }
+  // The project's folder, every environment's (another one sets its own), not this machine's. A value: the backend
+  // reads only the config.yaml backend-config writes there.
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}config-dir: \.\.\/backend +#/m);
+  assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
+});
+
+test("local: config.yaml in backend.config-dir, the environment's settings, as unobase.yaml writes them", () => {
+  const folder = project('shop');
+  const local = join(folder, 'unobase-local.yaml');
+  const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
+  doc.deleteIn(['backend', 'config-dir']);
+  writeFileSync(join(folder, 'unobase.yaml'), doc.toString());
+  const none = unobase(folder, ['backend-config']);
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /backend\.config-dir/);
+  assert.match(none.stderr, /unobase-local\.yaml/);
+
+  set(local, ['backend', 'config-dir'], '../backend');
+  set(local, ['frontend', 'config-dir'], '../frontend/public');
+  set(local, ['frontend', 'auth-client-id'], 'shop-web');
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  assert.match(written.stdout, /config\.yaml/);
+  const text = readFileSync(join(dir, 'shop', 'backend', 'config.yaml'), 'utf8');
+  assert.match(text, /^# Written by unobase backend-config/m);
+  const config = parse(text);
+  const ports = parse(readFileSync(local, 'utf8'));
+  // As the files say, merged: unobase-local.yaml's over unobase.yaml's; numbers and lists as such.
+  assert.equal(config.server.port, ports.server.port);
+  assert.equal(config.db.port, ports.db.port);
+  assert.equal(config.db.name, 'shop');
+  assert.equal(config.backend.url, ports.backend.url);
+  assert.deepEqual(config['cors-origins'], ports['cors-origins']);
+  // The CLI's own keys aren't the backend's; the storage folder stays the Unobase folder's.
+  assert.equal(config.backend['config-dir'], undefined);
+  assert.equal(config.frontend['config-dir'], undefined);
+  // The frontend's own (config.json's): not the backend's.
+  assert.equal(config.frontend['auth-client-id'], undefined);
+  assert.equal(config.frontend.url, ports.frontend.url);
+  assert.equal(config.storage.local.path, '../unobase/data/storage');
+  assert.equal(config.services, undefined);
+  assert.equal(config.project, undefined);
+});
+
+test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {
+  const folder = project('helpdesk');
+  set(join(folder, 'unobase.yaml'), ['backend', 'config-dir'], '../deploy');
+  const written = unobase(folder, ['backend-config', '--env', 'production']);
+  assert.equal(written.status, 0, written.stderr);
+  const text = readFileSync(join(dir, 'helpdesk', 'deploy', 'config.yaml'), 'utf8');
+  assert.match(text, /UB_ENV=production/);
+  const config = parse(text);
+  assert.equal(config.auth.secret, '${HELPDESK_AUTH_SECRET}');
+  assert.match(config.db['app-password'], /^\$\{HELPDESK_DB_APP_PASSWORD\}$/);
+  assert.equal(config.db.host, 'db.example.com');
+});
+
+test("unobase admin's file: the admin backend's config.yaml in data/admin/, its port services.admin's", () => {
+  const folder = project('crm');
+  // No backend.config-dir needed: the admin backend is the framework's, its file the CLI's.
+  const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
+  doc.deleteIn(['backend', 'config-dir']);
+  writeFileSync(join(folder, 'unobase.yaml'), doc.toString());
+  const out = adminConfig(loadProject(join(dir, 'crm')));
+  assert.equal(out, join(folder, 'data', 'admin', 'config.yaml'));
+  const config = parse(readFileSync(out, 'utf8'));
+  const local = parse(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'));
+  assert.equal(config.server.port, local.services.admin);
+  assert.equal(config.db.port, local.db.port);
+  assert.equal(config.services, undefined);
+  // Its storage folder: the project's, from data/admin/.
+  assert.equal(config.storage.local.path, '../storage');
+});

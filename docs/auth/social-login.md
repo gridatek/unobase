@@ -44,9 +44,9 @@ A provider is on when its settings are set; the backend refuses to start when so
 | `auth.providers.facebook.client-id`, `_CLIENT_SECRET` | |
 | `auth.providers.oidc.issuer`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
-| `backend-url` | The API's public URL. Default `frontend.url` (the frontend forwards `/auth` to the backend) |
+| `backend.url` | The API's public URL. Default `frontend.url` (the frontend forwards `/auth` to the backend) |
 
-Each provider's redirect address is `backend-url` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
+Each provider's redirect address is `backend.url` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
 
 ## The login flow
 

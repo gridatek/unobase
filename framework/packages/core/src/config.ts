@@ -115,7 +115,7 @@ export interface UnobaseConfig {
     /** The application account (never the owner account). */
     user: string;
     password: string;
-    /** Absolute path of the project's `db/` folder (`UB_DB_LOCATION`). */
+    /** Absolute path of the project's `db/` folder (`UB_DB_LOCATION`); empty when not given (config.yaml). */
     location: string;
     /** `db.pool-size`: connections in the pool. */
     poolMax: number;
@@ -341,14 +341,15 @@ export function loadConfig(
     }
   }
   const environment = get('UB_ENV', 'local');
-  const dbLocation = resolve(get('UB_DB_LOCATION', 'db'));
+  // Not given (the backend's config.yaml): unknown, so neither the seeds folder nor the database is checked.
+  const dbLocation = optional('UB_DB_LOCATION') === '' ? '' : resolve(get('UB_DB_LOCATION'));
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
     // The project's own: a seeds folder must exist, so a typo can't silently skip the seeds.
     if (!ENVIRONMENT_NAME.test(environment) || environment === 'shared') {
       problems.push(
         `UB_ENV must be local, staging, production or the project's own (lowercase letters, digits and dashes), got: ${environment}`,
       );
-    } else if (!existsSync(join(dbLocation, 'seeds', environment))) {
+    } else if (dbLocation !== '' && !existsSync(join(dbLocation, 'seeds', environment))) {
       problems.push(
         `UB_ENV: no seeds folder for the environment "${environment}" (${join(dbLocation, 'seeds', environment)}); create it, or use local, staging or production`,
       );

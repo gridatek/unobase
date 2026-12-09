@@ -8,7 +8,9 @@ project: demo
 
 frontend:
   url: https://demo.example.com
-backend-url: https://demo.example.com
+backend:
+  url: https://demo.example.com
+  config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 server:
   port: ${PORT:8080}
 db:

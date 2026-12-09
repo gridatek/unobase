@@ -72,7 +72,7 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
+  config: resolve(import.meta.dirname, '../config.yaml'), // written by unobase backend-config
   pieces: [auth(), rpc()],
 });
 const app = new Hono();
@@ -82,18 +82,23 @@ await serve(app, backend);
 ```
 
 ```bash
+cd unobase
+npx unobase backend-config      # writes backend/config.yaml: the settings the backend reads
+cd ..
 UB_DEV_MODE=true node --watch backend/src/main.ts    # Node runs TypeScript as it is
 ```
+
+The backend never reads `unobase.yaml`: run `npx unobase backend-config` again after changing it (`--env <name>` for a deployment).
 
 **4. Your frontend** calls it with the client. Before starting it, write its `config.json` (the backend's address) from `unobase.yaml`: uncomment `config-dir: ../frontend/public` under `frontend:` in `unobase/unobase.yaml`, then:
 
 ```bash
 cd unobase
-npx unobase frontend-config     # frontend/public/config.json: backendUrl from backend-url in unobase-local.yaml
+npx unobase frontend-config     # frontend/public/config.json: backendUrl from backend.url in unobase-local.yaml
 cd ..
 ```
 
-`backend-url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<server.port>`, and write the file again.
+`backend.url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<server.port>`, and write the file again.
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
