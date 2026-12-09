@@ -61,15 +61,15 @@ export function parseBlock(value: string): number {
 
 /** The ports a project uses on this machine: its frontend's (frontend.url), the backend's, and its services'. */
 export function projectPorts(settings: Record<string, string>): number[] {
-  const ports = [urlPort(settings['UB_FRONTEND_URL']), urlPort(settings['UB_STORAGE_S3_ENDPOINT'])];
+  const ports = [urlPort(settings['frontend.url']), urlPort(settings['storage.s3.endpoint'])];
   for (const variable of [
-    'UB_SERVER_PORT',
-    'UB_DB_PORT',
-    'UB_EMAIL_SMTP_PORT',
-    'UB_SERVICES_S3_CONSOLE',
-    'UB_SERVICES_MAILPIT',
-    'UB_SERVICES_KEYCLOAK',
-    'UB_SERVICES_ADMIN',
+    'server.port',
+    'db.port',
+    'email.smtp.port',
+    'services.s3-console',
+    'services.mailpit',
+    'services.keycloak',
+    'services.admin',
   ]) {
     ports.push(settings[variable] ? Number(settings[variable]) : undefined);
   }

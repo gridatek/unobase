@@ -29,15 +29,15 @@ test('the project is the one whose Unobase folder the command runs in; its local
     assert.equal(project.unobase, join(dir, 'unobase'));
     assert.equal(project.db, join(dir, 'unobase', 'db'));
     assert.equal(project.name, 'shop');
-    assert.equal(project.env['UB_DB_NAME'], undefined, 'nothing made up: not written');
+    assert.equal(project.env['db.name'], undefined, 'nothing made up: not written');
     assert.equal(project.configFile, join(dir, 'unobase', 'unobase.yaml'));
     assert.ok(!existsSync(join(dir, 'unobase', '.env')), 'no file written');
     writeFileSync(
       join(dir, 'unobase', 'unobase.yaml'),
       `${CONFIG}environments:\n  local:\n    db:\n      port: 10302\n    storage:\n      type: s3\n`,
     );
-    assert.equal(findProject(join(dir, 'unobase')).env['UB_STORAGE_TYPE'], 's3');
-    assert.equal(findProject(join(dir, 'unobase')).env['UB_DB_PORT'], '10302', 'the port as written');
+    assert.equal(findProject(join(dir, 'unobase')).env['storage.type'], 's3');
+    assert.equal(findProject(join(dir, 'unobase')).env['db.port'], '10302', 'the port as written');
     // Nothing searched: not from a folder inside it, nor from the project folder (told where to go).
     assert.throws(
       () => findProject(join(dir, 'unobase', 'db', 'functions')),
@@ -49,7 +49,7 @@ test('the project is the one whose Unobase folder the command runs in; its local
 });
 
 test('unobase.yaml is required: a project made before 0.6 is told', () => {
-  withProject({ 'unobase/.env.example': 'UB_DB_PORT=10302\n' }, (dir) => {
+  withProject({ 'unobase/.env.example': 'db.port=10302\n' }, (dir) => {
     assert.throws(() => findProject(dir), /No unobase\.yaml in .*made before 0\.6/);
     assert.throws(() => findProject(join(dir, 'unobase')), /No unobase\.yaml in .*made before 0\.6/);
     assert.throws(() => loadProject(dir), /unobase\.yaml is missing.*made before 0\.6/);

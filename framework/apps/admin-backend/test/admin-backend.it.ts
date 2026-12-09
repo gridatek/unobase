@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { settingOf } from '@unobase/core/settings';
+import { CODE_KEYS } from '@unobase/core/settings';
 import { type Database, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
 
@@ -21,14 +21,14 @@ let db: Database;
 const servers: ChildProcess[] = [];
 const folders: string[] = [];
 
-/** A config.yaml as unobase admin writes it: these settings (by variable), nested as in unobase.yaml. */
-function configFile(variables: Record<string, string>): string {
+/** A config.yaml as unobase admin writes it: these settings (by key), nested as in unobase.yaml. */
+function configFile(values: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'ub-admin-'));
   folders.push(dir);
   const settings: Record<string, unknown> = {};
-  for (const [variable, value] of Object.entries(variables)) {
-    const key = settingOf(variable)?.key;
-    if (!key) continue;
+  for (const [key, value] of Object.entries(values)) {
+    // The code's own keys (db.location) are never in a file.
+    if (CODE_KEYS.includes(key)) continue;
     const parts = key.split('.');
     let node = settings;
     for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
@@ -42,7 +42,7 @@ function configFile(variables: Record<string, string>): string {
 /** Starts the admin backend on this port, as unobase admin does: its config.yaml, the test database's. */
 async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
   let output = '';
-  const file = configFile({ ...db.env(), UB_SERVER_PORT: String(port), UB_JOBS_CONCURRENCY: '0' });
+  const file = configFile({ ...db.env(), 'server.port': String(port), 'jobs.concurrency': '0' });
   const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), file], {
     env: { ...process.env, UB_DEV_MODE: String(devMode) },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -88,7 +88,7 @@ test('dev mode: the admin API, on its own port, from this machine without loggin
   assert.equal(response.status, 200, await response.clone().text());
   const overview = (await response.json()) as { project: string; framework: { migration: string | null } };
   // The project is its database's name: the test database's, which wins over the demo's settings.
-  assert.equal(overview.project, db.env()['UB_DB_NAME']);
+  assert.equal(overview.project, db.env()['db.name']);
   assert.ok(overview.framework.migration, 'the framework migrations are applied');
 });
 

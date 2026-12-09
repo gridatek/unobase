@@ -12,9 +12,8 @@
  *       app-password: ${SHOP_DB_APP_PASSWORD}
  *
  * The settings come from the files only. `${NAME}` and `${NAME:default}` take a value from the environment: secrets,
- * and what the platform gives. Inside the code each key has a name, by a rule: `UB_` + the key in uppercase, dots and
- * dashes as underscores (`storage.s3.bucket`: `UB_STORAGE_S3_BUCKET`); the environment's own, of that form, are not
- * read (only `UB_ENV` and `UB_DEV_MODE`).
+ * and what the platform gives. Everywhere, in the files, in the code and in messages, a setting is its key
+ * (`storage.s3.bucket`); of the environment, only `UB_ENV` and `UB_DEV_MODE` are read.
  *
  * The catalog below lists every setting: the backend reads them, the editor schema and the docs come from it.
  */
@@ -272,23 +271,34 @@ export const SETTINGS: readonly Setting[] = [
   ),
 ];
 
-/** A key's environment variable: `storage.s3.bucket` → `UB_STORAGE_S3_BUCKET`. */
-export const variableName = (key: string): string => `UB_${key.toUpperCase().replace(/[.-]/g, '_')}`;
+/** Keys the code gives, never a file: the backend's own spec, and the project's db/ folder (for the startup check). */
+export const CODE_KEYS: readonly string[] = ['openapi.file', 'db.location'];
 
-const BY_VARIABLE = new Map(SETTINGS.map((setting) => [variableName(setting.key), setting]));
+/** Before 1.0, the code named a setting by a variable: `UB_` + the key in uppercase, dots and dashes as underscores. */
+const OLD_NAMES = new Map(
+  [...SETTINGS.map((setting) => setting.key), ...CODE_KEYS].map((key) => [
+    `UB_${key.toUpperCase().replace(/[.-]/g, '_')}`,
+    key,
+  ]),
+);
 
-/** The setting a variable sets, if any. */
-export const settingOf = (variable: string): Setting | undefined => BY_VARIABLE.get(variable);
-
-/** How messages name a setting: its key, `storage.s3.bucket`. */
-export function label(variable: string): string {
-  const setting = BY_VARIABLE.get(variable);
-  return setting ? setting.key : variable;
+/**
+ * Settings given in the code (`createBackend`'s `settings` and `defaults`, `where`): by key, as unobase.yaml writes
+ * them, with `UB_ENV` and `UB_DEV_MODE`. A problem for each key that isn't a setting, an old `UB_` name with its key.
+ */
+export function codeSettingsProblems(where: string, settings: Record<string, unknown>): string[] {
+  return Object.keys(settings).flatMap((key) => {
+    // UB_ENV and UB_DEV_MODE: the framework's two variables, which code may give too (tests).
+    if (KEYS.has(key) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
+    const moved = OLD_NAMES.get(key);
+    if (moved) return [`${where}: ${key} is ${moved} now (settings are by key, as in unobase.yaml)`];
+    return [`${where}: ${key}: unknown setting`];
+  });
 }
 
 /** The settings an environment requires (by its settings as written, by variable) that it doesn't have, as keys. */
 export function missingSettings(variables: Record<string, string>): string[] {
-  const read: Read = (key) => variables[variableName(key)] ?? '';
+  const read: Read = (key) => variables[key] ?? '';
   return SETTINGS.filter(
     (setting) =>
       !setting.local &&
@@ -508,19 +518,19 @@ function flatten(block: Record<string, unknown>): {
     if (KEYS.has(path)) {
       const setting = SETTINGS.find((s) => s.key === path)!;
       if (empty(value)) {
-        cleared.push(variableName(path));
+        cleared.push(path);
         return;
       }
       if (Array.isArray(value)) {
         if (setting.type !== 'list') problems.push(`${path}: one value, not a list`);
         else if (value.some((v) => typeof v !== 'string')) problems.push(`${path}: a list of values`);
-        else variables[variableName(path)] = value.join(',');
+        else variables[path] = value.join(',');
       } else if (typeof value !== 'string') {
         problems.push(`${path}: a value, not a map`);
       } else if (/[\r\n]/.test(value) && setting.key !== 'auth.providers.apple.private-key') {
         problems.push(`${path}: one line only`);
       } else {
-        variables[variableName(path)] = value;
+        variables[path] = value;
       }
       return;
     }
@@ -604,12 +614,12 @@ export function placeholders(project: ProjectFile, name: string): { name: string
 }
 
 /**
- * An environment's settings as variables: unobase.yaml's, then what its own file (or block) changes. Nothing is added:
+ * An environment's settings, by key: unobase.yaml's, then what its own file (or block) changes. Nothing is added:
  * what isn't written isn't set.
  *
  * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
  */
-export function environmentVariables(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
+export function environmentSettings(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
   const variables = asWritten(project, name);
   if (variables === null) {
     throw new ConfigError([
@@ -622,7 +632,7 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
       const resolved = resolvePlaceholders(value, env);
       variables[variable] = resolved.value;
       for (const ref of resolved.missing) {
-        problems.push(`${label(variable)}: \${${ref}} is not set (${environmentPlace(project, name)})`);
+        problems.push(`${variable}: \${${ref}} is not set (${environmentPlace(project, name)})`);
       }
     }
   }
@@ -630,11 +640,6 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
   return variables;
 }
 
-/**
- * The settings the backend gets from its project's unobase.yaml: the app's, with what its environment changes (UB_ENV,
- * local by default; its own file next to it), `${…}` taken from `env`, and where the SQL is (the db/ folder next to
- * the file).
- */
 /** The backend's own file, written by unobase backend-config: one environment's settings, without unobase.yaml's keys. */
 const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
 const PROJECT_FILE = /^unobase\.ya?ml$/;
@@ -658,11 +663,11 @@ function configFileSettings(path: string, env: Env): Record<string, string> {
   for (const [variable, value] of Object.entries(variables)) {
     const resolved = resolvePlaceholders(value, env);
     variables[variable] = resolved.value;
-    for (const ref of resolved.missing) missing.push(`${label(variable)}: \${${ref}} is not set (${path})`);
+    for (const ref of resolved.missing) missing.push(`${variable}: \${${ref}} is not set (${path})`);
   }
   if (missing.length > 0) throw new ConfigError(missing);
-  const storage = variables['UB_STORAGE_LOCAL_PATH'];
-  if (storage) variables['UB_STORAGE_LOCAL_PATH'] = resolve(dirname(path), storage);
+  const storage = variables['storage.local.path'];
+  if (storage) variables['storage.local.path'] = resolve(dirname(path), storage);
   return variables;
 }
 

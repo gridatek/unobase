@@ -173,13 +173,13 @@ export function publicReadPolicy(bucket: string): string {
   });
 }
 
-/** The store chosen by the configuration (`UB_STORAGE_TYPE`): private files. */
+/** The store chosen by the configuration (`storage.type`): private files. */
 export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
   return storage.type === 's3' ? new S3FileStore(storage.s3) : new LocalFileStore(storage.local.path);
 }
 
 /**
- * The store of public files (docs/features/storage.md): a bucket browsers read straight from (`UB_STORAGE_S3_PUBLIC_BUCKET`), or the
+ * The store of public files (docs/features/storage.md): a bucket browsers read straight from (`storage.s3.public-bucket`), or the
  * `public` folder of local storage, which the backend serves at `/storage/public/<id>`.
  */
 export function createPublicFileStore(storage: UnobaseConfig['storage']): FileStore {

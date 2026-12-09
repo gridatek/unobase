@@ -56,16 +56,16 @@ test('ports in use: a port something listens on is found', async () => {
 test("a project's ports: the frontend's, the backend's, the services'", () => {
   assert.deepEqual(
     projectPorts({
-      UB_FRONTEND_URL: 'http://localhost:10300',
-      UB_SERVER_PORT: '10301',
-      UB_DB_PORT: '10302',
-      UB_STORAGE_S3_ENDPOINT: 'http://localhost:10303',
-      UB_SERVICES_S3_CONSOLE: '10304',
-      UB_SERVICES_MAILPIT: '10305',
-      UB_EMAIL_SMTP_PORT: '10306',
-      UB_SERVICES_KEYCLOAK: '10307',
-      UB_SERVICES_ADMIN: '10308',
-      UB_DB_NAME: 'shop',
+      'frontend.url': 'http://localhost:10300',
+      'server.port': '10301',
+      'db.port': '10302',
+      'storage.s3.endpoint': 'http://localhost:10303',
+      'services.s3-console': '10304',
+      'services.mailpit': '10305',
+      'email.smtp.port': '10306',
+      'services.keycloak': '10307',
+      'services.admin': '10308',
+      'db.name': 'shop',
     }).sort(),
     [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307, 10308],
   );
@@ -87,21 +87,21 @@ function repository() {
 test('init: every port written in local, from the first free block, or --base-port', () => {
   const { root, project } = repository();
   try {
-    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['UB_SERVER_PORT'];
+    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['server.port'];
     project('one', { inUse: BUSY_10200 });
     // Nothing else in the repository, 10100 free.
     assert.equal(port('one'), '10101');
     const local = findProject(join(root, 'projects', 'one', 'unobase')).env;
     assert.deepEqual(
-      [local['UB_FRONTEND_URL'], local['UB_DB_PORT'], local['UB_EMAIL_SMTP_PORT'], local['UB_STORAGE_S3_ENDPOINT']],
+      [local['frontend.url'], local['db.port'], local['email.smtp.port'], local['storage.s3.endpoint']],
       ['http://localhost:10100', '10102', '10106', 'http://localhost:10103'],
     );
     assert.deepEqual(
       [
-        local['UB_SERVICES_S3_CONSOLE'],
-        local['UB_SERVICES_MAILPIT'],
-        local['UB_SERVICES_KEYCLOAK'],
-        local['UB_SERVICES_ADMIN'],
+        local['services.s3-console'],
+        local['services.mailpit'],
+        local['services.keycloak'],
+        local['services.admin'],
       ],
       ['10104', '10105', '10107', '10108'],
     );
@@ -130,7 +130,7 @@ test('ports changed by hand in unobase-local.yaml: used at once; two projects of
     const setDbPort = (from: number, to: number) =>
       writeFileSync(file, readFileSync(file, 'utf8').replace(`  port: ${from}\n`, `  port: ${to}\n`));
     setDbPort(10202, 10502);
-    assert.equal(findProject(join(projects, 'two', 'unobase')).env['UB_DB_PORT'], '10502');
+    assert.equal(findProject(join(projects, 'two', 'unobase')).env['db.port'], '10502');
     setDbPort(10502, 10102);
     assert.throws(
       () => findProject(join(projects, 'two', 'unobase')),

@@ -8,7 +8,7 @@ import {
   checkProjectFile,
   configSchema,
   environmentSchema,
-  environmentVariables,
+  environmentSettings,
   readProjectFile,
   settingsTable,
 } from '@unobase/core/settings';
@@ -45,27 +45,42 @@ environments:
       keycloak: 10307
 `);
   const local = localSettings(shop, { UB_STORAGE_TYPE: 'local', UB_ENV: 'staging', OTHER: 'x' });
-  assert.equal(local['UB_DB_PORT'], '10302');
-  assert.equal(local['UB_DB_APP_PASSWORD'], 'from-default');
-  assert.equal(local['UB_STORAGE_TYPE'], 's3', 'as written: a variable of a setting is not read');
+  assert.equal(local['db.port'], '10302');
+  assert.equal(local['db.app-password'], 'from-default');
+  assert.equal(local['storage.type'], 's3', 'as written: a variable of a setting is not read');
   assert.equal(local['UB_ENV'], undefined, 'not a setting');
   assert.equal(local['OTHER'], undefined);
   // No local block: nothing made up.
   const bare = config('project: shop\n');
   assert.deepEqual(localSettings(bare, {}), {});
-  // Docker Compose: the services' settings as written; RustFS's S3 port is its endpoint's.
+  // Docker Compose: the services' settings as written, as compose.yaml's own variables (never a setting's name);
+  // RustFS's S3 port is its endpoint's.
   const accounts = {
+    'db.name': 'shop',
+    'db.app-user': 'shop_app',
+    'db.migration-user': 'shop_owner',
+    'db.migration-password': 'x',
+    'storage.s3.access-key': 'k',
+    'storage.s3.secret-key': 's',
+  };
+  assert.deepEqual(composeSettings(shop, { ...local, ...accounts }), {
     UB_DB_NAME: 'shop',
     UB_DB_APP_USER: 'shop_app',
+    UB_DB_APP_PASSWORD: 'from-default',
     UB_DB_MIGRATION_USER: 'shop_owner',
     UB_DB_MIGRATION_PASSWORD: 'x',
     UB_STORAGE_S3_ACCESS_KEY: 'k',
     UB_STORAGE_S3_SECRET_KEY: 's',
-  };
-  assert.deepEqual(composeSettings(shop, { ...local, ...accounts }), { UB_S3_PORT: '10303' });
+    UB_DB_PORT: '10302',
+    UB_EMAIL_SMTP_PORT: '10306',
+    UB_SERVICES_S3_CONSOLE: '10304',
+    UB_SERVICES_MAILPIT: '10305',
+    UB_SERVICES_KEYCLOAK: '10307',
+    UB_S3_PORT: '10303',
+  });
   assert.throws(
     () => composeSettings(bare, localSettings(bare, {})),
-    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
+    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, services\.s3-console, services\.mailpit, services\.keycloak, storage\.s3\.endpoint missing/,
   );
 });
 
@@ -150,8 +165,8 @@ test("the examples' unobase.yaml: every environment checked, its secrets as vari
     for (const environment of Object.keys(project.environments)) {
       // The deployment's variables: any value checks the rest.
       const env = new Proxy({} as NodeJS.ProcessEnv, { get: (_, key) => (typeof key === 'string' ? 'x' : undefined) });
-      const settings = environmentVariables(project, environment, env);
-      assert.ok(settings['UB_DB_NAME'], `${name} ${environment}`);
+      const settings = environmentSettings(project, environment, env);
+      assert.ok(settings['db.name'], `${name} ${environment}`);
     }
   }
 });

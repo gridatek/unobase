@@ -41,7 +41,7 @@ before(async () => {
   const port = await freePort();
   base = `http://localhost:${port}`;
   server = await start({
-    env: { ...db.env(), UB_SERVER_PORT: String(port), UB_BACKEND_URL: base, UB_AUTH_LOGIN_SERVER: 'true' },
+    env: { ...db.env(), 'server.port': String(port), 'backend.url': base, 'auth.login-server': 'true' },
     handleSignals: false,
   });
   await db.owner`SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
@@ -49,12 +49,12 @@ before(async () => {
   app = await start({
     env: {
       ...appDb.env(),
-      UB_AUTH_MODE: 'external',
-      UB_AUTH_EXTERNAL_ISSUER: `${base}/auth`,
-      UB_AUTH_EXTERNAL_AUDIENCE: AUDIENCE,
-      UB_AUTH_EXTERNAL_CLIENT_ID: CLIENT,
-      UB_AUTH_EXTERNAL_ROLES_CLAIM: 'roles',
-      UB_AUTH_EXTERNAL_SCOPE: 'openid email profile offline_access',
+      'auth.mode': 'external',
+      'auth.external.issuer': `${base}/auth`,
+      'auth.external.audience': AUDIENCE,
+      'auth.external.client-id': CLIENT,
+      'auth.external.roles-claim': 'roles',
+      'auth.external.scope': 'openid email profile offline_access',
     },
     handleSignals: false,
   });
@@ -447,7 +447,7 @@ describe('the login server', () => {
   });
 });
 
-test('without UB_AUTH_LOGIN_SERVER: none of it', async () => {
+test('without auth.login-server: none of it', async () => {
   const plain = await start({ env: db.env(), handleSignals: false });
   try {
     for (const path of ['/auth/.well-known/openid-configuration', '/auth/oauth2/authorize', '/auth/jwks']) {

@@ -93,11 +93,11 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   const project = loadProject(join(root, 'projects/shop'));
   const env = project.env;
   assert.deepEqual(
-    [env['UB_SERVER_PORT'], env['UB_DB_PORT'], env['UB_EMAIL_SMTP_PORT'], env['UB_FRONTEND_URL'], env['UB_CORS_ORIGINS']],
+    [env['server.port'], env['db.port'], env['email.smtp.port'], env['frontend.url'], env['cors-origins']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
-  assert.deepEqual([env['UB_DB_NAME'], env['UB_DB_APP_USER']], ['shop', 'shop_app']);
-  assert.deepEqual([env['UB_EMAIL_SMTP_HOST'], env['UB_EMAIL_SMTP_SECURITY']], ['localhost', 'none']);
+  assert.deepEqual([env['db.name'], env['db.app-user']], ['shop', 'shop_app']);
+  assert.deepEqual([env['email.smtp.host'], env['email.smtp.security']], ['localhost', 'none']);
   // unobase.yaml: the app, every environment's settings; unobase-local.yaml: what differs on this machine. staging and
   // production run with unobase.yaml alone, their secrets from the deployment.
   assert.deepEqual(project.config.sources, { local: 'unobase-local.yaml' });
@@ -125,7 +125,7 @@ test('the next project gets the next port block; --name names it', () => {
   const created = init(projectFolder('books'), { ...FREE, name: 'my-books' });
   assert.equal(created.project.number, 3);
   const env = loadProject(join(root, 'projects/books')).env;
-  assert.deepEqual([env['UB_DB_PORT'], env['UB_DB_MIGRATION_USER']], ['10302', 'my_books_owner']);
+  assert.deepEqual([env['db.port'], env['db.migration-user']], ['10302', 'my_books_owner']);
 });
 
 test("init in the builder's repository: its name from package.json, the schemas from node_modules", () => {

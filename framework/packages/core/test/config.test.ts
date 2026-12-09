@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 
+import { createBackend } from '../../core/src/backend.ts';
 import { ConfigError, devModeWarning, loadConfig } from '../../core/src/config.ts';
 
 const REQUIRED = TEST_SETTINGS;
@@ -52,8 +53,8 @@ test('every value from the settings: none in the code', () => {
 
 test("loadConfig: its variables over its defaults (the backend's: UB_ENV and UB_DEV_MODE); empty counts as unset", () => {
   const config = loadConfig(
-    { ...REQUIRED, UB_SERVER_PORT: '10101', UB_DB_PORT: '', UB_ENV: 'staging' },
-    { UB_SERVER_PORT: '9999', UB_DB_PORT: '10102', UB_DB_LOCATION: '../db' },
+    { ...REQUIRED, 'server.port': '10101', 'db.port': '', UB_ENV: 'staging' },
+    { 'server.port': '9999', 'db.port': '10102', 'db.location': '../db' },
   );
   assert.equal(config.port, 10101);
   assert.equal(config.db.port, 10102);
@@ -71,7 +72,7 @@ test('dev mode: true or false; the session cookie as written, dev mode or not', 
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' }).devMode, true);
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'false' }).devMode, false);
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' }).auth.cookieSecure, true);
-  assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_COOKIE_SECURE: 'false' }).auth.cookieSecure, false);
+  assert.equal(loadConfig({ ...REQUIRED, 'auth.cookie-secure': 'false' }).auth.cookieSecure, false);
 });
 
 test('dev mode outside the local environment (debugging): allowed, with a warning at startup', () => {
@@ -91,7 +92,7 @@ test('only true or false for dev mode, and environments with seeds, are accepted
     assert.equal(loadConfig({ ...REQUIRED, UB_ENV: environment }).environment, environment);
   }
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_DB_LOCATION: 'db', UB_DEV_MODE: 'dev', UB_ENV: 'prod' }),
+    () => loadConfig({ ...REQUIRED, 'db.location': 'db', UB_DEV_MODE: 'dev', UB_ENV: 'prod' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -109,13 +110,13 @@ test("a project's own environment: any lowercase name with a db/seeds/<name> fol
   const db = mkdtempSync(join(tmpdir(), 'ub-env-'));
   try {
     mkdirSync(join(db, 'seeds', 'qa-eu'), { recursive: true });
-    assert.equal(loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: 'qa-eu' }).environment, 'qa-eu');
+    assert.equal(loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: 'qa-eu' }).environment, 'qa-eu');
     // Treated like staging or production, not local: turning the login limit off warns.
-    const qa = loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: 'qa-eu', UB_AUTH_RATE_LIMIT: 'false' });
+    const qa = loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: 'qa-eu', 'auth.rate-limit': 'false' });
     assert.ok(qa.warnings.some((w) => w.startsWith('auth.rate-limit false')));
     for (const name of ['Prod', 'qa_eu', '../x', 'shared']) {
       assert.throws(
-        () => loadConfig({ ...REQUIRED, UB_DB_LOCATION: db, UB_ENV: name }),
+        () => loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: name }),
         (e: unknown) =>
           e instanceof ConfigError &&
           e.problems[0] ===
@@ -129,12 +130,12 @@ test("a project's own environment: any lowercase name with a db/seeds/<name> fol
 
 test('background jobs: concurrency and retention, with their limits', () => {
   assert.deepEqual(loadConfig(REQUIRED).jobs, { concurrency: 2, retentionDays: 7 });
-  assert.deepEqual(loadConfig({ ...REQUIRED, UB_JOBS_CONCURRENCY: '0', UB_JOBS_RETENTION_DAYS: '30' }).jobs, {
+  assert.deepEqual(loadConfig({ ...REQUIRED, 'jobs.concurrency': '0', 'jobs.retention-days': '30' }).jobs, {
     concurrency: 0,
     retentionDays: 30,
   });
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_JOBS_CONCURRENCY: '-1', UB_JOBS_RETENTION_DAYS: '0' }),
+    () => loadConfig({ ...REQUIRED, 'jobs.concurrency': '-1', 'jobs.retention-days': '0' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -153,7 +154,7 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
     smtp: { host: '', port: 0, username: '', password: '', security: '' },
   });
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_EMAIL_SMTP_HOST: 'smtp.example.com' }),
+    () => loadConfig({ ...REQUIRED, 'email.smtp.host': 'smtp.example.com' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
@@ -165,19 +166,19 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
   );
   const smtp = {
     ...REQUIRED,
-    UB_EMAIL_SMTP_HOST: 'smtp.example.com',
-    UB_EMAIL_SMTP_PORT: '465',
-    UB_EMAIL_SMTP_USERNAME: 'me',
-    UB_EMAIL_SMTP_PASSWORD: 'pw',
-    UB_EMAIL_SMTP_SECURITY: 'tls',
-    UB_EMAIL_FROM: 'App <no-reply@example.com>',
+    'email.smtp.host': 'smtp.example.com',
+    'email.smtp.port': '465',
+    'email.smtp.username': 'me',
+    'email.smtp.password': 'pw',
+    'email.smtp.security': 'tls',
+    'email.from': 'App <no-reply@example.com>',
   };
   assert.deepEqual(loadConfig(smtp).email, {
     from: 'App <no-reply@example.com>',
     smtp: { host: 'smtp.example.com', port: 465, username: 'me', password: 'pw', security: 'tls' },
   });
   assert.throws(
-    () => loadConfig({ ...smtp, UB_EMAIL_FROM: '', UB_EMAIL_SMTP_SECURITY: 'ssl' }),
+    () => loadConfig({ ...smtp, 'email.from': '', 'email.smtp.security': 'ssl' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -195,27 +196,27 @@ test('storage: upload limits, and the public bucket', () => {
   assert.deepEqual(written.allowedTypes, [], 'not written: any');
   const set = loadConfig({
     ...REQUIRED,
-    UB_STORAGE_MAX_FILE_SIZE_MB: '50',
-    UB_STORAGE_ALLOWED_TYPES: ' Image/* ,application/pdf,, ',
+    'storage.max-file-size-mb': '50',
+    'storage.allowed-types': ' Image/* ,application/pdf,, ',
   }).storage;
   assert.equal(set.maxFileSizeMb, 50);
   assert.deepEqual(set.allowedTypes, ['image/*', 'application/pdf']);
 
   const s3 = {
     ...REQUIRED,
-    UB_STORAGE_TYPE: 's3',
-    UB_STORAGE_S3_REGION: 'auto',
-    UB_STORAGE_S3_BUCKET: 'files',
-    UB_STORAGE_S3_PUBLIC_BUCKET: 'files-public',
-    UB_STORAGE_S3_ACCESS_KEY: 'a',
-    UB_STORAGE_S3_SECRET_KEY: 'b',
-    UB_STORAGE_S3_PATH_STYLE: 'true',
+    'storage.type': 's3',
+    'storage.s3.region': 'auto',
+    'storage.s3.bucket': 'files',
+    'storage.s3.public-bucket': 'files-public',
+    'storage.s3.access-key': 'a',
+    'storage.s3.secret-key': 'b',
+    'storage.s3.path-style': 'true',
   };
   assert.equal(loadConfig(s3).storage.s3.publicBucket, 'files-public');
-  assert.equal(loadConfig({ ...s3, UB_STORAGE_S3_PUBLIC_BUCKET: 'avatars' }).storage.s3.publicBucket, 'avatars');
+  assert.equal(loadConfig({ ...s3, 'storage.s3.public-bucket': 'avatars' }).storage.s3.publicBucket, 'avatars');
 
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_STORAGE_MAX_FILE_SIZE_MB: '0', UB_STORAGE_ALLOWED_TYPES: 'image,*/*,.pdf' }),
+    () => loadConfig({ ...REQUIRED, 'storage.max-file-size-mb': '0', 'storage.allowed-types': 'image,*/*,.pdf' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -242,14 +243,14 @@ test('allowed content types: exact, type/*, parameters ignored, any when empty',
 
 test('the auth secret: at least 32 characters', () => {
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_SECRET: 'short' }),
+    () => loadConfig({ ...REQUIRED, 'auth.secret': 'short' }),
     /auth\.secret must have at least 32 characters/,
   );
 });
 
 test('every problem is listed at once: each value not given, named (the code has none)', () => {
   assert.throws(
-    () => loadConfig({ UB_DB_PORT: 'abc', UB_AUTH_COOKIE_SECURE: 'yes', UB_STORAGE_TYPE: 'ftp' }),
+    () => loadConfig({ 'db.port': 'abc', 'auth.cookie-secure': 'yes', 'storage.type': 'ftp' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -281,7 +282,7 @@ test('every problem is listed at once: each value not given, named (the code has
 
 test('s3 storage requires its bucket and keys', () => {
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_STORAGE_TYPE: 's3' }),
+    () => loadConfig({ ...REQUIRED, 'storage.type': 's3' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
@@ -297,15 +298,15 @@ test('s3 storage requires its bucket and keys', () => {
   );
   const config = loadConfig({
     ...REQUIRED,
-    UB_STORAGE_TYPE: 's3',
-    UB_STORAGE_S3_ENDPOINT: 'http://rustfs:9000',
-    UB_STORAGE_S3_REGION: 'us-east-1',
-    UB_STORAGE_S3_BUCKET: 'demo',
-    UB_STORAGE_S3_PUBLIC_BUCKET: 'demo-public',
-    UB_STORAGE_S3_ACCESS_KEY: 'key',
-    UB_STORAGE_S3_SECRET_KEY: 'secret',
-    UB_STORAGE_S3_PATH_STYLE: 'true',
-    UB_STORAGE_S3_CREATE_BUCKET: 'true',
+    'storage.type': 's3',
+    'storage.s3.endpoint': 'http://rustfs:9000',
+    'storage.s3.region': 'us-east-1',
+    'storage.s3.bucket': 'demo',
+    'storage.s3.public-bucket': 'demo-public',
+    'storage.s3.access-key': 'key',
+    'storage.s3.secret-key': 'secret',
+    'storage.s3.path-style': 'true',
+    'storage.s3.create-bucket': 'true',
   });
   assert.equal(config.storage.type, 's3');
   assert.equal(config.storage.s3.endpoint, 'http://rustfs:9000');
@@ -314,11 +315,11 @@ test('s3 storage requires its bucket and keys', () => {
 
 test('the app URL, for the links in emails: http(s), no trailing slash; verified emails optional', () => {
   for (const url of ['http://localhost:10100', 'https://app.example.com', 'https://example.com/app']) {
-    assert.equal(loadConfig({ ...REQUIRED, UB_FRONTEND_URL: url }).appUrl, url);
+    assert.equal(loadConfig({ ...REQUIRED, 'frontend.url': url }).appUrl, url);
   }
   for (const url of ['https://app.example.com/', 'app.example.com', 'ftp://x.com', 'https://x.com?a=1']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, UB_FRONTEND_URL: url }),
+      () => loadConfig({ ...REQUIRED, 'frontend.url': url }),
       (e: unknown) => {
         assert.ok(e instanceof ConfigError);
         assert.deepEqual(e.problems, [
@@ -328,27 +329,27 @@ test('the app URL, for the links in emails: http(s), no trailing slash; verified
       },
     );
   }
-  assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_REQUIRE_VERIFIED_EMAIL: 'true' }).auth.requireVerifiedEmail, true);
+  assert.equal(loadConfig({ ...REQUIRED, 'auth.require-verified-email': 'true' }).auth.requireVerifiedEmail, true);
 });
 
 test('login providers: on when their settings are set, all of them required; password login can be turned off', () => {
   const config = loadConfig({
     ...REQUIRED,
-    UB_BACKEND_URL: 'https://api.example.com',
-    UB_AUTH_PROVIDERS_GOOGLE_CLIENT_ID: 'g-id',
-    UB_AUTH_PROVIDERS_GOOGLE_CLIENT_SECRET: 'g-secret',
-    UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_ID: 'm-id',
-    UB_AUTH_PROVIDERS_MICROSOFT_CLIENT_SECRET: 'm-secret',
-    UB_AUTH_PROVIDERS_MICROSOFT_TENANT: 'common',
-    UB_AUTH_PROVIDERS_APPLE_CLIENT_ID: 'com.example.web',
-    UB_AUTH_PROVIDERS_APPLE_TEAM_ID: 'TEAM',
-    UB_AUTH_PROVIDERS_APPLE_KEY_ID: 'KEY',
-    UB_AUTH_PROVIDERS_APPLE_PRIVATE_KEY: 'line1\nline2',
-    UB_AUTH_PROVIDERS_OIDC_ISSUER: 'https://sso.example.com/realms/app',
-    UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: 'o-id',
-    UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: 'o-secret',
-    UB_AUTH_PROVIDERS_OIDC_NAME: 'Single sign-on',
-    UB_AUTH_PASSWORD_LOGIN: 'false',
+    'backend.url': 'https://api.example.com',
+    'auth.providers.google.client-id': 'g-id',
+    'auth.providers.google.client-secret': 'g-secret',
+    'auth.providers.microsoft.client-id': 'm-id',
+    'auth.providers.microsoft.client-secret': 'm-secret',
+    'auth.providers.microsoft.tenant': 'common',
+    'auth.providers.apple.client-id': 'com.example.web',
+    'auth.providers.apple.team-id': 'TEAM',
+    'auth.providers.apple.key-id': 'KEY',
+    'auth.providers.apple.private-key': 'line1\nline2',
+    'auth.providers.oidc.issuer': 'https://sso.example.com/realms/app',
+    'auth.providers.oidc.client-id': 'o-id',
+    'auth.providers.oidc.client-secret': 'o-secret',
+    'auth.providers.oidc.name': 'Single sign-on',
+    'auth.password-login': 'false',
   });
   assert.equal(config.backendUrl, 'https://api.example.com');
   assert.equal(config.auth.passwordLogin, false);
@@ -368,9 +369,9 @@ test('login providers: on when their settings are set, all of them required; pas
     () =>
       loadConfig({
         ...REQUIRED,
-        UB_BACKEND_URL: 'https://api.example.com/',
-        UB_AUTH_PROVIDERS_GITHUB_CLIENT_ID: 'id',
-        UB_AUTH_PROVIDERS_OIDC_ISSUER: 'https://sso.example.com/',
+        'backend.url': 'https://api.example.com/',
+        'auth.providers.github.client-id': 'id',
+        'auth.providers.oidc.issuer': 'https://sso.example.com/',
       }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
@@ -386,7 +387,7 @@ test('login providers: on when their settings are set, all of them required; pas
     },
   );
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_PASSWORD_LOGIN: 'false' }),
+    () => loadConfig({ ...REQUIRED, 'auth.password-login': 'false' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
@@ -396,9 +397,9 @@ test('login providers: on when their settings are set, all of them required; pas
   // Email login alone is enough.
   const emailOnly = loadConfig({
     ...REQUIRED,
-    UB_AUTH_PASSWORD_LOGIN: 'false',
-    UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
-    UB_AUTH_EMAIL_LOGIN_SIGNUP: 'false',
+    'auth.password-login': 'false',
+    'auth.email-login.enabled': 'true',
+    'auth.email-login.signup': 'false',
   }).auth;
   assert.deepEqual([emailOnly.passwordLogin, emailOnly.emailLogin, emailOnly.emailLoginSignup], [false, true, false]);
 });
@@ -406,7 +407,7 @@ test('login providers: on when their settings are set, all of them required; pas
 test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is the app host or a parent domain', () => {
   assert.equal(loadConfig(REQUIRED).auth.passkeys, null);
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_PASSKEYS_ENABLED: 'true' }),
+    () => loadConfig({ ...REQUIRED, 'auth.passkeys.enabled': 'true' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
@@ -415,8 +416,8 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
           'auth.passkeys.rp-name is required',
         ].join(' | '),
   );
-  const passkeys = { ...REQUIRED, UB_AUTH_PASSKEYS_ENABLED: 'true', UB_AUTH_PASSKEYS_RP_NAME: 'App' };
-  assert.deepEqual(loadConfig({ ...passkeys, UB_AUTH_PASSKEYS_RP_ID: 'app.example.com' }).auth.passkeys, {
+  const passkeys = { ...REQUIRED, 'auth.passkeys.enabled': 'true', 'auth.passkeys.rp-name': 'App' };
+  assert.deepEqual(loadConfig({ ...passkeys, 'auth.passkeys.rp-id': 'app.example.com' }).auth.passkeys, {
     rpId: 'app.example.com',
     rpName: 'App',
     origins: ['https://app.example.com'],
@@ -424,10 +425,10 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
   // A parent domain: the passkeys work on its subdomains, so the CORS origins under it are accepted, the others not.
   const parent = loadConfig({
     ...REQUIRED,
-    UB_AUTH_PASSKEYS_ENABLED: 'true',
-    UB_AUTH_PASSKEYS_RP_ID: 'Example.com',
-    UB_AUTH_PASSKEYS_RP_NAME: 'Example',
-    UB_CORS_ORIGINS: 'https://admin.example.com,https://other.dev,https://app.example.com',
+    'auth.passkeys.enabled': 'true',
+    'auth.passkeys.rp-id': 'Example.com',
+    'auth.passkeys.rp-name': 'Example',
+    'cors-origins': 'https://admin.example.com,https://other.dev,https://app.example.com',
   }).auth.passkeys;
   assert.deepEqual(parent, {
     rpId: 'example.com',
@@ -436,7 +437,7 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
   });
   for (const rpId of ['other.dev', 'pp.example.com', 'x.app.example.com']) {
     assert.throws(
-      () => loadConfig({ ...passkeys, UB_AUTH_PASSKEYS_RP_ID: rpId }),
+      () => loadConfig({ ...passkeys, 'auth.passkeys.rp-id': rpId }),
       (e: unknown) =>
         e instanceof ConfigError &&
         e.problems[0] ===
@@ -448,21 +449,21 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
 test('two-factor (docs/auth/two-factor.md): off when not written; its issuer; the required roles', () => {
   assert.equal(loadConfig(REQUIRED).auth.twoFactor, null);
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR_ENABLED: 'true' }),
+    () => loadConfig({ ...REQUIRED, 'auth.two-factor.enabled': 'true' }),
     (e: unknown) =>
       e instanceof ConfigError && e.problems[0] === 'auth.two-factor.issuer is required',
   );
   assert.deepEqual(
     loadConfig({
       ...REQUIRED,
-      UB_AUTH_TWO_FACTOR_ENABLED: 'true',
-      UB_AUTH_TWO_FACTOR_ISSUER: 'Example',
-      UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: ' admin, support ,',
+      'auth.two-factor.enabled': 'true',
+      'auth.two-factor.issuer': 'Example',
+      'auth.two-factor.required-roles': ' admin, support ,',
     }).auth.twoFactor,
     { issuer: 'Example', requiredRoles: ['admin', 'support'] },
   );
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: 'admin' }),
+    () => loadConfig({ ...REQUIRED, 'auth.two-factor.required-roles': 'admin' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
@@ -473,22 +474,22 @@ test('two-factor (docs/auth/two-factor.md): off when not written; its issuer; th
 test('external mode (docs/auth/external-auth.md): its settings required; default mode features off, their settings ignored', () => {
   // Without default mode's settings: external mode doesn't read them (a warning names any given).
   const {
-    UB_AUTH_SECRET: _secret,
-    UB_AUTH_COOKIE_SECURE: _cookie,
-    UB_AUTH_RATE_LIMIT: _rate,
-    UB_AUTH_PASSWORD_LOGIN: _password,
+    'auth.secret': _secret,
+    'auth.cookie-secure': _cookie,
+    'auth.rate-limit': _rate,
+    'auth.password-login': _password,
     ...base
   } = REQUIRED;
   const config = loadConfig({
     ...base,
-    UB_AUTH_MODE: 'external',
-    UB_AUTH_EXTERNAL_ISSUER: 'https://login.example.com/realms/company',
-    UB_AUTH_EXTERNAL_AUDIENCE: 'shop-api',
-    UB_AUTH_EXTERNAL_CLIENT_ID: 'shop',
-    UB_AUTH_EXTERNAL_ROLES_CLAIM: 'realm_access.roles',
-    UB_AUTH_EXTERNAL_SCOPE: 'openid email profile',
-    UB_AUTH_PASSKEYS_ENABLED: 'true',
-    UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
+    'auth.mode': 'external',
+    'auth.external.issuer': 'https://login.example.com/realms/company',
+    'auth.external.audience': 'shop-api',
+    'auth.external.client-id': 'shop',
+    'auth.external.roles-claim': 'realm_access.roles',
+    'auth.external.scope': 'openid email profile',
+    'auth.passkeys.enabled': 'true',
+    'auth.email-login.enabled': 'true',
   });
   assert.equal(config.auth.mode, 'external');
   assert.deepEqual(config.auth.external, {
@@ -502,11 +503,11 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
   assert.equal(config.auth.emailLogin, false);
   assert.equal(config.auth.passkeys, null);
   assert.deepEqual(config.warnings, [
-    'external mode (docs/auth/external-auth.md) ignores UB_AUTH_EMAIL_LOGIN_ENABLED, UB_AUTH_PASSKEYS_ENABLED',
+    'external mode (docs/auth/external-auth.md) ignores auth.email-login.enabled, auth.passkeys.enabled',
   ]);
 
   assert.throws(
-    () => loadConfig({ ...base, UB_AUTH_MODE: 'external', UB_AUTH_EXTERNAL_ISSUER: 'https://login.example.com/' }),
+    () => loadConfig({ ...base, 'auth.mode': 'external', 'auth.external.issuer': 'https://login.example.com/' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
@@ -518,32 +519,32 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
         ].join(' | '),
   );
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_MODE: 'keycloak' }),
+    () => loadConfig({ ...REQUIRED, 'auth.mode': 'keycloak' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] === 'auth.mode must be one of default, external, got: keycloak',
   );
   assert.throws(
-    () => loadConfig({ ...REQUIRED, UB_AUTH_EXTERNAL_AUDIENCE: 'shop-api' }),
+    () => loadConfig({ ...REQUIRED, 'auth.external.audience': 'shop-api' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] === 'auth.external.audience needs auth.mode: external',
   );
 
-  // UB_AUTH_EXTERNAL_SCOPE: spaces tidied, openid required; the login server is default mode's.
+  // 'auth.external.scope': spaces tidied, openid required; the login server is default mode's.
   const external = {
     ...base,
-    UB_AUTH_MODE: 'external',
-    UB_AUTH_EXTERNAL_ISSUER: 'https://login.example.com/auth',
-    UB_AUTH_EXTERNAL_AUDIENCE: 'shop-api',
-    UB_AUTH_EXTERNAL_CLIENT_ID: 'shop',
+    'auth.mode': 'external',
+    'auth.external.issuer': 'https://login.example.com/auth',
+    'auth.external.audience': 'shop-api',
+    'auth.external.client-id': 'shop',
   };
   assert.equal(
-    loadConfig({ ...external, UB_AUTH_EXTERNAL_SCOPE: ' openid  email profile offline_access ' }).auth.external!.scope,
+    loadConfig({ ...external, 'auth.external.scope': ' openid  email profile offline_access ' }).auth.external!.scope,
     'openid email profile offline_access',
   );
   assert.throws(
-    () => loadConfig({ ...external, UB_AUTH_EXTERNAL_SCOPE: 'email', UB_AUTH_LOGIN_SERVER: 'true' }),
+    () => loadConfig({ ...external, 'auth.external.scope': 'email', 'auth.login-server': 'true' }),
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems.join(' | ') ===
@@ -552,14 +553,38 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
           'auth.login-server needs default mode: the login server has its own accounts',
         ].join(' | '),
   );
-  assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_LOGIN_SERVER: 'true' }).auth.loginServer, true);
+  assert.equal(loadConfig({ ...REQUIRED, 'auth.login-server': 'true' }).auth.loginServer, true);
 });
 
 test('auth.rate-limit: as written; off warns outside local', () => {
   assert.equal(loadConfig(REQUIRED).auth.rateLimit, true);
-  const off = loadConfig({ ...REQUIRED, UB_AUTH_RATE_LIMIT: 'false' });
+  const off = loadConfig({ ...REQUIRED, 'auth.rate-limit': 'false' });
   assert.equal(off.auth.rateLimit, false);
-  assert.ok(!off.warnings.some((w) => w.includes('UB_AUTH_RATE_LIMIT')), 'local: no warning');
-  const staging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', UB_AUTH_RATE_LIMIT: 'false' });
+  assert.ok(!off.warnings.some((w) => w.includes('auth.rate-limit')), 'local: no warning');
+  const staging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', 'auth.rate-limit': 'false' });
   assert.ok(staging.warnings.some((w) => w.includes('auth.rate-limit false')));
+});
+
+test("createBackend's settings and defaults: by key, as unobase.yaml writes them; a UB_ name or an unknown key refused", async () => {
+  const refused = async (options: Parameters<typeof createBackend>[0], expected: string[]) =>
+    assert.rejects(createBackend(options), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, expected);
+      return true;
+    });
+  await refused({ settings: { ...REQUIRED, UB_SERVER_PORT: '9000' } }, [
+    'settings: UB_SERVER_PORT is server.port now (settings are by key, as in unobase.yaml)',
+  ]);
+  await refused({ settings: REQUIRED, defaults: { 'server.prot': '9000', UB_OPENAPI_FILE: 'openapi.yaml' } }, [
+    'defaults: server.prot: unknown setting',
+    'defaults: UB_OPENAPI_FILE is openapi.file now (settings are by key, as in unobase.yaml)',
+  ]);
+  // UB_ENV and UB_DEV_MODE: the framework's variables, given in code too (tests).
+  const backend = await createBackend({ settings: { ...REQUIRED, UB_ENV: 'staging', UB_DEV_MODE: 'true' } });
+  try {
+    assert.equal(backend.config.environment, 'staging');
+    assert.equal(backend.config.devMode, true);
+  } finally {
+    await backend.close();
+  }
 });

@@ -11,11 +11,9 @@ import { stringify } from 'yaml';
 
 import {
   environmentPlace,
-  environmentVariables,
-  label,
+  environmentSettings,
   resolvePlaceholders,
   SETTINGS,
-  variableName,
 } from '@unobase/core/settings';
 
 import { cliError } from './config.ts';
@@ -28,7 +26,7 @@ const CLI_KEYS = new Set(['frontend.config-dir', 'frontend.auth-client-id', 'bac
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
   const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
-  const written = variables['UB_BACKEND_CONFIG_DIR'];
+  const written = variables['backend.config-dir'];
   if (!written) {
     throw new CliError(
       `backend.config-dir is not set for ${name}: where the backend's config.yaml goes, from the Unobase folder. ` +
@@ -37,7 +35,7 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
   }
   const dir = resolvePlaceholders(written, env);
   if (dir.missing.length > 0) {
-    throw new CliError(`${label('UB_BACKEND_CONFIG_DIR')}: \${${dir.missing[0]}} is not set (${place})`);
+    throw new CliError(`backend.config-dir: \${${dir.missing[0]}} is not set (${place})`);
   }
   const out = resolve(project.unobase, dir.value, 'config.yaml');
   const comment =
@@ -57,18 +55,29 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
  */
 export function adminConfig(project: Project): string {
   const variables = settings(project, 'local');
-  const port = variables['UB_SERVICES_ADMIN'];
-  if (port) variables['UB_SERVER_PORT'] = port;
+  const port = variables['services.admin'];
+  if (port) variables['server.port'] = port;
   return write(project, variables, join(project.unobase, 'data', 'admin', 'config.yaml'), [
     `# Written by unobase admin from ${inFolder(project, project.config.file)} (local): the admin backend's settings.`,
     '# Written again at each unobase admin.',
   ]);
 }
 
-/** The environment's settings, by variable, as the files write them (${…} kept). */
+/** Where `unobase api-types` writes its file: data/api-types/ of the Unobase folder. */
+export const apiTypesConfigPath = (project: Project): string => join(project.unobase, 'data', 'api-types', 'config.yaml');
+
+/** `unobase api-types`'s file: the local settings (its database's), as a backend reads them. Returns its path. */
+export function apiTypesConfig(project: Project): string {
+  return write(project, settings(project, 'local'), apiTypesConfigPath(project), [
+    `# Written by unobase api-types from ${inFolder(project, project.config.file)} (local): the database it reads.`,
+    '# Written again at each unobase api-types.',
+  ]);
+}
+
+/** The environment's settings, by key, as the files write them (${…} kept). */
 function settings(project: Project, name: string): Record<string, string> {
   try {
-    return environmentVariables(project.config, name, null);
+    return environmentSettings(project.config, name, null);
   } catch (e) {
     throw cliError(e);
   }
@@ -79,7 +88,7 @@ function write(project: Project, variables: Record<string, string>, out: string,
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services and the CLI's keys left out.
   const tree: Record<string, unknown> = {};
   for (const setting of SETTINGS) {
-    const value = variables[variableName(setting.key)];
+    const value = variables[setting.key];
     if (value === undefined || setting.local || CLI_KEYS.has(setting.key)) continue;
     let parent = tree;
     const parts = setting.key.split('.');

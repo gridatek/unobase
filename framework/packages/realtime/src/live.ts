@@ -127,7 +127,7 @@ export class LiveHub {
   }
 
   /**
-   * Frontends on another origin (`UB_CORS_ORIGINS`, docs/deploy/README.md) whose sockets may log in with the session
+   * Frontends on another origin (`cors-origins`, docs/deploy/README.md) whose sockets may log in with the session
    * cookie, besides the backend's own origin.
    */
   allowOrigins(origins: readonly string[]): void {

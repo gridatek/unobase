@@ -24,7 +24,7 @@ const backend = await createBackend({
   config: resolve(import.meta.dirname, '../config.yaml'),
   defaults: {
     // This backend's own endpoints, described in its spec (docs/database/openapi.md, "Custom endpoints").
-    UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
+    'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
   pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],

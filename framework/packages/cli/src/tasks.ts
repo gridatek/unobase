@@ -10,14 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 import {
   environmentPlace,
-  environmentVariables,
-  label,
+  environmentSettings,
   missingSettings,
   placeholders,
-  settingOf,
 } from '@unobase/core/settings';
 
-import { adminConfig } from './backend-config.ts';
+import { adminConfig, apiTypesConfig, apiTypesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
@@ -69,7 +67,6 @@ export function composeCommand(
     // Where Docker runs: unobase/, where the commands run (the paths of `unobase compose`'s arguments).
     cwd: project.unobase,
     env: {
-      ...project.env,
       ...composeSettings(project.config, project.env),
       UB_FRAMEWORK_SQL: frameworkSql,
       UB_DB_DIR: project.db,
@@ -133,7 +130,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
   let settings = project.env;
   if (environment !== 'local') {
     try {
-      settings = environmentVariables(project.config, environment, process.env);
+      settings = environmentSettings(project.config, environment, process.env);
     } catch (e) {
       throw cliError(e);
     }
@@ -141,12 +138,12 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
   const get = (key: string) => setting(project, key, environment, settings);
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
   const shared = {
-    FLYWAY_URL: `jdbc:postgresql://${get('UB_DB_HOST')}:${get('UB_DB_PORT')}/${get('UB_DB_NAME')}`,
-    FLYWAY_USER: get('UB_DB_MIGRATION_USER'),
-    FLYWAY_PASSWORD: get('UB_DB_MIGRATION_PASSWORD'),
+    FLYWAY_URL: `jdbc:postgresql://${get('db.host')}:${get('db.port')}/${get('db.name')}`,
+    FLYWAY_USER: get('db.migration-user'),
+    FLYWAY_PASSWORD: get('db.migration-password'),
     FLYWAY_CREATE_SCHEMAS: 'true',
-    FLYWAY_PLACEHOLDERS_APP_USER: get('UB_DB_APP_USER'),
-    FLYWAY_PLACEHOLDERS_APP_PASSWORD: get('UB_DB_APP_PASSWORD'),
+    FLYWAY_PLACEHOLDERS_APP_USER: get('db.app-user'),
+    FLYWAY_PLACEHOLDERS_APP_PASSWORD: get('db.app-password'),
     REDGATE_DISABLE_TELEMETRY: 'true',
   };
   const callbacks = location(frameworkSql, 'callbacks');
@@ -255,7 +252,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   if (format !== 'text' && format !== 'json') throw new CliError(`--format must be text or json, got: ${format}`);
   let variables: Record<string, string>;
   try {
-    variables = environmentVariables(project.config, name, null);
+    variables = environmentSettings(project.config, name, null);
   } catch (e) {
     throw cliError(e);
   }
@@ -268,7 +265,6 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   }
   const settings = Object.fromEntries(
     Object.entries(variables)
-      .map(([variable, value]) => [settingOf(variable)?.key ?? variable, value] as const)
       .sort(([a], [b]) => a.localeCompare(b)),
   );
   const provided = placeholders(project.config, name);
@@ -301,6 +297,7 @@ export interface ApiTypesOptions {
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const { args, cwd, env } = apiTypesCommand(project, options);
+  apiTypesConfig(project);
   const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
   if (result.status !== 0) {
     throw new CliError(`unobase api-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
@@ -336,20 +333,17 @@ export function apiTypesCommand(
   const source = join(openapi, 'src', 'cli', 'api-types.ts');
   const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'api-types.js');
   // --out as written: the script reads it from its folder, the Unobase folder, and shows it so.
-  const args = [script, '--out', out, '--name', name, '--command', 'unobase api-types'];
+  // Its settings, as a backend's: the config.yaml apiTypes writes, the local ones (its database).
+  const args = [script, '--config', apiTypesConfigPath(project), '--out', out, '--name', name, '--command', 'unobase api-types'];
   if (endpoints) args.push('--endpoints', endpoints);
+  // Your backend's spec, for its endpoints' types.
+  if (spec) args.push('--spec', resolve(project.unobase, spec));
   if (options.check) args.push('--check');
   return {
     args,
     cwd: project.unobase,
-    // The local settings, as the backend gets them from the files (the database's among them): no UB_ variable of
-    // this machine's.
-    env: {
-      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('UB_'))),
-      ...project.env,
-      // Your backend's spec, for its endpoints' types.
-      ...(spec ? { UB_OPENAPI_FILE: resolve(project.unobase, spec) } : {}),
-    },
+    // ${…} from this machine's variables, as a backend's.
+    env: process.env,
   };
 }
 
@@ -369,7 +363,7 @@ export async function admin(project: Project, repository: string | null): Promis
   // Like a project's backend, the admin backend reads a config.yaml, never unobase.yaml: this one, the local
   // environment's settings, its port services.admin's.
   const file = adminConfig(project);
-  const port = setting(project, 'UB_SERVICES_ADMIN');
+  const port = setting(project, 'services.admin');
   const env = projectEnv();
   console.log(`Admin: http://localhost:${port}/admin/`);
   if (repository) {
@@ -416,7 +410,7 @@ function setting(project: Project, key: string, environment = 'local', settings 
   const value = settings[key];
   if (value) return value;
   const place = environmentPlace(project.config, environment, (file) => join(project.unobase, file));
-  throw new CliError(`${label(key)} is empty: see ${place}`);
+  throw new CliError(`${key} is empty: see ${place}`);
 }
 
 /** The folder of an installed @unobase package (a dependency of this one). */

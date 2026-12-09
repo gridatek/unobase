@@ -13,13 +13,13 @@ const PASSWORD = 'correct-horse-battery';
 
 let db: Database;
 let server: RunningServer;
-/** UB_AUTH_REQUIRE_VERIFIED_EMAIL=true */
+/** auth.require-verified-email=true */
 let strict: RunningServer;
 
 before(async () => {
   db = await startDatabase();
   server = await start({ env: db.env(), handleSignals: false });
-  strict = await start({ env: { ...db.env(), UB_AUTH_REQUIRE_VERIFIED_EMAIL: 'true' }, handleSignals: false });
+  strict = await start({ env: { ...db.env(), 'auth.require-verified-email': 'true' }, handleSignals: false });
 });
 
 after(async () => {
@@ -249,7 +249,7 @@ describe("the project's email texts: protected.auth_email(kind, link)", () => {
   });
 });
 
-describe('UB_AUTH_REQUIRE_VERIFIED_EMAIL=true', () => {
+describe('auth.require-verified-email=true', () => {
   test('no session before the address is confirmed', async () => {
     const anon = new Client(strict);
     const email = uniqueEmail();

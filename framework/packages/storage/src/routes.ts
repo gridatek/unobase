@@ -4,7 +4,7 @@ import { ApiError, bodyLimit, type Db, requireUser, type Router } from '@unobase
 
 import type { FileStore } from './store.ts';
 
-/** Upload limits (UB_STORAGE_MAX_FILE_SIZE_MB, UB_STORAGE_ALLOWED_TYPES). */
+/** Upload limits (storage.max-file-size-mb, storage.allowed-types). */
 export interface StorageLimits {
   /** At most this many MB per file. */
   maxFileSizeMb: number;
@@ -150,7 +150,7 @@ function publicField(value: unknown): boolean {
   throw ApiError.badRequest('invalid_input', 'The field "public" must be true or false');
 }
 
-/** Refuses a content type that UB_STORAGE_ALLOWED_TYPES doesn't list: 415 `unsupported_type`. */
+/** Refuses a content type that storage.allowed-types doesn't list: 415 `unsupported_type`. */
 function checkType(contentType: string, allowed: string[]): void {
   if (!isAllowedType(contentType, allowed)) {
     throw new ApiError(

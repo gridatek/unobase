@@ -110,7 +110,7 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 | `auth.external.scope` | `openid email profile offline_access` (a Unobase login server: refresh tokens) | `openid email profile`. Given to the frontend by `/auth/config`; must include `openid` |
 
 - The backend refuses to start in external mode without them, or when the discovery document can't be read (named in the error). These settings without `auth.mode: external` are an error too.
-- `auth.secret` isn't needed. Default mode's settings (`auth.passkeys.enabled`, `UB_AUTH_PROVIDERS_OIDC_*`, …) are ignored, with a warning in the log.
+- `auth.secret` isn't needed. Default mode's settings (`auth.passkeys.enabled`, `auth.providers.oidc.*`, …) are ignored, with a warning in the log.
 
 **At the login server, per app:** a public client (`shop`) with the app's URL as redirect URI (`https://shop.company.com/*`), its origin as web origin (for the token requests from the browser), the same URL as post-logout redirect URI, PKCE S256, and an **audience mapper** adding `shop-api` to its access tokens. The demo's realm (`projects/demo/keycloak/demo-realm.json`, clients `demo-web` and `demo-two`) is a working example.
 

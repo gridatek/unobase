@@ -4,7 +4,7 @@ import { inbox, linkToken, mailpitUrl } from '../mailpit';
 
 /**
  * Email verification and password reset (docs/auth/authentication.md): the backend emails a link to the app's
- * /verify-email or /reset-password page (UB_FRONTEND_URL), caught here by Mailpit.
+ * /verify-email or /reset-password page (frontend.url), caught here by Mailpit.
  */
 test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
 
