@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { test } from 'node:test';
 
@@ -37,3 +37,26 @@ for (const file of ['README.md', 'framework/packages/cli/README.md']) {
     }
   });
 }
+
+/** The docs a builder or a contributor types commands from, on their machine. Not docs/deploy/: bash on a server. */
+function typedDocs(): string[] {
+  const docs = (dir: string): string[] =>
+    readdirSync(resolve(REPO, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? (e.name === 'deploy' ? [] : docs(`${dir}/${e.name}`)) : e.name.endsWith('.md') ? [`${dir}/${e.name}`] : [],
+    );
+  return ['README.md', 'framework/packages/cli/README.md', ...docs('docs')];
+}
+
+test("no && in the commands to type: Windows PowerShell 5.1 (Windows' default) refuses it, one command per line", () => {
+  const found: string[] = [];
+  for (const file of typedDocs()) {
+    const text = readFileSync(resolve(REPO, file), 'utf8');
+    // Shell blocks, and inline code outside the other blocks (package.json scripts run in cmd.exe or sh: && is fine).
+    const shell = [...text.matchAll(/```(?:bash|sh|shell|powershell)\n([\s\S]*?)```/g)].map((m) => m[1]!);
+    const inline = [...text.replace(/```[\s\S]*?```/g, '').matchAll(/`([^`\n]+)`/g)].map((m) => m[1]!);
+    for (const code of [...shell, ...inline]) {
+      for (const line of code.split('\n')) if (line.replace(/#.*$/, '').includes('&&')) found.push(`${file}: ${line.trim()}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});

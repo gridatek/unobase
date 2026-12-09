@@ -1,6 +1,6 @@
 /**
- * `unobase init` (docs/get-started/cli.md): run in the project's Unobase folder, which the builder made (`mkdir unobase
- * && cd unobase`), in their own repository, as `supabase init` makes `supabase/`. It writes there the configuration
+ * `unobase init` (docs/get-started/cli.md): run in the project's Unobase folder, which the builder made (`mkdir unobase`,
+ * then `cd unobase`), in their own repository, as `supabase init` makes `supabase/`. It writes there the configuration
  * (unobase.yaml, the app's; unobase-local.yaml, this machine's, with free ports) and the SQL (db/); it makes no folder
  * of its own. The backend and the frontend are the builder's, in their own stack: the backend uses the @unobase packages
  * (docs/get-started/backend.md).

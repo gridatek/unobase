@@ -40,8 +40,10 @@ In this repository, to work on the admin:
 ```bash
 npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
 ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend       # a project's backend with the admin piece (1)
-# Another project's: its admin backend, then the page on its port (its local services.admin)
-(cd projects/shop/unobase && npx unobase admin)
+# Another project's: its admin backend, in its Unobase folder, then (another terminal, at the root) the page on its
+# port (its local services.admin)
+cd projects/shop/unobase
+npx unobase admin
 ADMIN_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies
 ```
 

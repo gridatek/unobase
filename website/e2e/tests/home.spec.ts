@@ -28,7 +28,11 @@ test('every `npx unobase init` on the home page runs in the Unobase folder, made
   const blocks = await page.locator('code, pre').filter({ hasText: 'npx unobase init' }).allTextContents();
   expect(blocks.length).toBeGreaterThan(0);
   for (const block of blocks) {
-    const text = block.replace(/\s+/g, ' ');
-    expect(text, text).toMatch(/mkdir unobase && cd unobase .*npx unobase init/);
+    // One command per line: Windows PowerShell 5.1 (Windows' default) refuses &&.
+    expect(block, block).not.toContain('&&');
+    const lines = block.split('\n').map((line) => line.trim()).filter(Boolean);
+    expect(lines.indexOf('mkdir unobase'), block).toBeGreaterThan(-1);
+    expect(lines.indexOf('cd unobase'), block).toBe(lines.indexOf('mkdir unobase') + 1);
+    expect(lines.indexOf('npx unobase init'), block).toBeGreaterThan(lines.indexOf('cd unobase'));
   }
 });
