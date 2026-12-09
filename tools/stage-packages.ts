@@ -98,7 +98,7 @@ for (const name of PACKAGES) manifests[name]!.version = version;
 /** What every npm page shows. */
 const common = (name: Name) => ({
   license: 'MIT',
-  homepage: 'https://github.com/klagrida/unobase#readme',
+  homepage: 'https://unobase.dev',
   repository: { type: 'git', url: 'git+https://github.com/klagrida/unobase.git', directory: relativeDir(name) },
   bugs: 'https://github.com/klagrida/unobase/issues',
   publishConfig: { access: 'public' },
