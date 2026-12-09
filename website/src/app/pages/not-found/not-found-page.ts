@@ -9,7 +9,7 @@ import { Seo } from '../../seo/seo';
   selector: 'app-not-found-page',
   imports: [RouterLink, ScLink],
   template: `
-    <main class="mx-auto flex max-w-7xl flex-col items-center gap-5 px-6 py-32 text-center">
+    <main class="mx-auto flex max-w-7xl flex-col items-center gap-5 px-4 sm:px-6 py-32 text-center">
       <p class="m-0 font-mono text-sm text-muted-foreground">404</p>
       <h1 class="m-0 text-4xl font-semibold tracking-tight">This page doesn't exist</h1>
       <p class="m-0 max-w-md text-muted-foreground">It may have moved: the docs are all listed on their overview.</p>

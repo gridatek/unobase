@@ -74,8 +74,11 @@ Every doc, by section: [docs/README.md](../README.md).
 ```bash
 npx nx serve website         # http://localhost:4300
 npx nx build website         # dist/website/browser: the pages, for any static host
+npx nx e2e website-e2e       # the site built, prepared for Pages and tested (Playwright): desktop, phones, tablet
 ```
+
+The tests (`website/e2e/`) run the built site as Cloudflare Pages serves it: every page of the sitemap on a 320 px phone, a Pixel 7 and a tablet (nothing wider than the screen, the header on one line, taps of 24 px at least, the docs menu by touch), and on a desktop the navigation, the anchors, the copy button, the theme and every page's SEO tags; a page with an error in its console fails its test. `E2E_BASE_URL=https://unobase.dev npx playwright test -c website/e2e/playwright.config.ts` runs them against the live site.
 
 A new doc needs two lines: its import in `website/src/app/docs/doc-files.ts`, and its link in `docs/README.md`. The build checks it: a doc missing from either, or a link to a doc or a heading that doesn't exist, fails it with the file and the link.
 
-It is deployed on Cloudflare Pages (the project `unobase`, https://unobase.pages.dev) by `.github/workflows/deploy-website.yml`, on every push to `main` that changes `website/`, `docs/` or the README. After the build, `node website/tools/pages.ts` writes each page as a file (`docs/quick-start.html`: Pages would serve a folder's `index.html` only behind a redirect to a trailing slash) and the 404 page as `404.html`. By hand: build, that script, then `npx wrangler pages deploy dist/website/browser --project-name unobase --branch main`.
+It is deployed on Cloudflare Pages (the project `unobase`, https://unobase.pages.dev) by `.github/workflows/deploy-website.yml`, on every push to `main` that changes `website/`, `docs/` or the README, once the tests pass. After the build, `node website/tools/pages.ts` writes each page as a file (`docs/quick-start.html`: Pages would serve a folder's `index.html` only behind a redirect to a trailing slash) and the 404 page as `404.html`. By hand: build, that script, then `npx wrangler pages deploy dist/website/browser --project-name unobase --branch main`.

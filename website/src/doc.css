@@ -44,6 +44,12 @@
   .doc .copy:focus-visible {
     opacity: 1;
   }
+  /* A touch screen has no hover: the button always shown. */
+  @media (hover: none) {
+    .doc .copy {
+      opacity: 1;
+    }
+  }
 
   .doc {
     --code-string: oklch(0.527 0.154 150.069);

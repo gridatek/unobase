@@ -33,15 +33,15 @@ import { type NavSection } from './docs';
       }
     </ng-template>
 
-    <div class="mx-auto flex max-w-7xl gap-10 px-6">
+    <div class="mx-auto flex max-w-7xl gap-10 px-4 sm:px-6">
       <aside class="hidden w-60 shrink-0 lg:block">
         <nav aria-label="Docs" class="sticky top-0 max-h-screen overflow-y-auto py-8 pr-2">
           <ng-container [ngTemplateOutlet]="links" />
         </nav>
       </aside>
       <div class="min-w-0 flex-1">
-        <details #menu class="border-b py-3 lg:hidden">
-          <summary class="cursor-pointer text-sm font-medium">Docs menu</summary>
+        <details #menu class="border-b py-1 lg:hidden">
+          <summary class="cursor-pointer py-2.5 text-sm font-medium">Docs menu</summary>
           <nav aria-label="Docs" class="pt-4" (click)="menu.open = false">
             <ng-container [ngTemplateOutlet]="links" />
           </nav>

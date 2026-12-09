@@ -1,0 +1,19 @@
+{
+  "name": "website-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "website/e2e/tests",
+  "tags": ["scope:website", "type:e2e"],
+  "implicitDependencies": ["website"],
+  "targets": {
+    "e2e": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["node website/tools/pages.ts", "playwright test -c website/e2e/playwright.config.ts"],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      },
+      "dependsOn": [{ "projects": ["website"], "target": "build" }]
+    }
+  }
+}

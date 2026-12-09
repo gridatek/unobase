@@ -1,5 +1,5 @@
 <main>
-  <section class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-6 pt-22 pb-18">
+  <section class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-4 sm:px-6 pt-22 pb-18">
     <div class="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
       <span class="text-muted-foreground self-start rounded-full border px-3 py-1 text-[13px]">
         0.6 on npm · MIT · not 1.0 yet
@@ -30,9 +30,10 @@
     <span class="kw">SELECT</span> <span class="str">'Hello '</span> || name
 $$;</pre>
       </app-code-panel>
-      <p class="text-muted-foreground m-0 flex items-center gap-2.5 pl-5 text-[13px]">
-        <svg siArrowDownIcon class="size-4" aria-hidden="true"></svg>
-        served at <code class="text-foreground font-mono">POST /rpc/hello</code>, as the logged-in user
+      <p class="text-muted-foreground m-0 pl-5 text-[13px]">
+        <svg siArrowDownIcon class="me-2 inline size-4 align-[-3px]" aria-hidden="true"></svg>
+        served at <code class="text-foreground font-mono whitespace-nowrap">POST /rpc/hello</code>, as the logged-in
+        user
       </p>
       <app-code-panel title="frontend">
         <pre><span class="kw">const</span> greeting = <span class="kw">await</span> client.rpc(<span class="str">'hello'</span>, &#123; name: <span class="str">'Ada'</span> &#125;);
@@ -42,7 +43,7 @@ $$;</pre>
   </section>
 
   <section class="bg-muted/40 border-y">
-    <div class="mx-auto flex max-w-7xl flex-col gap-10 px-6 py-20">
+    <div class="mx-auto flex max-w-7xl flex-col gap-10 px-4 sm:px-6 py-20">
       <div class="flex max-w-2xl flex-col gap-2">
         <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">
           From an empty folder to an API in three steps
@@ -51,7 +52,7 @@ $$;</pre>
           Like a Supabase project folder, with the backend as a library in your own code.
         </p>
       </div>
-      <ol class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-5 p-0">
+      <ol class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5 p-0">
         <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
           <span class="text-primary font-mono text-[13px] font-medium">01</span>
           <h3 class="m-0 text-lg font-semibold">Init and start</h3>
@@ -59,7 +60,7 @@ $$;</pre>
             A <code class="font-mono">unobase/</code> folder in your repository. One command starts PostgreSQL, storage
             and a mail catcher in Docker, and migrates.
           </p>
-          <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+          <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
 npx unobase init
 npx unobase up</pre>
         </li>
@@ -69,7 +70,7 @@ npx unobase up</pre>
           <p class="text-muted-foreground m-0 text-[15px]">
             Functions, policies and migrations, numbered for you. Row-level security decides what each user sees.
           </p>
-          <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+          <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
 npx unobase new function hello
 npx unobase migrate</pre>
         </li>
@@ -79,7 +80,7 @@ npx unobase migrate</pre>
           <p class="text-muted-foreground m-0 text-[15px]">
             Your backend mounts the pieces it needs; your frontend calls them with the typed client.
           </p>
-          <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+          <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
 app.use(unobase(backend))
 client.rpc('hello', &#123; name &#125;)</pre>
         </li>
@@ -87,7 +88,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
     </div>
   </section>
 
-  <section class="mx-auto flex max-w-7xl flex-col gap-10 px-6 py-22">
+  <section class="mx-auto flex max-w-7xl flex-col gap-10 px-4 sm:px-6 py-22">
     <div class="flex max-w-2xl flex-col gap-2">
       <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Everything an app needs, already there</h2>
       <p class="text-muted-foreground m-0 text-[17px]">
@@ -95,7 +96,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
       </p>
     </div>
     <ul
-      class="bg-border m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-px overflow-hidden rounded-xl border p-0"
+      class="bg-border m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-px overflow-hidden rounded-xl border p-0"
     >
       @for (feature of features; track feature.title) {
       <li class="bg-background flex flex-col gap-2 p-6">
@@ -117,7 +118,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
   </section>
 
   <section class="bg-muted/40 border-y">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-6 py-22">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-4 sm:px-6 py-22">
       <div class="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
         <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Your backend stays yours</h2>
         <p class="text-muted-foreground m-0 text-[17px]">
@@ -145,14 +146,16 @@ app.get(<span class="str">'/custom/report'</span>, report); <span class="cm">// 
     </div>
   </section>
 
-  <section class="mx-auto grid max-w-7xl grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5 px-6 py-22">
+  <section
+    class="mx-auto grid max-w-7xl grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-5 px-4 sm:px-6 py-22"
+  >
     <div class="flex flex-col gap-3 rounded-xl border p-7">
       <h3 class="m-0 text-[22px] font-semibold tracking-tight">Fits your monorepo</h3>
       <p class="text-muted-foreground m-0 text-[15px]">
         npm, pnpm, Yarn and Bun. Each project gets its own <code class="font-mono">unobase/</code> folder and its own
         ports; the Nx plugin makes the commands targets, Turborepo runs them as tasks.
       </p>
-      <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+      <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
 npx nx add &#64;unobase/nx
 npx nx g &#64;unobase/nx:project apps/shop</pre>
     </div>
@@ -170,7 +173,7 @@ npx nx g &#64;unobase/nx:project apps/shop</pre>
   </section>
 
   <section class="border-t">
-    <div class="mx-auto flex max-w-7xl flex-col items-center gap-5 px-6 py-22 text-center">
+    <div class="mx-auto flex max-w-7xl flex-col items-center gap-5 px-4 sm:px-6 py-22 text-center">
       <app-logo [size]="56" />
       <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight md:text-[40px]">
         One project, one database, one command.
