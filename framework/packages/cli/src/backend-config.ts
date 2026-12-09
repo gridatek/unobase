@@ -21,8 +21,8 @@ import {
 import { cliError } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
-/** unobase.yaml's own keys, not the backend's: where the CLI writes the apps' files. */
-const CLI_KEYS = new Set(['frontend.config-dir', 'backend.config-dir']);
+/** Not the backend's: where the CLI writes the apps' files, and what only the frontend's config.json has. */
+const CLI_KEYS = new Set(['frontend.config-dir', 'frontend.auth-client-id', 'backend.config-dir']);
 
 /** Writes the environment's config.yaml; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
