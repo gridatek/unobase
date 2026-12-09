@@ -28,6 +28,20 @@ test.describe('on a wide screen (1920 px)', () => {
     expect(cut, 'tables scrolling on a wide screen').toBe(0);
   });
 
+  test('on a doc, the header is never narrow while the page loads (no jump)', async ({ page }) => {
+    // Records the header's class from the first byte: the prerendered page, then Angular taking it over.
+    await page.addInitScript(() => {
+      const narrow: string[] = [];
+      (window as never as { narrow: string[] }).narrow = narrow;
+      new MutationObserver(() => {
+        const nav = document.querySelector('nav[aria-label="Main"]');
+        if (nav?.classList.contains('max-w-7xl')) narrow.push(nav.className);
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
+    await page.goto('/docs/features/storage');
+    expect(await page.evaluate(() => (window as never as { narrow: string[] }).narrow)).toEqual([]);
+  });
+
   test('on a doc, the header lines up with the sidebar; on the home page, with the content', async ({ page }) => {
     await page.goto('/docs/features/storage');
     expect(Math.abs((await box(page, 'header a')).x - (await box(page, 'aside nav')).x)).toBeLessThan(2);
