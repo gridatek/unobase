@@ -76,4 +76,6 @@ npx nx serve website         # http://localhost:4300
 npx nx build website         # dist/website/browser: the pages, for any static host
 ```
 
-A new doc needs two lines: its import in `website/src/app/docs/doc-files.ts`, and its link in `docs/README.md`. The build checks it: a doc missing from either, or a link to a doc or a heading that doesn't exist, fails it with the file and the link. Unknown addresses are the host's to serve: `not-found/index.html` is the 404 page (as `404.html` on Cloudflare Pages).
+A new doc needs two lines: its import in `website/src/app/docs/doc-files.ts`, and its link in `docs/README.md`. The build checks it: a doc missing from either, or a link to a doc or a heading that doesn't exist, fails it with the file and the link.
+
+It is deployed on Cloudflare Pages (the project `unobase`, https://unobase.pages.dev) by `.github/workflows/deploy-website.yml`, on every push to `main` that changes `website/`, `docs/` or the README. After the build, `node website/tools/pages.ts` writes each page as a file (`docs/quick-start.html`: Pages would serve a folder's `index.html` only behind a redirect to a trailing slash) and the 404 page as `404.html`. By hand: build, that script, then `npx wrangler pages deploy dist/website/browser --project-name unobase --branch main`.
