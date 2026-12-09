@@ -8,7 +8,7 @@ See also: [development-and-testing.md](../contributing/development-and-testing.m
 
 - **One command for everything a project needs**, so Nx is optional: in this repository the Nx targets of a project's parts just call it (`nx run demo-unobase:up` runs `unobase up`).
 - **An npm package**, `@unobase/cli` (`framework/packages/cli`), giving the `unobase` command. In this repository: `npx unobase …`.
-- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has its Unobase folder, like Supabase's `supabase/`: `unobase.yaml` (the project, the app's settings) and `unobase-local.yaml` (what differs on this machine), `db/` (the SQL), and the project's own services if it has some (`compose.yaml`). It is `unobase/` when `unobase init` makes it; any name works, as the folder with `unobase.yaml` is the one (one per project). The rest of the folder is the builder's: backends, frontends.
+- **It works on a project folder:** the one it is run in (or a folder inside it), or `--project <folder>` (`-C`). A project folder has its Unobase folder, like Supabase's `supabase/`: `unobase.yaml` (the project, the app's settings) and `unobase-local.yaml` (what differs on this machine), `db/` (the SQL), and the project's own services if it has some (`compose.yaml`). It is `unobase/` when `unobase init` makes it, or the folder you give it (`unobase init database`); any name works, as the folder with `unobase.yaml` is the one (one per project). The rest of the folder is the builder's: backends, frontends.
 - **Settings come from the project's `unobase/` files**, never from the command's own config: its name and the app's settings (`unobase.yaml`), what an environment changes (`unobase-local.yaml`: its ports in `local`) ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). The backend reads it itself; the command gives Docker Compose the local values, as variables.
 
 ## Starting a project
@@ -18,6 +18,7 @@ See also: [development-and-testing.md](../contributing/development-and-testing.m
 ```bash
 npm install -D @unobase/cli                 # in your repository
 npx unobase init                            # unobase/: its settings, free ports (or --base-port 10700), db/
+# or: npx unobase init database             # the same in database/; a path, apps/shop/database, makes apps/shop's
 npx unobase up                              # PostgreSQL, storage and Mailpit in Docker, then the migrations
 ```
 
@@ -30,6 +31,7 @@ What `unobase/` gets:
 | `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--base-port <port>` to choose their block, e.g. 10700; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`) |
 | `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders (`shared/`, `local/`, `staging/`: seeds never run in production). The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](../database/migrations.md#the-frameworks-sql)) |
 
+- **The folder:** `unobase init <folder>`, as Nx generators take a directory: its last part is the Unobase folder's name, its parent the project folder (made if it isn't there). `unobase init database` makes `database/` here; `unobase init apps/shop/database` makes `apps/shop/database/`, the project `apps/shop` (the commands then take `-C apps/shop`, or run in it). Inside the folder `init` runs in; not `node_modules` or a name starting with a dot, which the commands don't look in. Your backend's `config:` is that folder's `unobase.yaml`.
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
 - **Nothing else of yours changes:** no `package.json`, workspaces or catalog written. A folder with a Unobase folder already is refused.
 - **Inside this repository**, in `projects/<name>/`: its ports come after the other projects', and its editor schemas are the repository's.
@@ -62,11 +64,11 @@ Tested as builders get it by [unobase-tests](https://github.com/gridatek/unobase
 
 ```bash
 npx nx add @unobase/nx                      # installs it, registers it in nx.json, adds @unobase/cli if missing
-npx nx g @unobase/nx:project apps/shop      # from the root: apps/shop/unobase/ (unobase init), the Nx project shop-unobase
+npx nx g @unobase/nx:project apps/shop/unobase   # from the root: apps/shop/unobase/ (unobase init), the Nx project shop-unobase
 npx nx run shop-unobase:up
 ```
 
-**`nx g @unobase/nx:project <folder>`** runs `unobase init` in the folder (made if missing), from the workspace's root: the same files, written by the `unobase` command, with its options (`--name`, `--base-port`). It registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` does the same.
+**`nx g @unobase/nx:project <folder>`** runs `unobase init <folder>` from the workspace's root: the folder as `unobase init` takes it, its last part the Unobase folder's name (`apps/shop/unobase`, or `apps/shop/database`), its parent the project folder (made if missing); the same files, written by the `unobase` command, with its options (`--name`, `--base-port`). A project has one Unobase folder: one with a `unobase.yaml` already, whatever its name, is refused. It registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` does the same.
 
 | Target | Runs, in the project's folder (the one above `unobase/`) |
 |---|---|
@@ -79,7 +81,7 @@ npx nx run shop-unobase:up
 - **Target names** are the plugin's options in `nx.json`: `{ "plugin": "@unobase/nx", "options": { "upTargetName": "db-up" } }` (`upTargetName`, `downTargetName`, `migrateTargetName`, `dbResetTargetName`, `adminTargetName`, `configTargetName`, `apiTypesTargetName`, `apiTypesCheckTargetName`).
 - **Your backend depends on it**, so that `nx affected` sees a change to the SQL or the settings: `"implicitDependencies": ["shop-unobase"]` in the backend's `project.json` (or `nx.implicitDependencies` in its `package.json`). Its dev target can start the services first: `"dependsOn": ["shop-unobase:up"]`.
 - **`unobase init` doesn't touch `nx.json`:** in an Nx workspace without the plugin, it prints `nx add @unobase/nx`.
-- **Ports:** each project of the workspace gets its own block: `unobase init` skips the ports of every other `unobase/` folder in the monorepo ([configuration.md](configuration.md#ports)).
+- **Ports:** each project of the workspace gets its own block: `unobase init` skips the ports of every other Unobase folder in the monorepo ([configuration.md](configuration.md#ports)).
 - **Nx 24.1 and later** (the version tested); `@nx/devkit` and `yaml` are its peer dependencies. This repository uses it for its examples (`demo-unobase`…).
 
 ## Turborepo

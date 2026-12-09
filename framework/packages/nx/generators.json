@@ -9,7 +9,7 @@
     "project": {
       "factory": "./src/generators/project.ts",
       "schema": "./generators/project.schema.json",
-      "description": "A project's unobase/ folder, from the workspace's root: runs unobase init in the folder."
+      "description": "A project's Unobase folder, from the workspace's root (apps/shop/unobase): runs unobase init <folder>."
     }
   }
 }

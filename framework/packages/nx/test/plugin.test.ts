@@ -94,29 +94,44 @@ test("init adds @unobase/cli at the plugin's version when the workspace doesn't 
   assert.equal(readJson(pinned, 'package.json').devDependencies['@unobase/cli'], '0.5.0');
 });
 
-test('nx g @unobase/nx:project: registers the plugin, then runs unobase init in the folder (refused when it has one)', async () => {
+test('nx g @unobase/nx:project <folder>, as unobase init <folder>: its last part the Unobase folder, its parent the project', async () => {
   const tree = createTreeWithEmptyWorkspace();
-  const callback = await projectGenerator(tree, { directory: './packages/shop/', skipFormat: true });
+  const callback = await projectGenerator(tree, { directory: './apps/shop/database/', skipFormat: true });
   assert.equal(typeof callback, 'function');
   assert.ok(readNxJson(tree)!.plugins!.includes('@unobase/nx'));
-  tree.write('packages/billing/unobase/unobase.yaml', 'project: billing\n');
-  await assert.rejects(
-    projectGenerator(tree, { directory: 'packages/billing' }),
-    /packages\/billing\/unobase already exists/,
-  );
-  await assert.rejects(projectGenerator(tree, { directory: '../outside' }), /a folder in the workspace/);
+  // A project has one Unobase folder, the folder with unobase.yaml, whatever its name.
+  tree.write('packages/billing/sql/unobase.yaml', 'project: billing\n');
+  for (const directory of ['packages/billing/unobase', 'packages/billing/database']) {
+    await assert.rejects(
+      projectGenerator(tree, { directory }),
+      /packages\/billing has its Unobase folder already: sql\//,
+      directory,
+    );
+  }
+  tree.write('apps/web/assets/logo.svg', '<svg/>');
+  for (const [directory, error] of [
+    ['../outside', /a folder in the workspace/],
+    ['.', /a folder in the workspace/],
+    ['', /a folder in the workspace/],
+    ['apps/web/assets', /apps\/web\/assets already exists/],
+    ['apps/web/.database', /dot/],
+    ['apps/web/node_modules', /node_modules/],
+  ] as const) {
+    await assert.rejects(projectGenerator(tree, { directory }), error, directory);
+  }
 });
 
-test('unobaseInit: the unobase command makes the folder and its unobase/', () => {
+test("unobaseInit: unobase init <folder> from the workspace's root makes the project folder and its Unobase folder", () => {
   // A workspace inside this package: Node finds @unobase/cli from it (this repository's).
   const workspace = mkdtempSync(join(import.meta.dirname, 'tmp-'));
   try {
     writeFileSync(join(workspace, 'package.json'), '{ "name": "ws", "private": true }');
-    unobaseInit(workspace, 'packages/shop', { name: 'shop', basePort: '10700' });
-    const yaml = readFileSync(join(workspace, 'packages/shop/unobase/unobase.yaml'), 'utf8');
-    assert.match(yaml, /^project: shop$/m);
+    unobaseInit(workspace, 'packages/shop/unobase', { name: 'shop', basePort: '10700' });
+    assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase.yaml'), 'utf8'), /^project: shop$/m);
     assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase-local.yaml'), 'utf8'), /10701/);
     assert.ok(existsSync(join(workspace, 'packages/shop/unobase/db')));
+    unobaseInit(workspace, 'packages/blog/database', {});
+    assert.match(readFileSync(join(workspace, 'packages/blog/database/unobase.yaml'), 'utf8'), /^project: blog$/m);
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }

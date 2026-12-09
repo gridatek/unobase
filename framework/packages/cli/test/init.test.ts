@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { parseProjectText } from '../src/config.ts';
@@ -29,7 +29,7 @@ before(() => {
 
 after(() => rmSync(root, { recursive: true, force: true }));
 
-const read = (path: string) => readFileSync(join(root, path), 'utf8');
+const read = (path: string) => readFileSync(isAbsolute(path) ? path : join(root, path), 'utf8');
 
 /** A folder in the repository's projects/, as a builder makes it before running init there. */
 function projectFolder(name: string): string {
@@ -177,5 +177,69 @@ test('in a monorepo (Nx, workspaces): each project its own block, not another un
     }
   } finally {
     rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test('init <folder>, as Nx generators take a directory: its last part names the Unobase folder, its parent is the project', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'unobase-folder-'));
+  try {
+    writeFileSync(join(repo, 'nx.json'), '{}'); // a monorepo: each project its own block
+    const at = (folder: string) => init(repo, { ...FREE, folder });
+    const configFile = (project: string) => loadProject(join(repo, project)).configFile;
+
+    // A name: the folder in the repository itself, as unobase/ is.
+    assert.equal(at('database').unobase, join(repo, 'database'));
+    assert.equal(configFile('.'), join(repo, 'database', 'unobase.yaml'));
+    // A path: the project folder is made when it isn't there, and named after it.
+    const shop = at('apps/shop/sql');
+    assert.deepEqual([shop.unobase, shop.project.name], [join(repo, 'apps', 'shop', 'sql'), 'shop']);
+    assert.equal(configFile('apps/shop'), join(repo, 'apps', 'shop', 'sql', 'unobase.yaml'));
+    // Written as people write paths: ./, a trailing slash, Windows' backslashes, absolute.
+    assert.equal(at('./apps/blog/db/').unobase, join(repo, 'apps', 'blog', 'db'));
+    assert.equal(at('apps\\notes\\data-layer').unobase, join(repo, 'apps', 'notes', 'data-layer'));
+    assert.equal(
+      at(join(repo, 'services', 'billing', 'unobase')).unobase,
+      join(repo, 'services', 'billing', 'unobase'),
+    );
+    // Each project its own ports, whatever its folder's name.
+    assert.equal(
+      new Set(
+        ['.', 'apps/shop', 'apps/blog', 'apps/notes', 'services/billing'].map(
+          (p) => loadProject(join(repo, p)).env['UB_DB_PORT'],
+        ),
+      ).size,
+      5,
+    );
+    // Without Nx or workspaces too: init skips the ports of the projects in the folder it runs in.
+    const plain = mkdtempSync(join(tmpdir(), 'unobase-plain-'));
+    try {
+      const first = init(plain, { ...FREE, folder: 'apps/one/database' }).project.number;
+      assert.notEqual(init(plain, { ...FREE, folder: 'apps/two/database' }).project.number, first);
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+    // The editor's schemas from the repository's node_modules, however deep the folder.
+    assert.match(
+      read(join(repo, 'apps', 'shop', 'sql', 'unobase.yaml')),
+      /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
+    );
+
+    // Refused: outside the repository, no name, a name the commands don't look in, a folder there already, a project
+    // that has its Unobase folder already.
+    mkdirSync(join(repo, 'apps', 'web', 'assets'), { recursive: true });
+    for (const [folder, error] of [
+      ['..', /inside/],
+      ['../elsewhere', /inside/],
+      ['.', /inside/],
+      ['', /inside/],
+      ['.unobase', /dot/],
+      ['apps/web/node_modules', /node_modules/],
+      ['apps/web/assets', /exists already/],
+      ['apps/shop/other', /has its Unobase folder already: sql\//],
+    ] as const) {
+      assert.throws(() => at(folder), error, folder);
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });

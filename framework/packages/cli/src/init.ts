@@ -8,7 +8,7 @@
  * Nx project (docs/get-started/cli.md, "Nx"): no project.json written.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { CliError, UNOBASE, unobaseFolder, workspaceRoot } from './project.ts';
 import {
@@ -38,6 +38,12 @@ export function newProject(name: string, number: number, layout: Layout = 'repos
 }
 
 export interface InitOptions {
+  /**
+   * The Unobase folder, as Nx generators take a directory (`unobase init database`, `unobase init apps/shop/sql`):
+   * relative to the folder init runs in, its last part the folder's name, its parent the project folder (made when it
+   * isn't there). Default: `unobase`.
+   */
+  folder?: string;
   /** The project's name: `--name`, else its package.json's (without a scope), else its folder's. */
   name?: string;
   /** The base port, the first of the block (`--base-port 10700`); else the first free block. */
@@ -69,24 +75,43 @@ function defaultName(dir: string): string {
 
 const numberOf = (block: number) => (block - 10000) / 100;
 
-/** `unobase init` in `dir`: its unobase/ folder. Refused when the folder has a Unobase folder already. */
-export function init(dir: string, options: InitOptions = {}): InitResult {
+/**
+ * The Unobase folder `folder` names, from `base` (where init runs): inside it, a name the commands look in (they skip
+ * `node_modules` and folders starting with a dot).
+ */
+export function unobasePath(base: string, folder: string): { project: string; unobase: string } {
+  const unobase = resolve(base, folder.replaceAll('\\', '/').replace(/\/+$/, ''));
+  const inside = relative(base, unobase);
+  if (folder.trim() === '' || inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
+    throw new CliError(`The Unobase folder must be inside ${base}, with a name: ${folder || "''"}`);
+  }
+  const name = basename(unobase);
+  if (name.startsWith('.') || name === 'node_modules') {
+    throw new CliError(
+      `${name}: the commands don't look in node_modules or a folder starting with a dot; choose another name.`,
+    );
+  }
+  return { project: dirname(unobase), unobase };
+}
+
+/**
+ * `unobase init` in `base`: its Unobase folder, `unobase/` or `options.folder`. Refused when the project folder has a
+ * Unobase folder already.
+ */
+export function init(base: string, options: InitOptions = {}): InitResult {
+  const { project: dir, unobase } = unobasePath(base, options.folder ?? UNOBASE);
   const existing = unobaseFolder(dir);
   if (existing) throw new CliError(`${dir} has its Unobase folder already: ${basename(existing)}/`);
-  const unobase = join(dir, UNOBASE);
   if (existsSync(unobase)) throw new CliError(`${unobase} exists already: move it away, or choose another folder.`);
+  mkdirSync(dir, { recursive: true });
   const name = options.name ?? defaultName(dir);
 
   // In the Unobase repository (projects/<name>): its ports after the other projects'. In a monorepo (Nx, Turborepo,
-  // workspaces): none of the other Unobase projects' ports.
+  // workspaces), else in the folder init runs in: none of the other Unobase projects' ports.
   const root = workspaceRoot(dir);
   const inRepository = root !== null && dirname(dir) === join(root, 'projects');
   const monorepo = inRepository ? null : monorepoRoot(dir);
-  const taken = inRepository
-    ? repositoryPorts(join(root, 'projects'))
-    : monorepo
-      ? monorepoPorts(monorepo)
-      : new Map<number, string>();
+  const taken = inRepository ? repositoryPorts(join(root, 'projects')) : monorepoPorts(monorepo ?? base);
   let block: number;
   if (options.basePort) {
     block = parseBlock(options.basePort);
@@ -96,10 +121,13 @@ export function init(dir: string, options: InitOptions = {}): InitResult {
     block = freeBlock(taken, options.inUse, inRepository ? highest - (highest % 100) : undefined);
   }
   const project = newProject(name, numberOf(block), inRepository ? 'repository' : 'standalone');
-  // The editor's schemas: the repository's, else @unobase/cli's in node_modules.
-  const schemas = inRepository
-    ? relative(unobase, join(root, 'framework', 'packages', 'cli')).replaceAll('\\', '/')
-    : '../node_modules/@unobase/cli';
+  // The editor's schemas: the repository's, else @unobase/cli's in node_modules: the monorepo's, else the folder's init
+  // runs in (where the builder installed it), however deep the Unobase folder.
+  const schemas = (
+    inRepository
+      ? relative(unobase, join(root, 'framework', 'packages', 'cli'))
+      : relative(unobase, join(monorepo ?? base, 'node_modules', '@unobase', 'cli'))
+  ).replaceAll('\\', '/');
   const files: Record<string, string> = {
     ...configFiles(project, schemas),
     'db/migrations/.gitkeep': '',

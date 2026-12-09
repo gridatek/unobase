@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/schema",
   "$id": "UnobaseNxProject",
-  "title": "A project's unobase/ folder (unobase init)",
+  "title": "A project's Unobase folder (unobase init)",
   "type": "object",
   "properties": {
     "directory": {
       "type": "string",
-      "description": "The project's folder, from the workspace's root: packages/my-app. Made if missing.",
+      "description": "The Unobase folder, from the workspace's root: apps/shop/unobase (or apps/shop/database). Its parent is the project folder, made if missing.",
       "$default": {
         "$source": "argv",
         "index": 0
       },
-      "x-prompt": "In which folder? (packages/my-app)"
+      "x-prompt": "Which Unobase folder? (apps/shop/unobase)"
     },
     "name": {
       "type": "string",

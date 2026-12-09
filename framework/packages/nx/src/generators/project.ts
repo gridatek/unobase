@@ -1,32 +1,54 @@
 /**
- * `nx g @unobase/nx:project packages/my-app` (docs/get-started/cli.md, "Nx"): a project's unobase/ folder, from the workspace's
- * root. The unobase command makes it: this generator registers the plugin and adds @unobase/cli when they are missing
- * (the init generator), then runs `unobase init` in the folder, once those are written and installed.
+ * `nx g @unobase/nx:project apps/shop/unobase` (docs/get-started/cli.md, "Nx"): a project's Unobase folder, from the
+ * workspace's root, as `unobase init <folder>` takes it: its last part the folder's name, its parent the project folder.
+ * The unobase command makes it: this generator registers the plugin and adds @unobase/cli when they are missing (the init
+ * generator), then runs `unobase init <folder>` from the workspace's root, once those are written and installed.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 
 import { type GeneratorCallback, joinPathFragments, logger, normalizePath, type Tree } from '@nx/devkit';
 
 import { initGenerator } from './init.ts';
 
 export interface ProjectOptions {
-  /** The project's folder, from the workspace's root: packages/my-app. Made if missing. */
+  /**
+   * The Unobase folder, from the workspace's root: apps/shop/unobase (or apps/shop/database). Its parent is the project
+   * folder, made if missing.
+   */
   directory: string;
-  /** unobase init's --name: else the folder's package.json name, else the folder's name. */
+  /** unobase init's --name: else the project folder's package.json name, else its name. */
   name?: string;
   /** unobase init's --base-port: the first port of its block of 100 (10700); else the next free block. */
   basePort?: string;
   skipFormat?: boolean;
 }
 
+/** What makes a folder the Unobase folder (as the unobase command finds it). */
+const SETTINGS = ['unobase.yaml', 'unobase.yml'];
+
 export async function projectGenerator(tree: Tree, options: ProjectOptions): Promise<GeneratorCallback> {
-  const directory = normalizePath(options.directory).replace(/^\.\/|\/$/g, '');
-  if (!directory || directory.startsWith('..'))
+  const directory = normalizePath(options.directory).replace(/^(\.\/)+|\/+$/g, '');
+  if (!directory || directory === '.' || directory.startsWith('..')) {
     throw new Error(`directory: a folder in the workspace, not "${options.directory}"`);
-  if (tree.exists(joinPathFragments(directory, 'unobase'))) throw new Error(`${directory}/unobase already exists`);
+  }
+  const project = posix.dirname(directory);
+  const folder = posix.basename(directory);
+  if (folder.startsWith('.') || folder === 'node_modules') {
+    throw new Error(
+      `directory: the unobase commands don't look in node_modules or a folder starting with a dot: "${folder}"`,
+    );
+  }
+  // One Unobase folder per project: the folder with unobase.yaml, whatever its name.
+  const existing = tree.exists(project)
+    ? tree
+        .children(project)
+        .find((child) => SETTINGS.some((file) => tree.exists(joinPathFragments(project, child, file))))
+    : undefined;
+  if (existing) throw new Error(`${project} has its Unobase folder already: ${existing}/`);
+  if (tree.exists(directory)) throw new Error(`${directory} already exists`);
   const install = await initGenerator(tree, { skipFormat: options.skipFormat });
   return async () => {
     await install();
@@ -48,18 +70,17 @@ function cliMain(root: string): string {
   throw new Error('@unobase/cli is not installed: npm install -D @unobase/cli (or nx add @unobase/nx)');
 }
 
-/** `unobase init` in the folder, with Node, its output shown; then the Nx project it is. */
+/** `unobase init <directory>` from the workspace's root, with Node, its output shown; then the Nx project it is. */
 export function unobaseInit(root: string, directory: string, options: Pick<ProjectOptions, 'name' | 'basePort'>): void {
-  const dir = join(root, directory);
-  mkdirSync(dir, { recursive: true });
   const args = [
     'init',
+    directory,
     ...(options.name ? ['--name', options.name] : []),
     ...(options.basePort ? ['--base-port', options.basePort] : []),
   ];
-  const result = spawnSync(process.execPath, [cliMain(root), ...args], { cwd: dir, stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`unobase init failed in ${directory}`);
-  const file = join(dir, 'unobase', 'unobase.yaml');
+  const result = spawnSync(process.execPath, [cliMain(root), ...args], { cwd: root, stdio: 'inherit' });
+  if (result.status !== 0) throw new Error(`unobase init failed for ${directory}`);
+  const file = join(root, directory, 'unobase.yaml');
   const project = existsSync(file) ? /^project:\s*(\S+)/m.exec(readFileSync(file, 'utf8'))?.[1] : undefined;
   if (project) logger.info(`Nx: the project ${project}-unobase (npx nx run ${project}-unobase:up)`);
 }
