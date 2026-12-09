@@ -1,6 +1,6 @@
 {
   "name": "@unobase/nx",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Unobase for Nx: each project's unobase/ folder an Nx project, with the unobase commands as its targets.",
   "license": "MIT",
