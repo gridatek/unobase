@@ -7,14 +7,8 @@
  * Back-channel logout: the login server tells `POST /auth/backchannel-logout` when one of its sessions ends. The session
  * (`sid`) is kept in `ub_auth.ended_sessions`, every instance hears of it (NOTIFY), and its tokens are refused at once.
  */
-import {
-  ApiError,
-  type CurrentUser,
-  type Db,
-  type ExternalAuthSettings,
-  type FoundSession,
-  type Sessions,
-} from '@unobase/core';
+import { ApiError, type CurrentUser, type Db } from '@unobase/core';
+import type { ExternalAuthSettings, FoundSession, Sessions } from '@unobase/core/internal';
 import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose';
 
 /** The provider of the users' copies in `ub_auth.accounts`; `account_id` is the token's `sub`. */

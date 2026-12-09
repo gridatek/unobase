@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { createDb, loadConfig } from '@unobase/core';
+import { createDb, loadConfig } from '@unobase/core/internal';
 import { fileSettings } from '@unobase/core/settings';
 import { FunctionRegistry } from '@unobase/rpc';
 

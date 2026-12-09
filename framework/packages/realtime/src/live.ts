@@ -2,14 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 
-import {
-  type AsUserOptions,
-  type CurrentUser,
-  type Db,
-  type FoundSession,
-  sessionKey,
-  type Sessions,
-} from '@unobase/core';
+import type { AsUserOptions, CurrentUser, Db } from '@unobase/core';
+import { type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
 import { type WebSocket, WebSocketServer } from 'ws';
 
 import {

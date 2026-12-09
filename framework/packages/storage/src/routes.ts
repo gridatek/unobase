@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, bodyLimit, type Db, requireUser, type Router } from '@unobase/core';
+import { ApiError, type Db } from '@unobase/core';
+import { bodyLimit, requireUser, type Router } from '@unobase/core/internal';
 
 import type { FileStore } from './store.ts';
 

@@ -35,7 +35,7 @@ The rest of this document describes the backend with every piece, as the example
 
 | Package | What | The libraries it uses (peer dependencies: [their versions are the builder's](../get-started/backend.md#versions)) |
 |---|---|---|
-| `@unobase/core` | Settings, the database (`db.asUser`), errors, the user of a request, CORS, the framework's SQL, `createBackend()` with the pieces, and the small HTTP layer their routes are written on | `postgres` |
+| `@unobase/core` | `createBackend()` with the pieces, `ApiError` and the types a backend uses; the framework's SQL. Its `internal` entry point, for the framework's packages only: settings, the database, the user of a request, CORS, and the small HTTP layer the pieces' routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
 | `@unobase/rpc` | `/rpc`: the exposed SQL functions | |
 | `@unobase/storage` | `/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |

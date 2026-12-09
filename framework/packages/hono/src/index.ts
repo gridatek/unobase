@@ -11,8 +11,9 @@ import type { Server as HttpServer } from 'node:http';
 
 import { serve as serveNode } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import * as core from '@unobase/core';
-import type { AsUserOptions, CurrentUser, RequestState, RunningBackend, Unobase } from '@unobase/core';
+import * as core from '@unobase/core/internal';
+import type { AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
+import type { RequestState } from '@unobase/core/internal';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { Context, Router } from '@unobase/core';
+import { Context, Router } from '@unobase/core/internal';
 
 import { pageRoutes, readPage } from '../src/page.ts';
 

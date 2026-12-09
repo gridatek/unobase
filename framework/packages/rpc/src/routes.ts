@@ -1,4 +1,5 @@
-import { ApiError, type Db, type RouteInfo, type Router, sqlOptions } from '@unobase/core';
+import { ApiError, type Db } from '@unobase/core';
+import { type RouteInfo, type Router, sqlOptions } from '@unobase/core/internal';
 
 import { argumentProblem, isVoid, querySql } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';

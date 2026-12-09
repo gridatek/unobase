@@ -1,6 +1,7 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
-import type { LoginProviders, Sql, UnobaseConfig } from '@unobase/core';
+import type { Sql, UnobaseConfig } from '@unobase/core';
+import type { LoginProviders } from '@unobase/core/internal';
 import { betterAuth } from 'better-auth';
 import { bearer, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
