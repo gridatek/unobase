@@ -64,6 +64,7 @@ test("local: config.yaml in backend.config-dir, the environment's settings, as u
   set(local, ['backend', 'config-dir'], '../backend');
   set(local, ['frontend', 'config-dir'], '../frontend/public');
   set(local, ['frontend', 'auth-client-id'], 'shop-web');
+  set(local, ['cors-origins'], ['https://other.example.com', 'https://more.example.com']);
   const written = unobase(folder, ['backend-config']);
   assert.equal(written.status, 0, written.stderr);
   assert.match(written.stdout, /config\.yaml/);
@@ -76,7 +77,7 @@ test("local: config.yaml in backend.config-dir, the environment's settings, as u
   assert.equal(config.db.port, ports.db.port);
   assert.equal(config.db.name, 'shop');
   assert.equal(config.backend.url, ports.backend.url);
-  assert.deepEqual(config['cors-origins'], ports['cors-origins']);
+  assert.deepEqual(config['cors-origins'], ['https://other.example.com', 'https://more.example.com']);
   // The CLI's own keys aren't the backend's; the storage folder stays the Unobase folder's.
   assert.equal(config.backend['config-dir'], undefined);
   assert.equal(config.frontend['config-dir'], undefined);

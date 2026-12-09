@@ -11,7 +11,6 @@ backend:
 admin-backend: # its admin backend (projects/partner/admin-backend)
   url: http://localhost:10508
   port: 10508
-cors-origins: [http://localhost:10500]
 db:
   host: localhost
   port: 10502

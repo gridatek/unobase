@@ -116,6 +116,10 @@ jobs:
       # Public files (profile pictures, docs/features/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
       E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
+      # CORS (tests/api/cors.spec.ts): in the S3 jobs the frontend's own origin, allowed by itself (frontend.url, another
+      # origin than backend.url); elsewhere another frontend, which this run lists in cors-origins.
+      E2E_CORS_ORIGIN: "${{ matrix.storage == 's3' && 'http://localhost:10100' || 'http://localhost:10199' }}"
+      E2E_CORS_ORIGINS: "${{ matrix.storage == 's3' && '' || '[http://localhost:10199]' }}"
       # Mailpit catches the emails the backend sends (docs/features/email.md); the tests read them through its API.
       E2E_MAILPIT_URL: http://localhost:10105
       # Keycloak, the demo's login provider (docs/auth/social-login.md); the tests create its users through its admin API.
@@ -141,7 +145,8 @@ jobs:
           # This run's settings, in this machine's unobase-local.yaml: the storage, the frontend's addresses, and
           # Keycloak as the login provider ("Continue with Keycloak").
           node tools/set-local.ts projects/demo storage.type=${{ matrix.storage }} backend.url=$E2E_BACKEND_URL \
-            storage.public-url=$E2E_STORAGE_URL auth.providers.oidc.issuer=http://localhost:10107/realms/demo \
+            storage.public-url=$E2E_STORAGE_URL "cors-origins=$E2E_CORS_ORIGINS" \
+            auth.providers.oidc.issuer=http://localhost:10107/realms/demo \
             auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
             auth.providers.oidc.name=Keycloak
           tools/start-backend.sh projects/demo
@@ -176,7 +181,6 @@ jobs:
           CI: 'true'
           NX_DAEMON: 'false'
           E2E_BASE_URL: http://localhost:10100
-          E2E_CORS_ORIGIN: http://localhost:10100
 
       - name: The demo's code job handler ran (docs/features/jobs.md)
         # announce_project, enqueued by each project the tests created, logs this line.

@@ -11,7 +11,6 @@ backend:
 admin-backend: # unobase admin: the admin apart from the backend (deployed, it is in the backend)
   url: http://localhost:10308
   port: 10308
-cors-origins: [http://localhost:10300]
 db:
   host: localhost
   port: 10302

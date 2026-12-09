@@ -106,3 +106,12 @@ test("the admin page's dev server: nx serve admin-frontend -c <example>, at that
   assert.equal(await proxyTarget(undefined), 'http://localhost:10108');
   assert.equal(await proxyTarget('development'), 'http://localhost:10108');
 });
+
+test("the examples' local CORS: their frontend allowed by itself (frontend.url), no cors-origins written", () => {
+  for (const { name } of EXAMPLES) {
+    for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
+      const text = readFileSync(join(PROJECTS, name, 'unobase', file), 'utf8');
+      assert.doesNotMatch(text, /^cors-origins:/m, `${name}/unobase/${file}`);
+    }
+  }
+});

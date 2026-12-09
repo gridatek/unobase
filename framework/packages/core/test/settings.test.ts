@@ -177,25 +177,18 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
       'unobase.yaml: port: unknown setting (the sections: frontend, backend, admin-frontend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)',
     ],
   );
-  // The frontend's URL moved: where it is now.
-  assert.deepEqual(problems(() => project(`${base}app-url: https://shop.com`)), [
-    'unobase.yaml: app-url: now frontend.url (frontend: url, config-dir, auth-client-id)',
-  ]);
-  assert.deepEqual(
-    problems(() => project(`${base}environments:\n  local:\n    app-url: http://localhost:10300`)),
-    ['unobase.yaml: environments.local.app-url: now frontend.url (frontend: url, config-dir, auth-client-id)'],
-  );
-  assert.deepEqual(problems(() => project(`${base}backend-url: https://shop.com`)), [
-    'unobase.yaml: backend-url: now backend.url (backend: url, port, config-dir)',
-  ]);
-  // The backend's port too: server.port is backend.port.
-  assert.deepEqual(problems(() => project(`${base}server:\n  port: 3000`)), [
-    'unobase.yaml: server.port: now backend.port (backend: url, port, config-dir)',
-  ]);
-  // The admin's port: the admin backend's own section, as the backend's (it runs in any environment, not only here).
-  assert.deepEqual(problems(() => project(`${base}environments:\n  local:\n    services:\n      admin: 10108`)), [
-    'unobase.yaml: environments.local.services.admin: now admin-backend.port (admin-backend: url, port, config-dir)',
-  ]);
+  // Keys of no setting, whatever an older version called them: unknown, like any other.
+  for (const [yaml, key] of [
+    [`${base}app-url: https://shop.com`, 'app-url'],
+    [`${base}backend-url: https://shop.com`, 'backend-url'],
+    [`${base}server:\n  port: 3000`, 'server'],
+    [`${base}environments:\n  local:\n    services:\n      admin: 10108`, 'environments.local.services.admin'],
+  ]) {
+    const found = problems(() => project(yaml!));
+    assert.equal(found.length, 1, yaml);
+    assert.match(found[0]!, new RegExp(`^unobase\\.yaml: ${key!.replace(/\./g, '\\.')}: unknown setting \\(`), yaml);
+    assert.doesNotMatch(found[0]!, /\bnow\b/, yaml);
+  }
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
     problems(() => project('project: shop\nports: 10300'))[0]!,

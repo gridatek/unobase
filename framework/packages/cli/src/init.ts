@@ -248,7 +248,6 @@ backend:
 admin-backend:                                # unobase admin: the admin apart from the backend, on this machine
   url: http://localhost:${port(p, 8)}
   port: ${port(p, 8)}
-cors-origins: [http://localhost:${port(p, 0)}]
 db:
   host: localhost
   port: ${port(p, 2)}
