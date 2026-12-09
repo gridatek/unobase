@@ -4,7 +4,7 @@ For a first project, start with the [README](../README.md): what Unobase is, and
 
 ## Get started
 
-- [CLI](get-started/cli.md) — a project's `unobase/` folder (`npx unobase init`, in your repository), its services (up, migrate, admin, api-types), SQL files with the next number, the Nx plugin (`@unobase/nx`) and Turborepo's tasks
+- [CLI](get-started/cli.md) — a project's `unobase/` folder (`npx unobase init` in it, made first), the commands run in it, its services (up, migrate, admin, api-types), SQL files with the next number, the Nx plugin (`@unobase/nx`) and Turborepo's tasks
 - [Configuration](get-started/configuration.md) — `unobase.yaml`, environments, secrets, ports
 - [Backend](get-started/backend.md) — yours, in your stack: the packages in Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
 - [TypeScript client](get-started/client.md) — `@unobase/client`: auth, typed SQL functions, storage

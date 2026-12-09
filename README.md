@@ -104,7 +104,7 @@ npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unob
 
   ```bash
   npx nx add @unobase/nx
-  npx nx g @unobase/nx:project apps/shop/unobase     # runs unobase init apps/shop/unobase
+  npx nx g @unobase/nx:project apps/shop/unobase     # makes apps/shop/unobase/, runs unobase init in it
   npx nx run shop-unobase:up
   ```
 
