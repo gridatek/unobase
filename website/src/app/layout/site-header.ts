@@ -3,6 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { ScLink } from '@semantic-components/ui';
 
 import { LINKS } from '../links';
+import { fullWidth } from './full-width';
 import { Logo } from './logo';
 import { ThemeToggle } from './theme-toggle';
 
@@ -11,7 +12,11 @@ import { ThemeToggle } from './theme-toggle';
   imports: [RouterLink, RouterLinkActive, ScLink, Logo, ThemeToggle],
   template: `
     <header class="border-b">
-      <nav aria-label="Main" class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <nav
+        aria-label="Main"
+        class="mx-auto flex items-center justify-between gap-3 px-4 py-3 sm:px-6"
+        [class.max-w-7xl]="!fullWidth()"
+      >
         <a routerLink="/" class="flex items-center gap-2.5 text-lg font-semibold">
           <app-logo />
           Unobase
@@ -43,4 +48,5 @@ import { ThemeToggle } from './theme-toggle';
 })
 export class SiteHeader {
   protected readonly links = LINKS;
+  protected readonly fullWidth = fullWidth();
 }
