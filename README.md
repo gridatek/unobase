@@ -85,12 +85,21 @@ await serve(app, backend);
 UB_DEV_MODE=true node --watch backend/src/main.ts    # Node runs TypeScript as it is
 ```
 
-**4. Your frontend** calls it with the client:
+**4. Your frontend** calls it with the client. Before starting it, write its `config.json` (the backend's address) from `unobase.yaml`: uncomment `config-dir: ../frontend/public` under `frontend:` in `unobase/unobase.yaml`, then:
+
+```bash
+cd unobase
+npx unobase frontend-config     # frontend/public/config.json: backendUrl from backend-url in unobase-local.yaml
+cd ..
+```
+
+`backend-url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<server.port>`, and write the file again.
 
 ```ts
-import { createClient } from '@unobase/client';
+import { createClient, loadConfig } from '@unobase/client';
 
-const client = createClient({ baseUrl: 'http://localhost:10101' }); // server.port in unobase/unobase-local.yaml
+const { backendUrl, storageUrl } = await loadConfig(); // config.json, next to index.html
+const client = createClient({ baseUrl: backendUrl, storageUrl });
 await client.auth.signup('me@example.com', 'a-long-password');
 const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
 ```
