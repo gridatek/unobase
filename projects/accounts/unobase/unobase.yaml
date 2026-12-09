@@ -32,6 +32,14 @@ auth:
   rate-limit: true
   password-login: true
   login-server: true
+email:                             # a real SMTP server: its variables
+  from: ${ACCOUNTS_EMAIL_FROM}
+  smtp:
+    host: ${ACCOUNTS_SMTP_HOST}
+    port: ${ACCOUNTS_SMTP_PORT:587}
+    username: ${ACCOUNTS_SMTP_USERNAME}
+    password: ${ACCOUNTS_SMTP_PASSWORD}
+    security: ${ACCOUNTS_SMTP_SECURITY:starttls}
 storage:
   type: local
   max-file-size-mb: 10

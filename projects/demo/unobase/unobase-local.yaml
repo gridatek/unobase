@@ -51,14 +51,14 @@ auth:
   # Or the login server of the company's other apps (docs/auth/login-server.md): projects/accounts is one, for
   # projects/shop.
   # login-server: true
-email:
-  from: Unobase Demo <no-reply@demo.localhost>
+email:                             # Mailpit; a real SMTP server when its variables are set
+  from: ${DEMO_EMAIL_FROM:Unobase Demo <no-reply@demo.localhost>}
   smtp:
-    host: localhost
-    port: 10106 # Mailpit
-    security: none
-    username:
-    password:
+    host: ${DEMO_SMTP_HOST:localhost}
+    port: ${DEMO_SMTP_PORT:10106}
+    username: ${DEMO_SMTP_USERNAME:}
+    password: ${DEMO_SMTP_PASSWORD:}
+    security: ${DEMO_SMTP_SECURITY:none}
 # Files: local (disk) or s3 (here: RustFS). Upload limits (docs/features/storage.md): max-file-size-mb, allowed-types, e.g.
 # [image/*, application/pdf]. public-url: where browsers read public files (profile pictures) without the backend,
 # e.g. http://localhost:10103/demo-public.

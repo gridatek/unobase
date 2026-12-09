@@ -32,6 +32,14 @@ auth:
     client-id: shop
     roles-claim: roles
     scope: openid email profile offline_access
+email:                             # a real SMTP server: its variables
+  from: ${SHOP_EMAIL_FROM}
+  smtp:
+    host: ${SHOP_SMTP_HOST}
+    port: ${SHOP_SMTP_PORT:587}
+    username: ${SHOP_SMTP_USERNAME}
+    password: ${SHOP_SMTP_PASSWORD}
+    security: ${SHOP_SMTP_SECURITY:starttls}
 storage:
   type: local
   max-file-size-mb: 10

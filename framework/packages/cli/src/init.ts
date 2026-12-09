@@ -208,7 +208,14 @@ auth:
   rate-limit: true
   password-login: true
   # require-verified-email: true  # no session before the email address is confirmed
-# No smtp: emails are written to the log. With one: email.from, smtp.host, port, username, password, security.
+# email:                        # without smtp, emails are only written to the log
+#   from: ${p.name} <no-reply@example.com>
+#   smtp:
+#     host: smtp.example.com
+#     port: 587
+#     username: \${${prefix}_SMTP_USERNAME}
+#     password: \${${prefix}_SMTP_PASSWORD}
+#     security: starttls       # or tls (port 465)
 storage:
   type: local                  # or s3 (storage.s3: endpoint, region, bucket, public-bucket, keys)
   max-file-size-mb: 10

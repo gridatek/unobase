@@ -32,6 +32,14 @@ auth:
     client-id: partner
     roles-claim: roles
     scope: openid email profile offline_access
+email:                             # a real SMTP server: its variables
+  from: ${PARTNER_EMAIL_FROM}
+  smtp:
+    host: ${PARTNER_SMTP_HOST}
+    port: ${PARTNER_SMTP_PORT:587}
+    username: ${PARTNER_SMTP_USERNAME}
+    password: ${PARTNER_SMTP_PASSWORD}
+    security: ${PARTNER_SMTP_SECURITY:starttls}
 storage:
   type: local
   max-file-size-mb: 10
