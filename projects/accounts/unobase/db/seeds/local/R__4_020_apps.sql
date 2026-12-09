@@ -40,7 +40,8 @@ SELECT ub_auth.register_client(
 
 -- The partner's admin page, apart from its backend (projects/partner/admin-backend, 10508; docs/features/admin.md): a
 -- client of its own (its admin-frontend.auth-client-id), back to /admin/. Its tokens are for the partner's API and carry
--- the partner's roles (app => 'partner'). Not trusted either: asked once, as the partner.
+-- the partner's roles (app => 'partner'). Not trusted either: consent is per client, so a user is asked once for this
+-- client, apart from the partner's (allowing or taking back one leaves the other as it is).
 SELECT ub_auth.register_client(
     'partner-admin',
     'Partner Rewards admin',
