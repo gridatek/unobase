@@ -179,8 +179,8 @@ export interface UnobaseConfig {
   warnings: string[];
   cors: {
     /**
-     * `cors-origins`: frontends on another origin allowed to call the API with the session cookie, comma-separated
-     * (docs/deploy/README.md). Default: none, the frontend is on the same origin.
+     * The origins allowed to call the API with the session cookie (docs/deploy/README.md): `cors-origins`', then
+     * `frontend.url`'s and `admin-frontend.url`'s when they differ from `backend.url`'s. Empty: all on its origin.
      */
     origins: string[];
   };
