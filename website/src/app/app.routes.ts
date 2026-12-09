@@ -1,9 +1,11 @@
 import { Route } from '@angular/router';
 
+import { SITE } from './seo/seo';
+
 export const appRoutes: Route[] = [
   {
     path: '',
-    title: 'Unobase: build apps faster on PostgreSQL',
+    title: SITE.title,
     loadComponent: () => import('./pages/home/home-page').then((m) => m.HomePage),
   },
   {

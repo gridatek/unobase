@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://unobase.dev/</loc></url>
+  <url><loc>https://unobase.dev/docs</loc></url>
+  <url><loc>https://unobase.dev/docs/quick-start</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/authentication</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/better-auth</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/external-auth</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/login-server</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/passwordless</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/social-login</loc></url>
+  <url><loc>https://unobase.dev/docs/auth/two-factor</loc></url>
+  <url><loc>https://unobase.dev/docs/contributing/architecture</loc></url>
+  <url><loc>https://unobase.dev/docs/contributing/development-and-testing</loc></url>
+  <url><loc>https://unobase.dev/docs/contributing/limits</loc></url>
+  <url><loc>https://unobase.dev/docs/contributing/repository</loc></url>
+  <url><loc>https://unobase.dev/docs/database/database-structure</loc></url>
+  <url><loc>https://unobase.dev/docs/database/migrations</loc></url>
+  <url><loc>https://unobase.dev/docs/database/openapi</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/backend-oracle-cloud</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/email-provider</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/frontend-cloudflare</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/hosted-postgres</loc></url>
+  <url><loc>https://unobase.dev/docs/deploy/storage-r2</loc></url>
+  <url><loc>https://unobase.dev/docs/features/admin</loc></url>
+  <url><loc>https://unobase.dev/docs/features/email</loc></url>
+  <url><loc>https://unobase.dev/docs/features/jobs</loc></url>
+  <url><loc>https://unobase.dev/docs/features/realtime</loc></url>
+  <url><loc>https://unobase.dev/docs/features/storage</loc></url>
+  <url><loc>https://unobase.dev/docs/get-started/backend</loc></url>
+  <url><loc>https://unobase.dev/docs/get-started/cli</loc></url>
+  <url><loc>https://unobase.dev/docs/get-started/client</loc></url>
+  <url><loc>https://unobase.dev/docs/get-started/configuration</loc></url>
+</urlset>

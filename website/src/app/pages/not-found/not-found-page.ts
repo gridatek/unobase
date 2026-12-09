@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { Meta } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { ScLink } from '@semantic-components/ui';
+
+import { Seo } from '../../seo/seo';
 
 /** A page the site doesn't have: prerendered as /not-found, which the host serves for unknown addresses. */
 @Component({
@@ -22,6 +23,11 @@ import { ScLink } from '@semantic-components/ui';
 })
 export class NotFoundPage {
   constructor() {
-    inject(Meta).updateTag({ name: 'description', content: 'This page of unobase.dev does not exist.' });
+    inject(Seo).set({
+      path: '/not-found',
+      title: 'Page not found · Unobase',
+      description: 'This page of unobase.dev does not exist.',
+      noindex: true,
+    });
   }
 }
