@@ -25,13 +25,17 @@ export function isLoopback(address: string | undefined): boolean {
   return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
 }
 
+/** Headers a proxy adds: their request came through one. */
+const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-real-ip'];
+
 /**
- * A request from this machine, not through a proxy: a loopback address, and no `Forwarded` or `X-Forwarded-For`. A proxy
- * on this machine (Caddy, nginx, a dev server's) connects from loopback whoever the browser is.
+ * A request from this machine, not through a proxy: a loopback address, and no `Forwarded`, `X-Forwarded-For` or
+ * `X-Real-IP` (nginx may send only that one). A proxy on this machine (Caddy, nginx, a dev server's) connects from
+ * loopback whoever the browser is.
  */
 export function fromThisMachine(c: Context): boolean {
   const headers = c.req.raw.headers;
-  return isLoopback(c.remoteAddress) && !headers.has('forwarded') && !headers.has('x-forwarded-for');
+  return isLoopback(c.remoteAddress) && !PROXY_HEADERS.some((name) => headers.has(name));
 }
 
 export interface AdminOptions {

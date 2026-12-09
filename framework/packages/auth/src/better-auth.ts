@@ -445,7 +445,6 @@ function socialProviders(providers: LoginProviders) {
   };
 }
 
-/** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */
 /**
  * The login server's `http://localhost` redirect URIs: browsers reach apps over plain HTTP only on the developer's
  * machine, so in the local environment only. Dev mode elsewhere (debugging a deployment) doesn't loosen OAuth there.
@@ -455,6 +454,7 @@ export function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): (
   return (url) => url.hostname === 'localhost' || url.hostname === '127.0.0.1';
 }
 
+/** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */
 export function providerList(providers: LoginProviders): { id: string; name: string }[] {
   const names: Record<string, string> = {
     google: 'Google',

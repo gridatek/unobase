@@ -31,6 +31,7 @@ test('without logging in: dev mode, the local environment, from this machine, no
   // Through a proxy on this machine (Caddy, nginx, a dev server's): the browser is elsewhere.
   assert.equal(await status(local, '127.0.0.1', { 'X-Forwarded-For': '203.0.113.9' }), 401, 'X-Forwarded-For');
   assert.equal(await status(local, '127.0.0.1', { Forwarded: 'for=203.0.113.9' }), 401, 'Forwarded');
+  assert.equal(await status(local, '127.0.0.1', { 'X-Real-IP': '203.0.113.9' }), 401, 'X-Real-IP (nginx)');
   // Dev mode outside the local environment (debugging in production): the admin needs a login, from anywhere.
   for (const environment of ['staging', 'production', 'qa-eu']) {
     assert.equal(await status(admin(true, environment), '127.0.0.1'), 401, environment);
