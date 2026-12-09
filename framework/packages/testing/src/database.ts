@@ -13,7 +13,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import postgres from 'postgres';
 import { Network, type StartedNetwork } from 'testcontainers';
 
-import { FRAMEWORK_SQL, type Sql } from '@unobase/core';
+import type { Sql } from '@unobase/core';
+import { FRAMEWORK_SQL } from '@unobase/core/internal';
 
 import { TEST_SETTINGS } from './settings.ts';
 

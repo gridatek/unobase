@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
-import type { Db, Router } from '@unobase/core';
+import type { Db } from '@unobase/core';
+import type { Router } from '@unobase/core/internal';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 

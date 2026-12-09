@@ -9,7 +9,7 @@
     "outDir": "dist",
     "declaration": true,
     "rewriteRelativeImportExtensions": true,
-    "paths": { "@unobase/*": ["../*/dist/index.d.ts"] }
+    "paths": { "@unobase/core/internal": ["../core/dist/internal.d.ts"], "@unobase/*": ["../*/dist/index.d.ts"] }
   },
   "include": ["src/**/*.ts"]
 }

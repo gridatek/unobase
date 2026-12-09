@@ -5,7 +5,8 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { ApiError, type Context, type Db, requireRole, type Router } from '@unobase/core';
+import { ApiError, type Db } from '@unobase/core';
+import { type Context, requireRole, type Router } from '@unobase/core/internal';
 
 /** The role the admin API needs outside dev mode (docs/features/admin.md). */
 export const ADMIN_ROLE = 'admin';

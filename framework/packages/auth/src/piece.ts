@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 
-import { ApiError, type Backend, openCors, type Piece, readToken, requireUser } from '@unobase/core';
+import { ApiError, type Backend, type Piece } from '@unobase/core';
+import { openCors, readToken, requireUser } from '@unobase/core/internal';
 
 import { CLIENT_ADDRESS_HEADER, LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';

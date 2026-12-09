@@ -12,8 +12,9 @@
  */
 import type { Server as HttpServer } from 'node:http';
 
-import * as core from '@unobase/core';
-import type { AsUserOptions, CurrentUser, RequestState, RouteInfo, RunningBackend, Unobase } from '@unobase/core';
+import * as core from '@unobase/core/internal';
+import type { AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
+import type { RequestState, RouteInfo } from '@unobase/core/internal';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 
 const states = new WeakMap<Request, RequestState>();

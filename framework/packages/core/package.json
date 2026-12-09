@@ -11,6 +11,7 @@
   "exports": {
     "./package.json": "./package.json",
     ".": "./src/index.ts",
+    "./internal": "./src/internal.ts",
     "./settings": "./src/settings.ts"
   },
   "peerDependencies": {

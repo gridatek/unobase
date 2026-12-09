@@ -1,13 +1,5 @@
-import {
-  ApiError,
-  type Context,
-  deleteCookie,
-  readToken,
-  requireUser,
-  type Router,
-  setCookie,
-  type UnobaseConfig,
-} from '@unobase/core';
+import { ApiError, type UnobaseConfig } from '@unobase/core';
+import { type Context, deleteCookie, readToken, requireUser, type Router, setCookie } from '@unobase/core/internal';
 
 import { providerList } from './better-auth.ts';
 import type { AuthService, LoginResult } from './service.ts';

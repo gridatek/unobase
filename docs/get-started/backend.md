@@ -251,6 +251,8 @@ registerHooks({
 
 ## Versions
 
+**What a version promises your backend:** `@unobase/core`'s names (`createBackend`, `ApiError`, `ConfigError`, and the types `Backend`, `BackendOptions`, `Piece`, `Db`, `UnobaseConfig`…), the pieces' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the pieces are written with): released with them, it changes in any version. Your backend never imports it.
+
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
 - **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` (openapi), the framework (the adapters). It is installed once, at the backend's version.

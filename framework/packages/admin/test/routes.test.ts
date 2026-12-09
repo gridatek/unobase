@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Context, createErrorHandler, type Db, Router } from '@unobase/core';
+import type { Db } from '@unobase/core';
+import { Context, createErrorHandler, Router } from '@unobase/core/internal';
 
 import { adminRoutes } from '../src/routes.ts';
 

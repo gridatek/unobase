@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { Router } from '@unobase/core';
+import type { Router } from '@unobase/core/internal';
 
 /** Where the build is: `app/` next to `src/` (this repository) or `dist/` (the package). */
 export const APP_DIR = fileURLToPath(new URL('../app/', import.meta.url));
