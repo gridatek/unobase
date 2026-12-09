@@ -152,7 +152,7 @@ async function main(argv: string[]): Promise<number> {
       console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');
       if (nxWithoutPlugin(process.cwd())) {
         console.log(
-          `  ${unobaseCommand(pm).replace(/unobase$/, 'nx')} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,
+          `  ${pmCommand(pm, 'execute-local', ['nx'])} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,
         );
       }
       return 0;

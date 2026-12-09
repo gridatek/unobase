@@ -49,7 +49,8 @@ test('the commands, as each package manager spells them', () => {
   assert.equal(command(pnpm, 'add', ['-D', '@unobase/cli']), 'pnpm add -D @unobase/cli');
   assert.equal(command(npm, 'add', ['-D', '@unobase/cli']), 'npm install -D @unobase/cli');
   assert.equal(unobaseCommand(npm), 'npx unobase');
-  assert.equal(unobaseCommand(pnpm), 'pnpm exec unobase');
+  // pnpm exec runs its command in the package's folder, not in unobase/ where the commands run: npx keeps the folder.
+  assert.equal(unobaseCommand(pnpm), 'npx unobase');
   assert.equal(command(pnpm, 'execute', ['@unobase/admin-backend@1.0.0']), 'pnpm dlx @unobase/admin-backend@1.0.0');
   const yarn = { name: 'yarn' } as const;
   assert.equal(command(yarn, 'install'), 'yarn install');

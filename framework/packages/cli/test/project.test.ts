@@ -140,3 +140,15 @@ test('the Unobase repository is recognized by framework/packages/core', () => {
   });
   assert.equal(workspaceRoot(tmpdir()), null);
 });
+
+test('pnpm exec moved the command to the package folder: the message says so, and to use npx', () => {
+  withProject({ 'unobase/unobase.yaml': CONFIG }, (dir) => {
+    const pnpmExec = { npm_config_user_agent: 'pnpm/10.0.0 npm/? node/v26.5.0 win32 x64', npm_command: 'exec' };
+    assert.throws(
+      () => findProject(dir, pnpmExec),
+      (e: Error) => e.message.includes(`pnpm exec runs the command in the package's folder (${dir}), not in the one you typed it in: run npx unobase in unobase/.`),
+    );
+    // Run as typed (npx, yarn exec, a script that cds): the folder it runs in, as always.
+    assert.equal(findProject(join(dir, 'unobase'), pnpmExec).name, 'shop');
+  });
+});

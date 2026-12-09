@@ -90,7 +90,7 @@ function olderLayout(dir: string): string {
  * The project whose Unobase folder is `cwd`: the folder the command runs in has the unobase.yaml, nothing is searched
  * (no folder above, no folder below). Its project folder is the one above.
  */
-export function findProject(cwd: string): Project {
+export function findProject(cwd: string, env: NodeJS.ProcessEnv = process.env): Project {
   const unobase = resolve(cwd);
   if (hasSettings(unobase)) {
     // One per project: a copy next to it would be the same project (its name), its containers and its database.
@@ -111,6 +111,13 @@ export function findProject(cwd: string): Project {
     below = unobaseFolder(unobase);
   } catch {
     // Two folders with unobase.yaml: no hint.
+  }
+  // pnpm exec runs its command in the package's folder (the project's), whatever folder it was typed in.
+  if (env['npm_command'] === 'exec' && env['npm_config_user_agent']?.startsWith('pnpm/')) {
+    throw new CliError(
+      `pnpm exec runs the command in the package's folder (${unobase}), not in the one you typed it in: run npx ` +
+        `unobase in ${below ? `${basename(below)}/` : 'the Unobase folder'}.`,
+    );
   }
   const hint = below
     ? ` It is in ${basename(below)}/: cd ${basename(below)}, then run it again.`

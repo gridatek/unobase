@@ -79,5 +79,10 @@ export function command(pm: PackageManager, name: CommandName, args: string[] = 
   return words.join(' ');
 }
 
-/** The `unobase` command of a project: `npx unobase`, `pnpm exec unobase`, `yarn exec unobase`, `bun x unobase`. */
-export const unobaseCommand = (pm: PackageManager) => command(pm, 'execute-local', ['unobase']);
+/**
+ * The `unobase` command of a project: `npx unobase`, `yarn exec unobase`, `bun x unobase`. With pnpm, `npx unobase`
+ * too: `pnpm exec` runs its command in the package's folder, not in the Unobase folder where the commands run; npx
+ * keeps the folder and finds the CLI pnpm installed.
+ */
+export const unobaseCommand = (pm: PackageManager) =>
+  pm.name === 'pnpm' ? command({ name: 'npm' }, 'execute-local', ['unobase']) : command(pm, 'execute-local', ['unobase']);
