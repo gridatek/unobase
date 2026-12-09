@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { createFile, type FileKind } from './files.ts';
 import { init } from './init.ts';
 import { command as pmCommand, projectPackageManager, unobaseCommand } from './package-manager.ts';
-import { CliError, findProject, workspaceRoot } from './project.ts';
+import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
 
 import { admin, apiTypes, composeAny, dbReset, down, configReport, migrate, migrateWithFlyway, up } from './tasks.ts';
@@ -103,6 +103,8 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   const project = () => findProject(process.cwd());
+  // Where the command was typed (npx in npm workspaces runs it in the package's folder).
+  const here = typedFolder(process.cwd());
 
   switch (command) {
     case 'up':
@@ -133,25 +135,25 @@ async function main(argv: string[]): Promise<number> {
           `unobase init makes no folder: make it (mkdir ${rest[0]}), then run unobase init in it (cd ${rest[0]}).`,
         );
       }
-      const created = init(process.cwd(), {
+      const created = init(here, {
         ...(values.name ? { name: values.name } : {}),
         ...(values['base-port'] ? { basePort: values['base-port'] } : {}),
       });
       const block = port(created.project, 0);
-      const pm = projectPackageManager(process.cwd());
+      const pm = projectPackageManager(here);
       console.log(
         `Created unobase.yaml, unobase-local.yaml and db/ for ${created.project.name} (ports ${block}-${block + 99}, in ` +
           'unobase-local.yaml).',
       );
       console.log('Next:');
       // Run through npx @unobase/cli (pnpm dlx…): the repository gets the command, in its versions.
-      if (!workspaceRoot(process.cwd()) && !hasCli(process.cwd())) {
+      if (!workspaceRoot(here) && !hasCli(here)) {
         // In the project folder: with no package.json above, npm would install it in the Unobase folder.
         console.log(`  cd .. && ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])} && cd ${basename(created.unobase)}`);
       }
       console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
       console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');
-      if (nxWithoutPlugin(process.cwd())) {
+      if (nxWithoutPlugin(here)) {
         console.log(
           `  ${pmCommand(pm, 'execute-local', ['nx'])} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,
         );
