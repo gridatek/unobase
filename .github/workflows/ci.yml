@@ -29,7 +29,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Build and typecheck
-        run: npx nx run-many -t build typecheck -p client admin-frontend demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend partner-frontend
+        run: npx nx run-many -t build typecheck -p client admin-frontend website demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend partner-frontend
         env:
           NX_DAEMON: 'false'
 
