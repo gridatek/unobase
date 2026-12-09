@@ -1,22 +1,32 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, ViewEncapsulation } from '@angular/core';
 
-/** The 1b tile, in the brand colour. */
+/**
+ * The 1b tile, edge to edge (no margin). Its colour is the CSS `color`: the brand colour by default, any other with a
+ * class (`<app-logo class="text-primary" />`); the "1b" is the page's background, cut out of the tile.
+ */
 @Component({
   selector: 'app-logo',
   template: `
     <svg [attr.width]="size()" [attr.height]="size()" viewBox="0 0 64 64" aria-hidden="true">
-      <rect x="2" y="2" width="60" height="60" rx="15" class="fill-brand" />
+      <rect width="64" height="64" rx="16" fill="currentColor" />
       <path
         d="M14 22 L21 17 V47 M34 17 V47 M34 39 A8 8 0 1 0 50 39 A8 8 0 1 0 34 39"
         fill="none"
-        stroke="#ffffff"
+        class="stroke-background"
         stroke-width="5"
         stroke-linecap="round"
         stroke-linejoin="round"
       />
     </svg>
   `,
-  host: { class: 'inline-flex' },
+  // :where(): no specificity, so any class given to <app-logo> wins over the default colour.
+  styles: `
+    :where(app-logo) {
+      display: inline-flex;
+      color: var(--color-brand);
+    }
+  `,
+  encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Logo {
