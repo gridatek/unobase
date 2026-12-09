@@ -63,8 +63,6 @@ const s = (key: string, type: Setting['type'], description: string, more: Partia
 });
 
 const PORT = { minimum: 0, maximum: 65535 };
-/** A limit a minute per address (auth.rate-limit). */
-const RATE = { minimum: 1, maximum: 100_000 };
 
 /** A setting's value as written, by key ('' when it isn't). */
 export type Read = (key: string) => string;
@@ -85,6 +83,8 @@ const is = (key: string, value: string): Condition => ({
 const written = (key: string): Condition => ({ when: `${key} is written`, test: (read) => read(key) !== '' });
 
 const ALWAYS = { required: true } as const;
+/** A limit a minute per address (auth.rate-limit): written when the limits are on. */
+const RATE = { minimum: 1, maximum: 100_000, required: on('auth.rate-limit.enabled') };
 const DEFAULT_MODE = { required: is('auth.mode', 'default') };
 const EXTERNAL_MODE = { required: is('auth.mode', 'external') };
 const SMTP = { required: written('email.smtp.host') };
@@ -203,9 +203,9 @@ export const SETTINGS: readonly Setting[] = [
     "Better Auth's limits per address: the login server's endpoints, login providers. false: on this machine and in tests only.",
     DEFAULT_MODE,
   ),
-  s('auth.rate-limit.authorize', 'integer', "Apps' logins (/auth/oauth2/authorize) a minute per address. Not written: 30.", RATE),
-  s('auth.rate-limit.token', 'integer', 'Tokens made and refreshed (/auth/oauth2/token) a minute per address. Not written: 20.', RATE),
-  s('auth.rate-limit.userinfo', 'integer', 'The user read by apps (/auth/oauth2/userinfo) a minute per address. Not written: 60.', RATE),
+  s('auth.rate-limit.authorize', 'integer', "Apps' logins (/auth/oauth2/authorize) a minute per address, e.g. 30.", RATE),
+  s('auth.rate-limit.token', 'integer', 'Tokens made and refreshed (/auth/oauth2/token) a minute per address, e.g. 20.', RATE),
+  s('auth.rate-limit.userinfo', 'integer', 'The user read by apps (/auth/oauth2/userinfo) a minute per address, e.g. 60.', RATE),
   s('auth.password-login', 'boolean', 'Email and password login.', DEFAULT_MODE),
   s('auth.require-verified-email', 'boolean', 'No session before the email address is confirmed. Not written: off.'),
   s('auth.email-login.enabled', 'boolean', 'Login with a code sent by email (docs/auth/passwordless.md). Not written: off.'),

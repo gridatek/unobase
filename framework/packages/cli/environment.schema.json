@@ -164,7 +164,7 @@
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "authorize": {
-              "description": "Apps' logins (/auth/oauth2/authorize) a minute per address. Not written: 30.",
+              "description": "Apps' logins (/auth/oauth2/authorize) a minute per address, e.g. 30. Required when auth.rate-limit.enabled is true.",
               "anyOf": [
                 { "type": "integer", "minimum": 1, "maximum": 100000 },
                 { "type": "string", "pattern": "^[0-9]+$" },
@@ -172,7 +172,7 @@
               ]
             },
             "token": {
-              "description": "Tokens made and refreshed (/auth/oauth2/token) a minute per address. Not written: 20.",
+              "description": "Tokens made and refreshed (/auth/oauth2/token) a minute per address, e.g. 20. Required when auth.rate-limit.enabled is true.",
               "anyOf": [
                 { "type": "integer", "minimum": 1, "maximum": 100000 },
                 { "type": "string", "pattern": "^[0-9]+$" },
@@ -180,7 +180,7 @@
               ]
             },
             "userinfo": {
-              "description": "The user read by apps (/auth/oauth2/userinfo) a minute per address. Not written: 60.",
+              "description": "The user read by apps (/auth/oauth2/userinfo) a minute per address, e.g. 60. Required when auth.rate-limit.enabled is true.",
               "anyOf": [
                 { "type": "integer", "minimum": 1, "maximum": 100000 },
                 { "type": "string", "pattern": "^[0-9]+$" },

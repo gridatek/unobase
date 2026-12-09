@@ -543,13 +543,16 @@ export function loadConfig(
   if (accounts && !rateLimitOn && environment !== 'local') {
     warnings.push(`auth.rate-limit.enabled false: no limit per address on the login server (for tests only)`);
   }
-  const perMinute = (name: string, fallback: string) =>
-    range(`auth.rate-limit.${name}`, fallback, 1, 100_000, 'a number of requests a minute');
+  // Written when the limits are on (no value in the code); off and not written: 0, unused.
+  const perMinute = (name: string) => {
+    const key = `auth.rate-limit.${name}`;
+    return rateLimitOn || optional(key) ? range(key, undefined, 1, 100_000, 'a number of requests a minute') : 0;
+  };
   const rateLimit = {
     enabled: rateLimitOn,
-    authorize: perMinute('authorize', '30'),
-    token: perMinute('token', '20'),
-    userinfo: perMinute('userinfo', '60'),
+    authorize: perMinute('authorize'),
+    token: perMinute('token'),
+    userinfo: perMinute('userinfo'),
   };
   const clientAddressHeader = optional('backend.client-address-header').toLowerCase();
   if (clientAddressHeader && !/^[a-z0-9!#$%&'*+.^_`|~-]+$/.test(clientAddressHeader)) {

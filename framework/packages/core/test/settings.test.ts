@@ -434,6 +434,9 @@ test("an environment's settings: unobase.yaml with its own file on top (what bac
       cookie-secure: false
       rate-limit:
         enabled: true
+        authorize: 30
+        token: 20
+        userinfo: 60
       password-login: true
 ${name === 'local' ? '      two-factor:\n        enabled: true\n        issuer: Shop\n' : ''}    storage:
       type: local

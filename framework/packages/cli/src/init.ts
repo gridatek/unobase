@@ -207,6 +207,9 @@ auth:
   cookie-secure: true
   rate-limit:                   # limits per address on the login server and login providers
     enabled: true
+    authorize: 30                 # requests a minute per address: an app's logins
+    token: 20                     # tokens made and refreshed
+    userinfo: 60                  # the user read by apps
   password-login: true
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, emails are only written to the log

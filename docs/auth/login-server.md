@@ -144,9 +144,9 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Better Auth counts the requests it answers (the login server's endpoints, and login providers) per browser address, and answers `429` over its limit. Per minute and address, by default:
+Better Auth counts the requests it answers (the login server's endpoints, and login providers) per browser address, and answers `429` over its limit. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes Better Auth's:
 
-| Endpoint | Setting | Default |
+| Endpoint | Setting | `unobase init` writes |
 |---|---|---|
 | `/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
 | `/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
@@ -158,11 +158,12 @@ auth:
     enabled: true        # false: on this machine and in tests only (the backend warns elsewhere)
     authorize: 300       # an office of many users behind one address
     token: 200
+    userinfo: 60
 ```
 
 - **Users who share an address count together**: an office behind one NAT, a school. Every app refreshes its token every few minutes for each user: 100 users with two apps open each are about 40 token requests a minute from that address. Raise the limits for them.
 - **On or off as written**, whatever `NODE_ENV` (Better Auth's own default would follow it). The local files of `unobase init` and of the examples turn it off: a machine's browsers, and the E2E's, share one address.
-- **The browser's address** is the connection's, or behind a proxy the header it names: `backend.client-address-header`. Without it behind a proxy, every user has the proxy's address and shares one count. With it but no proxy, a browser could pick any address. The header for some proxies:
+- **The browser's address** is the connection's, or behind a proxy the header it names: `backend.client-address-header`. A request without an address in that header (the backend reached without its proxy) counts as its connection's. Without it behind a proxy, every user has the proxy's address and shares one count. With it but no proxy, a browser could pick any address. The header for some proxies:
 
 | In front of the backend | `backend.client-address-header` |
 |---|---|

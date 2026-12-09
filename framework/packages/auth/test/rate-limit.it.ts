@@ -4,6 +4,7 @@
  * On a real server and PostgreSQL migrated by Flyway with the demo's db/ folder. Needs Docker.
  */
 import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { after, before, test } from 'node:test';
 
@@ -33,6 +34,7 @@ async function loginServer(settings: Record<string, string>): Promise<RunningSer
       'auth.rate-limit.enabled': 'true',
       'auth.rate-limit.authorize': '2',
       'auth.rate-limit.token': '1',
+      'auth.rate-limit.userinfo': '60',
       ...settings,
     },
     handleSignals: false,
@@ -86,4 +88,31 @@ test('behind a proxy: counted per the address in the header it names, each brows
   assert.equal(await from('198.51.100.1'), 429);
   // Another browser behind the same proxy (the same connection's address): its own count.
   assert.notEqual(await from('198.51.100.2'), 429);
+});
+
+test("a request without the proxy's header: counted per the connection's address, not with every other", async () => {
+  // The backend reached without its proxy, or a proxy that doesn't set it: each connection's address its own count.
+  const fromLocal = (localAddress: string, headers: Record<string, string> = {}) =>
+    new Promise<number>((resolve, reject) => {
+      const request = httpRequest(
+        {
+          host: '127.0.0.1',
+          port: proxied.port,
+          path: '/auth/oauth2/authorize?client_id=nobody&response_type=code',
+          localAddress,
+          headers,
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode!);
+        },
+      );
+      request.on('error', reject);
+      request.end();
+    });
+  assert.notEqual(await fromLocal('127.0.0.1'), 429);
+  assert.notEqual(await fromLocal('127.0.0.1', { 'X-Real-IP': '' }), 429);
+  assert.equal(await fromLocal('127.0.0.1'), 429);
+  // Another address, without the header either: its own count, not the one above.
+  assert.notEqual(await fromLocal('127.0.0.2'), 429);
 });

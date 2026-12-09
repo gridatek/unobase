@@ -30,7 +30,7 @@ test('every value from the settings: none in the code', () => {
     mode: 'default',
     external: null,
     loginServer: false,
-    rateLimit: { enabled: false, authorize: 30, token: 20, userinfo: 60 },
+    rateLimit: { enabled: false, authorize: 0, token: 0, userinfo: 0 },
     secret: 'a-test-secret-of-at-least-32-characters',
     cookieName: 'unobase_session',
     sessionDays: 30,
@@ -583,20 +583,27 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
   assert.equal(loadConfig({ ...REQUIRED, 'auth.login-server': 'true' }).auth.loginServer, true);
 });
 
-test('auth.rate-limit: as written, whatever NODE_ENV; each endpoint a minute; off warns outside local', () => {
-  const on = { ...REQUIRED, 'auth.rate-limit.enabled': 'true' };
-  assert.deepEqual(loadConfig(on).auth.rateLimit, { enabled: true, authorize: 30, token: 20, userinfo: 60 });
-  assert.equal(loadConfig({ ...on, UB_ENV: 'staging' }).auth.rateLimit.enabled, true);
-  const written = loadConfig({
-    ...on,
+test('auth.rate-limit: as written, whatever NODE_ENV; each endpoint a minute, written when on; off warns outside local', () => {
+  const on = {
+    ...REQUIRED,
+    'auth.rate-limit.enabled': 'true',
     'auth.rate-limit.authorize': '300',
     'auth.rate-limit.token': '100',
     'auth.rate-limit.userinfo': '120',
-  });
-  assert.deepEqual(written.auth.rateLimit, { enabled: true, authorize: 300, token: 100, userinfo: 120 });
+  };
+  assert.deepEqual(loadConfig(on).auth.rateLimit, { enabled: true, authorize: 300, token: 100, userinfo: 120 });
+  assert.equal(loadConfig({ ...on, UB_ENV: 'staging' }).auth.rateLimit.enabled, true);
+  // On: each endpoint's limit is written (no value in the code).
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, 'auth.rate-limit.enabled': 'true' }),
+    (e: unknown) =>
+      e instanceof ConfigError &&
+      ['authorize', 'token', 'userinfo'].every((name) => e.problems.includes(`auth.rate-limit.${name} is required`)),
+  );
 
+  // Off: not needed (0, unused).
   const off = loadConfig({ ...REQUIRED, 'auth.rate-limit.enabled': 'false' });
-  assert.equal(off.auth.rateLimit.enabled, false);
+  assert.deepEqual(off.auth.rateLimit, { enabled: false, authorize: 0, token: 0, userinfo: 0 });
   assert.ok(!off.warnings.some((w) => w.includes('auth.rate-limit')), 'local: no warning');
   const offStaging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', 'auth.rate-limit.enabled': 'false' });
   assert.equal(offStaging.auth.rateLimit.enabled, false);
