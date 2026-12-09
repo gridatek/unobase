@@ -75,6 +75,8 @@ Most hosts can do it, for example:
 
 Check that the host forwards cookies, doesn't cache API answers, and supports WebSockets for live channels (otherwise they stay unavailable, while SSE events still work).
 
+**Behind a proxy** (any of these, a load balancer, a tunnel), the backend sees the proxy's address, not the browser's. Name the header where the proxy puts the browser's, `backend.client-address-header` (`cf-connecting-ip` behind Cloudflare), so that the limits per address count each browser apart ([login-server.md](../auth/login-server.md#limits-per-address)).
+
 ### B. The API on its own origin
 
 The frontend calls the backend directly: `https://app.example.com` → `https://api.example.com`.

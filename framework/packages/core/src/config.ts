@@ -108,6 +108,11 @@ export interface UnobaseConfig {
    * docs/auth/social-login.md). Default: `frontend.url`, the frontend forwarding `/auth` to the backend (same origin).
    */
   backendUrl: string;
+  /**
+   * `backend.client-address-header`, lowercase: behind a proxy, the header where it puts the browser's address, for the
+   * limits per address (docs/auth/login-server.md, "Limits per address"). '': the connection's address.
+   */
+  clientAddressHeader: string;
   db: {
     host: string;
     port: number;
@@ -144,10 +149,12 @@ export interface UnobaseConfig {
      */
     loginServer: boolean;
     /**
-     * `auth.rate-limit` (default true): Better Auth's limits per address (e.g. 30 logins from apps a minute,
-     * docs/contributing/limits.md). `false` turns them off: for end-to-end tests whose browsers share one address, never in production.
+     * `auth.rate-limit`: Better Auth's limits per address (docs/auth/login-server.md, "Limits per address"), on the
+     * requests it answers itself (the login server's endpoints, login providers). `enabled`: `auth.rate-limit.enabled`,
+     * as written, whatever NODE_ENV (a local file turns it off: a machine's browsers share one address). Then each
+     * endpoint's requests a minute per address: an app's logins, tokens (made and refreshed), the user read by apps.
      */
-    rateLimit: boolean;
+    rateLimit: { enabled: boolean; authorize: number; token: number; userinfo: number };
     /**
      * `auth.secret`: Better Auth's secret: signs its cookies and tokens (docs/auth/better-auth.md). Required, at least 32
      * characters (not needed in external mode). Changing it logs everyone out.
@@ -532,9 +539,24 @@ export function loadConfig(
     }
   }
 
-  const rateLimit = authBool('auth.rate-limit');
-  if (accounts && !rateLimit && environment !== 'local') {
-    warnings.push(`auth.rate-limit false: no limit on login attempts (for tests only)`);
+  const rateLimitOn = authBool('auth.rate-limit.enabled');
+  if (accounts && !rateLimitOn && environment !== 'local') {
+    warnings.push(`auth.rate-limit.enabled false: no limit per address on the login server (for tests only)`);
+  }
+  // Written when the limits are on (no value in the code); off and not written: 0, unused.
+  const perMinute = (name: string) => {
+    const key = `auth.rate-limit.${name}`;
+    return rateLimitOn || optional(key) ? range(key, undefined, 1, 100_000, 'a number of requests a minute') : 0;
+  };
+  const rateLimit = {
+    enabled: rateLimitOn,
+    authorize: perMinute('authorize'),
+    token: perMinute('token'),
+    userinfo: perMinute('userinfo'),
+  };
+  const clientAddressHeader = optional('backend.client-address-header').toLowerCase();
+  if (clientAddressHeader && !/^[a-z0-9!#$%&'*+.^_`|~-]+$/.test(clientAddressHeader)) {
+    problems.push(`backend.client-address-header must be a header name, e.g. x-real-ip, got: ${optional('backend.client-address-header')}`);
   }
 
   const dbSsl = get('db.ssl');
@@ -564,6 +586,7 @@ export function loadConfig(
     port: int('backend.port'),
     appUrl,
     backendUrl,
+    clientAddressHeader,
     db: {
       host: get('db.host'),
       port: int('db.port'),

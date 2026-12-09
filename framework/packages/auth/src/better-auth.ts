@@ -61,6 +61,12 @@ export const LOGIN_SERVER_PATHS = [
  */
 export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 
+/**
+ * The browser's address, as the backend found it (`backend.client-address-header`, else the connection's), on each
+ * request handed to Better Auth, its limits counted per its value. Set by the backend only: the browser's own is replaced.
+ */
+export const CLIENT_ADDRESS_HEADER = 'x-unobase-client-address';
+
 /** How long a password reset link works, in seconds (docs/auth/authentication.md). */
 export const RESET_PASSWORD_SECONDS = 60 * 60;
 
@@ -96,6 +102,8 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
     database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub_auth' },
     advanced: {
       database: { generateId: 'uuid' },
+      // Its limits per address count per the address the backend put there, never one the browser sent.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
       cookies: {
         session_token: {
           name: auth.cookieName,
@@ -148,8 +156,8 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
       fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
     },
     rateLimit: {
-      // Off on request (auth.rate-limit=false); otherwise Better Auth's default (on in production).
-      ...(auth.rateLimit ? {} : { enabled: false }),
+      // auth.rate-limit.enabled, outside the local environment: not Better Auth's default (NODE_ENV production).
+      enabled: auth.rateLimit.enabled,
       storage: 'database',
       modelName: 'rate_limits',
       fields: { lastRequest: 'last_request' },
@@ -311,6 +319,12 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       consentPage: `${config.appUrl}/consent`,
       scopes: ['openid', 'profile', 'email', 'offline_access'],
       accessTokenExpiresIn: LOGIN_SERVER_ACCESS_TOKEN_SECONDS,
+      // A minute per address each (auth.rate-limit.*): every user behind one office address counts together.
+      rateLimit: {
+        authorize: { window: 60, max: config.auth.rateLimit.authorize },
+        token: { window: 60, max: config.auth.rateLimit.token },
+        userinfo: { window: 60, max: config.auth.rateLimit.userinfo },
+      },
       allowDynamicClientRegistration: false,
       allowUnauthenticatedClientRegistration: false,
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),

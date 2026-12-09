@@ -234,7 +234,11 @@ environments:
       mode: default
       secret: \${SHOP_AUTH_SECRET}
       cookie-secure: true
-      rate-limit: true
+      rate-limit:
+        enabled: true
+        authorize: 30
+        token: 20
+        userinfo: 60
       password-login: true
     email:
       from: \${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}
@@ -267,30 +271,33 @@ environments:
     configReport(project, 'production'),
     [
       'production (unobase/unobase.yaml):',
-      '  auth.cookie-secure        true',
-      '  auth.mode                 default',
-      '  auth.password-login       true',
-      '  auth.rate-limit           true',
-      '  auth.secret               ${SHOP_AUTH_SECRET}',
-      '  backend.port              3000',
-      '  backend.url               https://shop.com',
-      '  db.app-password           ${SHOP_DB_PASSWORD}',
-      '  db.app-user               shop_app',
-      '  db.host                   db.shop.com',
-      '  db.migration-password     ${SHOP_DB_OWNER_PASSWORD}',
-      '  db.migration-user         shop_owner',
-      '  db.name                   shop',
-      '  db.pool-size              10',
-      '  db.port                   5432',
-      '  db.ssl                    require',
-      '  email.from                ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
-      '  frontend.url              https://shop.com',
-      '  jobs.concurrency          2',
-      '  jobs.retention-days       7',
-      '  realtime.retention-hours  24',
-      '  storage.local.path        data/storage',
-      '  storage.max-file-size-mb  10',
-      '  storage.type              local',
+      '  auth.cookie-secure         true',
+      '  auth.mode                  default',
+      '  auth.password-login        true',
+      '  auth.rate-limit.authorize  30',
+      '  auth.rate-limit.enabled    true',
+      '  auth.rate-limit.token      20',
+      '  auth.rate-limit.userinfo   60',
+      '  auth.secret                ${SHOP_AUTH_SECRET}',
+      '  backend.port               3000',
+      '  backend.url                https://shop.com',
+      '  db.app-password            ${SHOP_DB_PASSWORD}',
+      '  db.app-user                shop_app',
+      '  db.host                    db.shop.com',
+      '  db.migration-password      ${SHOP_DB_OWNER_PASSWORD}',
+      '  db.migration-user          shop_owner',
+      '  db.name                    shop',
+      '  db.pool-size               10',
+      '  db.port                    5432',
+      '  db.ssl                     require',
+      '  email.from                 ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
+      '  frontend.url               https://shop.com',
+      '  jobs.concurrency           2',
+      '  jobs.retention-days        7',
+      '  realtime.retention-hours   24',
+      '  storage.local.path         data/storage',
+      '  storage.max-file-size-mb   10',
+      '  storage.type               local',
       '',
       'Its deployment provides: UB_ENV=production, SHOP_DB_PASSWORD, SHOP_DB_OWNER_PASSWORD, SHOP_AUTH_SECRET, SHOP_EMAIL_FROM (default Shop <no-reply@shop.com>).',
       '',

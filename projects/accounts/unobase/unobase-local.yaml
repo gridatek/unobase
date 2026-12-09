@@ -21,6 +21,8 @@ db:
 auth:
   secret: accounts_local_auth_secret_not_for_production
   cookie-secure: false
+  rate-limit:
+    enabled: false # this machine's browsers, and the E2E's, share one address
 email:                             # Mailpit; a real SMTP server when its variables are set
   from: ${ACCOUNTS_EMAIL_FROM:Accounts <no-reply@accounts.localhost>}
   smtp:

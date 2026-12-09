@@ -205,7 +205,11 @@ auth:
   mode: default
   secret: \${${prefix}_AUTH_SECRET}
   cookie-secure: true
-  rate-limit: true
+  rate-limit:                   # limits per address on the login server and login providers
+    enabled: true
+    authorize: 30                 # requests a minute per address: an app's logins
+    token: 20                     # tokens made and refreshed
+    userinfo: 60                  # the user read by apps
   password-login: true
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, emails are only written to the log
@@ -257,6 +261,8 @@ db:
 auth:
   secret: ${p.id}_local_auth_secret_not_for_production
   cookie-secure: false                      # plain HTTP here
+  rate-limit:
+    enabled: false                          # this machine's browsers share one address
 email:
   from: ${title} <no-reply@${p.name}.localhost>
   smtp:
