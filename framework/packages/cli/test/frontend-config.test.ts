@@ -141,3 +141,34 @@ test('devMode: UB_DEV_MODE, as the backend reads it (true or false; not set: fal
   assert.equal(typo.status, 1);
   assert.match(typo.stderr, /UB_DEV_MODE must be true or false, got: yes/);
 });
+
+test('frontend-config --admin: the admin page hosted on its own, its config.json in admin-frontend.config-dir', () => {
+  const folder = project('stock');
+  const file = join(folder, 'unobase.yaml');
+  set(file, ['admin-frontend', 'config-dir'], '../admin-page');
+  set(file, ['admin-frontend', 'auth-client-id'], 'stock-admin');
+  const out = join(dir, 'stock', 'admin-page', 'config.json');
+  // The admin in the backend (option 1): its API there.
+  let written = unobase(folder, ['frontend-config', '--admin', '--env', 'production']);
+  assert.equal(written.status, 0, written.stderr);
+  assert.match(written.stdout, /Wrote \.\.\/admin-page\/config\.json/);
+  assert.deepEqual(json(out), {
+    backendUrl: 'https://stock.example.com',
+    storageUrl: '',
+    authClientId: 'stock-admin',
+    devMode: false,
+  });
+  // The admin apart (options 2 and 3): its backend's.
+  set(file, ['admin-backend', 'url'], 'https://admin-api.stock.example.com');
+  set(file, ['admin-backend', 'port'], '${PORT:3001}');
+  written = unobase(folder, ['frontend-config', '--admin', '--env', 'production']);
+  assert.equal(written.status, 0, written.stderr);
+  assert.equal(json(out).backendUrl, 'https://admin-api.stock.example.com');
+  // Without config-dir: the page at its backend, which serves its config.json.
+  const refused = unobase(project('depot'), ['frontend-config', '--admin', '--env', 'production']);
+  assert.equal(refused.status, 1);
+  assert.match(
+    refused.stderr,
+    /admin-frontend\.config-dir is not set for production: where the admin page's config\.json goes, when it is hosted on its own/,
+  );
+});

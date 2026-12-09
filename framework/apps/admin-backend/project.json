@@ -12,6 +12,23 @@
       "options": {
         "command": "node ../../../framework/packages/cli/src/main.ts admin",
         "cwd": "projects/demo/unobase"
+      },
+      "configurations": {
+        "demo": {
+          "cwd": "projects/demo/unobase"
+        },
+        "shop": {
+          "cwd": "projects/shop/unobase"
+        },
+        "helpdesk": {
+          "cwd": "projects/helpdesk/unobase"
+        },
+        "partner": {
+          "cwd": "projects/partner/unobase"
+        },
+        "accounts": {
+          "cwd": "projects/accounts/unobase"
+        }
       }
     },
     "typecheck": {

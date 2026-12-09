@@ -184,6 +184,12 @@ export interface UnobaseConfig {
      */
     origins: string[];
   };
+  /**
+   * The admin page (docs/features/admin.md). `admin-frontend.url`: where it is when hosted on its own, its origin
+   * allowed (in cors.origins); empty: at this backend's /admin/. `admin-frontend.auth-client-id`: external mode, its own
+   * client at the login server (its config.json's authClientId); empty: the backend's.
+   */
+  adminFrontend: { url: string; authClientId: string };
   realtime: {
     /** `realtime.retention-hours`: how long events are kept for clients to resume (docs/features/realtime.md). Default 24. */
     retentionHours: number;
@@ -386,6 +392,17 @@ export function loadConfig(
     problems.push(`backend.url must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
   }
 
+  // The admin page on its own origin calls this API: its origin allowed, as a cors-origins frontend's.
+  const adminPage = optional('admin-frontend.url');
+  const adminOrigins: string[] = [];
+  if (adminPage && !/^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(adminPage)) {
+    problems.push(`admin-frontend.url must be an http(s) URL, e.g. https://admin.example.com/admin/, got: ${adminPage}`);
+  } else if (adminPage) {
+    const origin = new URL(adminPage).origin;
+    const own = backendUrl && APP_URL.test(backendUrl) ? new URL(backendUrl).origin : '';
+    if (origin !== own && !corsOrigins.includes(origin)) adminOrigins.push(origin);
+  }
+
   // A provider is on when any of its settings is set; then all of them are required (docs/auth/social-login.md).
   const provider = <K extends string>(prefix: string, keys: readonly K[]): Record<K, string> | undefined => {
     // clientId: auth.providers.<provider>.client-id
@@ -574,7 +591,8 @@ export function loadConfig(
       providers: external ? {} : providers,
     },
     warnings,
-    cors: { origins: corsOrigins },
+    cors: { origins: [...corsOrigins, ...adminOrigins] },
+    adminFrontend: { url: adminPage, authClientId: optional('admin-frontend.auth-client-id') },
     realtime: {
       retentionHours: hours('realtime.retention-hours'),
     },

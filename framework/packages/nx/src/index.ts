@@ -29,6 +29,8 @@ export interface UnobaseNxOptions {
   apiTypesCheckTargetName?: string;
   /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
+  /** Only when unobase.yaml has admin-frontend.config-dir: the admin page hosted on its own. */
+  adminFrontendConfigTargetName?: string;
   /** Only when unobase.yaml has admin-backend.config-dir: an admin backend of the project's own. */
   adminBackendConfigTargetName?: string;
 }
@@ -47,6 +49,10 @@ const TARGETS = {
   apiTypes: ['unobase api-types', "The TypeScript types of the SQL functions (unobase.yaml's api-types)"],
   apiTypesCheck: ['unobase api-types --check', 'Fails if the API types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
+  adminFrontendConfig: [
+    'unobase frontend-config --admin',
+    "Writes the admin page's config.json (admin-frontend.config-dir), when it is hosted on its own",
+  ],
   adminBackendConfig: [
     'unobase backend-config --admin',
     "Writes the admin backend's config.yaml (admin-backend.config-dir), the settings it reads",
@@ -66,6 +72,7 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   apiTypes: 'api-types',
   apiTypesCheck: 'api-types-check',
   frontendConfig: 'frontend-config',
+  adminFrontendConfig: 'admin-frontend-config',
   adminBackendConfig: 'admin-backend-config',
 };
 
@@ -89,6 +96,8 @@ export function unobaseProject(
   if (typeof apiTypes?.out === 'string' && typeof apiTypes.name === 'string') keys.push('apiTypes', 'apiTypesCheck');
   const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
   if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
+  const adminFrontend = data['admin-frontend'] as { 'config-dir'?: unknown } | undefined;
+  if (typeof adminFrontend?.['config-dir'] === 'string') keys.push('adminFrontendConfig');
   const adminBackend = data['admin-backend'] as { 'config-dir'?: unknown } | undefined;
   if (typeof adminBackend?.['config-dir'] === 'string') keys.push('adminBackendConfig');
   const targets: Record<string, TargetConfiguration> = {};

@@ -21,7 +21,7 @@ writeFileSync(join(build, 'media', 'logo.svg'), '<svg/>');
 after(() => rmSync(build, { recursive: true, force: true }));
 
 const app = new Router();
-pageRoutes(app, readPage(build)!);
+pageRoutes(app, readPage(build)!, { authClientId: 'shop-admin' });
 app.get('/admin/api/overview', () => Response.json({ project: 'demo' }));
 
 async function get(path: string): Promise<Response> {
@@ -65,4 +65,11 @@ test('a page of the app answers index.html; a missing file, 404', async () => {
 test('the API is not the page', async () => {
   assert.deepEqual(await (await get('/admin/api/overview')).json(), { project: 'demo' });
   assert.equal((await get('/admin/api/nothing')).status, 404);
+});
+
+test("config.json: the backend's, not the build's: the API here, the admin page's own client at the login server", async () => {
+  const response = await get('/admin/config.json');
+  assert.equal(response.headers.get('Content-Type'), 'application/json');
+  assert.equal(response.headers.get('Cache-Control'), 'no-cache');
+  assert.deepEqual(await response.json(), { backendUrl: '', storageUrl: '', authClientId: 'shop-admin' });
 });

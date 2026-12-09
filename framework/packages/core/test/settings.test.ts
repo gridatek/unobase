@@ -174,7 +174,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
     [
-      'unobase.yaml: port: unknown setting (the sections: frontend, backend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)',
+      'unobase.yaml: port: unknown setting (the sections: frontend, backend, admin-frontend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)',
     ],
   );
   // The frontend's URL moved: where it is now.
@@ -543,6 +543,8 @@ test('the schema: every setting, by section', () => {
   ]);
   // The admin backend: a section of every environment, as the backend's, not one of this machine's services.
   assert.deepEqual(Object.keys(block['properties']['admin-backend'].properties), ['url', 'port', 'config-dir']);
+  // The admin page: where it is, when not at its backend; its config.json's folder; its own client at the login server.
+  assert.deepEqual(Object.keys(block['properties']['admin-frontend'].properties), ['url', 'config-dir', 'auth-client-id']);
 });
 
 test('db.ssl and db.pool-size; storage.s3.path-style', () => {
@@ -601,8 +603,8 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
     writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    backend:\n      port: 1\n');
     assert.deepEqual(problems(() => fileSettings(file, {})), [
-      `${file}: project: unknown setting (the sections: frontend, backend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
-      `${file}: environments: unknown setting (the sections: frontend, backend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: project: unknown setting (the sections: frontend, backend, admin-frontend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: environments: unknown setting (the sections: frontend, backend, admin-frontend, admin-backend, cors-origins, db, auth, email, storage, realtime, jobs, services)`,
     ]);
     // unobase.yaml (or .yml), the project's: refused, with what to do.
     for (const name of ['unobase.yaml', 'unobase.yml']) {

@@ -619,3 +619,29 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
     await backend.close();
   }
 });
+
+test('admin-frontend: the admin page on its own origin may call the API (CORS); its own client at the login server', () => {
+  const config = loadConfig({
+    ...REQUIRED,
+    'cors-origins': 'https://shop.example.com',
+    'admin-frontend.url': 'https://admin-page.example.com/admin/',
+    'admin-frontend.auth-client-id': 'shop-admin',
+  });
+  assert.deepEqual(config.cors.origins, ['https://shop.example.com', 'https://admin-page.example.com']);
+  assert.deepEqual(config.adminFrontend, { url: 'https://admin-page.example.com/admin/', authClientId: 'shop-admin' });
+  // Not set: the page at its backend, the backend's client.
+  const plain = loadConfig(REQUIRED);
+  assert.deepEqual(plain.cors.origins, []);
+  assert.deepEqual(plain.adminFrontend, { url: '', authClientId: '' });
+  // On the backend's own origin: nothing to allow.
+  const same = loadConfig({ ...REQUIRED, 'admin-frontend.url': `${REQUIRED['backend.url']}/admin/` });
+  assert.deepEqual(same.cors.origins, []);
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, 'admin-frontend.url': 'admin.example.com' }),
+    (e: unknown) =>
+      e instanceof ConfigError &&
+      e.problems.includes(
+        'admin-frontend.url must be an http(s) URL, e.g. https://admin.example.com/admin/, got: admin.example.com',
+      ),
+  );
+});

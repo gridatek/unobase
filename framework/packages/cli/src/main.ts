@@ -39,9 +39,10 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         Write the backend's config.yaml (its settings, \${…} as written) in the environment's
                         backend.config-dir (default local); --admin: the admin backend's, at admin-backend.url, in
                         admin-backend.config-dir (else data/admin)
-  frontend-config [--env <name>]
+  frontend-config [--env <name>] [--admin]
                         Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
-                        frontend.config-dir (default local)
+                        frontend.config-dir (default local); --admin: the admin page's, hosted on its own, in
+                        admin-frontend.config-dir
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
@@ -142,7 +143,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'frontend-config': {
-      const file = frontendConfig(project(), values.env);
+      const file = frontendConfig(project(), values.env, process.env, values.admin);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
       return 0;
     }

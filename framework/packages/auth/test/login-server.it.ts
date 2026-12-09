@@ -262,6 +262,23 @@ describe('the login server', () => {
     await assert.rejects(db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', 'nowhere')`, /No app nowhere/);
   });
 
+  test("an app's second client (its admin page): register_client's app, the app's roles in its tokens", async () => {
+    await db.owner`
+      SELECT ub_auth.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, app => ${CLIENT})`;
+    const user = await signup();
+    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', ${CLIENT})`;
+    const verifier = randomBytes(32).toString('base64url');
+    const back = await browse(authorizeUrl(verifier, { client_id: 'shop-admin' }), user.token);
+    assert.equal(back.status, 302);
+    const tokens = await exchange(back.headers.get('location')!, verifier, 'shop-admin');
+    assert.deepEqual(claims(tokens.access_token).roles, ['admin']);
+    // Its app: one registered.
+    await assert.rejects(
+      db.owner`SELECT ub_auth.register_client('x-admin', 'X', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, app => 'nowhere')`,
+      /No app nowhere/,
+    );
+  });
+
   test('back-channel logout: logging out at the login server cuts the app at once, open streams included', async () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);

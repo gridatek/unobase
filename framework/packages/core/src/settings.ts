@@ -125,6 +125,22 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
   ),
+  // The admin page (docs/features/admin.md): served at /admin/ by the backend with the admin piece, or hosted on its own.
+  s(
+    'admin-frontend.url',
+    'string',
+    "The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin.",
+  ),
+  s(
+    'admin-frontend.config-dir',
+    'string',
+    "Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own.",
+  ),
+  s(
+    'admin-frontend.auth-client-id',
+    'string',
+    "External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId.",
+  ),
   // The admin apart from the backend: the framework's (unobase admin) or a backend of the builder's. Unset: the admin
   // is in the backend (its admin piece), or nowhere.
   s(
