@@ -148,7 +148,8 @@ server → client
 ```
 
 - **Broadcasts** go to every other connection in the channel, on every instance, including the sender's other tabs and devices, but not back to the sending connection. Only a connection that joined the channel may broadcast to it. `event` follows the same rule as event names in SQL; `payload` is any JSON of at most 4 KB.
-- **Errors** (the socket stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels` (20 per socket), `payload_too_large`, `rate_limited` (more than 30 messages in a second: the message is dropped).
+- **The messages and their codes** are in the framework's OpenAPI document, as JSON Schemas: `LiveClientMessage`, `LiveServerMessage`, `LiveErrorCode` ([openapi.md](../database/openapi.md#the-fixed-spec-frameworkpackagesopenapispecopenapiyaml)).
+- **Errors** (the socket stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels` (20 per socket), `payload_too_large`, `presence_forbidden` (the project's hook refused the state), `rate_limited` (more than 30 messages in a second: the message is dropped), `internal_error`.
 - **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client reconnects after anything but `4401`.
 - **Checks every 30 seconds:** the session is still valid (otherwise `4401`), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
 - **Slow clients:** a connection that can't keep up (messages pile up) is closed; it reconnects.

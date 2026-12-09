@@ -89,7 +89,7 @@ all: it holds no data.
 - **In dev mode on your machine, without logging in:** in the `local` environment (`UB_ENV`), requests from a loopback address (`127.0.0.1`, `::1`) that didn't come through a proxy (no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header: a proxy on the same machine, such as Caddy or nginx, connects from loopback whoever the browser is). Dev mode in another environment, to debug a deployment, still asks for a login.
   Dev mode's port may be reachable from the network: from there, the role is needed.
 - **Reads the framework's tables directly** (the application account owns them): no SQL of its own.
-- **Not in the OpenAPI document yet:** it may change while the admin takes shape.
+- **In the OpenAPI document** (`framework/packages/openapi/spec/openapi.yaml`, tag `admin`): the admin's integration test checks each answer against it.
 
 ## Next steps
 

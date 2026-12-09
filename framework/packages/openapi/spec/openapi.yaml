@@ -34,6 +34,8 @@ tags:
     description: Events published from SQL, delivered as they happen (docs/features/realtime.md)
   - name: docs
     description: This document and Swagger UI, in dev mode only (docs/database/openapi.md)
+  - name: admin
+    description: The admin piece's API, for its page (docs/features/admin.md); a user with the admin role, or this machine in dev mode
 
 security:
   - session: []
@@ -946,9 +948,9 @@ paths:
       description: |
         A WebSocket upgrade (`Upgrade: websocket`). Broadcasts to the others in a channel, not stored. Logs in with
         the session cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first
-        message. JSON messages: `join`, `leave`, `broadcast`, `track`, `untrack`, `ping` from the client; `ready`,
-        `joined`, `left`, `broadcast`, `presence`, `error`, `pong` from the backend. See docs/features/realtime.md, "Live
-        channels" and "Presence".
+        message. Its JSON messages: LiveClientMessage from the client, LiveServerMessage from the backend, whose
+        `error` messages have a LiveErrorCode (components.schemas). See docs/features/realtime.md, "Live channels" and
+        "Presence".
       security: []
       responses:
         '101':
@@ -1116,13 +1118,152 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/FileNotFound' }
 
+  /admin/api/overview:
+    get:
+      tags: [admin]
+      operationId: adminOverview
+      summary: Whether everything is fine, at a glance (docs/features/admin.md)
+      responses:
+        '200':
+          description: The counts and the versions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminOverview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+
+  /admin/api/users:
+    get:
+      tags: [admin]
+      operationId: adminUsers
+      summary: The users, the newest first (100 at most), with their roles
+      parameters:
+        - name: search
+          in: query
+          description: Part of the address or the name
+          schema: { type: string }
+      responses:
+        '200':
+          description: The users
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminUser' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+
+  /admin/api/users/{id}/roles:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [admin]
+      operationId: adminSetRole
+      summary: Gives or takes away a role (ub_auth.grant_role, ub_auth.revoke_role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, pattern: '^[a-z][a-z0-9_]{0,62}$' }
+                app: { type: [string, 'null'], description: "The app's client id on a login server; null: the project's own" }
+                granted: { type: boolean, description: 'true: give it; false: take it away' }
+              required: [role, granted]
+      responses:
+        '204': { description: Given, or taken away }
+        '400':
+          description: '`invalid_id` (not a UUID) or `invalid_body`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '404':
+          description: '`not_found`: no such user, or no such app'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/api/jobs:
+    get:
+      tags: [admin]
+      operationId: adminJobs
+      summary: The jobs, the newest first (100 at most); emails are the jobs of kind send_email, without their body
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/JobStatus' } }
+        - { name: kind, in: query, description: Only this kind, schema: { type: string } }
+        - { name: exclude, in: query, description: All but this kind, schema: { type: string } }
+      responses:
+        '200':
+          description: The jobs
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminJob' } }
+        '400':
+          description: '`invalid_status`: not one of pending, running, done, failed'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+
+  /admin/api/jobs/{id}/retry:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [admin]
+      operationId: adminRetryJob
+      summary: Runs a failed job again, now, its attempts back to zero
+      responses:
+        '204': { description: Pending again }
+        '400':
+          description: '`invalid_id`: not a positive number'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '404':
+          description: '`not_found`: no failed job with this id'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/api/schedules:
+    get:
+      tags: [admin]
+      operationId: adminSchedules
+      summary: The recurring jobs (ub_jobs.schedule), by name
+      responses:
+        '200':
+          description: The schedules
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminSchedule' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+
+  /admin/api/files:
+    get:
+      tags: [admin]
+      operationId: adminFiles
+      summary: The files, the newest first (100 at most), with their owner's address; not their content
+      responses:
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminFile' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+
 components:
   securitySchemes:
     session:
       type: apiKey
       in: cookie
       name: unobase_session
-      description: The session cookie set by signup and login (name set by `AUTH_COOKIE_NAME`)
+      description: The session cookie set by signup and login
     bearer:
       type: http
       scheme: bearer
@@ -1130,7 +1271,7 @@ components:
 
   headers:
     SessionCookie:
-      description: '`unobase_session=<token>; Path=/; Max-Age=<seconds>; HttpOnly; SameSite=Strict`, plus `Secure` outside dev mode'
+      description: '`unobase_session=<token>; Path=/; Max-Age=<seconds>; HttpOnly; SameSite=Lax`, plus `Secure` with auth.cookie-secure'
       schema: { type: string }
 
   responses:
@@ -1156,6 +1297,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    AdminForbidden:
+      description: '`forbidden`: logged in, without the admin role'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     InternalError:
       description: '`internal_error`: the message is the real error in dev mode, `Internal error` outside dev mode'
       content:
@@ -1168,7 +1314,7 @@ components:
       properties:
         error:
           type: string
-          description: A stable code, such as `unauthorized` or `function_error`
+          description: 'A stable code: one of ErrorCode for the framework''s endpoints, such as `unauthorized` or `function_error`'
           pattern: '^[a-z_]+$'
         message:
           type: string
@@ -1277,4 +1423,303 @@ components:
         public: { type: boolean, description: 'Anyone can read it, without logging in' }
         createdAt: { type: string, format: date-time }
       required: [id, name, size, contentType, path, public, createdAt]
+      additionalProperties: false
+
+    ErrorCode:
+      description: |
+        The codes the framework's endpoints answer in `Error.error`. A project's own endpoints may add theirs; these
+        stay as they are within a major version.
+      type: string
+      enum:
+        - already_enabled
+        - already_verified
+        - bad_request
+        - channel_forbidden
+        - code_expired
+        - email_not_verified
+        - email_taken
+        - empty_file
+        - forbidden
+        - function_error
+        - http_error
+        - internal_error
+        - invalid_body
+        - invalid_channel
+        - invalid_code
+        - invalid_credentials
+        - invalid_email
+        - invalid_flow
+        - invalid_id
+        - invalid_input
+        - invalid_name
+        - invalid_passkey
+        - invalid_password
+        - invalid_request
+        - invalid_status
+        - invalid_ticket
+        - invalid_token
+        - last_login_method
+        - missing_argument
+        - missing_file
+        - not_enabled
+        - not_found
+        - password_required
+        - password_too_long
+        - payload_too_large
+        - session_not_fresh
+        - setup_required
+        - too_many_attempts
+        - too_many_requests
+        - two_factor_required
+        - unauthorized
+        - unknown_argument
+        - unsupported_type
+        - weak_password
+
+    LiveErrorCode:
+      description: |
+        The codes of the live channels' `error` messages (GET /realtime/socket). The socket stays open, but after
+        `unauthorized` for a token: then it closes with 4401. It closes with 4408 when idle.
+      type: string
+      enum:
+        - channel_forbidden
+        - internal_error
+        - invalid_channel
+        - invalid_message
+        - not_joined
+        - payload_too_large
+        - presence_forbidden
+        - rate_limited
+        - too_many_channels
+        - unauthorized
+
+    LiveChannel:
+      type: string
+      description: 'A channel: `user` (my own), or the name the project gives (`project:42`), allowed by protected.realtime_authorize'
+      maxLength: 200
+
+    LiveRef:
+      type: string
+      maxLength: 50
+      description: 'Any text of the client''s: the backend''s answer to this message carries it back'
+
+    PresenceMember:
+      type: object
+      properties:
+        key: { type: string, description: The connection's id (`ready.connection`) }
+        user: { type: string, format: uuid }
+        state: { description: 'What it tracked, as protected.realtime_presence_state returned it if the project has one' }
+      required: [key, user, state]
+
+    LiveClientMessage:
+      description: A JSON message the client sends on GET /realtime/socket (docs/features/realtime.md)
+      oneOf:
+        - type: object
+          description: Logs in with a token (the first message, or a new token of the same user)
+          properties: { type: { const: auth }, token: { type: string }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          required: [type, token]
+        - type: object
+          properties: { type: { const: ping }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          required: [type]
+        - type: object
+          properties:
+            type: { const: join }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel]
+        - type: object
+          properties:
+            type: { const: leave }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel]
+        - type: object
+          description: To the others in the channel, not stored
+          properties:
+            type: { const: broadcast }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            event: { type: string }
+            payload: { description: 'Any JSON, 4 KB at most' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel, event]
+        - type: object
+          properties:
+            type: { const: track }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            state: { description: 'Any JSON, 4 KB at most' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel]
+        - type: object
+          properties:
+            type: { const: untrack }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel]
+
+    LiveServerMessage:
+      description: A JSON message the backend sends on GET /realtime/socket; an answer to a message with a `ref` carries it
+      oneOf:
+        - type: object
+          description: Logged in
+          properties:
+            type: { const: ready }
+            user: { type: object, properties: { id: { type: string, format: uuid } }, required: [id] }
+            connection: { type: string, description: This connection's id, its key in presence }
+          required: [type, user, connection]
+        - type: object
+          description: A new token of the same user, taken
+          properties: { type: { const: authenticated }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          required: [type]
+        - type: object
+          properties: { type: { const: pong }, ref: { $ref: '#/components/schemas/LiveRef' } }
+          required: [type]
+        - type: object
+          properties:
+            type: { const: joined }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            presence: { type: array, items: { $ref: '#/components/schemas/PresenceMember' } }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel, presence]
+        - type: object
+          properties:
+            type: { const: left }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, channel]
+        - type: object
+          description: Another member's broadcast
+          properties:
+            type: { const: broadcast }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            event: { type: string }
+            payload: {}
+            from: { type: string, format: uuid, description: The sender's user id }
+          required: [type, channel, event, payload, from]
+        - type: object
+          description: Members who came, and who left (by key)
+          properties:
+            type: { const: presence }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            joins: { type: array, items: { $ref: '#/components/schemas/PresenceMember' } }
+            leaves:
+              type: array
+              items:
+                type: object
+                properties: { key: { type: string }, user: { type: string, format: uuid } }
+                required: [key, user]
+          required: [type, channel, joins, leaves]
+        - type: object
+          properties:
+            type: { const: error }
+            code: { $ref: '#/components/schemas/LiveErrorCode' }
+            message: { type: string }
+            channel: { $ref: '#/components/schemas/LiveChannel' }
+            ref: { $ref: '#/components/schemas/LiveRef' }
+          required: [type, code, message]
+
+    JobStatus:
+      type: string
+      enum: [pending, running, done, failed]
+
+    JobCounts:
+      type: object
+      properties:
+        pending: { type: integer, minimum: 0 }
+        running: { type: integer, minimum: 0 }
+        done: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+      required: [pending, running, done, failed]
+      additionalProperties: false
+
+    AdminOverview:
+      type: object
+      properties:
+        project: { type: string }
+        framework:
+          type: object
+          properties:
+            version: { type: string, description: "The framework's version (@unobase/admin's)" }
+            migration: { type: [string, 'null'], description: "The framework's last migration applied" }
+          required: [version, migration]
+        projectMigration: { type: [string, 'null'], description: "The project's last migration applied" }
+        users:
+          type: object
+          properties:
+            total: { type: integer, minimum: 0 }
+            lastSevenDays: { type: integer, minimum: 0 }
+          required: [total, lastSevenDays]
+        jobs: { $ref: '#/components/schemas/JobCounts' }
+        emails: { $ref: '#/components/schemas/JobCounts' }
+        files:
+          type: object
+          properties:
+            total: { type: integer, minimum: 0 }
+            bytes: { type: number, minimum: 0 }
+          required: [total, bytes]
+        schedules: { type: integer, minimum: 0 }
+      required: [project, framework, projectMigration, users, jobs, emails, files, schedules]
+      additionalProperties: false
+
+    AdminUser:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        email_verified: { type: boolean }
+        two_factor_enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        external: { type: boolean, description: "A user of external mode: their roles come from the login server" }
+        last_seen_at: { type: [string, 'null'], format: date-time }
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              role: { type: string }
+              app: { type: [string, 'null'] }
+            required: [role, app]
+      required: [id, email, name, email_verified, two_factor_enabled, created_at, external, last_seen_at, roles]
+      additionalProperties: false
+
+    AdminJob:
+      type: object
+      properties:
+        id: { type: integer }
+        kind: { type: string }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        run_as: { type: string, enum: [user, anon, system] }
+        user_email: { type: [string, 'null'] }
+        attempts: { type: integer, minimum: 0 }
+        max_attempts: { type: integer, minimum: 1 }
+        run_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        last_error: { type: [string, 'null'] }
+        payload: { description: "The job's payload; an email's recipient and subject only" }
+      required: [id, kind, status, run_as, user_email, attempts, max_attempts, run_at, created_at, finished_at, last_error, payload]
+      additionalProperties: false
+
+    AdminSchedule:
+      type: object
+      properties:
+        name: { type: string }
+        cron: { type: string }
+        kind: { type: string }
+        payload: {}
+        next_run_at: { type: string, format: date-time }
+        last_run_at: { type: [string, 'null'], format: date-time }
+      required: [name, cron, kind, payload, next_run_at, last_run_at]
+      additionalProperties: false
+
+    AdminFile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        content_type: { type: string }
+        size: { type: number, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        owner_email: { type: string }
+      required: [id, name, content_type, size, created_at, owner_email]
       additionalProperties: false
