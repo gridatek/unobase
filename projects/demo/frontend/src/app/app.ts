@@ -6,11 +6,11 @@ import {
   Api,
   EXTERNAL_AUTH,
   LoginMethod,
-  Passkey,
   Profile,
   Project,
   StoredFile,
-  User,
+  UnobasePasskey,
+  UnobaseUser,
 } from './api';
 
 /** What admin_overview returns (a jsonb, so its type isn't generated). */
@@ -50,7 +50,7 @@ export class App implements OnInit {
   /** A development build (nx run demo-frontend:serve), where the backend runs in dev mode and serves /docs. */
   protected readonly devMode = isDevMode();
 
-  protected readonly user = signal<User | null>(null);
+  protected readonly user = signal<UnobaseUser | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   /** A message for the user that isn't an error ("we sent you an email"). */
@@ -69,7 +69,7 @@ export class App implements OnInit {
   /** Passkeys are on, and this browser can use them (docs/auth/passwordless.md). */
   protected readonly passkeysOn = signal(false);
   /** The logged-in user's passkeys. */
-  protected readonly passkeys = signal<Passkey[]>([]);
+  protected readonly passkeys = signal<UnobasePasskey[]>([]);
   /** The address a login code was sent to: the code form is shown. */
   protected readonly codeSentTo = signal<string | null>(null);
   protected readonly code = signal('');
@@ -207,14 +207,14 @@ export class App implements OnInit {
     });
   }
 
-  protected renamePasskey(passkey: Passkey, name: string): Promise<void> {
+  protected renamePasskey(passkey: UnobasePasskey, name: string): Promise<void> {
     return this.run(async () => {
       await this.client.auth.passkeys.rename(passkey.id, name);
       await this.loadPasskeys();
     });
   }
 
-  protected removePasskey(passkey: Passkey): Promise<void> {
+  protected removePasskey(passkey: UnobasePasskey): Promise<void> {
     return this.run(async () => {
       await this.client.auth.passkeys.remove(passkey.id);
       await this.loadPasskeys();

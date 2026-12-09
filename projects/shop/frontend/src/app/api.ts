@@ -3,7 +3,7 @@ import { createClient, UnobaseClient } from '@unobase/client';
 
 import type { ShopFunctions } from './api-types';
 
-export type { User } from '@unobase/client';
+export type { UnobaseUser } from '@unobase/client';
 // Generated from the database's functions: unobase api-types.
 export type { OrderLine, Product, ShopFunctions } from './api-types';
 

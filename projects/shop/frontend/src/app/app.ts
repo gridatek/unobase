@@ -1,7 +1,7 @@
 import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { UnobaseError } from '@unobase/client';
 
-import { Api, OrderLine, Product, User } from './api';
+import { Api, OrderLine, Product, UnobaseUser } from './api';
 
 const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
 
@@ -19,7 +19,7 @@ export class App implements OnInit, OnDestroy {
   private stopEvents: (() => void) | null = null;
 
   protected readonly statuses = STATUSES;
-  protected readonly user = signal<User | null>(null);
+  protected readonly user = signal<UnobaseUser | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);

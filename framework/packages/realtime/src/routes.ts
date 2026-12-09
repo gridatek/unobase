@@ -4,12 +4,12 @@ import {
   type Db,
   readToken,
   requireUser,
-  type Router,
   sessionKey,
   type Sessions,
   sqlOptions,
   streamSSE,
   type UnobaseConfig,
+  type UnobaseRouter,
 } from '@unobase/core';
 
 import { isValidChannel, MAX_CHANNELS, mayUse, storedChannel } from './channels.ts';
@@ -31,7 +31,7 @@ export interface RealtimeTiming {
  * Login required; `?channels=user,project:42` (default `user`); `Last-Event-ID` resumes.
  */
 export function realtimeRoutes(
-  app: Router,
+  app: UnobaseRouter,
   deps: { db: Db; sessions: Sessions; hub: RealtimeHub; config: UnobaseConfig },
   timing: RealtimeTiming = {},
 ): void {

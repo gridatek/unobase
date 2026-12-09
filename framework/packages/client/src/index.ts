@@ -10,7 +10,7 @@
  * optionally typed with a {@link RpcFunctions} map.
  */
 
-export interface User {
+export interface UnobaseUser {
   id: string;
   email: string;
   /** The user confirmed their email address (the link of the verification email). */
@@ -21,8 +21,8 @@ export interface User {
   twoFactor: boolean;
 }
 
-export interface Session {
-  user: User;
+export interface UnobaseSession {
+  user: UnobaseUser;
   token: string;
 }
 
@@ -36,7 +36,7 @@ export interface TwoFactorChallenge {
 }
 
 /** What a login answers: the session, or a two-factor challenge when two-factor is on for the account. */
-export type LoginResult = Session | TwoFactorChallenge;
+export type LoginResult = UnobaseSession | TwoFactorChallenge;
 
 /** A code from the authenticator app, or one of the recovery codes. */
 export type SecondFactor = { code: string } | { recoveryCode: string };
@@ -63,7 +63,7 @@ export interface LoginMethod {
 }
 
 /** A login server's consent page (docs/auth/login-server.md): the app of another company asking for the user's data. */
-export interface ConsentRequest {
+export interface UnobaseConsentRequest {
   clientId: string;
   /** The app's name, as registered. */
   name: string;
@@ -72,7 +72,7 @@ export interface ConsentRequest {
 }
 
 /** An app of another company the user allowed on a login server's consent page. */
-export interface Consent {
+export interface UnobaseConsent {
   clientId: string;
   name: string;
   scopes: string[];
@@ -80,7 +80,7 @@ export interface Consent {
 }
 
 /** One of the logged-in user's passkeys (docs/auth/passwordless.md). */
-export interface Passkey {
+export interface UnobasePasskey {
   id: string;
   /** Given when added, else the password manager or platform that made it, else "Passkey". */
   name: string;
@@ -89,8 +89,8 @@ export interface Passkey {
 }
 
 /** A signup: no `token`, and no session, when the backend requires a confirmed address first. */
-export interface Signup {
-  user: User;
+export interface UnobaseSignup {
+  user: UnobaseUser;
   token?: string;
 }
 
@@ -259,7 +259,7 @@ interface Transport {
   token: string | null;
   request<T>(method: string, path: string, body?: RequestBody): Promise<T>;
   send(method: string, path: string, body?: RequestBody): Promise<Response>;
-  setSession(session: Session | null): void;
+  setSession(session: UnobaseSession | null): void;
   /** External mode's login (docs/auth/external-auth.md); null in the other modes. */
   readonly external: ExternalLogin | null;
   /** A handler for a session that ends without logout(); returns a remover. */
@@ -453,7 +453,7 @@ export class UnobaseClient<
   }
 
   /** Called by {@link AuthApi} after signup/login/logout. */
-  setSession(session: Session | null): void {
+  setSession(session: UnobaseSession | null): void {
     this.sessionToken = this.mode === 'token' && session ? session.token : null;
     this.realtime.sessionChanged(session !== null);
   }
@@ -543,7 +543,7 @@ export class PasskeysApi {
   }
 
   /** Adds a passkey made by this device (or its password manager). Needs a confirmed address and a recent login. */
-  async add(options: { name?: string } = {}): Promise<Passkey> {
+  async add(options: { name?: string } = {}): Promise<UnobasePasskey> {
     const start = await this.client.request<{ options: unknown; flow: string }>(
       'POST',
       '/auth/passkeys/register/options',
@@ -551,7 +551,7 @@ export class PasskeysApi {
     );
     const publicKey = webAuthn().parseCreationOptionsFromJSON(start.options);
     const credential = await navigator.credentials.create({ publicKey });
-    return this.client.request<Passkey>('POST', '/auth/passkeys/register', {
+    return this.client.request<UnobasePasskey>('POST', '/auth/passkeys/register', {
       response: toJson(credential),
       flow: start.flow,
       ...(options.name ? { name: options.name } : {}),
@@ -559,7 +559,7 @@ export class PasskeysApi {
   }
 
   /** Logs in with a passkey: the device offers the ones it has for this app; no email to type. */
-  async login(): Promise<Session> {
+  async login(): Promise<UnobaseSession> {
     const start = await this.client.request<{ options: unknown; flow: string }>(
       'POST',
       '/auth/passkeys/login/options',
@@ -567,7 +567,7 @@ export class PasskeysApi {
     );
     const publicKey = webAuthn().parseRequestOptionsFromJSON(start.options);
     const credential = await navigator.credentials.get({ publicKey });
-    const session = await this.client.request<Session>('POST', '/auth/passkeys/login', {
+    const session = await this.client.request<UnobaseSession>('POST', '/auth/passkeys/login', {
       response: toJson(credential),
       flow: start.flow,
     });
@@ -576,12 +576,12 @@ export class PasskeysApi {
   }
 
   /** The logged-in user's passkeys, oldest first. */
-  list(): Promise<Passkey[]> {
-    return this.client.request<Passkey[]>('GET', '/auth/passkeys');
+  list(): Promise<UnobasePasskey[]> {
+    return this.client.request<UnobasePasskey[]>('GET', '/auth/passkeys');
   }
 
-  rename(id: string, name: string): Promise<Passkey> {
-    return this.client.request<Passkey>('PATCH', `/auth/passkeys/${encodeURIComponent(id)}`, { name });
+  rename(id: string, name: string): Promise<UnobasePasskey> {
+    return this.client.request<UnobasePasskey>('PATCH', `/auth/passkeys/${encodeURIComponent(id)}`, { name });
   }
 
   /** Removes a passkey. Never the user's only way to log in (`last_login_method`). */
@@ -623,8 +623,8 @@ export class AuthApi {
    * Creates an account and logs in, and sends the verification email. When the backend requires a confirmed address
    * (`auth.require-verified-email`), there is no session yet: no `token` in the answer.
    */
-  async signup(email: string, password: string): Promise<Signup> {
-    const signup = await this.client.request<Signup>('POST', '/auth/signup', {
+  async signup(email: string, password: string): Promise<UnobaseSignup> {
+    const signup = await this.client.request<UnobaseSignup>('POST', '/auth/signup', {
       email,
       password,
     });
@@ -666,8 +666,8 @@ export class AuthApi {
    * session, now allowed everywhere. Throws `invalid_code`, `invalid_ticket` (log in again) or
    * `too_many_attempts`.
    */
-  async verifyTwoFactor(ticket: string | null, factor: SecondFactor): Promise<Session> {
-    const session = await this.client.request<Session>('POST', '/auth/two-factor/verify', {
+  async verifyTwoFactor(ticket: string | null, factor: SecondFactor): Promise<UnobaseSession> {
+    const session = await this.client.request<UnobaseSession>('POST', '/auth/two-factor/verify', {
       ...(ticket === null ? {} : { ticket }),
       ...factor,
     });
@@ -708,9 +708,9 @@ export class AuthApi {
   }
 
   /** The logged-in user, or `null` when not logged in. */
-  async me(): Promise<User | null> {
+  async me(): Promise<UnobaseUser | null> {
     try {
-      return await this.client.request<User>('GET', '/auth/me');
+      return await this.client.request<UnobaseUser>('GET', '/auth/me');
     } catch (e) {
       if (e instanceof UnobaseError && e.status === 401) return null;
       throw e;
@@ -721,8 +721,8 @@ export class AuthApi {
    * Confirms the email address, with the token of the verification email's link (the `token` query parameter of the
    * app's `/verify-email` page). No login needed. Throws `invalid_token` for a used or expired link.
    */
-  verifyEmail(token: string): Promise<User> {
-    return this.client.request<User>('POST', '/auth/verify-email', { token });
+  verifyEmail(token: string): Promise<UnobaseUser> {
+    return this.client.request<UnobaseUser>('POST', '/auth/verify-email', { token });
   }
 
   /** Sends the verification email again to the logged-in user (`too_many_requests` within a minute). */
@@ -774,7 +774,7 @@ export class AuthApi {
    * trusted) asks for the user's data. Answers which app (its name) and what it asks for (`openid`, `profile`,
    * `email`, `offline_access`), or null when the page wasn't opened by one. Needs the session cookie (cookie mode).
    */
-  async consentRequest(): Promise<ConsentRequest | null> {
+  async consentRequest(): Promise<UnobaseConsentRequest | null> {
     if (!onConsentPage()) return null;
     const request = signedRequest();
     if (!request) return null;
@@ -810,8 +810,8 @@ export class AuthApi {
   }
 
   /** A login server: the apps of other companies the user allowed on the consent page. */
-  consents(): Promise<Consent[]> {
-    return this.client.request<Consent[]>('GET', '/auth/consents');
+  consents(): Promise<UnobaseConsent[]> {
+    return this.client.request<UnobaseConsent[]>('GET', '/auth/consents');
   }
 
   /** A login server: takes back what the user allowed an app; it asks again at the next login. */
@@ -871,7 +871,7 @@ export class AuthApi {
    * URL (default: the current page; valid one minute, once) for the session, and removes it from the address bar.
    * Answers null when the URL has no code.
    */
-  async completeLogin(url?: string): Promise<Session | null> {
+  async completeLogin(url?: string): Promise<UnobaseSession | null> {
     const location = browserLocation();
     const page = new URL(url ?? location?.href ?? '', 'http://localhost');
     const code = page.searchParams.get('login_code');
@@ -884,7 +884,7 @@ export class AuthApi {
       session: { token: string };
     }>('POST', '/auth/one-time-token/verify', { token: code });
     this.client.token = session.token;
-    const user = await this.client.request<User>('GET', '/auth/me');
+    const user = await this.client.request<UnobaseUser>('GET', '/auth/me');
     const result = { user, token: session.token };
     this.client.setSession(result);
     return result;

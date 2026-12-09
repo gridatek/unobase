@@ -1,4 +1,4 @@
-import type { Context } from './http/context.ts';
+import type { UnobaseContext } from './http/context.ts';
 
 /** An error returned to the client as `{"error": code, "message": message}`. */
 export class ApiError extends Error {
@@ -37,7 +37,7 @@ export interface ErrorBody {
 }
 
 /** The error body for a status and code. */
-export function errorBody(c: Context, status: number, code: string, message: string): Response {
+export function errorBody(c: UnobaseContext, status: number, code: string, message: string): Response {
   return c.json({ error: code, message } satisfies ErrorBody, status);
 }
 
@@ -50,7 +50,7 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `22…` (bad data) and `23…` (constraint violation): 400 `invalid_input`
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  */
-export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) => Response {
+export function createErrorHandler(devMode: boolean): (e: unknown, c: UnobaseContext) => Response {
   return (e, c) => {
     const { status, body } = errorJson(e, devMode);
     return c.json(body, status);

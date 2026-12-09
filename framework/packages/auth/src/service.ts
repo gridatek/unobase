@@ -39,7 +39,7 @@ const RESET_PREFIX = 'reset-password:';
 const EMAIL_LOGIN_PREFIX = 'sign-in-otp-';
 
 /** A user's passkey (docs/auth/passwordless.md), as `GET /auth/passkeys` lists it. */
-export interface Passkey {
+export interface UnobasePasskey {
   id: string;
   name: string;
   createdAt: Date;
@@ -62,7 +62,7 @@ const PASSKEY_NAME_LENGTH = 64;
 const FLOW = /^[A-Za-z0-9._~%-]{1,512}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface Session {
+export interface UnobaseSession {
   user: CurrentUser;
   /** Null after a signup when UB_AUTH_REQUIRE_VERIFIED_EMAIL is on: no session before the email is confirmed. */
   token: string | null;
@@ -78,7 +78,7 @@ export interface TwoFactorChallenge {
 }
 
 /** What a first step gives: a session, or a ticket for the second step. */
-export type LoginResult = Session | TwoFactorChallenge;
+export type LoginResult = UnobaseSession | TwoFactorChallenge;
 
 /** An accepted authenticator code is refused again for this long (seconds): it covers the clock drift allowed. */
 const USED_CODE_SECONDS = 120;
@@ -479,7 +479,7 @@ export class AuthService implements Sessions {
   }
 
   /** `POST /auth/passkeys/register`: the device's answer. Keeps the public key; an email tells the user. */
-  async addPasskey(user: CurrentUser, token: string, input: Record<string, unknown>): Promise<Passkey> {
+  async addPasskey(user: CurrentUser, token: string, input: Record<string, unknown>): Promise<UnobasePasskey> {
     const name = input.name === undefined || input.name === null ? undefined : passkeyName(input.name);
     const response = deviceResponse(input.response);
     const headers = await this.#flowHeaders(input.flow, bearer(token));
@@ -500,7 +500,7 @@ export class AuthService implements Sessions {
   }
 
   /** `POST /auth/passkeys/login`: the device's signature. A session, as login. */
-  async passkeyLogin(input: Record<string, unknown>): Promise<Session> {
+  async passkeyLogin(input: Record<string, unknown>): Promise<UnobaseSession> {
     const response = deviceResponse(input.response);
     const headers = await this.#flowHeaders(input.flow, new Headers());
     const result = await passkeyCall(() =>
@@ -513,11 +513,11 @@ export class AuthService implements Sessions {
   }
 
   /** `GET /auth/passkeys`: the user's passkeys, oldest first. */
-  passkeys(user: CurrentUser): Promise<Passkey[]> {
+  passkeys(user: CurrentUser): Promise<UnobasePasskey[]> {
     return this.#passkeys(user.id);
   }
 
-  async renamePasskey(user: CurrentUser, id: string, name: unknown): Promise<Passkey> {
+  async renamePasskey(user: CurrentUser, id: string, name: unknown): Promise<UnobasePasskey> {
     const valid = passkeyName(name);
     const [row] = UUID.test(id)
       ? await this.#db.sql`
@@ -551,9 +551,9 @@ export class AuthService implements Sessions {
     });
   }
 
-  async #passkeys(userId: string, id?: string): Promise<Passkey[]> {
+  async #passkeys(userId: string, id?: string): Promise<UnobasePasskey[]> {
     const sql = this.#db.sql;
-    return sql<Passkey[]>`
+    return sql<UnobasePasskey[]>`
       SELECT id, coalesce(name, 'Passkey') AS name, created_at AS "createdAt", last_used_at AS "lastUsedAt"
       FROM ub_auth.passkeys
       WHERE user_id = ${userId} ${id === undefined ? sql`` : sql`AND id = ${id}`}
@@ -637,7 +637,7 @@ export class AuthService implements Sessions {
   }
 
   /** Creates the account and sends the verification email; then a session, unless one must wait. */
-  async signup(email: unknown, password: unknown): Promise<Session> {
+  async signup(email: unknown, password: unknown): Promise<UnobaseSession> {
     const normalized = normalizeEmail(email);
     const valid = validatePassword(password);
     let result;

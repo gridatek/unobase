@@ -1,4 +1,4 @@
-import { ApiError, type Db, type RouteInfo, type Router, sqlOptions } from '@unobase/core';
+import { ApiError, type Db, type RouteInfo, sqlOptions, type UnobaseRouter } from '@unobase/core';
 
 import { argumentProblem, isVoid, querySql } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
@@ -13,7 +13,12 @@ import type { FunctionRegistry } from './registry.ts';
  * A project route on `POST /rpc/<name>` replaces the function of that name (docs/contributing/architecture.md, "Where the logic
  * lives"): this route then lets it answer.
  */
-export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, projectRoutes: () => RouteInfo[]): void {
+export function rpcRoutes(
+  app: UnobaseRouter,
+  registry: FunctionRegistry,
+  db: Db,
+  projectRoutes: () => RouteInfo[],
+): void {
   app.post('/rpc/:name', async (c, next) => {
     const name = c.req.param('name');
     if (projectRoutes().some((r) => r.method === 'POST' && r.path === `/rpc/${name}`)) {

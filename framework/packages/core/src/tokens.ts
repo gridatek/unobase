@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import type { Context } from './http/context.ts';
+import type { UnobaseContext } from './http/context.ts';
 import { getCookie } from './http/cookie.ts';
 
 /** A new random token for a link sent by email: 32 random bytes, base64url without padding. */
@@ -29,13 +29,13 @@ export function sessionKey(token: string): string {
 }
 
 /** Whether the request carries `Authorization: Bearer <token>`: a token the caller chose to send. */
-export function hasBearer(c: Context): boolean {
+export function hasBearer(c: UnobaseContext): boolean {
   const header = c.req.header('Authorization');
   return !!header && header.slice(0, 7).toLowerCase() === 'bearer ' && header.slice(7).trim() !== '';
 }
 
 /** The session token of a request: `Authorization: Bearer <token>` first, then the session cookie. */
-export function readToken(c: Context, cookieName: string): string | null {
+export function readToken(c: UnobaseContext, cookieName: string): string | null {
   const header = c.req.header('Authorization');
   if (header && header.slice(0, 7).toLowerCase() === 'bearer ') {
     return header.slice(7).trim();

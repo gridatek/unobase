@@ -1,12 +1,12 @@
 import {
   ApiError,
-  type Context,
   deleteCookie,
   readToken,
   requireUser,
-  type Router,
   setCookie,
   type UnobaseConfig,
+  type UnobaseContext,
+  type UnobaseRouter,
 } from '@unobase/core';
 
 import { providerList } from './better-auth.ts';
@@ -18,9 +18,9 @@ import type { AuthService, LoginResult } from './service.ts';
  * Signup and login set an HttpOnly, SameSite=Lax session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
-export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfig): void {
+export function authRoutes(app: UnobaseRouter, auth: AuthService, unobase: UnobaseConfig): void {
   const config = unobase.auth;
-  const withCookie = (c: Context, session: LoginResult, status: 200 | 201) => {
+  const withCookie = (c: UnobaseContext, session: LoginResult, status: 200 | 201) => {
     if ('ticket' in session) {
       // Two-factor (docs/auth/two-factor.md): no session before the code.
       return c.json(session, status);
@@ -69,7 +69,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   // Passkeys (docs/auth/passwordless.md): adding one (logged in), logging in with one, listing, renaming, removing. Each
   // ceremony is two calls: the options for the browser with a flow, then the device's answer with the flow. Off: 404.
   if (config.passkeys) {
-    const token = (c: Context) => readToken(c, config.cookieName)!;
+    const token = (c: UnobaseContext) => readToken(c, config.cookieName)!;
 
     app.post('/auth/passkeys/register/options', async (c) =>
       c.json(await auth.passkeyRegisterOptions(requireUser(c), token(c))),
@@ -103,7 +103,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   // Two-factor (docs/auth/two-factor.md): setting it up, the second step of a login (or of a session that needs it),
   // turning it off, new recovery codes. Off: 404.
   if (config.twoFactor) {
-    const token = (c: Context) => readToken(c, config.cookieName)!;
+    const token = (c: UnobaseContext) => readToken(c, config.cookieName)!;
 
     app.post('/auth/two-factor/setup', async (c) => {
       const { password } = await body(c, 'password (when the account has one)');
@@ -225,7 +225,7 @@ export function frontendPath(redirect: string | undefined): string {
   return redirect && /^\/(?![/\\])/.test(redirect) ? redirect : '/';
 }
 
-async function body(c: Context, fields: string): Promise<Record<string, unknown>> {
+async function body(c: UnobaseContext, fields: string): Promise<Record<string, unknown>> {
   let value: unknown;
   try {
     value = await c.req.json();

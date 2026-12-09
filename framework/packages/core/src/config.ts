@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { isOrigin } from './cors.ts';
-import { ConfigError, type Env, ENVIRONMENT_NAME, label } from './settings.ts';
+import { ConfigError, ENVIRONMENT_NAME, label, type UnobaseEnv } from './settings.ts';
 
-export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
+export { ConfigError, ENVIRONMENT_NAME, type UnobaseEnv } from './settings.ts';
 
 /**
  * Unobase settings (docs/get-started/configuration.md), by variable: each key of unobase.yaml has its name (src/settings.ts).
@@ -267,8 +267,8 @@ const MEDIA_RANGE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*
  * @param options.auth the backend has the auth piece (default true): without it, UB_AUTH_SECRET is optional.
  */
 export function loadConfig(
-  env: Env = process.env,
-  defaults: Env = {},
+  env: UnobaseEnv = process.env,
+  defaults: UnobaseEnv = {},
   options: { auth?: boolean } = {},
 ): UnobaseConfig {
   const problems: string[] = [];

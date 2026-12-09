@@ -103,6 +103,15 @@ client.rpc('create_project'); // ✗ compile error: project_name is required
 
 In a Unobase project the map is **generated from the database**, with the row types: `unobase api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](../database/openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
 
+## Type names
+
+The client's types that an app would likely have too are prefixed: `UnobaseUser` (the logged-in user), `UnobaseSession`, `UnobasePasskey`, `UnobaseSignup`, `UnobaseConsent` and `UnobaseConsentRequest`, like `UnobaseClient` and `UnobaseError`. The project's own `User` (from a `users` table, say) can sit next to them in a file. The other names (`StoredFile`, `LiveChannel`, `RealtimeEvent`…) are the framework's own words. If one still collides, rename it at the import, or import them all under a name:
+
+```ts
+import type { StoredFile as UnobaseFile } from '@unobase/client';
+import type * as ub from '@unobase/client'; // ub.StoredFile, ub.RealtimeEvent
+```
+
 ## Typed custom endpoints
 
 A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:

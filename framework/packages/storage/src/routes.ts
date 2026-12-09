@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ApiError, bodyLimit, type Db, requireUser, type Router } from '@unobase/core';
+import { ApiError, bodyLimit, type Db, requireUser, type UnobaseRouter } from '@unobase/core';
 
 import type { FileStore } from './store.ts';
 
@@ -45,7 +45,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
-export function storageRoutes(app: Router, db: Db, { store, publicStore, limits }: StorageOptions): void {
+export function storageRoutes(app: UnobaseRouter, db: Db, { store, publicStore, limits }: StorageOptions): void {
   const maxBytes = limits.maxFileSizeMb * 1024 * 1024;
   const tooLarge = () =>
     new ApiError(413, 'payload_too_large', `The file is too large (at most ${limits.maxFileSizeMb} MB)`);

@@ -3,7 +3,7 @@ import { createClient, UnobaseClient } from '@unobase/client';
 
 import type { AccountsFunctions } from './api-types';
 
-export type { Consent, ConsentRequest, User } from '@unobase/client';
+export type { UnobaseConsent, UnobaseConsentRequest, UnobaseUser } from '@unobase/client';
 // Generated from the database's functions: unobase api-types. Their rows (RETURNS TABLE) are typed inline.
 export type { AccountsFunctions } from './api-types';
 export type RegisteredApp = AccountsFunctions['admin_apps']['returns'][number];

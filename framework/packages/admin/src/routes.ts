@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { ApiError, type Context, type Db, requireRole, type Router } from '@unobase/core';
+import { ApiError, type Db, requireRole, type UnobaseContext, type UnobaseRouter } from '@unobase/core';
 
 /** The role the admin API needs outside dev mode (docs/features/admin.md). */
 export const ADMIN_ROLE = 'admin';
@@ -34,7 +34,7 @@ export interface AdminOptions {
 }
 
 /** `/admin/api/...`, for a user with the admin role, or in dev mode from this machine. */
-export function adminRoutes(app: Router, { db, project, devMode }: AdminOptions): void {
+export function adminRoutes(app: UnobaseRouter, { db, project, devMode }: AdminOptions): void {
   app.use('/admin/api/*', async (c, next) => {
     // Dev mode is the developer's, on their machine; its port may be reachable from the network: not from there.
     if (!(devMode && isLoopback(c.remoteAddress))) requireRole(c.state, ADMIN_ROLE);
@@ -193,7 +193,7 @@ async function exists(db: Db, id: string): Promise<void> {
   if (!row) throw ApiError.notFound('No user with this id');
 }
 
-async function json(c: Context): Promise<Record<string, unknown>> {
+async function json(c: UnobaseContext): Promise<Record<string, unknown>> {
   const value: unknown = await c.req.json().catch(() => undefined);
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object');

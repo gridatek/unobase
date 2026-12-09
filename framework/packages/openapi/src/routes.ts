@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import type { Db, Router } from '@unobase/core';
+import type { Db, UnobaseRouter } from '@unobase/core';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
@@ -49,7 +49,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, backe
  * `GET /openapi.json` and `GET /docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
  * Built on every request: it always matches the current functions.
  */
-export function openApiRoutes(app: Router, db: Db, functions: FunctionRegistry, backendSpec: string): void {
+export function openApiRoutes(app: UnobaseRouter, db: Db, functions: FunctionRegistry, backendSpec: string): void {
   app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, backendSpec)));
   app.get('/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

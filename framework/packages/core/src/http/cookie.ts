@@ -1,4 +1,4 @@
-import type { Context } from './context.ts';
+import type { UnobaseContext } from './context.ts';
 
 export interface CookieOptions {
   httpOnly?: boolean;
@@ -12,7 +12,7 @@ export interface CookieOptions {
 }
 
 /** A cookie of the request, decoded, or undefined. */
-export function getCookie(c: Context, name: string): string | undefined {
+export function getCookie(c: UnobaseContext, name: string): string | undefined {
   return parseCookies(c.req.header('Cookie'))[name];
 }
 
@@ -36,12 +36,12 @@ export function parseCookies(header: string | undefined | null): Record<string, 
 }
 
 /** Sets a cookie on the response. */
-export function setCookie(c: Context, name: string, value: string, options: CookieOptions = {}): void {
+export function setCookie(c: UnobaseContext, name: string, value: string, options: CookieOptions = {}): void {
   c.header('Set-Cookie', serializeCookie(name, value, options), { append: true });
 }
 
 /** Removes a cookie: the same name, path and domain, expired. */
-export function deleteCookie(c: Context, name: string, options: CookieOptions = {}): void {
+export function deleteCookie(c: UnobaseContext, name: string, options: CookieOptions = {}): void {
   setCookie(c, name, '', { ...options, maxAge: 0, expires: new Date(0) });
 }
 

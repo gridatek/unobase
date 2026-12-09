@@ -11,4 +11,4 @@ export {
 } from './better-auth.ts';
 export { ExternalAuth, rolesOf } from './external.ts';
 export { authRoutes } from './routes.ts';
-export { AuthService, type LoginResult, type Passkey, type Session } from './service.ts';
+export { AuthService, type LoginResult, type UnobasePasskey, type UnobaseSession } from './service.ts';

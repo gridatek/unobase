@@ -1,5 +1,5 @@
 import { errorBody } from './errors.ts';
-import type { Handler } from './http/router.ts';
+import type { UnobaseHandler } from './http/router.ts';
 
 /**
  * Cross-origin requests from the frontends of `UB_CORS_ORIGINS` (docs/deploy/README.md, frontend on another origin), with
@@ -25,7 +25,7 @@ export function isOrigin(value: string): boolean {
   }
 }
 
-export function cors(origins: readonly string[]): Handler {
+export function cors(origins: readonly string[]): UnobaseHandler {
   const allowed = new Set(origins);
   return async (c, next) => {
     const origin = c.req.header('Origin');
@@ -53,7 +53,7 @@ export function cors(origins: readonly string[]): Handler {
  * Any origin, without credentials: the login server's endpoints that apps on other origins call from the browser with
  * a token or a code, never a cookie (docs/auth/login-server.md). Before `cors()`, which then leaves them alone.
  */
-export function openCors(paths: readonly string[]): Handler {
+export function openCors(paths: readonly string[]): UnobaseHandler {
   const open = new Set(paths);
   return async (c, next) => {
     if (!open.has(c.req.path)) {

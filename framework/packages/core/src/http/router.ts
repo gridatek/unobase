@@ -1,12 +1,12 @@
-import { Context, withContextHeaders } from './context.ts';
+import { UnobaseContext, withContextHeaders } from './context.ts';
 
 /** Calls the next matching middleware or route. */
-export type Next = () => Promise<void>;
+export type UnobaseNext = () => Promise<void>;
 
 /**
  * A route or middleware: returns a response, or calls `next()` (middleware, or a route that lets the next one answer).
  */
-export type Handler = (c: Context, next: Next) => Response | void | Promise<Response | void>;
+export type UnobaseHandler = (c: UnobaseContext, next: UnobaseNext) => Response | void | Promise<Response | void>;
 
 /** A route of an app: its method (`GET`…, or `ALL` for middleware) and path pattern. */
 export interface RouteInfo {
@@ -19,7 +19,7 @@ interface Entry {
   method: string | null;
   path: string;
   match: (path: string) => Record<string, string> | null;
-  handler: Handler;
+  handler: UnobaseHandler;
 }
 
 /**
@@ -29,39 +29,39 @@ interface Entry {
  * Every matching middleware and route runs in the order they were added: each calls `next()` to go on. When none
  * answers, the request is the project's: {@link dispatch} returns null and the adapter hands it to the project's app.
  */
-export class Router {
+export class UnobaseRouter {
   readonly #entries: Entry[] = [];
 
   /** Middleware: on every path, or on a pattern. */
-  use(pathOrHandler: string | Handler, ...handlers: Handler[]): this {
+  use(pathOrHandler: string | UnobaseHandler, ...handlers: UnobaseHandler[]): this {
     if (typeof pathOrHandler === 'string') this.#add(null, pathOrHandler, handlers);
     else this.#add(null, '*', [pathOrHandler, ...handlers]);
     return this;
   }
 
   /** `GET` (and `HEAD`) routes. */
-  get(path: string, ...handlers: Handler[]): this {
+  get(path: string, ...handlers: UnobaseHandler[]): this {
     return this.#add('GET', path, handlers);
   }
 
-  post(path: string, ...handlers: Handler[]): this {
+  post(path: string, ...handlers: UnobaseHandler[]): this {
     return this.#add('POST', path, handlers);
   }
 
-  put(path: string, ...handlers: Handler[]): this {
+  put(path: string, ...handlers: UnobaseHandler[]): this {
     return this.#add('PUT', path, handlers);
   }
 
-  patch(path: string, ...handlers: Handler[]): this {
+  patch(path: string, ...handlers: UnobaseHandler[]): this {
     return this.#add('PATCH', path, handlers);
   }
 
-  delete(path: string, ...handlers: Handler[]): this {
+  delete(path: string, ...handlers: UnobaseHandler[]): this {
     return this.#add('DELETE', path, handlers);
   }
 
   /** Routes for several methods. */
-  on(methods: readonly string[], path: string, ...handlers: Handler[]): this {
+  on(methods: readonly string[], path: string, ...handlers: UnobaseHandler[]): this {
     for (const method of methods) this.#add(method.toUpperCase(), path, handlers);
     return this;
   }
@@ -71,7 +71,7 @@ export class Router {
     return this.#entries.map((entry) => ({ method: entry.method ?? 'ALL', path: entry.path }));
   }
 
-  #add(method: string | null, path: string, handlers: Handler[]): this {
+  #add(method: string | null, path: string, handlers: UnobaseHandler[]): this {
     const match = matcher(path);
     for (const handler of handlers) this.#entries.push({ method, path, match, handler });
     return this;
@@ -81,7 +81,7 @@ export class Router {
    * Runs the matching middleware and routes. The response (errors made into responses by `onError`, so that the
    * middleware before still sees them); or null when none answered: the project's request.
    */
-  async dispatch(c: Context, onError: (e: unknown, c: Context) => Response): Promise<Response | null> {
+  async dispatch(c: UnobaseContext, onError: (e: unknown, c: UnobaseContext) => Response): Promise<Response | null> {
     const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
     const entries = this.#entries.filter((entry) => entry.method === null || entry.method === method);
     let passed = false;
@@ -101,7 +101,7 @@ export class Router {
         return;
       }
       let called = false;
-      const next: Next = async () => {
+      const next: UnobaseNext = async () => {
         if (called) throw new Error('Unobase: next() called twice');
         called = true;
         await run(index + 1);

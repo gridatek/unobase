@@ -2,12 +2,12 @@ import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 
-import { ConfigError, type Env, loadConfig, type UnobaseConfig } from './config.ts';
+import { ConfigError, loadConfig, type UnobaseConfig, type UnobaseEnv } from './config.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
-import { Context, type RequestState } from './http/context.ts';
-import { type RouteInfo, Router } from './http/router.ts';
+import { type RequestState, UnobaseContext } from './http/context.ts';
+import { type RouteInfo, UnobaseRouter } from './http/router.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
@@ -24,7 +24,7 @@ export interface Backend {
    * The framework's routes and middleware: the pieces add theirs. On standard requests, so that any framework runs them
    * (the adapters: `@unobase/hono`, `@unobase/express`, `@unobase/fastify`); the project's routes are in its app.
    */
-  app: Router;
+  app: UnobaseRouter;
   /** The routes of the project's app (its framework's), known once it is served: e.g. one replacing an SQL function. */
   projectRoutes(): RouteInfo[];
   /**
@@ -109,11 +109,11 @@ export interface BackendOptions {
    * Settings given in code, by variable, over the file's (the admin backend's port); without a file, all of them
    * (tests).
    */
-  settings?: Env;
+  settings?: UnobaseEnv;
   /** Where `${…}`, `UB_ENV` and `UB_DEV_MODE` are read: `process.env` by default. No other variable is read. */
-  env?: Env;
+  env?: UnobaseEnv;
   /** Used when the file doesn't set it: the backend's own files (`UB_OPENAPI_FILE`). */
-  defaults?: Env;
+  defaults?: UnobaseEnv;
   /** The backend's pieces, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   pieces?: readonly Piece[];
   /** Once served, stop cleanly on SIGINT and SIGTERM. Default true. */
@@ -208,7 +208,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   const backend: Backend = {
     config,
     db,
-    app: new Router(),
+    app: new UnobaseRouter(),
     projectRoutes: () => projectRoutes(),
     sessions: NO_SESSIONS,
     sessionEvents: new SessionEvents(),
@@ -238,7 +238,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   let served = false;
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
-    const c = new Context(request, info.remoteAddress);
+    const c = new UnobaseContext(request, info.remoteAddress);
     const response = await backend.app.dispatch(c, onError);
     return response ? { response } : { response: null, state: c.state, headers: c.headers };
   };

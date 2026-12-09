@@ -23,7 +23,7 @@ export {
   ConfigError,
   DB_SSL,
   type DbSsl,
-  type Env,
+  type UnobaseEnv,
   type Environment,
   ENVIRONMENT_NAME,
   ENVIRONMENTS,
@@ -42,7 +42,7 @@ export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } fr
 export { type AsUserOptions, createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson } from './errors.ts';
 export { bodyLimit } from './http/body-limit.ts';
-export { BodyTooLargeError, Context, RequestReader, type RequestState } from './http/context.ts';
+export { BodyTooLargeError, RequestReader, type RequestState, UnobaseContext } from './http/context.ts';
 export {
   type CookieOptions,
   deleteCookie,
@@ -52,7 +52,7 @@ export {
   setCookie,
 } from './http/cookie.ts';
 export { sendResponse, toRequest } from './http/node.ts';
-export { type Handler, type Next, type RouteInfo, Router } from './http/router.ts';
+export { type RouteInfo, type UnobaseHandler, type UnobaseNext, UnobaseRouter } from './http/router.ts';
 export { formatSSE, type SSEMessage, type SSEStream, streamSSE } from './http/sse.ts';
 export {
   type AppliedMigration,

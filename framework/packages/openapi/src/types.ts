@@ -67,8 +67,15 @@ const REF = '#/components/schemas/';
 const RESPONSE_REF = '#/components/responses/';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
-/** Framework schemas the client exports a type for: used by name, imported from @unobase/client. */
-const CLIENT_TYPES = ['User', 'Session', 'StoredFile'];
+/**
+ * Framework schemas the client exports a type for, by schema: its TypeScript name, imported from @unobase/client.
+ * Prefixed (`UnobaseUser`), so a project's own `users` table can have its `User`.
+ */
+const CLIENT_TYPES: Record<string, string> = {
+  User: 'UnobaseUser',
+  Session: 'UnobaseSession',
+  StoredFile: 'StoredFile',
+};
 
 /**
  * The singular of a table name, by simple English rules (best effort): `projects` → `project`, `categories` →
@@ -303,9 +310,11 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     collectRefs(json(success(operation)?.content), schemas, used);
   }
   const rows = [...used].filter((name) => name.includes('.')).sort();
-  const clientTypes = [...used].filter((name) => CLIENT_TYPES.includes(name)).sort();
+  const clientSchemas = [...used].filter((name) => Object.hasOwn(CLIENT_TYPES, name));
+  const clientTypes = clientSchemas.map((name) => CLIENT_TYPES[name]!).sort();
   const names = rowNames(rows);
-  for (const name of [...clientTypes, ...projectSchemas]) {
+  for (const name of clientSchemas) names.set(name, CLIENT_TYPES[name]!);
+  for (const name of projectSchemas) {
     const taken = [...names].find(([, value]) => value === name);
     if (taken) {
       throw new Error(`Schema "${name}" of the project spec has the same TypeScript name as the row type ${taken[0]}`);

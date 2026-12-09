@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { LiveChannel, PresenceMember, UnobaseError } from '@unobase/client';
 
-import { Api, MessageRow, TicketRow, User } from './api';
+import { Api, MessageRow, TicketRow, UnobaseUser } from './api';
 
 /** What each page tells the others in a ticket's live channel (docs/features/realtime.md, "Presence"). */
 interface HereState {
@@ -33,7 +33,7 @@ export class App implements OnInit, OnDestroy {
   private typingTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTypingSent = 0;
 
-  protected readonly user = signal<User | null>(null);
+  protected readonly user = signal<UnobaseUser | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);

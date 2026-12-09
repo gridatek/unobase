@@ -18,7 +18,7 @@ export type BodyInit = ConstructorParameters<typeof Response>[0];
 /** What response headers can be given as. */
 export type HeadersInit = ConstructorParameters<typeof Headers>[0];
 
-/** The request's body is larger than allowed (see {@link Context.req}'s `bytes`). */
+/** The request's body is larger than allowed (see {@link UnobaseContext.req}'s `bytes`). */
 export class BodyTooLargeError extends Error {
   constructor() {
     super('The request body is too large');
@@ -117,7 +117,7 @@ async function readBody(request: Request, maxSize: number | undefined): Promise<
  * A request as the framework's routes and middleware see it: the request, who is calling, and the headers to add to
  * the response (CORS, cookies), whichever route answers.
  */
-export class Context implements RequestState {
+export class UnobaseContext implements RequestState {
   readonly req: RequestReader;
   readonly state: RequestState = { user: null, twoFactorPassed: false, tokenRoles: null };
   /** The caller's IP address, as the adapter knows it. */

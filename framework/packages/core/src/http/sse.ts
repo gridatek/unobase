@@ -1,4 +1,4 @@
-import type { Context } from './context.ts';
+import type { UnobaseContext } from './context.ts';
 
 export interface SSEMessage {
   data: string;
@@ -21,7 +21,7 @@ export interface SSEStream {
 /**
  * A Server-Sent Events response: `run` writes to the stream while it is open; the stream ends when `run` returns.
  */
-export function streamSSE(c: Context, run: (stream: SSEStream) => Promise<void>): Response {
+export function streamSSE(c: UnobaseContext, run: (stream: SSEStream) => Promise<void>): Response {
   const encoder = new TextEncoder();
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   let closed = false;

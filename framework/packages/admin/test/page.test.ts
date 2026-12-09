@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { Context, Router } from '@unobase/core';
+import { UnobaseContext, UnobaseRouter } from '@unobase/core';
 
 import { pageRoutes, readPage } from '../src/page.ts';
 
@@ -20,13 +20,13 @@ mkdirSync(join(build, 'media'));
 writeFileSync(join(build, 'media', 'logo.svg'), '<svg/>');
 after(() => rmSync(build, { recursive: true, force: true }));
 
-const app = new Router();
+const app = new UnobaseRouter();
 pageRoutes(app, readPage(build)!);
 app.get('/admin/api/overview', () => Response.json({ project: 'demo' }));
 
 async function get(path: string): Promise<Response> {
   const response = await app.dispatch(
-    new Context(new Request(`http://localhost${path}`)),
+    new UnobaseContext(new Request(`http://localhost${path}`)),
     () => new Response(null, { status: 500 }),
   );
   return response ?? new Response(null, { status: 404 });

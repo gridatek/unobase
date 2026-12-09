@@ -160,7 +160,7 @@ export interface DemoFunctions {
 - **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand anymore.
 - **Committed, and checked by CI:** an E2E job runs `api-types-check` (`unobase api-types --check`) on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
 - **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
-- **Names:** one interface per table or composite type a function uses, named after it in the singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`.
+- **Names:** one interface per table or composite type a function uses, named after it in the singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`UnobaseUser`, `UnobaseSession`, `StoredFile`) come from `@unobase/client`: prefixed, so a project's own `users` table gets its `User`.
 - **A small generator of our own** (`framework/packages/openapi/src/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
 ## Custom endpoints: the project's own spec
@@ -228,7 +228,7 @@ await client.get<Other>('/anything/else');                       // paths not in
 ```
 
 - **Path parameters** (`{id}`) become `${string}` in a template literal type; an operation with query parameters also accepts `?…` after the path.
-- **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`).
+- **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`#/components/schemas/User` → `UnobaseUser`, `StoredFile`).
 - **Results:** the JSON schema of the first 2xx response (`void` without a body); request bodies: `application/json` (a `multipart/form-data` body is typed `FormData`).
 - **CI:** `api-types-check` covers the endpoint map too.
 

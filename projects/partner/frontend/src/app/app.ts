@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { UnobaseError } from '@unobase/client';
 
-import { Api, User, Wish } from './api';
+import { Api, UnobaseUser, Wish } from './api';
 
 /**
  * Partner Rewards, an app of another company: "Log in with your company account". Registered on the company's login
@@ -17,7 +17,7 @@ import { Api, User, Wish } from './api';
 export class App implements OnInit {
   private readonly client = inject(Api).client;
 
-  protected readonly user = signal<User | null>(null);
+  protected readonly user = signal<UnobaseUser | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
 

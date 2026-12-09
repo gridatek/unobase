@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { UnobaseError } from '@unobase/client';
 
-import { Api, Consent, ConsentRequest, RegisteredApp, User, UserAppRole } from './api';
+import { Api, RegisteredApp, UnobaseConsent, UnobaseConsentRequest, UnobaseUser, UserAppRole } from './api';
 
 /** What the scopes on the consent page mean to the user. */
 const SCOPES: Record<string, string> = {
@@ -24,7 +24,7 @@ const SCOPES: Record<string, string> = {
 export class App implements OnInit {
   private readonly client = inject(Api).client;
 
-  protected readonly user = signal<User | null>(null);
+  protected readonly user = signal<UnobaseUser | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly email = signal('');
@@ -33,9 +33,9 @@ export class App implements OnInit {
   /** The app that sent the user to log in (its client id), or null. */
   protected readonly loginRequest = this.client.auth.loginRequest();
   /** On /consent: the app asking for the user's data. */
-  protected readonly consentRequest = signal<ConsentRequest | null>(null);
+  protected readonly consentRequest = signal<UnobaseConsentRequest | null>(null);
   /** The apps of other companies the user allowed. */
-  protected readonly consents = signal<Consent[]>([]);
+  protected readonly consents = signal<UnobaseConsent[]>([]);
 
   /** Admins: the apps, the users, and a search in them. */
   protected readonly apps = signal<RegisteredApp[]>([]);
@@ -124,14 +124,14 @@ export class App implements OnInit {
   }
 
   /** Logged in: back to the app that sent the user here, or the account page. */
-  private async afterLogin(user: User): Promise<void> {
+  private async afterLogin(user: UnobaseUser): Promise<void> {
     if (this.client.auth.continueLogin()) return;
     this.password.set('');
     this.user.set(user);
     await this.loadAccount(user);
   }
 
-  private async loadAccount(user: User): Promise<void> {
+  private async loadAccount(user: UnobaseUser): Promise<void> {
     this.consentRequest.set(await this.client.auth.consentRequest());
     if (this.consentRequest()) return;
     this.consents.set(await this.client.auth.consents());

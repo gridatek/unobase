@@ -22,7 +22,7 @@ import { basename, dirname, join } from 'node:path';
 
 import { parse } from 'yaml';
 
-export type Env = Readonly<Record<string, string | undefined>>;
+export type UnobaseEnv = Readonly<Record<string, string | undefined>>;
 
 /** Thrown when settings are missing or invalid; lists every problem at once. */
 export class ConfigError extends Error {
@@ -572,7 +572,7 @@ export function placeholders(project: ProjectFile, name: string): { name: string
  *
  * @param env where `${…}` take their values; `null`: they are left as written (to check a deployment's settings).
  */
-export function environmentVariables(project: ProjectFile, name: string, env: Env | null): Record<string, string> {
+export function environmentVariables(project: ProjectFile, name: string, env: UnobaseEnv | null): Record<string, string> {
   const variables = asWritten(project, name);
   if (variables === null) {
     throw new ConfigError([
@@ -604,7 +604,7 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
 export const RUNTIME_VARIABLES = ['UB_ENV', 'UB_DEV_MODE'] as const;
 
 /** Of `env`, what the backend reads itself: which environment, and dev mode. Every setting is the files'. */
-export function runtimeVariables(env: Env): Record<string, string> {
+export function runtimeVariables(env: UnobaseEnv): Record<string, string> {
   const variables: Record<string, string> = {};
   for (const name of RUNTIME_VARIABLES) {
     const value = env[name];
@@ -613,7 +613,7 @@ export function runtimeVariables(env: Env): Record<string, string> {
   return variables;
 }
 
-export function fileSettings(path: string, env: Env): Record<string, string> {
+export function fileSettings(path: string, env: UnobaseEnv): Record<string, string> {
   const project = readProjectFile(path);
   const environment = env['UB_ENV'] || 'local';
   return { ...environmentVariables(project, environment, env), UB_DB_LOCATION: join(dirname(path), 'db') };

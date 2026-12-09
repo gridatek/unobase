@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { Router } from '@unobase/core';
+import type { UnobaseRouter } from '@unobase/core';
 
 /** Where the build is: `app/` next to `src/` (this repository) or `dist/` (the package). */
 export const APP_DIR = fileURLToPath(new URL('../app/', import.meta.url));
@@ -48,7 +48,7 @@ export function readPage(dir = APP_DIR): Map<string, File> | null {
  * `/admin/`: the page and its files. A path of the page (`/admin/users`) answers index.html, the app shows it; the API
  * (`/admin/api/...`) is not here. Open to all: the page holds no data, the API checks who calls.
  */
-export function pageRoutes(app: Router, files: Map<string, File>): void {
+export function pageRoutes(app: UnobaseRouter, files: Map<string, File>): void {
   const index = files.get('index.html')!;
   app.get('/admin', () => new Response(null, { status: 308, headers: { Location: '/admin/' } }));
   app.get('/admin/*', (c, next) => {
