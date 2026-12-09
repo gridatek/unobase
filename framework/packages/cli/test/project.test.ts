@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -79,6 +79,27 @@ test('the Unobase folder: any name, the one with unobase.yaml; one per project',
         /two folders with unobase\.yaml, (database\/ and unobase\/|unobase\/ and database\/)/,
         folder,
       );
+    }
+  });
+});
+
+test('one Unobase folder is one, however its path is written; a copy the commands skip is refused', () => {
+  withProject({ 'unobase/unobase.yaml': CONFIG }, (dir) => {
+    // Written in other letters (cd UNOBASE, on Windows and macOS), or through a link to it: the same folder.
+    const caseInsensitive = existsSync(join(dir, 'UNOBASE'));
+    if (caseInsensitive) assert.equal(findProject(join(dir, 'UNOBASE')).name, 'shop');
+    symlinkSync(join(dir, 'unobase'), join(dir, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
+    assert.equal(findProject(join(dir, 'link')).name, 'shop');
+    // A copy in a folder the search skips (hidden, node_modules), run in: refused, as any second one.
+    for (const copy of ['.backup', 'node_modules']) {
+      mkdirSync(join(dir, copy));
+      writeFileSync(join(dir, copy, 'unobase.yaml'), CONFIG);
+      assert.throws(
+        () => findProject(join(dir, copy)),
+        (e: Error) => e.message.endsWith(`has two folders with unobase.yaml, ${copy}/ and unobase/: one per project.`),
+        copy,
+      );
+      rmSync(join(dir, copy), { recursive: true });
     }
   });
 });

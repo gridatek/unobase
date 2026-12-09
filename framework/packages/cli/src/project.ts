@@ -3,7 +3,7 @@
  * with `unobase.yaml`), like Supabase's `supabase/`: its configuration (`unobase.yaml`, the environments in it or in their own `unobase-<name>.yaml`), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
  * of the folder is the builder's: backends, frontends. The commands run in the Unobase folder.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { environmentPlace } from '@unobase/core/settings';
@@ -95,8 +95,10 @@ export function findProject(cwd: string): Project {
   if (hasSettings(unobase)) {
     // One per project: a copy next to it would be the same project (its name), its containers and its database.
     const dir = dirname(unobase);
+    // Two folders the search sees: unobaseFolder refuses. One: it must be this folder, compared as a folder, not as
+    // a path (cd UNOBASE on Windows and macOS, a link to it), else this one is a copy the search skips (.backup/).
     const found = unobaseFolder(dir);
-    if (found && found !== unobase) {
+    if (found && !sameFolder(found, unobase)) {
       throw new CliError(
         `${dir} has two folders with unobase.yaml, ${basename(unobase)}/ and ${basename(found)}/: one per project.`,
       );
@@ -117,6 +119,12 @@ export function findProject(cwd: string): Project {
     `No unobase.yaml in ${unobase}: run the command in the project's Unobase folder (unobase/ by default), the ` +
       `one with unobase.yaml.${hint}`,
   );
+}
+
+/** Whether two paths are the same folder: its device and inode, whatever the letters' case or the links. */
+function sameFolder(a: string, b: string): boolean {
+  const [x, y] = [statSync(a, { bigint: true }), statSync(b, { bigint: true })];
+  return x.dev === y.dev && x.ino === y.ino;
 }
 
 /** The project in `dir`: its unobase.yaml read and checked, its local settings read. */
