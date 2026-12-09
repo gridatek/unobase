@@ -57,7 +57,13 @@ Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden
 
 ## Runtime configuration (`config.json`)
 
-A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`** writes its `config.json` from it, in the folder `frontend.config-dir` names (e.g. `../frontend/public`), and `--env production` the production one ([cli.md](cli.md#running-a-project)).
+A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)). The frontend doesn't read `unobase.yaml`: **`npx unobase frontend-config`** writes its `config.json` from it, in the folder `frontend.config-dir` names (e.g. `../frontend/public`), and `--env production` the production one ([cli.md](cli.md#running-a-project)). Written in `unobase.yaml`, the folder is every environment's: give production its own, so its values don't replace the local file:
+
+```yaml
+# unobase/unobase-production.yaml
+frontend:
+  config-dir: ../frontend/dist/browser   # the build, after nx build (or a deploy step's folder)
+```
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';

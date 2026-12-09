@@ -38,14 +38,16 @@ function project(name: string): string {
 
 const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 
-test('init writes the frontend section: its URL, the config folder as a comment', () => {
+test("init writes the frontend section: its URL; the config folder as a comment, in unobase.yaml", () => {
   const folder = project('notes');
   for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
     const text = readFileSync(join(folder, file), 'utf8');
     assert.match(text, /^frontend:\n {2}url: /m, file);
     assert.doesNotMatch(text, /^app-url:/m, file);
   }
-  assert.match(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
+  // The project's folder, every environment's (another one sets its own: unobase-production.yaml), not this machine's.
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
+  assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
 
 test("local: config.json in frontend.config-dir, from the Unobase folder; the frontend's values only", () => {
@@ -87,4 +89,23 @@ test("another environment: its own values, its ${…} from the variables (named 
   const config = join(dir, 'helpdesk', 'dist', 'production', 'config.json');
   assert.ok(existsSync(config));
   assert.deepEqual(json(config), { backendUrl: 'https://api.helpdesk.com', storageUrl: '', authClientId: '' });
+});
+
+test("external mode: authClientId, the frontend's public client at the login server (auth.external.client-id)", () => {
+  const folder = project('partner');
+  const file = join(folder, 'unobase.yaml');
+  set(file, ['frontend', 'config-dir'], '../web');
+  const out = join(dir, 'partner', 'web', 'config.json');
+  // Default mode: the backend's own login, no client.
+  assert.equal(unobase(folder, ['frontend-config']).status, 0);
+  assert.equal(json(out).authClientId, '');
+
+  set(file, ['auth', 'mode'], 'external');
+  set(file, ['auth', 'external', 'client-id'], '${PARTNER_WEB_CLIENT}');
+  const missing = unobase(folder, ['frontend-config']);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /auth\.external\.client-id: \$\{PARTNER_WEB_CLIENT\} is not set/);
+  const written = unobase(folder, ['frontend-config'], { PARTNER_WEB_CLIENT: 'partner-web' });
+  assert.equal(written.status, 0, written.stderr);
+  assert.equal(json(out).authClientId, 'partner-web');
 });
