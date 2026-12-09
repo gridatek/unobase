@@ -2,9 +2,6 @@
    what typeset leaves to the page: the headings' # links, the code blocks' copy button, and the highlighting's colours
    (light and dark). */
 @layer components {
-  .doc {
-    max-width: 48rem;
-  }
   .doc :is(h2, h3, h4) {
     scroll-margin-top: 1.5rem;
   }
@@ -43,6 +40,17 @@
   .doc .code-block:hover .copy,
   .doc .copy:focus-visible {
     opacity: 1;
+  }
+  /* Tables as wide as their content, scrolling (typeset's max-content) on phones; from 48rem, wrapping to the
+     text's width instead. */
+  @media (min-width: 48rem) {
+    .doc .typeset-scroll table {
+      width: auto;
+    }
+    /* A setting's name in one piece: the text around it wraps. */
+    .doc .typeset-scroll td code {
+      white-space: nowrap;
+    }
   }
   /* A touch screen has no hover: the button always shown. */
   @media (hover: none) {

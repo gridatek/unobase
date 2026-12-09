@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { LINKS } from '../links';
+import { fullWidth } from './full-width';
 
 @Component({
   selector: 'app-site-footer',
@@ -9,7 +10,8 @@ import { LINKS } from '../links';
   template: `
     <footer class="border-t">
       <div
-        class="text-muted-foreground mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm sm:px-6"
+        class="text-muted-foreground mx-auto flex flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm sm:px-6"
+        [class.max-w-7xl]="!fullWidth()"
       >
         <span>Unobase · MIT license</span>
         <div class="-mx-2 flex flex-wrap gap-1">
@@ -25,4 +27,5 @@ import { LINKS } from '../links';
 })
 export class SiteFooter {
   protected readonly links = LINKS;
+  protected readonly fullWidth = fullWidth();
 }

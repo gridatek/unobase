@@ -33,7 +33,7 @@ import { type NavSection } from './docs';
       }
     </ng-template>
 
-    <div class="mx-auto flex max-w-7xl gap-10 px-4 sm:px-6">
+    <div class="flex gap-10 px-4 sm:px-6">
       <aside class="hidden w-60 shrink-0 lg:block">
         <nav aria-label="Docs" class="sticky top-0 max-h-screen overflow-y-auto py-8 pr-2">
           <ng-container [ngTemplateOutlet]="links" />
