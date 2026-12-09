@@ -10,7 +10,7 @@ const PACKAGE_DIR = new URL('..', import.meta.url);
 export const VERSION = (JSON.parse(readFileSync(new URL('package.json', PACKAGE_DIR), 'utf8')) as { version: string })
   .version;
 
-export const DOCS = 'https://github.com/klagrida/unobase/blob/main/docs';
+export const DOCS = 'https://github.com/gridatek/unobase/blob/main/docs';
 
 /** Everything about the project that its files depend on. */
 export interface NewProject {

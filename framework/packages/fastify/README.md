@@ -1,6 +1,6 @@
 # @unobase/fastify
 
-A [Unobase](https://github.com/klagrida/unobase) backend in a [Fastify](https://fastify.dev) 5 app: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a plugin, and the request's user for the project's own routes.
+A [Unobase](https://github.com/gridatek/unobase) backend in a [Fastify](https://fastify.dev) 5 app: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a plugin, and the request's user for the project's own routes.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -16,4 +16,4 @@ app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email
 await serve(app, backend); // listens on UB_SERVER_PORT
 ```
 
-Also `requireRole(request, role)`, `userOf(request)` and `sqlOptions(request)`. Errors and unknown paths answer the framework's JSON. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/get-started/backend.md#frameworks).
+Also `requireRole(request, role)`, `userOf(request)` and `sqlOptions(request)`. Errors and unknown paths answer the framework's JSON. Needs Node 26 or later. Documentation: [the backend](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).

@@ -1,6 +1,6 @@
 # @unobase/storage
 
-`/storage`: files on local disk or S3, their rights in SQL. A piece of a [Unobase](https://github.com/klagrida/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
+`/storage`: files on local disk or S3, their rights in SQL. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -14,4 +14,4 @@ app.use(unobase(backend));
 await serve(app, backend);
 ```
 
-Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [storage](https://github.com/klagrida/unobase/blob/main/docs/features/storage.md).
+Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [storage](https://github.com/gridatek/unobase/blob/main/docs/features/storage.md).

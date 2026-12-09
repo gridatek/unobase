@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json",
+  "$id": "https://github.com/gridatek/unobase/blob/main/framework/packages/cli/config.schema.json",
   "title": "unobase.yaml",
   "description": "A Unobase project's configuration (docs/get-started/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
   "type": "object",

@@ -6,7 +6,7 @@ See also: [backend.md](../get-started/backend.md) · [database-structure.md](../
 
 ## Vision
 
-> **Name:** Unobase ("uno": one base), domain **unobase.dev** (bought 2026-12-04). npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/core`). The working name was **Monobase**, renamed because its domains were taken: the client versions 0.1.0 to 0.1.2 were published as `@monobase-dev/client`, and the GitHub repository was `klagrida/monobase` (now `klagrida/unobase`; GitHub redirects the old URLs).
+> **Name:** Unobase ("uno": one base), domain **unobase.dev** (bought 2026-12-04). npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/core`). The working name was **Monobase**, renamed because its domains were taken: the client versions 0.1.0 to 0.1.2 were published as `@monobase-dev/client`, and the GitHub repository was `klagrida/monobase`, then `klagrida/unobase` (now `gridatek/unobase`; GitHub redirects the old URLs).
 
 Unobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
 
