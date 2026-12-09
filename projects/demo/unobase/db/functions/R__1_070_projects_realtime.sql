@@ -1,4 +1,4 @@
--- Realtime events for projects (docs/realtime.md): the owner's other tabs and devices see their project list change,
+-- Realtime events for projects (docs/features/realtime.md): the owner's other tabs and devices see their project list change,
 -- and subscribers of a project's channel learn that it was deleted.
 CREATE OR REPLACE FUNCTION protected.projects_realtime()
 RETURNS trigger

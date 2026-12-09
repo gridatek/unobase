@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 
 import { loadProjectSpec, mergeProjectSpec } from './project.ts';
 
-/** This package's spec/ folder (docs/openapi.md), next to src/ (and dist/ in the npm package). */
+/** This package's spec/ folder (docs/database/openapi.md), next to src/ (and dist/ in the npm package). */
 const SPEC_DIR = new URL('../spec/', import.meta.url);
 
 export function specFile(name: string): string {

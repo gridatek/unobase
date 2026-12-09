@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { uniqueEmail } from '../helpers';
 import { inbox, mailpitUrl } from '../mailpit';
 
-/** Email login (docs/passwordless.md): a code by email, read in Mailpit; typed, or through the email's link. */
+/** Email login (docs/auth/passwordless.md): a code by email, read in Mailpit; typed, or through the email's link. */
 test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
 
 /** The code and the link of the newest login email to an address. */

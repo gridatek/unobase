@@ -1,5 +1,5 @@
 /**
- * The admin backend (docs/admin.md): src/main.ts started as it runs, with a project's unobase.yaml (the demo's SQL, the
+ * The admin backend (docs/features/admin.md): src/main.ts started as it runs, with a project's unobase.yaml (the demo's SQL, the
  * test database), in dev mode and outside it. Needs Docker.
  */
 import assert from 'node:assert/strict';

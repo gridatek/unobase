@@ -7,7 +7,7 @@ import { ConfigError, type Env, ENVIRONMENT_NAME, label } from './settings.ts';
 export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
 /**
- * Unobase settings (docs/configuration.md), by variable: each key of unobase.yaml has its name (src/settings.ts).
+ * Unobase settings (docs/get-started/configuration.md), by variable: each key of unobase.yaml has its name (src/settings.ts).
  * createBackend gives the files'; from the environment, only UB_ENV and UB_DEV_MODE.
  */
 /** A provider's OAuth application: from its console. */
@@ -16,7 +16,7 @@ export interface OAuthClient {
   clientSecret: string;
 }
 
-/** The login providers that are on (docs/social-login.md). */
+/** The login providers that are on (docs/auth/social-login.md). */
 export interface LoginProviders {
   google?: OAuthClient;
   /** `tenant`: `common` (default), `consumers`, `organizations` or a tenant id. */
@@ -31,13 +31,13 @@ export interface LoginProviders {
 
 /**
  * The usual deployments, made by `unobase init` (one `db/seeds/<environment>` folder each). A project may add its
- * own: any other name that has a `db/seeds/<name>` folder (docs/configuration.md#dev-mode-and-environment).
+ * own: any other name that has a `db/seeds/<name>` folder (docs/get-started/configuration.md#dev-mode-and-environment).
  */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 /** A deployment's name: one of {@link ENVIRONMENTS}, or the project's own. */
 export type Environment = string;
 
-/** Passkeys' settings (docs/passwordless.md, "The app's identity"). */
+/** Passkeys' settings (docs/auth/passwordless.md, "The app's identity"). */
 export interface Passkeys {
   /** `UB_AUTH_PASSKEYS_RP_ID`: the domain passkeys belong to; default the host of UB_APP_URL. */
   rpId: string;
@@ -47,7 +47,7 @@ export interface Passkeys {
   origins: string[];
 }
 
-/** Two-factor settings (docs/two-factor.md). */
+/** Two-factor settings (docs/auth/two-factor.md). */
 export interface TwoFactor {
   /** `UB_AUTH_TWO_FACTOR_ISSUER`: the name the authenticator app shows; default the host of UB_APP_URL. */
   issuer: string;
@@ -58,11 +58,11 @@ export interface TwoFactor {
   requiredRoles: string[];
 }
 
-/** The ways to authenticate (docs/authentication.md; docs/external-auth.md). */
+/** The ways to authenticate (docs/auth/authentication.md; docs/auth/external-auth.md). */
 export const AUTH_MODES = ['default', 'external'] as const;
 export type AuthMode = (typeof AUTH_MODES)[number];
 
-/** External mode's settings (docs/external-auth.md): the login server whose access tokens the backend accepts. */
+/** External mode's settings (docs/auth/external-auth.md): the login server whose access tokens the backend accepts. */
 export interface ExternalAuthSettings {
   /**
    * `UB_AUTH_EXTERNAL_ISSUER`: where the backend reads the login server's discovery document (`/.well-known/openid-configuration`),
@@ -82,7 +82,7 @@ export interface ExternalAuthSettings {
   /**
    * `UB_AUTH_EXTERNAL_SCOPE`: what the frontend asks the login server for, given to it by `GET /auth/config`. Default
    * `openid email profile`; a Unobase login server also needs `offline_access` to give refresh tokens
-   * (docs/login-server.md).
+   * (docs/auth/login-server.md).
    */
   scope: string;
 }
@@ -90,7 +90,7 @@ export interface ExternalAuthSettings {
 export interface UnobaseConfig {
   /**
    * `UB_DEV_MODE`: `true` for local development (the Nx serve targets); `false` (default) for everything else,
-   * including Docker images in the local environment (docs/configuration.md#dev-mode-and-environment).
+   * including Docker images in the local environment (docs/get-started/configuration.md#dev-mode-and-environment).
    */
   devMode: boolean;
   /** `UB_ENV`: which deployment (local, staging, production or the project's own); selects `db/seeds/<environment>`. */
@@ -99,12 +99,12 @@ export interface UnobaseConfig {
   port: number;
   /**
    * `UB_APP_URL`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
-   * `/reset-password`, docs/authentication.md). Required.
+   * `/reset-password`, docs/auth/authentication.md). Required.
    */
   appUrl: string;
   /**
    * `UB_BACKEND_URL`: the API's public URL, where login providers send users back (`/auth/callback/<provider>`,
-   * docs/social-login.md). Default: `UB_APP_URL`, the frontend forwarding `/auth` to the backend (same origin).
+   * docs/auth/social-login.md). Default: `UB_APP_URL`, the frontend forwarding `/auth` to the backend (same origin).
    */
   backendUrl: string;
   db: {
@@ -123,32 +123,32 @@ export interface UnobaseConfig {
   };
   api: {
     /**
-     * Absolute path of the backend's OpenAPI file, its custom endpoints (`UB_OPENAPI_FILE`, docs/openapi.md): the
+     * Absolute path of the backend's OpenAPI file, its custom endpoints (`UB_OPENAPI_FILE`, docs/database/openapi.md): the
      * backend's own `openapi.yaml`. Optional: the file may not exist.
      */
     spec: string;
   };
   auth: {
     /**
-     * `UB_AUTH_MODE`: `default`, the app has its accounts (docs/authentication.md); `external`, a login server has
-     * them and the backend accepts its access tokens (docs/external-auth.md). In external mode, the settings below are
+     * `UB_AUTH_MODE`: `default`, the app has its accounts (docs/auth/authentication.md); `external`, a login server has
+     * them and the backend accepts its access tokens (docs/auth/external-auth.md). In external mode, the settings below are
      * off and the auth endpoints but `/auth/me` and `/auth/config` answer 404.
      */
     mode: AuthMode;
     /** External mode's settings; null in default mode. */
     external: ExternalAuthSettings | null;
     /**
-     * `UB_AUTH_LOGIN_SERVER`: this app is the company's login server too (docs/login-server.md): it signs tokens for
+     * `UB_AUTH_LOGIN_SERVER`: this app is the company's login server too (docs/auth/login-server.md): it signs tokens for
      * the apps registered with `ub_auth.register_client`. Default mode only.
      */
     loginServer: boolean;
     /**
      * `UB_AUTH_RATE_LIMIT` (default true): Better Auth's limits per address (e.g. 30 logins from apps a minute,
-     * docs/limits.md). `false` turns them off: for end-to-end tests whose browsers share one address, never in production.
+     * docs/contributing/limits.md). `false` turns them off: for end-to-end tests whose browsers share one address, never in production.
      */
     rateLimit: boolean;
     /**
-     * `UB_AUTH_SECRET`: Better Auth's secret: signs its cookies and tokens (docs/better-auth.md). Required, at least 32
+     * `UB_AUTH_SECRET`: Better Auth's secret: signs its cookies and tokens (docs/auth/better-auth.md). Required, at least 32
      * characters (not needed in external mode). Changing it logs everyone out.
      */
     secret: string;
@@ -163,15 +163,15 @@ export interface UnobaseConfig {
     requireVerifiedEmail: boolean;
     /** `UB_AUTH_PASSWORD_LOGIN`: email and password login (default true); false: the password endpoints answer 404. */
     passwordLogin: boolean;
-    /** `UB_AUTH_EMAIL_LOGIN_ENABLED`: login with a code sent by email (docs/passwordless.md). Default false. */
+    /** `UB_AUTH_EMAIL_LOGIN_ENABLED`: login with a code sent by email (docs/auth/passwordless.md). Default false. */
     emailLogin: boolean;
     /** `UB_AUTH_EMAIL_LOGIN_SIGNUP`: an email login for an unknown address creates the account (default true). */
     emailLoginSignup: boolean;
-    /** `UB_AUTH_PASSKEYS_ENABLED`: passkeys (docs/passwordless.md), with the app's identity for them. Null when off. */
+    /** `UB_AUTH_PASSKEYS_ENABLED`: passkeys (docs/auth/passwordless.md), with the app's identity for them. Null when off. */
     passkeys: Passkeys | null;
-    /** `UB_AUTH_TWO_FACTOR_ENABLED`: two-factor authentication (docs/two-factor.md). Null when off. */
+    /** `UB_AUTH_TWO_FACTOR_ENABLED`: two-factor authentication (docs/auth/two-factor.md). Null when off. */
     twoFactor: TwoFactor | null;
-    /** The login providers that are on (docs/social-login.md): each one whose settings are set. */
+    /** The login providers that are on (docs/auth/social-login.md): each one whose settings are set. */
     providers: LoginProviders;
   };
   /** Settings that do nothing with these (a default mode setting in external mode): logged at start. */
@@ -179,24 +179,24 @@ export interface UnobaseConfig {
   cors: {
     /**
      * `UB_CORS_ORIGINS`: frontends on another origin allowed to call the API with the session cookie, comma-separated
-     * (docs/deployment.md). Default: none, the frontend is on the same origin.
+     * (docs/deploy/README.md). Default: none, the frontend is on the same origin.
      */
     origins: string[];
   };
   realtime: {
-    /** `UB_REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/realtime.md). Default 24. */
+    /** `UB_REALTIME_RETENTION_HOURS`: how long events are kept for clients to resume (docs/features/realtime.md). Default 24. */
     retentionHours: number;
   };
   jobs: {
-    /** `UB_JOBS_CONCURRENCY`: jobs this instance runs at the same time; 0: none, and no schedules (docs/jobs.md). Default 2. */
+    /** `UB_JOBS_CONCURRENCY`: jobs this instance runs at the same time; 0: none, and no schedules (docs/features/jobs.md). Default 2. */
     concurrency: number;
-    /** `UB_JOBS_RETENTION_DAYS`: done and failed jobs are deleted after this many days (docs/jobs.md). Default 7. */
+    /** `UB_JOBS_RETENTION_DAYS`: done and failed jobs are deleted after this many days (docs/features/jobs.md). Default 7. */
     retentionDays: number;
   };
   email: {
     /** `UB_EMAIL_FROM`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
     from: string;
-    /** `UB_EMAIL_SMTP_*` (docs/email.md). No host: emails are written to the log instead of being sent. */
+    /** `UB_EMAIL_SMTP_*` (docs/features/email.md). No host: emails are written to the log instead of being sent. */
     smtp: {
       host: string;
       /** `UB_EMAIL_SMTP_PORT`. Default 587. */
@@ -209,7 +209,7 @@ export interface UnobaseConfig {
   };
   storage: {
     type: 'local' | 's3';
-    /** `UB_STORAGE_MAX_FILE_SIZE_MB`: the largest file accepted, from 1 to 1024 MB (docs/storage.md). Default 10. */
+    /** `UB_STORAGE_MAX_FILE_SIZE_MB`: the largest file accepted, from 1 to 1024 MB (docs/features/storage.md). Default 10. */
     maxFileSizeMb: number;
     /**
      * `UB_STORAGE_ALLOWED_TYPES`: the content types accepted, comma-separated, `type/subtype` or `type/*` (e.g.
@@ -243,7 +243,7 @@ export type SmtpSecurity = (typeof SMTP_SECURITY)[number];
 /** An http(s) URL without a trailing slash, query or fragment, as in UB_APP_URL. */
 const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;
 
-/** External mode's settings (docs/external-auth.md); the other UB_AUTH_* settings are default mode's. */
+/** External mode's settings (docs/auth/external-auth.md); the other UB_AUTH_* settings are default mode's. */
 const EXTERNAL_SETTINGS = new Set([
   'UB_AUTH_MODE',
   'UB_AUTH_EXTERNAL_ISSUER',
@@ -371,7 +371,7 @@ export function loadConfig(
     problems.push(`${label('UB_BACKEND_URL')} must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
   }
 
-  // A provider is on when any of its settings is set; then all of them are required (docs/social-login.md).
+  // A provider is on when any of its settings is set; then all of them are required (docs/auth/social-login.md).
   const provider = <K extends string>(prefix: string, keys: readonly K[]): Record<K, string> | undefined => {
     const names = keys.map(
       (key) => `UB_AUTH_PROVIDERS_${prefix}_${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}`,
@@ -415,8 +415,8 @@ export function loadConfig(
   const noLogin = !passwordLogin && optional('UB_AUTH_PASSWORD_LOGIN') !== '';
   if (accounts && noLogin && !emailLogin && Object.keys(providers).length === 0) {
     problems.push(
-      `${label('UB_AUTH_PASSWORD_LOGIN')} false needs another way to log in: a login provider (docs/social-login.md) or ` +
-        'auth.email-login.enabled (docs/passwordless.md)',
+      `${label('UB_AUTH_PASSWORD_LOGIN')} false needs another way to log in: a login provider (docs/auth/social-login.md) or ` +
+        'auth.email-login.enabled (docs/auth/passwordless.md)',
     );
   }
 
@@ -488,7 +488,7 @@ export function loadConfig(
       )
       .sort();
     if (ignored.length > 0) {
-      warnings.push(`external mode (docs/external-auth.md) ignores ${ignored.join(', ')}`);
+      warnings.push(`external mode (docs/auth/external-auth.md) ignores ${ignored.join(', ')}`);
     }
   } else {
     for (const name of EXTERNAL_SETTINGS) {

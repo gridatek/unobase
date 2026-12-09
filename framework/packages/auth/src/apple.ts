@@ -4,7 +4,7 @@ import { createPrivateKey, sign } from 'node:crypto';
 const LIFETIME_SECONDS = 150 * 24 * 60 * 60;
 
 /**
- * Apple's client secret (docs/social-login.md): a JWT signed with the app's key (ES256), from the Services ID
+ * Apple's client secret (docs/auth/social-login.md): a JWT signed with the app's key (ES256), from the Services ID
  * (`clientId`), the team and the key id. Apple accepts it for at most 6 months; the backend makes a new one when it
  * starts.
  */

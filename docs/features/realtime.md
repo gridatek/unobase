@@ -14,7 +14,7 @@ Clients receive changes as they happen, without polling. Two transports, each fo
 
 Requests and answers stay plain HTTP (`/rpc`, `/auth`, `/storage`): status codes, the OpenAPI spec and its contract tests, uploads. Realtime only carries realtime traffic.
 
-See also: [architecture.md](architecture.md) · [authentication.md](authentication.md) · [backend.md](backend.md) · [openapi.md](openapi.md) · [client.md](client.md)
+See also: [architecture.md](../contributing/architecture.md) · [authentication.md](../auth/authentication.md) · [backend.md](../get-started/backend.md) · [openapi.md](../database/openapi.md) · [client.md](../get-started/client.md)
 
 ## Principles
 
@@ -50,7 +50,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](migrations.md#the-frameworks-sql)): it lives in `protected`, so it is never exposed at `/rpc`. `unobase init` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `protected`, so it is never exposed at `/rpc`. `unobase init` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
@@ -121,7 +121,7 @@ For messages that only matter now (typing, cursors, a chat message in flight): n
 - **One WebSocket per tab** (`GET /realtime/socket`), for all its channels, opened on first use.
 - **Same channels, same rule:** joining runs `protected.realtime_authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
 - **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
-- **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin or a frontend of `cors-origins`, [deployment.md](deployment.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
+- **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin or a frontend of `cors-origins`, [deployment.md](../deploy/README.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
 
 ### Messages
 

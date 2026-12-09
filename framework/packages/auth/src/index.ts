@@ -1,4 +1,4 @@
-/** @unobase/auth: accounts and sessions, external mode, the login server (docs/authentication.md). */
+/** @unobase/auth: accounts and sessions, external mode, the login server (docs/auth/authentication.md). */
 export { auth, isAuthOpenPath } from './piece.ts';
 export { appleClientSecret } from './apple.ts';
 export {

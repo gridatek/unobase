@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
-# shop on this machine (docs/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# shop on this machine (docs/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
 # chose free ones, change any (two projects never share one).
 
@@ -14,7 +14,7 @@ db:
   app-password: shop_app_local
   migration-password: shop_owner_local
   ssl: disable
-# External mode (docs/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
+# External mode (docs/auth/external-auth.md): accounts, the company's login server, has the users. The frontend logs in
 # with the public client client-id; the roles come from the token's, and it asks for refresh tokens. The tokens
 # are made for this app's API, its URL (audience).
 auth:

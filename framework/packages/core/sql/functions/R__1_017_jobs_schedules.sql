@@ -1,4 +1,4 @@
--- Recurring jobs (docs/jobs.md): cron in UTC, declared in SQL, run by whichever backend instance takes them.
+-- Recurring jobs (docs/features/jobs.md): cron in UTC, declared in SQL, run by whichever backend instance takes them.
 --
 --   SELECT ub_jobs.schedule('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');
 --   SELECT ub_jobs.unschedule('nightly_cleanup');

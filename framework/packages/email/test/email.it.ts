@@ -1,5 +1,5 @@
 /**
- * Email (docs/email.md): ub_email.send() and ub_email.send_to_user() in SQL enqueue send_email jobs, which the worker sends
+ * Email (docs/features/email.md): ub_email.send() and ub_email.send_to_user() in SQL enqueue send_email jobs, which the worker sends
  * over SMTP to a real Mailpit (the same image as Docker Compose). On PostgreSQL migrated by Flyway with the demo's
  * db/ folder. Needs Docker.
  */

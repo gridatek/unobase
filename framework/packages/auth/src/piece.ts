@@ -9,12 +9,12 @@ declare module '@unobase/core' {
   interface Backend {
     /** Default mode's accounts and sessions (the auth piece); null in external mode. */
     auth?: AuthService | null;
-    /** External mode (docs/external-auth.md, the auth piece): the login server's tokens. Null in default mode. */
+    /** External mode (docs/auth/external-auth.md, the auth piece): the login server's tokens. Null in default mode. */
     external?: ExternalAuth | null;
   }
 }
 
-/** What a session that must still pass two-factor can reach (docs/two-factor.md, "Requiring it"). */
+/** What a session that must still pass two-factor can reach (docs/auth/two-factor.md, "Requiring it"). */
 const TWO_FACTOR_PENDING_PATHS = new Set([
   '/auth/me',
   '/auth/logout',
@@ -24,7 +24,7 @@ const TWO_FACTOR_PENDING_PATHS = new Set([
   '/auth/two-factor/verify',
 ]);
 
-/** The login server's discovery document (docs/login-server.md): its issuer is the backend's URL + `/auth`. */
+/** The login server's discovery document (docs/auth/login-server.md): its issuer is the backend's URL + `/auth`. */
 const OPENID_CONFIGURATION = '/auth/.well-known/openid-configuration';
 
 /** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */
@@ -42,7 +42,7 @@ const LOGIN_SERVER_PAGES = new Set(['/auth/oauth2/authorize', '/auth/oauth2/end-
 /** The login server's endpoints that use the login server's own session (the cookie): its pages, and the consent page's. */
 const LOGIN_SERVER_SESSION = new Set([...LOGIN_SERVER_PAGES, '/auth/oauth2/consent', '/auth/oauth2/public-client']);
 
-/** External mode (docs/external-auth.md): where the login server says a session ended (back-channel logout). */
+/** External mode (docs/auth/external-auth.md): where the login server says a session ended (back-channel logout). */
 const BACKCHANNEL_LOGOUT = '/auth/backchannel-logout';
 
 /** The auth paths open without a session. */
@@ -51,24 +51,24 @@ export function isAuthOpenPath(path: string): boolean {
     path === '/auth/signup' ||
     path === '/auth/login' ||
     path === '/auth/logout' ||
-    // How the frontend logs in: default mode, or the login server of external mode (docs/external-auth.md).
+    // How the frontend logs in: default mode, or the login server of external mode (docs/auth/external-auth.md).
     path === '/auth/config' ||
-    // Opened from the links in emails, maybe on another device (docs/authentication.md).
+    // Opened from the links in emails, maybe on another device (docs/auth/authentication.md).
     path === '/auth/verify-email' ||
     path === '/auth/forgot-password' ||
     path === '/auth/reset-password' ||
-    // Login providers (docs/social-login.md): the buttons, starting a login, coming back, token mode's code.
+    // Login providers (docs/auth/social-login.md): the buttons, starting a login, coming back, token mode's code.
     path === '/auth/providers' ||
-    // Email login (docs/passwordless.md): asking for a code, and logging in with it.
+    // Email login (docs/auth/passwordless.md): asking for a code, and logging in with it.
     path === '/auth/email-login' ||
     path === '/auth/email-login/verify' ||
-    // Two-factor (docs/two-factor.md): the second step of a login, with its ticket.
+    // Two-factor (docs/auth/two-factor.md): the second step of a login, with its ticket.
     path === '/auth/two-factor/verify' ||
-    // Passkeys (docs/passwordless.md): logging in with one.
+    // Passkeys (docs/auth/passwordless.md): logging in with one.
     path === '/auth/passkeys/login/options' ||
     path === '/auth/passkeys/login' ||
     path.startsWith('/auth/providers/') ||
-    // The login server (docs/login-server.md): its endpoints check their own codes and tokens, or send to the login
+    // The login server (docs/auth/login-server.md): its endpoints check their own codes and tokens, or send to the login
     // page.
     path === OPENID_CONFIGURATION ||
     (LOGIN_SERVER_PATHS as readonly string[]).includes(path) ||
@@ -80,7 +80,7 @@ export function isAuthOpenPath(path: string): boolean {
 }
 
 /**
- * The auth piece (docs/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
+ * The auth piece (docs/auth/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
  * mode), and this app as a login server. It gives `backend.sessions`, which every request reads.
  */
 export function auth(): Piece {
@@ -103,7 +103,7 @@ export function auth(): Piece {
     },
 
     first({ app, config }) {
-      // The login server's endpoints for apps on other origins (docs/login-server.md).
+      // The login server's endpoints for apps on other origins (docs/auth/login-server.md).
       if (config.auth.loginServer) {
         app.use('*', openCors(LOGIN_SERVER_CORS));
       }
@@ -114,7 +114,7 @@ export function auth(): Piece {
       if (external) {
         app.use('/auth/*', async (c, next) => {
           if (c.req.path !== '/auth/me' && c.req.path !== '/auth/config' && c.req.path !== BACKCHANNEL_LOGOUT) {
-            throw ApiError.notFound('Not found: the login server has the accounts (docs/external-auth.md)');
+            throw ApiError.notFound('Not found: the login server has the accounts (docs/auth/external-auth.md)');
           }
           await next();
         });
@@ -122,7 +122,7 @@ export function auth(): Piece {
     },
 
     guard({ app, config }) {
-      // Roles that require two-factor (docs/two-factor.md): a session of such a user that hasn't passed a second step
+      // Roles that require two-factor (docs/auth/two-factor.md): a session of such a user that hasn't passed a second step
       // only reaches what gets it there.
       const requiredRoles = config.auth.twoFactor?.requiredRoles ?? [];
       if (requiredRoles.length === 0) return;
@@ -149,12 +149,12 @@ export function auth(): Piece {
     routes: authPieceRoutes,
 
     async start({ auth, external, config, log }) {
-      // External mode (docs/external-auth.md): no start without the login server's keys.
+      // External mode (docs/auth/external-auth.md): no start without the login server's keys.
       if (external) {
         await external.start();
         log(`auth = external, issuer ${external.issuer}`);
       }
-      // The login server (docs/login-server.md): its signing key before the first token.
+      // The login server (docs/auth/login-server.md): its signing key before the first token.
       if (auth && config.auth.loginServer) {
         await auth.startLoginServer();
         log(`login server = on, issuer ${config.backendUrl}/auth`);
@@ -184,7 +184,7 @@ function authPieceRoutes(backend: Backend): void {
   if (!auth) return;
   app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
   authRoutes(app, auth, config);
-  // The login server's discovery document (docs/login-server.md): Better Auth's, which it doesn't serve itself.
+  // The login server's discovery document (docs/auth/login-server.md): Better Auth's, which it doesn't serve itself.
   if (config.auth.loginServer) {
     app.get(OPENID_CONFIGURATION, async (c) => c.json(await auth.betterAuth.api.getOpenIdConfig()));
     // The apps of other companies the user allowed on the consent page, and taking that back.
@@ -194,7 +194,7 @@ function authPieceRoutes(backend: Backend): void {
       return c.body(null, 204);
     });
   }
-  // Better Auth's own endpoints for login providers (docs/social-login.md) and the login server, and only these.
+  // Better Auth's own endpoints for login providers (docs/auth/social-login.md) and the login server, and only these.
   const passed = new Set<string>([
     ...SOCIAL_PATHS.open,
     ...SOCIAL_PATHS.user,

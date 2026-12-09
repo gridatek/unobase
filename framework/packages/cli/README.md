@@ -1,6 +1,6 @@
 # @unobase/cli
 
-The `unobase` command: a [Unobase](https://github.com/klagrida/unobase) project's `unobase/` folder (its settings and its SQL), its database and services, its migrations. Your backend and frontend are yours, in your stack: the backend uses `@unobase/core` and the pieces it needs ([docs/backend.md](https://github.com/klagrida/unobase/blob/main/docs/backend.md)).
+The `unobase` command: a [Unobase](https://github.com/klagrida/unobase) project's `unobase/` folder (its settings and its SQL), its database and services, its migrations. Your backend and frontend are yours, in your stack: the backend uses `@unobase/core` and the pieces it needs ([docs/get-started/backend.md](https://github.com/klagrida/unobase/blob/main/docs/get-started/backend.md)).
 
 ```bash
 npm install -D @unobase/cli        # in your repository
@@ -11,4 +11,4 @@ npx unobase new function list_invoices
 npx unobase migrate
 ```
 
-Needs Node 26 or later, and Docker. All the commands: [docs/cli.md](https://github.com/klagrida/unobase/blob/main/docs/cli.md).
+Needs Node 26 or later, and Docker. All the commands: [docs/get-started/cli.md](https://github.com/klagrida/unobase/blob/main/docs/get-started/cli.md).

@@ -9,7 +9,7 @@ info:
     (projects/demo/e2e/tests/api) check every response against it.
 
     The exposed SQL functions of a project are added to this document by the backend, in dev mode
-    (docs/openapi.md). Here, `POST /rpc/{function}` describes what every function has in common.
+    (docs/database/openapi.md). Here, `POST /rpc/{function}` describes what every function has in common.
 
     Errors are always `{"error": code, "message": text}`, where `code` is stable (clients branch on it) and
     `message` is for people.
@@ -23,17 +23,17 @@ info:
 tags:
   - name: health
   - name: auth
-    description: Email and password accounts, sessions (docs/authentication.md)
+    description: Email and password accounts, sessions (docs/auth/authentication.md)
   - name: rpc
-    description: What every SQL function endpoint has in common (docs/backend.md)
+    description: What every SQL function endpoint has in common (docs/get-started/backend.md)
   - name: functions
     description: The project's exposed SQL functions, one path each. Generated from PostgreSQL, in dev mode only.
   - name: storage
-    description: Files, private to the user who uploaded them, or public for anyone (docs/storage.md)
+    description: Files, private to the user who uploaded them, or public for anyone (docs/features/storage.md)
   - name: realtime
-    description: Events published from SQL, delivered as they happen (docs/realtime.md)
+    description: Events published from SQL, delivered as they happen (docs/features/realtime.md)
   - name: docs
-    description: This document and Swagger UI, in dev mode only (docs/openapi.md)
+    description: This document and Swagger UI, in dev mode only (docs/database/openapi.md)
 
 security:
   - session: []
@@ -156,7 +156,7 @@ paths:
     get:
       tags: [auth]
       operationId: authConfig
-      summary: How the frontend logs in (docs/external-auth.md)
+      summary: How the frontend logs in (docs/auth/external-auth.md)
       description: >-
         `default`: the app's own accounts, with the endpoints below. `external`: a login server (Keycloak, any OpenID
         Connect provider) has the accounts; the frontend logs in there and sends its access token as a Bearer token. In
@@ -182,7 +182,7 @@ paths:
                       clientId: { type: string, description: "The frontend's public client at the login server" }
                       audience:
                         type: string
-                        description: 'The API the tokens are for, sent as `resource` (docs/login-server.md)'
+                        description: 'The API the tokens are for, sent as `resource` (docs/auth/login-server.md)'
                       scope: { type: string, examples: [openid email profile] }
                     additionalProperties: false
 
@@ -190,7 +190,7 @@ paths:
     get:
       tags: [auth]
       operationId: providers
-      summary: The ways to log in, for the login buttons (docs/social-login.md)
+      summary: The ways to log in, for the login buttons (docs/auth/social-login.md)
       security: []
       responses:
         '200':
@@ -202,9 +202,9 @@ paths:
                 required: [password, emailLogin, passkeys, twoFactor, providers]
                 properties:
                   password: { type: boolean }
-                  emailLogin: { type: boolean, description: 'Login with a code sent by email (docs/passwordless.md)' }
-                  passkeys: { type: boolean, description: 'Passkeys (docs/passwordless.md)' }
-                  twoFactor: { type: boolean, description: 'Two-factor authentication (docs/two-factor.md)' }
+                  emailLogin: { type: boolean, description: 'Login with a code sent by email (docs/auth/passwordless.md)' }
+                  passkeys: { type: boolean, description: 'Passkeys (docs/auth/passwordless.md)' }
+                  twoFactor: { type: boolean, description: 'Two-factor authentication (docs/auth/two-factor.md)' }
                   providers:
                     type: array
                     items:
@@ -218,7 +218,7 @@ paths:
     post:
       tags: [auth]
       operationId: emailLogin
-      summary: Sends a login code by email (docs/passwordless.md); only when auth.email-login.enabled is true
+      summary: Sends a login code by email (docs/auth/passwordless.md); only when auth.email-login.enabled is true
       description: >-
         The email has a 6-digit code and a link to the frontend's /email-login?email=…&code=… page. Always 204, whether
         an account has the address or not; at most one email a minute per address; a new code replaces the previous one.
@@ -279,7 +279,7 @@ paths:
     post:
       tags: [auth]
       operationId: twoFactorSetup
-      summary: A new authenticator secret for the logged-in user (docs/two-factor.md); only when auth.two-factor.enabled is true
+      summary: A new authenticator secret for the logged-in user (docs/auth/two-factor.md); only when auth.two-factor.enabled is true
       description: >-
         The `otpauth://` URL (for a QR code) and the secret (to type). Nothing is on until `enable` gets a code from it.
         Needs the password when the account has one, else a login less than a day old.
@@ -492,7 +492,7 @@ paths:
     post:
       tags: [auth]
       operationId: passkeyRegisterOptions
-      summary: Starts adding a passkey to the logged-in user (docs/passwordless.md); only when auth.passkeys.enabled is true
+      summary: Starts adding a passkey to the logged-in user (docs/auth/passwordless.md); only when auth.passkeys.enabled is true
       description: >-
         The options for `navigator.credentials.create()`, and the flow to send back with the device's answer (5
         minutes, once). Needs a confirmed email address and a session less than a day old.
@@ -898,7 +898,7 @@ paths:
       summary: Stream of realtime events (Server-Sent Events)
       description: |
         Stays open and sends the events of the requested channels as they are committed: replayed ones first when
-        resuming with `Last-Event-ID`, then `ready`, then live ones. Messages (see docs/realtime.md):
+        resuming with `Last-Event-ID`, then `ready`, then live ones. Messages (see docs/features/realtime.md):
 
         - `event: event`, `id: <position>`, `data: {"channel", "event", "payload"}`
         - `event: ready`, `id: <position>`, `data: {"channels": [...]}`: caught up, what follows is live
@@ -947,7 +947,7 @@ paths:
         A WebSocket upgrade (`Upgrade: websocket`). Broadcasts to the others in a channel, not stored. Logs in with
         the session cookie (from the backend's own origin only) or with `{"type": "auth", "token": …}` as the first
         message. JSON messages: `join`, `leave`, `broadcast`, `track`, `untrack`, `ping` from the client; `ready`,
-        `joined`, `left`, `broadcast`, `presence`, `error`, `pong` from the backend. See docs/realtime.md, "Live
+        `joined`, `left`, `broadcast`, `presence`, `error`, `pong` from the backend. See docs/features/realtime.md, "Live
         channels" and "Presence".
       security: []
       responses:
@@ -1201,7 +1201,7 @@ components:
           type: array
           items: { type: string }
           description: The user's app roles (e.g. admin), sorted; given from SQL only
-        twoFactor: { type: boolean, description: 'Two-factor authentication is on: logins ask for a code (docs/two-factor.md)' }
+        twoFactor: { type: boolean, description: 'Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md)' }
       required: [id, email, emailVerified, roles, twoFactor]
       additionalProperties: false
 
@@ -1247,7 +1247,7 @@ components:
 
     TwoFactorChallenge:
       type: object
-      description: A login waiting for its second step (docs/two-factor.md); no session yet
+      description: A login waiting for its second step (docs/auth/two-factor.md); no session yet
       properties:
         twoFactorRequired: { type: boolean, const: true }
         ticket: { type: string, description: 'For POST /auth/two-factor/verify: once, 5 minutes, 5 wrong codes' }

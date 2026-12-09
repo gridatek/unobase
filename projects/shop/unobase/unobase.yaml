@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/config.schema.json
-# shop (docs/configuration.md): the app as it runs, every environment's settings. A deployment provides the
-# ${…} variables (unobase config --env production lists them, docs/deployment.md): never a secret in this file.
+# shop (docs/get-started/configuration.md): the app as it runs, every environment's settings. A deployment provides the
+# ${…} variables (unobase config --env production lists them, docs/deploy/README.md): never a secret in this file.
 # An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml:
 # this machine).
-# One of the company's apps: its users log in on accounts (projects/accounts, docs/login-server.md).
+# One of the company's apps: its users log in on accounts (projects/accounts, docs/auth/login-server.md).
 
 project: shop
 

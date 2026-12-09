@@ -18,7 +18,7 @@ import { isValidChannel, isValidEvent, MAX_CHANNELS, MAX_PAYLOAD_BYTES, mayUse, 
 export const LIVE_CHANNEL = 'unobase_realtime_live';
 export const SOCKET_PATH = '/realtime/socket';
 
-/** Closing codes (docs/realtime.md, "Live channels"). */
+/** Closing codes (docs/features/realtime.md, "Live channels"). */
 export const CLOSE_UNAUTHORIZED = 4401;
 export const CLOSE_IDLE = 4408;
 
@@ -38,7 +38,7 @@ export interface LiveTiming {
   presenceMs?: number;
 }
 
-/** A presence member (docs/realtime.md, "Presence"): a connection that tracked, with its state. */
+/** A presence member (docs/features/realtime.md, "Presence"): a connection that tracked, with its state. */
 interface Member {
   key: string;
   user: string;
@@ -97,7 +97,7 @@ class Connection {
 }
 
 /**
- * Live channels over WebSocket, docs/realtime.md: join, leave and broadcast, not stored. Broadcasts are
+ * Live channels over WebSocket, docs/features/realtime.md: join, leave and broadcast, not stored. Broadcasts are
  * delivered right away to this instance's connections and relayed to the other instances through NOTIFY.
  */
 export class LiveHub {
@@ -127,7 +127,7 @@ export class LiveHub {
   }
 
   /**
-   * Frontends on another origin (`UB_CORS_ORIGINS`, docs/deployment.md) whose sockets may log in with the session
+   * Frontends on another origin (`UB_CORS_ORIGINS`, docs/deploy/README.md) whose sockets may log in with the session
    * cookie, besides the backend's own origin.
    */
   allowOrigins(origins: readonly string[]): void {
@@ -260,7 +260,7 @@ export class LiveHub {
     if (type === 'auth') {
       const token = message['token'];
       if (connection.user) {
-        // A new token of the same user (external mode's access tokens expire, docs/external-auth.md): the socket
+        // A new token of the same user (external mode's access tokens expire, docs/auth/external-auth.md): the socket
         // keeps its channels.
         const session = typeof token === 'string' ? await this.#sessions.session(token) : null;
         if (!session || session.user.id !== connection.user.id) {

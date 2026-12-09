@@ -1,5 +1,5 @@
 /**
- * `unobase new …`: a new SQL file with the next number (docs/database-structure.md, "Naming"), and a starting
+ * `unobase new …`: a new SQL file with the next number (docs/database/database-structure.md, "Naming"), and a starting
  * content to fill in.
  */
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { CliError, inFolder, type Project } from './project.ts';
 
 export type FileKind = 'migration' | 'function' | 'policy' | 'seed';
 
-/** The usual environments; a project may add its own: `--env qa` makes `unobase/db/seeds/qa` (docs/configuration.md). */
+/** The usual environments; a project may add its own: `--env qa` makes `unobase/db/seeds/qa` (docs/get-started/configuration.md). */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 /** An environment's name: lowercase letters, digits and dashes (the backend's rule for `UB_ENV`). */
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
@@ -68,16 +68,13 @@ export function plan(kind: FileKind, name: string, existing: string[], env = 'sh
       return {
         folder: 'migrations',
         fileName: `V${nextVersion(existing)}__${id}.sql`,
-        content: `-- ${words(id)}.
--- Runs once, in version order. Once applied anywhere, never edit it: add another migration (docs/migrations.md).
-
-`,
+        content: '',
       };
     case 'function':
       return {
         folder: 'functions',
         fileName: `R__1_${nextOrder(existing, 1)}_${id}.sql`,
-        content: `-- Exposed at POST /rpc/${id}: functions in the public schema are the API (docs/architecture.md).
+        content: `-- Exposed at POST /rpc/${id}: functions in the public schema are the API (docs/contributing/architecture.md).
 -- Runs with the caller's rights, so RLS applies; ub_auth.user_id() is the logged-in user (null when anonymous).
 CREATE OR REPLACE FUNCTION public.${id}()
 RETURNS text
@@ -94,7 +91,7 @@ COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API docu
       return {
         folder: 'policies',
         fileName: `R__2_${nextOrder(existing, 2)}_${id}.sql`,
-        content: `-- Row-level security for ${words(id).toLowerCase()} (docs/authentication.md). Repeatable: drop, then create.
+        content: `-- Row-level security for ${words(id).toLowerCase()} (docs/auth/authentication.md). Repeatable: drop, then create.
 -- ALTER TABLE protected.${id} ENABLE ROW LEVEL SECURITY;
 -- DROP POLICY IF EXISTS ${id}_owner ON protected.${id};
 -- CREATE POLICY ${id}_owner ON protected.${id}

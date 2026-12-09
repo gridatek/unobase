@@ -1,5 +1,5 @@
 -- The company's admins, on the login server's page: the apps registered here, the users, and their roles in each app
--- (docs/login-server.md, "Roles per app"). The admin role here is the login server's own (no app): it never reaches
+-- (docs/auth/login-server.md, "Roles per app"). The admin role here is the login server's own (no app): it never reaches
 -- the apps.
 
 -- Exposed at POST /rpc/admin_apps — admins only.
@@ -23,7 +23,7 @@ BEGIN
 END;
 $$;
 
--- Hints for the generated types (docs/openapi.md, "Hints"): its columns are never null.
+-- Hints for the generated types (docs/database/openapi.md, "Hints"): its columns are never null.
 COMMENT ON FUNCTION public.admin_apps() IS E'Admins: the apps that log in here.\n@not-null';
 
 -- Exposed at POST /rpc/admin_users — admins only.

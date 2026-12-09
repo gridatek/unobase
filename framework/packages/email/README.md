@@ -15,4 +15,4 @@ app.use(unobase(backend));
 await serve(app, backend);
 ```
 
-Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [email](https://github.com/klagrida/unobase/blob/main/docs/email.md).
+Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [email](https://github.com/klagrida/unobase/blob/main/docs/features/email.md).

@@ -1,4 +1,4 @@
--- An admin-only function (docs/authentication.md, "Roles"): figures about the whole app, for users with the admin
+-- An admin-only function (docs/auth/authentication.md, "Roles"): figures about the whole app, for users with the admin
 -- role. The demo's local seed makes admin@demo.localhost an admin (db/seeds/local/R__4_010_admin.sql).
 
 -- Exposed at POST /rpc/admin_overview

@@ -51,7 +51,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Released framework migrations are unchanged (docs/migrations.md)
+      - name: Released framework migrations are unchanged (docs/database/migrations.md)
         run: node tools/check-framework-migrations.ts
 
       - name: Typecheck, unit tests
@@ -74,16 +74,16 @@ jobs:
       matrix:
         storage: [local, s3]
     env:
-      # The frontend on another origin than the backend in the S3 jobs (docs/deployment.md): the browser calls
+      # The frontend on another origin than the backend in the S3 jobs (docs/deploy/README.md): the browser calls
       # http://localhost:10101 directly, with CORS and the session cookie (same site: only the port differs).
       # Elsewhere the same origin: the frontend's server forwards the API paths (tools/serve-frontend.ts).
       E2E_BACKEND_URL: "${{ matrix.storage == 's3' && 'http://localhost:10101' || '' }}"
-      # Public files (profile pictures, docs/storage.md): in the S3 jobs the browser reads them straight from the public
+      # Public files (profile pictures, docs/features/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
       E2E_STORAGE_URL: "${{ matrix.storage == 's3' && 'http://localhost:10103/demo-public' || '' }}"
-      # Mailpit catches the emails the backend sends (docs/email.md); the tests read them through its API.
+      # Mailpit catches the emails the backend sends (docs/features/email.md); the tests read them through its API.
       E2E_MAILPIT_URL: http://localhost:10105
-      # Keycloak, the demo's login provider (docs/social-login.md); the tests create its users through its admin API.
+      # Keycloak, the demo's login provider (docs/auth/social-login.md); the tests create its users through its admin API.
       E2E_KEYCLOAK_URL: http://localhost:10107
     steps:
       - uses: actions/checkout@v7
@@ -126,7 +126,7 @@ jobs:
           NX_DAEMON: 'false'
 
       - name: The generated TypeScript types match the database's functions
-        # Once is enough: the types come from the database, not from the backend (docs/openapi.md).
+        # Once is enough: the types come from the database, not from the backend (docs/database/openapi.md).
         if: matrix.storage == 'local'
         run: npx nx run demo-frontend:api-types-check
         env:
@@ -143,7 +143,7 @@ jobs:
           E2E_BASE_URL: http://localhost:10100
           E2E_CORS_ORIGIN: http://localhost:10100
 
-      - name: The demo's code job handler ran (docs/jobs.md)
+      - name: The demo's code job handler ran (docs/features/jobs.md)
         # announce_project, enqueued by each project the tests created, logs this line.
         run: |
           grep -F 'Demo: project "Background job" created' "$RUNNER_TEMP/demo-backend.log"
@@ -196,7 +196,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start the demo in external mode (docs/external-auth.md), with a second app
+      - name: Start the demo in external mode (docs/auth/external-auth.md), with a second app
         run: |
           cd projects/demo/unobase
           npx unobase up
@@ -268,7 +268,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Start accounts, the login server (docs/login-server.md)
+      - name: Start accounts, the login server (docs/auth/login-server.md)
         run: |
           npx unobase -C projects/accounts up
           # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
@@ -349,11 +349,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Its unobase/ (unobase init, docs/cli.md), then the builder's backend next to it (tools/builder-backend.ts)
+      - name: Its unobase/ (unobase init, docs/get-started/cli.md), then the builder's backend next to it (tools/builder-backend.ts)
         run: |
           mkdir -p projects/ci-app/backend/src
           (cd projects/ci-app && npx unobase init)
-          # Hono with every piece, as docs/backend.md shows it; the @unobase packages from the repository's workspaces.
+          # Hono with every piece, as docs/get-started/backend.md shows it; the @unobase packages from the repository's workspaces.
           cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
           echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
           # Nx: @unobase/nx (registered in nx.json) makes its unobase/ an Nx project, its targets the commands.
@@ -392,7 +392,7 @@ jobs:
           echo "CREATE TABLE protected.notes (id serial PRIMARY KEY, text text NOT NULL);" >> unobase/db/migrations/V1__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
-          # The same migrate with the Flyway command line instead of Docker (docs/migrations.md, "Without Docker").
+          # The same migrate with the Flyway command line instead of Docker (docs/database/migrations.md, "Without Docker").
           npx unobase new function bye_notes
           npx unobase migrate --flyway
           # Dev mode: the backend reloads the exposed functions within a second of a migration.
@@ -482,7 +482,7 @@ jobs:
           mkdir -p my-app/backend/src && cd my-app
           npm init -y > /dev/null
           npm pkg set type=module
-          # The packages of a Hono backend with every piece (docs/backend.md, "Install"), and their libraries (their
+          # The packages of a Hono backend with every piece (docs/get-started/backend.md, "Install"), and their libraries (their
           # peer dependencies) at the versions we test: the least each package accepts.
           packages="core auth rpc storage realtime jobs email openapi admin hono"
           libraries=$(node -e '
@@ -525,7 +525,7 @@ jobs:
           npx unobase api-types --out api-types.ts --name AppFunctions
           grep -q '  hello: { args' api-types.ts
 
-      # The admin from the packages (docs/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
+      # The admin from the packages (docs/features/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
       - name: The admin (npx unobase admin)
         working-directory: ${{ runner.temp }}/my-app
         run: |

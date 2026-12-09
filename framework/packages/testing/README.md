@@ -14,4 +14,4 @@ The framework's test helpers, for the tests of its own packages and apps. **Neve
 import { start, startDatabase } from '@unobase/testing';
 ```
 
-See [docs/development-and-testing.md](../../../docs/development-and-testing.md).
+See [docs/contributing/development-and-testing.md](../../../docs/contributing/development-and-testing.md).

@@ -1,7 +1,7 @@
--- Orders: placing one sends a confirmation email (a background job, docs/email.md); an admin changing its status
--- tells the buyer at once (an event on their own channel, docs/realtime.md) and by email.
+-- Orders: placing one sends a confirmation email (a background job, docs/features/email.md); an admin changing its status
+-- tells the buyer at once (an event on their own channel, docs/features/realtime.md) and by email.
 
--- What the order functions answer. Never null but the buyer's address (docs/openapi.md, "Hints").
+-- What the order functions answer. Never null but the buyer's address (docs/database/openapi.md, "Hints").
 COMMENT ON TYPE protected.order_line IS
     E'An order, with its product.\n@not-null id, product_id, product_name, quantity, total_cents, status, created_at, updated_at';
 

@@ -1,5 +1,5 @@
 /**
- * Realtime events over SSE (docs/realtime.md, step 2) on a real server, PostgreSQL migrated by Flyway with the demo's
+ * Realtime events over SSE (docs/features/realtime.md, step 2) on a real server, PostgreSQL migrated by Flyway with the demo's
  * db/ folder: delivery, channels and their authorization, resume, resync, order with a slow transaction, logout,
  * retention, and two servers on one database. Needs Docker.
  */

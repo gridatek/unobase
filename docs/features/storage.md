@@ -2,14 +2,14 @@
 
 > Status: built: private and public files, size and type limits, local disk or S3-compatible. The demo has a profile picture from upload to the page.
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [authentication.md](authentication.md)
+See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [authentication.md](../auth/authentication.md)
 
 ## Decisions
 
 - **Two kinds of files:**
   - **Private** (default): only the user who uploaded it can download it, through the backend.
   - **Public** (`public=true` at upload): anyone can read it, without logging in, **straight from the storage**: a public bucket, or a CDN in front of it. For what pages show to everyone: profile pictures, product photos, logos.
-- **Uploads always go through `backend`:** it checks the login and the [limits](#limits), then writes to the storage. The frontend never writes to the storage directly (same rule as the database — see [Access rule](architecture.md#access-rule)).
+- **Uploads always go through `backend`:** it checks the login and the [limits](#limits), then writes to the storage. The frontend never writes to the storage directly (same rule as the database — see [Access rule](../contributing/architecture.md#access-rule)).
 - **Storage location is a config setting**, with two options:
 
 | Option | Private files | Public files | Use |
@@ -66,14 +66,14 @@ const url = client.storage.publicUrl(profile.avatar_path); // https://files.exam
 <img [src]="url" alt="Profile picture" />
 ```
 
-- **Store the id (or the path), never the URL:** the URL is `<storageUrl>/<path>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](deployment.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data. Every uploaded file has its `path` (`StoredFile.path`); today it is the file's id, and folders later (`avatars/<id>`) won't change the apps, which use the path.
+- **Store the id (or the path), never the URL:** the URL is `<storageUrl>/<path>`, with `storageUrl` from the frontend's `config.json` ([deployment.md](../deploy/README.md#the-frontend)). Moving to another domain or adding a CDN changes one setting, no data. Every uploaded file has its `path` (`StoredFile.path`); today it is the file's id, and folders later (`avatars/<id>`) won't change the apps, which use the path.
 - **No cache to clear:** a new picture is a new file, with a new path, so a new URL: browsers and CDNs never show the old one. The old file's URL stops being used (a browser that already loaded it may keep it for up to a day).
 - **Changing the picture:** upload the new one, `set_avatar`, then delete the previous file (the demo's `changeAvatar`).
 - **Without `storageUrl`** (local disk, or S3 without a public address yet): `publicUrl` points to the backend's `/storage/public/<path>`, which works everywhere, just not as cheaply.
 
 ### Setting up the public bucket
 
-Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](guides/storage-r2.md).
+Step by step on Cloudflare R2, both buckets and the key: [guides/storage-r2.md](../deploy/storage-r2.md).
 
 | Storage | What to do | `storageUrl` |
 |---|---|---|

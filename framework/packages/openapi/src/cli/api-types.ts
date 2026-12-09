@@ -1,7 +1,7 @@
 /**
- * Writes the TypeScript types of a project's exposed SQL functions (docs/openapi.md, "TypeScript types for the
+ * Writes the TypeScript types of a project's exposed SQL functions (docs/database/openapi.md, "TypeScript types for the
  * client"), from its local database, and with --endpoints the types of its own endpoints, from its spec
- * (the backend's openapi.yaml, UB_OPENAPI_FILE, docs/openapi.md, "Custom endpoints"):
+ * (the backend's openapi.yaml, UB_OPENAPI_FILE, docs/database/openapi.md, "Custom endpoints"):
  *
  *   node framework/packages/openapi/src/cli/api-types.ts --out <file.ts> --name <FunctionMapName>
  *     [--endpoints <EndpointMapName>] [--command "<how to rerun>"]

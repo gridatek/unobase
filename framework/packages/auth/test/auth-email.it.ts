@@ -1,6 +1,6 @@
 /**
- * Email verification and password reset (docs/authentication.md) on a real server, PostgreSQL migrated by Flyway with
- * the demo's db/ folder. The links are read from the send_email jobs the backend queued (docs/email.md), so no mail
+ * Email verification and password reset (docs/auth/authentication.md) on a real server, PostgreSQL migrated by Flyway with
+ * the demo's db/ folder. The links are read from the send_email jobs the backend queued (docs/features/email.md), so no mail
  * server is needed. Needs Docker.
  */
 import assert from 'node:assert/strict';

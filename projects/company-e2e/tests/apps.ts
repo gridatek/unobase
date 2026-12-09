@@ -6,7 +6,7 @@ export const SHOP = process.env['E2E_SHOP_URL'] ?? 'http://localhost:10300';
 export const HELPDESK = process.env['E2E_HELPDESK_URL'] ?? 'http://localhost:10400';
 /** An app of another company (not trusted on accounts: the consent page). */
 export const PARTNER = process.env['E2E_PARTNER_URL'] ?? 'http://localhost:10500';
-/** The shop's Mailpit (docs/email.md): the emails the shop sent. */
+/** The shop's Mailpit (docs/features/email.md): the emails the shop sent. */
 export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://localhost:10305';
 
 /**

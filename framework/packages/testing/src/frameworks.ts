@@ -1,5 +1,5 @@
 /**
- * One scenario for every framework adapter (docs/backend.md, "Frameworks"): the framework's routes answer through the
+ * One scenario for every framework adapter (docs/get-started/backend.md, "Frameworks"): the framework's routes answer through the
  * adapter, and the project's routes, in the framework's own app, get who is calling, the CORS headers, their bodies and
  * the framework's errors. Each adapter's test gives its app with the same project routes:
  *

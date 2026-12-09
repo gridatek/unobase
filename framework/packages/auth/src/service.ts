@@ -28,7 +28,7 @@ const MIN_PASSWORD_LENGTH = 8;
 /** The longest password accepted, in characters (Better Auth's limit). */
 export const MAX_PASSWORD_LENGTH = 128;
 
-/** How long the verification link works, in hours (docs/authentication.md). The reset link: 1 hour. */
+/** How long the verification link works, in hours (docs/auth/authentication.md). The reset link: 1 hour. */
 const VERIFY_EMAIL_HOURS = 24;
 /** At most one email of each kind per user in this time (seconds): no flooding someone's inbox. */
 const EMAIL_INTERVAL_SECONDS = 60;
@@ -38,7 +38,7 @@ const RESET_PREFIX = 'reset-password:';
 /** Better Auth's email login codes (its emailOTP plugin): one row per address. */
 const EMAIL_LOGIN_PREFIX = 'sign-in-otp-';
 
-/** A user's passkey (docs/passwordless.md), as `GET /auth/passkeys` lists it. */
+/** A user's passkey (docs/auth/passwordless.md), as `GET /auth/passkeys` lists it. */
 export interface Passkey {
   id: string;
   name: string;
@@ -69,7 +69,7 @@ export interface Session {
 }
 
 /**
- * A login waiting for its second step (docs/two-factor.md): no session yet. The ticket goes to
+ * A login waiting for its second step (docs/auth/two-factor.md): no session yet. The ticket goes to
  * `POST /auth/two-factor/verify` with a code; it is single use, 5 minutes, 5 wrong codes.
  */
 export interface TwoFactorChallenge {
@@ -92,7 +92,7 @@ const ROLES = (sql: Sql | TransactionSql, userId: string) =>
   sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app IS NULL ORDER BY role`;
 
 /**
- * Email + password authentication on Better Auth (docs/better-auth.md): users, passwords, sessions and password reset
+ * Email + password authentication on Better Auth (docs/auth/better-auth.md): users, passwords, sessions and password reset
  * are Better Auth's, in `ub_auth`. This class keeps today's `/auth/*` behavior on top of it: the validation and error
  * codes, the verification link (single use, stored as its SHA-256), at most one email a minute, the emails sent from
  * SQL (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`) with links to the frontend
@@ -135,7 +135,7 @@ export class AuthService implements Sessions {
   }
 
   /**
-   * `POST /auth/email-login` (docs/passwordless.md): a login code by email, with a link to the frontend's
+   * `POST /auth/email-login` (docs/auth/passwordless.md): a login code by email, with a link to the frontend's
    * `/email-login` page. Always succeeds, so the answer doesn't tell whether the address has an account; without
    * signups (`UB_AUTH_EMAIL_LOGIN_SIGNUP=false`) an unknown address gets nothing. At most one email a minute per
    * address. The new code replaces the previous one.
@@ -199,7 +199,7 @@ export class AuthService implements Sessions {
   }
 
   /**
-   * `POST /auth/two-factor/setup` (docs/two-factor.md): a new authenticator secret for the logged-in user, as an
+   * `POST /auth/two-factor/setup` (docs/auth/two-factor.md): a new authenticator secret for the logged-in user, as an
    * `otpauth://` URL for a QR code and as text. Nothing is on until `enable` gets a code from it. Needs the password
    * when the account has one, else a login less than a day old.
    */
@@ -460,7 +460,7 @@ export class AuthService implements Sessions {
   }
 
   /**
-   * `POST /auth/passkeys/register/options` (docs/passwordless.md): adding a passkey to the logged-in user. Needs a
+   * `POST /auth/passkeys/register/options` (docs/auth/passwordless.md): adding a passkey to the logged-in user. Needs a
    * confirmed email address (an account someone else may have opened with this address can't get a passkey that would
    * outlive the owner taking it back) and a session less than a day old.
    */
@@ -507,7 +507,7 @@ export class AuthService implements Sessions {
       this.#auth.api.verifyPasskeyAuthentication({ body: { response: response as never }, headers }),
     );
     await this.#db.sql`UPDATE ub_auth.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
-    // A device and a fingerprint or PIN: two factors (docs/two-factor.md).
+    // A device and a fingerprint or PIN: two factors (docs/auth/two-factor.md).
     await this.#db.sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${result.session.token}`;
     return { user: await this.#currentUser(result.user), token: result.session.token };
   }
@@ -571,7 +571,7 @@ export class AuthService implements Sessions {
   }
 
   /**
-   * Token mode's one-time code (docs/social-login.md): for the session a provider login just opened (its token, from
+   * Token mode's one-time code (docs/auth/social-login.md): for the session a provider login just opened (its token, from
    * the session cookie), a code valid one minute, exchanged by the client at `POST /auth/one-time-token/verify`.
    * Null without a valid session.
    */
@@ -589,7 +589,7 @@ export class AuthService implements Sessions {
   }
 
   /**
-   * The login server (docs/login-server.md), at startup: its signing key, made now if there is none. Better Auth would
+   * The login server (docs/auth/login-server.md), at startup: its signing key, made now if there is none. Better Auth would
    * make it at the first token, once per request racing for it: tokens signed with keys the apps haven't fetched yet.
    * Under a lock, so that instances starting together make one.
    */
@@ -599,7 +599,7 @@ export class AuthService implements Sessions {
       await this.#auth.api.getJwks();
     });
   }
-  /** The login server: the apps of other companies the user allowed on the consent page (docs/login-server.md). */
+  /** The login server: the apps of other companies the user allowed on the consent page (docs/auth/login-server.md). */
   async consents(userId: string): Promise<{ clientId: string; name: string; scopes: string[]; allowedAt: string }[]> {
     const rows = await this.#db.asSystem(
       (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Date }[]>`
@@ -660,7 +660,7 @@ export class AuthService implements Sessions {
     return { user, token: this.#requireVerifiedEmail ? null : result.token };
   }
 
-  /** With two-factor on for the account, no session yet: a ticket for the code (docs/two-factor.md). */
+  /** With two-factor on for the account, no session yet: a ticket for the code (docs/auth/two-factor.md). */
   async login(email: unknown, password: unknown): Promise<LoginResult> {
     const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const candidate = typeof password === 'string' ? password : '';
@@ -694,7 +694,7 @@ export class AuthService implements Sessions {
     return (await this.session(token))?.user ?? null;
   }
 
-  /** The user of a valid session token, and whether the session passed a second step (docs/two-factor.md); or null. */
+  /** The user of a valid session token, and whether the session passed a second step (docs/auth/two-factor.md); or null. */
   async session(token: string | null): Promise<FoundSession | null> {
     if (!token || token.trim() === '') {
       return null;

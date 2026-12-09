@@ -1,4 +1,4 @@
-# The demo's own endpoints (docs/openapi.md, "Custom endpoints"): written by hand, API first. The backend
+# The demo's own endpoints (docs/database/openapi.md, "Custom endpoints"): written by hand, API first. The backend
 # implements them (backend/src/main.ts), the contract tests check them,
 # and `unobase api-types` turns them into DemoEndpoints for the client.
 tags:
@@ -6,7 +6,7 @@ tags:
     description: The demo's own endpoints, written in code
 
 paths:
-  # An RPC function moved to code (docs/architecture.md, "Where the logic lives"): this route replaces the SQL function
+  # An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): this route replaces the SQL function
   # public.hello (kept in db/functions to show that the code wins). The same request and response as the function, so
   # client.rpc('hello') and the generated DemoFunctions don't change. Written in backend/src/main.ts,
   # which adds X-Demo-Implementation, so the E2E tests can tell the code answered.

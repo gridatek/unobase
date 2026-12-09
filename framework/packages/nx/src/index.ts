@@ -1,5 +1,5 @@
 /**
- * @unobase/nx (docs/cli.md, "Nx"): each project's Unobase folder, the folder with its unobase.yaml, is an Nx project,
+ * @unobase/nx (docs/get-started/cli.md, "Nx"): each project's Unobase folder, the folder with its unobase.yaml, is an Nx project,
  * `<project>-unobase`, with no project.json: its targets are the unobase commands, run in the project's folder (the
  * folder above). Registered in nx.json's plugins (`nx add @unobase/nx`); updated with the package, never copied.
  */

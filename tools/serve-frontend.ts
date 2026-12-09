@@ -1,6 +1,6 @@
 /**
  * Serves a built frontend (CI, the E2E jobs): its files, index.html for the app's own paths, and config.json from
- * BACKEND_URL, STORAGE_URL and AUTH_CLIENT_ID (docs/deployment.md). With PROXY_URL, it also forwards the
+ * BACKEND_URL, STORAGE_URL and AUTH_CLIENT_ID (docs/deploy/README.md). With PROXY_URL, it also forwards the
  * backend's paths there, WebSocket too, as the Angular dev server does (proxy.conf.json): the backend on the same
  * origin.
  *

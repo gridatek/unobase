@@ -1,7 +1,7 @@
--- The catalog. Pictures are public files (docs/storage.md): the frontend uploads one, then saves its id here, and
+-- The catalog. Pictures are public files (docs/features/storage.md): the frontend uploads one, then saves its id here, and
 -- shows it with client.storage.publicUrl(image_path).
 
--- What list_products and create_product answer. Its fields are never null but the picture (docs/openapi.md, "Hints").
+-- What list_products and create_product answer. Its fields are never null but the picture (docs/database/openapi.md, "Hints").
 COMMENT ON TYPE protected.product IS
     E'A product, with its picture''s path.\n@not-null id, name, description, price_cents, created_at';
 

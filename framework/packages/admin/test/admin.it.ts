@@ -1,5 +1,5 @@
 /**
- * The admin API (docs/admin.md): a user with the admin role; in dev mode, this machine without logging in. Needs Docker.
+ * The admin API (docs/features/admin.md): a user with the admin role; in dev mode, this machine without logging in. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

@@ -1,6 +1,6 @@
 /**
  * Builds every npm package of Unobase, released together with one version, into dist-packages/, ready for `npm publish`
- * (docs/cli.md, "Publishing"): the client (@unobase/client), the backend (@unobase/core, the pieces, the framework
+ * (docs/get-started/cli.md, "Publishing"): the client (@unobase/client), the backend (@unobase/core, the pieces, the framework
  * adapters), the admin (@unobase/admin-backend), @unobase/cli and the Nx plugin (@unobase/nx). The backend's source package.json files point at the
  * TypeScript, which Node runs in this repository but not from node_modules: those packages get the compiled JavaScript,
  * and core the framework's SQL, openapi the framework's spec, admin the admin frontend's build. The client's
@@ -129,7 +129,7 @@ function buildAdminFrontend(): void {
 /**
  * The released dependencies: the other @unobase packages, from this version on (`^`), so that one can be updated
  * without the others. The libraries a package uses are peer dependencies: their versions are the builder's
- * (docs/backend.md, "Versions"). The admin backend, an app, has its own: the ones tested here (the root's).
+ * (docs/get-started/backend.md, "Versions"). The admin backend, an app, has its own: the ones tested here (the root's).
  */
 function dependencies(deps: Record<string, string> = {}): Record<string, string> {
   return Object.fromEntries(

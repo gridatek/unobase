@@ -1,4 +1,4 @@
--- The demo's profile picture (docs/storage.md, "Example: a profile picture"): the frontend uploads a public file,
+-- The demo's profile picture (docs/features/storage.md, "Example: a profile picture"): the frontend uploads a public file,
 -- saves its id here, and shows it with client.storage.publicUrl(avatar_path), straight from the storage.
 
 -- They returned protected.profiles before (V10__profile_avatar_path.sql): a new return type needs a new function.

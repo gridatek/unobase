@@ -4,9 +4,9 @@
 
 **Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
-Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](configuration.md#dev-mode-and-environment)).
+Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)).
 
-See also: [architecture.md](architecture.md) (rule 1: a written specification) · [backend.md](backend.md) · [backend.md](backend.md) · [client.md](client.md)
+See also: [architecture.md](../contributing/architecture.md) (rule 1: a written specification) · [backend.md](../get-started/backend.md) · [backend.md](../get-started/backend.md) · [client.md](../get-started/client.md)
 
 ## Why not generate it from the code
 
@@ -24,7 +24,7 @@ The API comes from places that are not route code, so the document comes from th
 
 ## The fixed spec: `framework/packages/openapi/spec/openapi.yaml`
 
-- Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
+- Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](../contributing/architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
 - The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
 - **Contract tests:** the Playwright API tests check every response against it, so the spec and the backend can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.
@@ -35,7 +35,7 @@ The API comes from places that are not route code, so the document comes from th
 
 ## The function spec: generated from PostgreSQL
 
-The backend already reads the exposed functions from the catalog ([FunctionRegistry](backend.md)). The same information becomes one OpenAPI path per function:
+The backend already reads the exposed functions from the catalog ([FunctionRegistry](../get-started/backend.md)). The same information becomes one OpenAPI path per function:
 
 ```sql
 COMMENT ON FUNCTION public.create_project(text) IS 'Creates a project owned by the current user.';
@@ -165,7 +165,7 @@ export interface DemoFunctions {
 
 ## Custom endpoints: the project's own spec
 
-> An RPC function moved to code is described here too, at `/rpc/<name>`: see [architecture.md](architecture.md#moving-an-rpc-function-to-code).
+> An RPC function moved to code is described here too, at `/rpc/<name>`: see [architecture.md](../contributing/architecture.md#moving-an-rpc-function-to-code).
 
 A project's own routes (like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/packages/openapi/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
 

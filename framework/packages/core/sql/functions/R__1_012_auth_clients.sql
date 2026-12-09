@@ -1,4 +1,4 @@
--- The login server (docs/login-server.md): the company's apps that log in here, and the APIs their tokens are for.
+-- The login server (docs/auth/login-server.md): the company's apps that log in here, and the APIs their tokens are for.
 
 -- Registers an app (or updates it: a seed can run again). From SQL only, like ub_auth.grant_role: request roles have no
 -- rights on ub_auth's tables. The app is a public client (a frontend, no secret) with PKCE that may log out here; its

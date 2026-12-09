@@ -1,5 +1,5 @@
 /**
- * @unobase/express: a Unobase backend in an Express app (docs/backend.md, "Frameworks").
+ * @unobase/express: a Unobase backend in an Express app (docs/get-started/backend.md, "Frameworks").
  *
  *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
  *   const app = express();
@@ -7,7 +7,7 @@
  *   app.get('/custom/hello', (req, res) => { res.json({ hello: requireUser(req).email }); });
  *   await serve(app, backend);
  *
- * A NestJS app on Express works the same way (docs/backend.md, "NestJS"): `app.use(unobase(backend))` after
+ * A NestJS app on Express works the same way (docs/get-started/backend.md, "NestJS"): `app.use(unobase(backend))` after
  * `NestFactory.create`, `requireUser(req)` with `@Req() req`, and `serve(app, backend)`.
  */
 import type { Server as HttpServer } from 'node:http';

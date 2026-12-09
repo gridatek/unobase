@@ -1,5 +1,5 @@
 /**
- * A builder's backend, as docs/backend.md shows it, for CI (the new-project and standalone-project jobs): Hono, with
+ * A builder's backend, as docs/get-started/backend.md shows it, for CI (the new-project and standalone-project jobs): Hono, with
  * the pieces named on the command line (every one by default), and a route of its own. CI copies it to
  * <project>/backend/src/main.ts, next to the project's unobase/, and runs it there:
  *

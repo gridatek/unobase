@@ -1,9 +1,9 @@
--- Demo background jobs (docs/jobs.md, "In the demo").
+-- Demo background jobs (docs/features/jobs.md, "In the demo").
 --
 -- Creating a project enqueues three jobs, run after the request as the project's owner:
 --   - summarize_project: a SQL handler (below), fills the project's summary;
 --   - announce_project: a code handler in the demo backend (backend/src/main.ts), logs a line;
---   - an email to the owner (docs/email.md): ub_email.send_to_user, a send_email job sent by the backend.
+--   - an email to the owner (docs/features/email.md): ub_email.send_to_user, a send_email job sent by the backend.
 
 CREATE OR REPLACE FUNCTION protected.projects_jobs()
 RETURNS trigger

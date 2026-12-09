@@ -1,6 +1,6 @@
 /**
- * The login server (docs/login-server.md): a Unobase app signs tokens for the company's other apps, and an app in
- * external mode (docs/external-auth.md), on its own database, accepts them. The browser's part (redirects, the session
+ * The login server (docs/auth/login-server.md): a Unobase app signs tokens for the company's other apps, and an app in
+ * external mode (docs/auth/external-auth.md), on its own database, accepts them. The browser's part (redirects, the session
  * cookie) is played by hand. Needs Docker.
  */
 import assert from 'node:assert/strict';

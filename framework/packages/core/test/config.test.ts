@@ -372,8 +372,8 @@ test('login providers: on when their settings are set, all of them required; pas
     (e: unknown) =>
       e instanceof ConfigError &&
       e.problems[0] ===
-        'auth.password-login false needs another way to log in: a login provider (docs/social-login.md) or ' +
-          'auth.email-login.enabled (docs/passwordless.md)',
+        'auth.password-login false needs another way to log in: a login provider (docs/auth/social-login.md) or ' +
+          'auth.email-login.enabled (docs/auth/passwordless.md)',
   );
   // Email login alone is enough.
   const emailOnly = loadConfig({
@@ -385,7 +385,7 @@ test('login providers: on when their settings are set, all of them required; pas
   assert.deepEqual([emailOnly.passwordLogin, emailOnly.emailLogin, emailOnly.emailLoginSignup], [false, true, false]);
 });
 
-test('passkeys (docs/passwordless.md): off when not written; the RP ID is the app host or a parent domain', () => {
+test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is the app host or a parent domain', () => {
   assert.equal(loadConfig(REQUIRED).auth.passkeys, null);
   assert.throws(
     () => loadConfig({ ...REQUIRED, UB_AUTH_PASSKEYS_ENABLED: 'true' }),
@@ -427,7 +427,7 @@ test('passkeys (docs/passwordless.md): off when not written; the RP ID is the ap
   }
 });
 
-test('two-factor (docs/two-factor.md): off when not written; its issuer; the required roles', () => {
+test('two-factor (docs/auth/two-factor.md): off when not written; its issuer; the required roles', () => {
   assert.equal(loadConfig(REQUIRED).auth.twoFactor, null);
   assert.throws(
     () => loadConfig({ ...REQUIRED, UB_AUTH_TWO_FACTOR_ENABLED: 'true' }),
@@ -452,7 +452,7 @@ test('two-factor (docs/two-factor.md): off when not written; its issuer; the req
   );
 });
 
-test('external mode (docs/external-auth.md): its settings required; default mode features off, their settings ignored', () => {
+test('external mode (docs/auth/external-auth.md): its settings required; default mode features off, their settings ignored', () => {
   // Without default mode's settings: external mode doesn't read them (a warning names any given).
   const {
     UB_AUTH_SECRET: _secret,
@@ -484,7 +484,7 @@ test('external mode (docs/external-auth.md): its settings required; default mode
   assert.equal(config.auth.emailLogin, false);
   assert.equal(config.auth.passkeys, null);
   assert.deepEqual(config.warnings, [
-    'external mode (docs/external-auth.md) ignores UB_AUTH_EMAIL_LOGIN_ENABLED, UB_AUTH_PASSKEYS_ENABLED',
+    'external mode (docs/auth/external-auth.md) ignores UB_AUTH_EMAIL_LOGIN_ENABLED, UB_AUTH_PASSKEYS_ENABLED',
   ]);
 
   assert.throws(

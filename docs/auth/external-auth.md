@@ -2,11 +2,11 @@
 
 > Status: **built** (2026-12-06): external mode, step 6 of [better-auth.md](better-auth.md). Tested with Keycloak and with a Unobase app as the login server ([login-server.md](login-server.md)); any OpenID Connect provider works.
 
-See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [realtime.md](realtime.md) · [client.md](client.md)
+See also: [authentication.md](authentication.md) (the default mode) · [social-login.md](social-login.md) (Google, Facebook…: shares the users model) · [realtime.md](../features/realtime.md) · [client.md](../get-started/client.md)
 
 ## The need
 
-A company builds several internal apps with Unobase. Its employees must use **one account for all of them**: log in once and be in every app, and be locked out of all of them when their account is disabled. Each app keeps its own database (one database per project, see [migrations.md](migrations.md)).
+A company builds several internal apps with Unobase. Its employees must use **one account for all of them**: log in once and be in every app, and be locked out of all of them when their account is disabled. Each app keeps its own database (one database per project, see [migrations.md](../database/migrations.md)).
 
 ## The decision
 
@@ -43,7 +43,7 @@ Nothing is stored per request, and no Unobase session exists in this mode: the t
 
 ## The users table: a local copy
 
-`ub_auth.users` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](jobs.md)), `ub_email.send_to_user` finds the address ([email.md](email.md)), SQL can list and join users.
+`ub_auth.users` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](../features/jobs.md)), `ub_email.send_to_user` finds the address ([email.md](../features/email.md)), SQL can list and join users.
 
 It uses the model of [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the accounts they log in with**. A login server's user is a `ub_auth.users` row with one `ub_auth.accounts` row: `provider_id = 'external'`, `account_id` = the token's `sub`.
 
@@ -93,7 +93,7 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 **Back-channel logout: at once.** When the login server knows the app's `/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
 - The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`auth.external.client-id`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
-- It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](client.md)). A token naming only the user ends every token of that user issued before it.
+- It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
 - **Keycloak:** the client's "Backchannel logout URL" (Settings → Logout settings), with "Backchannel logout session required" on, so the token names the session.
@@ -129,7 +129,7 @@ await client.auth.logout();            // logs out of the login server: every ap
 - `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
 - Calls, storage and `client.realtime` don't change.
 
-In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a "Log in" button instead of the forms. A frontend's `config.json` may name its own client: `authClientId` ([deployment.md](deployment.md)).
+In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a "Log in" button instead of the forms. A frontend's `config.json` may name its own client: `authClientId` ([deployment.md](../deploy/README.md)).
 
 ## Development and tests
 

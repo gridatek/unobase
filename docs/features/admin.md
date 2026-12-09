@@ -49,7 +49,7 @@ Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev m
 
 - **The admin backend's settings are the project's,** from its `unobase.yaml`, like a project's backend: its argument names the file, `unobase admin` gives it the project's, `nx serve admin-backend` the demo's. Its port is the local `services.admin`, ending in **08** (10108 for the demo, 10308 for the shop).
 - **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
-- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `app-url`…). No image for now ([deployment.md](deployment.md)).
+- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `app-url`…). No image for now ([deployment.md](../deploy/README.md)).
 - **The page apart:** the admin frontend is built like the project frontends (`nx build admin-frontend`); its `config.json` (`/admin/config.json`) says where the admin backend is.
 - **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs, page included; CI's standalone-project job runs `npx unobase admin` from the packages, as builders get them.
 
@@ -69,7 +69,7 @@ all: it holds no data.
 
 - **For a user of the project with the `admin` role** (decided 2026-12-07), logged in like any user: in the admin
   frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.
-  Give the role like any other ([authentication.md](authentication.md#roles)):
+  Give the role like any other ([authentication.md](../auth/authentication.md#roles)):
   `SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';`
 - **In dev mode, from this machine, without logging in:** requests from a loopback address (`127.0.0.1`, `::1`).
   Dev mode's port may be reachable from the network: from there, the role is needed.

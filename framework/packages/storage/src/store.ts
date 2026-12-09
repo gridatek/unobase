@@ -56,7 +56,7 @@ export class LocalFileStore implements FileStore {
 /**
  * Stores files in S3-compatible storage (Cloudflare R2, AWS S3, RustFS…), with SigV4-signed requests (aws4fetch).
  * Path-style URLs. With `createBucket` (development and CI), the bucket is created on first upload if missing; with
- * `publicRead` too, it gets a policy that lets anyone read its files (the public bucket, docs/storage.md).
+ * `publicRead` too, it gets a policy that lets anyone read its files (the public bucket, docs/features/storage.md).
  */
 export class S3FileStore implements FileStore {
   readonly #client: AwsClient;
@@ -179,7 +179,7 @@ export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
 }
 
 /**
- * The store of public files (docs/storage.md): a bucket browsers read straight from (`UB_STORAGE_S3_PUBLIC_BUCKET`), or the
+ * The store of public files (docs/features/storage.md): a bucket browsers read straight from (`UB_STORAGE_S3_PUBLIC_BUCKET`), or the
  * `public` folder of local storage, which the backend serves at `/storage/public/<id>`.
  */
 export function createPublicFileStore(storage: UnobaseConfig['storage']): FileStore {

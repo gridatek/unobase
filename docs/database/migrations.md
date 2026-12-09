@@ -1,8 +1,8 @@
 # Migrations
 
-> Status: built for local development, CI and tests (`demo` project). In production, a GitHub Actions job runs Flyway before the deploy: the workflow is in the [hosted PostgreSQL guide](guides/hosted-postgres.md#2-migrate-from-github-actions).
+> Status: built for local development, CI and tests (`demo` project). In production, a GitHub Actions job runs Flyway before the deploy: the workflow is in the [hosted PostgreSQL guide](../deploy/hosted-postgres.md#2-migrate-from-github-actions).
 
-See also: [database-structure.md](database-structure.md) (what the `unobase/db/` files contain) · [backend.md](backend.md) · [configuration.md](configuration.md)
+See also: [database-structure.md](database-structure.md) (what the `unobase/db/` files contain) · [backend.md](../get-started/backend.md) · [configuration.md](../get-started/configuration.md)
 
 ## The rule
 
@@ -21,7 +21,7 @@ There is one migration path, and it doesn't depend on the backend's code.
 
 - **One path for all backends.** The same Flyway image, configuration and callbacks run everywhere, so backends can't behave differently.
 - **The app never holds the owner password.** The owner account (which can change the schema) is used only by the migrate step. The running app only gets the limited app login. See [Accounts and credentials](#accounts-and-credentials).
-- **No Java on the production server.** Flyway is written in Java, but it runs on GitHub's machine before the deploy, never on the server you pay for. The server only runs the app, which is what makes the [backend](backend.md) cheap to host.
+- **No Java on the production server.** Flyway is written in Java, but it runs on GitHub's machine before the deploy, never on the server you pay for. The server only runs the app, which is what makes the [backend](../get-started/backend.md) cheap to host.
 - **Faster startup.** Several instances starting at once can never race to migrate.
 
 ## The framework's SQL
@@ -39,7 +39,8 @@ framework/packages/core/sql/
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
 - **Before 1.0, framework migrations are edited in place:** a change to `ub_auth`, `ub_jobs`, … goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`).
 - **From 1.0 on, released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`; it checks nothing while the last tag is `v0.*`).
-- **The project changes the framework through hooks**, SQL functions in `protected` that the framework calls when they exist: `protected.realtime_authorize(channel)` ([realtime.md](realtime.md)), `protected.auth_email(kind, link)` ([authentication.md](authentication.md#email-texts)) and the SQL job handlers `protected.job_<kind>(payload)` ([jobs.md](jobs.md)). Its own tables can reference the framework's (`REFERENCES ub_auth.users`).
+- **No comments in migrations**, the framework's or a project's: a migration runs once, and correcting a comment later would change its checksum, which every database that ran it refuses. What a migration does is explained in these docs. Repeatable files (`R__` functions, policies, seeds, the callbacks) keep their comments: they run again when they change, so a comment can be corrected freely.
+- **The project changes the framework through hooks**, SQL functions in `protected` that the framework calls when they exist: `protected.realtime_authorize(channel)` ([realtime.md](../features/realtime.md)), `protected.auth_email(kind, link)` ([authentication.md](../auth/authentication.md#email-texts)) and the SQL job handlers `protected.job_<kind>(payload)` ([jobs.md](../features/jobs.md)). Its own tables can reference the framework's (`REFERENCES ub_auth.users`).
 
 ## Where Flyway runs
 
@@ -53,9 +54,9 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 
 ### Local and CI: the migrate services
 
-- The framework's `compose.yaml` ([Docker](development-and-testing.md#docker)) has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The `unobase` command gives them where both are: the framework's SQL is `@unobase/core`'s `sql/` (`framework/packages/core/sql` in this repository).
+- The framework's `compose.yaml` ([Docker](../contributing/development-and-testing.md#docker)) has two services on the `flyway/flyway` image, sharing their settings (`x-flyway`): `migrate-framework` (the framework's SQL) and `migrate` (the project's `unobase/db/`, after `migrate-framework` succeeded). Both mount the framework's SQL as `/framework` and `unobase/db/` as `/db`, read-only, with the Flyway configuration from environment variables (`FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_LOCATIONS`, …) built from the project's `.env`. The `unobase` command gives them where both are: the framework's SQL is `@unobase/core`'s `sql/` (`framework/packages/core/sql` in this repository).
 - Each runs `migrate` and exits. The backend starts only after `migrate` succeeds (`depends_on: condition: service_completed_successfully`).
-- `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](configuration.md#dev-mode-and-environment)).
+- `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](../get-started/configuration.md#dev-mode-and-environment)).
 
 ### Without Docker: `unobase migrate --flyway`
 
@@ -79,7 +80,7 @@ push to main → build + tests → flyway migrate (production DB) → deploy the
 
 - **A failed migration stops the deploy**, so the previous version keeps running.
 - The previous version is still running while the migration applies, so **migrations must stay compatible with it**. Add before you remove: add a new column first, and drop the old one in a later release. The same goes for exposed functions: the running version keeps its list of functions (with dev mode off it is read once), so add a new function or new optional arguments rather than renaming a function or its arguments.
-- CI must reach the production database: directly for a hosted PostgreSQL ([the guide](guides/hosted-postgres.md#2-migrate-from-github-actions)), or through an SSH tunnel for a database on a VM.
+- CI must reach the production database: directly for a hosted PostgreSQL ([the guide](../deploy/hosted-postgres.md#2-migrate-from-github-actions)), or through an SSH tunnel for a database on a VM.
 
 ## Flyway configuration
 
@@ -115,7 +116,7 @@ The backend checks at startup, using the app login (read-only), and **refuses to
 | An entry with `success = false` | Failed migration |
 | A `V__` script that changed after it was applied | Edited migration: not allowed |
 
-- **How:** it compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend.md](backend.md#startup-check-rules)). It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
+- **How:** it compares the SQL files with the history tables, using Flyway's checksum (CRC32), computed read-only, with the same rules as Flyway's `validate` (`verifyDatabase`, see [backend.md](../get-started/backend.md#startup-check-rules)). It also refuses to start if a table exists in `public`, in case the migrate step's failure was ignored.
 - The check catches a deploy that skipped the migrate step, or a developer who forgot `unobase migrate`.
 
 ## Accounts and credentials

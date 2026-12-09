@@ -3,7 +3,7 @@ import { createClient } from '@unobase/client';
 import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
-test('the app calls the backend of its config.json (docs/deployment.md)', async ({ page }) => {
+test('the app calls the backend of its config.json (docs/deploy/README.md)', async ({ page }) => {
   // E2E_BACKEND_URL: the backend on another origin (CI's S3 jobs); unset, the page's own origin.
   const expected = process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin;
   const request = page.waitForRequest((r) => new URL(r.url()).pathname === '/auth/me');
@@ -11,7 +11,7 @@ test('the app calls the backend of its config.json (docs/deployment.md)', async 
   expect(new URL((await request).url()).origin).toBe(expected);
 });
 
-test('a profile picture, from upload to the page, read straight from the storage (docs/storage.md)', async ({
+test('a profile picture, from upload to the page, read straight from the storage (docs/features/storage.md)', async ({
   page,
 }) => {
   await page.goto('/');
@@ -105,7 +105,7 @@ test('the project list updates live when a project is created elsewhere', async 
   await elsewhere.auth.login(email, PASSWORD);
   await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
 
-  // No reload: the realtime event (docs/realtime.md) refreshes the list.
+  // No reload: the realtime event (docs/features/realtime.md) refreshes the list.
   await expect(page.getByTestId('projects')).toContainText('Made elsewhere', {
     timeout: 10_000,
   });

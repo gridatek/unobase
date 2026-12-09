@@ -1,5 +1,5 @@
 /**
- * A project's configuration (docs/configuration.md): `unobase.yaml` (or `.yml`), in its Unobase folder, committed. Read
+ * A project's configuration (docs/get-started/configuration.md): `unobase.yaml` (or `.yml`), in its Unobase folder, committed. Read
  * and checked by @unobase/core's settings, as the backend reads it: one block per environment, nothing shared.
  *
  * The backend reads the file itself (createBackend's `config`). The CLI reads it for what it runs on this machine:
@@ -36,7 +36,7 @@ export function configFile(unobase: string): string {
   }
   if (found.length === 0) {
     throw new CliError(
-      `${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/configuration.md). ` +
+      `${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/get-started/configuration.md). ` +
         'A project made before 0.6 has unobase/.env.example instead: unobase init, in another folder, writes the new files to copy from.',
     );
   }
@@ -163,7 +163,7 @@ export function addEnvironment(unobase: string, name: string): string {
     const schema = text.match(/^# yaml-language-server: \$schema=(.*)config\.schema\.json$/m);
     const lines = [
       ...(schema ? [`# yaml-language-server: $schema=${schema[1]}environment.schema.json`] : []),
-      `# The ${name} environment (docs/configuration.md): what differs from unobase.yaml's settings there.`,
+      `# The ${name} environment (docs/get-started/configuration.md): what differs from unobase.yaml's settings there.`,
       `# Its seeds: db/seeds/${name}/.`,
     ];
     writeFileSync(own, lines.join('\n') + '\n', { flag: 'wx' });

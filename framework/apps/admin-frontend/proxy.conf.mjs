@@ -1,5 +1,5 @@
 // The dev server serves the page at http://localhost:10090/admin/ and forwards /admin/api and /auth to the admin
-// backend (docs/admin.md): framework/apps/admin-backend, which `nx serve admin-frontend` starts too, on the demo's
+// backend (docs/features/admin.md): framework/apps/admin-backend, which `nx serve admin-frontend` starts too, on the demo's
 // database at http://localhost:10108. Another one: ADMIN_PORT, e.g. the shop's admin backend
 // (npx unobase admin -C projects/shop) with
 //   ADMIN_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies

@@ -1,5 +1,5 @@
 /**
- * The admin frontend at /admin/ (docs/admin.md): a build's files, from memory; the paths of the app answer index.html;
+ * The admin frontend at /admin/ (docs/features/admin.md): a build's files, from memory; the paths of the app answer index.html;
  * the API is not here.
  */
 import assert from 'node:assert/strict';

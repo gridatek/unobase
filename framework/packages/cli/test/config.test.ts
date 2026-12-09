@@ -120,11 +120,11 @@ test('unobase.yaml changed by commands: a new environment, its comments kept', (
   }
 });
 
-test("the schemas and docs/configuration.md's table: the catalog's, up to date (node tools/config-reference.ts)", () => {
+test("the schemas and docs/get-started/configuration.md's table: the catalog's, up to date (node tools/config-reference.ts)", () => {
   const schema = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, '..', name), 'utf8'));
   assert.deepEqual(schema('config.schema.json'), configSchema());
   assert.deepEqual(schema('environment.schema.json'), environmentSchema());
-  const docs = readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'docs', 'configuration.md'), 'utf8');
+  const docs = readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'docs', 'get-started', 'configuration.md'), 'utf8');
   assert.ok(
     docs.includes(`<!-- settings-table:start -->
 ${settingsTable()}<!-- settings-table:end -->`),

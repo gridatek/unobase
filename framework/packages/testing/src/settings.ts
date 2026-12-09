@@ -1,6 +1,6 @@
 /**
  * What a test backend runs with: every setting a backend requires, as variables. The code has no values of its own
- * (docs/configuration.md), so each test starts from these and changes what it checks.
+ * (docs/get-started/configuration.md), so each test starts from these and changes what it checks.
  */
 export const TEST_SETTINGS: Readonly<Record<string, string>> = {
   UB_APP_URL: 'https://app.example.com',

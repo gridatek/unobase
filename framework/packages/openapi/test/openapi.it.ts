@@ -1,5 +1,5 @@
 /**
- * GET /openapi.json and GET /docs (docs/openapi.md): served in dev mode only, with the demo project's functions
+ * GET /openapi.json and GET /docs (docs/database/openapi.md): served in dev mode only, with the demo project's functions
  * generated from PostgreSQL (framework/packages/openapi/spec/openapi-functions.sql). Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ let db: Database;
 let dev: RunningServer;
 let prod: RunningServer;
 
-/** The demo's own spec (docs/openapi.md, "Custom endpoints"). */
+/** The demo's own spec (docs/database/openapi.md, "Custom endpoints"). */
 const DEMO_SPEC = fileURLToPath(new URL('../../../../projects/demo/backend/openapi.yaml', import.meta.url));
 
 before(async () => {
@@ -31,7 +31,7 @@ before(async () => {
   await db.owner`CREATE FUNCTION public.numbers() RETURNS TABLE (num integer)
     LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
   await db.owner`CREATE FUNCTION public.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
-  // Hints in comments (docs/openapi.md): @not-null and @schema, on a composite type, its columns, and functions.
+  // Hints in comments (docs/database/openapi.md): @not-null and @schema, on a composite type, its columns, and functions.
   await db.owner`CREATE TYPE protected.hinted AS (id uuid, label text, tags jsonb, note text)`;
   await db.owner`COMMENT ON TYPE protected.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
   await db.owner`COMMENT ON COLUMN protected.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
@@ -228,7 +228,7 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
   const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
   const projectRef = { $ref: '#/components/schemas/protected.projects' };
 
-  // hello is answered by code in the demo (docs/architecture.md, "Moving an RPC function to code"): its path is the
+  // hello is answered by code in the demo (docs/contributing/architecture.md, "Moving an RPC function to code"): its path is the
   // project spec's, which replaces the generated one (a SQL function could return null; the code never does).
   assert.deepEqual(result('hello'), { type: 'string' });
   assert.deepEqual(result('delete_project'), { anyOf: [{ type: 'boolean' }, { type: 'null' }] });

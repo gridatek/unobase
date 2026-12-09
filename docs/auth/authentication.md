@@ -2,14 +2,14 @@
 
 > Status: built — email and password, with email verification, password reset and app roles (e.g. `admin`), on [Better Auth](better-auth.md) since 2026-12-06.
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md) · [database-structure.md](database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
+See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md) · [database-structure.md](../database/database-structure.md) · [better-auth.md](better-auth.md) (how it is built on Better Auth) · [social-login.md](social-login.md) (Google, Facebook…) · [passwordless.md](passwordless.md) (email link or code, passkeys: design) · [two-factor.md](two-factor.md) (design) · [external-auth.md](external-auth.md) (accounts in Keycloak, shared by several apps: design)
 
 ## Decisions
 
 - **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login, with the [Better Auth](better-auth.md) library inside it. No external auth service.
 - **Email + password only** for now.
 - **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
-- **The framework owns the auth tables:** they are framework migrations ([migrations.md](migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and changes the emails' text through a hook ([Email texts](#email-texts)).
+- **The framework owns the auth tables:** they are framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and changes the emails' text through a hook ([Email texts](#email-texts)).
 
 ## Auth tables
 
@@ -70,7 +70,7 @@ A request that sends `Authorization: Bearer <token>` the backend refuses (an unk
 
 - **`/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/auth/me` answers 401 anyway.
 - **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). Cookie mode logs in again on the login page.
-- **The client** ([client.md](client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.auth.onLoggedOut`.
+- **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.auth.onLoggedOut`.
 
 ### A user's email address
 
@@ -81,7 +81,7 @@ ub_auth.user_email(user_id)            -- the logged-in user's own address; null
 ub_auth.user_email(user_id, 'admin')   -- anyone's, when the caller has the role admin
 ```
 
-It also answers outside a request (the backend's own account, a [job](jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__1_030_orders.sql`). To send a user an email, `ub_email.send_to_user(user_id, …)` needs no address at all ([email.md](email.md)).
+It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__1_030_orders.sql`). To send a user an email, `ub_email.send_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
 
 ### Request flow
 
@@ -124,7 +124,7 @@ CREATE POLICY own_projects ON protected.projects
 
 | Account | Used for | RLS |
 |---|---|---|
-| **Owner** (e.g. `<project>_owner`) | Flyway migrations only (the migrate step, never the app; see [migrations.md](migrations.md#accounts-and-credentials)) | Bypassed |
+| **Owner** (e.g. `<project>_owner`) | Flyway migrations only (the migrate step, never the app; see [migrations.md](../database/migrations.md#accounts-and-credentials)) | Bypassed |
 | **App login** (e.g. `<project>_app`) | `backend`'s connection pool; can only switch to the roles below | — |
 | **`authenticated`** | Logged-in users | Applies |
 | **`anon`** | Not logged in | Applies |
@@ -154,7 +154,7 @@ CREATE POLICY own_projects ON protected.projects
 
 ## Email verification and password reset
 
-Both are emails with a link to the **frontend**: `app-url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](email.md).
+Both are emails with a link to the **frontend**: `app-url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](../get-started/client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](../features/email.md).
 
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).

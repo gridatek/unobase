@@ -7,7 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
  * - api: HTTP tests of the backend contract.
  * - client: the TypeScript client (framework/packages/client) in Node, token mode, against the same backend.
  * - ui: real browser tests through the Angular app (which uses the client in cookie mode).
- * - external: with E2E_AUTH_MODE=external, instead of the others: the stack in external mode (docs/external-auth.md),
+ * - external: with E2E_AUTH_MODE=external, instead of the others: the stack in external mode (docs/auth/external-auth.md),
  *   Keycloak as its login server, and a second app (E2E_SECOND_APP_URL).
  *
  * The company's apps together (accounts as the login server of the shop) have their own tests: projects/company-e2e.

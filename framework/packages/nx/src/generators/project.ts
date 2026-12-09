@@ -1,5 +1,5 @@
 /**
- * `nx g @unobase/nx:project packages/my-app` (docs/cli.md, "Nx"): a project's unobase/ folder, from the workspace's
+ * `nx g @unobase/nx:project packages/my-app` (docs/get-started/cli.md, "Nx"): a project's unobase/ folder, from the workspace's
  * root. The unobase command makes it: this generator registers the plugin and adds @unobase/cli when they are missing
  * (the init generator), then runs `unobase init` in the folder, once those are written and installed.
  */

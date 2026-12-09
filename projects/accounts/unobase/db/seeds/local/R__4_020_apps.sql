@@ -1,4 +1,4 @@
--- Local only: the company's apps that log in here (docs/login-server.md). Each runs as its own project, on its own
+-- Local only: the company's apps that log in here (docs/auth/login-server.md). Each runs as its own project, on its own
 -- port block: the shop is projects/shop (frontend 10300, backend 10301, its API the audience).
 -- Its backend hears at once when a session ends here (back-channel logout), at its local address.
 SELECT ub_auth.register_client(
@@ -27,7 +27,7 @@ SELECT ub_auth.register_client(
 SELECT ub_auth.grant_role(id, 'agent', 'helpdesk') FROM ub_auth.users WHERE email = 'admin@accounts.localhost';
 
 -- An app of another company: the partner, projects/partner (frontend 10500, backend 10501). Not trusted: each user
--- allows it first, on the consent page here, and can take that back (docs/login-server.md). No back-channel logout:
+-- allows it first, on the consent page here, and can take that back (docs/auth/login-server.md). No back-channel logout:
 -- another company's app may not offer one.
 SELECT ub_auth.register_client(
     'partner',

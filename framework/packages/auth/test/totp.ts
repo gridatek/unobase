@@ -1,5 +1,5 @@
 /**
- * Authenticator app codes for the tests (docs/two-factor.md): TOTP, RFC 6238, as Google Authenticator computes them
+ * Authenticator app codes for the tests (docs/auth/two-factor.md): TOTP, RFC 6238, as Google Authenticator computes them
  * from the secret of an `otpauth://` URL. 6 digits, 30-second steps.
  */
 import { createHmac } from 'node:crypto';

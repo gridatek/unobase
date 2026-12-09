@@ -6,7 +6,7 @@ import { Api, User, Wish } from './api';
 /**
  * Partner Rewards, an app of another company: "Log in with your company account". Registered on the company's login
  * server (projects/accounts) as not trusted, so each user allows it first, on the consent page there, and can take that
- * back on their account page (docs/login-server.md, "Apps of other companies"). It gets the user's address, and none of
+ * back on their account page (docs/auth/login-server.md, "Apps of other companies"). It gets the user's address, and none of
  * the company's roles: roles are given per app.
  */
 @Component({

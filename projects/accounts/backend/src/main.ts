@@ -1,6 +1,6 @@
 /**
  * The accounts backend: Hono, with the Unobase pieces it uses, plus the project's own routes
- * (docs/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<piece>: add or remove one
+ * (docs/get-started/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<piece>: add or remove one
  * here and in package.json. Run: npx nx dev accounts-backend (unobase up, then this backend in dev mode)
  */
 import { resolve } from 'node:path';
@@ -18,11 +18,11 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  // The project's configuration (docs/configuration.md): unobase.yaml, with what the environment UB_ENV names (local
+  // The project's configuration (docs/get-started/configuration.md): unobase.yaml, with what the environment UB_ENV names (local
   // by default) changes; ${…} from the environment.
   config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
   defaults: {
-    // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
+    // This backend's own endpoints, described in its spec (docs/database/openapi.md, "Custom endpoints").
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
@@ -30,11 +30,11 @@ const backend = await createBackend({
 });
 
 // The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
-// ../openapi.yaml (docs/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/hono:
+// ../openapi.yaml (docs/database/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/hono:
 //   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
 const app = new Hono();
 app.use(unobase(backend));
 
-// Job handlers (docs/jobs.md): backend.jobs!.handle('kind', async (job) => { … });
+// Job handlers (docs/features/jobs.md): backend.jobs!.handle('kind', async (job) => { … });
 
 await serve(app, backend);

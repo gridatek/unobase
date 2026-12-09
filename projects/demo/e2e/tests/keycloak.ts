@@ -1,5 +1,5 @@
 /**
- * Keycloak, the demo's login provider (docs/social-login.md, `unobase compose --profile keycloak`): its users, created
+ * Keycloak, the demo's login provider (docs/auth/social-login.md, `unobase compose --profile keycloak`): its users, created
  * through its admin API. Set E2E_KEYCLOAK_URL (CI: http://localhost:10107); without it, the provider tests are skipped.
  */
 import { expect, type Page } from '@playwright/test';

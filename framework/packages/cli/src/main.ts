@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The unobase command (docs/cli.md). Run it in a project folder, or pass --project <folder>.
+ * The unobase command (docs/get-started/cli.md). Run it in a project folder, or pass --project <folder>.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -20,7 +20,7 @@ Start (in your repository, as supabase init):
   init [--name <name>] [--base-port <port>]
                         unobase/: unobase.yaml (the configuration), unobase-local.yaml (this machine's, with free
                         ports, or --base-port <port>, e.g. 10700) and db/ (the SQL). The backend and the frontend are
-                        yours: the backend uses the @unobase packages (docs/backend.md).
+                        yours: the backend uses the @unobase packages (docs/get-started/backend.md).
 
 Run a project (in its folder, or with --project <folder>):
   up                    Start PostgreSQL, storage and Mailpit, then migrate (your backend runs on its own)
@@ -140,7 +140,7 @@ async function main(argv: string[]): Promise<number> {
         console.log(`  ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])}`);
       }
       console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
-      console.log('  then your backend, with @unobase/core and the pieces it needs (docs/backend.md)');
+      console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');
       if (nxWithoutPlugin(process.cwd())) {
         console.log(
           `  ${unobaseCommand(pm).replace(/unobase$/, 'nx')} add @unobase/nx   # Nx: unobase/ an Nx project, its targets the commands`,
@@ -157,7 +157,7 @@ async function main(argv: string[]): Promise<number> {
       console.log(`Created ${path}`);
       return 0;
     }
-    // 0.5's: the backend is the builder's now (docs/backend.md).
+    // 0.5's: the backend is the builder's now (docs/get-started/backend.md).
     case 'create':
       throw new CliError('unobase create is unobase init now: run it in your repository, it makes unobase/ only.');
     case 'dev':

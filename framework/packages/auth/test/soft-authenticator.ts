@@ -1,5 +1,5 @@
 /**
- * A software passkey authenticator for the tests (docs/passwordless.md, "Tests"): a real P-256 key making real WebAuthn
+ * A software passkey authenticator for the tests (docs/auth/passwordless.md, "Tests"): a real P-256 key making real WebAuthn
  * answers, as the browser's `PublicKeyCredential.toJSON()` gives them. Attestation "none". Each option bends one rule,
  * so the tests can check the backend refuses it: another origin or RP ID, no user verification, a counter going back.
  */

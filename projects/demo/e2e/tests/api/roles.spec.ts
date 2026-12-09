@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { anonymousClient, PASSWORD, signup } from '../helpers';
 
 /**
- * App roles (docs/authentication.md, "Roles"): given from SQL only. The demo's local seed makes
+ * App roles (docs/auth/authentication.md, "Roles"): given from SQL only. The demo's local seed makes
  * admin@demo.localhost an admin (db/seeds/local/R__4_010_admin.sql); admin_overview is for admins only.
  */
 const ADMIN = 'admin@demo.localhost';

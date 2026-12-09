@@ -3,13 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 /**
- * The project's own spec (docs/openapi.md, "Custom endpoints"): the backend's `openapi.yaml` (`UB_OPENAPI_FILE`),
+ * The project's own spec (docs/database/openapi.md, "Custom endpoints"): the backend's `openapi.yaml` (`UB_OPENAPI_FILE`),
  * written by hand, describing its routes. Checked when the backend starts and merged into `/openapi.json`, with the
  * rules below.
  */
 
 /**
- * `/rpc/<name>`: an RPC function moved to the backend's code (docs/architecture.md, "Where the logic lives"). The only
+ * `/rpc/<name>`: an RPC function moved to the backend's code (docs/contributing/architecture.md, "Where the logic lives"). The only
  * framework path a project's spec can describe: its route replaces the SQL function of that name.
  */
 const RPC_OVERRIDE = /^\/rpc\/([a-z_][a-z0-9_]*)$/;
@@ -179,7 +179,7 @@ function shape(path: string): string {
 }
 
 /**
- * Warnings (dev mode, docs/openapi.md): routes of the project that the spec doesn't describe, and operations of the
+ * Warnings (dev mode, docs/database/openapi.md): routes of the project that the spec doesn't describe, and operations of the
  * spec without a route. `routes` are the app's routes; the framework's own paths are left out.
  */
 export function compareRoutes(project: ProjectSpec | null, routes: { method: string; path: string }[]): string[] {

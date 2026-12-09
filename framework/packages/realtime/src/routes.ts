@@ -27,7 +27,7 @@ export interface RealtimeTiming {
 }
 
 /**
- * `GET /realtime/events`: stored events over Server-Sent Events, docs/realtime.md.
+ * `GET /realtime/events`: stored events over Server-Sent Events, docs/features/realtime.md.
  * Login required; `?channels=user,project:42` (default `user`); `Last-Event-ID` resumes.
  */
 export function realtimeRoutes(
@@ -112,7 +112,7 @@ export function realtimeRoutes(
       stream.onAbort(close);
       const heartbeat = setInterval(() => write(() => stream.write(': ping\n\n')), heartbeatMs);
       // Still logged in, and still allowed on every channel? Otherwise close: the reconnect gets 401 or 403. In external
-      // mode, the access token expires: the client reconnects with its new one (docs/external-auth.md).
+      // mode, the access token expires: the client reconnects with its new one (docs/auth/external-auth.md).
       const checkNow = () => {
         void (async () => {
           const current = await sessions.session(token);

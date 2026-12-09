@@ -1,4 +1,4 @@
--- The exposed SQL functions as OpenAPI 3.1 (docs/openapi.md), for GET /openapi.json in dev mode.
+-- The exposed SQL functions as OpenAPI 3.1 (docs/database/openapi.md), for GET /openapi.json in dev mode.
 -- Every backend runs this same query, so they all serve the same document.
 --
 -- One parameter, $1: a JSON array of the names of the exposed functions (the backend's function registry decides
@@ -13,7 +13,7 @@
 -- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
 -- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
 --
--- Hints in comments (docs/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
+-- Hints in comments (docs/database/openapi.md, "Hints"), each on a line of its own, removed from the descriptions:
 --   @not-null [a, b]  on a composite type (or table): every field, or those, is never null. On a function: its
 --                     RETURNS TABLE columns.
 --   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a

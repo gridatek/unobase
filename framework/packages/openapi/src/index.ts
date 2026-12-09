@@ -1,4 +1,4 @@
-/** @unobase/openapi: `/openapi.json`, `/docs` and the TypeScript types of the API (docs/openapi.md). */
+/** @unobase/openapi: `/openapi.json`, `/docs` and the TypeScript types of the API (docs/database/openapi.md). */
 export { openapi } from './piece.ts';
 export {
   compareRoutes,

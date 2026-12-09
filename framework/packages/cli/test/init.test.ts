@@ -57,7 +57,7 @@ test('init in the repository: unobase/ only, with its own db/, the next port blo
     'unobase.yaml',
   ]);
 
-  // The framework's SQL is not copied (it comes with the framework, docs/migrations.md): db/ starts with a hook.
+  // The framework's SQL is not copied (it comes with the framework, docs/database/migrations.md): db/ starts with a hook.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/callbacks')));
   assert.ok(existsSync(join(root, 'projects/shop/unobase/db/migrations/.gitkeep')));
   assert.match(

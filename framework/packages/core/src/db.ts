@@ -9,17 +9,17 @@ export type TransactionSql = postgres.TransactionSql;
  * Runs database work with the right identity.
  *
  * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE authenticated|anon` and `app.user_id` set,
- *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/two-factor.md).
+ *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/auth/two-factor.md).
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
  *
  * Settings are transaction-local: they are wiped at commit or rollback, before the connection returns to the pool.
  */
 /** What SQL knows of the request's session, besides its user. */
 export interface AsUserOptions {
-  /** The session passed a second step, for `ub_auth.two_factor()` (docs/two-factor.md). */
+  /** The session passed a second step, for `ub_auth.two_factor()` (docs/auth/two-factor.md). */
   twoFactor?: boolean;
   /**
-   * External mode (docs/external-auth.md): the token's roles, for `ub_auth.has_role()` and `ub_auth.roles()`
+   * External mode (docs/auth/external-auth.md): the token's roles, for `ub_auth.has_role()` and `ub_auth.roles()`
    * (`app.roles`, a JSON array). Null or absent: the roles of `ub_auth.user_roles`.
    */
   roles?: readonly string[] | null;

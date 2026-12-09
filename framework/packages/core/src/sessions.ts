@@ -3,10 +3,10 @@ import type { CurrentUser } from './context.ts';
 /** A request's session: its user, and what SQL needs to know about it. */
 export interface FoundSession {
   user: CurrentUser;
-  /** The session passed a second step: a two-factor code or a passkey login (docs/two-factor.md). */
+  /** The session passed a second step: a two-factor code or a passkey login (docs/auth/two-factor.md). */
   twoFactor: boolean;
   /**
-   * External mode (docs/external-auth.md): the roles of the token, which SQL reads instead of `ub_auth.user_roles`.
+   * External mode (docs/auth/external-auth.md): the roles of the token, which SQL reads instead of `ub_auth.user_roles`.
    * Null in default mode.
    */
   tokenRoles: string[] | null;

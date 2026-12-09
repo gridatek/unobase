@@ -2,7 +2,7 @@
 
 > Status: built — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither (decided 2026-12-08). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
 
-See also: [development-and-testing.md](development-and-testing.md) · [migrations.md](migrations.md) · [database-structure.md](database-structure.md)
+See also: [development-and-testing.md](../contributing/development-and-testing.md) · [migrations.md](../database/migrations.md) · [database-structure.md](../database/database-structure.md)
 
 ## Decisions
 
@@ -28,7 +28,7 @@ What `unobase/` gets:
 | What | Contents |
 |---|---|
 | `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--base-port <port>` to choose their block, e.g. 10700; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`) |
-| `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](migrations.md#the-frameworks-sql)) |
+| `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](../database/migrations.md#the-frameworks-sql)) |
 
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
 - **Nothing else of yours changes:** no `package.json`, workspaces or catalog written. A folder with a Unobase folder already is refused.
@@ -45,15 +45,15 @@ Tested as builders get it by [unobase-tests](https://github.com/klagrida/unobase
 | Command | What it does |
 |---|---|
 | `unobase up` | Starts the development services (every service without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
-| `unobase migrate [--flyway]` | Applies the framework's SQL, then `unobase/db/`, to the database (Flyway, [migrations.md](migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](migrations.md#without-docker-unobase-migrate---flyway)) |
-| `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at `http://localhost:<services.admin>/admin/` ([admin.md](admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
-| `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions, from the local database, and of your backend's endpoints, from its `openapi.yaml` (`--endpoints <Type> --spec <file>`) ([openapi.md](openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
+| `unobase migrate [--flyway]` | Applies the framework's SQL, then `unobase/db/`, to the database (Flyway, [migrations.md](../database/migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](../database/migrations.md#without-docker-unobase-migrate---flyway)) |
+| `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at `http://localhost:<services.admin>/admin/` ([admin.md](../features/admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
+| `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions, from the local database, and of your backend's endpoints, from its `openapi.yaml` (`--endpoints <Type> --spec <file>`) ([openapi.md](../database/openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
 | `unobase config [--env <name>] [--format text\|json]` | Shows an environment's settings as the backend reads them (`local` by default), and the variables its deployment provides; refuses when something it requires is missing ([configuration.md](configuration.md#who-reads-it)) |
 | `unobase down` | Stops everything; the data stays |
 | `unobase db-reset` | Stops everything and **deletes the data** (the database and storage volumes) |
 | `unobase compose <arguments>` | Any Docker Compose command on the project's services: `unobase compose logs postgres`, `unobase compose ps`, `unobase compose --profile keycloak up -d` |
 
-- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its local settings and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own.
+- **The services are the framework's:** `compose.yaml` comes with `@unobase/cli` and is updated with it, never copied into a project ([Docker](../contributing/development-and-testing.md#docker)). The commands run it with the project's name, its `unobase/` folder, its local settings and its SQL; the project's own `unobase/compose.yaml` (and `compose.override.yaml`), when there, on top. Only services: never the project's backends and frontends, which run on their own.
 - **Your backend runs on its own**, in dev mode on your machine (`UB_DEV_MODE=true`): it reads the project's settings itself, its `local` environment ([configuration.md](configuration.md#who-reads-it)). `admin` runs the admin backend the same way, the project's `unobase.yaml` as its argument.
 
 ## Nx
@@ -121,11 +121,11 @@ npx turbo run unobase:up --filter=my-app    # from the root
 
 ## Creating SQL files
 
-Each command creates a file with the next number ([database-structure.md](database-structure.md), "Naming") and a starting content to fill in. Names are turned into snake_case (`"Add invoices"` → `add_invoices`).
+Each command creates a file with the next number ([database-structure.md](../database/database-structure.md), "Naming") and what to start from. A migration holds only SQL, no comments: it runs once, and correcting a comment later would change its checksum, which every database that ran it refuses. Repeatable files (functions, policies, seeds) run again when they change, so their comments can be corrected freely. Names are turned into snake_case (`"Add invoices"` → `add_invoices`).
 
 | Command | File |
 |---|---|
-| `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql` |
+| `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql` (empty): runs once, never edited once applied ([migrations.md](../database/migrations.md)) |
 | `unobase new function <name>` | `unobase/db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
 | `unobase new policy <name>` | `unobase/db/policies/R__2_<next>_<name>.sql`, an example policy in comments |
 | `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`) |
@@ -182,7 +182,7 @@ node tools/stage-packages.ts --pack    # dist-packages/<package> and their .tgz 
 ```
 
 - **Tested before every release:** CI's standalone-project job publishes the staged packages to a local registry (Verdaccio), makes a builder's repository outside this one (the packages from the registry, `unobase init`, a Hono backend as [backend.md](backend.md#your-backend) shows it), starts its services and its backend, and uses it.
-- **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/packages/core/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](migrations.md#the-frameworks-sql)).
+- **Released framework migrations stay as they are, from 1.0 on:** CI fails when a file of `framework/packages/core/sql/migrations` in the last release tag was changed since (`tools/check-framework-migrations.ts`); a change is then a new migration. Before 1.0 they are edited in place ([migrations.md](../database/migrations.md#the-frameworks-sql)).
 - **Releasing:** set the version in every package's `package.json` (`framework/packages/<package>`, the client included, and `framework/apps/admin-backend`: `tools/stage-packages.ts` refuses different ones), then push the tag `v<version>`: `.github/workflows/publish-packages.yml` checks, builds, smoke-tests and publishes them, with provenance. Or run it by hand (Actions → Publish the packages → Run workflow), on `main`'s versions: a version already on npm is skipped, so it publishes only what is missing.
 - **Test versions:** to try a change as builders get it before releasing it, publish every package at a prerelease version from its branch, with no commit: `gh workflow run publish-packages.yml --ref <branch> -f version=0.4.0-test.1` (then `test.2`, `test.3`…; a version is published once). It goes under the npm tag `test`, never `latest`: `npm install @unobase/cli` doesn't get it, `@unobase/cli@test` does. The [unobase-tests](https://github.com/klagrida/unobase-tests) run it by hand with the version `test`. From a branch, the release refuses to run without a test version.
 - **Authentication:** the `NPM_TOKEN` secret of the repository, an npm access token (granular, read and write on the `@unobase` scope, allowed to publish without two-factor), with provenance (the packages say which workflow run built them). Set it with `gh secret set NPM_TOKEN`; renew it before it expires. A version already on npm is skipped: a release that failed half way runs again.

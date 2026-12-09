@@ -1,10 +1,10 @@
 # Guide: the backend on an Oracle Cloud VM
 
-> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
+> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../contributing/development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
 
-> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](../deployment.md#guides)). One VM on Oracle Cloud's free tier runs the backend's Docker image; a Cloudflare Tunnel gives it HTTPS without opening a port.
+> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](README.md#guides)). One VM on Oracle Cloud's free tier runs the backend's Docker image; a Cloudflare Tunnel gives it HTTPS without opening a port.
 
-See also: [hosted-postgres.md](hosted-postgres.md) · [frontend-cloudflare.md](frontend-cloudflare.md) · [configuration.md](../configuration.md) · [backend.md](../backend.md)
+See also: [hosted-postgres.md](hosted-postgres.md) · [frontend-cloudflare.md](frontend-cloudflare.md) · [configuration.md](../get-started/configuration.md) · [backend.md](../get-started/backend.md)
 
 ```text
 GitHub Actions ── build the image (Arm) ──> ghcr.io
@@ -37,8 +37,8 @@ The domain is on Cloudflare (the frontend is too: [frontend-cloudflare.md](front
 
 Through Cloudflare:
 
-- **Live channels and events work:** WebSockets pass through the tunnel, and both channels send something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../realtime.md)).
-- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `storage.max-file-size-mb` at 100 or less ([storage.md](../storage.md#limits)).
+- **Live channels and events work:** WebSockets pass through the tunnel, and both channels send something every 25 seconds, under Cloudflare's 100-second idle limit ([realtime.md](../features/realtime.md)).
+- **Uploads:** Cloudflare refuses request bodies over 100 MB on its Free plan: keep `storage.max-file-size-mb` at 100 or less ([storage.md](../features/storage.md#limits)).
 
 **Without Cloudflare:** Caddy in front of the backend gets a certificate by itself. Then open ports 80 and 443 twice: in the VCN's security list, and on the VM, whose Ubuntu image blocks them with iptables.
 
@@ -69,7 +69,7 @@ volumes:
 
 `/opt/myapp/.env`: only `TUNNEL_TOKEN=<the tunnel's token>`.
 
-The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../configuration.md)), committed and part of the image; what this server provides comes as `${NAME}`:
+The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.md](../get-started/configuration.md)), committed and part of the image; what this server provides comes as `${NAME}`:
 
 ```yaml
 # unobase/unobase.yaml
@@ -123,7 +123,7 @@ MYAPP_SMTP_USERNAME=...
 MYAPP_SMTP_PASSWORD=...
 ```
 
-- **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](../deployment.md#b-the-api-on-its-own-origin)).
+- **Same site:** `app.example.com` and `api.example.com` are subdomains of one domain, so the session cookie works across them ([deployment.md](README.md#b-the-api-on-its-own-origin)).
 - **R2:** an API token with read and write rights on both buckets; the public bucket gets a custom domain such as `files.example.com`, the frontend's `storageUrl` ([storage-r2.md](storage-r2.md)).
 - **Email:** Oracle Cloud blocks outgoing port 25; providers take 587 (`starttls`) or 465 (`tls`). Setting up the provider and the sending domain: [email-provider.md](email-provider.md).
 - **Dev mode is off** in the image (`UB_DEV_MODE=false`): no API docs, secure cookie, no internals in errors.
@@ -176,7 +176,7 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
 
 - **The Dockerfile** is the backend's own (`backend/Dockerfile`), built from the project's folder. Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend/Dockerfile`.
 - **`--wait`** waits for the image's health check (`/actuator/health`): a backend that refuses to start, for example because the database isn't migrated, fails the job.
-- **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../realtime.md)).
+- **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../features/realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
 
 ## 5. Check

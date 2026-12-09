@@ -39,7 +39,7 @@ export interface Backend {
 }
 
 /**
- * A part of the backend in its own package (docs/architecture.md, "The backend"): `auth()`, `rpc()`, `storage()`…
+ * A part of the backend in its own package (docs/contributing/architecture.md, "The backend"): `auth()`, `rpc()`, `storage()`…
  * Every hook is optional; they run in the list's order (`stop` in reverse), each phase for every piece before the next.
  */
 export interface Piece {
@@ -101,7 +101,7 @@ const NO_SESSIONS: Sessions = { session: async () => null };
 
 export interface BackendOptions {
   /**
-   * The project's unobase.yaml (docs/configuration.md): the app's settings, with what the environment UB_ENV names
+   * The project's unobase.yaml (docs/get-started/configuration.md): the app's settings, with what the environment UB_ENV names
    * (local by default) changes, `${…}` taken from the environment variables. The settings come from the files only.
    */
   config?: string;
@@ -148,7 +148,7 @@ export interface ServeOptions {
 /**
  * A backend not yet served: the pieces are set up and its routes ready. An adapter answers requests with
  * {@link Unobase.handle} and serves it with {@link Unobase.serve}: `serve(app, backend)` of `@unobase/hono`,
- * `@unobase/express` or `@unobase/fastify` (docs/backend.md).
+ * `@unobase/express` or `@unobase/fastify` (docs/get-started/backend.md).
  */
 export interface Unobase extends Backend {
   /**
@@ -171,7 +171,7 @@ export interface RunningBackend extends Backend {
 
 /**
  * Creates a Unobase backend with its pieces: reads the configuration, checks the database is up to date (it never
- * migrates, see docs/migrations.md), sets the pieces up. Rejects if the check or a piece fails. Then an adapter serves
+ * migrates, see docs/database/migrations.md), sets the pieces up. Rejects if the check or a piece fails. Then an adapter serves
  * it with the project's app.
  */
 export async function createBackend(options: BackendOptions = {}): Promise<Unobase> {
@@ -317,7 +317,7 @@ function buildApp(backend: Backend, pieces: readonly Piece[]): void {
   const { app, config, db } = backend;
 
   for (const piece of pieces) piece.first?.(backend);
-  // Frontends on another origin (docs/deployment.md): before the login check, which preflight requests can't pass.
+  // Frontends on another origin (docs/deploy/README.md): before the login check, which preflight requests can't pass.
   if (config.cors.origins.length > 0) {
     app.use(cors(config.cors.origins));
   }
@@ -326,7 +326,7 @@ function buildApp(backend: Backend, pieces: readonly Piece[]): void {
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use(async (c, next) => {
     const session = await backend.sessions.session(readToken(c, config.auth.cookieName));
-    // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/authentication.md) is a 401,
+    // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/auth/authentication.md) is a 401,
     // not an anonymous call, so the client knows it was logged out. Not where a piece allows it (logging in again,
     // public files); nor for a stale cookie, which browsers keep sending: that one stays anonymous.
     if (!session && hasBearer(c) && !pieces.some((piece) => piece.allowsRefusedToken?.(c.req.path))) {

@@ -1,4 +1,4 @@
--- For the project's functions that keep a file id, e.g. a profile picture (docs/storage.md): request roles can't
+-- For the project's functions that keep a file id, e.g. a profile picture (docs/features/storage.md): request roles can't
 -- read ub_storage.files, so they check through these functions. SECURITY DEFINER, and they answer only what is needed.
 CREATE OR REPLACE FUNCTION ub_storage.is_my_public_file(file_id uuid)
 RETURNS boolean

@@ -5,7 +5,7 @@ import { compareRoutes, loadProjectSpec } from './project.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
- * The openapi piece (docs/openapi.md): the project's spec checked at startup, and in dev mode `/openapi.json` and
+ * The openapi piece (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/openapi.json` and
  * `/docs`, with the SQL functions of the rpc piece.
  */
 export function openapi(): Piece {

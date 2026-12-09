@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { signup } from '../helpers';
 
 /**
- * Background jobs (docs/jobs.md): creating a project enqueues summarize_project, a SQL handler run by the backend
+ * Background jobs (docs/features/jobs.md): creating a project enqueues summarize_project, a SQL handler run by the backend
  * after the request, as the project's owner. The code handler (announce_project) logs a line, checked by CI.
  */
 

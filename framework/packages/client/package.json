@@ -10,7 +10,7 @@
     "client",
     "fetch"
   ],
-  "homepage": "https://github.com/klagrida/unobase/blob/main/docs/client.md",
+  "homepage": "https://github.com/klagrida/unobase/blob/main/docs/get-started/client.md",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/klagrida/unobase.git",

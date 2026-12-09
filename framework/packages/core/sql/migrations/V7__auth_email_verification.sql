@@ -1,9 +1,3 @@
--- Email verification, password reset, rate limits, passkeys, two-factor and the login server (framework migration: never
--- edited once released, see docs/migrations.md). See docs/authentication.md. Better Auth's tables (docs/better-auth.md), with our names.
-
--- One-time links sent by email, with an expiry. The verification link's token is stored as its SHA-256
--- (identifier 'verify-email:<sha256>', value {"userId", "email"}); the reset link's as Better Auth stores it
--- (identifier 'reset-password:<token>', value the user id).
 CREATE TABLE ub_auth.verifications (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     identifier text        NOT NULL,
@@ -15,7 +9,6 @@ CREATE TABLE ub_auth.verifications (
 
 CREATE INDEX verifications_identifier_idx ON ub_auth.verifications (identifier);
 
--- Better Auth's rate limits, in the database so they hold across backend instances.
 CREATE TABLE ub_auth.rate_limits (
     id           uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
     key          text    NOT NULL UNIQUE,
@@ -23,8 +16,6 @@ CREATE TABLE ub_auth.rate_limits (
     last_request bigint  NOT NULL
 );
 
--- Passkeys (docs/passwordless.md): a user's WebAuthn public keys, Better Auth's passkey table with our names. The
--- private key stays on the device. counter: the signature counter the device sent last (0: synced passkeys).
 CREATE TABLE ub_auth.passkeys (
     id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id       uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
@@ -42,9 +33,6 @@ CREATE TABLE ub_auth.passkeys (
 
 CREATE INDEX passkeys_user_id_idx ON ub_auth.passkeys (user_id);
 
--- Two-factor authentication (docs/two-factor.md): Better Auth's table with our names. One row per user; verified false
--- while being set up. The authenticator app's secret and the recovery codes are encrypted with UB_AUTH_SECRET. Failed
--- codes count toward a lock of the account's second step.
 CREATE TABLE ub_auth.two_factors (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id                   uuid        NOT NULL UNIQUE REFERENCES ub_auth.users (id) ON DELETE CASCADE,
@@ -55,11 +43,6 @@ CREATE TABLE ub_auth.two_factors (
     locked_until              timestamptz
 );
 
--- The login server (docs/login-server.md): this app signs tokens for the company's other apps, with Better Auth's
--- oauth-provider and jwt plugins. Their tables, with our names. Arrays are jsonb, as Better Auth stores them.
-
--- The keys tokens are signed with (jwt plugin). The private key is encrypted with UB_AUTH_SECRET; the public keys are
--- served at /auth/jwks.
 CREATE TABLE ub_auth.jwks (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     public_key  text        NOT NULL,
@@ -70,8 +53,6 @@ CREATE TABLE ub_auth.jwks (
     expires_at  timestamptz
 );
 
--- The apps that log in here, registered from SQL with ub_auth.register_client(). Public clients (no secret), PKCE,
--- trusted (no consent page).
 CREATE TABLE ub_auth.oauth_clients (
     id                                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id                           text        NOT NULL UNIQUE,
@@ -113,7 +94,6 @@ CREATE TABLE ub_auth.oauth_clients (
 
 CREATE INDEX oauth_clients_user_id_idx ON ub_auth.oauth_clients (user_id);
 
--- The APIs tokens are made for (their audience, the `resource` an app asks for): one per app's backend.
 CREATE TABLE ub_auth.oauth_resources (
     id                               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     identifier                       text        NOT NULL UNIQUE,
@@ -132,7 +112,6 @@ CREATE TABLE ub_auth.oauth_resources (
     updated_at                       timestamptz DEFAULT now()
 );
 
--- Which app may ask for which API's tokens.
 CREATE TABLE ub_auth.oauth_client_resources (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id   text        NOT NULL REFERENCES ub_auth.oauth_clients (client_id) ON DELETE CASCADE,
@@ -144,8 +123,6 @@ CREATE TABLE ub_auth.oauth_client_resources (
 
 CREATE INDEX oauth_client_resources_resource_id_idx ON ub_auth.oauth_client_resources (resource_id);
 
--- Refresh tokens, stored hashed. Gone with the login server's session (ON DELETE CASCADE, where Better Auth would keep
--- them): logging out there, by any way, logs the user out of every app at its next refresh.
 CREATE TABLE ub_auth.oauth_refresh_tokens (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     token                     text        NOT NULL UNIQUE,
@@ -172,8 +149,6 @@ CREATE INDEX oauth_refresh_tokens_session_id_idx ON ub_auth.oauth_refresh_tokens
 CREATE INDEX oauth_refresh_tokens_user_id_idx ON ub_auth.oauth_refresh_tokens (user_id);
 CREATE INDEX oauth_refresh_tokens_authorization_code_id_idx ON ub_auth.oauth_refresh_tokens (authorization_code_id);
 
--- Opaque access tokens, stored hashed: only for a token asked without an API (`resource`). The apps' tokens are JWTs,
--- never stored.
 CREATE TABLE ub_auth.oauth_access_tokens (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     token                     text        UNIQUE,
@@ -198,7 +173,6 @@ CREATE INDEX oauth_access_tokens_user_id_idx ON ub_auth.oauth_access_tokens (use
 CREATE INDEX oauth_access_tokens_authorization_code_id_idx ON ub_auth.oauth_access_tokens (authorization_code_id);
 CREATE INDEX oauth_access_tokens_refresh_id_idx ON ub_auth.oauth_access_tokens (refresh_id);
 
--- Consents given to apps. Unused while every app is trusted (skip_consent), kept for Better Auth.
 CREATE TABLE ub_auth.oauth_consents (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id                 text        NOT NULL REFERENCES ub_auth.oauth_clients (client_id) ON DELETE CASCADE,
@@ -214,15 +188,11 @@ CREATE TABLE ub_auth.oauth_consents (
 CREATE INDEX oauth_consents_client_id_idx ON ub_auth.oauth_consents (client_id);
 CREATE INDEX oauth_consents_user_id_idx ON ub_auth.oauth_consents (user_id);
 
--- Client assertions already used (private_key_jwt clients, against replays). Unused by public clients.
 CREATE TABLE ub_auth.oauth_client_assertions (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     expires_at timestamptz NOT NULL
 );
 
--- External mode (docs/external-auth.md): the login server's sessions that ended, told by back-channel logout. Tokens of
--- such a session (`sid`), or of a user (`subject`, the token's `sub`) issued before `ended_at`, are refused until
--- `expires_at`, by then expired themselves.
 CREATE TABLE ub_auth.ended_sessions (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     sid        text,

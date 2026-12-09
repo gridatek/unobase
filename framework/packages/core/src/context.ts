@@ -6,11 +6,11 @@ import type { RequestState } from './http/context.ts';
 export interface CurrentUser {
   id: string;
   email: string;
-  /** The user confirmed their email address (docs/authentication.md). */
+  /** The user confirmed their email address (docs/auth/authentication.md). */
   emailVerified: boolean;
-  /** The user's app roles (ub_auth.user_roles, e.g. `admin`), sorted. Given from SQL only (docs/authentication.md). */
+  /** The user's app roles (ub_auth.user_roles, e.g. `admin`), sorted. Given from SQL only (docs/auth/authentication.md). */
   roles: string[];
-  /** Two-factor authentication is on for the account: logins ask for a code (docs/two-factor.md). */
+  /** Two-factor authentication is on for the account: logins ask for a code (docs/auth/two-factor.md). */
   twoFactor: boolean;
 }
 
@@ -35,7 +35,7 @@ export function requireUser(state: RequestState): CurrentUser {
 
 /**
  * The logged-in user if they have this role: else a 401 `unauthorized` (not logged in) or 403 `forbidden` error. For
- * project routes, like `ub_auth.has_role()` in SQL (docs/authentication.md, "Roles").
+ * project routes, like `ub_auth.has_role()` in SQL (docs/auth/authentication.md, "Roles").
  */
 export function requireRole(state: RequestState, role: string): CurrentUser {
   const user = requireUser(state);

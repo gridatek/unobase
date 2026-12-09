@@ -1,4 +1,4 @@
--- Sending email from SQL (docs/email.md): each email is a background job of kind send_email, enqueued in the same
+-- Sending email from SQL (docs/features/email.md): each email is a background job of kind send_email, enqueued in the same
 -- transaction as the change (nothing is sent if it rolls back), sent by the backend over SMTP, and retried if the
 -- mail server fails. The backend's own code sends the same way (the verification and password reset emails).
 

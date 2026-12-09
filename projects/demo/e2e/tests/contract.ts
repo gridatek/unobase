@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 /**
- * Checks HTTP responses against the OpenAPI document (docs/openapi.md): the framework's fixed spec
+ * Checks HTTP responses against the OpenAPI document (docs/database/openapi.md): the framework's fixed spec
  * (framework/packages/openapi/spec/openapi.yaml) with the demo's own spec merged in (projects/demo/backend/openapi.yaml, its custom
  * endpoints). The status code must be documented for the path and method, and a JSON body must match its schema.
  *

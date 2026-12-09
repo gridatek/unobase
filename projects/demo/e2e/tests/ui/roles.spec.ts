@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PASSWORD, uniqueEmail } from '../helpers';
 
-/** The demo's admin card, shown to users with the admin role (docs/authentication.md, "Roles"). */
+/** The demo's admin card, shown to users with the admin role (docs/auth/authentication.md, "Roles"). */
 test('only admins see the admin card', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('email').fill(uniqueEmail());

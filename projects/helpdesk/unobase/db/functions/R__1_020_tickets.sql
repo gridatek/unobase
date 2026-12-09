@@ -1,8 +1,8 @@
 -- Tickets: a customer opens one, the agents answer. Each new message is an event on the ticket's channel (the
--- open pages re-read it, docs/realtime.md); typing and who is there go through the ticket's live channel, from the
+-- open pages re-read it, docs/features/realtime.md); typing and who is there go through the ticket's live channel, from the
 -- browsers, without SQL.
 
--- What the functions answer: never null, but the customer's address (docs/openapi.md, "Hints").
+-- What the functions answer: never null, but the customer's address (docs/database/openapi.md, "Hints").
 COMMENT ON TYPE protected.ticket_row IS E'A ticket.\n@not-null id, subject, status, created_at, updated_at';
 COMMENT ON TYPE protected.message_row IS E'A message of a ticket.\n@not-null';
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The admin backend (docs/admin.md): the auth and admin pieces on a project's database, apart from the project's
+ * The admin backend (docs/features/admin.md): the auth and admin pieces on a project's database, apart from the project's
  * backend, in Hono; it serves the admin frontend at /admin/ (the admin piece's). The framework's app, the same for every
  * project: run it, don't copy it. A normal backend of the framework, in any mode: the admin API for
  * the project's users with the admin role, and in dev mode for this machine without logging in.
@@ -9,7 +9,7 @@
  *   npx unobase admin -C projects/shop        # in this repository: a project's
  *   npx nx serve admin-backend                # in this repository: the demo's
  *
- * Like a project's backend, it reads the project's unobase.yaml (docs/configuration.md), named as its argument:
+ * Like a project's backend, it reads the project's unobase.yaml (docs/get-started/configuration.md), named as its argument:
  * unobase admin gives it the project's, nx serve the demo's. Its port: services.admin in its local environment (10108
  * for the demo).
  */

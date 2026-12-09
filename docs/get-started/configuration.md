@@ -2,7 +2,7 @@
 
 > Status: built. `unobase init` chooses each project's ports; they are written in its local environment, `unobase-local.yaml`.
 
-See also: [architecture.md](architecture.md) · [development-and-testing.md](development-and-testing.md)
+See also: [architecture.md](../contributing/architecture.md) · [development-and-testing.md](../contributing/development-and-testing.md)
 
 A monorepo can contain **many projects**, and a developer may run several at the same time. Two things must not clash between projects: **ports** and **Docker names**.
 
@@ -114,7 +114,7 @@ auth:
 | Key | What |
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
-| `api-types` | `unobase api-types`: `out`, `name`, `endpoints`, `spec` (your backend's `openapi.yaml`, [openapi.md](openapi.md)); the flags win |
+| `api-types` | `unobase api-types`: `out`, `name`, `endpoints`, `spec` (your backend's `openapi.yaml`, [openapi.md](../database/openapi.md)); the flags win |
 | `app-url`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 
@@ -145,7 +145,7 @@ auth:
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), `unobase admin`, CI (`tools/start-backend.sh`) | The backend reads the file: `local`, in dev mode (but CI's) |
 | Docker Compose (the services) | The command gives it the local values as variables |
-| A server, a platform | The backend reads the file shipped with it, `UB_ENV` and the `${…}` from the platform ([deployment.md](deployment.md)) |
+| A server, a platform | The backend reads the file shipped with it, `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
 **`unobase config --env production`** shows an environment as the backend reads it, the variables its deployment provides at the end (`--format json` for a script). It refuses when something the backend or the migrations require is missing: the frontend's URL, the database and its two accounts, the auth secret (in external mode, the login server and the audience), the bucket with S3, the sender with an SMTP server. So a gap shows in a pull request, not at the first deploy. Without `--env`: `local`, with what this machine gets.
 
@@ -186,15 +186,15 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.rate-limit` | When auth.mode is default | Limits per address on logins and signups. false: for tests only. |
 | `auth.password-login` | When auth.mode is default | Email and password login. |
 | `auth.require-verified-email` |  | No session before the email address is confirmed. Not written: off. |
-| `auth.email-login.enabled` |  | Login with a code sent by email (docs/passwordless.md). Not written: off. |
+| `auth.email-login.enabled` |  | Login with a code sent by email (docs/auth/passwordless.md). Not written: off. |
 | `auth.email-login.signup` | When auth.email-login.enabled is true | An email login for an unknown address creates the account. |
-| `auth.passkeys.enabled` |  | Passkeys (docs/passwordless.md). Not written: off. |
+| `auth.passkeys.enabled` |  | Passkeys (docs/auth/passwordless.md). Not written: off. |
 | `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: app-url's host or a parent domain. |
 | `auth.passkeys.rp-name` | When auth.passkeys.enabled is true | The app's name devices show. |
-| `auth.two-factor.enabled` |  | Two-factor authentication (docs/two-factor.md). Not written: off. |
+| `auth.two-factor.enabled` |  | Two-factor authentication (docs/auth/two-factor.md). Not written: off. |
 | `auth.two-factor.issuer` | When auth.two-factor.enabled is true | The name authenticator apps show. |
 | `auth.two-factor.required-roles` |  | Users with one of these roles must use two-factor authentication. A list. |
-| `auth.login-server` |  | This app is the company's login server too (docs/login-server.md). Not written: off. |
+| `auth.login-server` |  | This app is the company's login server too (docs/auth/login-server.md). Not written: off. |
 | `auth.external.issuer` | When auth.mode is external | The login server's issuer, where its discovery document is. |
 | `auth.external.audience` | When auth.mode is external | The tokens must be made for this API. |
 | `auth.external.client-id` | When auth.mode is external | The frontend's public client at the login server. |
@@ -280,8 +280,8 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 |---|---|---|
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
-| API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](openapi.md)) | 404 |
-| Admin API (`/admin/...`, for the admin frontend) | Served, from this machine only ([admin.md](admin.md)) | 404 |
+| API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](../database/openapi.md)) | 404 |
+| Admin API (`/admin/...`, for the admin frontend) | Served, from this machine only ([admin.md](../features/admin.md)) | 404 |
 
 Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
 
@@ -300,4 +300,4 @@ There are no profiles: a project branches on `config.environment` and `config.de
 
 ## The frontend
 
-The frontend reads the backend's URL, and where public files are, **at startup** from `config.json` (`backendUrl`, `storageUrl`), so one build serves every environment. See [deployment.md](deployment.md#the-frontend).
+The frontend reads the backend's URL, and where public files are, **at startup** from `config.json` (`backendUrl`, `storageUrl`), so one build serves every environment. See [deployment.md](../deploy/README.md#the-frontend).

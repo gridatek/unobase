@@ -1,5 +1,5 @@
 /**
- * The commands that run things for a project (docs/cli.md): its Docker Compose services, the migrations, the
+ * The commands that run things for a project (docs/get-started/cli.md): its Docker Compose services, the migrations, the
  * TypeScript types of its API, its backend in dev mode, and the framework's admin.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -42,7 +42,7 @@ function run(
   }
 }
 
-/** The framework's Compose file, part of this package: the services of every project (docs/development-and-testing.md). */
+/** The framework's Compose file, part of this package: the services of every project (docs/contributing/development-and-testing.md). */
 export const FRAMEWORK_COMPOSE = fileURLToPath(new URL('../compose/compose.yaml', import.meta.url));
 
 /**
@@ -104,10 +104,10 @@ export function up(project: Project): void {
   migrate(project, all);
 }
 
-/** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/migrations.md). */
+/** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/database/migrations.md). */
 const MIGRATE_STEPS = ['migrate-framework', 'migrate'];
 
-/** `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway (docs/migrations.md). */
+/** `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway (docs/database/migrations.md). */
 export function migrate(project: Project, all = services(project)): void {
   for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) {
     compose(project, 'run', '--rm', '--no-deps', step);
@@ -122,7 +122,7 @@ export function migrate(project: Project, all = services(project)): void {
 export function flywayRuns(project: Project, frameworkSql: string): Record<string, string>[] {
   const environment = process.env['UB_ENV'] || 'local';
   if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
-    // As the backend: the project's own environment needs its seeds folder (docs/configuration.md).
+    // As the backend: the project's own environment needs its seeds folder (docs/get-started/configuration.md).
     if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
       throw new CliError(`UB_ENV=${environment}: no ${inFolder(project, 'db', 'seeds', environment)}/ folder`);
     }
@@ -173,7 +173,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
 
 /**
  * `unobase migrate --flyway`: the same two runs with the Flyway command line (`flyway` on the PATH) instead of Docker,
- * for a machine or a CI job without Docker (docs/migrations.md, "Without Docker").
+ * for a machine or a CI job without Docker (docs/database/migrations.md, "Without Docker").
  */
 export function migrateWithFlyway(project: Project): void {
   const runs = flywayRuns(project, frameworkSql());
@@ -198,7 +198,7 @@ export function migrateWithFlyway(project: Project): void {
 }
 
 const MISSING_FLYWAY =
-  'flyway is not installed, or not on the PATH: https://github.com/flyway/flyway/releases (docs/migrations.md, "Without Docker")';
+  'flyway is not installed, or not on the PATH: https://github.com/flyway/flyway/releases (docs/database/migrations.md, "Without Docker")';
 
 /** The framework's SQL: the sql/ folder of @unobase/core. */
 function frameworkSql(): string {
@@ -240,7 +240,7 @@ export const dbReset = (project: Project) => compose(project, ...everyProfile(pr
 
 /**
  * `unobase config [--env <name>]`: an environment's settings, as unobase.yaml gives them (`${…}` as written), and the
- * variables its deployment provides (docs/deployment.md). Each environment, local too, must have what the backend and
+ * variables its deployment provides (docs/deploy/README.md). Each environment, local too, must have what the backend and
  * the migrations require, written or as `${…}`: else a CliError naming what is missing.
  */
 export function configReport(project: Project, name = 'local', format = 'text'): string {
@@ -289,7 +289,7 @@ export interface ApiTypesOptions {
 
 /**
  * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
- * endpoints (the backend's openapi.yaml), for the client (docs/openapi.md). Settings: flags, else unobase.yaml's api-types.
+ * endpoints (the backend's openapi.yaml), for the client (docs/database/openapi.md). Settings: flags, else unobase.yaml's api-types.
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const settings = project.config.apiTypes ?? {};
@@ -338,7 +338,7 @@ function projectEnv(): NodeJS.ProcessEnv {
 }
 
 /**
- * `unobase admin`: `up`, then the framework's admin on the project's database, with dev mode on (docs/admin.md): the
+ * `unobase admin`: `up`, then the framework's admin on the project's database, with dev mode on (docs/features/admin.md): the
  * admin backend, which serves the admin frontend at /admin/. In the Unobase repository, framework/apps/admin-backend;
  * elsewhere the project's @unobase/admin-backend, else the one of this version, through the project's package manager
  * (npx, pnpm dlx: nothing to install).

@@ -1,9 +1,9 @@
--- Who may subscribe to which realtime channel (docs/realtime.md, "Channels"). Run by the backend as the user (same
+-- Who may subscribe to which realtime channel (docs/features/realtime.md, "Channels"). Run by the backend as the user (same
 -- role and app.user_id as an RPC call), so RLS applies. The `user` channel is handled by the backend and always
 -- allowed; anything this function doesn't accept is refused.
 --
 -- Demo: `project:<id>`, for the projects I can see (RLS: my own), and `room:lobby`, a chat room for every logged-in
--- user (live channel, docs/realtime.md).
+-- user (live channel, docs/features/realtime.md).
 CREATE OR REPLACE FUNCTION protected.realtime_authorize(channel text)
 RETURNS boolean
 LANGUAGE sql

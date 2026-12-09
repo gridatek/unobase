@@ -9,7 +9,7 @@ declare module '@unobase/core' {
   }
 }
 
-/** The jobs piece (docs/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
+/** The jobs piece (docs/features/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
 export function jobs(): Piece {
   return {
     name: 'jobs',

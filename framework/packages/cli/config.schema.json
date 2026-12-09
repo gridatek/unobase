@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json",
   "title": "unobase.yaml",
-  "description": "A Unobase project's configuration (docs/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
+  "description": "A Unobase project's configuration (docs/get-started/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
   "type": "object",
   "additionalProperties": false,
   "required": ["project"],
@@ -111,7 +111,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
+              "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "signup": {
@@ -125,7 +125,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Passkeys (docs/passwordless.md). Not written: off.",
+              "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "rp-id": {
@@ -143,7 +143,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
+              "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "issuer": {
@@ -158,7 +158,7 @@
           }
         },
         "login-server": {
-          "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
+          "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "external": {
@@ -453,7 +453,7 @@
       "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
     },
     "api-types": {
-      "description": "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/openapi.md).",
+      "description": "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/database/openapi.md).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -598,7 +598,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
+                      "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -620,7 +620,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Passkeys (docs/passwordless.md). Not written: off.",
+                      "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -642,7 +642,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "enabled": {
-                      "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
+                      "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
                       "anyOf": [
                         { "type": "boolean" },
                         { "enum": ["true", "false"] },
@@ -661,7 +661,7 @@
                   }
                 },
                 "login-server": {
-                  "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
+                  "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
                   "anyOf": [
                     { "type": "boolean" },
                     { "enum": ["true", "false"] },
@@ -1133,7 +1133,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
+                    "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1155,7 +1155,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Passkeys (docs/passwordless.md). Not written: off.",
+                    "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1177,7 +1177,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
-                    "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
+                    "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
                     "anyOf": [
                       { "type": "boolean" },
                       { "enum": ["true", "false"] },
@@ -1196,7 +1196,7 @@
                 }
               },
               "login-server": {
-                "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
+                "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
                 "anyOf": [
                   { "type": "boolean" },
                   { "enum": ["true", "false"] },

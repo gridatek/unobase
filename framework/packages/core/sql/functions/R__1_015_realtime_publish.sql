@@ -1,4 +1,4 @@
--- Publishing realtime events from SQL (docs/realtime.md). Call them from triggers or functions: the event is stored
+-- Publishing realtime events from SQL (docs/features/realtime.md). Call them from triggers or functions: the event is stored
 -- in the same transaction as the change, and sent to subscribers after it commits (never if it rolls back).
 --
 --   PERFORM ub_realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));

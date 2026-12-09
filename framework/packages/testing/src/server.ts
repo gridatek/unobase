@@ -1,6 +1,6 @@
 /**
  * The backend for the integration tests: every piece (or the ones given), served in a Hono app by `@unobase/hono`, as
- * a project's backend is (docs/backend.md); its parts typed as present (each piece adds them to `Backend`, optional).
+ * a project's backend is (docs/get-started/backend.md); its parts typed as present (each piece adds them to `Backend`, optional).
  */
 import { Hono } from 'hono';
 

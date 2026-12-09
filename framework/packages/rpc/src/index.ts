@@ -1,4 +1,4 @@
-/** @unobase/rpc: `/rpc`, the exposed SQL functions (docs/architecture.md, "Where the logic lives"). */
+/** @unobase/rpc: `/rpc`, the exposed SQL functions (docs/contributing/architecture.md, "Where the logic lives"). */
 export { rpc } from './piece.ts';
 export { type RpcArg, type RpcFunction } from './function.ts';
 export { FunctionRegistry } from './registry.ts';

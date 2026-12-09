@@ -1,7 +1,7 @@
 /**
  * Writes what comes from @unobase/core's settings catalog: framework/packages/cli/config.schema.json and
  * environment.schema.json, the JSON schemas of unobase.yaml and of unobase-<name>.yaml (editors complete and check the
- * files with them), and the table of every setting in docs/configuration.md
+ * files with them), and the table of every setting in docs/get-started/configuration.md
  * (between its settings-table markers). The CLI's tests check both are up to date.
  *
  *   node tools/config-reference.ts
@@ -26,7 +26,7 @@ for (const [name, schema] of [
   console.log(`written: ${file}`);
 }
 
-const docs = join(root, 'docs', 'configuration.md');
+const docs = join(root, 'docs', 'get-started', 'configuration.md');
 const [before, rest] = readFileSync(docs, 'utf8').split('<!-- settings-table:start -->\n');
 const after = rest?.split('<!-- settings-table:end -->')[1];
 if (after === undefined) throw new Error(`${docs}: no settings-table markers`);

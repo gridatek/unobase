@@ -1,5 +1,5 @@
 /**
- * The background jobs SQL (docs/jobs.md), on PostgreSQL migrated by Flyway with the demo's db/ folder: enqueue and who
+ * The background jobs SQL (docs/features/jobs.md), on PostgreSQL migrated by Flyway with the demo's db/ folder: enqueue and who
  * jobs run as, unique keys, claim, finish and retries, leases, cron and schedules, cleanup, permissions. The backends'
  * workers are tested in jobs.it.ts. Needs Docker.
  */

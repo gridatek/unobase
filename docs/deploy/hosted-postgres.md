@@ -1,8 +1,8 @@
 # Guide: PostgreSQL on a hosted database
 
-> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](../deployment.md#guides)). The examples use [Neon](https://neon.com); the steps are the same with any hosted PostgreSQL.
+> A guide, not a framework feature: Unobase doesn't deploy ([deployment.md](README.md#guides)). The examples use [Neon](https://neon.com); the steps are the same with any hosted PostgreSQL.
 
-See also: [migrations.md](../migrations.md) · [backend-oracle-cloud.md](backend-oracle-cloud.md) · [frontend-cloudflare.md](frontend-cloudflare.md)
+See also: [migrations.md](../database/migrations.md) · [backend-oracle-cloud.md](backend-oracle-cloud.md) · [frontend-cloudflare.md](frontend-cloudflare.md)
 
 ## What the database must offer
 
@@ -10,7 +10,7 @@ See also: [migrations.md](../migrations.md) · [backend-oracle-cloud.md](backend
 |---|---|
 | **PostgreSQL 19** | The version Unobase is tested on (the framework's `compose.yaml`). An older version may work, but nothing checks it |
 | **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the roles `anon` and `authenticated` and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
-| **A direct connection**, not a pooler in transaction mode | The backend keeps one `LISTEN` connection open for realtime events and jobs ([realtime.md](../realtime.md), [jobs.md](../jobs.md)). On Neon: the host **without** `-pooler` |
+| **A direct connection**, not a pooler in transaction mode | The backend keeps one `LISTEN` connection open for realtime events and jobs ([realtime.md](../features/realtime.md), [jobs.md](../features/jobs.md)). On Neon: the host **without** `-pooler` |
 | **A database that stays on** | The backend checks for jobs and events every second, so the database never sits idle: a plan that suspends after a few idle minutes stays awake all month. Check that its compute hours cover that |
 | **TLS** | Every hosted database requires it; the backend and Flyway check the server's certificate (below) |
 
@@ -22,11 +22,11 @@ See also: [migrations.md](../migrations.md) · [backend-oracle-cloud.md](backend
 2. Note its **host**, **database name**, and the **owner role and password**: the owner is the migration account (`db.migration-user` / `db.migration-password`).
 3. Choose the **backend's account**: a name (`db.app-user`, such as `myapp_app`) and a password (`db.app-password`, `openssl rand -base64 32`; never a single quote `'`). **Don't create it**: the migrate step does, and keeps its password in step with the setting.
 
-The owner account never goes to the backend: it owns the tables, and owners bypass row-level security ([migrations.md](../migrations.md#accounts-and-credentials)).
+The owner account never goes to the backend: it owns the tables, and owners bypass row-level security ([migrations.md](../database/migrations.md#accounts-and-credentials)).
 
 ## 2. Migrate from GitHub Actions
 
-The production database is migrated by a GitHub Actions job, **before** the new backend is deployed ([migrations.md](../migrations.md#production-migrate-in-ci-then-deploy)): the same Flyway image and settings as the `migrate` services of the framework's `compose.yaml`.
+The production database is migrated by a GitHub Actions job, **before** the new backend is deployed ([migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)): the same Flyway image and settings as the `migrate` services of the framework's `compose.yaml`.
 
 In the repository's settings, create an environment named `production` with these secrets:
 
@@ -83,7 +83,7 @@ jobs:
 - **The paths** are a project in its own repository (`unobase init` in it). For a project inside a monorepo like this one, the framework's SQL is `framework/packages/core/sql` and the project's is `projects/<name>/db`.
 - **`sslmode=verify-full`** with Java's own certificate list (`DefaultJavaSSLFactory`): the connection is encrypted and the server's certificate is checked.
 - **`unobase/db/seeds/production`**: the seeds of the environment (`UB_ENV`). Use `staging` for a staging database, in its own GitHub environment.
-- **A failed migration stops the workflow**: the next jobs don't run, and the running backend keeps the database it knows. Migrations must stay compatible with that running version: add before you remove ([migrations.md](../migrations.md#production-migrate-in-ci-then-deploy)).
+- **A failed migration stops the workflow**: the next jobs don't run, and the running backend keeps the database it knows. Migrations must stay compatible with that running version: add before you remove ([migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)).
 - **The database must accept GitHub's runners**: hosted databases accept connections from anywhere by default. With an IP allow list, the runners' addresses change: allow them all, or migrate from the VM instead.
 
 ## 3. The backend's settings
@@ -102,10 +102,10 @@ db:
 ```
 
 - **`db.ssl`**: `verify-full` encrypts and checks the server's certificate against Node's list of authorities; `require` encrypts without checking. `disable`: no TLS (this machine's database), which a hosted database refuses.
-- At startup the backend checks that the database is up to date and **refuses to start** otherwise ([migrations.md](../migrations.md#startup-check)): a deploy that skipped the migrate job fails loudly instead of running against the wrong tables.
+- At startup the backend checks that the database is up to date and **refuses to start** otherwise ([migrations.md](../database/migrations.md#startup-check)): a deploy that skipped the migrate job fails loudly instead of running against the wrong tables.
 
 ## Backups
 
 - **The provider's**: hosted databases keep a history to restore from (point-in-time restore). Check how far back the plan goes.
 - **Your own copy, if you want one**: a scheduled workflow running `pg_dump` with the owner account, the dump stored elsewhere (an R2 or S3 bucket).
-- **Files are not in the database**: back up the storage too, unless it is a bucket that keeps its own copies ([storage.md](../storage.md)).
+- **Files are not in the database**: back up the storage too, unless it is a bucket that keeps its own copies ([storage.md](../features/storage.md)).

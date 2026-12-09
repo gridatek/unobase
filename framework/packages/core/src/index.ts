@@ -1,5 +1,5 @@
 /**
- * @unobase/core: what every Unobase backend needs (docs/architecture.md, "The backend"): settings, the database (run
+ * @unobase/core: what every Unobase backend needs (docs/contributing/architecture.md, "The backend"): settings, the database (run
  * as the user), errors, the user of a request, CORS, the startup check of migrations, `createBackend()` with the
  * pieces (auth, rpc, storage…, each in its own package), and the small HTTP layer the pieces' routes are written on, so
  * that an adapter runs them in any framework (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). The

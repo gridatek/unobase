@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
-# accounts on this machine (docs/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# accounts on this machine (docs/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
 # chose free ones, change any (two projects never share one).
 
