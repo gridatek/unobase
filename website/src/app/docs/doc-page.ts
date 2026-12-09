@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
-import { DomSanitizer, Meta } from '@angular/platform-browser';
+import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { SiArrowLeftIcon, SiArrowRightIcon, SiPencilIcon } from '@semantic-icons/lucide-icons';
 
 import { GITHUB } from '../links';
-import { type DocPageData } from './docs-routes';
+import { SITE, Seo } from '../seo/seo';
+import { type DocPageData, docTitle } from './docs-routes';
 
 /**
  * A doc: its Markdown rendered (the repository's own files: trusted, their raw HTML shown as text), "on this page",
@@ -81,8 +82,37 @@ export class DocPage {
   protected readonly editUrl = computed(() => `${GITHUB}/edit/main/${this.page().doc.file}`);
 
   constructor() {
-    const meta = inject(Meta);
-    effect(() => meta.updateTag({ name: 'description', content: this.page().doc.description }));
+    const seo = inject(Seo);
+    effect(() => {
+      const { doc, description } = this.page();
+      const title = docTitle(doc);
+      const url = SITE.url + doc.route;
+      seo.set({
+        path: doc.route,
+        title,
+        description,
+        type: doc.route === '/docs' ? 'website' : 'article',
+        jsonLd: [
+          {
+            '@context': 'https://schema.org',
+            '@type': 'TechArticle',
+            headline: doc.title,
+            description,
+            url,
+            inLanguage: 'en',
+            isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.url },
+          },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Docs', item: `${SITE.url}/docs` },
+              ...(doc.route === '/docs' ? [] : [{ '@type': 'ListItem', position: 2, name: doc.title, item: url }]),
+            ],
+          },
+        ],
+      });
+    });
   }
 
   /** A click in the doc: a copy button copies its code; a link to the site navigates in the app. */

@@ -3,11 +3,12 @@ import { RenderMode, ServerRoute } from '@angular/ssr';
 
 import { checkDocs } from './docs/check-docs';
 import { Docs } from './docs/docs';
+import { checkSitemap } from './seo/check-sitemap';
 
-/** The docs' pages whose path has `depth` parts after /docs/, as route parameters; the docs checked first. */
+/** The docs' pages whose path has `depth` parts after /docs/, as route parameters; the docs and the sitemap checked first. */
 async function docPages(depth: 1 | 2): Promise<Record<string, string>[]> {
   const docs = inject(Docs);
-  await checkDocs(docs);
+  await Promise.all([checkDocs(docs), checkSitemap(docs)]);
   return docs.pages
     .map((page) => page.route.split('/').slice(2))
     .filter((parts) => parts.length === depth)

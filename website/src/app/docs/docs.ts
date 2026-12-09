@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Lexer, type Token, type Tokens } from 'marked';
+import { Lexer, Parser, type Token, type Tokens } from 'marked';
 
 import { DOC_FILES } from './doc-files';
 import { type Doc, renderDoc, routeFor } from './markdown';
@@ -34,11 +34,22 @@ function linksOf(tokens: Token[]): Tokens.Link[] {
   return links;
 }
 
+/** A list item's text, without its Markdown. */
+function plain(tokens: Token[]): string {
+  const parser = new Parser();
+  const text = tokens.map((token) =>
+    'tokens' in token && token.tokens ? parser.parseInline(token.tokens, parser.textRenderer) : token.raw,
+  );
+  return text.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 /** The docs: each page rendered once, and the sidebar, from docs/README.md's sections. */
 @Injectable({ providedIn: 'root' })
 export class Docs {
   private readonly rendered = new Map<string, Promise<Doc>>();
   private navigation?: Promise<NavSection[]>;
+  /** What each doc is, from docs/README.md: its line's text after the dash (the pages it lists alone on a line). */
+  private readonly summaries = new Map<string, string>();
 
   /** Every page of the docs, with its file. */
   readonly pages: { route: string; file: string }[] = Object.keys(DOC_FILES).map((file) => ({
@@ -62,6 +73,12 @@ export class Docs {
     return doc;
   }
 
+  /** What a page is, in a sentence, from docs/README.md; undefined for a page it doesn't list alone on a line. */
+  async summary(route: string): Promise<string | undefined> {
+    await this.nav();
+    return this.summaries.get(route);
+  }
+
   /** The sidebar: Overview and Quick start, then docs/README.md's sections and their links. */
   nav(): Promise<NavSection[]> {
     this.navigation ??= DOC_FILES['docs/README.md']().then(({ default: index }) => {
@@ -79,7 +96,20 @@ export class Docs {
           sections.push({ title: token.text, items: [] });
         } else if (token.type === 'list' && sections.length > 1) {
           for (const item of (token as Tokens.List).items) {
-            for (const link of linksOf(item.tokens)) {
+            const links = linksOf(item.tokens);
+            const text = plain(item.tokens);
+            const dash = text.indexOf(' — ');
+            if (links.length === 1 && dash > 0) {
+              const summary = text.slice(dash + ' — '.length).trim();
+              const route = routeFor(['docs', ...links[0].href.split('#')[0].split('/')].join('/'));
+              // Capitalised, unless it starts with code (`unobase.yaml`, `npx unobase admin`).
+              const code = item.text
+                .slice(item.text.indexOf(' — ') + ' — '.length)
+                .trimStart()
+                .startsWith('`');
+              if (route) this.summaries.set(route, code ? summary : summary.charAt(0).toUpperCase() + summary.slice(1));
+            }
+            for (const link of links) {
               const route = routeFor(['docs', ...link.href.split('#')[0].split('/')].join('/'));
               if (!route) continue;
               const label = link.text.replace(/`/g, '');

@@ -105,7 +105,8 @@ function resolveLink(file: string, route: string, href: string): { href: string;
   return { href: `${GITHUB}/blob/main/${target}${fragment ? `#${fragment}` : ''}`, internal: false };
 }
 
-function shorten(text: string, max: number): string {
+/** A text cut at a word to at most `max` characters, … at the end. */
+export function shorten(text: string, max: number): string {
   if (text.length <= max) return text;
   return `${text.slice(0, text.lastIndexOf(' ', max - 1))}…`;
 }

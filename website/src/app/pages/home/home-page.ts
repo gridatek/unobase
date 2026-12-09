@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { Meta } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { ScLink } from '@semantic-components/ui';
 import {
@@ -17,7 +16,8 @@ import {
 
 import { CodePanel } from '../../layout/code-panel';
 import { Logo } from '../../layout/logo';
-import { docs, LINKS } from '../../links';
+import { docs, GITHUB, LINKS } from '../../links';
+import { SITE, Seo } from '../../seo/seo';
 
 interface Feature {
   title: string;
@@ -50,11 +50,30 @@ export class HomePage {
   protected readonly links = LINKS;
 
   constructor() {
-    // index.html's, again after a doc page set its own.
-    inject(Meta).updateTag({
-      name: 'description',
-      content:
-        'Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email.',
+    inject(Seo).set({
+      path: '/',
+      title: SITE.title,
+      description: SITE.description,
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: SITE.name,
+          url: SITE.url,
+          description: SITE.description,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'SoftwareSourceCode',
+          name: SITE.name,
+          description: SITE.description,
+          url: SITE.url,
+          codeRepository: GITHUB,
+          programmingLanguage: ['TypeScript', 'SQL'],
+          runtimePlatform: 'Node.js',
+          license: 'https://opensource.org/licenses/MIT',
+        },
+      ],
     });
   }
 
