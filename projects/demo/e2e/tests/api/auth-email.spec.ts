@@ -3,7 +3,7 @@ import { anonymousClient, PASSWORD, signup } from '../helpers';
 import { inbox, linkToken, mailpitUrl } from '../mailpit';
 
 /**
- * Email verification and password reset (docs/authentication.md): the backend emails a link to the app's
+ * Email verification and password reset (docs/auth/authentication.md): the backend emails a link to the app's
  * /verify-email or /reset-password page (UB_APP_URL), caught here by Mailpit.
  */
 test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');

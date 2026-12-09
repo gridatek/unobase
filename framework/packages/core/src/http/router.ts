@@ -24,7 +24,7 @@ interface Entry {
 
 /**
  * The framework's routes, on the web's standard `Request` and `Response`, so that they run in any Node framework
- * (docs/backend.md, "Frameworks"). Patterns: `/storage/files/:id` (one segment), `/auth/*` (a prefix), `*` (all).
+ * (docs/get-started/backend.md, "Frameworks"). Patterns: `/storage/files/:id` (one segment), `/auth/*` (a prefix), `*` (all).
  *
  * Every matching middleware and route runs in the order they were added: each calls `next()` to go on. When none
  * answers, the request is the project's: {@link dispatch} returns null and the adapter hands it to the project's app.

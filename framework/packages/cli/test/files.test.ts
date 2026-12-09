@@ -53,7 +53,7 @@ test('creates the file in the project, once per name', () => {
     const project = loadProject(dir);
 
     assert.equal(createFile(project, 'migration', 'add invoices'), 'unobase/db/migrations/V2__add_invoices.sql');
-    assert.match(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), /^-- Add invoices\./);
+    assert.equal(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), '');
     assert.throws(() => createFile(project, 'migration', 'add invoices'), /V2__add_invoices.sql already exists/);
     // A missing folder is created; a new environment gets its own file (none in unobase.yaml), so the two still match.
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'unobase/db/seeds/staging/R__4_010_admins.sql');

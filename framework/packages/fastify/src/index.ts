@@ -1,5 +1,5 @@
 /**
- * @unobase/fastify: a Unobase backend in a Fastify app (docs/backend.md, "Frameworks").
+ * @unobase/fastify: a Unobase backend in a Fastify app (docs/get-started/backend.md, "Frameworks").
  *
  *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
  *   const app = Fastify();

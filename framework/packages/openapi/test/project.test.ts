@@ -1,5 +1,5 @@
 /**
- * The project's own spec (docs/openapi.md, "Custom endpoints"): its rules, the merge into the document, and the
+ * The project's own spec (docs/database/openapi.md, "Custom endpoints"): its rules, the merge into the document, and the
  * warnings comparing it with the app's routes.
  */
 import assert from 'node:assert/strict';

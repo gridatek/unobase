@@ -12,7 +12,7 @@ const SCOPES: Record<string, string> = {
 };
 
 /**
- * The company's login server (docs/login-server.md): its login page (an app sent the user here), its consent page
+ * The company's login server (docs/auth/login-server.md): its login page (an app sent the user here), its consent page
  * (an app of another company asks for the user's data), the user's account, and the admins' page: the users' roles
  * in each app.
  */

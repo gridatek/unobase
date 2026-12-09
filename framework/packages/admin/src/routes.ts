@@ -1,5 +1,5 @@
 /**
- * The admin API (docs/admin.md), for the framework's admin app (framework/apps/admin-frontend): the framework's own state
+ * The admin API (docs/features/admin.md), for the framework's admin app (framework/apps/admin-frontend): the framework's own state
  * of this project (users and their roles, jobs and emails, schedules, files). For a logged-in user with the `admin`
  * role; in dev mode, from this machine, without logging in.
  */
@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { ApiError, type Context, type Db, requireRole, type Router } from '@unobase/core';
 
-/** The role the admin API needs outside dev mode (docs/admin.md). */
+/** The role the admin API needs outside dev mode (docs/features/admin.md). */
 export const ADMIN_ROLE = 'admin';
 
 /** How many rows a list answers at most: the newest. */
@@ -100,7 +100,7 @@ export function adminRoutes(app: Router, { db, project, devMode }: AdminOptions)
     return c.json(users);
   });
 
-  // Gives or takes away a role: ub_auth.grant_role / revoke_role (docs/authentication.md, "Roles").
+  // Gives or takes away a role: ub_auth.grant_role / revoke_role (docs/auth/authentication.md, "Roles").
   app.post('/admin/api/users/:id/roles', async (c) => {
     const id = uuid(c.req.param('id'));
     const body = await json(c);
@@ -125,7 +125,7 @@ export function adminRoutes(app: Router, { db, project, devMode }: AdminOptions)
   });
 
   // The jobs (the newest first), by status and kind, or all but one kind (exclude); emails are the jobs of kind
-  // send_email (docs/email.md).
+  // send_email (docs/features/email.md).
   app.get('/admin/api/jobs', async (c) => {
     const status = c.req.query('status') ?? '';
     const kind = c.req.query('kind') ?? '';

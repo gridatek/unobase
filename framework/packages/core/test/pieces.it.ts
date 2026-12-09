@@ -1,5 +1,5 @@
 /**
- * A backend with only some pieces (docs/backend.md, "Pieces"). Needs Docker.
+ * A backend with only some pieces (docs/get-started/backend.md, "Pieces"). Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

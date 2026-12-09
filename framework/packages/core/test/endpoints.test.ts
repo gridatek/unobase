@@ -34,7 +34,7 @@ test('open paths', () => {
     '/rpc/hello',
     '/actuator/health',
     '/actuator/health/db',
-    // Public files (docs/storage.md)
+    // Public files (docs/features/storage.md)
     '/storage/public/0b9f5c1e-1111-4222-8333-944455556666',
   ]) {
     assert.equal(isOpenPath(path), true, path);

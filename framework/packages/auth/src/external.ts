@@ -1,5 +1,5 @@
 /**
- * External mode (docs/external-auth.md): a login server (Keycloak, any OpenID Connect provider) has the accounts, and
+ * External mode (docs/auth/external-auth.md): a login server (Keycloak, any OpenID Connect provider) has the accounts, and
  * the backend accepts its access tokens. Each token is checked here, without asking the login server: its signature
  * (the server's public keys, from its discovery document), issuer, audience and expiry. Its user gets a local copy in
  * `ub_auth.users`, so the project's SQL (foreign keys, jobs, emails) works as in default mode.
@@ -89,7 +89,7 @@ export class ExternalAuth implements Sessions {
     }
     this.#issuer = document.issuer;
     // The keys at the address the backend reaches the server at: a login server that knows only the address browsers
-    // use (a Unobase login server in Docker, docs/login-server.md) gives its keys under its issuer.
+    // use (a Unobase login server in Docker, docs/auth/login-server.md) gives its keys under its issuer.
     let jwks = document.jwks_uri;
     if (document.issuer !== this.#settings.issuer && jwks.startsWith(`${document.issuer}/`)) {
       jwks = this.#settings.issuer + jwks.slice(document.issuer.length);

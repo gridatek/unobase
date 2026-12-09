@@ -1,11 +1,11 @@
 /**
- * `unobase init` (docs/cli.md): the project's Unobase folder, `unobase/`, in the builder's own repository, as
+ * `unobase init` (docs/get-started/cli.md): the project's Unobase folder, `unobase/`, in the builder's own repository, as
  * `supabase init` makes `supabase/`. Its configuration (unobase.yaml, the app's; unobase-local.yaml, this machine's, with
  * free ports) and its SQL (db/). The backend and the frontend are the builder's, in their own stack: the backend uses
- * the @unobase packages (docs/backend.md).
+ * the @unobase packages (docs/get-started/backend.md).
  *
  * In the Unobase repository, in projects/<name>: the ports after the other projects'. With Nx, @unobase/nx makes unobase/ an
- * Nx project (docs/cli.md, "Nx"): no project.json written.
+ * Nx project (docs/get-started/cli.md, "Nx"): no project.json written.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
@@ -134,8 +134,8 @@ function appYaml(p: NewProject, schema: string): string {
   const prefix = p.id.toUpperCase();
   const url = `https://${p.name}.example.com`;
   return `# yaml-language-server: $schema=${schema}
-# ${p.name} (${DOCS}/configuration.md): the app as it runs, every environment's settings. A deployment provides the
-# \${…} variables (unobase config --env production lists them, ${DOCS}/deployment.md): never a secret in this file.
+# ${p.name} (${DOCS}/get-started/configuration.md): the app as it runs, every environment's settings. A deployment provides the
+# \${…} variables (unobase config --env production lists them, ${DOCS}/deploy/README.md): never a secret in this file.
 # An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml: this
 # machine). Your editor completes and checks it (the schema above; VS Code: the YAML extension).
 
@@ -183,7 +183,7 @@ function localYaml(p: NewProject, schema: string): string {
     .map((word) => word[0]!.toUpperCase() + word.slice(1))
     .join(' ');
   return `# yaml-language-server: $schema=${schema}
-# ${p.name} on this machine (${DOCS}/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# ${p.name} on this machine (${DOCS}/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init chose
 # free ones, change any (two projects never share one).
 
@@ -225,7 +225,7 @@ services:                                   # this machine's other services
 `;
 }
 
-const REALTIME_AUTHORIZE = `-- Who may subscribe to which realtime channel (docs/realtime.md, "Channels"). Run by the backend as the user, so RLS
+const REALTIME_AUTHORIZE = `-- Who may subscribe to which realtime channel (docs/features/realtime.md, "Channels"). Run by the backend as the user, so RLS
 -- applies. The \`user\` channel (the user's own events) is handled by the backend and always allowed; anything this
 -- function doesn't accept is refused. Add your channels, e.g.
 --   WHEN channel ~ '^room:[a-z0-9-]+$' THEN ub_auth.user_id() IS NOT NULL

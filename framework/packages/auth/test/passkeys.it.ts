@@ -1,5 +1,5 @@
 /**
- * Passkeys (docs/passwordless.md) on a real server and PostgreSQL migrated by Flyway with the demo's db/ folder, with
+ * Passkeys (docs/auth/passwordless.md) on a real server and PostgreSQL migrated by Flyway with the demo's db/ folder, with
  * a software authenticator making real WebAuthn answers (soft-authenticator.ts). Needs Docker.
  */
 import assert from 'node:assert/strict';

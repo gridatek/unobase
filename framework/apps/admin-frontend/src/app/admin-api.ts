@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Api } from './api';
 
 /**
- * The admin API (docs/admin.md): the admin backend's, or a project backend's with the admin piece, at the backend of
+ * The admin API (docs/features/admin.md): the admin backend's, or a project backend's with the admin piece, at the backend of
  * config.json. In development the dev server forwards /admin and /auth to it (proxy.conf.mjs).
  */
 export interface Overview {

@@ -3,7 +3,7 @@ import { LiveChannel, PresenceMember, UnobaseError } from '@unobase/client';
 
 import { Api, MessageRow, TicketRow, User } from './api';
 
-/** What each page tells the others in a ticket's live channel (docs/realtime.md, "Presence"). */
+/** What each page tells the others in a ticket's live channel (docs/features/realtime.md, "Presence"). */
 interface HereState {
   agent: boolean;
 }
@@ -13,10 +13,10 @@ const TYPING_MS = 3000;
 
 /**
  * The helpdesk, one of the company's apps: its users log in on the company's login server (projects/accounts), and its
- * agents are those given the agent role in the helpdesk there (docs/login-server.md, "Roles per app").
+ * agents are those given the agent role in the helpdesk there (docs/auth/login-server.md, "Roles per app").
  *
  * Live: a new message shows at once on the ticket's open pages (an event from SQL), and the ticket's live channel says
- * who is there and who is typing (docs/realtime.md, WebSocket). Logged out on the login server, the backend closes the
+ * who is there and who is typing (docs/features/realtime.md, WebSocket). Logged out on the login server, the backend closes the
  * page's live connection at once (back-channel logout): the others see this page leave.
  */
 @Component({

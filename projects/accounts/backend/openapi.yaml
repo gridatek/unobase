@@ -1,3 +1,3 @@
-# The project's own endpoints (docs/openapi.md, "Custom endpoints"): describe them here, API first, then write them in
+# The project's own endpoints (docs/database/openapi.md, "Custom endpoints"): describe them here, API first, then write them in
 # the backend. The SQL functions in the public schema are documented automatically.
 paths: {}

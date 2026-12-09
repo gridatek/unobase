@@ -3,7 +3,7 @@ import { PASSWORD, uniqueEmail } from '../helpers';
 import { totp } from '../totp';
 
 /**
- * Two-factor authentication (docs/two-factor.md) in the demo: set up with the key shown under the QR code (the codes
+ * Two-factor authentication (docs/auth/two-factor.md) in the demo: set up with the key shown under the QR code (the codes
  * are computed from it, as an authenticator app does), then logins ask for a code or a recovery code.
  *
  * Each code works once: the codes used here are one 30-second step apart (previous, current, next), all accepted.

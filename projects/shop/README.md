@@ -1,10 +1,10 @@
 # shop
 
 One of the company's apps: its users log in on the company's login server, [`accounts`](../accounts) (external mode,
-docs/external-auth.md), and its admins are those given the admin role in the shop there. An example project, with
-accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase ([docs/limits.md](../../docs/limits.md)).
+docs/auth/external-auth.md), and its admins are those given the admin role in the shop there. An example project, with
+accounts and [`company-e2e`](../company-e2e), of apps built together on Unobase ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
-- **Its SQL**: products with a picture (a public file, docs/storage.md), orders (`unobase/db/migrations`); row-level security
+- **Its SQL**: products with a picture (a public file, docs/features/storage.md), orders (`unobase/db/migrations`); row-level security
   (`unobase/db/policies`); placing an order sends an email, and an admin changing its status tells the buyer at once (a realtime
   event) and by email (`unobase/db/functions`).
 - **Its page** (`frontend/`): log in, the products, my orders with their live status, and for its admins, adding

@@ -5,7 +5,7 @@ import { BACKEND_URL } from './app/api';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
 
-// The deployment's config.json first (docs/deployment.md): one build for every environment.
+// The deployment's config.json first (docs/deploy/README.md): one build for every environment.
 async function start(): Promise<void> {
   const { backendUrl } = await loadConfig();
   await bootstrapApplication(App, {

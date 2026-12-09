@@ -13,7 +13,7 @@ declare module '@unobase/core' {
   }
 }
 
-/** The realtime piece (docs/realtime.md): events over SSE, and live channels over WebSocket. */
+/** The realtime piece (docs/features/realtime.md): events over SSE, and live channels over WebSocket. */
 export function realtime(): Piece {
   return {
     name: 'realtime',

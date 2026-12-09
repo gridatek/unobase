@@ -7,9 +7,9 @@ import type { CurrentUser } from '../context.ts';
  */
 export interface RequestState {
   user: CurrentUser | null;
-  /** The request's session passed a second step: a two-factor code or a passkey (docs/two-factor.md). */
+  /** The request's session passed a second step: a two-factor code or a passkey (docs/auth/two-factor.md). */
   twoFactorPassed: boolean;
-  /** External mode (docs/external-auth.md): the token's roles, for SQL. Null in default mode. */
+  /** External mode (docs/auth/external-auth.md): the token's roles, for SQL. Null in default mode. */
   tokenRoles: string[] | null;
 }
 

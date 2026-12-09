@@ -7,13 +7,13 @@ export type { User } from '@unobase/client';
 // Generated from the database's functions: unobase api-types.
 export type { PartnerFunctions, Wish } from './api-types';
 
-/** The backend's URL, from `config.json` (read in main.ts, docs/deployment.md). */
+/** The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). */
 export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
   factory: () => '',
 });
 
 /**
- * The Unobase client for the partner. External mode (docs/external-auth.md): users log in with their account at the
+ * The Unobase client for the partner. External mode (docs/auth/external-auth.md): users log in with their account at the
  * company (projects/accounts), once they allowed the partner there; the client keeps its access token for the tab and
  * refreshes it.
  */

@@ -10,7 +10,7 @@ import type { FunctionRegistry } from './registry.ts';
  * (`authenticated`) or `anon`, so RLS applies. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  *
- * A project route on `POST /rpc/<name>` replaces the function of that name (docs/architecture.md, "Where the logic
+ * A project route on `POST /rpc/<name>` replaces the function of that name (docs/contributing/architecture.md, "Where the logic
  * lives"): this route then lets it answer.
  */
 export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, projectRoutes: () => RouteInfo[]): void {

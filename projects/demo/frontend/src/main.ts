@@ -10,8 +10,8 @@ import {
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
 
-// The deployment's config.json first (docs/deployment.md): one build for every environment. Then how the backend
-// logs users in: its own accounts, or a login server (external mode, docs/external-auth.md).
+// The deployment's config.json first (docs/deploy/README.md): one build for every environment. Then how the backend
+// logs users in: its own accounts, or a login server (external mode, docs/auth/external-auth.md).
 async function start(): Promise<void> {
   const { backendUrl, storageUrl, authClientId } = await loadConfig();
   const auth = await createClient({ baseUrl: backendUrl }).auth.config();

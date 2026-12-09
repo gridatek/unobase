@@ -1,5 +1,5 @@
 /**
- * Login providers (docs/social-login.md) against a fake OpenID Connect provider (fake-oidc.ts), set up as the generic
+ * Login providers (docs/auth/social-login.md) against a fake OpenID Connect provider (fake-oidc.ts), set up as the generic
  * provider (UB_AUTH_PROVIDERS_OIDC_*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ before(async () => {
       UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: provider.clientId,
       UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: provider.clientSecret,
       UB_AUTH_PROVIDERS_OIDC_NAME: 'Test SSO',
-      // The frontend on another origin (docs/deployment.md): Better Auth's answers carry the CORS headers too.
+      // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
       UB_CORS_ORIGINS: APP,
     },
     handleSignals: false,

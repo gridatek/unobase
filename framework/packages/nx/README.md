@@ -8,4 +8,4 @@ npx nx g @unobase/nx:project packages/my-app   # from the root: unobase init in 
 npx nx run my-app-unobase:up
 ```
 
-Needs Nx 24.1 or later and `@unobase/cli`. Documentation: [Nx](https://github.com/klagrida/unobase/blob/main/docs/cli.md#nx).
+Needs Nx 24.1 or later and `@unobase/cli`. Documentation: [Nx](https://github.com/klagrida/unobase/blob/main/docs/get-started/cli.md#nx).

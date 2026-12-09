@@ -1,5 +1,5 @@
 -- Flyway callback: runs after every migrate (even when nothing was pending), with the owner account.
--- See docs/migrations.md.
+-- See docs/database/migrations.md.
 --   1. Grants rights on schemas and tables (RLS still filters rows).
 --   2. History tables (the framework's and the project's): read-only for the application (startup check), nothing for
 --      request roles.
@@ -19,7 +19,7 @@ BEGIN
         IF schema_name LIKE 'ub\_%' THEN
             -- The framework's schemas (ub_auth, ub_storage, ub_realtime, ub_jobs, ...): reserved to the application
             -- itself, never to request roles (realtime and jobs: through their SECURITY DEFINER functions only,
-            -- docs/realtime.md, docs/jobs.md).
+            -- docs/features/realtime.md, docs/features/jobs.md).
             EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I',
                            schema_name, '${app_user}');
             EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', schema_name, '${app_user}');
@@ -31,7 +31,7 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- The two history tables, the framework's and the project's (docs/migrations.md): read-only for the app (its
+    -- The two history tables, the framework's and the project's (docs/database/migrations.md): read-only for the app (its
     -- startup check), nothing for request roles. Both every time: this callback runs after each of the two runs.
     FOREACH history IN ARRAY ARRAY['ub_flyway.schema_history', 'protected.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN

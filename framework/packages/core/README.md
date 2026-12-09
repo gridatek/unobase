@@ -18,4 +18,4 @@ app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
 await serve(app, backend);
 ```
 
-Your backend, in Hono, Express, Fastify or NestJS, uses it through an adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`); `npx unobase init` makes the project's `unobase/` folder. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/configuration.md).
+Your backend, in Hono, Express, Fastify or NestJS, uses it through an adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`); `npx unobase init` makes the project's `unobase/` folder. Needs Node 26 or later. Documentation: [the backend](https://github.com/klagrida/unobase/blob/main/docs/get-started/backend.md), [configuration](https://github.com/klagrida/unobase/blob/main/docs/get-started/configuration.md).

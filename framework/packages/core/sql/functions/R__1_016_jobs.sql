@@ -1,4 +1,4 @@
--- Background jobs (docs/jobs.md): enqueue from SQL; claim, finish and retry, called by the backends.
+-- Background jobs (docs/features/jobs.md): enqueue from SQL; claim, finish and retry, called by the backends.
 --
 --   PERFORM ub_jobs.enqueue('send_welcome_email', jsonb_build_object('user_id', NEW.id));
 --   PERFORM ub_jobs.enqueue('rebuild_report', jsonb_build_object('id', p_id), run_at => now() + interval '10 minutes',

@@ -7,7 +7,7 @@ const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
 
 /**
  * The shop, one of the company's apps: its users log in on the company's login server (projects/accounts), and its
- * admins are those given the admin role in the shop there (docs/login-server.md, "Roles per app").
+ * admins are those given the admin role in the shop there (docs/auth/login-server.md, "Roles per app").
  */
 @Component({
   selector: 'app-root',
@@ -36,7 +36,7 @@ export class App implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     // Logged out on the login server: the backend refuses the token at once (back-channel logout,
-    // docs/external-auth.md), and the client tells us.
+    // docs/auth/external-auth.md), and the client tells us.
     this.client.auth.onLoggedOut(() => {
       this.stopEvents?.();
       this.user.set(null);
@@ -124,7 +124,7 @@ export class App implements OnInit, OnDestroy {
   private async load(): Promise<void> {
     this.products.set(await this.client.rpc('list_products'));
     await this.loadOrders();
-    // An admin changed an order's status: shown at once (docs/realtime.md).
+    // An admin changed an order's status: shown at once (docs/features/realtime.md).
     this.stopEvents?.();
     this.stopEvents = this.client.realtime.on('user', 'order_status', () => void this.run(() => this.loadOrders()));
   }

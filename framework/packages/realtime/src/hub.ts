@@ -44,7 +44,7 @@ interface Row {
 }
 
 /**
- * Delivers stored events to the SSE streams of this backend instance, docs/realtime.md:
+ * Delivers stored events to the SSE streams of this backend instance, docs/features/realtime.md:
  *
  * - one dedicated `LISTEN` connection, woken by `ub_realtime.publish()` at commit, plus a check every second;
  * - events read in `(tx, id)` order from finished transactions only (`tx` below the snapshot's `xmin`), so none is
@@ -82,7 +82,7 @@ export class RealtimeHub {
   async start(): Promise<void> {
     const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub_realtime.events') IS NOT NULL AS ok`;
     if (!found?.ok) {
-      console.warn('Unobase: realtime is off: no ub_realtime.events table (see docs/realtime.md)');
+      console.warn('Unobase: realtime is off: no ub_realtime.events table (see docs/features/realtime.md)');
       return;
     }
     this.#enabled = true;
@@ -219,7 +219,7 @@ export class RealtimeHub {
     return this.#reading;
   }
 
-  /** Deletes events older than the retention (plus one hour of margin, docs/realtime.md). Returns how many. */
+  /** Deletes events older than the retention (plus one hour of margin, docs/features/realtime.md). Returns how many. */
   async cleanup(): Promise<number> {
     const result = await this.#db.asSystem(
       (sql) =>

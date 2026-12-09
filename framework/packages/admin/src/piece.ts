@@ -9,7 +9,7 @@ export interface AdminPieceOptions {
 }
 
 /**
- * The admin piece (docs/admin.md): the admin API at `/admin/api/`, in every mode, for a logged-in user with the `admin`
+ * The admin piece (docs/features/admin.md): the admin API at `/admin/api/`, in every mode, for a logged-in user with the `admin`
  * role (in dev mode, from this machine, without logging in); and the admin frontend at `/admin/`.
  */
 export function admin(options: AdminPieceOptions = {}): Piece {

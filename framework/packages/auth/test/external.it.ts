@@ -1,5 +1,5 @@
 /**
- * External mode (docs/external-auth.md) on a real server and PostgreSQL migrated by Flyway with the demo's db/ folder.
+ * External mode (docs/auth/external-auth.md) on a real server and PostgreSQL migrated by Flyway with the demo's db/ folder.
  * The login server is the fake OpenID Connect provider of the tests, signing access tokens. Needs Docker.
  */
 import assert from 'node:assert/strict';

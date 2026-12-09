@@ -121,14 +121,14 @@ npx turbo run unobase:up --filter=my-app    # from the root
 
 ## Creating SQL files
 
-Each command creates a file with the next number ([database-structure.md](../database/database-structure.md), "Naming") and what to start from. Repeatable files (functions, policies, seeds) hold only SQL, no comments: what they would explain is in these docs. Names are turned into snake_case (`"Add invoices"` → `add_invoices`).
+Each command creates a file with the next number ([database-structure.md](../database/database-structure.md), "Naming") and what to start from. A migration holds only SQL, no comments: it runs once, and correcting a comment later would change its checksum, which every database that ran it refuses. Repeatable files (functions, policies, seeds) run again when they change, so their comments can be corrected freely. Names are turned into snake_case (`"Add invoices"` → `add_invoices`).
 
 | Command | File |
 |---|---|
-| `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql`, with a comment: runs once, never edited once applied |
+| `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql` (empty): runs once, never edited once applied ([migrations.md](../database/migrations.md)) |
 | `unobase new function <name>` | `unobase/db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
-| `unobase new policy <name>` | `unobase/db/policies/R__2_<next>_<name>.sql`, empty: write the policies as in [authentication.md](../auth/authentication.md) |
-| `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql` (empty), or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`) |
+| `unobase new policy <name>` | `unobase/db/policies/R__2_<next>_<name>.sql`, an example policy in comments |
+| `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`) |
 
 `<next>` is one more than the highest migration version, or the next multiple of 10 in the folder (`010`, `020`, …). A name already used in the folder is refused.
 

@@ -214,7 +214,7 @@ code {
   font-size: 12px;
 }
 
-/* The login (docs/admin.md): outside dev mode, a user of the project with the admin role. */
+/* The login (docs/features/admin.md): outside dev mode, a user of the project with the admin role. */
 form.login {
   display: grid;
   gap: 12px;

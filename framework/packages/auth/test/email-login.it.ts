@@ -1,7 +1,7 @@
 /**
- * Email login (docs/passwordless.md): a code by email, with a link to the frontend's /email-login page, on a real
+ * Email login (docs/auth/passwordless.md): a code by email, with a link to the frontend's /email-login page, on a real
  * server and PostgreSQL migrated by Flyway with the demo's db/ folder. The codes are read from the send_email jobs the
- * backend queued (docs/email.md). Needs Docker.
+ * backend queued (docs/features/email.md). Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

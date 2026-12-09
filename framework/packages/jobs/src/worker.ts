@@ -4,7 +4,7 @@ import type { Db, TransactionSql } from '@unobase/core';
 export const JOBS_CHANNEL = 'unobase_jobs';
 const KIND = /^[a-z][a-z0-9_]{0,62}$/;
 
-/** A job being run, as a handler gets it (docs/jobs.md). */
+/** A job being run, as a handler gets it (docs/features/jobs.md). */
 export interface Job {
   readonly id: string;
   readonly kind: string;
@@ -53,7 +53,7 @@ interface JobRow {
 class LeaseLost extends Error {}
 
 /**
- * Runs background jobs on this backend instance, docs/jobs.md:
+ * Runs background jobs on this backend instance, docs/features/jobs.md:
  *
  * - claims due jobs with `ub_jobs.claim()` (SKIP LOCKED: instances never take the same job), up to the concurrency;
  * - woken by `ub_jobs.enqueue()` at commit (LISTEN), and checks every second for later and retried jobs;
@@ -118,7 +118,7 @@ export class JobWorker {
     this.#started = true;
     const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub_jobs.jobs') IS NOT NULL AS ok`;
     if (!found?.ok) {
-      console.warn('Unobase: jobs are off: no ub_jobs.jobs table (see docs/jobs.md)');
+      console.warn('Unobase: jobs are off: no ub_jobs.jobs table (see docs/features/jobs.md)');
       return;
     }
     this.#enabled = true;

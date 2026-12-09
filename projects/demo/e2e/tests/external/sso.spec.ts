@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { KEYCLOAK_PASSWORD, keycloakUser } from '../keycloak';
 
 /**
- * External mode (docs/external-auth.md): the demo with Keycloak as its login server, and a second app (the same
+ * External mode (docs/auth/external-auth.md): the demo with Keycloak as its login server, and a second app (the same
  * frontend with Keycloak's client demo-two, E2E_SECOND_APP_URL). Run with E2E_AUTH_MODE=external against the stack
  * started that way (CI's "external mode" job).
  */

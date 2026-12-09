@@ -3,7 +3,7 @@ import { signup } from '../helpers';
 import { inbox, mailpitUrl } from '../mailpit';
 
 /**
- * Email (docs/email.md): creating a project sends its owner an email from SQL (ub_email.send_to_user in
+ * Email (docs/features/email.md): creating a project sends its owner an email from SQL (ub_email.send_to_user in
  * db/functions/R__1_080_project_jobs.sql), as a background job the backend sends over SMTP, to Mailpit.
  */
 test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');

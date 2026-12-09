@@ -1,5 +1,5 @@
 /**
- * Two-factor authentication (docs/two-factor.md) on a real server and PostgreSQL migrated by Flyway with the demo's
+ * Two-factor authentication (docs/auth/two-factor.md) on a real server and PostgreSQL migrated by Flyway with the demo's
  * db/ folder. The codes are computed from the secret, as an authenticator app does (totp.ts). Needs Docker.
  */
 import assert from 'node:assert/strict';

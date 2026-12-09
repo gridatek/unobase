@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
- * Live channels over WebSocket through the TypeScript client (client.realtime.channel, docs/realtime.md) against the
+ * Live channels over WebSocket through the TypeScript client (client.realtime.channel, docs/features/realtime.md) against the
  * real backend, in Node (token mode: the client logs in with an auth message): broadcast to the others, the user
  * channel, refused channels, reconnect, logout.
  */

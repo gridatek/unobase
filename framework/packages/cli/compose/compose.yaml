@@ -1,4 +1,4 @@
-# The services of a Unobase project, like Supabase's (docs/development-and-testing.md, "Docker"): PostgreSQL, the
+# The services of a Unobase project, like Supabase's (docs/contributing/development-and-testing.md, "Docker"): PostgreSQL, the
 # migrations, RustFS (S3) and Mailpit. Never the project's apps: its backends and frontends run on their own
 # (your backend, nx serve). Keycloak too, only with --profile keycloak. Run by the unobase command:
 #   unobase up            start them, then migrate
@@ -54,7 +54,7 @@ services:
       timeout: 3s
       retries: 30
 
-  # The migrate step, in two Flyway runs that exit when done (docs/migrations.md). The app never migrates. Again
+  # The migrate step, in two Flyway runs that exit when done (docs/database/migrations.md). The app never migrates. Again
   # after changing SQL: unobase migrate
   # 1. The framework's SQL (auth, storage, realtime, jobs, email), with its own history table.
   migrate-framework:
@@ -96,7 +96,7 @@ services:
       timeout: 3s
       retries: 30
 
-  # Catches the emails the backend sends (docs/email.md): nothing leaves the machine. Read them at
+  # Catches the emails the backend sends (docs/features/email.md): nothing leaves the machine. Read them at
   # http://localhost:${UB_SERVICES_MAILPIT}; the backend sends to SMTP port ${UB_EMAIL_SMTP_PORT}.
   mailpit:
     image: axllent/mailpit:v1.34.1
@@ -109,8 +109,8 @@ services:
       timeout: 3s
       retries: 30
 
-  # Keycloak, an OpenID Connect server, only with --profile keycloak: a login provider (docs/social-login.md) or the
-  # login server of external mode (docs/external-auth.md), to try them on this machine. It imports the realms of the
+  # Keycloak, an OpenID Connect server, only with --profile keycloak: a login provider (docs/auth/social-login.md) or the
+  # login server of external mode (docs/auth/external-auth.md), to try them on this machine. It imports the realms of the
   # project's unobase/keycloak/ (the demo's: keycloak/demo-realm.json). Admin console: http://localhost:${UB_SERVICES_KEYCLOAK}
   # (admin / admin). Browsers and the backend reach it at localhost:${UB_SERVICES_KEYCLOAK}, its issuer.
   #   unobase compose --profile keycloak up -d --wait

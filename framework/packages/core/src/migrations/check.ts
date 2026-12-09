@@ -8,7 +8,7 @@ import { compareVersions, findScripts, locations, type Script, versionKey } from
 /** Flyway's default schema: project tables and the project's history table live here, never in public. */
 export const DEFAULT_SCHEMA = 'protected';
 const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
-/** The history table of the framework's SQL (its own Flyway run, before the project's: docs/migrations.md). */
+/** The history table of the framework's SQL (its own Flyway run, before the project's: docs/database/migrations.md). */
 export const FRAMEWORK_HISTORY_TABLE = 'ub_flyway.schema_history';
 
 /** The framework's SQL: this package's sql/ folder, next to src/ (and dist/ in the npm package). */
@@ -41,7 +41,7 @@ export class DatabaseNotUpToDateError extends Error {
 }
 
 /**
- * Startup check: the app never migrates (Flyway runs before it starts, see docs/migrations.md), it only verifies,
+ * Startup check: the app never migrates (Flyway runs before it starts, see docs/database/migrations.md), it only verifies,
  * read-only, that the database matches the framework's SQL (the one this server comes with) and the project's `db/`
  * folder, each against its own history table.
  *
@@ -99,7 +99,7 @@ async function history(sql: Sql, table: string): Promise<AppliedMigration[]> {
 
 /**
  * Compares the local scripts with the history table, with the rules Flyway's `validate` applies by default
- * (docs/migrations.md#startup-check). Returns one message per problem, naming the script.
+ * (docs/database/migrations.md#startup-check). Returns one message per problem, naming the script.
  */
 export function compareWithHistory(scripts: readonly Script[], applied: readonly AppliedMigration[]): string[] {
   const problems: string[] = [];

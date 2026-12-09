@@ -92,7 +92,7 @@ await client.auth.signup('me@example.com', 'a-long-password');
 const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
 ```
 
-The [backend guide](docs/backend.md) has the same in Express, Fastify and NestJS, and every piece: storage, realtime, jobs, email, OpenAPI, admin.
+The [backend guide](docs/get-started/backend.md) has the same in Express, Fastify and NestJS, and every piece: storage, realtime, jobs, email, OpenAPI, admin.
 
 ## In a monorepo
 
@@ -106,25 +106,25 @@ npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unob
   npx nx run shop-unobase:up
   ```
 
-- **Turborepo:** add the commands as scripts and tasks ([how](docs/cli.md#turborepo)), then `npx turbo run unobase:up --filter=shop`.
+- **Turborepo:** add the commands as scripts and tasks ([how](docs/get-started/cli.md#turborepo)), then `npx turbo run unobase:up --filter=shop`.
 
 ## Deploying
 
-Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deployment.md) cover the settings each environment needs, and have guides for hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
+Your backend is a Node app and your database is PostgreSQL, so they run wherever those run. The [deployment docs](docs/deploy/README.md) cover the settings each environment needs, and have guides for hosted PostgreSQL, a backend on Oracle Cloud, a frontend on Cloudflare, files on R2 and the mail server.
 
 ## Documentation
 
-- [The unobase command](docs/cli.md): `init`, `up`, `migrate`, new SQL files, `admin`, `api-types`, Nx and Turborepo
-- [Your backend](docs/backend.md): the packages in Hono, Express, Fastify or NestJS
-- [Configuration](docs/configuration.md): `unobase.yaml`, environments, secrets, ports
-- [Authentication](docs/authentication.md), [Storage](docs/storage.md), [Realtime](docs/realtime.md), [Background jobs](docs/jobs.md), [Email](docs/email.md), [OpenAPI](docs/openapi.md), [Admin](docs/admin.md)
-- [TypeScript client](docs/client.md)
-- [Migrations](docs/migrations.md) and [database structure](docs/database-structure.md)
-- [Every doc, and this repository](docs/README.md): its folders, its tests, its example apps
+- [The unobase command](docs/get-started/cli.md): `init`, `up`, `migrate`, new SQL files, `admin`, `api-types`, Nx and Turborepo
+- [Your backend](docs/get-started/backend.md): the packages in Hono, Express, Fastify or NestJS
+- [Configuration](docs/get-started/configuration.md): `unobase.yaml`, environments, secrets, ports
+- [Authentication](docs/auth/authentication.md), [Storage](docs/features/storage.md), [Realtime](docs/features/realtime.md), [Background jobs](docs/features/jobs.md), [Email](docs/features/email.md), [OpenAPI](docs/database/openapi.md), [Admin](docs/features/admin.md)
+- [TypeScript client](docs/get-started/client.md)
+- [Migrations](docs/database/migrations.md) and [database structure](docs/database/database-structure.md)
+- [Every doc](docs/README.md), by section
 
 ## Contributing
 
-The [repository page](docs/README.md) shows what is where, how everything is tested in CI, and how to run the example apps locally. [unobase-tests](https://github.com/klagrida/unobase-tests) checks the published packages as a new user gets them: npm, pnpm, Yarn and Bun, each framework, Nx and Turborepo.
+The [repository page](docs/contributing/repository.md) shows what is where, how everything is tested in CI, and how to run the example apps locally. [unobase-tests](https://github.com/klagrida/unobase-tests) checks the published packages as a new user gets them: npm, pnpm, Yarn and Bun, each framework, Nx and Turborepo.
 
 ## License
 

@@ -5,8 +5,8 @@ import type { LoginResult } from '@unobase/client';
 import { Api, EXTERNAL_AUTH } from './api';
 
 /**
- * The login of a project's user with the admin role (docs/admin.md): email and password, then two-factor if on; in
- * external mode (docs/external-auth.md), at the login server.
+ * The login of a project's user with the admin role (docs/features/admin.md): email and password, then two-factor if on; in
+ * external mode (docs/auth/external-auth.md), at the login server.
  */
 @Component({
   selector: 'app-login',

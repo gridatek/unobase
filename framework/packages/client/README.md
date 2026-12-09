@@ -25,4 +25,4 @@ const stats = await client.get('/custom/project-stats');
 - **Typed functions:** `createClient<MyFunctions>()` checks function names, arguments and results at compile time.
 - **Errors:** thrown as `UnobaseError` with `status`, `code` and `message`.
 
-Full documentation: [docs/client.md](https://github.com/klagrida/unobase/blob/main/docs/client.md). License: MIT.
+Full documentation: [docs/get-started/client.md](https://github.com/klagrida/unobase/blob/main/docs/get-started/client.md). License: MIT.

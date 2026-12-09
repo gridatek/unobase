@@ -23,7 +23,7 @@ export function storedChannel(name: string, userId: string): string {
 }
 
 /**
- * Whether the user may subscribe to (or join) a channel (docs/realtime.md, "Channels"): `user` always, `user:<id>`
+ * Whether the user may subscribe to (or join) a channel (docs/features/realtime.md, "Channels"): `user` always, `user:<id>`
  * never (only through `user`), others when `protected.realtime_authorize(channel)`, run as the user, returns true.
  */
 export async function mayUse(db: Db, userId: string, name: string, options?: AsUserOptions): Promise<boolean> {
@@ -37,7 +37,7 @@ export async function mayUse(db: Db, userId: string, name: string, options?: AsU
     );
     return row?.ok === true;
   } catch (e) {
-    // No protected.realtime_authorize (the project's hook, docs/realtime.md): only `user` is allowed.
+    // No protected.realtime_authorize (the project's hook, docs/features/realtime.md): only `user` is allowed.
     const code = (e as { code?: string }).code;
     if (code === '42883' || code === '3F000') return false;
     throw e;

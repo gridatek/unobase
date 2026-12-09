@@ -1,5 +1,5 @@
 /**
- * After a migrate, new and changed functions are exposed without restarting the backend (docs/migrations.md).
+ * After a migrate, new and changed functions are exposed without restarting the backend (docs/database/migrations.md).
  * Its own database: the migrations here add a function the demo's db/ folder doesn't have. Needs Docker.
  */
 import assert from 'node:assert/strict';

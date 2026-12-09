@@ -2,7 +2,7 @@ import { errorBody } from './errors.ts';
 import type { Handler } from './http/router.ts';
 
 /**
- * Cross-origin requests from the frontends of `UB_CORS_ORIGINS` (docs/deployment.md, frontend on another origin), with
+ * Cross-origin requests from the frontends of `UB_CORS_ORIGINS` (docs/deploy/README.md, frontend on another origin), with
  * these rules:
  *
  * - an allowed origin gets `Access-Control-Allow-Origin` and `-Allow-Credentials` on every response, errors included;
@@ -51,7 +51,7 @@ export function cors(origins: readonly string[]): Handler {
 
 /**
  * Any origin, without credentials: the login server's endpoints that apps on other origins call from the browser with
- * a token or a code, never a cookie (docs/login-server.md). Before `cors()`, which then leaves them alone.
+ * a token or a code, never a cookie (docs/auth/login-server.md). Before `cors()`, which then leaves them alone.
  */
 export function openCors(paths: readonly string[]): Handler {
   const open = new Set(paths);

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * A frontend on another origin (docs/deployment.md): the backend's CORS answers for the origins of UB_CORS_ORIGINS.
+ * A frontend on another origin (docs/deploy/README.md): the backend's CORS answers for the origins of UB_CORS_ORIGINS.
  * Runs when E2E_CORS_ORIGIN names one of them (CI sets it); the browser tests then run on a separate origin in the
  * S3 jobs.
  */

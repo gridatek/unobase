@@ -1,5 +1,5 @@
 /**
- * A Unobase project (docs/cli.md): a folder with its Unobase folder in it (`unobase/` by default, any name: the one
+ * A Unobase project (docs/get-started/cli.md): a folder with its Unobase folder in it (`unobase/` by default, any name: the one
  * with `unobase.yaml`), like Supabase's `supabase/`: its configuration (`unobase.yaml`, the environments in it or in their own `unobase-<name>.yaml`), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
  * of the folder is the builder's: backends, frontends.
  */
@@ -70,13 +70,13 @@ export const isProject = (dir: string): boolean => unobaseFolder(dir) !== null;
 export const inFolder = (project: Project, ...path: string[]) => [basename(project.unobase), ...path].join('/');
 
 const OWN_COMPOSE =
-  ' Its compose.yaml is the framework\'s now: keep only the services you added, in unobase/compose.yaml (docs/cli.md, "From an older version").';
+  ' Its compose.yaml is the framework\'s now: keep only the services you added, in unobase/compose.yaml (docs/get-started/cli.md, "From an older version").';
 
 /** What a project made by an older version has: what to move, or ''. */
 function olderLayout(dir: string): string {
   // Before 0.6: unobase/ with its db/, and .env.example instead of unobase.yaml.
   if (existsSync(join(dir, UNOBASE, 'db')) && !hasSettings(join(dir, UNOBASE))) {
-    return ' A project made before 0.6: its settings are in unobase/unobase.yaml now (docs/configuration.md; unobase init, in another folder, writes one to copy from).';
+    return ' A project made before 0.6: its settings are in unobase/unobase.yaml now (docs/get-started/configuration.md; unobase init, in another folder, writes one to copy from).';
   }
   // 0.5: infra/ (compose.yaml, .env) and db/ side by side. Before: compose.yaml and .env in the project folder.
   if (existsSync(join(dir, 'infra', 'compose.yaml')) && existsSync(join(dir, 'db'))) {
@@ -113,7 +113,7 @@ export function loadProject(dir: string): Project {
   if (!unobase) {
     throw new CliError(
       `${dir}: unobase.yaml is missing: the project's settings, in its Unobase folder (unobase/ by default), next to ` +
-        `db/ (docs/configuration.md).${olderLayout(dir)}`,
+        `db/ (docs/get-started/configuration.md).${olderLayout(dir)}`,
     );
   }
   const config = readConfig(unobase);

@@ -15,4 +15,4 @@ app.use(unobase(backend));
 await serve(app, backend);
 ```
 
-Needs Node 26 or later. Documentation: [OpenAPI](https://github.com/klagrida/unobase/blob/main/docs/openapi.md).
+Needs Node 26 or later. Documentation: [OpenAPI](https://github.com/klagrida/unobase/blob/main/docs/database/openapi.md).

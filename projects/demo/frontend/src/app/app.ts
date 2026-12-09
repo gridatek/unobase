@@ -19,7 +19,7 @@ interface AdminOverview {
   projects: number;
 }
 
-/** The messages for the errors a provider login comes back with (`?error=<code>`, docs/social-login.md). */
+/** The messages for the errors a provider login comes back with (`?error=<code>`, docs/auth/social-login.md). */
 const LOGIN_ERRORS: Record<string, string> = {
   access_denied: 'Login cancelled.',
   account_not_linked:
@@ -44,7 +44,7 @@ interface LobbyMessage {
 export class App implements OnInit {
   private readonly client = inject(Api).client;
 
-  /** External mode (docs/external-auth.md): users log in at the login server (Keycloak); no forms here. */
+  /** External mode (docs/auth/external-auth.md): users log in at the login server (Keycloak); no forms here. */
   protected readonly externalAuth = inject(EXTERNAL_AUTH);
 
   /** A development build (nx run demo-frontend:serve), where the backend runs in dev mode and serves /docs. */
@@ -64,9 +64,9 @@ export class App implements OnInit {
   /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
   protected readonly loginMethods = signal<LoginMethod[]>([]);
 
-  /** Login with a code sent by email is on (docs/passwordless.md). */
+  /** Login with a code sent by email is on (docs/auth/passwordless.md). */
   protected readonly emailLoginOn = signal(false);
-  /** Passkeys are on, and this browser can use them (docs/passwordless.md). */
+  /** Passkeys are on, and this browser can use them (docs/auth/passwordless.md). */
   protected readonly passkeysOn = signal(false);
   /** The logged-in user's passkeys. */
   protected readonly passkeys = signal<Passkey[]>([]);
@@ -74,7 +74,7 @@ export class App implements OnInit {
   protected readonly codeSentTo = signal<string | null>(null);
   protected readonly code = signal('');
 
-  /** Two-factor authentication is on (docs/two-factor.md). */
+  /** Two-factor authentication is on (docs/auth/two-factor.md). */
   protected readonly twoFactorOn = signal(false);
   /** A login waiting for its code: the ticket of the two-factor challenge. */
   protected readonly twoFactorTicket = signal<string | null>(null);
@@ -93,7 +93,7 @@ export class App implements OnInit {
   protected readonly email = signal('');
   protected readonly password = signal('');
 
-  /** My profile picture's URL: read by the browser straight from the storage (docs/storage.md). */
+  /** My profile picture's URL: read by the browser straight from the storage (docs/features/storage.md). */
   protected readonly avatarUrl = signal<string | null>(null);
 
   /** Admins only: figures about the whole app (the admin_overview SQL function). */
@@ -148,7 +148,7 @@ export class App implements OnInit {
     this.loading.set(false);
   }
 
-  /** Email login (docs/passwordless.md): a code by email; the form for it is shown. */
+  /** Email login (docs/auth/passwordless.md): a code by email; the form for it is shown. */
   protected sendLoginCode(): Promise<void> {
     return this.run(async () => {
       const email = this.email().trim();
@@ -178,7 +178,7 @@ export class App implements OnInit {
     return this.run(() => this.client.auth.login());
   }
 
-  /** Logs in with a provider (docs/social-login.md): the page leaves for the provider's, and comes back logged in. */
+  /** Logs in with a provider (docs/auth/social-login.md): the page leaves for the provider's, and comes back logged in. */
   protected loginWith(provider: string): void {
     this.client.auth.loginWith(provider);
   }
@@ -296,7 +296,7 @@ export class App implements OnInit {
   }
 
   /**
-   * The pages the links in emails open (docs/authentication.md, docs/passwordless.md): /verify-email?token=… confirms
+   * The pages the links in emails open (docs/auth/authentication.md, docs/auth/passwordless.md): /verify-email?token=… confirms
    * the address at once; /reset-password?token=… shows the new password form; /email-login?email=…&code=… logs in
    * (a page that posts the code, not a link that logs in by itself: mail scanners open links). The address bar goes
    * back to / after.
@@ -337,7 +337,7 @@ export class App implements OnInit {
     });
   }
 
-  /** A login's answer: the session, or the code step when two-factor is on for the account (docs/two-factor.md). */
+  /** A login's answer: the session, or the code step when two-factor is on for the account (docs/auth/two-factor.md). */
   private async loggedIn(result: LoginResult): Promise<void> {
     if ('ticket' in result) {
       this.twoFactorTicket.set(result.ticket);
@@ -451,7 +451,7 @@ export class App implements OnInit {
   }
 
   /**
-   * A profile picture, from upload to the page (docs/storage.md, "Example: a profile picture"): upload it as a public
+   * A profile picture, from upload to the page (docs/features/storage.md, "Example: a profile picture"): upload it as a public
    * file, save its id on my profile (SQL), then show it from its path's public URL. The previous picture is deleted.
    */
   protected changeAvatar(input: HTMLInputElement): Promise<void> {
@@ -517,7 +517,7 @@ export class App implements OnInit {
   }
 
   /**
-   * Realtime (docs/realtime.md): my projects created or deleted elsewhere (another tab, another device) appear here
+   * Realtime (docs/features/realtime.md): my projects created or deleted elsewhere (another tab, another device) appear here
    * without reloading. Registered once: the client closes the stream on logout and reopens it on the next login.
    */
   private listen(): void {

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { PASSWORD, uniqueEmail } from '../helpers';
 import { linkToken, mailpitUrl } from '../mailpit';
 
-/** The demo's pages for the links in emails (docs/authentication.md), with the emails caught by Mailpit. */
+/** The demo's pages for the links in emails (docs/auth/authentication.md), with the emails caught by Mailpit. */
 test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
 
 test('the verification link confirms the address, and the banner goes away', async ({ page }) => {

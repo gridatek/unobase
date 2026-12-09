@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/klagrida/unobase/blob/main/framework/packages/cli/environment.schema.json",
   "title": "unobase-<name>.yaml",
-  "description": "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
+  "description": "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/get-started/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
   "type": ["object", "null"],
   "additionalProperties": false,
   "properties": {
@@ -110,7 +110,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Login with a code sent by email (docs/passwordless.md). Not written: off.",
+              "description": "Login with a code sent by email (docs/auth/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "signup": {
@@ -124,7 +124,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Passkeys (docs/passwordless.md). Not written: off.",
+              "description": "Passkeys (docs/auth/passwordless.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "rp-id": {
@@ -142,7 +142,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Two-factor authentication (docs/two-factor.md). Not written: off.",
+              "description": "Two-factor authentication (docs/auth/two-factor.md). Not written: off.",
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "issuer": {
@@ -157,7 +157,7 @@
           }
         },
         "login-server": {
-          "description": "This app is the company's login server too (docs/login-server.md). Not written: off.",
+          "description": "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "external": {

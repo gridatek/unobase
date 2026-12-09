@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { PASSWORD, uniqueEmail } from '../helpers';
 import { keycloakLogin, keycloakUrl, keycloakUser } from '../keycloak';
 
-/** Login with a provider (docs/social-login.md): Keycloak, as the demo's OpenID Connect provider. */
+/** Login with a provider (docs/auth/social-login.md): Keycloak, as the demo's OpenID Connect provider. */
 test.skip(!keycloakUrl, 'needs Keycloak: set E2E_KEYCLOAK_URL');
 
 test('sign up with Keycloak, log out, log in again', async ({ page }) => {

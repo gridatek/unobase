@@ -1,5 +1,5 @@
 /**
- * Live channels over WebSocket (docs/realtime.md, step 3) on real servers, PostgreSQL migrated by Flyway with the
+ * Live channels over WebSocket (docs/features/realtime.md, step 3) on real servers, PostgreSQL migrated by Flyway with the
  * demo's db/ folder: login (token message, cookie from the same origin), join and its authorization, broadcast to the
  * others in the channel (not the sender), relay between two instances, errors, logout, presence. Needs Docker.
  */

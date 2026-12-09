@@ -1,5 +1,5 @@
 /**
- * App roles (docs/authentication.md, "Roles") on a real server, PostgreSQL migrated by Flyway with the demo's db/
+ * App roles (docs/auth/authentication.md, "Roles") on a real server, PostgreSQL migrated by Flyway with the demo's db/
  * folder (its local seed makes admin@demo.localhost an admin). Needs Docker.
  */
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 /**
- * The Node job worker (docs/jobs.md), on PostgreSQL migrated by Flyway with the demo's db/ folder: SQL and code
+ * The Node job worker (docs/features/jobs.md), on PostgreSQL migrated by Flyway with the demo's db/ folder: SQL and code
  * handlers, as the job's identity, retries, rollback of a failed SQL handler, concurrency, kinds it can't run,
  * several instances on one queue, schedules, and stopping. The SQL itself is tested in jobs-sql.it.ts. Needs Docker.
  */
@@ -103,7 +103,7 @@ test("the demo's SQL handler fills a new project's summary, as its owner", async
     [
       ['summarize_project', 'done'],
       ['announce_project', 'done'],
-      // The email to the owner (docs/email.md) waits: this worker has no send_email handler.
+      // The email to the owner (docs/features/email.md) waits: this worker has no send_email handler.
       ['send_email', 'pending'],
     ],
   );

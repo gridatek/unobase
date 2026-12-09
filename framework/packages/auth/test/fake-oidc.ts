@@ -1,8 +1,8 @@
 /**
- * A fake OpenID Connect provider for the tests (docs/social-login.md, "Tests"): discovery, keys, authorize, token and
+ * A fake OpenID Connect provider for the tests (docs/auth/social-login.md, "Tests"): discovery, keys, authorize, token and
  * userinfo, on a local port. `authorize` logs in the user given to `next()` at once and sends the browser back with a
  * code; the token endpoint checks the client, the redirect address and PKCE, and signs an ID token (RS256).
- * `accessToken()` signs access tokens as a login server does for external mode (docs/external-auth.md).
+ * `accessToken()` signs access tokens as a login server does for external mode (docs/auth/external-auth.md).
  */
 import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { createServer, type Server } from 'node:http';

@@ -17,7 +17,7 @@ export interface Script {
   checksum: number;
 }
 
-/** The project's Flyway locations, the same as the migrate step (docs/migrations.md). */
+/** The project's Flyway locations, the same as the migrate step (docs/database/migrations.md). */
 export function locations(dbLocation: string, environment: string): string[] {
   return ['migrations', 'functions', 'policies', join('seeds', 'shared'), join('seeds', environment)].map((folder) =>
     join(dbLocation, folder),

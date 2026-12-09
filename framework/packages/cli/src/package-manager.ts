@@ -1,5 +1,5 @@
 /**
- * The builder's package manager (docs/cli.md, "Package managers"), read from their repository: its package.json's
+ * The builder's package manager (docs/get-started/cli.md, "Package managers"), read from their repository: its package.json's
  * `packageManager`, else its lockfile. npm, pnpm, Yarn (2 and later) and Bun. It only spells the commands the CLI
  * prints or runs (`pnpm exec unobase`, `bun x unobase`, `pnpm dlx`…), which come from package-manager-detector.
  */

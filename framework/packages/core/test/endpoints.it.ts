@@ -1,7 +1,7 @@
 /**
  * The HTTP endpoints (auth, RPC, storage, access rules) on a real server, PostgreSQL migrated by Flyway with the demo
  * project's db/ folder. They mirror the Playwright API tests (projects/demo/e2e/tests/api), which will also run
- * against this backend once it is in Docker Compose (step 4 of docs/backend.md). Needs Docker.
+ * against this backend once it is in Docker Compose (step 4 of docs/get-started/backend.md). Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +24,7 @@ let storageDir: string;
 before(async () => {
   db = await startDatabase();
   storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
-  // A SQL function a project route replaces (docs/architecture.md, "Where the logic lives").
+  // A SQL function a project route replaces (docs/contributing/architecture.md, "Where the logic lives").
   await db.owner`CREATE FUNCTION public.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
   // A function returning one row, or none (a project id that doesn't exist).
   await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql

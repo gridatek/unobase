@@ -1,4 +1,4 @@
--- Local only (UB_ENV=local): an admin account to try the admin role (docs/authentication.md, "Roles"), used by the
+-- Local only (UB_ENV=local): an admin account to try the admin role (docs/auth/authentication.md, "Roles"), used by the
 -- E2E tests. Log in as admin@demo.localhost with the password correct-horse-battery. Never in staging or production.
 INSERT INTO ub_auth.users (email, email_verified)
 VALUES ('admin@demo.localhost', true)

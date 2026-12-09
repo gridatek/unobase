@@ -1,9 +1,9 @@
 # accounts
 
-The company's login server (docs/login-server.md): its users log in here for every app of the company, here
+The company's login server (docs/auth/login-server.md): its users log in here for every app of the company, here
 [`shop`](../shop) and [`helpdesk`](../helpdesk), and apps of other companies the users allow, here
 [`partner`](../partner). An example project, with those and [`company-e2e`](../company-e2e), of apps built together on
-Unobase ([docs/limits.md](../../docs/limits.md)).
+Unobase ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
 - `auth.login-server: true`: it signs the apps' tokens.
 - **Its page** (`frontend/`): the login page the apps send their users to, the consent page for apps of other

@@ -1,5 +1,5 @@
 /**
- * The auth tables are ours (framework/packages/core/sql/migrations V1 and V7) and Better Auth's at once (docs/better-auth.md,
+ * The auth tables are ours (framework/packages/core/sql/migrations V1 and V7) and Better Auth's at once (docs/auth/better-auth.md,
  * "Database"): Better Auth's migration planner, run read-only against a database migrated by Flyway, must have nothing
  * to create or add. Upgrading Better Auth: bump its pinned version, run this test, write a framework migration for
  * what it reports. Needs Docker.

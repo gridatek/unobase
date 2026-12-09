@@ -1,5 +1,5 @@
 /**
- * The realtime SQL foundation (docs/realtime.md, step 1), on PostgreSQL migrated by Flyway with the demo's db/ folder:
+ * The realtime SQL foundation (docs/features/realtime.md, step 1), on PostgreSQL migrated by Flyway with the demo's db/ folder:
  * events published from SQL with the change, the user and project channels, rollback, NOTIFY, permissions, and
  * protected.realtime_authorize. The backends' delivery (SSE, WebSocket) comes in the next steps. Needs Docker.
  */

@@ -1,7 +1,7 @@
--- App roles in SQL (docs/authentication.md, "Roles"): check them in functions and policies, give them from SQL.
--- In external mode (docs/external-auth.md), the roles come from the request's access token instead: the backend sets
+-- App roles in SQL (docs/auth/authentication.md, "Roles"): check them in functions and policies, give them from SQL.
+-- In external mode (docs/auth/external-auth.md), the roles come from the request's access token instead: the backend sets
 -- app.roles (a JSON array) for the transaction, and ub_auth.user_roles is not used.
--- On a login server (docs/login-server.md), a role can be given in one of its apps (app: its client id): carried by
+-- On a login server (docs/auth/login-server.md), a role can be given in one of its apps (app: its client id): carried by
 -- that app's tokens only. Roles without an app are this app's own, and never leave it.
 
 -- True when the logged-in user has this role; false otherwise (or not logged in). For RLS policies and functions:
@@ -38,7 +38,7 @@ AS $$
     END
 $$;
 
--- Raises for a user of external mode (docs/external-auth.md): a copy of a login server's account, whose roles come
+-- Raises for a user of external mode (docs/auth/external-auth.md): a copy of a login server's account, whose roles come
 -- from its tokens. Used by grant_role and revoke_role.
 CREATE OR REPLACE FUNCTION ub_auth.assert_local_roles(user_id uuid)
 RETURNS void
@@ -47,7 +47,7 @@ AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM ub_auth.accounts a
                WHERE a.user_id = assert_local_roles.user_id AND a.provider_id = 'external') THEN
-        RAISE EXCEPTION 'This user''s roles come from the login server (docs/external-auth.md): change them there'
+        RAISE EXCEPTION 'This user''s roles come from the login server (docs/auth/external-auth.md): change them there'
             USING ERRCODE = '22023';
     END IF;
 END;
@@ -60,13 +60,13 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
     IF app IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ub_auth.oauth_clients c WHERE c.client_id = assert_app.app) THEN
-        RAISE EXCEPTION 'No app % (register it with ub_auth.register_client, docs/login-server.md)', app
+        RAISE EXCEPTION 'No app % (register it with ub_auth.register_client, docs/auth/login-server.md)', app
             USING ERRCODE = 'P0002';
     END IF;
 END;
 $$;
 
--- The versions without an app, replaced by the ones below (edited in place before 1.0, docs/migrations.md).
+-- The versions without an app, replaced by the ones below (edited in place before 1.0, docs/database/migrations.md).
 DROP FUNCTION IF EXISTS ub_auth.grant_role(uuid, text);
 DROP FUNCTION IF EXISTS ub_auth.revoke_role(uuid, text);
 
@@ -74,7 +74,7 @@ DROP FUNCTION IF EXISTS ub_auth.revoke_role(uuid, text);
 -- function of the project that checks who may call it. Request roles can't run it: they can't write
 -- ub_auth.user_roles (and /rpc exposes only the public schema).
 --   SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';
--- On a login server, app gives the role in one of its apps only (docs/login-server.md):
+-- On a login server, app gives the role in one of its apps only (docs/auth/login-server.md):
 --   SELECT ub_auth.grant_role(id, 'admin', 'shop') FROM ub_auth.users WHERE email = 'me@example.com';
 -- Not for the users of external mode: their roles come from the login server.
 CREATE OR REPLACE FUNCTION ub_auth.grant_role(user_id uuid, role_name text, app text DEFAULT NULL)

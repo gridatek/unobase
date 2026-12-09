@@ -5,8 +5,8 @@ import { AUTH_CLIENT_ID, BACKEND_URL, EXTERNAL_AUTH } from './app/api';
 import { App } from './app/app';
 import { appConfig } from './app/app.config';
 
-// As in the project frontends: the deployment's config.json first (docs/deployment.md), one build for every
-// environment. Then how the backend logs users in: its own accounts, or a login server (docs/external-auth.md).
+// As in the project frontends: the deployment's config.json first (docs/deploy/README.md), one build for every
+// environment. Then how the backend logs users in: its own accounts, or a login server (docs/auth/external-auth.md).
 async function start(): Promise<void> {
   const { backendUrl, authClientId } = await loadConfig();
   const auth = await createClient({ baseUrl: backendUrl }).auth.config();

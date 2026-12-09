@@ -1,5 +1,5 @@
 /**
- * The project's configuration (docs/configuration.md), as Spring Boot's: `unobase.yaml`, in its Unobase folder
+ * The project's configuration (docs/get-started/configuration.md), as Spring Boot's: `unobase.yaml`, in its Unobase folder
  * (`unobase/` by default), the project and the app's settings, every environment's; an environment's own file next to
  * it, `unobase-<name>.yaml` (or its block in unobase.yaml, `environments.<name>`), changes what differs there, key by
  * key (`unobase-local.yaml`: this machine). By topic in lowercase:
@@ -134,16 +134,16 @@ export const SETTINGS: readonly Setting[] = [
   s('auth.rate-limit', 'boolean', 'Limits per address on logins and signups. false: for tests only.', DEFAULT_MODE),
   s('auth.password-login', 'boolean', 'Email and password login.', DEFAULT_MODE),
   s('auth.require-verified-email', 'boolean', 'No session before the email address is confirmed. Not written: off.'),
-  s('auth.email-login.enabled', 'boolean', 'Login with a code sent by email (docs/passwordless.md). Not written: off.'),
+  s('auth.email-login.enabled', 'boolean', 'Login with a code sent by email (docs/auth/passwordless.md). Not written: off.'),
   s('auth.email-login.signup', 'boolean', 'An email login for an unknown address creates the account.', {
     required: on('auth.email-login.enabled'),
   }),
-  s('auth.passkeys.enabled', 'boolean', 'Passkeys (docs/passwordless.md). Not written: off.'),
+  s('auth.passkeys.enabled', 'boolean', 'Passkeys (docs/auth/passwordless.md). Not written: off.'),
   s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: app-url's host or a parent domain.", {
     required: on('auth.passkeys.enabled'),
   }),
   s('auth.passkeys.rp-name', 'string', "The app's name devices show.", { required: on('auth.passkeys.enabled') }),
-  s('auth.two-factor.enabled', 'boolean', 'Two-factor authentication (docs/two-factor.md). Not written: off.'),
+  s('auth.two-factor.enabled', 'boolean', 'Two-factor authentication (docs/auth/two-factor.md). Not written: off.'),
   s('auth.two-factor.issuer', 'string', 'The name authenticator apps show.', {
     required: on('auth.two-factor.enabled'),
   }),
@@ -151,7 +151,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'auth.login-server',
     'boolean',
-    "This app is the company's login server too (docs/login-server.md). Not written: off.",
+    "This app is the company's login server too (docs/auth/login-server.md). Not written: off.",
   ),
   s('auth.external.issuer', 'string', "The login server's issuer, where its discovery document is.", EXTERNAL_MODE),
   s('auth.external.audience', 'string', 'The tokens must be made for this API.', EXTERNAL_MODE),
@@ -622,7 +622,7 @@ export function fileSettings(path: string, env: Env): Record<string, string> {
 // ---------------------------------------------------------------------------------------------------------------------
 // The editor's schema, the docs' table
 
-/** Every setting as a Markdown table (docs/configuration.md, "Every setting"): key, when required, what. */
+/** Every setting as a Markdown table (docs/get-started/configuration.md, "Every setting"): key, when required, what. */
 export function settingsTable(): string {
   const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const rows = SETTINGS.map((setting) => {
@@ -646,7 +646,7 @@ export function configSchema(): Record<string, unknown> {
     $id: 'https://github.com/klagrida/unobase/blob/main/framework/packages/cli/config.schema.json',
     title: 'unobase.yaml',
     description:
-      "A Unobase project's configuration (docs/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
+      "A Unobase project's configuration (docs/get-started/configuration.md): the project, then the app's settings, every environment's. An environment's own file next to it, unobase-<name>.yaml, changes what differs (unobase-local.yaml: this machine). A value may take a variable's: ${NAME} or ${NAME:default}.",
     type: 'object',
     additionalProperties: false,
     required: ['project'],
@@ -661,7 +661,7 @@ export function configSchema(): Record<string, unknown> {
       },
       'api-types': {
         description:
-          "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/openapi.md).",
+          "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/database/openapi.md).",
         type: 'object',
         additionalProperties: false,
         properties: {
@@ -690,7 +690,7 @@ export function environmentSchema(): Record<string, unknown> {
     $id: 'https://github.com/klagrida/unobase/blob/main/framework/packages/cli/environment.schema.json',
     title: 'unobase-<name>.yaml',
     description:
-      "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
+      "What one environment changes, over unobase.yaml's settings, in its own file next to it (docs/get-started/configuration.md). A key written empty is unset there. A value may take a variable's: ${NAME} or ${NAME:default}.",
     ...blockSchema(true),
   };
 }

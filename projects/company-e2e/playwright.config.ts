@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * The company's apps together (docs/limits.md): `accounts`, the login server; `shop` and `helpdesk`, apps in external
+ * The company's apps together (docs/contributing/limits.md): `accounts`, the login server; `shop` and `helpdesk`, apps in external
  * mode that log in there; `partner`, an app of another company, allowed on the consent page. Black-box, through the
  * browsers, against the four stacks running:
  *

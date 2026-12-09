@@ -16,7 +16,7 @@
   @if (loading()) {
     <p>Loading…</p>
   } @else if (resetToken()) {
-    <!-- The page of the password reset email's link: /reset-password?token=… (docs/authentication.md). -->
+    <!-- The page of the password reset email's link: /reset-password?token=… (docs/auth/authentication.md). -->
     <section class="card">
       <h2>Choose a new password</h2>
       <form (submit)="$event.preventDefault(); resetPassword()">
@@ -29,7 +29,7 @@
       </form>
     </section>
   } @else if (!user() && externalAuth) {
-    <!-- External mode (docs/external-auth.md): the login server's page logs in, for every app of the company. -->
+    <!-- External mode (docs/auth/external-auth.md): the login server's page logs in, for every app of the company. -->
     <section class="card">
       <h2>Log in</h2>
       <p class="muted">With your company account.</p>
@@ -39,7 +39,7 @@
     <section class="card">
       <h2>Sign up or log in</h2>
       @if (providers().length > 0 || passkeysOn()) {
-        <!-- A passkey (docs/passwordless.md), and a button per login provider that is on (docs/social-login.md). -->
+        <!-- A passkey (docs/auth/passwordless.md), and a button per login provider that is on (docs/auth/social-login.md). -->
         <div class="providers" data-testid="providers">
           @if (passkeysOn()) {
             <button type="button" data-testid="passkey-login" (click)="loginWithPasskey()">Log in with a passkey</button>
@@ -55,7 +55,7 @@
         }
       }
       @if (twoFactorTicket()) {
-        <!-- Two-factor (docs/two-factor.md): the second step of the login. -->
+        <!-- Two-factor (docs/auth/two-factor.md): the second step of the login. -->
         <form (submit)="$event.preventDefault(); verifyTwoFactor()">
           <label>
             {{ useRecoveryCode() ? 'A recovery code' : 'The code from your authenticator app' }}
@@ -73,7 +73,7 @@
           </div>
         </form>
       } @else if (codeSentTo(); as sentTo) {
-        <!-- Email login (docs/passwordless.md): the code from the email. -->
+        <!-- Email login (docs/auth/passwordless.md): the code from the email. -->
         <form (submit)="$event.preventDefault(); verifyLoginCode()">
           <label>
             Login code sent to {{ sentTo }}
@@ -145,7 +145,7 @@
     </section>
 
     @if (adminOverview(); as overview) {
-      <!-- Admins only (the admin role, docs/authentication.md "Roles"): figures from the admin_overview function. -->
+      <!-- Admins only (the admin role, docs/auth/authentication.md "Roles"): figures from the admin_overview function. -->
       <section class="card" data-testid="admin">
         <h2>Admin</h2>
         <p>{{ overview.users }} users, {{ overview.projects }} projects.</p>
@@ -153,8 +153,8 @@
     }
 
     @if (providers().length > 0 || passkeysOn()) {
-      <!-- The ways to log in to this account: the password, the linked providers (docs/social-login.md) and the
-           passkeys (docs/passwordless.md). -->
+      <!-- The ways to log in to this account: the password, the linked providers (docs/auth/social-login.md) and the
+           passkeys (docs/auth/passwordless.md). -->
       <section class="card">
         <h2>Ways to log in</h2>
         <ul data-testid="login-methods">
@@ -200,7 +200,7 @@
     }
 
     @if (twoFactorOn()) {
-      <!-- Two-factor (docs/two-factor.md): codes from an authenticator app at login, and recovery codes. -->
+      <!-- Two-factor (docs/auth/two-factor.md): codes from an authenticator app at login, and recovery codes. -->
       <section class="card" data-testid="two-factor">
         <h2>Two-factor authentication</h2>
         @if (user()?.twoFactor) {
@@ -287,7 +287,7 @@
 
     <section class="card">
       <h2>Lobby</h2>
-      <p class="muted">Live messages to everyone here now: not stored (WebSocket, docs/realtime.md).</p>
+      <p class="muted">Live messages to everyone here now: not stored (WebSocket, docs/features/realtime.md).</p>
       <p data-testid="lobby-here">Here now: {{ lobbyHere().join(', ') || 'nobody' }}</p>
       <ul data-testid="lobby">
         @for (message of lobby(); track $index) {

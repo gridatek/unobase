@@ -14,4 +14,4 @@ app.use(unobase(backend));
 await serve(app, backend);
 ```
 
-Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [realtime](https://github.com/klagrida/unobase/blob/main/docs/realtime.md).
+Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [realtime](https://github.com/klagrida/unobase/blob/main/docs/features/realtime.md).

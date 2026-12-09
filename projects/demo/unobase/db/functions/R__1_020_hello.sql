@@ -1,5 +1,5 @@
 -- Exposed at POST /rpc/hello — callable without logging in.
--- Replaced by code in the demo backend (backend/openapi.yaml, docs/architecture.md "Where the logic lives"): kept to
+-- Replaced by code in the demo backend (backend/openapi.yaml, docs/contributing/architecture.md "Where the logic lives"): kept to
 -- show that a project route wins over the SQL function. A real project would drop it once the code is live.
 CREATE OR REPLACE FUNCTION public.hello(name text DEFAULT 'world')
 RETURNS text

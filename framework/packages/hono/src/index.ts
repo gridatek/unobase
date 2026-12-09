@@ -1,5 +1,5 @@
 /**
- * @unobase/hono: a Unobase backend in a Hono app (docs/backend.md, "Frameworks"), served on Node.
+ * @unobase/hono: a Unobase backend in a Hono app (docs/get-started/backend.md, "Frameworks"), served on Node.
  *
  *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
  *   const app = new Hono();

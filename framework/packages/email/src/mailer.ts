@@ -3,7 +3,7 @@ import nodemailer from 'nodemailer';
 import type { UnobaseConfig } from '@unobase/core';
 import type { JobHandler } from '@unobase/jobs';
 
-/** The job kind of an email (docs/email.md): enqueued by `ub_email.send()` in SQL, sent by the backend. */
+/** The job kind of an email (docs/features/email.md): enqueued by `ub_email.send()` in SQL, sent by the backend. */
 export const SEND_EMAIL = 'send_email';
 
 /** One email, as `ub_email.send()` puts it in the job's payload. */

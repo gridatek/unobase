@@ -4,7 +4,7 @@ import type { DemoFunctions } from '../../../frontend/src/app/api-types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
- * The TypeScript client's realtime API (client.realtime, docs/realtime.md) against the real backend, in Node (token
+ * The TypeScript client's realtime API (client.realtime, docs/features/realtime.md) against the real backend, in Node (token
  * mode): one stream for all channels, events as they happen, reconnect and resume, errors, logout.
  */
 

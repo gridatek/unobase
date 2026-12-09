@@ -1,6 +1,6 @@
 /**
  * The demo backend on Node: Hono with every Unobase piece (auth, rpc, storage, realtime, jobs, email, openapi,
- * admin) through @unobase/hono, plus the project's own routes. See docs/backend.md.
+ * admin) through @unobase/hono, plus the project's own routes. See docs/get-started/backend.md.
  *
  * Run: nx run demo-backend:serve (after unobase up)
  */
@@ -19,11 +19,11 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  // The project's configuration (docs/configuration.md): unobase.yaml, with what the environment UB_ENV names (local
+  // The project's configuration (docs/get-started/configuration.md): unobase.yaml, with what the environment UB_ENV names (local
   // by default) changes; ${…} from the environment.
   config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
   defaults: {
-    // This backend's own endpoints, described in its spec (docs/openapi.md, "Custom endpoints").
+    // This backend's own endpoints, described in its spec (docs/database/openapi.md, "Custom endpoints").
     UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
@@ -32,11 +32,11 @@ const backend = await createBackend({
 const { db } = backend;
 
 // The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
-// ../openapi.yaml (docs/openapi.md, "Custom endpoints").
+// ../openapi.yaml (docs/database/openapi.md, "Custom endpoints").
 const app = new Hono();
 app.use(unobase(backend));
 
-// An RPC function moved to code (docs/architecture.md, "Where the logic lives"): it
+// An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
 // replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Open like every
 // /rpc function: the route decides who may call it.
 app.post('/rpc/hello', async (c) => {
@@ -58,7 +58,7 @@ app.post('/rpc/hello', async (c) => {
   return c.json(`Hello, ${name}!`);
 });
 
-// A code handler (docs/jobs.md): enqueued when a project is created
+// A code handler (docs/features/jobs.md): enqueued when a project is created
 // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
 // The worker is there: the jobs piece is in the list.
 backend.jobs!.handle('announce_project', async (job) => {

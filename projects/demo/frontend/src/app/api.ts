@@ -15,7 +15,7 @@ export type {
 } from './api-types';
 
 /**
- * The backend's URL, from `config.json` (read in main.ts, docs/deployment.md). Empty: the same origin, where nginx,
+ * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). Empty: the same origin, where nginx,
  * the dev server or the CDN forwards the API paths to the backend.
  */
 export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
@@ -24,13 +24,13 @@ export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
 
 /**
  * Where public files (profile pictures) are read from, from `config.json`: the public bucket or a CDN, so browsers
- * load them without the backend (docs/storage.md). Empty: from the backend.
+ * load them without the backend (docs/features/storage.md). Empty: from the backend.
  */
 export const STORAGE_URL = new InjectionToken<string>('STORAGE_URL', {
   factory: () => '',
 });
 
-/** The backend is in external mode (docs/external-auth.md): users log in at its login server (Keycloak). */
+/** The backend is in external mode (docs/auth/external-auth.md): users log in at its login server (Keycloak). */
 export const EXTERNAL_AUTH = new InjectionToken<boolean>('EXTERNAL_AUTH', {
   factory: () => false,
 });

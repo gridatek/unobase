@@ -1,5 +1,5 @@
 /**
- * The emails the backend sent, caught by Mailpit (docs/email.md), through its API. Set E2E_MAILPIT_URL (CI:
+ * The emails the backend sent, caught by Mailpit (docs/features/email.md), through its API. Set E2E_MAILPIT_URL (CI:
  * http://localhost:10105, the Docker Compose stack); without it, the tests that read emails are skipped.
  */
 import { expect } from '@playwright/test';

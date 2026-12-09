@@ -1,5 +1,5 @@
 /**
- * A project's ports on this machine (docs/configuration.md, "Ports"): written one by one in its local environment,
+ * A project's ports on this machine (docs/get-started/configuration.md, "Ports"): written one by one in its local environment,
  * unobase-local.yaml (the frontend's, the backend's, the database's, the services'), and changed there by the
  * developer. `unobase init` chooses them, once: a free run of ports from a block of 100 (e.g. 10300-10308), or the
  * one --base-port gives (its first port).

@@ -1,6 +1,6 @@
--- Authentication in SQL (docs/authentication.md): whether the current user confirmed their address, and the
+-- Authentication in SQL (docs/auth/authentication.md): whether the current user confirmed their address, and the
 -- emails the backend sends. Their text is the framework's, unless the project defines the hook
--- protected.auth_email(kind, link[, code]) (docs/authentication.md, "Email texts").
+-- protected.auth_email(kind, link[, code]) (docs/auth/authentication.md, "Email texts").
 -- Runs after R__1_019_email.sql: the emails call ub_email.send().
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
@@ -76,7 +76,7 @@ AS $$
                'stays the same.', link))
 $$;
 
--- Sent by the backend on POST /auth/email-login (docs/passwordless.md): the code to type, and a link to the frontend's
+-- Sent by the backend on POST /auth/email-login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
 -- /email-login page (UB_APP_URL), which sends the same code. Valid 15 minutes, once.
 CREATE OR REPLACE FUNCTION ub_auth.send_email_login_email(recipient text, link text, code text)
 RETURNS bigint
@@ -93,7 +93,7 @@ AS $$
         code)
 $$;
 
--- Sent by the backend when a passkey is added to an account (docs/passwordless.md): someone with a session can't add
+-- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
 -- one silently. link: the frontend (UB_APP_URL), where the passkeys are listed and removed.
 CREATE OR REPLACE FUNCTION ub_auth.send_passkey_added_email(recipient text, link text, passkey_name text)
 RETURNS bigint
@@ -108,7 +108,7 @@ AS $$
                'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link))
 $$;
 
--- Sent by the backend when the user turns two-factor authentication on (docs/two-factor.md).
+-- Sent by the backend when the user turns two-factor authentication on (docs/auth/two-factor.md).
 CREATE OR REPLACE FUNCTION ub_auth.send_two_factor_enabled_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -152,7 +152,7 @@ AS $$
                codes_left, link))
 $$;
 
--- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/two-factor.md). From
+-- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From
 -- SQL only, like ub_auth.grant_role; the user is told by email. link: the frontend, for the email.
 --   SELECT ub_auth.disable_two_factor(id, 'https://app.example.com') FROM ub_auth.users WHERE email = 'me@example.com';
 CREATE OR REPLACE FUNCTION ub_auth.disable_two_factor(user_id uuid, link text)

@@ -22,7 +22,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
   const config = unobase.auth;
   const withCookie = (c: Context, session: LoginResult, status: 200 | 201) => {
     if ('ticket' in session) {
-      // Two-factor (docs/two-factor.md): no session before the code.
+      // Two-factor (docs/auth/two-factor.md): no session before the code.
       return c.json(session, status);
     }
     if (session.token === null) {
@@ -41,7 +41,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     return c.json({ user: session.user, token: session.token }, status);
   };
 
-  // The ways to log in, for the login page (docs/social-login.md, docs/passwordless.md).
+  // The ways to log in, for the login page (docs/auth/social-login.md, docs/auth/passwordless.md).
   app.get('/auth/providers', (c) =>
     c.json({
       password: config.passwordLogin,
@@ -52,7 +52,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     }),
   );
 
-  // Email login (docs/passwordless.md): a code by email, then the code for a session. Off: 404.
+  // Email login (docs/auth/passwordless.md): a code by email, then the code for a session. Off: 404.
   if (config.emailLogin) {
     app.post('/auth/email-login', async (c) => {
       const { email } = await body(c, 'email');
@@ -66,7 +66,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     });
   }
 
-  // Passkeys (docs/passwordless.md): adding one (logged in), logging in with one, listing, renaming, removing. Each
+  // Passkeys (docs/auth/passwordless.md): adding one (logged in), logging in with one, listing, renaming, removing. Each
   // ceremony is two calls: the options for the browser with a flow, then the device's answer with the flow. Off: 404.
   if (config.passkeys) {
     const token = (c: Context) => readToken(c, config.cookieName)!;
@@ -100,7 +100,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     });
   }
 
-  // Two-factor (docs/two-factor.md): setting it up, the second step of a login (or of a session that needs it),
+  // Two-factor (docs/auth/two-factor.md): setting it up, the second step of a login (or of a session that needs it),
   // turning it off, new recovery codes. Off: 404.
   if (config.twoFactor) {
     const token = (c: Context) => readToken(c, config.cookieName)!;
@@ -131,7 +131,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     });
   }
 
-  // Starts a provider login in the browser that opens it (docs/social-login.md): the state cookie Better Auth binds the
+  // Starts a provider login in the browser that opens it (docs/auth/social-login.md): the state cookie Better Auth binds the
   // login to is set here, then the provider's page. `mode=token` (mobile, other clients): back through /finish.
   app.get('/auth/providers/:provider/login', async (c) => {
     const provider = c.req.param('provider');
@@ -154,7 +154,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     return response;
   });
 
-  // Token mode (docs/social-login.md): a provider login comes back here (its callbackURL); the session it opened, from
+  // Token mode (docs/auth/social-login.md): a provider login comes back here (its callbackURL); the session it opened, from
   // the cookie, becomes a one-time code for the frontend, which exchanges it at /auth/one-time-token/verify.
   app.get('/auth/providers/finish', async (c) => {
     const code = await auth.oneTimeCode(readToken(c, config.cookieName));

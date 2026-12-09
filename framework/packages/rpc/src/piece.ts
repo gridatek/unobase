@@ -11,7 +11,7 @@ declare module '@unobase/core' {
 }
 
 /**
- * The rpc piece (docs/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
+ * The rpc piece (docs/contributing/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
  * `public.<name>` as the user. Open without a session: the function decides who may call it.
  */
 export function rpc(): Piece {

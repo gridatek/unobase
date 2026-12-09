@@ -1,4 +1,4 @@
--- A user's email address, for the project's functions (docs/authentication.md, "A user's email address").
+-- A user's email address, for the project's functions (docs/auth/authentication.md, "A user's email address").
 -- Request roles can't read ub_auth.users: without this, a function showing an address had to be SECURITY DEFINER.
 --
 -- Answers (otherwise null):

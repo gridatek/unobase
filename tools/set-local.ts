@@ -1,6 +1,6 @@
 /**
  * Changes a project's settings on this machine (CI): writes keys in its unobase/unobase-local.yaml, what differs here
- * (docs/configuration.md), its comments kept. A value is YAML: `false`, `[a, b]`, `${NAME:default}`. An empty value
+ * (docs/get-started/configuration.md), its comments kept. A value is YAML: `false`, `[a, b]`, `${NAME:default}`. An empty value
  * leaves the key as written (`backend-url=$URL`, with URL unset in some runs).
  *
  *   node tools/set-local.ts <project folder> <key>=<value>...

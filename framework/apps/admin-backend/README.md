@@ -12,4 +12,4 @@ npx unobase admin     # dev mode, on the project's database: http://localhost:10
 - **Its settings are the project's:** it reads the `unobase.yaml` its argument names (`unobase admin` gives it the project's). Its port: the local `services.admin`, ending in 08.
 - **On a server:** run `unobase-admin-backend <the project's unobase.yaml>` with `UB_ENV` and the secrets its environment names.
 
-Needs Node 26 or later. Documentation: [the admin](https://github.com/klagrida/unobase/blob/main/docs/admin.md).
+Needs Node 26 or later. Documentation: [the admin](https://github.com/klagrida/unobase/blob/main/docs/features/admin.md).

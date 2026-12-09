@@ -3,7 +3,7 @@ import { uniqueEmail } from '../helpers';
 import { inbox, mailpitUrl } from '../mailpit';
 
 /**
- * Passkeys (docs/passwordless.md) with Chromium's virtual authenticator: a platform authenticator that verifies the
+ * Passkeys (docs/auth/passwordless.md) with Chromium's virtual authenticator: a platform authenticator that verifies the
  * user (as Face ID or a fingerprint would) and keeps discoverable passkeys. The account comes from an email login, read
  * in Mailpit: adding a passkey needs a confirmed address.
  */

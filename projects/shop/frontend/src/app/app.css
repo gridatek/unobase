@@ -66,7 +66,7 @@ button.link {
   color: #777;
 }
 
-/* The profile picture, read straight from the storage (docs/storage.md). */
+/* The profile picture, read straight from the storage (docs/features/storage.md). */
 .avatar {
   width: 2.5rem;
   height: 2.5rem;
@@ -92,7 +92,7 @@ label.button {
   cursor: pointer;
 }
 
-/* The login providers' buttons (docs/social-login.md), above the email and password form. */
+/* The login providers' buttons (docs/auth/social-login.md), above the email and password form. */
 .providers {
   display: flex;
   flex-direction: column;

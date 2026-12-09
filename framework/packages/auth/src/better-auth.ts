@@ -13,16 +13,16 @@ export interface AuthCallbacks {
   sendResetPassword(user: { id: string; email: string }, token: string): Promise<void>;
   /** A user created by a login provider that doesn't vouch for the email (Facebook): the verification email. */
   sendVerification(user: { id: string; email: string }): Promise<void>;
-  /** An email login (docs/passwordless.md): the code, given by Better Auth, to send with its link. */
+  /** An email login (docs/auth/passwordless.md): the code, given by Better Auth, to send with its link. */
   sendEmailLogin(email: string, code: string): Promise<void>;
-  /** The login server (docs/login-server.md): a user's roles in one of its apps (client id), for its access tokens. */
+  /** The login server (docs/auth/login-server.md): a user's roles in one of its apps (client id), for its access tokens. */
   rolesOf(userId: string, app: string): Promise<string[]>;
 }
 
 /** The generic OpenID Connect provider's id (`UB_AUTH_PROVIDERS_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
 export const OIDC_PROVIDER = 'oidc';
 
-/** Better Auth's paths for login providers (docs/social-login.md): only these of its endpoints are served. */
+/** Better Auth's paths for login providers (docs/auth/social-login.md): only these of its endpoints are served. */
 export const SOCIAL_PATHS = {
   /** Open: start a login, come back from the provider, exchange token mode's one-time code. */
   open: ['/auth/sign-in/social', '/auth/one-time-token/verify'],
@@ -37,11 +37,11 @@ export const PASSKEY_CHALLENGE = 'better-auth-passkey';
 /** Better Auth's two-factor login cookie (before its prefix): our endpoints carry its value in the body, as a ticket. */
 export const TWO_FACTOR_TICKET = 'two_factor';
 
-/** How long a login waits for its second step, in seconds (docs/two-factor.md). */
+/** How long a login waits for its second step, in seconds (docs/auth/two-factor.md). */
 export const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
 
 /**
- * The login server's endpoints (docs/login-server.md), served by Better Auth's oauth-provider and jwt plugins. The
+ * The login server's endpoints (docs/auth/login-server.md), served by Better Auth's oauth-provider and jwt plugins. The
  * discovery document is ours (the plugin's is server-only): `/auth/.well-known/openid-configuration`.
  */
 export const LOGIN_SERVER_PATHS = [
@@ -61,19 +61,19 @@ export const LOGIN_SERVER_PATHS = [
  */
 export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 
-/** How long a password reset link works, in seconds (docs/authentication.md). */
+/** How long a password reset link works, in seconds (docs/auth/authentication.md). */
 export const RESET_PASSWORD_SECONDS = 60 * 60;
 
-/** How long an email login's code works, in seconds, and how many wrong tries kill it (docs/passwordless.md). */
+/** How long an email login's code works, in seconds, and how many wrong tries kill it (docs/auth/passwordless.md). */
 export const EMAIL_LOGIN_SECONDS = 15 * 60;
 export const EMAIL_LOGIN_ATTEMPTS = 5;
 
 /**
- * Better Auth (docs/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
+ * Better Auth (docs/auth/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
  * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
  * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
- * (SOCIAL_PATHS, docs/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/login-server.md) are served.
+ * (SOCIAL_PATHS, docs/auth/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) are served.
  */
 export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: AuthCallbacks) {
   const auth = config.auth;
@@ -114,7 +114,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
         userAgent: 'user_agent',
         userId: 'user_id',
       },
-      // The session passed a second step (docs/two-factor.md): set by AuthService, never by a request.
+      // The session passed a second step (docs/auth/two-factor.md): set by AuthService, never by a request.
       additionalFields: {
         twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
       },
@@ -126,7 +126,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
     account: {
       modelName: 'accounts',
       // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
-      // the user's own email is verified (docs/social-login.md, "Linking accounts"). The last way to log in can't be
+      // the user's own email is verified (docs/auth/social-login.md, "Linking accounts"). The last way to log in can't be
       // removed. The provider's tokens are encrypted with UB_AUTH_SECRET.
       accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
       encryptOAuthTokens: true,
@@ -180,9 +180,9 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
     },
     plugins: [
       bearer(),
-      // Token mode (docs/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
+      // Token mode (docs/auth/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
       oneTimeToken({ expiresIn: 1, storeToken: 'hashed', disableClientRequest: true, disableSetSessionCookie: true }),
-      // Email login (docs/passwordless.md): a 6-digit code, stored hashed, replaced by each new email. Its endpoints
+      // Email login (docs/auth/passwordless.md): a 6-digit code, stored hashed, replaced by each new email. Its endpoints
       // are ours (/auth/email-login), calling this on the server.
       ...(auth.emailLogin
         ? [
@@ -198,7 +198,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
             }),
           ]
         : []),
-      // Passkeys (docs/passwordless.md): user verification required, discoverable (no email to type at login), no
+      // Passkeys (docs/auth/passwordless.md): user verification required, discoverable (no email to type at login), no
       // attestation. Its endpoints are ours (/auth/passkeys/*), calling this on the server.
       ...(auth.passkeys
         ? [
@@ -230,7 +230,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
             }),
           ]
         : []),
-      // Two-factor (docs/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
+      // Two-factor (docs/auth/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
       // UB_AUTH_SECRET. A password login waits for its second step; the other logins are handled by AuthService. No
       // password asked to turn it on or off (passwordless users have none): AuthService asks for a recent login or a
       // code instead. Its endpoints are ours (/auth/two-factor/*), calling this on the server.
@@ -280,10 +280,10 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
 }
 
 /**
- * The login server (docs/login-server.md): Better Auth's oauth-provider, for the apps registered with
+ * The login server (docs/auth/login-server.md): Better Auth's oauth-provider, for the apps registered with
  * `ub_auth.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
  * key encrypted with UB_AUTH_SECRET in `ub_auth.jwks`). The login page is the frontend's `/login`: once logged in, the
- * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/client.md). Apps not
+ * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/get-started/client.md). Apps not
  * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
  * ends, the apps registered with a back-channel logout URI are told at once.
  */
@@ -317,7 +317,7 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       ...(local && {
         allowInsecureRedirectUri: (url: URL) => url.hostname === 'localhost' || url.hostname === '127.0.0.1',
       }),
-      // What an app's backend needs (docs/external-auth.md): the address, and its roles (UB_AUTH_EXTERNAL_ROLES_CLAIM=roles): the
+      // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (UB_AUTH_EXTERNAL_ROLES_CLAIM=roles): the
       // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
       customAccessTokenClaims: async ({ user, metadata }) =>
         user

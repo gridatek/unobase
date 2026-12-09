@@ -1,6 +1,6 @@
 name: Publish the packages
 
-# Publishes every package of Unobase to npm, released together with one version (docs/cli.md, "Publishing"): the
+# Publishes every package of Unobase to npm, released together with one version (docs/get-started/cli.md, "Publishing"): the
 # client, the backend (@unobase/core, the pieces, the adapters), the admin (@unobase/admin-backend) and the CLI.
 # Trigger: push a tag v<version> matching that version (every package.json has it: tools/stage-packages.ts checks):
 #   git tag v0.3.0 && git push origin v0.3.0
@@ -10,7 +10,7 @@ name: Publish the packages
 # under its npm tag (test), never latest: builders don't get it, unobase-tests can (its version input: test).
 #   gh workflow run publish-packages.yml --ref my-branch -f version=0.4.0-test.1
 # The packages are built by tools/stage-packages.ts, as CI's standalone-project job tests them before every release.
-# Auth: the NPM_TOKEN secret, an npm access token with write access to the @unobase scope (docs/cli.md).
+# Auth: the NPM_TOKEN secret, an npm access token with write access to the @unobase scope (docs/get-started/cli.md).
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NPM_TOKEN" ]; then
-            echo "The NPM_TOKEN secret is not set (docs/cli.md, Publishing)"
+            echo "The NPM_TOKEN secret is not set (docs/get-started/cli.md, Publishing)"
             exit 1
           fi
 
@@ -105,7 +105,7 @@ jobs:
           "
           # The admin frontend's build, in @unobase/admin.
           test -f node_modules/@unobase/admin/app/index.html
-          # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/migrations.md).
+          # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/database/migrations.md).
           test -f node_modules/@unobase/core/sql/migrations/V8__create_user_roles.sql
           test -f node_modules/@unobase/admin-backend/dist/main.js
           # The Nx plugin: its inferred projects, and nx add's init generator, compiled.

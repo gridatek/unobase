@@ -1,5 +1,5 @@
 /**
- * The admin frontend (docs/admin.md), served at `/admin/` by the backend with the admin piece: its build, in the
+ * The admin frontend (docs/features/admin.md), served at `/admin/` by the backend with the admin piece: its build, in the
  * published package's `app/` (in this repository, `nx build admin-frontend` writes it there). Read once, at start: only
  * those files are served, from memory.
  */

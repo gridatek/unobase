@@ -1,4 +1,4 @@
--- Flyway callback: runs before every migrate, with the owner account. See docs/migrations.md.
+-- Flyway callback: runs before every migrate, with the owner account. See docs/database/migrations.md.
 -- Creates the roles requests run as, and the application's login role.
 -- ${app_user} and ${app_password} are Flyway placeholders (from UB_DB_APP_USER / UB_DB_APP_PASSWORD);
 -- they are used only in callbacks, never in project SQL files.

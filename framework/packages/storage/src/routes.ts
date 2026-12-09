@@ -35,7 +35,7 @@ const COLUMNS = `id, name, path, size, content_type, public,
 
 /**
  * File storage. Files are private to the user who uploaded them, unless uploaded as public:
- * then they go to the public store, where anyone can read them without the backend (docs/storage.md).
+ * then they go to the public store, where anyone can read them without the backend (docs/features/storage.md).
  *
  * - `POST /storage/files` (multipart, field `file`, optional field `public=true`): upload
  * - `GET /storage/files`: list my files
