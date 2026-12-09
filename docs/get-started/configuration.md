@@ -236,7 +236,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `storage.max-file-size-mb` | Yes | The largest file accepted, in MB. From 1 to 1024. |
 | `storage.allowed-types` |  | The content types accepted, e.g. [image/*, application/pdf]. Not written: any. A list. |
 | `storage.public-url` |  | Where browsers read public files without the backend: the public bucket's URL, or a CDN's. For the frontend. |
-| `storage.local.path` | When storage.type is local | The folder of the files. |
+| `storage.local.path` | When storage.type is local | The folder of the files. Relative: from unobase.yaml's folder, as db/. |
 | `storage.s3.endpoint` |  | s3: the service's URL. Not written: AWS S3. |
 | `storage.s3.region` | When storage.type is s3 | The region, e.g. auto, us-east-1. |
 | `storage.s3.bucket` | When storage.type is s3 | The bucket of private files. |

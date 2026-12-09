@@ -53,7 +53,7 @@ services:
     restart: unless-stopped
     env_file: backend.env
     volumes:
-      - storage:/app/data/storage   # files on the VM's disk: only with storage.type: local
+      - storage:/app/unobase/data/storage   # files on the VM's disk, only with storage.type: local: storage.local.path, from unobase.yaml's folder
 
   tunnel:
     image: cloudflare/cloudflared:latest

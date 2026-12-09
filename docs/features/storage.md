@@ -14,7 +14,7 @@ See also: [architecture.md](../contributing/architecture.md) · [backend.md](../
 
 | Option | Private files | Public files | Use |
 |---|---|---|---|
-| **Local disk** (`storage.type: local`) | `storage.local.path` | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
+| **Local disk** (`storage.type: local`) | `storage.local.path` (relative: from `unobase.yaml`'s folder, e.g. `unobase/data/storage`, whichever folder the backend starts in) | its `public` folder, served by the backend at `/storage/public/<path>` | Local development, single server |
 | **S3-compatible** (Cloudflare R2, AWS S3, RustFS…) | `storage.s3.bucket` | `storage.s3.public-bucket` (e.g. `<bucket>-public`), read by browsers directly | Production |
 
 Switching between them changes only configuration, not code.
