@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { parse } from 'yaml';
@@ -10,7 +10,7 @@ import { checkProjectFile } from '@unobase/core/settings';
 
 import { type Config, parseProjectText } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
-import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
+import { apiTypesCommand, composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
 const ENV = {
   UB_DB_HOST: 'localhost',
@@ -296,4 +296,38 @@ environments:
     () => configReport(project, 'qa'),
     /no settings for "qa": none in unobase\.yaml, no unobase-qa\.yaml next to it, no environments\.qa/,
   );
+});
+
+test("api-types reads every path from the Unobase folder, where it runs: the flags' and unobase.yaml's", () => {
+  const config = checkProjectFile(
+    parseProjectText(`project: shop
+api-types:
+  out: ../frontend/src/app/api-types.ts
+  name: ShopFunctions
+  endpoints: ShopEndpoints
+  spec: ../backend/openapi.yaml
+`),
+    'unobase.yaml',
+  );
+  const unobase = join(tmpdir(), 'shop', 'unobase');
+  const project: Project = {
+    dir: join(tmpdir(), 'shop'),
+    unobase,
+    db: join(unobase, 'db'),
+    name: 'shop',
+    config,
+    env: { UB_DB_PORT: '10302' },
+    configFile: join(unobase, 'unobase.yaml'),
+  };
+  const fromSettings = apiTypesCommand(project, {});
+  assert.equal(fromSettings.cwd, unobase, 'run in the Unobase folder');
+  const out = (command: { cwd: string; args: string[] }) => resolve(command.cwd, command.args[command.args.indexOf('--out') + 1]!);
+  assert.equal(out(fromSettings), join(tmpdir(), 'shop', 'frontend', 'src', 'app', 'api-types.ts'));
+  assert.deepEqual(fromSettings.args.slice(fromSettings.args.indexOf('--name'), fromSettings.args.indexOf('--name') + 2), ['--name', 'ShopFunctions']);
+  assert.equal(fromSettings.env['UB_OPENAPI_FILE'], join(tmpdir(), 'shop', 'backend', 'openapi.yaml'));
+  assert.equal(fromSettings.env['UB_DB_PORT'], '10302');
+  // The flags win, from the same folder.
+  const fromFlags = apiTypesCommand(project, { out: 'types.ts', spec: 'openapi.yaml' });
+  assert.equal(out(fromFlags), join(unobase, 'types.ts'));
+  assert.equal(fromFlags.env['UB_OPENAPI_FILE'], join(unobase, 'openapi.yaml'));
 });

@@ -67,6 +67,7 @@ An option, for a machine or a CI job without Docker: the same two runs with the 
 - **The database of the environment `UB_ENV` names**, `local` by default: its `db.host`, `db.port`, `db.name` and migration account (`db.migration-user` / `db.migration-password`), as its backend gets them, the files' `${…}` from the variables. So a CI job migrates production with what the backend's deployment gives:
 
 ```bash
+cd unobase   # the commands run in the Unobase folder
 UB_ENV=production SHOP_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" npx unobase migrate --flyway
 ```
 

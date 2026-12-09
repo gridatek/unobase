@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * The unobase command (docs/get-started/cli.md). Run it in a project folder, or pass --project <folder>.
+ * The unobase command (docs/get-started/cli.md). Run it in the project's Unobase folder, the one with unobase.yaml.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
@@ -16,13 +16,13 @@ import { admin, apiTypes, composeAny, dbReset, down, configReport, migrate, migr
 
 const USAGE = `Usage: unobase <command> [options]
 
-Start (in your repository, as supabase init):
-  init [<folder>] [--name <name>] [--base-port <port>]
-                        unobase/: unobase.yaml (the configuration), unobase-local.yaml (this machine's, with free
-                        ports, or --base-port <port>, e.g. 10700) and db/ (the SQL). The backend and the frontend are
-                        yours: the backend uses the @unobase packages (docs/get-started/backend.md).
+Start (in your repository, as supabase init: mkdir unobase, cd unobase, then):
+  init [--name <name>] [--base-port <port>]
+                        In this folder, empty: unobase.yaml (the configuration), unobase-local.yaml (this machine's,
+                        with free ports, or --base-port <port>, e.g. 10700) and db/ (the SQL). The backend and the
+                        frontend are yours: the backend uses the @unobase packages (docs/get-started/backend.md).
 
-Run a project (in its folder, or with --project <folder>):
+Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   up                    Start PostgreSQL, storage and Mailpit, then migrate (your backend runs on its own)
   migrate [--flyway]    Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file)
                         (--flyway: with the Flyway command line on the PATH, instead of Docker)
@@ -72,16 +72,19 @@ function hasCli(dir: string): boolean {
 }
 
 async function main(argv: string[]): Promise<number> {
-  // unobase [--project <folder>] compose <arguments>: Docker Compose's own arguments, passed as they are.
-  const at = argv[0] === '--project' || argv[0] === '-C' ? 2 : 0;
-  if (argv[at] === 'compose') {
-    return composeAny(findProject(at === 2 ? argv[1]! : process.cwd()), argv.slice(at + 1));
+  // 0.8's --project (-C): the commands run in the Unobase folder now, nothing else.
+  const flag = argv[0] === 'compose' ? undefined : argv.find((a) => ['-C', '--project'].includes(a.split('=')[0]!));
+  if (flag) {
+    throw new CliError(
+      `${flag.split('=')[0]} is gone: run the command in the project's Unobase folder (cd <project>/unobase).`,
+    );
   }
+  // unobase compose <arguments>: Docker Compose's own arguments, passed as they are.
+  if (argv[0] === 'compose') return composeAny(findProject(process.cwd()), argv.slice(1));
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: {
-      project: { type: 'string', short: 'C' },
       out: { type: 'string' },
       name: { type: 'string' },
       endpoints: { type: 'string' },
@@ -99,7 +102,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
-  const project = () => findProject(values.project ?? process.cwd());
+  const project = () => findProject(process.cwd());
 
   switch (command) {
     case 'up':
@@ -124,31 +127,32 @@ async function main(argv: string[]): Promise<number> {
     case 'admin':
       return admin(project(), workspaceRoot(process.cwd()));
     case 'init': {
-      if (rest.length > 1) throw new CliError('Usage: unobase init [<folder>] [--name <name>] [--base-port <port>]');
+      // 0.8's init <folder>: init makes no folder now.
+      if (rest.length > 0) {
+        throw new CliError(
+          `unobase init makes no folder: make it (mkdir ${rest[0]}), then run unobase init in it (cd ${rest[0]}).`,
+        );
+      }
       const created = init(process.cwd(), {
-        ...(rest[0] !== undefined ? { folder: rest[0] } : {}),
         ...(values.name ? { name: values.name } : {}),
         ...(values['base-port'] ? { basePort: values['base-port'] } : {}),
       });
       const block = port(created.project, 0);
       const pm = projectPackageManager(process.cwd());
-      const folder = relative(process.cwd(), created.unobase).replaceAll('\\', '/');
-      // The commands find a project in the folder they run in or above it: a project below needs --project.
-      const projectDir = relative(process.cwd(), dirname(created.unobase)).replaceAll('\\', '/');
-      const unobaseCmd = projectDir ? `${unobaseCommand(pm)} -C ${projectDir}` : unobaseCommand(pm);
       console.log(
-        `Created ${folder}/ for ${created.project.name} (ports ${block}-${block + 99}, in unobase-local.yaml).`,
+        `Created unobase.yaml, unobase-local.yaml and db/ for ${created.project.name} (ports ${block}-${block + 99}, in ` +
+          'unobase-local.yaml).',
       );
       console.log('Next:');
       // Run through npx @unobase/cli (pnpm dlx…): the repository gets the command, in its versions.
       if (!workspaceRoot(process.cwd()) && !hasCli(process.cwd())) {
         console.log(`  ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])}`);
       }
-      console.log(`  ${unobaseCmd} up        # the database and the services, then the migrations`);
+      console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
       console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');
       if (nxWithoutPlugin(process.cwd())) {
         console.log(
-          `  ${unobaseCommand(pm).replace(/unobase$/, 'nx')} add @unobase/nx   # Nx: unobase/ an Nx project, its targets the commands`,
+          `  ${unobaseCommand(pm).replace(/unobase$/, 'nx')} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,
         );
       }
       return 0;

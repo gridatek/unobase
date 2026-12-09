@@ -1,17 +1,18 @@
 /**
- * `unobase init` (docs/get-started/cli.md): the project's Unobase folder, `unobase/`, in the builder's own repository, as
- * `supabase init` makes `supabase/`. Its configuration (unobase.yaml, the app's; unobase-local.yaml, this machine's, with
- * free ports) and its SQL (db/). The backend and the frontend are the builder's, in their own stack: the backend uses
- * the @unobase packages (docs/get-started/backend.md).
+ * `unobase init` (docs/get-started/cli.md): run in the project's Unobase folder, which the builder made (`mkdir unobase
+ * && cd unobase`), in their own repository, as `supabase init` makes `supabase/`. It writes there the configuration
+ * (unobase.yaml, the app's; unobase-local.yaml, this machine's, with free ports) and the SQL (db/); it makes no folder
+ * of its own. The backend and the frontend are the builder's, in their own stack: the backend uses the @unobase packages
+ * (docs/get-started/backend.md).
  *
- * In the Unobase repository, in projects/<name>: the ports after the other projects'. With Nx, @unobase/nx makes unobase/ an
- * Nx project (docs/get-started/cli.md, "Nx"): no project.json written.
+ * In the Unobase repository, in projects/<name>/unobase: the ports after the other projects'. With Nx, @unobase/nx makes
+ * the folder an Nx project (docs/get-started/cli.md, "Nx"): no project.json written.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { CONFIG_FILES } from './config.ts';
-import { CliError, UNOBASE, unobaseFolder, workspaceRoot } from './project.ts';
+import { CliError, unobaseFolder, workspaceRoot } from './project.ts';
 import {
   checkBlock,
   FIRST_BLOCK,
@@ -39,12 +40,6 @@ export function newProject(name: string, number: number, layout: Layout = 'repos
 }
 
 export interface InitOptions {
-  /**
-   * The Unobase folder, as Nx generators take a directory (`unobase init database`, `unobase init apps/shop/sql`):
-   * relative to the folder init runs in, its last part the folder's name, its parent the project folder (made when it
-   * isn't there). Default: `unobase`.
-   */
-  folder?: string;
   /** The project's name: `--name`, else its package.json's (without a scope), else its folder's. */
   name?: string;
   /** The base port, the first of the block (`--base-port 10700`); else the first free block. */
@@ -54,7 +49,7 @@ export interface InitOptions {
 }
 
 export interface InitResult {
-  /** The Unobase folder made. */
+  /** The Unobase folder: the one init ran in. */
   unobase: string;
   project: NewProject;
 }
@@ -76,53 +71,54 @@ function defaultName(dir: string): string {
 
 const numberOf = (block: number) => (block - 10000) / 100;
 
-/** A path as messages show it: from `base` (where init runs), `.` for `base` itself. */
-const shown = (base: string, path: string) => relative(base, path).replaceAll('\\', '/') || '.';
-
-/**
- * The Unobase folder `folder` names, from `base` (where init runs), anywhere: the commands find a project by the
- * unobase.yaml in one of its folders, skipping `node_modules` and folders starting with a dot.
- */
-export function unobasePath(base: string, folder: string): { project: string; unobase: string } {
-  const unobase = resolve(base, folder.replaceAll('\\', '/').replace(/\/+$/, ''));
-  const name = basename(unobase);
-  if (name.startsWith('.') || name === 'node_modules') {
-    throw new CliError(
-      `${name}: the commands look for unobase.yaml in the project's folders, not in node_modules or a folder starting ` +
-        'with a dot; choose another name.',
-    );
+/** The nearest folder at or above `dir` where @unobase/cli is installed (node_modules/@unobase/cli); null if none. */
+function cliInstalled(dir: string): string | null {
+  for (let current = resolve(dir); ; current = dirname(current)) {
+    if (existsSync(join(current, 'node_modules', '@unobase', 'cli'))) return current;
+    if (dirname(current) === current) return null;
   }
-  return { project: dirname(unobase), unobase };
 }
 
 /**
- * `unobase init` in `base`: its Unobase folder, `unobase/` or `options.folder`. Refused when the project folder has a
- * Unobase folder already.
+ * `unobase init` in `cwd`, the Unobase folder, made by the builder: empty (but for hidden files). Its parent is the
+ * project folder, which has one Unobase folder.
  */
-export function init(base: string, options: InitOptions = {}): InitResult {
-  const { project: dir, unobase } = unobasePath(base, options.folder ?? UNOBASE);
-  const existing = unobaseFolder(dir);
-  if (existing) {
-    const file = join(
-      existing,
-      CONFIG_FILES.find((name) => existsSync(join(existing, name)))!,
+export function init(cwd: string, options: InitOptions = {}): InitResult {
+  const unobase = resolve(cwd);
+  const dir = dirname(unobase);
+  const name = basename(unobase);
+  if (name.startsWith('.') || name === 'node_modules') {
+    throw new CliError(
+      `${name}: unobase.yaml goes in a folder of the project's, not in node_modules or a folder starting with a dot; ` +
+        'make another one.',
     );
-    const label = resolve(dir) === resolve(base) ? 'This folder' : shown(base, dir);
-    // The project's path once: its file from there (database/unobase.yaml).
-    throw new CliError(`${label} is a Unobase project already: ${shown(dir, file)} (one unobase.yaml per project).`);
   }
-  if (existsSync(unobase)) {
-    throw new CliError(`${shown(base, unobase)} exists already: choose another folder, or move it away.`);
+  const here = CONFIG_FILES.find((file) => existsSync(join(unobase, file)));
+  if (here) throw new CliError(`This folder is a Unobase folder already: ${here}.`);
+  const sibling = unobaseFolder(dir);
+  if (sibling) {
+    const file = CONFIG_FILES.find((f) => existsSync(join(sibling, f)))!;
+    throw new CliError(
+      `${basename(dir)} is a Unobase project already: ${basename(sibling)}/${file} (one unobase.yaml per project).`,
+    );
   }
-  mkdirSync(dir, { recursive: true });
-  const name = options.name ?? defaultName(dir);
+  const contents = readdirSync(unobase).filter((entry) => !entry.startsWith('.'));
+  if (contents.length > 0) {
+    throw new CliError(
+      `This folder has files already (${contents.slice(0, 3).join(', ')}${contents.length > 3 ? '…' : ''}): unobase ` +
+        'init writes unobase.yaml, unobase-local.yaml and db/ in the folder it runs in. Make one for them ' +
+        '(mkdir unobase, then cd unobase) and run it there.',
+    );
+  }
+  const projectName = options.name ?? defaultName(dir);
 
   // In the Unobase repository (projects/<name>): its ports after the other projects'. In a monorepo (Nx, Turborepo,
-  // workspaces), else in the folder init runs in: none of the other Unobase projects' ports.
+  // workspaces), else in the repository where @unobase/cli is installed: none of the other Unobase projects' ports.
   const root = workspaceRoot(dir);
   const inRepository = root !== null && dirname(dir) === join(root, 'projects');
   const monorepo = inRepository ? null : monorepoRoot(dir);
-  const taken = inRepository ? repositoryPorts(join(root, 'projects')) : monorepoPorts(monorepo ?? base);
+  const repository = monorepo ?? cliInstalled(dir) ?? dir;
+  const taken = inRepository ? repositoryPorts(join(root, 'projects')) : monorepoPorts(repository);
   let block: number;
   if (options.basePort) {
     block = parseBlock(options.basePort);
@@ -131,13 +127,13 @@ export function init(base: string, options: InitOptions = {}): InitResult {
     const highest = Math.max(FIRST_BLOCK - 100, ...taken.keys());
     block = freeBlock(taken, options.inUse, inRepository ? highest - (highest % 100) : undefined);
   }
-  const project = newProject(name, numberOf(block), inRepository ? 'repository' : 'standalone');
-  // The editor's schemas: the repository's, else @unobase/cli's in node_modules: the monorepo's, else the folder's init
-  // runs in (where the builder installed it), however deep the Unobase folder.
+  const project = newProject(projectName, numberOf(block), inRepository ? 'repository' : 'standalone');
+  // The editor's schemas: the repository's, else @unobase/cli's in node_modules (the monorepo's, else where it is
+  // installed), however deep the Unobase folder.
   const schemas = (
     inRepository
       ? relative(unobase, join(root, 'framework', 'packages', 'cli'))
-      : relative(unobase, join(monorepo ?? base, 'node_modules', '@unobase', 'cli'))
+      : relative(unobase, join(repository, 'node_modules', '@unobase', 'cli'))
   ).replaceAll('\\', '/');
   const files: Record<string, string> = {
     ...configFiles(project, schemas),

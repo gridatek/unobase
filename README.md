@@ -28,14 +28,15 @@ You need **Node 26** or later and **Docker**.
 
 ```bash
 npm install -D @unobase/cli
-npx unobase init          # unobase/: the settings (unobase.yaml), this machine's free ports, db/ for your SQL
+mkdir unobase && cd unobase   # the commands run in this folder
+npx unobase init          # here: the settings (unobase.yaml), this machine's free ports, db/ for your SQL
 npx unobase up            # PostgreSQL, storage and Mailpit in Docker, then the migrations
 ```
 
 **2. A SQL function:**
 
 ```bash
-npx unobase new function hello      # unobase/db/functions/…_hello.sql
+npx unobase new function hello      # db/functions/…_hello.sql, in unobase/
 ```
 
 ```sql
@@ -55,6 +56,7 @@ npx unobase migrate
 **3. Your backend**, next to `unobase/`, with the pieces you need:
 
 ```bash
+cd ..                     # back in your repository: the backend is next to unobase/
 npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
 ```
 
@@ -102,7 +104,7 @@ npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unob
 
   ```bash
   npx nx add @unobase/nx
-  npx nx g @unobase/nx:project apps/shop/unobase     # runs unobase init apps/shop/unobase
+  npx nx g @unobase/nx:project apps/shop/unobase     # makes apps/shop/unobase/, runs unobase init in it
   npx nx run shop-unobase:up
   ```
 

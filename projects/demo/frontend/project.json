@@ -83,15 +83,15 @@
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --spec backend/openapi.yaml",
-        "cwd": "projects/demo"
+        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --spec ../backend/openapi.yaml",
+        "cwd": "projects/demo/unobase"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --spec backend/openapi.yaml --check",
-        "cwd": "projects/demo"
+        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name DemoFunctions --endpoints DemoEndpoints --spec ../backend/openapi.yaml --check",
+        "cwd": "projects/demo/unobase"
       }
     }
   }

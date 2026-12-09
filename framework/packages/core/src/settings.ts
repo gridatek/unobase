@@ -665,10 +665,10 @@ export function configSchema(): Record<string, unknown> {
         type: 'object',
         additionalProperties: false,
         properties: {
-          out: { type: 'string', description: 'The file the types go to.' },
+          out: { type: 'string', description: "The file the types go to, from unobase.yaml's folder." },
           name: { type: 'string', description: "The SQL functions' type." },
           endpoints: { type: 'string', description: "Your backend's endpoints' type (with spec)." },
-          spec: { type: 'string', description: "Your backend's openapi.yaml, from the project's folder." },
+          spec: { type: 'string', description: "Your backend's openapi.yaml, from unobase.yaml's folder." },
         },
       },
       environments: {

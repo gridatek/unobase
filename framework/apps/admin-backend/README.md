@@ -5,7 +5,7 @@ The admin of a [Unobase](https://github.com/gridatek/unobase) project: the state
 In a project with its `unobase/` folder (`npx unobase init`), with its database up:
 
 ```bash
-npx unobase admin     # dev mode, on the project's database: http://localhost:10108/admin/
+npx unobase admin     # in unobase/: dev mode, on the project's database: http://localhost:10108/admin/
 ```
 
 - **Who gets in:** a user of the project with the `admin` role (`SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = '…'`); in dev mode, requests from the same machine without logging in.

@@ -112,8 +112,8 @@ jobs:
           node --input-type=module -e "const m = await import('@unobase/nx'); if (!Array.isArray(m.createNodes)) process.exit(1)"
           test -f node_modules/@unobase/nx/dist/generators/init.js
           grep -q '"./dist/generators/init.js"' node_modules/@unobase/nx/generators.json
-          # unobase init in the builder's repository (here): unobase/ only, its package.json unchanged.
-          npx unobase init --name my-app
+          # unobase init in the builder's repository (here), in the unobase/ folder made for it; its package.json unchanged.
+          mkdir unobase && (cd unobase && npx unobase init --name my-app)
           test -f unobase/unobase.yaml && test -d unobase/db/migrations
           node -e "if (require('./package.json').workspaces) process.exit(1)"
 

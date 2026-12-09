@@ -5,10 +5,10 @@ import { defineConfig, devices } from '@playwright/test';
  * mode that log in there; `partner`, an app of another company, allowed on the consent page. Black-box, through the
  * browsers, against the four stacks running:
  *
- *   npx unobase -C projects/accounts dev, and npx nx serve accounts-frontend
- *   npx unobase -C projects/shop dev, and npx nx serve shop-frontend
- *   npx unobase -C projects/helpdesk dev, and npx nx serve helpdesk-frontend
- *   npx unobase -C projects/partner dev, and npx nx serve partner-frontend
+ *   npx nx dev accounts-backend, and npx nx serve accounts-frontend
+ *   npx nx dev shop-backend, and npx nx serve shop-frontend
+ *   npx nx dev helpdesk-backend, and npx nx serve helpdesk-frontend
+ *   npx nx dev partner-backend, and npx nx serve partner-frontend
  *
  * Each test creates its own users and data, so tests can run in parallel against the same databases.
  */

@@ -61,7 +61,7 @@ npx nx run demo-backend:serve # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
-After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](../get-started/cli.md) (`cd projects/demo && npx unobase help`); the Nx targets just call it.
+After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](../get-started/cli.md) (`cd projects/demo/unobase && npx unobase help`); the Nx targets just call it.
 
 ## Docs
 

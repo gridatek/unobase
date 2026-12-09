@@ -81,15 +81,15 @@
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name HelpdeskFunctions",
-        "cwd": "projects/helpdesk"
+        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name HelpdeskFunctions",
+        "cwd": "projects/helpdesk/unobase"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name HelpdeskFunctions --check",
-        "cwd": "projects/helpdesk"
+        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name HelpdeskFunctions --check",
+        "cwd": "projects/helpdesk/unobase"
       }
     }
   }

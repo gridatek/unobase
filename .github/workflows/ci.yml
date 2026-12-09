@@ -196,7 +196,7 @@ jobs:
         if: failure()
         run: |
           cat "$RUNNER_TEMP"/demo-*.log
-          npx unobase -C projects/demo compose --profile keycloak logs --no-color
+          (cd projects/demo/unobase && npx unobase compose --profile keycloak logs --no-color)
 
       - name: Upload Playwright report
         if: always()
@@ -209,7 +209,8 @@ jobs:
 
       - name: Stop the demo's services
         if: always()
-        run: npx unobase -C projects/demo db-reset
+        working-directory: projects/demo/unobase
+        run: npx unobase db-reset
 
   e2e-external:
     name: E2E (external mode, Keycloak as the login server)
@@ -270,7 +271,7 @@ jobs:
         if: failure()
         run: |
           cat "$RUNNER_TEMP"/demo-*.log
-          npx unobase -C projects/demo compose --profile keycloak logs --no-color
+          (cd projects/demo/unobase && npx unobase compose --profile keycloak logs --no-color)
 
       - name: Upload Playwright report
         if: always()
@@ -283,7 +284,8 @@ jobs:
 
       - name: Stop the demo's services
         if: always()
-        run: npx unobase -C projects/demo db-reset
+        working-directory: projects/demo/unobase
+        run: npx unobase db-reset
 
   e2e-company:
     name: E2E (the company's apps, accounts as the login server of the shop, the helpdesk and a partner)
@@ -302,7 +304,7 @@ jobs:
 
       - name: Start accounts, the login server (docs/auth/login-server.md)
         run: |
-          npx unobase -C projects/accounts up
+          (cd projects/accounts/unobase && npx unobase up)
           # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
           node tools/set-local.ts projects/accounts auth.rate-limit=false
           tools/start-backend.sh projects/accounts
@@ -311,7 +313,7 @@ jobs:
       - name: Start the shop, the helpdesk and the partner, in external mode, logging in at accounts
         run: |
           for p in shop helpdesk partner; do
-            npx unobase -C projects/$p up
+            (cd projects/$p/unobase && npx unobase up)
             tools/start-backend.sh projects/$p
           done
           grep -F "Unobase: auth = external, issuer http://localhost:10201/auth" "$RUNNER_TEMP/shop-backend.log"
@@ -351,7 +353,7 @@ jobs:
         if: failure()
         run: |
           cat "$RUNNER_TEMP"/*-backend.log "$RUNNER_TEMP"/*-frontend.log
-          for p in accounts shop helpdesk partner; do npx unobase -C projects/$p compose logs --no-color; done
+          for p in accounts shop helpdesk partner; do (cd projects/$p/unobase && npx unobase compose logs --no-color); done
 
       - name: Upload Playwright report
         if: always()
@@ -364,7 +366,7 @@ jobs:
 
       - name: Stop the services
         if: always()
-        run: for p in partner helpdesk shop accounts; do npx unobase -C projects/$p db-reset; done
+        run: for p in partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
 
   new-project:
     name: A new project from unobase init, with a builder's backend
@@ -384,16 +386,18 @@ jobs:
       - name: Its unobase/ (unobase init, docs/get-started/cli.md), then the builder's backend next to it (tools/builder-backend.ts)
         run: |
           mkdir -p projects/ci-app/backend/src
-          (cd projects/ci-app && npx unobase init)
+          # unobase init makes no folder: it writes in the one it runs in.
+          mkdir -p projects/ci-app/unobase
+          (cd projects/ci-app/unobase && npx unobase init)
           # Hono with every piece, as docs/get-started/backend.md shows it; the @unobase packages from the repository's workspaces.
           cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
           echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
           # Nx: @unobase/nx (registered in nx.json) makes its unobase/ an Nx project, its targets the commands.
-          npx nx show project ci-app-unobase --json | jq -e '.targets.up.options.command == "unobase up" and .targets.up.options.cwd == "projects/ci-app"'
+          npx nx show project ci-app-unobase --json | jq -e '.targets.up.options.command == "unobase up" and .targets.up.options.cwd == "projects/ci-app/unobase"'
 
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         run: |
-          npx unobase -C projects/ci-app up
+          (cd projects/ci-app/unobase && npx unobase up)
           UB_DEV_MODE=true tools/start-backend.sh projects/ci-app
 
       - name: Install the Flyway command line (unobase migrate --flyway)
@@ -405,7 +409,7 @@ jobs:
         run: |
           set -euo pipefail
           # The next free ports (the example projects have the first ones): server.port in its unobase-local.yaml.
-          base=http://localhost:$(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]')
+          base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
           echo "backend: $base"
           signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}')
@@ -419,9 +423,9 @@ jobs:
           curl -fsS $base/custom/hello -H "Authorization: Bearer $token" | jq -e '.hello == "first@example.com"'
           test "$(curl -s -o /dev/null -w '%{http_code}' $base/custom/hello)" = 401
           # The SQL files a new project can add: a migration and a function, exposed once migrated.
-          cd projects/ci-app
+          cd projects/ci-app/unobase
           npx unobase new migration create_notes
-          echo "CREATE TABLE protected.notes (id serial PRIMARY KEY, text text NOT NULL);" >> unobase/db/migrations/V1__create_notes.sql
+          echo "CREATE TABLE protected.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V1__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
           # The same migrate with the Flyway command line instead of Docker (docs/database/migrations.md, "Without Docker").
@@ -437,7 +441,7 @@ jobs:
           set -euo pipefail
           # Its own port: server.port a ${NAME} of the project's, the first backend's by default; the rest is the
           # project's configuration, from unobase.yaml (it reads it, as nx serve does).
-          main=$(npx unobase -C projects/ci-app config --format json | jq -r '.settings["server.port"]')
+          main=$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
           node tools/set-local.ts projects/ci-app "server.port=\${CI_APP_BACKEND_PORT:$main}"
           port=$(( main + 50 ))
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
@@ -455,11 +459,12 @@ jobs:
         if: failure()
         run: |
           cat "$RUNNER_TEMP"/*.log
-          npx unobase -C projects/ci-app compose logs --no-color
+          (cd projects/ci-app/unobase && npx unobase compose logs --no-color)
 
       - name: Stop it
         if: always()
-        run: npx unobase -C projects/ci-app db-reset || true
+        working-directory: projects/ci-app/unobase
+        run: npx unobase db-reset || true
 
   standalone-project:
     name: A standalone project from the npm packages (local registry)
@@ -528,7 +533,7 @@ jobs:
           echo "libraries: $libraries"
           npm install --no-audit --no-fund $(for p in $packages; do echo "@unobase/$p"; done) $libraries
           npm install --no-audit --no-fund -D @unobase/cli
-          npx unobase init
+          mkdir unobase && (cd unobase && npx unobase init)
           test -f unobase/unobase.yaml && test -f unobase/unobase-local.yaml && test -d unobase/db/migrations
           # unobase init wrote unobase/ only: the builder's package.json is theirs.
           jq -e '.name == "my-app" and (.workspaces == null)' package.json
@@ -537,24 +542,24 @@ jobs:
       - name: Start its services, then its backend, in dev mode (it sees new SQL functions at once)
         working-directory: ${{ runner.temp }}/my-app
         run: |
-          npx unobase up
+          (cd unobase && npx unobase up)
           UB_DEV_MODE=true "$GITHUB_WORKSPACE/tools/start-backend.sh" .
 
       - name: Sign up, log in, add a function, generate the API types
         working-directory: ${{ runner.temp }}/my-app
         run: |
           set -euo pipefail
-          base=http://localhost:$(npx unobase config --format json | jq -r '.settings["server.port"]')
+          base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["server.port"]')
           token=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -r .token)
           curl -fsS $base/auth/me -H "Authorization: Bearer $token" | jq -e '.email == "first@example.com"'
           curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
-          npx unobase new function hello
-          npx unobase migrate
+          (cd unobase && npx unobase new function hello && npx unobase migrate)
           sleep 3
           curl -fsS -X POST $base/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
-          npx unobase api-types --out api-types.ts --name AppFunctions
+          # Its paths from where it runs, unobase/: the file in the project's folder.
+          (cd unobase && npx unobase api-types --out ../api-types.ts --name AppFunctions)
           grep -q '  hello: { args' api-types.ts
 
       # The admin from the packages (docs/features/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
@@ -562,7 +567,7 @@ jobs:
         working-directory: ${{ runner.temp }}/my-app
         run: |
           set -euo pipefail
-          (npx unobase admin > admin.log 2>&1 &)
+          (cd unobase && npx unobase admin > ../admin.log 2>&1 &)
           for i in $(seq 1 90); do curl -fsS -o /dev/null http://localhost:10108/actuator/health && break; sleep 2; done
           curl -fsS http://localhost:10108/admin/ | grep -q '<app-root'
           curl -fsS http://localhost:10108/admin/config.json | jq -e '.backendUrl == ""'
@@ -575,9 +580,9 @@ jobs:
         working-directory: ${{ runner.temp }}/my-app
         run: |
           cat "$RUNNER_TEMP"/*-backend.log admin.log || true
-          npx unobase compose logs --no-color
+          (cd unobase && npx unobase compose logs --no-color)
 
       - name: Stop it
         if: always()
-        working-directory: ${{ runner.temp }}/my-app
+        working-directory: ${{ runner.temp }}/my-app/unobase
         run: npx unobase db-reset || true
