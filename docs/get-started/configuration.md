@@ -148,7 +148,7 @@ auth:
 | Where | How it gets the settings |
 |---|---|
 | Your backend (`nx run <project>-backend:serve`, `nx dev`), CI (`tools/start-backend.sh`) | `unobase backend-config` writes `config.yaml` first, then the backend reads it: `local`, in dev mode (but CI's) |
-| `unobase admin` | It writes the admin backend its own `config.yaml` (in `data/admin/`, its port `services.admin`) |
+| `unobase admin`, `unobase backend-config --admin` | They write the admin backend its own `config.yaml`: the project's settings at `admin-backend`'s address, in `admin-backend.config-dir`, else `data/admin/` |
 | Docker Compose (the services) | The command gives it the local values as variables |
 | A server, a platform | The deploy workflow writes `config.yaml` (`unobase backend-config --env production`) and ships it with the backend; `UB_ENV` and the `${…}` from the platform ([deployment.md](../deploy/README.md)) |
 
@@ -178,6 +178,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
+| `admin-backend.url` | When admin-backend.port is written | The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. |
+| `admin-backend.port` | When admin-backend.url is written | The port the admin backend listens on (admin-backend.url is its public address). From 0 to 65535. |
+| `admin-backend.config-dir` |  | Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin). |
 | `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
@@ -251,7 +254,6 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `services.mailpit` |  | local only: the port of Mailpit's page, where this machine's emails are. From 1 to 65535. |
 | `services.mailpit-smtp` |  | local only: the port of Mailpit's SMTP server, where the backend sends this machine's emails (the local email.smtp.port). From 1 to 65535. |
 | `services.keycloak` |  | local only: the port of Keycloak (unobase compose --profile keycloak), on this machine. From 1 to 65535. |
-| `services.admin` |  | local only: the port of The admin backend and its page (unobase admin), on this machine. From 1 to 65535. |
 <!-- settings-table:end -->
 
 ### Variables of the machine

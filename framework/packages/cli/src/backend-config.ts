@@ -19,8 +19,15 @@ import {
 import { cliError } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
-/** Not the backend's: where the CLI writes the apps' files, and what only the frontend's config.json has. */
-const CLI_KEYS = new Set(['frontend.config-dir', 'frontend.auth-client-id', 'backend.config-dir']);
+/** Not the backend's: where the CLI writes the apps' files, what only the frontend's config.json has, the admin's. */
+const CLI_KEYS = new Set([
+  'frontend.config-dir',
+  'frontend.auth-client-id',
+  'backend.config-dir',
+  'admin-backend.url',
+  'admin-backend.port',
+  'admin-backend.config-dir',
+]);
 
 /** Writes the environment's config.yaml; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
@@ -50,16 +57,43 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
 }
 
 /**
- * `unobase admin`'s file: the admin backend's config.yaml, the local environment's settings with its own port
- * (services.admin; else the backend's), in data/admin/ of the Unobase folder. Returns its path.
+ * The admin backend's config.yaml (`unobase admin`, `unobase backend-config --admin`), when the admin runs apart from
+ * the backend: the framework's, or a backend of the builder's (docs/features/admin.md). The environment's settings, on
+ * the project's database, at the admin's own address (admin-backend.url and port as backend.url and port), in
+ * admin-backend.config-dir, else data/admin/ of the Unobase folder. Returns its path.
  */
-export function adminConfig(project: Project): string {
-  const variables = settings(project, 'local');
-  const port = variables['services.admin'];
-  if (port) variables['backend.port'] = port;
-  return write(project, variables, join(project.unobase, 'data', 'admin', 'config.yaml'), [
-    `# Written by unobase admin from ${inFolder(project, project.config.file)} (local): the admin backend's settings.`,
-    '# Written again at each unobase admin.',
+export function adminConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
+  const variables = settings(project, name);
+  const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
+  for (const key of ['admin-backend.url', 'admin-backend.port']) {
+    if (variables[key]) continue;
+    throw new CliError(
+      `${key} is not set for ${name}: where the admin runs apart from the backend. In ${place}:\n` +
+        (name === 'local'
+          ? '  admin-backend:\n    url: http://localhost:10108\n    port: 10108\n'
+          : '  admin-backend:\n    url: https://admin.example.com\n    port: ${PORT:3001}\n') +
+        'Without it, the admin is in the backend (its admin piece), or nowhere (docs/features/admin.md).',
+    );
+  }
+  variables['backend.url'] = variables['admin-backend.url']!;
+  variables['backend.port'] = variables['admin-backend.port']!;
+  const written = variables['admin-backend.config-dir'];
+  let out = join(project.unobase, 'data', 'admin', 'config.yaml');
+  if (written) {
+    const dir = resolvePlaceholders(written, env);
+    if (dir.missing.length > 0) {
+      throw new CliError(`admin-backend.config-dir: \${${dir.missing[0]}} is not set (${place})`);
+    }
+    out = resolve(project.unobase, dir.value, 'config.yaml');
+  }
+  const comment =
+    name === 'local'
+      ? '# ${…} come from the variables the admin backend starts with.'
+      : `# Start the admin backend with UB_ENV=${name}; \${…} come from its variables.`;
+  return write(project, variables, out, [
+    `# Written by unobase from ${inFolder(project, project.config.file)} (${name}): the admin backend's settings, the`,
+    "# project's at the admin's own address (admin-backend). Written again at each unobase admin, backend-config --admin.",
+    comment,
   ]);
 }
 

@@ -20,8 +20,22 @@ A project that doesn't want an admin uses neither: nothing changes for it.
 
 **Where the admin comes from** (decided 2026-12-07), the builder's choice:
 
-1. **The admin piece in the project's backend:** `pieces: [..., admin()]`, as the examples do. The backend then serves the admin at `/admin/` too (`admin({ page: false })`: the API only).
-2. **The framework's admin backend:** `npx unobase admin`, run as it is, not copied: the project's backend keeps only the app's API. A backend the builder writes for it is just another backend of theirs (`pieces: [auth(), admin()]`).
+| Option | What runs | In `unobase.yaml` | Example |
+|---|---|---|---|
+| **1. In the project's backend** | `pieces: [..., admin()]`: one backend serves the app and the admin, at `backend.url/admin/` (`admin({ page: false })`: the API only) | Nothing: no `admin-backend` | demo, shop, helpdesk |
+| **2. The framework's admin backend** | `@unobase/admin-backend`, run as it is, not copied (`npx unobase admin`): the project's backend keeps only the app's API | `admin-backend`: `url`, `port` | accounts: its admin off the login server's address |
+| **3. A backend of the builder's** | Their own backend for the admin, `pieces: [auth(), admin()]`, in the framework they like | `admin-backend`: `url`, `port`, `config-dir` (its folder) | partner: `projects/partner/admin-backend`, Express |
+
+```yaml
+admin-backend:
+  url: https://admin.partner.company.com   # the admin's address: its page at /admin/
+  port: ${PORT:3001}                       # what it listens on
+  config-dir: ../admin-backend             # option 3: where unobase backend-config --admin writes its config.yaml
+```
+
+- **The admin backend's `config.yaml`** is the project's settings at the admin's own address: `admin-backend.url` and `port` as its `backend.url` and `port`, the same database, the same auth. `unobase backend-config --admin [--env <name>]` writes it in `admin-backend.config-dir`, else `data/admin/`; `unobase admin` writes the local one, then runs option 2.
+- **Locally, every example has `admin-backend`** in `unobase-local.yaml` (port ending in **08**): `unobase admin` works for each, whatever its deployed option. In `unobase.yaml`, only accounts and partner have it: deployed, the others' admin is in their backend.
+- **Option 3 in Nx:** with `admin-backend.config-dir`, `@unobase/nx` adds `<project>-unobase:admin-backend-config`; the admin backend's `serve` and `dev` depend on it, as the backend's on `backend-config` (`npx nx dev partner-admin-backend`).
 
 ## Running it
 
@@ -41,7 +55,7 @@ In this repository, to work on the admin:
 npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
 ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend       # a project's backend with the admin piece (1)
 # Another project's: its admin backend, in its Unobase folder, then (another terminal, at the root) the page on its
-# port (its local services.admin)
+# port (its local admin-backend.port)
 cd projects/shop/unobase
 npx unobase admin
 ADMIN_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies
@@ -49,7 +63,7 @@ ADMIN_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies
 
 Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin/api` and `/auth` to the admin backend (`framework/apps/admin-frontend/proxy.conf.mjs`), which `nx serve admin-frontend` starts too (`nx serve admin-backend` alone). `nx build admin-frontend` writes the build where the admin piece serves it from: `framework/packages/admin/app` (not in git).
 
-- **The admin backend's settings are the project's,** in a `config.yaml` like a project's backend, never `unobase.yaml`: its argument names the file, and `unobase admin` writes it one from the project's local environment (in `data/admin/` of the Unobase folder); `nx serve admin-backend` runs `unobase admin` for the demo. Its port is the local `services.admin`, ending in **08** (10108 for the demo, 10308 for the shop).
+- **The admin backend's settings are the project's,** in a `config.yaml` like a project's backend, never `unobase.yaml`: its argument names the file, and `unobase admin` writes it one from the project's local environment (in `admin-backend.config-dir`, else `data/admin/` of the Unobase folder); `nx serve admin-backend` runs `unobase admin` for the demo. Its address is the local `admin-backend`, its port ending in **08** (10108 for the demo, 10308 for the shop).
 - **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
 - **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `frontend.url`…). No image for now ([deployment.md](../deploy/README.md)).
 - **The page apart:** the admin frontend is built like the project frontends (`nx build admin-frontend`); its `config.json` (`/admin/config.json`) says where the admin backend is.

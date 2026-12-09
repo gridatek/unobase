@@ -1,6 +1,6 @@
 /**
  * The partner backend: Express, with the Unobase pieces it uses, plus the project's own routes
- * (docs/get-started/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<piece>: add or remove one
+ * (docs/get-started/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi. Each is an npm package, @unobase/<piece>: add or remove one
  * here and in package.json. Run: npx nx dev partner-backend (unobase up, then this backend in dev mode)
  */
 import { resolve } from 'node:path';
@@ -14,7 +14,6 @@ import { realtime } from '@unobase/realtime';
 import { jobs } from '@unobase/jobs';
 import { email } from '@unobase/email';
 import { openapi } from '@unobase/openapi';
-import { admin } from '@unobase/admin';
 import express from 'express';
 
 const backend = await createBackend({
@@ -26,7 +25,7 @@ const backend = await createBackend({
     'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
-  pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
+  pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi()],
 });
 
 // The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in

@@ -245,6 +245,9 @@ frontend:
 backend:
   url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
   port: ${port(p, 1)}
+admin-backend:                                # unobase admin: the admin apart from the backend, on this machine
+  url: http://localhost:${port(p, 8)}
+  port: ${port(p, 8)}
 cors-origins: [http://localhost:${port(p, 0)}]
 db:
   host: localhost
@@ -276,6 +279,5 @@ services:                                   # this machine's other services
   mailpit: ${port(p, 5)}                      # its page, the emails
   mailpit-smtp: ${port(p, 6)}                 # its SMTP server, email.smtp.port here
   keycloak: ${port(p, 7)}
-  admin: ${port(p, 8)}                        # unobase admin
 `;
 }

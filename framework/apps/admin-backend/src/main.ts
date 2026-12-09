@@ -10,8 +10,8 @@
  *   npx nx serve admin-backend                # in this repository: the demo's
  *
  * Like a project's backend, it reads a config.yaml, named as its argument, never unobase.yaml: unobase admin writes it
- * one from the project's local environment (in data/admin/ of its Unobase folder), its port services.admin's (10108
- * for the demo).
+ * one from the project's local environment (in data/admin/ of its Unobase folder), at its admin-backend address
+ * (http://localhost:10108 for the demo).
  */
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';

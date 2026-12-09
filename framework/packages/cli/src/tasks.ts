@@ -361,11 +361,11 @@ function projectEnv(): NodeJS.ProcessEnv {
 export async function admin(project: Project, repository: string | null): Promise<number> {
   up(project);
   // Like a project's backend, the admin backend reads a config.yaml, never unobase.yaml: this one, the local
-  // environment's settings, its port services.admin's.
+  // environment's settings at the admin's own address (admin-backend).
   const file = adminConfig(project);
-  const port = setting(project, 'services.admin');
+  const url = setting(project, 'admin-backend.url');
   const env = projectEnv();
-  console.log(`Admin: http://localhost:${port}/admin/`);
+  console.log(`Admin: ${url.replace(/\/$/, '')}/admin/`);
   if (repository) {
     const main = join(repository, 'framework', 'apps', 'admin-backend', 'src', 'main.ts');
     return wait(process.execPath, [main, file], project.dir, env);

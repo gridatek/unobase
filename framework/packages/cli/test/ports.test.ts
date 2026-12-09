@@ -65,7 +65,7 @@ test("a project's ports: the frontend's, the backend's, the services'", () => {
       'services.mailpit-smtp': '10306',
       'email.smtp.port': '587',
       'services.keycloak': '10307',
-      'services.admin': '10308',
+      'admin-backend.port': '10308',
       'db.name': 'shop',
     }).sort(),
     [10300, 10301, 10302, 10303, 10304, 10305, 10306, 10307, 10308],
@@ -103,7 +103,7 @@ test('init: every port written in local, from the first free block, or --base-po
         local['services.mailpit'],
         local['services.mailpit-smtp'],
         local['services.keycloak'],
-        local['services.admin'],
+        local['admin-backend.port'],
       ],
       ['10104', '10105', '10106', '10107', '10108'],
     );
