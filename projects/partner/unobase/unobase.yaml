@@ -7,7 +7,8 @@
 
 project: partner
 
-app-url: https://partner.company.com
+frontend:
+  url: https://partner.company.com
 backend-url: https://partner.company.com
 server:
   port: ${PORT:8080}

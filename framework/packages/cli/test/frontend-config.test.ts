@@ -1,0 +1,90 @@
+/**
+ * `unobase frontend-config` (docs/get-started/cli.md): the frontend's config.json, from the environment's `frontend` and
+ * `backend-url` settings, written in `frontend.config-dir` (from the Unobase folder). The frontend reads it at startup
+ * (`loadConfig()` of @unobase/client): it never reads unobase.yaml.
+ */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+
+import { parseDocument } from 'yaml';
+
+const main = resolve(import.meta.dirname, '../src/main.ts');
+const dir = mkdtempSync(join(tmpdir(), 'frontend-config-'));
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+function unobase(cwd: string, args: string[], env: Record<string, string> = {}) {
+  return spawnSync(process.execPath, [main, ...args], { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
+}
+
+/** A key of a settings file, written as YAML (the path, e.g. ['frontend', 'config-dir']). */
+function set(file: string, path: string[], value: string): void {
+  const doc = parseDocument(readFileSync(file, 'utf8'));
+  doc.setIn(path, value);
+  writeFileSync(file, doc.toString());
+}
+
+/** A new project, as `unobase init` makes it: its Unobase folder. */
+function project(name: string): string {
+  const folder = join(dir, name, 'unobase');
+  mkdirSync(folder, { recursive: true });
+  const init = unobase(folder, ['init', '--name', name]);
+  assert.equal(init.status, 0, init.stderr);
+  return folder;
+}
+
+const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
+
+test('init writes the frontend section: its URL, the config folder as a comment', () => {
+  const folder = project('notes');
+  for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
+    const text = readFileSync(join(folder, file), 'utf8');
+    assert.match(text, /^frontend:\n {2}url: /m, file);
+    assert.doesNotMatch(text, /^app-url:/m, file);
+  }
+  assert.match(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/frontend\/public/m);
+});
+
+test("local: config.json in frontend.config-dir, from the Unobase folder; the frontend's values only", () => {
+  const folder = project('shop');
+  const local = join(folder, 'unobase-local.yaml');
+  // Not said where: refused, with where to say it.
+  const none = unobase(folder, ['frontend-config']);
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /frontend\.config-dir/);
+  assert.match(none.stderr, /unobase-local\.yaml/);
+
+  set(local, ['frontend', 'config-dir'], '../frontend/public');
+  set(local, ['storage', 'public-url'], 'http://localhost:10303/shop-public');
+  const written = unobase(folder, ['frontend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const file = join(dir, 'shop', 'frontend', 'public', 'config.json');
+  assert.match(written.stdout, /config\.json/);
+  const backend = /^backend-url: (\S+)/m.exec(readFileSync(local, 'utf8'))![1];
+  assert.deepEqual(json(file), {
+    backendUrl: backend,
+    storageUrl: 'http://localhost:10303/shop-public',
+    authClientId: '',
+  });
+  // Nothing of the backend's: no secret, no database.
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /password|secret|db/i);
+});
+
+test("another environment: its own values, its ${…} from the variables (named when missing)", () => {
+  const folder = project('helpdesk');
+  const file = join(folder, 'unobase.yaml');
+  set(file, ['frontend', 'config-dir'], '../dist/production');
+  set(file, ['backend-url'], '${API_URL}');
+  const missing = unobase(folder, ['frontend-config', '--env', 'production']);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /API_URL/);
+
+  const written = unobase(folder, ['frontend-config', '--env', 'production'], { API_URL: 'https://api.helpdesk.com' });
+  assert.equal(written.status, 0, written.stderr);
+  const config = join(dir, 'helpdesk', 'dist', 'production', 'config.json');
+  assert.ok(existsSync(config));
+  assert.deepEqual(json(config), { backendUrl: 'https://api.helpdesk.com', storageUrl: '', authClientId: '' });
+});

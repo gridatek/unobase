@@ -25,7 +25,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 
 | Endpoint (under the login app's `/auth`) | |
 |---|---|
-| `GET /auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`backend-url`, else `app-url`) + `/auth` |
+| `GET /auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`backend-url`, else `frontend.url`) + `/auth` |
 | `GET /auth/oauth2/authorize` | Opened by the browser: a code, or the login page |
 | `POST /auth/oauth2/token` | The code for tokens; a refresh |
 | `GET /auth/oauth2/userinfo` · `POST /auth/oauth2/revoke` | OpenID Connect's |

@@ -202,7 +202,8 @@ test("unobase config --env: an environment's settings as written, the variables 
 
 environments:
   production:
-    app-url: https://shop.com
+    frontend:
+      url: https://shop.com
     backend-url: https://shop.com
     server:
       port: 8080
@@ -235,7 +236,8 @@ environments:
       concurrency: 2
       retention-days: 7
   staging:
-    app-url: https://staging.shop.com
+    frontend:
+      url: https://staging.shop.com
 `),
     'unobase.yaml',
   );
@@ -252,7 +254,6 @@ environments:
     configReport(project, 'production'),
     [
       'production (unobase/unobase.yaml):',
-      '  app-url                   https://shop.com',
       '  auth.cookie-secure        true',
       '  auth.mode                 default',
       '  auth.password-login       true',
@@ -269,6 +270,7 @@ environments:
       '  db.port                   5432',
       '  db.ssl                    require',
       '  email.from                ${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}',
+      '  frontend.url              https://shop.com',
       '  jobs.concurrency          2',
       '  jobs.retention-days       7',
       '  realtime.retention-hours  24',
@@ -291,7 +293,7 @@ environments:
   // local: checked like any other, nothing made up for it.
   assert.throws(
     () => configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
-    /unobase\/unobase\.yaml or unobase\/unobase-local\.yaml: app-url, backend-url, .* required/,
+    /unobase\/unobase\.yaml or unobase\/unobase-local\.yaml: frontend.url, backend-url, .* required/,
   );
   assert.throws(() => configReport(project, 'production', 'yaml'), /--format must be text or json/);
   assert.throws(

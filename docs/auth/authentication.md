@@ -154,7 +154,7 @@ CREATE POLICY own_projects ON protected.projects
 
 ## Email verification and password reset
 
-Both are emails with a link to the **frontend**: `app-url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](../get-started/client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](../features/email.md).
+Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](../get-started/client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](../features/email.md).
 
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
@@ -163,7 +163,7 @@ Both are emails with a link to the **frontend**: `app-url` + `/verify-email?toke
 
 ### Email texts
 
-To change the wording, add HTML or translate, the project defines the hook `protected.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `app-url`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `protected.auth_email(kind text, link text, code text)` (null for the other kinds).
+To change the wording, add HTML or translate, the project defines the hook `protected.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `frontend.url`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `protected.auth_email(kind text, link text, code text)` (null for the other kinds).
 
 ```sql
 -- unobase/db/functions/R__1_090_auth_email.sql

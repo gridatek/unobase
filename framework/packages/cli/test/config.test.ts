@@ -80,7 +80,7 @@ test('environments and seeds folders: each has the other', () => {
     );
     checkEnvironments(config(`${base}environments:\n  staging:`), dir);
     // The app's settings in unobase.yaml: every seeds folder's environment runs with them.
-    checkEnvironments(config(`${base}app-url: https://shop.example.com\n`), dir);
+    checkEnvironments(config(`${base}frontend.url: https://shop.example.com\n`), dir);
     assert.throws(
       () => checkEnvironments(config(`${base}environments:\n  staging:\n  qa:`), dir),
       /environments\.qa in unobase\.yaml, but no db\/seeds\/qa\/ folder next to it/,

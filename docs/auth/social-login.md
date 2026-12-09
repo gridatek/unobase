@@ -44,7 +44,7 @@ A provider is on when its settings are set; the backend refuses to start when so
 | `auth.providers.facebook.client-id`, `_CLIENT_SECRET` | |
 | `auth.providers.oidc.issuer`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
-| `backend-url` | The API's public URL. Default `app-url` (the frontend forwards `/auth` to the backend) |
+| `backend-url` | The API's public URL. Default `frontend.url` (the frontend forwards `/auth` to the backend) |
 
 Each provider's redirect address is `backend-url` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
 
@@ -62,15 +62,15 @@ browser                                    backend                              
    │ ─────────────────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
    │                                        │  checks the ID token, finds or creates the user,
    │                                        │  opens a session
-   │ ◀── 302 <app-url>/projects ─────────── │  (session cookie; token mode: through /auth/providers/finish)
+   │ ◀── 302 <frontend.url>/projects ─────────── │  (session cookie; token mode: through /auth/providers/finish)
 ```
 
 - **Bound to the browser that started it:** the state cookie. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
 - **Checked:** state (single use, 10 minutes), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
-- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `app-url`; anything else gives `/` (no open redirect).
+- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `frontend.url`; anything else gives `/` (no open redirect).
 - **Cookie mode (browsers):** the callback sets the session cookie.
-- **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `UB_APP_URL/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
-- **Errors** go back to `UB_APP_URL/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
+- **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `UB_FRONTEND_URL/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
+- **Errors** go back to `UB_FRONTEND_URL/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
 
 ## Finding or creating the user
 

@@ -28,7 +28,7 @@ async function projects(files: string[], options?: UnobaseNxOptions) {
 test('each unobase.yaml: <project>-unobase, its targets the unobase commands in its folder', async () => {
   assert.equal(createNodes[0], '**/unobase.{yaml,yml}');
   assert.equal(createNodesV2, createNodes);
-  write('apps/shop/unobase/unobase.yaml', 'project: shop\napp-url: https://shop.example.com\n');
+  write('apps/shop/unobase/unobase.yaml', 'project: shop\nfrontend.url: https://shop.example.com\n');
   const found = await projects(['apps/shop/unobase/unobase.yaml']);
   const shop = found['apps/shop/unobase'];
   assert.equal(shop.name, 'shop-unobase');

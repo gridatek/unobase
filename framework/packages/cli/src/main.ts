@@ -3,10 +3,11 @@
  * The unobase command (docs/get-started/cli.md). Run it in the project's Unobase folder, the one with unobase.yaml.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
+import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
 import { command as pmCommand, projectPackageManager, unobaseCommand } from './package-manager.ts';
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
@@ -33,6 +34,9 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         deployment provides; another environment is checked: what it requires must be there
+  frontend-config [--env <name>]
+                        Write the frontend's config.json (its backendUrl, storageUrl) in the environment's
+                        frontend.config-dir (default local)
   down                  Stop everything; the data stays
   db-reset              Stop everything and delete the data
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
@@ -126,6 +130,11 @@ async function main(argv: string[]): Promise<number> {
     case 'api-types':
       apiTypes(project(), values);
       return 0;
+    case 'frontend-config': {
+      const file = frontendConfig(project(), values.env);
+      console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);
+      return 0;
+    }
     case 'admin':
       return admin(project(), workspaceRoot(process.cwd()));
     case 'init': {

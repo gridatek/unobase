@@ -3,7 +3,8 @@
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
 # chose free ones, change any (two projects never share one).
 
-app-url: http://localhost:10100 # the frontend
+frontend:
+  url: http://localhost:10100 # the frontend
 backend-url: http://localhost:10100 # the same: the frontend forwards the API paths
 cors-origins: [http://localhost:10100]
 server:
@@ -17,7 +18,7 @@ db:
 auth:
   secret: demo_local_auth_secret_not_for_production
   cookie-secure: false # plain HTTP here
-  # Passkeys (docs/auth/passwordless.md). They belong to app-url's host (or rp-id, a parent domain): changing it later
+  # Passkeys (docs/auth/passwordless.md). They belong to frontend.url's host (or rp-id, a parent domain): changing it later
   # makes every passkey useless.
   passkeys:
     rp-id: localhost

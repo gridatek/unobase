@@ -47,7 +47,7 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 - **Browsers:** Better Auth's session cookie (httpOnly, signed with `auth.secret`). **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>`, as today's token mode.
 - **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as today. Better Auth's short cookie cache avoids a database read on most requests.
 - **Realtime:** the same check when a stream or socket opens, and the `{"type": "auth"}` message for token clients ([realtime.md](../features/realtime.md)).
-- **CORS and cookies:** Better Auth's trusted origins = `app-url` and `cors-origins`; cookie attributes follow today's settings (`auth.cookie-secure`, `SameSite`).
+- **CORS and cookies:** Better Auth's trusted origins = `frontend.url` and `cors-origins`; cookie attributes follow today's settings (`auth.cookie-secure`, `SameSite`).
 
 ## Endpoints
 
@@ -60,7 +60,7 @@ The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours a
 
 ## Emails
 
-Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](../features/email.md)), and the project's `protected.auth_email` hook changes its text. The links point at the frontend's pages (`app-url`), as today.
+Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](../features/email.md)), and the project's `protected.auth_email` hook changes its text. The links point at the frontend's pages (`frontend.url`), as today.
 
 ## Plugins, in build order
 
@@ -83,7 +83,7 @@ Each step: the plugin's tables in the auth migrations (in place), the schema tes
 | `auth.secret` | **New, required:** signs cookies and encrypts secrets (32 random bytes). The CLI writes a fresh one into a new project's `.env`. Losing it logs everyone out and breaks two-factor |
 | Today's auth settings | Unchanged (`auth.require-verified-email`, `auth.cookie-secure`, …) |
 | Per plugin | As in the design pages (`auth.providers.google.client-id`, …: [social-login.md](social-login.md#providers); later `auth.passkeys.enabled`, …) |
-| `backend-url` | The API's public URL, where providers send users back. Default `app-url` |
+| `backend-url` | The API's public URL, where providers send users back. Default `frontend.url` |
 
 ## The client
 
@@ -110,7 +110,7 @@ Code: commit `ad754a8`, `framework/backend/spike/` (`run.ts`: 23 checks, all pas
 - **Signup:** Better Auth requires `name`; an empty string works, so our signup stays `{email, password}`. The password is in `ub_auth.accounts` (`provider_id = 'credential'`), hashed with scrypt.
 - **Sessions:** cookie and bearer (`set-auth-token` header) both work with `getSession`.
 - **Hono:** our routes are registered first, then `app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))`. Two paths are on both sides, and ours win: `POST /auth/reset-password`, and `/auth/verify-email` (Better Auth's is a `GET`, ours a `POST`).
-- **Our endpoints on `auth.api`:** `/auth/login` gives today's `{user, token}` with Better Auth's cookie, and Better Auth's errors map to ours (`INVALID_EMAIL_OR_PASSWORD` → 401 `invalid_credentials`). Verification and reset work with the token passed to the email callbacks, so the links can point to the frontend (`app-url`) as today; Better Auth's own links point to its endpoints.
+- **Our endpoints on `auth.api`:** `/auth/login` gives today's `{user, token}` with Better Auth's cookie, and Better Auth's errors map to ours (`INVALID_EMAIL_OR_PASSWORD` → 401 `invalid_credentials`). Verification and reset work with the token passed to the email callbacks, so the links can point to the frontend (`frontend.url`) as today; Better Auth's own links point to its endpoints.
 - **Rate limits:** stored in `ub_auth.rate_limits`. The client IP needs `advanced.ipAddress` (the `X-Forwarded-For` of our proxy).
 - **Account linking:** in the types, not run (that needs a provider, step 2). Linking requires the local user's email to be verified by default (`requireLocalEmailVerified`), only for trusted providers or a verified provider email, and `disableImplicitLinking` turns it off. Unlinking the last account is refused by default (`allowUnlinkingAll: false`). That matches social-login.md.
 

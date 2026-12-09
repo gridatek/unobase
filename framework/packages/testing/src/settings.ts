@@ -3,7 +3,7 @@
  * (docs/get-started/configuration.md), so each test starts from these and changes what it checks.
  */
 export const TEST_SETTINGS: Readonly<Record<string, string>> = {
-  UB_APP_URL: 'https://app.example.com',
+  UB_FRONTEND_URL: 'https://app.example.com',
   UB_BACKEND_URL: 'https://app.example.com',
   UB_SERVER_PORT: '8080',
   UB_DB_HOST: 'localhost',

@@ -96,7 +96,7 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 |---|---|
 | `auth.two-factor.enabled` | `false` (on: `true`, users can turn it on) |
 | `auth.two-factor.required-roles` | None (comma-separated roles; needs `auth.two-factor.enabled: true`) |
-| `auth.two-factor.issuer` | The name shown in the authenticator app, e.g. the host of `app-url`. Required with two-factor |
+| `auth.two-factor.issuer` | The name shown in the authenticator app, e.g. the host of `frontend.url`. Required with two-factor |
 
 ## The client
 

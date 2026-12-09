@@ -182,7 +182,8 @@ function appYaml(p: NewProject, schema: string): string {
 
 project: ${p.name}
 
-app-url: ${url}                # replace the example.com addresses
+frontend:
+  url: ${url}                # replace the example.com addresses
 backend-url: ${url}
 server:
   port: \${PORT:8080}           # the platform's PORT, if it gives one
@@ -228,7 +229,9 @@ function localYaml(p: NewProject, schema: string): string {
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init chose
 # free ones, change any (two projects never share one).
 
-app-url: http://localhost:${port(p, 0)}        # your frontend
+frontend:
+  url: http://localhost:${port(p, 0)}        # your frontend
+  # config-dir: ../frontend/public          # where unobase frontend-config writes its config.json
 backend-url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
 cors-origins: [http://localhost:${port(p, 0)}]
 server:

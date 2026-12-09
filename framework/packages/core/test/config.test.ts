@@ -248,7 +248,7 @@ test('every problem is listed at once: each value not given, named (the code has
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [
         'storage.type must be local or s3, got: ftp',
-        'app-url is required',
+        'frontend.url is required',
         'backend-url is required',
         'auth.mode is required',
         'auth.password-login is required',
@@ -308,15 +308,15 @@ test('s3 storage requires its bucket and keys', () => {
 
 test('the app URL, for the links in emails: http(s), no trailing slash; verified emails optional', () => {
   for (const url of ['http://localhost:10100', 'https://app.example.com', 'https://example.com/app']) {
-    assert.equal(loadConfig({ ...REQUIRED, UB_APP_URL: url }).appUrl, url);
+    assert.equal(loadConfig({ ...REQUIRED, UB_FRONTEND_URL: url }).appUrl, url);
   }
   for (const url of ['https://app.example.com/', 'app.example.com', 'ftp://x.com', 'https://x.com?a=1']) {
     assert.throws(
-      () => loadConfig({ ...REQUIRED, UB_APP_URL: url }),
+      () => loadConfig({ ...REQUIRED, UB_FRONTEND_URL: url }),
       (e: unknown) => {
         assert.ok(e instanceof ConfigError);
         assert.deepEqual(e.problems, [
-          `app-url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
+          `frontend.url must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${url}`,
         ]);
         return true;
       },
@@ -434,7 +434,7 @@ test('passkeys (docs/auth/passwordless.md): off when not written; the RP ID is t
       (e: unknown) =>
         e instanceof ConfigError &&
         e.problems[0] ===
-          `auth.passkeys.rp-id must be the host of app-url or a parent domain of it, got: ${rpId}`,
+          `auth.passkeys.rp-id must be the host of frontend.url or a parent domain of it, got: ${rpId}`,
     );
   }
 });

@@ -56,7 +56,7 @@ test('ports in use: a port something listens on is found', async () => {
 test("a project's ports: the frontend's, the backend's, the services'", () => {
   assert.deepEqual(
     projectPorts({
-      UB_APP_URL: 'http://localhost:10300',
+      UB_FRONTEND_URL: 'http://localhost:10300',
       UB_SERVER_PORT: '10301',
       UB_DB_PORT: '10302',
       UB_STORAGE_S3_ENDPOINT: 'http://localhost:10303',
@@ -93,7 +93,7 @@ test('init: every port written in local, from the first free block, or --base-po
     assert.equal(port('one'), '10101');
     const local = findProject(join(root, 'projects', 'one', 'unobase')).env;
     assert.deepEqual(
-      [local['UB_APP_URL'], local['UB_DB_PORT'], local['UB_EMAIL_SMTP_PORT'], local['UB_STORAGE_S3_ENDPOINT']],
+      [local['UB_FRONTEND_URL'], local['UB_DB_PORT'], local['UB_EMAIL_SMTP_PORT'], local['UB_STORAGE_S3_ENDPOINT']],
       ['http://localhost:10100', '10102', '10106', 'http://localhost:10103'],
     );
     assert.deepEqual(

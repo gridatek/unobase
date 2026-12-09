@@ -73,7 +73,8 @@ The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.
 
 ```yaml
 # unobase/unobase.yaml
-app-url: https://app.example.com
+frontend:
+  url: https://app.example.com
 backend-url: https://api.example.com
 cors-origins: [https://app.example.com]
 auth:

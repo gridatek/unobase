@@ -64,7 +64,7 @@ paths:
       operationId: signup
       summary: Create an account and log in
       description: |
-        Also sends the verification email (`/verify-email` page of `app-url`). When
+        Also sends the verification email (`/verify-email` page of `frontend.url`). When
         `auth.require-verified-email` is true, no session is started: the answer has no `token` and sets no cookie.
       security: []
       requestBody:
@@ -807,7 +807,7 @@ paths:
       summary: Send a password reset link by email
       description: |
         Always 204, whether an account has this address or not, so the answer reveals nothing. At most one email a
-        minute per account. The link opens the `/reset-password` page of `app-url` and lasts 1 hour.
+        minute per account. The link opens the `/reset-password` page of `frontend.url` and lasts 1 hour.
       security: []
       requestBody:
         required: true

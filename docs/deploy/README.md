@@ -47,6 +47,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
+| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder: from `unobase.yaml`'s `backend-url` and `storage.public-url`, in its `frontend.config-dir` ([cli.md](../get-started/cli.md#running-a-project)) |
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
 | The demo's Docker image (nginx) | The container when it starts, from its `UB_BACKEND_URL` and `UB_STORAGE_PUBLIC_URL` variables (`frontend/write-config.sh`) |
