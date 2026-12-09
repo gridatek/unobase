@@ -24,11 +24,6 @@ CREATE INDEX jobs_finished_idx ON ub_jobs.jobs (finished_at) WHERE status IN ('d
 CREATE INDEX jobs_user_id_idx ON ub_jobs.jobs (user_id);
 CREATE UNIQUE INDEX jobs_unique_key_idx ON ub_jobs.jobs (unique_key) WHERE status IN ('pending', 'running');
 
-COMMENT ON TABLE ub_jobs.jobs
-    IS 'Background jobs, enqueued with ub_jobs.enqueue() and run by the backends. See docs/jobs.md.';
-COMMENT ON COLUMN ub_jobs.jobs.locked_until
-    IS 'While running: the lease. After it, another instance takes the job again.';
-
 CREATE TABLE ub_jobs.schedules (
     name        text        PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]{0,62}$'),
     cron        text        NOT NULL,
@@ -37,5 +32,3 @@ CREATE TABLE ub_jobs.schedules (
     next_run_at timestamptz NOT NULL,
     last_run_at timestamptz
 );
-
-COMMENT ON TABLE ub_jobs.schedules IS 'Recurring jobs, declared with ub_jobs.schedule(). See docs/jobs.md.';

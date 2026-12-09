@@ -43,3 +43,48 @@ CREATE TABLE ub_auth.accounts (
 );
 
 CREATE INDEX accounts_user_id_idx ON ub_auth.accounts (user_id);
+
+CREATE TABLE ub_auth.verifications (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    identifier text        NOT NULL,
+    value      text        NOT NULL,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX verifications_identifier_idx ON ub_auth.verifications (identifier);
+
+CREATE TABLE ub_auth.rate_limits (
+    id           uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
+    key          text    NOT NULL UNIQUE,
+    count        integer NOT NULL,
+    last_request bigint  NOT NULL
+);
+
+CREATE TABLE ub_auth.passkeys (
+    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    credential_id text        NOT NULL UNIQUE,
+    public_key    text        NOT NULL,
+    counter       bigint      NOT NULL DEFAULT 0,
+    device_type   text        NOT NULL,
+    backed_up     boolean     NOT NULL DEFAULT false,
+    transports    text,
+    name          text,
+    aaguid        text,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    last_used_at  timestamptz
+);
+
+CREATE INDEX passkeys_user_id_idx ON ub_auth.passkeys (user_id);
+
+CREATE TABLE ub_auth.two_factors (
+    id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id                   uuid        NOT NULL UNIQUE REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    secret                    text        NOT NULL,
+    backup_codes              text        NOT NULL,
+    verified                  boolean     NOT NULL DEFAULT false,
+    failed_verification_count integer     NOT NULL DEFAULT 0,
+    locked_until              timestamptz
+);

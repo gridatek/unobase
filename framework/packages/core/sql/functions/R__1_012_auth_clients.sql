@@ -17,9 +17,6 @@
 -- back-channel logout, which keeps a user's token until it expires: a shorter time, after a logout or access taken back.
 -- app: the app whose roles its tokens carry; null: its own (client_id). Another client of an app, such as its admin page
 -- with a client of its own (docs/features/admin.md): app => 'shop', registered first.
-DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text);
-DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text, boolean, text);
-DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text, boolean, text, text);
 CREATE OR REPLACE FUNCTION ub_auth.register_client(
     client_id text,
     name text,

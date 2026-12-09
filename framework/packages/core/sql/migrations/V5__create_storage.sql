@@ -7,6 +7,7 @@ CREATE TABLE ub_storage.files (
     path         text        NOT NULL,
     size         bigint      NOT NULL,
     content_type text        NOT NULL,
+    public       boolean     NOT NULL DEFAULT false,
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 

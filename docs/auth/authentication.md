@@ -20,9 +20,9 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 | `ub_auth.users` | Email, name, `email_verified` (the address was confirmed), dates |
 | `ub_auth.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
 | `ub_auth.sessions` | Logged-in sessions — allows logout |
-| `ub_auth.verifications` | The links sent by email (verification, password reset): single use, with an expiry (`V7__auth_email_verification.sql`) |
+| `ub_auth.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
 | `ub_auth.rate_limits` | Better Auth's rate limits, shared by every backend instance |
-| `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V8__create_user_roles.sql`) |
+| `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V4__create_roles.sql`) |
 
 The first five are Better Auth's tables with our names ([better-auth.md](better-auth.md#database)); a test checks them against Better Auth's own schema.
 

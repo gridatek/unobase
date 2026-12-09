@@ -66,10 +66,6 @@ BEGIN
 END;
 $$;
 
--- The versions without an app, replaced by the ones below (edited in place before 1.0, docs/database/migrations.md).
-DROP FUNCTION IF EXISTS ub_auth.grant_role(uuid, text);
-DROP FUNCTION IF EXISTS ub_auth.revoke_role(uuid, text);
-
 -- Gives a role to a user (nothing if they have it). From SQL only: a seed, a migration, psql, or a SECURITY DEFINER
 -- function of the project that checks who may call it. Request roles can't run it: they can't write
 -- ub_auth.user_roles (and /rpc exposes only the public schema).

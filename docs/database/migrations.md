@@ -30,8 +30,10 @@ The framework's tables and functions (auth, storage, realtime, jobs, email) and 
 ```text
 framework/packages/core/sql/
 ├── callbacks/   beforeMigrate.sql, afterMigrate.sql (roles, grants, the public check)
-├── migrations/  V1__create_auth.sql … V8__create_user_roles.sql
-└── functions/   R__1_010_auth_user_id.sql … R__1_025_auth_emails.sql
+├── migrations/  one per area: V1__create_auth.sql, V2__create_login_server.sql, V3__create_external_auth.sql,
+│                V4__create_roles.sql, V5__create_storage.sql, V6__create_realtime.sql, V7__create_jobs.sql,
+│                V8__create_email.sql
+└── functions/   R__1_001_table_comments.sql … R__1_025_auth_emails.sql
 ```
 
 - **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub_flyway.schema_history`; then the project's `unobase/db/`, with `protected.flyway_schema_history`. Their version numbers never collide: a project's migrations start at `V1`.

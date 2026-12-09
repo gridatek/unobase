@@ -110,7 +110,7 @@ jobs:
           # The admin frontend's build, in @unobase/admin.
           test -f node_modules/@unobase/admin/app/index.html
           # The framework's SQL comes with @unobase/core, not in a project's unobase/db/ (docs/database/migrations.md).
-          test -f node_modules/@unobase/core/sql/migrations/V8__create_user_roles.sql
+          test -f node_modules/@unobase/core/sql/migrations/V8__create_email.sql
           test -f node_modules/@unobase/admin-backend/dist/main.js
           # The Nx plugin: its inferred projects, and nx add's init generator, compiled.
           node --input-type=module -e "const m = await import('@unobase/nx'); if (!Array.isArray(m.createNodes)) process.exit(1)"

@@ -18,9 +18,8 @@ $$;
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
 -- the project's text when its hook returns a row with a subject for that kind, else the given default. The hook is
--- protected.auth_email(kind text, link text, code text) (code: the email login's code, else null), or the older
--- protected.auth_email(kind text, link text). It returns (subject text, body text, html text); html may be null.
-DROP FUNCTION IF EXISTS ub_auth.send_auth_email(text, text, text, text, text);
+-- protected.auth_email(kind text, link text, code text) (code: the email login's code, else null), or
+-- protected.auth_email(kind text, link text) when the project's texts need no code. It returns (subject text, body text, html text); html may be null.
 CREATE OR REPLACE FUNCTION ub_auth.send_auth_email(
     kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL)
 RETURNS bigint
