@@ -64,9 +64,11 @@ test('init in the repository: unobase/ only, with its own db/, the next port blo
     read('projects/shop/unobase/db/functions/R__1_010_realtime_authorize.sql'),
     /protected\.realtime_authorize/,
   );
-  for (const env of ['shared', 'local', 'staging', 'production']) {
+  for (const env of ['shared', 'local', 'staging']) {
     assert.ok(existsSync(join(root, `projects/shop/unobase/db/seeds/${env}/.gitkeep`)));
   }
+  // Seeds never run in production: no folder for it.
+  assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/seeds/production')));
   // The services are the framework's compose.yaml: the project has none of its own.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/compose.yaml')));
 

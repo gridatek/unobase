@@ -28,7 +28,7 @@ What `unobase/` gets:
 | What | Contents |
 |---|---|
 | `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--base-port <port>` to choose their block, e.g. 10700; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, and `app-url` and `cors-origins` at the block's frontend port (`…00`) |
-| `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders. The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](../database/migrations.md#the-frameworks-sql)) |
+| `db/` | Only the project's SQL: an empty `migrations/` (its first migration is `V1`), a `protected.realtime_authorize` hook that refuses every channel but the user's, empty `policies/` and `seeds/` folders (`shared/`, `local/`, `staging/`: seeds never run in production). The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](../database/migrations.md#the-frameworks-sql)) |
 
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
 - **Nothing else of yours changes:** no `package.json`, workspaces or catalog written. A folder with a Unobase folder already is refused.
@@ -128,7 +128,7 @@ Each command creates a file with the next number ([database-structure.md](../dat
 | `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql` (empty): runs once, never edited once applied ([migrations.md](../database/migrations.md)) |
 | `unobase new function <name>` | `unobase/db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
 | `unobase new policy <name>` | `unobase/db/policies/R__2_<next>_<name>.sql`, an example policy in comments |
-| `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging\|production`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`) |
+| `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`). Never `--env production`: seeds don't run there ([database-structure.md](../database/database-structure.md#seeds--development-and-test-data-repeatable-never-in-production)) |
 
 `<next>` is one more than the highest migration version, or the next multiple of 10 in the folder (`010`, `020`, …). A name already used in the folder is refused.
 

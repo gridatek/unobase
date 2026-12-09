@@ -119,9 +119,9 @@ export function composeSettings(config: Config, settings: Record<string, string>
 }
 
 /**
- * Each environment of the file (but local) has its seeds folder, and each seeds folder (but shared/ and local/) its
- * environment:
- * the two lists can't drift apart.
+ * Each environment of the file (but local and production) has its seeds folder, and each seeds folder (but shared/ and
+ * local/) its environment: the two lists can't drift apart. Seeds never run in production: a seeds/production/ folder
+ * with SQL files is refused (docs/database/database-structure.md, "Seeds").
  */
 export function checkEnvironments(config: Config, db: string): void {
   const seeds = join(db, 'seeds');
@@ -131,13 +131,22 @@ export function checkEnvironments(config: Config, db: string): void {
         .map((e) => e.name)
     : [];
   for (const name of Object.keys(config.environments)) {
-    if (name !== 'local' && !folders.includes(name)) {
+    if (name !== 'local' && name !== 'production' && !folders.includes(name)) {
       throw new CliError(
         `${environmentPlace(config, name)}, but no db/seeds/${name}/ folder next to it: create it (unobase new seed <name> --env ${name}), or remove the environment`,
       );
     }
   }
+  if (folders.includes('production')) {
+    const files = readdirSync(join(seeds, 'production')).filter((f) => f.endsWith('.sql'));
+    if (files.length > 0) {
+      throw new CliError(
+        `db/seeds/production/ has seeds (${files.join(', ')}), but seeds never run in production: put the data production needs in a migration (unobase new migration <name>), or move the files to seeds/shared/ for the other environments`,
+      );
+    }
+  }
   for (const folder of folders) {
+    if (folder === 'production') continue;
     // With the app's settings in unobase.yaml, a seeds folder's environment runs with them: no file of its own needed.
     const app = Object.keys(config.settings).length > 0;
     if (folder !== 'shared' && folder !== 'local' && !app && !config.environments[folder]) {

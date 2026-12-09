@@ -51,7 +51,7 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 
 ## Registering an app
 
-From SQL, like roles (a seed, a migration, psql): request roles have no rights on `ub_auth`.
+From SQL, like roles: request roles have no rights on `ub_auth`. Locally and in staging, a seed (the example's `unobase/db/seeds/local/R__4_020_apps.sql`); in production, where seeds never run, once with psql, or from a migration when the same rows are fine in every environment.
 
 ```sql
 SELECT ub_auth.register_client(
@@ -69,7 +69,7 @@ SELECT ub_auth.disable_client('shop');      -- no more logins; its refresh token
 - A public client (no secret: a frontend can't keep one), PKCE S256 required.
 - **`trusted`** (default `true`): the company's own app, which logs users in without asking. `false` for an app of another company: [the consent page](#apps-of-other-companies-the-consent-page).
 - **`backchannel_logout_uri`** (default none): the app's backend's `/auth/backchannel-logout`, to [cut its tokens at once](#logging-out) when a session ends. Without it, an app keeps a logged-out user until the token expires (5 minutes at most).
-- Running it again updates the app (a seed can run on every deploy).
+- Running it again updates the app.
 - Redirect URIs are exact. Plain `http:` only on `localhost`, and only in dev mode or `UB_ENV=local`.
 
 ## Roles per app

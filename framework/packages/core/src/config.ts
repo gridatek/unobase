@@ -30,8 +30,9 @@ export interface LoginProviders {
 }
 
 /**
- * The usual deployments, made by `unobase init` (one `db/seeds/<environment>` folder each). A project may add its
- * own: any other name that has a `db/seeds/<name>` folder (docs/get-started/configuration.md#dev-mode-and-environment).
+ * The usual deployments, made by `unobase init` (a `db/seeds/<environment>` folder each, but production: seeds never run
+ * there). A project may add its own: any other name that has a `db/seeds/<name>` folder
+ * (docs/get-started/configuration.md#dev-mode-and-environment).
  */
 export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
 /** A deployment's name: one of {@link ENVIRONMENTS}, or the project's own. */
@@ -93,7 +94,7 @@ export interface UnobaseConfig {
    * including Docker images in the local environment (docs/get-started/configuration.md#dev-mode-and-environment).
    */
   devMode: boolean;
-  /** `UB_ENV`: which deployment (local, staging, production or the project's own); selects `db/seeds/<environment>`. */
+  /** `UB_ENV`: which deployment (local, staging, production or the project's own); selects `db/seeds/<environment>` (none in production). */
   environment: Environment;
   /** `UB_SERVER_PORT`: HTTP port. */
   port: number;
