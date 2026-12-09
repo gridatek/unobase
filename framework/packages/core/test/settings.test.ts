@@ -17,6 +17,7 @@ import {
   parseProjectText,
   placeholders,
   type ProjectFile,
+  readProjectFile,
   requiredWords,
   runtimeVariables,
   SETTINGS,
@@ -394,7 +395,7 @@ environments:
   ]);
 });
 
-test('the backend reads its environment from the file; of the variables, only UB_ENV, UB_DEV_MODE and the ${…}', () => {
+test("an environment's settings: unobase.yaml with its own file on top (what backend-config writes); of the variables, only UB_ENV, UB_DEV_MODE and the ${…}", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-settings-'));
   try {
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'staging'), { recursive: true });
@@ -464,11 +465,12 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
         .map((line) => line.slice(4))
         .join('\n'),
     );
-    const local = loadConfig({}, fileSettings(file, {}));
+    // The backend never reads unobase.yaml: the CLI writes it a config.yaml.
+    const settings = (env: Record<string, string>) => environmentVariables(readProjectFile(file), env['UB_ENV'] || 'local', env);
+    const local = loadConfig({}, settings({}));
     assert.equal(local.environment, 'local');
     assert.equal(local.port, 10301);
     assert.equal(local.db.port, 10302);
-    assert.equal(local.db.location, join(dir, 'unobase', 'db'));
     assert.equal(local.db.name, 'shop');
     assert.ok(local.auth.twoFactor);
 
@@ -478,7 +480,7 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
       SHOP_AUTH_SECRET: 'a-staging-secret-of-at-least-32-characters',
       UB_SERVER_PORT: '9100',
     };
-    const deployed = loadConfig(runtimeVariables(env), fileSettings(file, env));
+    const deployed = loadConfig(runtimeVariables(env), settings(env));
     assert.equal(deployed.environment, 'staging');
     assert.notEqual(deployed.port, 9100, "a setting's variable is not read");
     assert.deepEqual(runtimeVariables({ ...env, UB_DEV_MODE: 'true', UB_DB_HOST: 'x' }), {
@@ -489,7 +491,7 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
     assert.equal(deployed.db.password, 'secret');
     assert.equal(deployed.auth.twoFactor, null, "local's settings are local's only");
     assert.deepEqual(
-      problems(() => fileSettings(file, { UB_ENV: 'staging' })),
+      problems(() => settings({ UB_ENV: 'staging' })),
       [
         'db.app-password: ${SHOP_DB_PASSWORD} is not set (unobase-staging.yaml)',
         'auth.secret: ${SHOP_AUTH_SECRET} is not set (unobase-staging.yaml)',
@@ -498,7 +500,7 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
     // Both places: one only.
     writeFileSync(join(dir, 'unobase', 'unobase-local.yml'), 'frontend:\n  url: http://localhost:10300\n');
     assert.deepEqual(
-      problems(() => fileSettings(file, {})),
+      problems(() => settings({})),
       [
         `${join(dir, 'unobase', 'unobase-local.yml')}: the local environment is in unobase.yaml too: write it in one place`,
       ],
@@ -592,6 +594,16 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
       `${file}: project: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)`,
       `${file}: environments: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)`,
     ]);
+    // unobase.yaml (or .yml), the project's: refused, with what to do.
+    for (const name of ['unobase.yaml', 'unobase.yml']) {
+      const project = join(dir, 'unobase', name);
+      mkdirSync(join(dir, 'unobase'), { recursive: true });
+      writeFileSync(project, 'project: shop\n');
+      assert.deepEqual(problems(() => fileSettings(project, {})), [
+        `${project}: the backend reads its own config.yaml, never unobase.yaml: run npx unobase backend-config in the Unobase folder (--env <name> for a deployment), then point config: at the config.yaml it writes`,
+      ]);
+      rmSync(project);
+    }
     // Read as config.yml too.
     writeFileSync(join(dir, 'backend', 'config.yml'), 'server:\n  port: 9000\n');
     assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['UB_SERVER_PORT'], '9000');

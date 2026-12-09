@@ -27,7 +27,8 @@
         "env": {
           "UB_DEV_MODE": "true"
         }
-      }
+      },
+      "dependsOn": ["accounts-unobase:backend-config"]
     },
     "typecheck": {
       "executor": "nx:run-commands",
@@ -41,7 +42,7 @@
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
-      "dependsOn": ["accounts-unobase:up"],
+      "dependsOn": ["accounts-unobase:up", "accounts-unobase:backend-config"],
       "options": {
         "command": "node --watch src/main.ts",
         "cwd": "projects/accounts/backend",

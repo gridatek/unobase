@@ -5,7 +5,7 @@
  * fills them in at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import { stringify } from 'yaml';
 
@@ -26,12 +26,7 @@ const CLI_KEYS = new Set(['frontend.config-dir', 'frontend.auth-client-id', 'bac
 
 /** Writes the environment's config.yaml; returns its path. */
 export function backendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
-  let variables: Record<string, string>;
-  try {
-    variables = environmentVariables(project.config, name, null);
-  } catch (e) {
-    throw cliError(e);
-  }
+  const variables = settings(project, name);
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
   const written = variables['UB_BACKEND_CONFIG_DIR'];
   if (!written) {
@@ -45,27 +40,55 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
     throw new CliError(`${label('UB_BACKEND_CONFIG_DIR')}: \${${dir.missing[0]}} is not set (${place})`);
   }
   const out = resolve(project.unobase, dir.value, 'config.yaml');
+  const comment =
+    name === 'local'
+      ? '# ${…} come from the variables the backend starts with.'
+      : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
+  return write(project, variables, out, [
+    `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
+    "# read by createBackend({ config: '…/config.yaml' }). Change unobase.yaml or its environment's file, then write it again.",
+    comment,
+  ]);
+}
 
+/**
+ * `unobase admin`'s file: the admin backend's config.yaml, the local environment's settings with its own port
+ * (services.admin; else the backend's), in data/admin/ of the Unobase folder. Returns its path.
+ */
+export function adminConfig(project: Project): string {
+  const variables = settings(project, 'local');
+  const port = variables['UB_SERVICES_ADMIN'];
+  if (port) variables['UB_SERVER_PORT'] = port;
+  return write(project, variables, join(project.unobase, 'data', 'admin', 'config.yaml'), [
+    `# Written by unobase admin from ${inFolder(project, project.config.file)} (local): the admin backend's settings.`,
+    '# Written again at each unobase admin.',
+  ]);
+}
+
+/** The environment's settings, by variable, as the files write them (${…} kept). */
+function settings(project: Project, name: string): Record<string, string> {
+  try {
+    return environmentVariables(project.config, name, null);
+  } catch (e) {
+    throw cliError(e);
+  }
+}
+
+/** Writes these settings as a config.yaml, under this header. */
+function write(project: Project, variables: Record<string, string>, out: string, header: string[]): string {
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services and the CLI's keys left out.
-  const settings: Record<string, unknown> = {};
+  const tree: Record<string, unknown> = {};
   for (const setting of SETTINGS) {
     const value = variables[variableName(setting.key)];
     if (value === undefined || setting.local || CLI_KEYS.has(setting.key)) continue;
-    let parent = settings;
+    let parent = tree;
     const parts = setting.key.split('.');
     for (const part of parts.slice(0, -1)) parent = (parent[part] ??= {}) as Record<string, unknown>;
     parent[parts.at(-1)!] = typed(setting.key, setting.type, value, out, project.unobase);
   }
 
-  const header = [
-    `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
-    "# read by createBackend({ config: '…/config.yaml' }). Change unobase.yaml or its environment's file, then write it again.",
-    name === 'local'
-      ? '# ${…} come from the variables the backend starts with.'
-      : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`,
-  ].join('\n');
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${header}\n\n${stringify(settings, { lineWidth: 0 })}`);
+  writeFileSync(out, `${header.join('\n')}\n\n${stringify(tree, { lineWidth: 0 })}`);
   return out;
 }
 

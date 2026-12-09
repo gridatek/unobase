@@ -12,6 +12,9 @@ import { after, test } from 'node:test';
 
 import { parse, parseDocument } from 'yaml';
 
+import { adminConfig } from '../src/backend-config.ts';
+import { loadProject } from '../src/project.ts';
+
 const main = resolve(import.meta.dirname, '../src/main.ts');
 const dir = mkdtempSync(join(tmpdir(), 'backend-config-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -34,21 +37,25 @@ function project(name: string): string {
   return folder;
 }
 
-test('init writes the backend section: its URL; the config folder as a comment, in unobase.yaml', () => {
+test('init writes the backend section: its URL and its config folder, in unobase.yaml', () => {
   const folder = project('notes');
   for (const file of ['unobase.yaml', 'unobase-local.yaml']) {
     const text = readFileSync(join(folder, file), 'utf8');
     assert.match(text, /^backend:\n {2}url: /m, file);
     assert.doesNotMatch(text, /^backend-url:/m, file);
   }
-  // The project's folder, every environment's (another one sets its own), not this machine's.
-  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^ {2}# config-dir: \.\.\/backend +#/m);
+  // The project's folder, every environment's (another one sets its own), not this machine's. A value: the backend
+  // reads only the config.yaml backend-config writes there.
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}config-dir: \.\.\/backend +#/m);
   assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
 
 test("local: config.yaml in backend.config-dir, the environment's settings, as unobase.yaml writes them", () => {
   const folder = project('shop');
   const local = join(folder, 'unobase-local.yaml');
+  const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
+  doc.deleteIn(['backend', 'config-dir']);
+  writeFileSync(join(folder, 'unobase.yaml'), doc.toString());
   const none = unobase(folder, ['backend-config']);
   assert.equal(none.status, 1);
   assert.match(none.stderr, /backend\.config-dir/);
@@ -92,4 +99,21 @@ test("another environment: its ${…} kept for the backend to fill in; the UB_EN
   assert.equal(config.auth.secret, '${HELPDESK_AUTH_SECRET}');
   assert.match(config.db['app-password'], /^\$\{HELPDESK_DB_APP_PASSWORD\}$/);
   assert.equal(config.db.host, 'db.example.com');
+});
+
+test("unobase admin's file: the admin backend's config.yaml in data/admin/, its port services.admin's", () => {
+  const folder = project('crm');
+  // No backend.config-dir needed: the admin backend is the framework's, its file the CLI's.
+  const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
+  doc.deleteIn(['backend', 'config-dir']);
+  writeFileSync(join(folder, 'unobase.yaml'), doc.toString());
+  const out = adminConfig(loadProject(join(dir, 'crm')));
+  assert.equal(out, join(folder, 'data', 'admin', 'config.yaml'));
+  const config = parse(readFileSync(out, 'utf8'));
+  const local = parse(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'));
+  assert.equal(config.server.port, local.services.admin);
+  assert.equal(config.db.port, local.db.port);
+  assert.equal(config.services, undefined);
+  // Its storage folder: the project's, from data/admin/.
+  assert.equal(config.storage.local.path, '../storage');
 });

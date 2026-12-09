@@ -101,8 +101,8 @@ const NO_SESSIONS: Sessions = { session: async () => null };
 
 export interface BackendOptions {
   /**
-   * The project's unobase.yaml (docs/get-started/configuration.md): the app's settings, with what the environment UB_ENV names
-   * (local by default) changes, `${…}` taken from the environment variables. The settings come from the files only.
+   * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
+   * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
    */
   config?: string;
   /**
@@ -179,7 +179,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   checkPieces(pieces);
   const env = options.env ?? process.env;
   if (options.config === undefined && options.settings === undefined) {
-    throw new ConfigError(["createBackend: no configuration, config names the project's unobase.yaml"]);
+    throw new ConfigError(["createBackend: no configuration, config names the backend's config.yaml (npx unobase backend-config writes it)"]);
   }
   const config = loadConfig(
     runtimeVariables(env),
@@ -198,7 +198,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   try {
     if (config.db.location === '') {
       // config.yaml: no db/ folder; unobase migrate keeps the database current.
-      log('database not checked against the SQL files (no db/ folder: config.yaml)');
+      log('database not checked against the SQL files (unobase migrate keeps it current)');
     } else {
       const applied = await verifyDatabase(db.sql, config.db.location, config.environment);
       log(`database is up to date (${applied} migrations applied)`);

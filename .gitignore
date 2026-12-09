@@ -51,3 +51,6 @@ Thumbs.db
 
 # Screenshots pasted into the working folder (e.g. for Claude Code)
 /img.png
+
+# Written by unobase backend-config (nx serve writes it first)
+projects/*/backend/config.yaml

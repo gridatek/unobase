@@ -637,6 +637,7 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
  */
 /** The backend's own file, written by unobase backend-config: one environment's settings, without unobase.yaml's keys. */
 const BACKEND_CONFIG_FILE = /^config\.ya?ml$/;
+const PROJECT_FILE = /^unobase\.ya?ml$/;
 
 /**
  * config.yaml's settings: checked as an environment's block, `${…}` taken from `env`, a relative storage folder from
@@ -678,11 +679,17 @@ export function runtimeVariables(env: Env): Record<string, string> {
   return variables;
 }
 
+/**
+ * The settings of the backend's file, its config.yaml (or config.yml), written by unobase backend-config: one
+ * environment's, its `${…}` from `env`. The backend never reads unobase.yaml: the CLI does, and writes it this file.
+ */
 export function fileSettings(path: string, env: Env): Record<string, string> {
-  if (BACKEND_CONFIG_FILE.test(basename(path))) return configFileSettings(path, env);
-  const project = readProjectFile(path);
-  const environment = env['UB_ENV'] || 'local';
-  return { ...environmentVariables(project, environment, env), UB_DB_LOCATION: join(dirname(path), 'db') };
+  const name = basename(path);
+  if (BACKEND_CONFIG_FILE.test(name)) return configFileSettings(path, env);
+  const what = PROJECT_FILE.test(name) ? 'never unobase.yaml' : `not ${name}`;
+  throw new ConfigError([
+    `${path}: the backend reads its own config.yaml, ${what}: run npx unobase backend-config in the Unobase folder (--env <name> for a deployment), then point config: at the config.yaml it writes`,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

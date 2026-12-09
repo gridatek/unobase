@@ -1,7 +1,8 @@
 /**
  * A builder's backend, as docs/get-started/backend.md shows it, for CI (the new-project and standalone-project jobs): Hono, with
  * the pieces named on the command line (every one by default), and a route of its own. CI copies it to
- * <project>/backend/src/main.ts, next to the project's unobase/, and runs it there:
+ * <project>/backend/src/main.ts, next to the project's unobase/, and runs it there, after npx unobase backend-config
+ * (in unobase/) writes its config.yaml:
  *
  *   node src/main.ts [piece,piece…]
  */
@@ -23,7 +24,7 @@ const PIECES: Record<string, () => Piece> = { auth, rpc, storage, realtime, jobs
 const names = process.argv[2]?.split(',') ?? Object.keys(PIECES);
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../../unobase/unobase.yaml'),
+  config: resolve(import.meta.dirname, '../config.yaml'),
   pieces: names.map((name) => PIECES[name]!()),
 });
 const app = new Hono();

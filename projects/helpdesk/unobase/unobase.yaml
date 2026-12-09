@@ -11,6 +11,7 @@ frontend:
   url: https://helpdesk.company.com
 backend:
   url: https://helpdesk.company.com
+  config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 server:
   port: ${PORT:8080}
 db:

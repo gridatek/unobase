@@ -23,6 +23,7 @@ export interface UnobaseNxOptions {
   dbResetTargetName?: string;
   adminTargetName?: string;
   configTargetName?: string;
+  backendConfigTargetName?: string;
   /** Only when unobase.yaml has its api-types settings: their file and names. */
   apiTypesTargetName?: string;
   apiTypesCheckTargetName?: string;
@@ -38,6 +39,7 @@ const TARGETS = {
   dbReset: ['unobase db-reset', 'Stops the services and deletes the data'],
   admin: ['unobase admin', "The framework's admin on the project's database, in dev mode", 'continuous'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
+  backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
   apiTypes: ['unobase api-types', "The TypeScript types of the SQL functions (unobase.yaml's api-types)"],
   apiTypesCheck: ['unobase api-types --check', 'Fails if the API types are not up to date'],
 } as const;
@@ -51,6 +53,7 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   dbReset: 'db-reset',
   admin: 'admin',
   config: 'config',
+  backendConfig: 'backend-config',
   apiTypes: 'api-types',
   apiTypesCheck: 'api-types-check',
 };
@@ -71,7 +74,7 @@ export function unobaseProject(
   const apiTypes = data['api-types'] as { out?: unknown; name?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
   const root = dirname(file).replaceAll('\\', '/');
-  const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config'];
+  const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config', 'backendConfig'];
   if (typeof apiTypes?.out === 'string' && typeof apiTypes.name === 'string') keys.push('apiTypes', 'apiTypesCheck');
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {

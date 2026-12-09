@@ -187,7 +187,7 @@ frontend:
   # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json (production: its own)
 backend:
   url: ${url}
-  # config-dir: ../backend           # where unobase backend-config writes its config.yaml (production: its own)
+  config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)
 server:
   port: \${PORT:8080}           # the platform's PORT, if it gives one
 db:

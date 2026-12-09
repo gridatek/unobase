@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts a project's backend on this machine (CI, the E2E jobs), as `nx serve` does: it reads the project's
-# unobase.yaml (its local environment), in the background, then waits for its health endpoint. Its log: $RUNNER_TEMP/<name>.log (else /tmp).
+# Starts a project's backend on this machine (CI, the E2E jobs), as `nx serve` does: `unobase backend-config` writes
+# its config.yaml (the local environment's settings), then the backend reads it, in the background, then waits for its health endpoint. Its log: $RUNNER_TEMP/<name>.log (else /tmp).
 #
 #   tools/start-backend.sh <project folder> [backend folder, default backend] [name, default <project>-backend]
 set -euo pipefail
@@ -11,6 +11,7 @@ log="${RUNNER_TEMP:-/tmp}/$name.log"
 # The commands run in the project's Unobase folder: its folder with unobase.yaml, whatever its name.
 unobase=$(dirname "$(ls "$project"/*/unobase.yaml "$project"/*/unobase.yml 2> /dev/null | head -n 1)")
 port=$(cd "$unobase" && npx unobase config --format json | jq -r '.settings["server.port"]')
+(cd "$unobase" && npx unobase backend-config)
 
 (cd "$project/$backend" && nohup node src/main.ts > "$log" 2>&1 &)
 for _ in $(seq 1 60); do

@@ -9,30 +9,26 @@
  *   cd projects/shop/unobase && npx unobase admin   # in this repository: a project's
  *   npx nx serve admin-backend                # in this repository: the demo's
  *
- * Like a project's backend, it reads the project's unobase.yaml (docs/get-started/configuration.md), named as its argument:
- * unobase admin gives it the project's, nx serve the demo's. Its port: services.admin in its local environment (10108
+ * Like a project's backend, it reads a config.yaml, named as its argument, never unobase.yaml: unobase admin writes it
+ * one from the project's local environment (in data/admin/ of its Unobase folder), its port services.admin's (10108
  * for the demo).
  */
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import { createBackend } from '@unobase/core';
-import { fileSettings } from '@unobase/core/settings';
 import { serve, unobase } from '@unobase/hono';
 import { Hono } from 'hono';
 
 const file = process.argv[2];
 if (!file) {
-  console.error("Usage: unobase-admin-backend <the project's unobase.yaml>");
+  console.error(
+    'Usage: unobase-admin-backend <its config.yaml, as unobase admin writes it>',
+  );
   process.exit(2);
 }
-// Its port: services.admin in the project's local environment (unobase-local.yaml: 10108 for the demo); else the
-// backend's own (server.port).
-const port = fileSettings(file, process.env)['UB_SERVICES_ADMIN'];
 
 const backend = await createBackend({
   config: file,
-  // Its port is the admin backend's, not the project backend's.
-  ...(port ? { settings: { UB_SERVER_PORT: port } } : {}),
   pieces: [auth(), admin()],
 });
 
