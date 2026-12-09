@@ -67,7 +67,10 @@ const REF = '#/components/schemas/';
 const RESPONSE_REF = '#/components/responses/';
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
-/** Framework schemas the client exports a type for: used by name, imported from @unobase/client. */
+/**
+ * Framework schemas the client exports a type for: used by name, imported from @unobase/client. When a row type has
+ * the name (a project's own `users` table gives `User`), the client's is imported as `UnobaseUser`.
+ */
 const CLIENT_TYPES = ['User', 'Session', 'StoredFile'];
 
 /**
@@ -305,7 +308,15 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
   const rows = [...used].filter((name) => name.includes('.')).sort();
   const clientTypes = [...used].filter((name) => CLIENT_TYPES.includes(name)).sort();
   const names = rowNames(rows);
-  for (const name of [...clientTypes, ...projectSchemas]) {
+  const imports = clientTypes.map((name) => {
+    if (![...names.values()].includes(name)) {
+      names.set(name, name);
+      return name;
+    }
+    names.set(name, `Unobase${name}`);
+    return `${name} as Unobase${name}`;
+  });
+  for (const name of projectSchemas) {
     const taken = [...names].find(([, value]) => value === name);
     if (taken) {
       throw new Error(`Schema "${name}" of the project spec has the same TypeScript name as the row type ${taken[0]}`);
@@ -329,7 +340,7 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     '',
   ];
   if (clientTypes.length > 0) {
-    out.push(`import type { ${clientTypes.join(', ')} } from '@unobase/client';`, '');
+    out.push(`import type { ${imports.join(', ')} } from '@unobase/client';`, '');
   }
 
   for (const row of rows) {
