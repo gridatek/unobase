@@ -11,7 +11,7 @@ import {
   checkProjectFile,
   configSchema,
   environmentPlace,
-  environmentVariables,
+  environmentSettings,
   fileSettings,
   missingSettings,
   parseProjectText,
@@ -21,7 +21,6 @@ import {
   requiredWords,
   runtimeVariables,
   SETTINGS,
-  variableName,
 } from '../src/settings.ts';
 
 const project = (text: string): ProjectFile => checkProjectFile(parseProjectText(text), 'unobase.yaml');
@@ -35,11 +34,9 @@ const problems = (fn: () => unknown): string[] => {
   return [];
 };
 
-test('each key has its variable, by the rule; every variable is different', () => {
-  assert.equal(variableName('storage.s3.bucket'), 'UB_STORAGE_S3_BUCKET');
-  assert.equal(variableName('auth.two-factor.required-roles'), 'UB_AUTH_TWO_FACTOR_REQUIRED_ROLES');
-  const names = SETTINGS.map((s) => variableName(s.key));
-  assert.equal(new Set(names).size, names.length);
+test('every key is different', () => {
+  const keys = SETTINGS.map((s) => s.key);
+  assert.equal(new Set(keys).size, keys.length);
 });
 
 test('no setting has a value in the code: each says when it is required', () => {
@@ -75,16 +72,16 @@ environments:
       s3:
         bucket:
 `);
-  assert.deepEqual(environmentVariables(shop, 'production', {}), {
-    UB_FRONTEND_URL: 'https://shop.example.com',
-    UB_CORS_ORIGINS: 'https://admin.shop.example.com,https://shop.example.com',
-    UB_DB_HOST: 'db.example.com',
-    UB_DB_PORT: '05432',
-    UB_DB_SSL: 'verify-full',
-    UB_AUTH_MODE: 'external',
-    UB_AUTH_EMAIL_LOGIN_ENABLED: 'no',
-    UB_AUTH_EXTERNAL_ISSUER: 'https://accounts.example.com/auth',
-    UB_STORAGE_ALLOWED_TYPES: 'image/*,application/pdf',
+  assert.deepEqual(environmentSettings(shop, 'production', {}), {
+    'frontend.url': 'https://shop.example.com',
+    'cors-origins': 'https://admin.shop.example.com,https://shop.example.com',
+    'db.host': 'db.example.com',
+    'db.port': '05432',
+    'db.ssl': 'verify-full',
+    'auth.mode': 'external',
+    'auth.email-login.enabled': 'no',
+    'auth.external.issuer': 'https://accounts.example.com/auth',
+    'storage.allowed-types': 'image/*,application/pdf',
   });
 });
 
@@ -110,29 +107,29 @@ environments:
     services:
       mailpit: 10305
 `);
-  const local = environmentVariables(shop, 'local', {});
-  assert.equal(local['UB_SERVER_PORT'], '10301');
-  assert.equal(local['UB_DB_PORT'], '10302');
-  assert.equal(local['UB_FRONTEND_URL'], 'http://localhost:10300');
-  assert.equal(local['UB_STORAGE_S3_ENDPOINT'], 'http://localhost:10303');
+  const local = environmentSettings(shop, 'local', {});
+  assert.equal(local['server.port'], '10301');
+  assert.equal(local['db.port'], '10302');
+  assert.equal(local['frontend.url'], 'http://localhost:10300');
+  assert.equal(local['storage.s3.endpoint'], 'http://localhost:10303');
   for (const variable of [
-    'UB_DB_NAME',
-    'UB_DB_APP_USER',
-    'UB_CORS_ORIGINS',
-    'UB_STORAGE_S3_BUCKET',
-    'UB_AUTH_SECRET',
+    'db.name',
+    'db.app-user',
+    'cors-origins',
+    'storage.s3.bucket',
+    'auth.secret',
   ]) {
     assert.equal(local[variable], undefined, `${variable}: not made up`);
   }
-  assert.equal(local['UB_EMAIL_SMTP_PORT'], '10306');
-  assert.equal(local['UB_SERVICES_MAILPIT'], '10305');
-  assert.equal(local['UB_STORAGE_TYPE'], 's3');
-  assert.equal(local['UB_EMAIL_FROM'], 'My Shop <shop@localhost>');
+  assert.equal(local['email.smtp.port'], '10306');
+  assert.equal(local['services.mailpit'], '10305');
+  assert.equal(local['storage.type'], 's3');
+  assert.equal(local['email.from'], 'My Shop <shop@localhost>');
   // Nothing worked out for another environment.
   const other = project('project: shop\nenvironments:\n  staging:\n');
-  assert.deepEqual(environmentVariables(other, 'staging', {}), {});
+  assert.deepEqual(environmentSettings(other, 'staging', {}), {});
   assert.deepEqual(
-    problems(() => environmentVariables(other, 'qa', {})),
+    problems(() => environmentSettings(other, 'qa', {})),
     ['no settings for "qa": none in unobase.yaml, no unobase-qa.yaml next to it, no environments.qa'],
   );
 });
@@ -157,19 +154,19 @@ environments:
     { name: 'SHOP_SECRET' },
   ]);
   const env = { SHOP_DB_PASSWORD: 'p1', SHOP_DB_OWNER_PASSWORD: 'p2', SHOP_SECRET: 's' };
-  const resolved = environmentVariables(shop, 'production', env);
-  assert.equal(resolved['UB_FRONTEND_URL'], 'https://shop.example.com');
-  assert.equal(resolved['UB_DB_APP_PASSWORD'], 'p1');
-  assert.equal(resolved['UB_AUTH_SECRET'], 'prefix-s');
+  const resolved = environmentSettings(shop, 'production', env);
+  assert.equal(resolved['frontend.url'], 'https://shop.example.com');
+  assert.equal(resolved['db.app-password'], 'p1');
+  assert.equal(resolved['auth.secret'], 'prefix-s');
   assert.deepEqual(
-    problems(() => environmentVariables(shop, 'production', { SHOP_SECRET: 's' })),
+    problems(() => environmentSettings(shop, 'production', { SHOP_SECRET: 's' })),
     [
       'db.app-password: ${SHOP_DB_PASSWORD} is not set (environments.production in unobase.yaml)',
       'db.migration-password: ${SHOP_DB_OWNER_PASSWORD} is not set (environments.production in unobase.yaml)',
     ],
   );
   // Left as written: a deployment's check.
-  assert.equal(environmentVariables(shop, 'production', null)['UB_DB_APP_PASSWORD'], '${SHOP_DB_PASSWORD}');
+  assert.equal(environmentSettings(shop, 'production', null)['db.app-password'], '${SHOP_DB_PASSWORD}');
 });
 
 test('the file is checked: unknown keys and settings, shapes, names; the services local only', () => {
@@ -225,8 +222,8 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   );
   // A list where one is expected may be written as one value too.
   assert.equal(
-    environmentVariables(project(`${base}environments:\n  qa:\n    cors-origins: https://a.example.com`), 'qa', {})[
-      'UB_CORS_ORIGINS'
+    environmentSettings(project(`${base}environments:\n  qa:\n    cors-origins: https://a.example.com`), 'qa', {})[
+      'cors-origins'
     ],
     'https://a.example.com',
   );
@@ -268,25 +265,25 @@ test("unobase.yaml: the app's settings, every environment's; an environment's fi
   ]);
   // production: no file, the app's settings as written.
   assert.deepEqual(
-    environmentVariables(shop, 'production', { SHOP_DB_HOST: 'db.example.com', SHOP_SMTP_USERNAME: 'u' }),
+    environmentSettings(shop, 'production', { SHOP_DB_HOST: 'db.example.com', SHOP_SMTP_USERNAME: 'u' }),
     {
-      UB_FRONTEND_URL: 'https://shop.example.com',
-      UB_DB_HOST: 'db.example.com',
-      UB_DB_NAME: 'shop',
-      UB_DB_POOL_SIZE: '10',
-      UB_EMAIL_SMTP_HOST: 'smtp.example.com',
-      UB_EMAIL_SMTP_USERNAME: 'u',
+      'frontend.url': 'https://shop.example.com',
+      'db.host': 'db.example.com',
+      'db.name': 'shop',
+      'db.pool-size': '10',
+      'email.smtp.host': 'smtp.example.com',
+      'email.smtp.username': 'u',
     },
   );
   assert.equal(environmentPlace(shop, 'production'), 'unobase.yaml');
   assert.deepEqual(placeholders(shop, 'production'), [{ name: 'SHOP_DB_HOST' }, { name: 'SHOP_SMTP_USERNAME' }]);
   // local: the app's, then its file's on top, key by key; a key written empty is unset.
-  assert.deepEqual(environmentVariables(shop, 'local', {}), {
-    UB_FRONTEND_URL: 'http://localhost:10300',
-    UB_DB_HOST: 'localhost',
-    UB_DB_NAME: 'shop',
-    UB_DB_POOL_SIZE: '10',
-    UB_EMAIL_SMTP_HOST: 'localhost',
+  assert.deepEqual(environmentSettings(shop, 'local', {}), {
+    'frontend.url': 'http://localhost:10300',
+    'db.host': 'localhost',
+    'db.name': 'shop',
+    'db.pool-size': '10',
+    'email.smtp.host': 'localhost',
   });
   assert.equal(
     environmentPlace(shop, 'local', (file) => `unobase/${file}`),
@@ -325,9 +322,9 @@ test('an environment in its own file: unobase-<name>.yaml, checked like a block'
     environmentPlace(shop, 'production', (file) => `unobase/${file}`),
     'unobase/unobase-production.yaml',
   );
-  assert.deepEqual(environmentVariables(shop, 'production', {}), {
-    UB_FRONTEND_URL: 'https://shop.example.com',
-    UB_DB_NAME: 'shop',
+  assert.deepEqual(environmentSettings(shop, 'production', {}), {
+    'frontend.url': 'https://shop.example.com',
+    'db.name': 'shop',
   });
   const found = problems(() =>
     files(
@@ -371,7 +368,7 @@ environments:
     storage:
       type: s3
 `);
-  assert.deepEqual(missingSettings(environmentVariables(shop, 'production', null)), [
+  assert.deepEqual(missingSettings(environmentSettings(shop, 'production', null)), [
     'backend.url',
     'server.port',
     'db.port',
@@ -466,7 +463,7 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
         .join('\n'),
     );
     // The backend never reads unobase.yaml: the CLI writes it a config.yaml.
-    const settings = (env: Record<string, string>) => environmentVariables(readProjectFile(file), env['UB_ENV'] || 'local', env);
+    const settings = (env: Record<string, string>) => environmentSettings(readProjectFile(file), env['UB_ENV'] || 'local', env);
     const local = loadConfig({}, settings({}));
     assert.equal(local.environment, 'local');
     assert.equal(local.port, 10301);
@@ -538,15 +535,15 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
   const required = TEST_SETTINGS;
   const config = loadConfig({
     ...required,
-    UB_DB_SSL: 'require',
-    UB_DB_POOL_SIZE: '25',
-    UB_STORAGE_S3_PATH_STYLE: 'false',
+    'db.ssl': 'require',
+    'db.pool-size': '25',
+    'storage.s3.path-style': 'false',
   });
   assert.equal(config.db.ssl, 'require');
   assert.equal(config.db.poolMax, 25);
   assert.equal(config.storage.s3.pathStyle, false);
   assert.deepEqual(
-    problems(() => loadConfig({ ...required, UB_DB_SSL: 'on', UB_DB_POOL_SIZE: '0' })),
+    problems(() => loadConfig({ ...required, 'db.ssl': 'on', 'db.pool-size': '0' })),
     [
       'db.ssl must be one of disable, require, verify-full, got: on',
       'db.pool-size must be a number of connections (1 to 1000), got: 0',
@@ -578,15 +575,15 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
       ].join('\n'),
     );
     const variables = fileSettings(file, { SHOP_AUTH_SECRET: 'a-secret' });
-    assert.equal(variables['UB_FRONTEND_URL'], 'https://shop.example.com');
-    assert.equal(variables['UB_BACKEND_URL'], 'https://api.shop.example.com');
-    assert.equal(variables['UB_CORS_ORIGINS'], 'https://shop.example.com,https://admin.shop.example.com');
-    assert.equal(variables['UB_SERVER_PORT'], '8080');
-    assert.equal(variables['UB_AUTH_SECRET'], 'a-secret');
+    assert.equal(variables['frontend.url'], 'https://shop.example.com');
+    assert.equal(variables['backend.url'], 'https://api.shop.example.com');
+    assert.equal(variables['cors-origins'], 'https://shop.example.com,https://admin.shop.example.com');
+    assert.equal(variables['server.port'], '8080');
+    assert.equal(variables['auth.secret'], 'a-secret');
     // A relative folder counts from the file's folder: the one unobase.yaml's means.
-    assert.equal(variables['UB_STORAGE_LOCAL_PATH'], join(dir, 'unobase', 'data', 'storage'));
+    assert.equal(variables['storage.local.path'], join(dir, 'unobase', 'data', 'storage'));
     // No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate keeps it current).
-    assert.equal(variables['UB_DB_LOCATION'], undefined);
+    assert.equal(variables['db.location'], undefined);
     // A missing variable is named; unobase.yaml's own keys aren't settings here.
     assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
     writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    server:\n      port: 1\n');
@@ -606,7 +603,7 @@ test("config.yaml, the backend's own file (unobase backend-config): one environm
     }
     // Read as config.yml too.
     writeFileSync(join(dir, 'backend', 'config.yml'), 'server:\n  port: 9000\n');
-    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['UB_SERVER_PORT'], '9000');
+    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['server.port'], '9000');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -45,7 +45,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files. Two things are kept apart:
 
-- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files.
+- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createBackend({ settings: { 'server.port': '0' } })`, tests).
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret or what the platform gives, as a `${NAME}` in the file (the names are yours); and the framework's two, `UB_ENV` and `UB_DEV_MODE` ([Variables of the machine](#variables-of-the-machine)).
 
 **`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase init` writes.

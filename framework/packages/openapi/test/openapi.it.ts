@@ -14,7 +14,9 @@ import { fileURLToPath } from 'node:url';
 import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
+import { CODE_KEYS } from '@unobase/core/settings';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { stringify } from 'yaml';
 
 let db: Database;
 let dev: RunningServer;
@@ -49,7 +51,7 @@ before(async () => {
   );
   await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_OPENAPI_FILE: DEMO_SPEC }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
 
@@ -318,7 +320,7 @@ test('a project spec that breaks a rule stops the backend from starting', async 
     writeFileSync(join(folder, 'openapi.yaml'), ['paths:', '  /auth/me: { get: { responses: {} } }', ''].join('\n'));
     await assert.rejects(
       start({
-        env: { ...db.env(), UB_DEV_MODE: 'false', UB_OPENAPI_FILE: join(folder, 'openapi.yaml') },
+        env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
         handleSignals: false,
       }),
       /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
@@ -333,10 +335,22 @@ test('unobase api-types writes its file, making a folder that is not there yet (
   try {
     const out = join(folder, 'frontend', 'src', 'app', 'api-types.ts');
     const script = fileURLToPath(new URL('../src/cli/api-types.ts', import.meta.url));
-    const result = spawnSync(process.execPath, [script, '--out', out, '--name', 'Functions'], {
-      env: { ...process.env, ...db.env(), UB_OPENAPI_FILE: DEMO_SPEC },
-      encoding: 'utf8',
-    });
+    // Its settings as a backend's: a config.yaml (unobase api-types writes one), by key, nested as in unobase.yaml.
+    const settings: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(db.env())) {
+      if (CODE_KEYS.includes(key)) continue;
+      const parts = key.split('.');
+      let node = settings;
+      for (const part of parts.slice(0, -1)) node = (node[part] ??= {}) as Record<string, unknown>;
+      node[parts.at(-1)!] = value;
+    }
+    const config = join(folder, 'config.yaml');
+    writeFileSync(config, stringify(settings));
+    const result = spawnSync(
+      process.execPath,
+      [script, '--config', config, '--out', out, '--name', 'Functions', '--spec', DEMO_SPEC],
+      { encoding: 'utf8' },
+    );
     assert.equal(result.status, 0, result.stderr);
     assert.match(readFileSync(out, 'utf8'), /export (interface|type) Functions/);
   } finally {

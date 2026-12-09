@@ -54,7 +54,7 @@ backend:
 `npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. The backend reads it with `config: resolve(import.meta.dirname, '../config.yaml')`, filling the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. A backend started this way doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
-- **Your endpoints' spec**, `openapi.yaml`: `defaults: { UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` ([Custom endpoints](#custom-endpoints)).
+- **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
 ## Endpoints
@@ -111,7 +111,7 @@ await serve(app, backend);
 
 - `db.asUser(id, …)` runs as that user (RLS applies); `db.asSystem(…)` runs without a user, as an explicit opt-in.
 - `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
-- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`UB_OPENAPI_FILE`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
+- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ## Technology
 

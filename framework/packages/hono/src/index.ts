@@ -39,7 +39,7 @@ export function unobase(backend: Unobase): MiddlewareHandler {
 }
 
 /**
- * Serves the app on `UB_SERVER_PORT`: errors and unknown paths answer the framework's JSON (`{error, message}`), then
+ * Serves the app on `server.port`: errors and unknown paths answer the framework's JSON (`{error, message}`), then
  * the pieces start (WebSockets on the server, workers). After the project's routes.
  */
 export async function serve(app: Hono, backend: Unobase): Promise<RunningBackend> {

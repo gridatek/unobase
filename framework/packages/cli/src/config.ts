@@ -14,10 +14,9 @@ import {
   ConfigError,
   environmentFile,
   environmentPlace,
-  environmentVariables,
+  environmentSettings,
   type ProjectFile,
   readProjectFile,
-  settingOf,
 } from '@unobase/core/settings';
 import { parseDocument } from 'yaml';
 
@@ -63,7 +62,7 @@ export function readConfig(unobase: string): Config {
  */
 export function localSettings(config: Config, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   try {
-    const settings = environmentVariables(
+    const settings = environmentSettings(
       { ...config, environments: { local: {}, ...config.environments } },
       'local',
       env,
@@ -85,37 +84,43 @@ export function urlPort(url: string | undefined): number | undefined {
   }
 }
 
-/** The local settings Docker Compose runs the services with (the database and its accounts, RustFS's keys, the ports). */
-const COMPOSE_SETTINGS = [
-  'UB_DB_NAME',
-  'UB_DB_APP_USER',
-  'UB_DB_APP_PASSWORD',
-  'UB_DB_MIGRATION_USER',
-  'UB_DB_MIGRATION_PASSWORD',
-  'UB_STORAGE_S3_ACCESS_KEY',
-  'UB_STORAGE_S3_SECRET_KEY',
-  'UB_DB_PORT',
-  'UB_EMAIL_SMTP_PORT',
-  'UB_STORAGE_S3_ENDPOINT',
-  'UB_SERVICES_S3_CONSOLE',
-  'UB_SERVICES_MAILPIT',
-  'UB_SERVICES_KEYCLOAK',
-];
+/**
+ * The local settings Docker Compose runs the services with (the database and its accounts, RustFS's keys, the ports),
+ * as compose.yaml's own variables: that file's names, never a setting's (settings are by key).
+ */
+const COMPOSE_VARIABLES: Record<string, string> = {
+  UB_DB_NAME: 'db.name',
+  UB_DB_APP_USER: 'db.app-user',
+  UB_DB_APP_PASSWORD: 'db.app-password',
+  UB_DB_MIGRATION_USER: 'db.migration-user',
+  UB_DB_MIGRATION_PASSWORD: 'db.migration-password',
+  UB_STORAGE_S3_ACCESS_KEY: 'storage.s3.access-key',
+  UB_STORAGE_S3_SECRET_KEY: 'storage.s3.secret-key',
+  UB_DB_PORT: 'db.port',
+  UB_EMAIL_SMTP_PORT: 'email.smtp.port',
+  UB_S3_ENDPOINT: 'storage.s3.endpoint',
+  UB_SERVICES_S3_CONSOLE: 'services.s3-console',
+  UB_SERVICES_MAILPIT: 'services.mailpit',
+  UB_SERVICES_KEYCLOAK: 'services.keycloak',
+};
 
 /**
- * What Docker Compose needs besides the local settings: RustFS's S3 port, its endpoint's. A CliError naming the local
- * settings it runs the services with that the local environment doesn't have.
+ * compose.yaml's variables, from the local settings (by key), with RustFS's S3 port (its endpoint's). A CliError
+ * naming the local settings it runs the services with that the local environment doesn't have.
  */
 export function composeSettings(config: Config, settings: Record<string, string>): Record<string, string> {
-  const missing = COMPOSE_SETTINGS.filter((variable) => !settings[variable]).map(
-    (variable) => settingOf(variable)!.key,
-  );
+  const missing = Object.values(COMPOSE_VARIABLES).filter((key) => !settings[key]);
   if (missing.length > 0) {
     throw new CliError(
       `${environmentPlace(config, 'local')}: ${missing.join(', ')} missing: the services on this machine run with them (unobase init writes them)`,
     );
   }
-  return { UB_S3_PORT: String(urlPort(settings['UB_STORAGE_S3_ENDPOINT'])) };
+  const variables = Object.fromEntries(
+    Object.entries(COMPOSE_VARIABLES)
+      .filter(([variable]) => variable !== 'UB_S3_ENDPOINT')
+      .map(([variable, key]) => [variable, settings[key]!]),
+  );
+  return { ...variables, UB_S3_PORT: String(urlPort(settings['storage.s3.endpoint'])) };
 }
 
 /**

@@ -96,7 +96,7 @@ async function newUser(): Promise<{ id: string; email: string }> {
   return user;
 }
 
-test('ub_email.send: text and HTML, from UB_EMAIL_FROM, sent after the transaction commits', async () => {
+test('ub_email.send: text and HTML, from email.from, sent after the transaction commits', async () => {
   await startWorker();
   const to = address();
   await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Hello', 'Hi there', '<p>Hi <b>there</b></p>')`);

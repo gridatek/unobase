@@ -30,7 +30,7 @@ before(async () => {
   await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql
     AS $$ SELECT * FROM protected.projects WHERE id = project_id $$`;
   server = await start({
-    env: { ...db.env(), UB_STORAGE_LOCAL_PATH: storageDir },
+    env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
     configure: (app, { db: database }) => {
       // RPC functions in code: one replaces a SQL function, one has none. Open like /rpc, the route decides.
@@ -478,14 +478,14 @@ describe('storage (local disk)', () => {
   });
 });
 
-describe('storage limits (UB_STORAGE_MAX_FILE_SIZE_MB, UB_STORAGE_ALLOWED_TYPES)', () => {
+describe('storage limits (storage.max-file-size-mb, storage.allowed-types)', () => {
   test('a smaller size limit and only some content types', async () => {
     const limited = await start({
       env: {
         ...db.env(),
-        UB_STORAGE_LOCAL_PATH: storageDir,
-        UB_STORAGE_MAX_FILE_SIZE_MB: '1',
-        UB_STORAGE_ALLOWED_TYPES: 'image/*, application/pdf',
+        'storage.local.path': storageDir,
+        'storage.max-file-size-mb': '1',
+        'storage.allowed-types': 'image/*, application/pdf',
       },
       handleSignals: false,
     });

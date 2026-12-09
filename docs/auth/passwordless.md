@@ -26,7 +26,7 @@ Each is turned on by a setting, next to the password and the social providers; `
 ### How it works
 
 1. The user types their email: `POST /auth/email-login { email }`. Always **204**, whether an account exists or not: it reveals nothing.
-2. One email, with a **6-digit code** and a **link** to the frontend's `UB_FRONTEND_URL/email-login?email=…&code=…` page. The link carries the same code: one secret, one expiry, one attempt counter.
+2. One email, with a **6-digit code** and a **link** to the frontend's `frontend.url/email-login?email=…&code=…` page. The link carries the same code: one secret, one expiry, one attempt counter.
    - The code is for typing on the device where the user started, when the email is read on another one (a phone).
    - The link's page calls the backend with the code. Never a backend `GET` that logs in: mail scanners that open links can't use it up. (That is why Better Auth's `magicLink` plugin is not used: it logs in on a `GET`.)
 3. `POST /auth/email-login/verify { email, code }`: `{ user, token }` and the session cookie, as `/auth/login`. The user's email is confirmed.

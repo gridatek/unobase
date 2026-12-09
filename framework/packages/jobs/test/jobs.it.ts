@@ -257,7 +257,7 @@ test('stop waits for running jobs, and takes no new ones', async () => {
   assert.equal((await job(later)).status, 'pending');
 });
 
-test('UB_JOBS_CONCURRENCY=0: this instance runs nothing', async () => {
+test('jobs.concurrency=0: this instance runs nothing', async () => {
   const id = await enqueue('tick');
   let ran = false;
   await worker({ concurrency: 0 })

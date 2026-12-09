@@ -9,7 +9,7 @@ import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { verifyDatabase } from './migrations/check.ts';
-import { fileSettings, runtimeVariables } from './settings.ts';
+import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
@@ -106,13 +106,13 @@ export interface BackendOptions {
    */
   config?: string;
   /**
-   * Settings given in code, by variable, over the file's (the admin backend's port); without a file, all of them
-   * (tests).
+   * Settings given in code, by key as unobase.yaml writes them (`{ 'server.port': '0' }`), over the file's; without a
+   * file, all of them (tests). A key that isn't a setting is refused.
    */
   settings?: Env;
   /** Where `${…}`, `UB_ENV` and `UB_DEV_MODE` are read: `process.env` by default. No other variable is read. */
   env?: Env;
-  /** Used when the file doesn't set it: the backend's own files (`UB_OPENAPI_FILE`). */
+  /** Used when the file doesn't set it: the backend's own files (`openapi.file`). */
   defaults?: Env;
   /** The backend's pieces, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   pieces?: readonly Piece[];
@@ -163,7 +163,7 @@ export interface Unobase extends Backend {
 }
 
 export interface RunningBackend extends Backend {
-  /** The port actually listened on (useful with `UB_SERVER_PORT=0`). */
+  /** The port actually listened on (useful with `server.port=0`). */
   port: number;
   /** Stops accepting requests and the pieces, then closes the database pool. */
   close(): Promise<void>;
@@ -181,6 +181,12 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   if (options.config === undefined && options.settings === undefined) {
     throw new ConfigError(["createBackend: no configuration, config names the backend's config.yaml (npx unobase backend-config writes it)"]);
   }
+  // By key, as unobase.yaml writes them: an old UB_ name or a typo is refused, not ignored.
+  const named = [
+    ...codeSettingsProblems('settings', options.settings ?? {}),
+    ...codeSettingsProblems('defaults', options.defaults ?? {}),
+  ];
+  if (named.length > 0) throw new ConfigError(named);
   const config = loadConfig(
     runtimeVariables(env),
     {

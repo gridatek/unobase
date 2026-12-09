@@ -193,7 +193,7 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `UB_OPENAPI_FILE` (its `main.ts` sets it: `defaults` of `createBackend`). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types --endpoints <Type> --spec <file>` reads the one you name (or `unobase.yaml`'s `api-types.spec`). Optional: without the file, a backend simply has no documented custom endpoints.
+- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `openapi.file` (its `main.ts` sets it: `defaults` of `createBackend`). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types --endpoints <Type> --spec <file>` reads the one you name (or `unobase.yaml`'s `api-types.spec`). Optional: without the file, a backend simply has no documented custom endpoints.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**

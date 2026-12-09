@@ -8,15 +8,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import { environmentPlace, environmentVariables, label, resolvePlaceholders } from '@unobase/core/settings';
+import { environmentPlace, environmentSettings, resolvePlaceholders } from '@unobase/core/settings';
 
 import { cliError } from './config.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
 /** config.json's fields (FrontendConfig of @unobase/client), each from its setting; not written: empty. */
 const FIELDS = {
-  backendUrl: 'UB_BACKEND_URL',
-  storageUrl: 'UB_STORAGE_PUBLIC_URL',
+  backendUrl: 'backend.url',
+  storageUrl: 'storage.public-url',
 } as const;
 
 /**
@@ -26,12 +26,12 @@ const FIELDS = {
 export function frontendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
   let variables: Record<string, string>;
   try {
-    variables = environmentVariables(project.config, name, null);
+    variables = environmentSettings(project.config, name, null);
   } catch (e) {
     throw cliError(e);
   }
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
-  const dir = variables['UB_FRONTEND_CONFIG_DIR'];
+  const dir = variables['frontend.config-dir'];
   if (!dir) {
     throw new CliError(
       `frontend.config-dir is not set for ${name}: where the frontend's config.json goes, from the Unobase folder. ` +
@@ -41,7 +41,7 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
   const problems: string[] = [];
   const value = (variable: string): string => {
     const resolved = resolvePlaceholders(variables[variable] ?? '', env);
-    for (const ref of resolved.missing) problems.push(`${label(variable)}: \${${ref}} is not set (${place})`);
+    for (const ref of resolved.missing) problems.push(`${variable}: \${${ref}} is not set (${place})`);
     return resolved.value;
   };
   const config = {
@@ -49,10 +49,10 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
     storageUrl: value(FIELDS.storageUrl),
     // External mode: a frontend's own client at the login server. Empty: the backend's (GET /auth/config), never copied
     // here, so it can't go stale.
-    authClientId: value('UB_FRONTEND_AUTH_CLIENT_ID'),
+    authClientId: value('frontend.auth-client-id'),
     devMode: devMode(env, problems),
   };
-  const out = resolve(project.unobase, value('UB_FRONTEND_CONFIG_DIR'), 'config.json');
+  const out = resolve(project.unobase, value('frontend.config-dir'), 'config.json');
   if (problems.length > 0) throw new CliError(problems.join('\n'));
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(config, null, 2) + '\n');

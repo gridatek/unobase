@@ -19,7 +19,7 @@ export interface AuthCallbacks {
   rolesOf(userId: string, app: string): Promise<string[]>;
 }
 
-/** The generic OpenID Connect provider's id (`UB_AUTH_PROVIDERS_OIDC_*`), used like the built-in ones: `provider: 'oidc'`. */
+/** The generic OpenID Connect provider's id (`auth.providers.oidc.*`), used like the built-in ones: `provider: 'oidc'`. */
 export const OIDC_PROVIDER = 'oidc';
 
 /** Better Auth's paths for login providers (docs/auth/social-login.md): only these of its endpoints are served. */
@@ -127,7 +127,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
       modelName: 'accounts',
       // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
       // the user's own email is verified (docs/auth/social-login.md, "Linking accounts"). The last way to log in can't be
-      // removed. The provider's tokens are encrypted with UB_AUTH_SECRET.
+      // removed. The provider's tokens are encrypted with auth.secret.
       accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
       encryptOAuthTokens: true,
       fields: {
@@ -148,7 +148,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
       fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
     },
     rateLimit: {
-      // Off on request (UB_AUTH_RATE_LIMIT=false); otherwise Better Auth's default (on in production).
+      // Off on request (auth.rate-limit=false); otherwise Better Auth's default (on in production).
       ...(auth.rateLimit ? {} : { enabled: false }),
       storage: 'database',
       modelName: 'rate_limits',
@@ -231,7 +231,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
           ]
         : []),
       // Two-factor (docs/auth/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
-      // UB_AUTH_SECRET. A password login waits for its second step; the other logins are handled by AuthService. No
+      // auth.secret. A password login waits for its second step; the other logins are handled by AuthService. No
       // password asked to turn it on or off (passwordless users have none): AuthService asks for a recent login or a
       // code instead. Its endpoints are ours (/auth/two-factor/*), calling this on the server.
       ...(auth.twoFactor
@@ -282,7 +282,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
 /**
  * The login server (docs/auth/login-server.md): Better Auth's oauth-provider, for the apps registered with
  * `ub_auth.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
- * key encrypted with UB_AUTH_SECRET in `ub_auth.jwks`). The login page is the frontend's `/login`: once logged in, the
+ * key encrypted with auth.secret in `ub_auth.jwks`). The login page is the frontend's `/login`: once logged in, the
  * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/get-started/client.md). Apps not
  * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
  * ends, the apps registered with a back-channel logout URI are told at once.
@@ -314,7 +314,7 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       allowDynamicClientRegistration: false,
       allowUnauthenticatedClientRegistration: false,
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
-      // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (UB_AUTH_EXTERNAL_ROLES_CLAIM=roles): the
+      // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (auth.external.roles-claim=roles): the
       // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
       customAccessTokenClaims: async ({ user, metadata }) =>
         user

@@ -17,7 +17,7 @@ const APP = 'http://localhost:10100';
 
 let db: Database;
 let server: RunningServer;
-/** UB_AUTH_TWO_FACTOR_REQUIRED_ROLES=admin */
+/** auth.two-factor.required-roles=admin */
 let strict: RunningServer;
 /** Two-factor off (the default). */
 let off: RunningServer;
@@ -26,16 +26,16 @@ before(async () => {
   db = await startDatabase();
   const env = {
     ...db.env(),
-    UB_AUTH_TWO_FACTOR_ENABLED: 'true',
-    UB_AUTH_TWO_FACTOR_ISSUER: 'localhost',
-    UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
-    UB_AUTH_EMAIL_LOGIN_SIGNUP: 'true',
-    UB_AUTH_PASSKEYS_ENABLED: 'true',
-    UB_AUTH_PASSKEYS_RP_ID: 'localhost',
-    UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
+    'auth.two-factor.enabled': 'true',
+    'auth.two-factor.issuer': 'localhost',
+    'auth.email-login.enabled': 'true',
+    'auth.email-login.signup': 'true',
+    'auth.passkeys.enabled': 'true',
+    'auth.passkeys.rp-id': 'localhost',
+    'auth.passkeys.rp-name': 'localhost',
   };
   server = await start({ env, handleSignals: false });
-  strict = await start({ env: { ...env, UB_AUTH_TWO_FACTOR_REQUIRED_ROLES: 'admin' }, handleSignals: false });
+  strict = await start({ env: { ...env, 'auth.two-factor.required-roles': 'admin' }, handleSignals: false });
   off = await start({ env: db.env(), handleSignals: false });
 });
 
@@ -374,7 +374,7 @@ describe('turning it off, new recovery codes', () => {
   });
 });
 
-describe('requiring it: UB_AUTH_TWO_FACTOR_REQUIRED_ROLES', () => {
+describe('requiring it: auth.two-factor.required-roles', () => {
   test('an admin without it can only set it up; then everything', async () => {
     const admin = await newUser(strict);
     await db.owner`SELECT ub_auth.grant_role(${admin.id}, 'admin')`;

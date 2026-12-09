@@ -25,9 +25,9 @@ export interface Job {
 export type JobHandler = (job: Job) => Promise<void> | void;
 
 export interface JobWorkerOptions {
-  /** `UB_JOBS_CONCURRENCY`: jobs run at the same time. 0: none, and no schedules. */
+  /** `jobs.concurrency`: jobs run at the same time. 0: none, and no schedules. */
   concurrency: number;
-  /** `UB_JOBS_RETENTION_DAYS`. */
+  /** `jobs.retention-days`. */
   retentionDays: number;
   /** How often to look for due jobs without a notification. Default 1 second. */
   pollMs?: number;
@@ -123,7 +123,7 @@ export class JobWorker {
     }
     this.#enabled = true;
     if (this.#concurrency === 0) {
-      console.log('Unobase: jobs: this instance runs none (UB_JOBS_CONCURRENCY=0)');
+      console.log('Unobase: jobs: this instance runs none (jobs.concurrency=0)');
       return;
     }
     const listener = await this.#db.sql.listen(

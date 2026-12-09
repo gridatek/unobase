@@ -26,7 +26,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
       return c.json(session, status);
     }
     if (session.token === null) {
-      // UB_AUTH_REQUIRE_VERIFIED_EMAIL: the account exists, the session comes after the email is confirmed.
+      // 'auth.require-verified-email': the account exists, the session comes after the email is confirmed.
       return c.json({ user: session.user }, status);
     }
     const maxAge = config.sessionDays * 24 * 60 * 60;
@@ -192,7 +192,7 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
 
   app.get('/auth/me', (c) => c.json(requireUser(c)));
 
-  // UB_AUTH_PASSWORD_LOGIN=false: no email and password; these answer 404.
+  // auth.password-login=false: no email and password; these answer 404.
   if (!config.passwordLogin) {
     return;
   }

@@ -1,5 +1,5 @@
 /**
- * Cross-origin requests (docs/deploy/README.md): the rules, and UB_CORS_ORIGINS.
+ * Cross-origin requests (docs/deploy/README.md): the rules, and cors-origins.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -73,15 +73,15 @@ test('origins: scheme://host[:port], as browsers send them', () => {
   }
 });
 
-test('UB_CORS_ORIGINS: comma-separated, none when not written, every bad entry reported', () => {
-  const base = { ...TEST_SETTINGS, UB_FRONTEND_URL: 'http://a.com' };
+test('cors-origins: comma-separated, none when not written, every bad entry reported', () => {
+  const base = { ...TEST_SETTINGS, 'frontend.url': 'http://a.com' };
   assert.deepEqual(loadConfig(base).cors.origins, []);
-  assert.deepEqual(loadConfig({ ...base, UB_CORS_ORIGINS: ' https://a.com , http://localhost:10100,' }).cors.origins, [
+  assert.deepEqual(loadConfig({ ...base, 'cors-origins': ' https://a.com , http://localhost:10100,' }).cors.origins, [
     'https://a.com',
     'http://localhost:10100',
   ]);
   assert.throws(
-    () => loadConfig({ ...base, UB_CORS_ORIGINS: 'https://a.com/,*' }),
+    () => loadConfig({ ...base, 'cors-origins': 'https://a.com/,*' }),
     (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [

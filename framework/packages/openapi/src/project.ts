@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 /**
- * The project's own spec (docs/database/openapi.md, "Custom endpoints"): the backend's `openapi.yaml` (`UB_OPENAPI_FILE`),
+ * The project's own spec (docs/database/openapi.md, "Custom endpoints"): the backend's `openapi.yaml` (`openapi.file`),
  * written by hand, describing its routes. Checked when the backend starts and merged into `/openapi.json`, with the
  * rules below.
  */

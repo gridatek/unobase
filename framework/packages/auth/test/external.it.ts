@@ -21,12 +21,12 @@ let server: RunningServer;
 function externalEnv(): Record<string, string> {
   return {
     ...db.env(),
-    UB_AUTH_MODE: 'external',
-    UB_AUTH_EXTERNAL_ISSUER: provider.issuer,
-    UB_AUTH_EXTERNAL_AUDIENCE: AUDIENCE,
-    UB_AUTH_EXTERNAL_CLIENT_ID: 'demo-web',
-    UB_AUTH_EXTERNAL_ROLES_CLAIM: 'realm_access.roles',
-    UB_AUTH_EXTERNAL_SCOPE: 'openid email profile',
+    'auth.mode': 'external',
+    'auth.external.issuer': provider.issuer,
+    'auth.external.audience': AUDIENCE,
+    'auth.external.client-id': 'demo-web',
+    'auth.external.roles-claim': 'realm_access.roles',
+    'auth.external.scope': 'openid email profile',
   };
 }
 
@@ -191,7 +191,7 @@ test("default mode's auth endpoints answer 404, with or without a token", async 
 test("the backend doesn't start when the login server can't be reached", async () => {
   await assert.rejects(
     start({
-      env: { ...externalEnv(), UB_AUTH_EXTERNAL_ISSUER: 'http://127.0.0.1:9/realms/none' },
+      env: { ...externalEnv(), 'auth.external.issuer': 'http://127.0.0.1:9/realms/none' },
       handleSignals: false,
     }),
     /can't read the login server's discovery document at http:\/\/127\.0\.0\.1:9\/realms\/none/,

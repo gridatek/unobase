@@ -15,7 +15,7 @@ const APP = 'http://localhost:10100';
 
 let db: Database;
 let server: RunningServer;
-/** UB_AUTH_EMAIL_LOGIN_ENABLED=true: email login counts as a way to log in. */
+/** auth.email-login.enabled=true: email login counts as a way to log in. */
 let withEmailLogin: RunningServer;
 /** Passkeys off (the default). */
 let off: RunningServer;
@@ -25,20 +25,20 @@ before(async () => {
   server = await start({
     env: {
       ...db.env(),
-      UB_AUTH_PASSKEYS_ENABLED: 'true',
-      UB_AUTH_PASSKEYS_RP_ID: 'localhost',
-      UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
+      'auth.passkeys.enabled': 'true',
+      'auth.passkeys.rp-id': 'localhost',
+      'auth.passkeys.rp-name': 'localhost',
     },
     handleSignals: false,
   });
   withEmailLogin = await start({
     env: {
       ...db.env(),
-      UB_AUTH_PASSKEYS_ENABLED: 'true',
-      UB_AUTH_PASSKEYS_RP_ID: 'localhost',
-      UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
-      UB_AUTH_EMAIL_LOGIN_ENABLED: 'true',
-      UB_AUTH_EMAIL_LOGIN_SIGNUP: 'true',
+      'auth.passkeys.enabled': 'true',
+      'auth.passkeys.rp-id': 'localhost',
+      'auth.passkeys.rp-name': 'localhost',
+      'auth.email-login.enabled': 'true',
+      'auth.email-login.signup': 'true',
     },
     handleSignals: false,
   });

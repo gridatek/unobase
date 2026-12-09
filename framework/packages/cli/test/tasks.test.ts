@@ -13,13 +13,13 @@ import type { Project } from '../src/project.ts';
 import { apiTypesCommand, composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
 const ENV = {
-  UB_DB_HOST: 'localhost',
-  UB_DB_PORT: '10302',
-  UB_DB_NAME: 'shop',
-  UB_DB_MIGRATION_USER: 'shop_owner',
-  UB_DB_MIGRATION_PASSWORD: 'owner-secret',
-  UB_DB_APP_USER: 'shop_app',
-  UB_DB_APP_PASSWORD: 'app-secret',
+  'db.host': 'localhost',
+  'db.port': '10302',
+  'db.name': 'shop',
+  'db.migration-user': 'shop_owner',
+  'db.migration-password': 'owner-secret',
+  'db.app-user': 'shop_app',
+  'db.app-password': 'app-secret',
 };
 
 const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', settings: {}, environments: {}, sources: {} };
@@ -108,7 +108,7 @@ test("migrate --flyway: UB_ENV's database and seeds, from the files; the project
     assert.throws(() => runs('qa'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
     assert.match(runs('qa')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
-    assert.throws(() => runs('local', { UB_DB_MIGRATION_USER: '' }), /db\.migration-user is empty/);
+    assert.throws(() => runs('local', { 'db.migration-user': '' }), /db\.migration-user is empty/);
   } finally {
     delete process.env['SHOP_OWNER_PASSWORD'];
     if (before === undefined) delete process.env['UB_ENV'];
@@ -125,13 +125,13 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
     const configFile = join(unobase, 'unobase.yaml');
     const env = {
       ...ENV,
-      UB_EMAIL_SMTP_PORT: '10306',
-      UB_STORAGE_S3_ENDPOINT: 'http://localhost:10303',
-      UB_STORAGE_S3_ACCESS_KEY: 'shop_s3_local',
-      UB_STORAGE_S3_SECRET_KEY: 'shop_s3_local_secret',
-      UB_SERVICES_S3_CONSOLE: '10304',
-      UB_SERVICES_MAILPIT: '10305',
-      UB_SERVICES_KEYCLOAK: '10307',
+      'email.smtp.port': '10306',
+      'storage.s3.endpoint': 'http://localhost:10303',
+      'storage.s3.access-key': 'shop_s3_local',
+      'storage.s3.secret-key': 'shop_s3_local_secret',
+      'services.s3-console': '10304',
+      'services.mailpit': '10305',
+      'services.keycloak': '10307',
     };
     const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', config: CONFIG, env, configFile };
     const base = composeCommand(project, '/fw/sql');
@@ -147,10 +147,21 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       '--file',
       FRAMEWORK_COMPOSE,
     ]);
-    // The local settings, as variables (no file), RustFS's S3 port, and where the SQL is: the framework's and the
-    // project's.
+    // compose.yaml's own variables (no file), from the local settings: the database and its accounts, RustFS's keys
+    // and S3 port, the ports; and where the SQL is: the framework's and the project's.
     assert.deepEqual(base.env, {
-      ...env,
+      UB_DB_NAME: env['db.name'],
+      UB_DB_APP_USER: env['db.app-user'],
+      UB_DB_APP_PASSWORD: env['db.app-password'],
+      UB_DB_MIGRATION_USER: env['db.migration-user'],
+      UB_DB_MIGRATION_PASSWORD: env['db.migration-password'],
+      UB_STORAGE_S3_ACCESS_KEY: env['storage.s3.access-key'],
+      UB_STORAGE_S3_SECRET_KEY: env['storage.s3.secret-key'],
+      UB_DB_PORT: env['db.port'],
+      UB_EMAIL_SMTP_PORT: env['email.smtp.port'],
+      UB_SERVICES_S3_CONSOLE: env['services.s3-console'],
+      UB_SERVICES_MAILPIT: env['services.mailpit'],
+      UB_SERVICES_KEYCLOAK: env['services.keycloak'],
       UB_S3_PORT: '10303',
       UB_FRAMEWORK_SQL: '/fw/sql',
       UB_DB_DIR: join(unobase, 'db'),
@@ -321,7 +332,7 @@ api-types:
     db: join(unobase, 'db'),
     name: 'shop',
     config,
-    env: { UB_DB_PORT: '10302' },
+    env: { 'db.port': '10302' },
     configFile: join(unobase, 'unobase.yaml'),
   };
   const fromSettings = apiTypesCommand(project, {});
@@ -329,10 +340,13 @@ api-types:
   const out = (command: { cwd: string; args: string[] }) => resolve(command.cwd, command.args[command.args.indexOf('--out') + 1]!);
   assert.equal(out(fromSettings), join(tmpdir(), 'shop', 'frontend', 'src', 'app', 'api-types.ts'));
   assert.deepEqual(fromSettings.args.slice(fromSettings.args.indexOf('--name'), fromSettings.args.indexOf('--name') + 2), ['--name', 'ShopFunctions']);
-  assert.equal(fromSettings.env['UB_OPENAPI_FILE'], join(tmpdir(), 'shop', 'backend', 'openapi.yaml'));
-  assert.equal(fromSettings.env['UB_DB_PORT'], '10302');
+  const flag = (command: { args: string[] }, name: string) => command.args[command.args.indexOf(name) + 1];
+  assert.equal(flag(fromSettings, '--spec'), join(tmpdir(), 'shop', 'backend', 'openapi.yaml'));
+  // Its settings, as a backend's: a config.yaml the command writes (the local ones), never variables.
+  assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'api-types', 'config.yaml'));
+  assert.ok(Object.keys(fromSettings.env).every((name) => !name.includes('.')), 'no setting as a variable');
   // The flags win, from the same folder.
   const fromFlags = apiTypesCommand(project, { out: 'types.ts', spec: 'openapi.yaml' });
   assert.equal(out(fromFlags), join(unobase, 'types.ts'));
-  assert.equal(fromFlags.env['UB_OPENAPI_FILE'], join(unobase, 'openapi.yaml'));
+  assert.equal(flag(fromFlags, '--spec'), join(unobase, 'openapi.yaml'));
 });

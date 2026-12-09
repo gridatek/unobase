@@ -31,7 +31,7 @@ ub_auth.accounts   user_id → users, provider_id ('credential' for the password
 | **Apple** | `apple` | Sends the user back by `POST`; its client secret is a JWT the backend signs with the app's Apple key at start (valid 150 days: restart at least that often); the name comes only on the first login; the email may be a relay address (`…@privaterelay.appleid.com`) |
 | **GitHub** | `github` | No ID token: the user and their verified primary email from GitHub's API |
 | **Facebook** | `facebook` | No ID token; gives no "verified" flag (see [Linking](#linking-accounts)) |
-| **Any OpenID Connect provider** | `oidc` | `UB_AUTH_PROVIDERS_OIDC_*`: found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
+| **Any OpenID Connect provider** | `oidc` | `auth.providers.oidc.*`: found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
 
 A provider is on when its settings are set; the backend refuses to start when some are missing, and names them.
 
@@ -69,8 +69,8 @@ browser                                    backend                              
 - **Checked:** state (single use, 10 minutes), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
 - **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `frontend.url`; anything else gives `/` (no open redirect).
 - **Cookie mode (browsers):** the callback sets the session cookie.
-- **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `UB_FRONTEND_URL/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
-- **Errors** go back to `UB_FRONTEND_URL/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
+- **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `frontend.url/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
+- **Errors** go back to `frontend.url/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
 
 ## Finding or creating the user
 
@@ -128,7 +128,7 @@ await client.auth.unlink(method.id); // a method from loginMethods()
 
 - **The login page** shows a button per provider that is on ("Continue with Keycloak"), and the email and password form unless `auth.password-login: false`. An error coming back from a provider (`?error=`) is shown in words.
 - **"Ways to log in"**, when logged in: the password and the linked providers, a "Link" button for each other provider, "Unlink" (never the last one).
-- **Keycloak** (`unobase compose --profile keycloak up -d`, port `…07`, admin console `admin` / `admin`): the realm `unobase/keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in the demo's `unobase/unobase.yaml` (the `UB_AUTH_PROVIDERS_OIDC_*` lines). Browsers and the backend reach it at `localhost:10107`, its issuer, which is `auth.providers.oidc.issuer`.
+- **Keycloak** (`unobase compose --profile keycloak up -d`, port `…07`, admin console `admin` / `admin`): the realm `unobase/keycloak/demo-realm.json`, client `demo`, user `alice` / `alice-password`. Turn it on in the demo's `unobase/unobase.yaml` (the `auth.providers.oidc` section). Browsers and the backend reach it at `localhost:10107`, its issuer, which is `auth.providers.oidc.issuer`.
 
 ## Tests
 

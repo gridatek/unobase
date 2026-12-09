@@ -36,12 +36,12 @@ test('ub_auth has every table and column Better Auth expects', async () => {
     db.app,
     loadConfig({
       ...db.env(),
-      UB_AUTH_PASSKEYS_ENABLED: 'true',
-      UB_AUTH_PASSKEYS_RP_ID: 'localhost',
-      UB_AUTH_PASSKEYS_RP_NAME: 'localhost',
-      UB_AUTH_TWO_FACTOR_ENABLED: 'true',
-      UB_AUTH_TWO_FACTOR_ISSUER: 'localhost',
-      UB_AUTH_LOGIN_SERVER: 'true',
+      'auth.passkeys.enabled': 'true',
+      'auth.passkeys.rp-id': 'localhost',
+      'auth.passkeys.rp-name': 'localhost',
+      'auth.two-factor.enabled': 'true',
+      'auth.two-factor.issuer': 'localhost',
+      'auth.login-server': 'true',
     }),
     NO_EMAILS,
   );

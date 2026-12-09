@@ -2,7 +2,7 @@ import { errorBody } from './errors.ts';
 import type { Handler } from './http/router.ts';
 
 /**
- * Cross-origin requests from the frontends of `UB_CORS_ORIGINS` (docs/deploy/README.md, frontend on another origin), with
+ * Cross-origin requests from the frontends of `cors-origins` (docs/deploy/README.md, frontend on another origin), with
  * these rules:
  *
  * - an allowed origin gets `Access-Control-Allow-Origin` and `-Allow-Credentials` on every response, errors included;

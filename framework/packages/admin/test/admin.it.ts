@@ -16,8 +16,8 @@ let prod: RunningServer;
 before(async () => {
   db = await startDatabase();
   // No job worker: the jobs stay as the tests leave them.
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', UB_JOBS_CONCURRENCY: '0' }, handleSignals: false });
-  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false', UB_JOBS_CONCURRENCY: '0' }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'jobs.concurrency': '0' }, handleSignals: false });
+  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false', 'jobs.concurrency': '0' }, handleSignals: false });
 });
 
 after(async () => {
@@ -98,7 +98,7 @@ test('from this machine only', () => {
 test('overview: the counts and the versions', async () => {
   await signup();
   const o = await json('/admin/api/overview');
-  assert.equal(o.project, db.env()['UB_DB_NAME']);
+  assert.equal(o.project, db.env()['db.name']);
   assert.match(o.framework.version, /^\d+\.\d+\.\d+/);
   assert.match(o.framework.migration, /^\d+$/);
   assert.ok(o.users.total >= 1 && o.users.lastSevenDays >= 1);

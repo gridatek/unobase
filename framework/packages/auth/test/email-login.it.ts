@@ -13,7 +13,7 @@ const PASSWORD = 'correct-horse-battery';
 
 let db: Database;
 let server: RunningServer;
-/** UB_AUTH_EMAIL_LOGIN_SIGNUP=false */
+/** auth.email-login.signup=false */
 let noSignup: RunningServer;
 /** Email login off (the default). */
 let off: RunningServer;
@@ -21,11 +21,11 @@ let off: RunningServer;
 before(async () => {
   db = await startDatabase();
   server = await start({
-    env: { ...db.env(), UB_AUTH_EMAIL_LOGIN_ENABLED: 'true', UB_AUTH_EMAIL_LOGIN_SIGNUP: 'true' },
+    env: { ...db.env(), 'auth.email-login.enabled': 'true', 'auth.email-login.signup': 'true' },
     handleSignals: false,
   });
   noSignup = await start({
-    env: { ...db.env(), UB_AUTH_EMAIL_LOGIN_ENABLED: 'true', UB_AUTH_EMAIL_LOGIN_SIGNUP: 'false' },
+    env: { ...db.env(), 'auth.email-login.enabled': 'true', 'auth.email-login.signup': 'false' },
     handleSignals: false,
   });
   off = await start({ env: db.env(), handleSignals: false });
@@ -180,7 +180,7 @@ describe('email login', () => {
     assert.equal((await call(server, '/auth/me', undefined, owner.token)).status, 200);
   });
 
-  test('UB_AUTH_EMAIL_LOGIN_SIGNUP=false: an unknown address gets no email, still 204', async () => {
+  test('auth.email-login.signup=false: an unknown address gets no email, still 204', async () => {
     const email = uniqueEmail();
     assert.equal((await call(noSignup, '/auth/email-login', { email })).status, 204);
     assert.equal((await emailsTo(email)).length, 0);

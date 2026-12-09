@@ -64,7 +64,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface Session {
   user: CurrentUser;
-  /** Null after a signup when UB_AUTH_REQUIRE_VERIFIED_EMAIL is on: no session before the email is confirmed. */
+  /** Null after a signup when auth.require-verified-email is on: no session before the email is confirmed. */
   token: string | null;
 }
 
@@ -96,7 +96,7 @@ const ROLES = (sql: Sql | TransactionSql, userId: string) =>
  * are Better Auth's, in `ub_auth`. This class keeps today's `/auth/*` behavior on top of it: the validation and error
  * codes, the verification link (single use, stored as its SHA-256), at most one email a minute, the emails sent from
  * SQL (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`) with links to the frontend
- * (`UB_FRONTEND_URL`), and logout listeners for the realtime connections.
+ * (`frontend.url`), and logout listeners for the realtime connections.
  */
 export class AuthService implements Sessions {
   readonly #db: Db;
@@ -137,7 +137,7 @@ export class AuthService implements Sessions {
   /**
    * `POST /auth/email-login` (docs/auth/passwordless.md): a login code by email, with a link to the frontend's
    * `/email-login` page. Always succeeds, so the answer doesn't tell whether the address has an account; without
-   * signups (`UB_AUTH_EMAIL_LOGIN_SIGNUP=false`) an unknown address gets nothing. At most one email a minute per
+   * signups (`auth.email-login.signup=false`) an unknown address gets nothing. At most one email a minute per
    * address. The new code replaces the previous one.
    */
   async emailLogin(email: unknown): Promise<void> {

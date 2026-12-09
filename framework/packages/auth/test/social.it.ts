@@ -1,6 +1,6 @@
 /**
  * Login providers (docs/auth/social-login.md) against a fake OpenID Connect provider (fake-oidc.ts), set up as the generic
- * provider (UB_AUTH_PROVIDERS_OIDC_*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
+ * provider (auth.providers.oidc.*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -36,15 +36,15 @@ before(async () => {
   server = await start({
     env: {
       ...db.env(),
-      UB_SERVER_PORT: String(port),
+      'server.port': String(port),
       // The API on its own origin: providers send users back to it.
-      UB_BACKEND_URL: base,
-      UB_AUTH_PROVIDERS_OIDC_ISSUER: provider.issuer,
-      UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: provider.clientId,
-      UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: provider.clientSecret,
-      UB_AUTH_PROVIDERS_OIDC_NAME: 'Test SSO',
+      'backend.url': base,
+      'auth.providers.oidc.issuer': provider.issuer,
+      'auth.providers.oidc.client-id': provider.clientId,
+      'auth.providers.oidc.client-secret': provider.clientSecret,
+      'auth.providers.oidc.name': 'Test SSO',
       // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
-      UB_CORS_ORIGINS: APP,
+      'cors-origins': APP,
     },
     handleSignals: false,
   });
@@ -347,18 +347,18 @@ describe('login providers', () => {
   });
 });
 
-describe('UB_AUTH_PASSWORD_LOGIN=false', () => {
+describe('auth.password-login=false', () => {
   test('the password endpoints answer 404; the providers still work', async () => {
     const port = await freePort();
     const only = await start({
       env: {
         ...db.env(),
-        UB_SERVER_PORT: String(port),
-        UB_AUTH_PASSWORD_LOGIN: 'false',
-        UB_AUTH_PROVIDERS_OIDC_ISSUER: provider.issuer,
-        UB_AUTH_PROVIDERS_OIDC_CLIENT_ID: provider.clientId,
-        UB_AUTH_PROVIDERS_OIDC_CLIENT_SECRET: provider.clientSecret,
-        UB_AUTH_PROVIDERS_OIDC_NAME: 'Single sign-on',
+        'server.port': String(port),
+        'auth.password-login': 'false',
+        'auth.providers.oidc.issuer': provider.issuer,
+        'auth.providers.oidc.client-id': provider.clientId,
+        'auth.providers.oidc.client-secret': provider.clientSecret,
+        'auth.providers.oidc.name': 'Single sign-on',
       },
       handleSignals: false,
     });
