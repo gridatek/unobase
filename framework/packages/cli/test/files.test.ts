@@ -41,6 +41,7 @@ test('each kind: its folder, its group and a starting content', () => {
   const qa = plan('seed', 'testers', [], 'qa-eu');
   assert.deepEqual([qa.folder, qa.fileName], ['seeds/qa-eu', 'R__4_010_testers.sql']);
   assert.throws(() => plan('seed', 'x', [], 'Prod'), /--env must be/);
+  assert.throws(() => plan('seed', 'plans', [], 'production'), /Seeds never run in production: put the data production needs in a migration/);
   assert.throws(() => plan('seed', 'x', [], '../x'), /--env must be/);
 });
 

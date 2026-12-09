@@ -19,9 +19,15 @@ export interface Script {
 
 /** The project's Flyway locations, the same as the migrate step (docs/database/migrations.md). */
 export function locations(dbLocation: string, environment: string): string[] {
-  return ['migrations', 'functions', 'policies', join('seeds', 'shared'), join('seeds', environment)].map((folder) =>
-    join(dbLocation, folder),
-  );
+  return ['migrations', 'functions', 'policies', ...seedFolders(environment)].map((folder) => join(dbLocation, folder));
+}
+
+/**
+ * The seeds the environment runs: shared/, then its own. None in production (docs/database/database-structure.md,
+ * "Seeds"): its database changes on its own, and the data it needs goes in migrations.
+ */
+export function seedFolders(environment: string): string[] {
+  return environment === 'production' ? [] : [join('seeds', 'shared'), join('seeds', environment)];
 }
 
 /** The version ends at the first `__` separator. */

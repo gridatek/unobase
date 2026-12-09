@@ -102,7 +102,9 @@ test("migrate --flyway: UB_ENV's database and seeds, from the files; the project
     const [framework, own] = runs('staging');
     assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:5432/shop');
     assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
-    assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/staging$/);
+    assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/shared,filesystem:.*\/db\/seeds\/staging$/);
+    // No seeds in production: the project's migrations, functions and policies only.
+    assert.match(runs('production')[1]!['FLYWAY_LOCATIONS']!, /\/db\/policies$/);
     assert.throws(() => runs('qa'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
     assert.match(runs('qa')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);

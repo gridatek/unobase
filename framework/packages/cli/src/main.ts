@@ -42,8 +42,8 @@ Create a SQL file with the next number:
   new migration <name>  unobase/db/migrations/V<next>__<name>.sql
   new function <name>   unobase/db/functions/R__1_<next>_<name>.sql
   new policy <name>     unobase/db/policies/R__2_<next>_<name>.sql
-  new seed <name> [--env shared|local|staging|production|<your own>]
-                        unobase/db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared)
+  new seed <name> [--env shared|local|staging|<your own>]
+                        unobase/db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared; never production)
 
 `;
 

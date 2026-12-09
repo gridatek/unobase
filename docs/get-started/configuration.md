@@ -129,7 +129,7 @@ auth:
 - **`local`**, this machine: its ports ([Ports](#ports)), the made-up accounts of its services (the database's two, RustFS's keys), Mailpit as the mail server, a local `auth.secret`, in `unobase-local.yaml`. Docker Compose runs the services with them, the backend connects with them.
 - **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)): `unobase.yaml`'s settings, their `${NAME}` from the deployment, and their own file only if they need one.
 - **The backend runs with the one `UB_ENV` names**, `local` when unset.
-- **Environments and seeds go together:** each environment but `local` has its `db/seeds/<name>/` folder; an environment's file needs its folder, and a seeds folder (but `shared/` and `local/`) runs with `unobase.yaml`'s settings. `unobase new seed <name> --env qa` makes the folder.
+- **Environments and seeds go together:** each environment but `local` and `production` (where seeds never run) has its `db/seeds/<name>/` folder; an environment's file needs its folder, and a seeds folder (but `shared/` and `local/`) runs with `unobase.yaml`'s settings. `unobase new seed <name> --env qa` makes the folder.
 
 ### Variables: `${NAME}`
 
@@ -251,7 +251,7 @@ Not settings, so not in the file: how this process runs. The framework reads the
 
 | Variable | What |
 |---|---|
-| `UB_ENV` | The environment the backend runs with: `local` (default), `staging`, `production` or the project's own. Selects `db/seeds/<env>` too |
+| `UB_ENV` | The environment the backend runs with: `local` (default), `staging`, `production` or the project's own. Selects `db/seeds/<env>` too (no seeds in production) |
 | `UB_DEV_MODE` | Dev mode: `true` or `false` (default). See [Dev mode and environment](#dev-mode-and-environment) |
 
 Each example's `unobase/` files (`projects/demo`, `projects/shop`…) show them in use; `unobase config` shows what its backend gets.
@@ -285,9 +285,9 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 
 Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
 
-**Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step, and its settings, `unobase.yaml`'s with its own `unobase-<env>.yaml` if it has one (database, storage, secrets as `${…}`).
+**Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step (none in production), and its settings, `unobase.yaml`'s with its own `unobase-<env>.yaml` if it has one (database, storage, secrets as `${…}`).
 
-**Your own environments.** `local`, `staging` and `production` are the usual ones, made by `unobase init`. A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
+**Your own environments.** `local`, `staging` and `production` are the usual ones (`unobase init` makes the seeds folders of the first two: seeds never run in production). A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
 - **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, the backend stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder; the environment runs with `unobase.yaml`'s settings, and `unobase-qa.yaml` changes what differs, if anything.
 - **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `auth.rate-limit: false`).

@@ -108,7 +108,6 @@ export function init(dir: string, options: InitOptions = {}): InitResult {
     'db/seeds/shared/.gitkeep': '',
     'db/seeds/local/.gitkeep': '',
     'db/seeds/staging/.gitkeep': '',
-    'db/seeds/production/.gitkeep': '',
   };
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(unobase, path)), { recursive: true });

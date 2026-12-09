@@ -48,18 +48,20 @@ projects/
 - Contains Row-Level Security: `ENABLE ROW LEVEL SECURITY`, `CREATE POLICY`.
 - Re-applied automatically whenever the file changes.
 
-### `seeds/` — data (repeatable, per environment)
+### `seeds/` — development and test data (repeatable, never in production)
 
 | Folder | Loaded in | Purpose |
 |---|---|---|
-| `shared/` | every environment | Reference / lookup data needed everywhere |
+| `shared/` | every environment but production | Test accounts and data local and staging both use |
 | `local/` | local development | Dev fixtures |
 | `staging/` | staging | QA / test data |
-| `production/` | production | Essential production defaults |
 | `<your own>/` | that environment | Any other environment of the project (`qa/`, `demo/`…): [configuration.md](../get-started/configuration.md#dev-mode-and-environment) |
 
 - Each migration run loads `shared/`, then the folder matching the active environment (`UB_ENV`).
-- Seeds are repeatable, so they re-run when changed and must be safe to run more than once.
+- Seeds are repeatable, so they re-run when changed and must be safe to run more than once (`ON CONFLICT DO NOTHING`, or an upsert). Removing a line doesn't remove its row where it already ran.
+- **Never in production** (`UB_ENV=production`): a production database changes on its own (admins edit rows, users delete theirs), and a seed run again could overwrite those edits, or fail and stop the migrate step. There is no `seeds/production/`: the CLI refuses one with seed files in it, and `unobase new seed --env production`.
+- **Data production needs** (plans, countries, a login server's apps) goes in a migration: it runs once in every environment, then the data is the database's. Data that differs per environment, such as production addresses, is written once by hand (psql) or by the app itself.
+- **Only the name `production` counts:** call your production environment `production`, not `prod` or `prod-eu`, or its seeds would run.
 
 ## Postgres schemas
 

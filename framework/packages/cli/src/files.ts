@@ -100,6 +100,11 @@ COMMENT ON FUNCTION public.${id}() IS 'TODO: what it does (shown in the API docu
 `,
       };
     case 'seed': {
+      if (env === 'production') {
+        throw new CliError(
+          'Seeds never run in production: put the data production needs in a migration (unobase new migration <name>)',
+        );
+      }
       const shared = env === 'shared';
       if (!shared && !(ENVIRONMENTS as readonly string[]).includes(env) && !ENVIRONMENT_NAME.test(env)) {
         throw new CliError(

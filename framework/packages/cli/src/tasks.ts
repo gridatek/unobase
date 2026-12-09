@@ -161,7 +161,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
       ...shared,
       FLYWAY_LOCATIONS: [
         callbacks,
-        ...['migrations', 'functions', 'policies', 'seeds/shared', `seeds/${environment}`].map((f) =>
+        ...['migrations', 'functions', 'policies', ...seedFolders(environment)].map((f) =>
           location(project.db, f),
         ),
       ].join(','),
@@ -169,6 +169,11 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
       FLYWAY_SCHEMAS: 'protected',
     },
   ];
+}
+
+/** The seeds the environment runs: shared/, then its own; none in production (docs/database/database-structure.md, "Seeds"). */
+export function seedFolders(environment: string): string[] {
+  return environment === 'production' ? [] : ['seeds/shared', `seeds/${environment}`];
 }
 
 /**

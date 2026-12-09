@@ -76,13 +76,13 @@ jobs:
           }
           flyway -e FLYWAY_LOCATIONS=filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions \
                  -e FLYWAY_DEFAULT_SCHEMA=ub_flyway -e FLYWAY_SCHEMAS=ub_flyway -e FLYWAY_TABLE=schema_history
-          flyway -e FLYWAY_LOCATIONS=filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/production \
+          flyway -e FLYWAY_LOCATIONS=filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies \
                  -e FLYWAY_DEFAULT_SCHEMA=protected -e FLYWAY_SCHEMAS=protected
 ```
 
 - **The paths** are a project in its own repository (`unobase init` in it). For a project inside a monorepo like this one, the framework's SQL is `framework/packages/core/sql` and the project's is `projects/<name>/db`.
 - **`sslmode=verify-full`** with Java's own certificate list (`DefaultJavaSSLFactory`): the connection is encrypted and the server's certificate is checked.
-- **`unobase/db/seeds/production`**: the seeds of the environment (`UB_ENV`). Use `staging` for a staging database, in its own GitHub environment.
+- **No seeds in production** ([database-structure.md](../database/database-structure.md#seeds--development-and-test-data-repeatable-never-in-production)): the data production needs is in the migrations. For a staging database, in its own GitHub environment, add `filesystem:/db/seeds/shared,filesystem:/db/seeds/staging` to the second run's locations.
 - **A failed migration stops the workflow**: the next jobs don't run, and the running backend keeps the database it knows. Migrations must stay compatible with that running version: add before you remove ([migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)).
 - **The database must accept GitHub's runners**: hosted databases accept connections from anywhere by default. With an IP allow list, the runners' addresses change: allow them all, or migrate from the VM instead.
 

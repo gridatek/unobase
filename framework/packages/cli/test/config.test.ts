@@ -85,6 +85,16 @@ test('environments and seeds folders: each has the other', () => {
       () => checkEnvironments(config(`${base}environments:\n  staging:\n  qa:`), dir),
       /environments\.qa in unobase\.yaml, but no db\/seeds\/qa\/ folder next to it/,
     );
+    // Production: no seeds folder needed, and seeds there are refused (they never run in production).
+    checkEnvironments(config(`${base}environments:\n  staging:\n  production:`), dir);
+    mkdirSync(join(dir, 'seeds', 'production'));
+    writeFileSync(join(dir, 'seeds', 'production', '.gitkeep'), '');
+    checkEnvironments(config(`${base}environments:\n  staging:`), dir);
+    writeFileSync(join(dir, 'seeds', 'production', 'R__4_010_plans.sql'), 'SELECT 1;');
+    assert.throws(
+      () => checkEnvironments(config(`${base}environments:\n  staging:`), dir),
+      /db\/seeds\/production\/ has seeds \(R__4_010_plans\.sql\), but seeds never run in production: put the data production needs in a migration/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
