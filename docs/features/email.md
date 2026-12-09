@@ -1,8 +1,8 @@
 # Email
 
-> Status: built: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](authentication.md#email-verification-and-password-reset)).
+> Status: built: sending from SQL (or code) through background jobs, over SMTP; Mailpit catches everything locally. The verification and password reset emails use it ([authentication.md](../auth/authentication.md#email-verification-and-password-reset)).
 
-See also: [jobs.md](jobs.md) · [authentication.md](authentication.md) · [configuration.md](configuration.md)
+See also: [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) · [configuration.md](../get-started/configuration.md)
 
 ## Sending from SQL
 
@@ -72,7 +72,7 @@ To keep emails out of spam, the sending domain needs three DNS records, given by
 - **DKIM** — a cryptographic signature on each email
 - **DMARC** — what receivers should do with emails that fail the checks
 
-Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](guides/email-provider.md).
+Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](../deploy/email-provider.md).
 
 ## How it works
 

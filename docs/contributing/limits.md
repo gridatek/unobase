@@ -2,7 +2,7 @@
 
 > Status: started 2026-12-07 with `projects/accounts` and `projects/shop`, then `projects/helpdesk` (live channels, logging out at once across apps) and `projects/partner` (an app of another company, through the consent page). Filled as more example apps are built.
 
-See also: [login-server.md](login-server.md) · [external-auth.md](external-auth.md) · [architecture.md](architecture.md)
+See also: [login-server.md](../auth/login-server.md) · [external-auth.md](../auth/external-auth.md) · [architecture.md](architecture.md)
 
 ## Why
 
@@ -34,28 +34,28 @@ Each with what the example does about it, and what would fix it.
 
 A request whose token the backend refused (expired, forged, or of a session ended on the login server) ran **as anonymous**: the shop got the function's own error ("You must be logged in to order") and had to ask `auth.me()` to tell.
 
-- **Fixed:** a refused Bearer token is now a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](authentication.md#a-refused-token)). The shop uses that.
+- **Fixed:** a refused Bearer token is now a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)). The shop uses that.
 - **Still:** a stale session **cookie** stays anonymous (browsers send it to public files and the login page), so cookie mode can't tell.
 
 ### Functions returning `TABLE` weren't exposed (fixed)
 
 `RETURNS TABLE (…)` wasn't exposed at `/rpc`; only `SETOF <type>` was. A function returning a few columns needed a composite type, and a type is a migration.
 
-- **Fixed:** `RETURNS TABLE (…)` is exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types` ([backend.md](backend.md)). accounts' admin functions use it, without a migration.
+- **Fixed:** `RETURNS TABLE (…)` is exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types` ([backend.md](../get-started/backend.md)). accounts' admin functions use it, without a migration.
 - **Still:** OUT arguments aren't exposed (a single OUT argument returns a bare value, several a record): use `RETURNS TABLE`, or a row type.
 
 ### Generated types: every field of a composite type was nullable (fixed)
 
 PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns, so `unobase api-types` typed them all `| null`, and `jsonb` as `unknown`. The frontends filled in with `!`, `?? 0` and casts (`order.id!`, `user.app_roles as AppRole[]`).
 
-- **Fixed:** hints in the comments, `@not-null` and `@schema` ([openapi.md](openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them; their frontends have no `!` or casts left for API values.
+- **Fixed:** hints in the comments, `@not-null` and `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them; their frontends have no `!` or casts left for API values.
 - **Still:** a hint is a promise; nothing checks that the function keeps it.
 
 ### Reading a user's email address needed `SECURITY DEFINER` (fixed)
 
 Request roles can't read `ub_auth.users`. The shop's order lines show the buyer's address to admins, so `protected.order_line` was `SECURITY DEFINER`, and had to be written carefully.
 
-- **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](authentication.md#a-users-email-address)). `protected.order_line` is a plain function again.
+- **Fixed:** `ub_auth.user_email(user_id, role_name)` answers for the user themselves, a caller with the role, or outside a request ([authentication.md](../auth/authentication.md#a-users-email-address)). `protected.order_line` is a plain function again.
 
 ### Presence state is what the browser says
 
@@ -74,14 +74,14 @@ The first `npx unobase api-types` of a project without its frontend yet failed w
 
 Withdrawn on the account page, the partner's open tab kept working: its access token stays valid until it expires (5 minutes). Its refresh token stops working, so a reload logs it out. The same after logging out on accounts: the partner has no back-channel logout (another company's app may not offer one), and keeps its access token until it expires.
 
-- **The partner:** nothing to do; documented in its README ([login-server.md](login-server.md#apps-of-other-companies-the-consent-page) says "within 5 minutes").
+- **The partner:** nothing to do; documented in its README ([login-server.md](../auth/login-server.md#apps-of-other-companies-the-consent-page) says "within 5 minutes").
 - **Fix:** send the app a back-channel logout for the user's sessions when access is withdrawn (when it has one); a shorter access token lifetime per app (`register_client`), for apps without one.
 
 ### The login server's limits count per address
 
 Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
 
-- **The examples:** CI sets `auth.rate-limit: false` for accounts (a new setting, for tests only: [configuration.md](configuration.md)).
+- **The examples:** CI sets `auth.rate-limit: false` for accounts (a new setting, for tests only: [configuration.md](../get-started/configuration.md)).
 - **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
 
 ### Seeds can't read settings
@@ -94,18 +94,18 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 `unobase create`'s `compose.yaml` passed the backend a list of settings: `backend-url` (the login server's issuer) wasn't in it, nor the passkey, two-factor and email login settings. A setting in `.env` that wasn't in the list silently did nothing in Docker.
 
-- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). accounts and shop have it too.
+- **Fixed:** the backend service reads the whole `.env` (`env_file:`), and `environment:` keeps only what differs inside Docker ([configuration.md](../get-started/configuration.md#the-projects-configuration-unobaseyaml)). accounts and shop have it too.
 - **Still:** the demo's own `compose.yaml` (written by hand, with its Keycloak variants) keeps its list.
 
 ### No backend or frontend from `unobase init`
 
-`unobase init` makes the project's `unobase/` folder only, its settings and its SQL (a decision, 2026-12-08: the builder's stack is theirs). The backend is the builder's, with the `@unobase` packages ([backend.md](backend.md)); the frontend too. The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`, `public/config.json`. About ten files of boilerplate per app.
+`unobase init` makes the project's `unobase/` folder only, its settings and its SQL (a decision, 2026-12-08: the builder's stack is theirs). The backend is the builder's, with the `@unobase` packages ([backend.md](../get-started/backend.md)); the frontend too. The example apps copied the demo's Angular scaffolding: `project.json`, `main.ts` with `loadConfig`, `public/config.json`. About ten files of boilerplate per app.
 
 - **Out of scope:** the backend and the frontend are the project's own. The example apps share their scaffolding by copy.
 
 ### Roles reach an app at its next token
 
-A role given on accounts reaches the shop when its next token is made: the user logs out and in, or waits up to 5 minutes. Documented ([login-server.md](login-server.md#roles-per-app)), but felt in the app: the admin page can't say "now".
+A role given on accounts reaches the shop when its next token is made: the user logs out and in, or waits up to 5 minutes. Documented ([login-server.md](../auth/login-server.md#roles-per-app)), but felt in the app: the admin page can't say "now".
 
 - **Fix:** when a role in an app changes, end that user's tokens for the app (like a back-channel logout, but only a refresh), or let the app refresh at once.
 

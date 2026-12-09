@@ -1,8 +1,8 @@
 # Guide: files on Cloudflare R2
 
-> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
+> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../contributing/development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
 
-> A deployment guide ([deployment.md](../deployment.md#guides)): one way, not the only one. Any S3-compatible storage works the same (AWS S3, Backblaze B2, a RustFS of your own); the settings are in [storage.md](../storage.md).
+> A deployment guide ([deployment.md](README.md#guides)): one way, not the only one. Any S3-compatible storage works the same (AWS S3, Backblaze B2, a RustFS of your own); the settings are in [storage.md](../features/storage.md).
 
 Uploaded files (profile pictures, product photos, documents) need a home that outlives the server. Local disk (`storage.type: local`) works on one server with a volume you back up yourself, but it is lost if the VM goes, and it can't be shared between two backends. In production, use **S3-compatible storage**.
 
@@ -15,7 +15,7 @@ This guide uses **Cloudflare R2**: a free tier of about 10 GB, and no charge for
 | `myapp` (private) | Private files: only the user who uploaded one can download it, through the backend | The backend only |
 | `myapp-public` | Public files (`public=true` at upload): what pages show to everyone | Anyone, straight from `https://files.example.com`, without the backend |
 
-R2 makes a whole bucket public or not, never a folder: hence two buckets. Writes always go through the backend, which checks the login and the limits ([storage.md](../storage.md#limits)).
+R2 makes a whole bucket public or not, never a folder: hence two buckets. Writes always go through the backend, which checks the login and the limits ([storage.md](../features/storage.md#limits)).
 
 ## 1. The buckets
 
@@ -29,7 +29,7 @@ On `myapp-public`: **Settings → Public access → Custom Domains → Connect d
 
 - **Not the `r2.dev` address** in production: it is rate-limited and meant for testing.
 - **Only the public bucket** gets a domain. `myapp` stays private: no public access at all.
-- Files are cached by Cloudflare under that domain: a deleted or replaced file may still be served for a while. Apps upload a new file rather than overwrite one ([storage.md](../storage.md#example-a-profile-picture)), so this rarely matters.
+- Files are cached by Cloudflare under that domain: a deleted or replaced file may still be served for a while. Apps upload a new file rather than overwrite one ([storage.md](../features/storage.md#example-a-profile-picture)), so this rarely matters.
 
 ## 3. A key for the backend
 
@@ -89,7 +89,7 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 | `S3 … failed: 403` with `AccessDenied` | The token doesn't cover that bucket, or is read-only | Object Read & Write, on both buckets |
 | `S3 … failed: 404` with `NoSuchBucket` | A bucket name doesn't match, or `storage.s3.public-bucket` is unset and `<bucket>-public` doesn't exist | The names in the settings, as in the dashboard |
 | Public files don't show; `files.example.com` answers 404 for every file | The custom domain is on the wrong bucket, or `storageUrl` points elsewhere | The domain on `myapp-public`; `storageUrl` without a trailing slash |
-| An upload is refused with `413` or `415` | `storage.max-file-size-mb` or `storage.allowed-types` | Raise the limit, or allow the type ([storage.md](../storage.md#limits)) |
+| An upload is refused with `413` or `415` | `storage.max-file-size-mb` or `storage.allowed-types` | Raise the limit, or allow the type ([storage.md](../features/storage.md#limits)) |
 | The log says `storage = local disk` | `storage.type` isn't set for the environment the backend runs | Check the container gets `UB_ENV=production` (`backend.env`), and that environment's `storage` block |
 
 ## What Unobase doesn't do

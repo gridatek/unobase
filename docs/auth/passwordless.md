@@ -2,7 +2,7 @@
 
 > Status: **built** (2026-12-06): email login ([Better Auth](better-auth.md) step 3) and passkeys (step 4).
 
-See also: [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md) · [email.md](email.md)
+See also: [authentication.md](authentication.md) · [social-login.md](social-login.md) · [two-factor.md](two-factor.md) · [email.md](../features/email.md)
 
 ## The need
 
@@ -142,7 +142,7 @@ The demo has "Email me a code" on its login page, the code form, and the `/email
 
 ## Database
 
-In the auth migrations, changed in place (before 1.0, [migrations.md](migrations.md#the-frameworks-sql)):
+In the auth migrations, changed in place (before 1.0, [migrations.md](../database/migrations.md#the-frameworks-sql)):
 
 | Change | Purpose |
 |---|---|

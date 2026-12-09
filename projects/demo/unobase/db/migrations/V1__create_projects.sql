@@ -1,5 +1,3 @@
--- Demo table: projects owned by users.
-
 CREATE TABLE protected.projects (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_id   uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,

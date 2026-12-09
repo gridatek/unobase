@@ -2,9 +2,9 @@
 
 > Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…); a project's backend is the builder's, in their stack, using them ([Your backend](#your-backend)); the demo's is `projects/demo/backend`. Ready to publish to npm with the `unobase` command ([cli.md](cli.md#publishing)); not yet: production deployment.
 
-See also: [architecture.md](architecture.md) · [database-structure.md](database-structure.md) · [migrations.md](migrations.md)
+See also: [architecture.md](../contributing/architecture.md) · [database-structure.md](../database/database-structure.md) · [migrations.md](../database/migrations.md)
 
-`backend` is the app every request goes through (see [Access rule](architecture.md#access-rule)). It is the only component that holds database credentials. It runs on **Node**.
+`backend` is the app every request goes through (see [Access rule](../contributing/architecture.md#access-rule)). It is the only component that holds database credentials. It runs on **Node**.
 
 > A Java backend (Spring Boot) existed until 2026-12-06, with the same API. It was removed to build new features once, in Node; it is in the git history (before the commit that removed it) if it is ever needed again.
 
@@ -50,7 +50,7 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 
 `backend` serves two kinds of endpoints:
 
-1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `unobase/db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](database-structure.md#postgres-schemas)).
+1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `unobase/db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](../database/database-structure.md#postgres-schemas)).
 2. **Custom endpoints (optional).** The developer can add their own endpoints for anything a SQL function is not suited to (e.g. webhooks, emails, payments).
 
 ### Endpoints provided by the framework
@@ -58,23 +58,23 @@ See also: [architecture.md](architecture.md) · [database-structure.md](database
 | Endpoint | Purpose |
 |---|---|
 | `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}` |
-| `/auth/*` | Signup, login, logout, current user (see [authentication.md](authentication.md)) |
-| `/storage/files`, `/storage/public` | Private and public files (see [storage.md](storage.md)) |
-| `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](realtime.md)) |
-| `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](openapi.md)) |
+| `/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
+| `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
+| `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
+| `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
 | `/actuator/health` | Health check (Spring Boot Actuator's path and body, which deployment tools know) |
 
 **`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
 
 Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
-A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Moving an RPC function to code](architecture.md#moving-an-rpc-function-to-code)).
+A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Moving an RPC function to code](../contributing/architecture.md#moving-an-rpc-function-to-code)).
 
-Background jobs run inside the backend, on every instance (see [jobs.md](jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](email.md)).
+Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
 - **Access rules:** signup, login, logout, the email-link endpoints, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise).
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
-- **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](storage.md#limits)).
+- **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`.
 
 ### Custom endpoints
@@ -99,8 +99,8 @@ await serve(app, backend);
 ```
 
 - `db.asUser(id, …)` runs as that user (RLS applies); `db.asSystem(…)` runs without a user, as an explicit opt-in.
-- `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
-- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`UB_OPENAPI_FILE`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec).
+- `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
+- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`UB_OPENAPI_FILE`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ## Technology
 
@@ -109,17 +109,17 @@ await serve(app, backend);
 | HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the pieces need none of them | The pieces' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the pieces' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
-| Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](better-auth.md)) |
+| Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](../auth/better-auth.md)) |
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
 | Migration check | **`node:zlib` `crc32`** | Built in, no dependency |
 
-**Why Node:** a Node server needs much less memory than a JVM (~50–80 MB at idle, against ~250–400 MB), starts in under a second, and fits the cheapest instances and plans. **In production, the server only runs Node**: Flyway, which needs Java, runs in GitHub Actions before each deploy, never on the production server ([migrations.md](migrations.md)).
+**Why Node:** a Node server needs much less memory than a JVM (~50–80 MB at idle, against ~250–400 MB), starts in under a second, and fits the cheapest instances and plans. **In production, the server only runs Node**: Flyway, which needs Java, runs in GitHub Actions before each deploy, never on the production server ([migrations.md](../database/migrations.md)).
 
 Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
 
 ## Pieces
 
-The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the pieces it uses, and installs only their packages:
+The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](../contributing/architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the pieces it uses, and installs only their packages:
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -246,7 +246,7 @@ registerHooks({
 - **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
 - **Between the @unobase packages:** `^` their version, so that one can be updated without the others.
 - **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.
-- **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](better-auth.md)).
+- **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](../auth/better-auth.md)).
 
 ## Layout
 
@@ -261,19 +261,19 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
 - **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every piece). `demo-backend` (the app): `serve` (Node `--watch`, reloads on changes to the app or the framework), `typecheck`, `docker-build`.
-- **No image for now:** the backend runs with Node on the machine (`nx serve`, `nx dev`); images come back with deployment ([deployment.md](deployment.md)).
+- **No image for now:** the backend runs with Node on the machine (`nx serve`, `nx dev`); images come back with deployment ([deployment.md](../deploy/README.md)).
 
 ## Database conventions
 
 | What | Rule |
 |---|---|
-| **Passwords and sessions** | Better Auth's, in `ub_auth` ([authentication.md](authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
+| **Passwords and sessions** | Better Auth's, in `ub_auth` ([authentication.md](../auth/authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
 | **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`. |
 | **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
 
 ## Startup check rules
 
-The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/packages/core/src/migrations/check.ts`):
+The backend checks at startup that the database is up to date, and refuses to start otherwise ([migrations.md](../database/migrations.md#startup-check)). It compares the SQL files with Flyway's history tables, read-only, using Flyway's checksum: CRC32 of the file's lines without their line endings, with a byte order mark at the start removed (the CRC32 of the text with every `\r` and `\n` removed, as a signed 32-bit integer). Unit tests pin values computed by Flyway 13.13 itself; an integration test compares with the checksums Flyway stored, for every file. It applies the rules of Flyway's `validate` with its default settings (`framework/packages/core/src/migrations/check.ts`):
 
 | Found | Result |
 |---|---|
@@ -290,4 +290,4 @@ Callbacks (`framework/packages/core/sql/callbacks`) are not migrations and are n
 
 ## Still open
 
-- Where the production database lives is the project's choice: a hosted PostgreSQL in the guides ([deployment.md](deployment.md#guides)).
+- Where the production database lives is the project's choice: a hosted PostgreSQL in the guides ([deployment.md](../deploy/README.md#guides)).

@@ -1,10 +1,10 @@
 # Deployment
 
-> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
+> **No images for now (2026-12-08).** The framework and the examples have no Dockerfiles at the moment: only the services (PostgreSQL, RustFS, Mailpit) run in Docker, and the apps run on the machine ([development-and-testing.md](../contributing/development-and-testing.md)). What this page says about images is to be redone; it stays as the plan.
 
 > Status: Unobase has no deploy tooling, by design: a project is a static frontend, one backend image and a PostgreSQL database, and each goes where you like. This page is what the framework gives for it (the frontend's `config.json`, the API on the same origin or its own); the [guides](#guides) walk through one stack.
 
-See also: [configuration.md](configuration.md) · [client.md](client.md) · [authentication.md](authentication.md) · [realtime.md](realtime.md) · [migrations.md](migrations.md#production-migrate-in-ci-then-deploy)
+See also: [configuration.md](../get-started/configuration.md) · [client.md](../get-started/client.md) · [authentication.md](../auth/authentication.md) · [realtime.md](../features/realtime.md) · [migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)
 
 ## Guides
 
@@ -20,15 +20,15 @@ browser ──> https://app.example.com   Cloudflare: the frontend's static file
 
 | Guide | Covers |
 |---|---|
-| [PostgreSQL on a hosted database](guides/hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups |
-| [The backend on an Oracle Cloud VM](guides/backend-oracle-cloud.md) | The free Arm VM, Docker, HTTPS with a Cloudflare Tunnel, the settings, files on R2, building and restarting from GitHub Actions |
-| [The frontend on Cloudflare](guides/frontend-cloudflare.md) | Static assets on a Worker, `config.json`, the custom domain, deploying from GitHub Actions |
-| [Files on Cloudflare R2](guides/storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storageUrl`, checking, what goes wrong |
-| [The mail server](guides/email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
+| [PostgreSQL on a hosted database](hosted-postgres.md) | What the database must offer, the two accounts, migrating from GitHub Actions, TLS, backups |
+| [The backend on an Oracle Cloud VM](backend-oracle-cloud.md) | The free Arm VM, Docker, HTTPS with a Cloudflare Tunnel, the settings, files on R2, building and restarting from GitHub Actions |
+| [The frontend on Cloudflare](frontend-cloudflare.md) | Static assets on a Worker, `config.json`, the custom domain, deploying from GitHub Actions |
+| [Files on Cloudflare R2](storage-r2.md) | The private and public buckets, the public bucket's domain, a key for the backend, `storageUrl`, checking, what goes wrong |
+| [The mail server](email-provider.md) | A transactional email provider: the sending domain's DNS records (SPF, DKIM, DMARC), the SMTP login, checking delivery, what goes wrong |
 
 One workflow on every push to `main`, in this order: **migrate the database → deploy the backend → deploy the frontend**. A failed step stops the next ones, so the running version keeps working. The guides are a starting point: another host for any piece changes only that piece.
 
-**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed: the backend reads them at startup, next to its `db/` as in the repository. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, after checking nothing required is missing ([configuration.md](configuration.md#who-reads-it)). Give them the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets. No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
+**The backend needs its code, the project's Unobase folder and a few variables.** The app's settings are in `unobase/unobase.yaml` (and what an environment changes in its own file, `unobase-production.yaml`, if it has one), committed: the backend reads them at startup, next to its `db/` as in the repository. The deployment gives only **`UB_ENV`** (`production`) and **the secrets the file names as `${…}`**: `unobase config --env production` lists them, after checking nothing required is missing ([configuration.md](../get-started/configuration.md#who-reads-it)). Give them the host's way: `docker run --env-file`, systemd's `EnvironmentFile=`, a platform's secrets. No other variable changes a setting: a value that varies per deployment is a `${NAME}` in the file.
 
 ## The frontend
 
@@ -41,8 +41,8 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 ```
 
 - `backendUrl` empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
-- `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](storage.md#example-a-profile-picture)). Empty: from the backend.
-- `authClientId`: in [external mode](external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`auth.external.client-id`). Empty: the backend's. The demo's image writes it from its `UB_AUTH_EXTERNAL_CLIENT_ID` variable.
+- `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](../features/storage.md#example-a-profile-picture)). Empty: from the backend.
+- `authClientId`: in [external mode](../auth/external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`auth.external.client-id`). Empty: the backend's. The demo's image writes it from its `UB_AUTH_EXTERNAL_CLIENT_ID` variable.
 - Each deployment writes its own file, so staging and production use the same build:
 
 | How it's deployed | Who writes `config.json` |
@@ -52,7 +52,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 | The demo's Docker image (nginx) | The container when it starts, from its `UB_BACKEND_URL` and `UB_STORAGE_PUBLIC_URL` variables (`frontend/write-config.sh`) |
 
 - **Not cached:** serve `config.json` with `Cache-Control: no-store` (the demo's nginx does), so a change applies on the next page load.
-- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ baseUrl: backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](client.md#runtime-configuration-configjson).
+- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ baseUrl: backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 
 ## Where the API is: two ways
 

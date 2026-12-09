@@ -1,6 +1,3 @@
--- Storage table (framework migration: never edited once released, see docs/migrations.md).
--- See docs/storage.md.
-
 CREATE SCHEMA IF NOT EXISTS ub_storage;
 
 CREATE TABLE ub_storage.files (

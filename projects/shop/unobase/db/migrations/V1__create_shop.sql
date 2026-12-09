@@ -1,12 +1,8 @@
--- The shop's catalog and orders. Its users are copies of the company's accounts (external mode,
--- docs/external-auth.md): the login server is projects/accounts.
-
 CREATE TABLE protected.products (
     id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     name          text        NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 100),
     description   text        NOT NULL DEFAULT '' CHECK (length(description) <= 2000),
     price_cents   integer     NOT NULL CHECK (price_cents > 0),
-    -- A public file (docs/storage.md): read by browsers without the backend.
     image_file_id uuid        REFERENCES ub_storage.files (id) ON DELETE SET NULL,
     created_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -24,7 +20,6 @@ CREATE TABLE protected.orders (
 CREATE INDEX orders_user_id_idx ON protected.orders (user_id);
 CREATE INDEX orders_product_id_idx ON protected.orders (product_id);
 
--- What the functions answer: a product with its picture's path, an order with its product.
 CREATE TYPE protected.product AS (
     id          uuid,
     name        text,

@@ -1,6 +1,3 @@
--- What my_profile and set_avatar return (docs/storage.md, "Example: a profile picture"): the profile, plus the
--- picture's path in the storage, for client.storage.publicUrl(path).
-
 CREATE TYPE protected.profile AS (
     user_id        uuid,
     avatar_file_id uuid,

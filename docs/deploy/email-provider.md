@@ -1,6 +1,6 @@
 # Guide: the mail server (a transactional email provider)
 
-> A deployment guide ([deployment.md](../deployment.md#guides)): one way, not the only one. Any provider that offers SMTP works the same; the settings are in [email.md](../email.md#the-mail-server).
+> A deployment guide ([deployment.md](README.md#guides)): one way, not the only one. Any provider that offers SMTP works the same; the settings are in [email.md](../features/email.md#the-mail-server).
 
 The backend sends emails over SMTP: verification links, password resets, login codes, and the project's own (`ub_email.send`). Locally they go to Mailpit; in production they need a **transactional email provider**. Don't run your own mail server: a new server's emails land in spam, and most hosts block outgoing mail (Oracle Cloud blocks port 25).
 
@@ -58,7 +58,7 @@ email:
    ```
 
 2. Sign up with an address of yours, or ask for a password reset: the email arrives within seconds. In your mail client, **show the original**: `SPF: PASS`, `DKIM: PASS`, `DMARC: PASS`.
-3. Emails that couldn't be sent are kept as failed jobs, with the server's answer ([email.md](../email.md#how-it-works): 5 attempts over about a minute):
+3. Emails that couldn't be sent are kept as failed jobs, with the server's answer ([email.md](../features/email.md#how-it-works): 5 attempts over about a minute):
 
    ```sql
    SELECT created_at, attempts, last_error

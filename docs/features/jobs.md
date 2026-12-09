@@ -2,7 +2,7 @@
 
 > Status: built. Jobs from SQL (in the same transaction as the change), handlers in SQL or in the backend's code, retries, schedules, run by every backend instance.
 
-See also: [realtime.md](realtime.md) · [database-structure.md](database-structure.md) · [configuration.md](configuration.md)
+See also: [realtime.md](realtime.md) · [database-structure.md](../database/database-structure.md) · [configuration.md](../get-started/configuration.md)
 
 Work that shouldn't happen inside the request: sending an email, calling another service, rebuilding a report, nightly cleanup. A job is a **row in PostgreSQL**: no Redis, no queue service, nothing more to deploy.
 

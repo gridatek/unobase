@@ -2,7 +2,7 @@
 
 > Status: **built** (2026-12-06, [Better Auth](better-auth.md) step 2): the backend, the client, the demo's buttons, and Keycloak in Compose for the E2E tests.
 
-See also: [authentication.md](authentication.md) (email and password) · [better-auth.md](better-auth.md) (what it is built on) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](client.md)
+See also: [authentication.md](authentication.md) (email and password) · [better-auth.md](better-auth.md) (what it is built on) · [external-auth.md](external-auth.md) (company accounts in Keycloak) · [client.md](../get-started/client.md)
 
 ## The need
 
@@ -136,7 +136,7 @@ Real providers can't log in from CI. So:
 
 - **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, the `redirect` rule, token mode's code (once), linking from the settings, never removing the last way, Better Auth's other endpoints not served, `auth.password-login: false`.
 - **E2E (CI):** Keycloak as the `oidc` provider (`tests/ui/social.spec.ts`; users created through Keycloak's admin API, `E2E_KEYCLOAK_URL`): sign up through its login page, log out, log in again; link it to a password account and unlink it; an unconfirmed password account with the same email not linked.
-- **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](development-and-testing.md)). Their settings never go into the repository.
+- **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](../contributing/development-and-testing.md)). Their settings never go into the repository.
 
 ## Later
 

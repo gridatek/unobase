@@ -1,18 +1,9 @@
--- Background jobs (framework migration: never edited once released, see docs/migrations.md). See docs/jobs.md.
--- Like ub_auth, ub_storage and ub_realtime, the ub_jobs schema is reserved to the application: the afterMigrate
--- callback gives its tables to the application account only. Request roles enqueue through ub_jobs.enqueue()
--- (SECURITY DEFINER).
-
 CREATE SCHEMA IF NOT EXISTS ub_jobs;
-
--- SQL handlers are the project's: a function protected.job_<kind>(payload jsonb) runs the jobs of that kind
--- (docs/jobs.md).
 
 CREATE TABLE ub_jobs.jobs (
     id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind         text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,62}$'),
     payload      jsonb       NOT NULL DEFAULT '{}',
-    -- Who the job runs as: the user who enqueued it, anon, or the application account (system).
     run_as       text        NOT NULL CHECK (run_as IN ('user', 'anon', 'system')),
     user_id      uuid        REFERENCES ub_auth.users (id) ON DELETE CASCADE,
     status       text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
@@ -38,7 +29,6 @@ COMMENT ON TABLE ub_jobs.jobs
 COMMENT ON COLUMN ub_jobs.jobs.locked_until
     IS 'While running: the lease. After it, another instance takes the job again.';
 
--- Recurring jobs (cron, UTC): each run creates one job, run as system.
 CREATE TABLE ub_jobs.schedules (
     name        text        PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]{0,62}$'),
     cron        text        NOT NULL,

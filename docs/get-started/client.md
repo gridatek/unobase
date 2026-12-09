@@ -2,7 +2,7 @@
 
 > Status: built, published on npm as `@unobase/client`, with the other packages and their version (0.3.0).
 
-See also: [backend.md](backend.md) · [authentication.md](authentication.md) · [storage.md](storage.md)
+See also: [backend.md](backend.md) · [authentication.md](../auth/authentication.md) · [storage.md](../features/storage.md)
 
 `framework/packages/client` (`@unobase/client`) is a small TypeScript client for the Unobase HTTP API. Frontends use it instead of writing `fetch` calls by hand. It's optional: the API is plain HTTP, so any language or tool can call it directly.
 
@@ -50,14 +50,14 @@ try {
 | `auth.resetPassword(token, password)` | `POST /auth/reset-password` |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
-| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |
+| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/custom/...` (typed when the project spec describes it, see below) |
 
 Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. See the SQLSTATE mapping in [backend.md](backend.md).
 
 ## Runtime configuration (`config.json`)
 
-A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](deployment.md#the-frontend)).
+A frontend shouldn't bake the backend's URL into its build: read it at startup, so one build serves every environment ([deployment.md](../deploy/README.md#the-frontend)).
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
@@ -79,11 +79,11 @@ const client = createClient({ baseUrl: backendUrl, storageUrl });
 
 To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token`.
 
-A backend in [external mode](external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.auth.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.auth.config()` (`GET /auth/config`) tells which mode the backend is in.
+A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.auth.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.auth.config()` (`GET /auth/config`) tells which mode the backend is in.
 
-On a [login server](login-server.md#the-login-page)'s own login page (cookie mode): `client.auth.loginRequest()` tells which app sent the user (`{ clientId }`, or null), and `client.auth.continueLogin()`, after any login, sends the browser back to it.
+On a [login server](../auth/login-server.md#the-login-page)'s own login page (cookie mode): `client.auth.loginRequest()` tells which app sent the user (`{ clientId }`, or null), and `client.auth.continueLogin()`, after any login, sends the browser back to it.
 
-On its consent page, `/consent` ([login-server.md](login-server.md#apps-of-other-companies-the-consent-page)), for an app of another company: `await client.auth.consentRequest()` (`{ clientId, name, scopes }`, or null) and `client.auth.consent(true | false)`, which sends the browser on to the app. Elsewhere on the login server, `client.auth.consents()` lists the apps the user allowed and `client.auth.withdrawConsent(clientId)` takes access back. In the app, after a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', message }` (null when the last login didn't fail).
+On its consent page, `/consent` ([login-server.md](../auth/login-server.md#apps-of-other-companies-the-consent-page)), for an app of another company: `await client.auth.consentRequest()` (`{ clientId, name, scopes }`, or null) and `client.auth.consent(true | false)`, which sends the browser on to the app. Elsewhere on the login server, `client.auth.consents()` lists the apps the user allowed and `client.auth.withdrawConsent(clientId)` takes access back. In the app, after a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', message }` (null when the last login didn't fail).
 
 ## Typed functions
 
@@ -101,11 +101,11 @@ const projects = await client.rpc('list_my_projects'); // Project[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
 ```
 
-In a Unobase project the map is **generated from the database**, with the row types: `unobase api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
+In a Unobase project the map is **generated from the database**, with the row types: `unobase api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](../database/openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
 
 ## Typed custom endpoints
 
-A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
+A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
 
 ```ts
 const client = createClient<DemoFunctions, DemoEndpoints>();
@@ -120,7 +120,7 @@ client.post('/custom/notes', { text: 1 }); // ✗ compile error, when the spec s
 
 ## Realtime
 
-`client.realtime` receives the events published from SQL, as they happen, over one Server-Sent Events stream (see [realtime.md](realtime.md)):
+`client.realtime` receives the events published from SQL, as they happen, over one Server-Sent Events stream (see [realtime.md](../features/realtime.md)):
 
 ```ts
 const stop = client.realtime.on('user', 'project_created', ({ payload }) => reload());

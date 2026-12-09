@@ -17,11 +17,11 @@ See also: [architecture.md](architecture.md)
 | Component | Real or replaced | Development | Tests (local) | CI |
 |---|---|---|---|---|
 | **PostgreSQL** | Real — same version as production | Docker | Docker | Docker |
-| **Migrations** | Real Flyway (`flyway/flyway` image), run before the backend — see [migrations.md](migrations.md) | Docker (`migrate` service) | Docker | Docker |
+| **Migrations** | Real Flyway (`flyway/flyway` image), run before the backend — see [migrations.md](../database/migrations.md) | Docker (`migrate` service) | Docker | Docker |
 | **`backend`** | Real | Local (hot reload) | Local | CI runner (Node) |
 | **`frontend`** | Real | Local (hot reload) | Local | CI runner (the build, served by `tools/serve-frontend.ts`) |
 | **Storage** | Local disk, or **RustFS** (real S3-compatible server) to test the S3 path | Local disk | Local disk or Docker (RustFS) | Docker (RustFS) — both are tested |
-| **Email** | **Mailpit** (catches emails, [email.md](email.md)) | Docker | Docker | Docker |
+| **Email** | **Mailpit** (catches emails, [email.md](../features/email.md)) | Docker | Docker | Docker |
 | **Browser for E2E** | Real browser, driven by **Playwright** | — | Local | CI runner |
 | **External services** *(later, e.g. payments)* | Mocked — the only exception | Mock | Mock | Mock |
 
@@ -36,9 +36,9 @@ Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · Mailpit
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`). After changing a SQL file, run `unobase migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](admin.md)). When a function changes, also run `unobase api-types` to update the frontend's TypeScript types (CI checks they are up to date).
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`). After changing a SQL file, run `unobase migrate`. The backend doesn't need a restart, and it refuses to start while a migration is pending. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](../database/openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](../features/admin.md)). When a function changes, also run `unobase api-types` to update the frontend's TypeScript types (CI checks they are up to date).
 
-**No Docker for the apps, for now:** no Dockerfiles, no full Docker mode. CI runs the same way: the services in Docker, the backend with Node (`tools/start-backend.sh`, the project's `.env`) and the built frontend (`tools/serve-frontend.ts`, which writes `config.json` and, for the demo, forwards the API paths like the dev server). Images come back with deployment ([deployment.md](deployment.md)).
+**No Docker for the apps, for now:** no Dockerfiles, no full Docker mode. CI runs the same way: the services in Docker, the backend with Node (`tools/start-backend.sh`, the project's `.env`) and the built frontend (`tools/serve-frontend.ts`, which writes `config.json` and, for the demo, forwards the API paths like the dev server). Images come back with deployment ([deployment.md](../deploy/README.md)).
 
 ## Docker
 
@@ -70,7 +70,7 @@ Any Docker Compose command runs through `unobase compose` (`unobase compose logs
 | Command | Starts | Mode |
 |---|---|---|
 | `unobase up` | PostgreSQL, then `migrate`, RustFS, Mailpit | Dev mode |
-| `unobase compose --profile keycloak up -d` | Keycloak, with the project's realms (`unobase/keycloak/`), on its port `…07`: a login provider or a login server to try ([social-login.md](social-login.md#the-demo)) | Optional; on in CI's demo E2E jobs |
+| `unobase compose --profile keycloak up -d` | Keycloak, with the project's realms (`unobase/keycloak/`), on its port `…07`: a login provider or a login server to try ([social-login.md](../auth/social-login.md#the-demo)) | Optional; on in CI's demo E2E jobs |
 
 ## Where tests run
 
@@ -80,7 +80,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 |---|---|
 | **TypeScript** | Builds the client (`framework/packages/client`) and typechecks it and the tests |
 | **Backend** | Typechecks the backend packages (`framework/packages/core`, the pieces and the framework adapters), runs their unit tests, then their integration tests, one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the backend computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some pieces, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
-| **E2E** (×2) | Starts the services (`unobase up`), the backend and the built frontend on the runner, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
+| **E2E** (×2) | Starts the services (`unobase up`), the backend and the built frontend on the runner, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](../database/openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
 | **E2E (external mode)** | The demo in external mode, Keycloak as its login server, and a second frontend: login, single sign-on, logout |
 | **E2E (company apps)** | `projects/accounts` (the login server) and `projects/shop` (external mode), each with its own services, their backends and frontends on the runner; then `projects/company-e2e`: the user's journey across both ([limits.md](limits.md)) |
 
@@ -96,7 +96,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 ## Test data
 
-- The database is migrated by the `migrate` step (see [migrations.md](migrations.md)) and **reused across runs** — no reset by default.
+- The database is migrated by the `migrate` step (see [migrations.md](../database/migrations.md)) and **reused across runs** — no reset by default.
 - **Backend integration tests** (Testcontainers) start PostgreSQL, then a Flyway container with the project's `unobase/db/` folder, then the app: the same Flyway image and settings as Compose.
 - **Reset is optional**, if the developer wants a clean database: `unobase db-reset` (deletes the Docker volumes), then `unobase up`.
 - Each test **creates its own data** (e.g. a unique user `test-<random>@example.com`) and reads only that data.

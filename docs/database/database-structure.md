@@ -2,15 +2,15 @@
 
 > Status: built: the folders, the schema rule and its checks.
 
-See also: [architecture.md](architecture.md) · [backend.md](backend.md)
+See also: [architecture.md](../contributing/architecture.md) · [backend.md](../get-started/backend.md)
 
 All database code is SQL, versioned in Git, and applied by **Flyway**.
 Business logic lives in **PostgreSQL functions**, kept separate from the table schema.
-Only `backend` connects to the database (see [Access rule](architecture.md#access-rule)).
+Only `backend` connects to the database (see [Access rule](../contributing/architecture.md#access-rule)).
 
 ## Folder layout
 
-Each project's database code lives in a `unobase/db/` folder inside the project (see [Project structure](architecture.md#project-structure)).
+Each project's database code lives in a `unobase/db/` folder inside the project (see [Project structure](../contributing/architecture.md#project-structure)).
 
 ```text
 projects/
@@ -56,7 +56,7 @@ projects/
 | `local/` | local development | Dev fixtures |
 | `staging/` | staging | QA / test data |
 | `production/` | production | Essential production defaults |
-| `<your own>/` | that environment | Any other environment of the project (`qa/`, `demo/`…): [configuration.md](configuration.md#dev-mode-and-environment) |
+| `<your own>/` | that environment | Any other environment of the project (`qa/`, `demo/`…): [configuration.md](../get-started/configuration.md#dev-mode-and-environment) |
 
 - Each migration run loads `shared/`, then the folder matching the active environment (`UB_ENV`).
 - Seeds are repeatable, so they re-run when changed and must be safe to run more than once.
@@ -75,11 +75,11 @@ projects/
 |---|---|---|---|
 | `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
 | `protected` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
-| `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](authentication.md)) | The framework | **Never** directly |
-| `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](storage.md)) | The framework | **Never** directly |
-| `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
-| `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](jobs.md)) | The framework | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
-| `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](email.md)) | The framework | **Never** directly (SQL sends through `ub_email.send()`) |
+| `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](../auth/authentication.md)) | The framework | **Never** directly |
+| `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](../features/storage.md)) | The framework | **Never** directly |
+| `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](../features/realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
+| `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](../features/jobs.md)) | The framework | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
+| `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](../features/email.md)) | The framework | **Never** directly (SQL sends through `ub_email.send()`) |
 | `ub_flyway` | The history table of the framework's SQL, `schema_history` (see [migrations.md](migrations.md#the-frameworks-sql)) | The framework | **Never** |
 | *any other* | The developer may create more schemas (e.g. `billing`, `catalog`, even `jobs`) to organize a bigger project: every name without the `ub_` prefix is the project's | The developer | **Never** directly |
 
@@ -187,7 +187,7 @@ seeds/shared/R__3_010_countries.sql
 seeds/local/R__4_010_demo_users.sql
 ```
 
-`unobase new migration|function|policy|seed <name>` creates the file with the next number ([cli.md](cli.md)).
+`unobase new migration|function|policy|seed <name>` creates the file with the next number ([cli.md](../get-started/cli.md)).
 
 Notes:
 

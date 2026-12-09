@@ -11,7 +11,7 @@ The backend's authentication moves to **[Better Auth](https://better-auth.com)**
 **Why:** these features are security-sensitive and large; written ourselves, they would take months. Better Auth is maintained by a team that does only auth.
 
 **What stays Unobase's:**
-- The database: Better Auth's tables live in `ub_auth`, created by **our** framework migrations ([migrations.md](migrations.md#the-frameworks-sql)), with UUID ids; project tables keep referencing `ub_auth.users (id)`.
+- The database: Better Auth's tables live in `ub_auth`, created by **our** framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), with UUID ids; project tables keep referencing `ub_auth.users (id)`.
 - The request flow: the session gives the user, the backend sets `authenticated` and `app.user_id`, RLS does the rest ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub_auth.user_id()`, `email_verified()`, roles and `has_role()` are unchanged.
 - Emails: Better Auth's email callbacks go through `ub_email.send` and the `protected.auth_email` hook ([authentication.md](authentication.md#email-texts)).
 - The API the client sees today, for what exists today (see [Endpoints](#endpoints)).
@@ -39,14 +39,14 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 - **UUIDs:** Better Auth's id generator set to `crypto.randomUUID()`, so ids are `uuid` like today and foreign keys don't change.
 - **Passwords:** Better Auth's `password.hash` and `password.verify` left at Better Auth's default (scrypt). Nothing is released, so no stored hash has to keep working.
 - **The schema is ours, checked against Better Auth's:** an integration test asks Better Auth which tables and columns it expects (its migration planner, without applying anything) and fails if our database differs. Upgrading the version we test with is then: bump it, run the test, change the framework migrations for what changed (in place before 1.0, a new migration after).
-- **Better Auth's version is the builder's** (decided 2026-12-07): `@unobase/auth` takes it as a peer dependency, `>=1.7.29` (the version tested), and the builder's backend lists it in its `package.json` ([backend.md](backend.md#versions)). The builder applies a security fix without waiting for us. A newer minor version may expect tables our migrations don't have yet: the version tested is the one in the repository's lockfile, and the schema test above runs with it.
-- **No data to move:** the framework is not released, so the auth migrations (`V1__create_auth.sql`, `V7__auth_email_verification.sql`) are **rewritten in place** to Better Auth's tables, not followed by a migration that converts them. The demo's database is recreated (`unobase db-reset`). Until 1.0, every change is made in place the same way; from 1.0 on, changes are new migrations ([migrations.md](migrations.md#the-frameworks-sql)).
+- **Better Auth's version is the builder's** (decided 2026-12-07): `@unobase/auth` takes it as a peer dependency, `>=1.7.29` (the version tested), and the builder's backend lists it in its `package.json` ([backend.md](../get-started/backend.md#versions)). The builder applies a security fix without waiting for us. A newer minor version may expect tables our migrations don't have yet: the version tested is the one in the repository's lockfile, and the schema test above runs with it.
+- **No data to move:** the framework is not released, so the auth migrations (`V1__create_auth.sql`, `V7__auth_email_verification.sql`) are **rewritten in place** to Better Auth's tables, not followed by a migration that converts them. The demo's database is recreated (`unobase db-reset`). Until 1.0, every change is made in place the same way; from 1.0 on, changes are new migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)).
 
 ## Sessions and requests
 
 - **Browsers:** Better Auth's session cookie (httpOnly, signed with `auth.secret`). **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>`, as today's token mode.
 - **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as today. Better Auth's short cookie cache avoids a database read on most requests.
-- **Realtime:** the same check when a stream or socket opens, and the `{"type": "auth"}` message for token clients ([realtime.md](realtime.md)).
+- **Realtime:** the same check when a stream or socket opens, and the `{"type": "auth"}` message for token clients ([realtime.md](../features/realtime.md)).
 - **CORS and cookies:** Better Auth's trusted origins = `app-url` and `cors-origins`; cookie attributes follow today's settings (`auth.cookie-secure`, `SameSite`).
 
 ## Endpoints
@@ -56,11 +56,11 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 | `POST /auth/signup`, `/auth/login`, `/auth/logout`, `GET /auth/me`, `POST /auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` | **Today's endpoints, kept** with the same requests and answers, implemented by calling Better Auth on the server (`auth.api.signInEmail(…)`, …). The client and the E2E tests keep one API |
 | `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …; later `/auth/email-otp/…`, `/auth/passkey/…`, …) | **New features**, served by Better Auth directly (its handler, after ours). Only the paths a step turns on are served (`SOCIAL_PATHS` in `framework/packages/auth/src/better-auth.ts`); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
 
-The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours appear in the API document ([openapi.md](openapi.md)); Better Auth's are described in the pages of their step ([social-login.md](social-login.md#endpoints)).
+The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours appear in the API document ([openapi.md](../database/openapi.md)); Better Auth's are described in the pages of their step ([social-login.md](social-login.md#endpoints)).
 
 ## Emails
 
-Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](email.md)), and the project's `protected.auth_email` hook changes its text. The links point at the frontend's pages (`app-url`), as today.
+Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job like today ([email.md](../features/email.md)), and the project's `protected.auth_email` hook changes its text. The links point at the frontend's pages (`app-url`), as today.
 
 ## Plugins, in build order
 
