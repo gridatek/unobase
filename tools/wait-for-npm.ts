@@ -30,7 +30,9 @@ export async function waitForPackages(
 ): Promise<string[]> {
   let pending = names.map((name) => ({ spec: `@unobase/${name}@${version}`, problem: '' }));
   for (let attempt = 1; ; attempt++) {
-    for (const p of pending) p.problem = (await options.problem(p.spec, tag)) ?? '';
+    // All at once: a round takes about a second, so 30 attempts are 15 minutes.
+    const answers = await Promise.all(pending.map((p) => options.problem(p.spec, tag)));
+    pending.forEach((p, i) => (p.problem = answers[i] ?? ''));
     pending = pending.filter((p) => p.problem !== '');
     const missing = pending.map((p) => `${p.spec}: ${p.problem}`);
     if (missing.length === 0 || attempt === options.attempts) return missing;
