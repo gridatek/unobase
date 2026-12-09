@@ -68,7 +68,26 @@ npx nx g @unobase/nx:project apps/shop/unobase   # from the root: apps/shop/unob
 npx nx run shop-unobase:up
 ```
 
-**`nx g @unobase/nx:project [<folder>]`** runs `unobase init <folder>` from the workspace's root: the folder as `unobase init` takes it, `unobase` by default (the root is the project then), its last part the Unobase folder's name (`apps/shop/unobase`, or `apps/shop/database`), its parent the project folder (made if missing); the same files, written by the `unobase` command, with its options (`--name`, `--base-port`). A project has one Unobase folder: one with a `unobase.yaml` already, whatever its name, is refused. It registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` does the same.
+**`nx g @unobase/nx:project [<folder>]`** makes the Unobase folder with `unobase init`, in the folder you run it in. Its last part is the Unobase folder's name, its parent the project folder (made if missing); the same files and messages, written by the `unobase` command, with its options (`--name`, `--base-port`).
+
+Each command reads the path the way its ecosystem does:
+
+| Command | Follows | The path is read from |
+|---|---|---|
+| `unobase init [<folder>]` | `npm init`, `git init` | the folder you're in, always |
+| `nx g @unobase/nx:project [<folder>]` | Nx's own generators (`@nx/js:library`, `@nx/angular:library`…) | the folder you're in, **unless the path starts with that folder** (counted from the workspace root): then from the root |
+
+So in `apps/`:
+
+| You type | `unobase init …` makes | `nx g @unobase/nx:project …` makes |
+|---|---|---|
+| nothing | `apps/unobase/` | `apps/unobase/` |
+| `shop/unobase` | `apps/shop/unobase/` | `apps/shop/unobase/` |
+| `apps/shop/unobase` | `apps/apps/shop/unobase/` | `apps/shop/unobase/` (starts with `apps/`: from the root) |
+
+From the workspace root the two are the same: `apps/shop/unobase` is `apps/shop/unobase/`.
+
+A project has one Unobase folder: one with a `unobase.yaml` already, whatever its name, is refused. The generator registers the plugin and adds `@unobase/cli` first when they are missing, so it works without `nx add`. `cd apps/shop && npx unobase init` makes the same folder.
 
 | Target | Runs, in the project's folder (the one above `unobase/`) |
 |---|---|
