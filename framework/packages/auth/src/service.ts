@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 
 import {
   ApiError,
@@ -103,6 +103,8 @@ export class AuthService implements Sessions {
   readonly #auth: BetterAuth;
   readonly #requireVerifiedEmail: boolean;
   readonly #appUrl: string;
+  /** The login server's issuer, as in its tokens and discovery document: the backend's URL + /auth. */
+  readonly #issuer: string;
   readonly #emailLogin: boolean;
   readonly #twoFactor: boolean;
   readonly #logoutListeners: ((key: string) => void)[] = [];
@@ -111,6 +113,7 @@ export class AuthService implements Sessions {
     this.#db = db;
     this.#requireVerifiedEmail = config.auth.requireVerifiedEmail;
     this.#appUrl = config.appUrl;
+    this.#issuer = `${config.backendUrl}/auth`;
     this.#emailLogin = config.auth.emailLogin;
     this.#twoFactor = config.auth.twoFactor !== null;
     this.#auth = createBetterAuth(db.sql, config, {
@@ -619,20 +622,61 @@ export class AuthService implements Sessions {
 
   /**
    * The login server: takes back what the user allowed an app. It must ask again at the next login, and its refresh
-   * tokens stop working; its access tokens end within 5 minutes.
+   * tokens stop working. An app with a back-channel logout URI is told at once (a logout token naming the user: its
+   * tokens for them are refused from now on); without one, its access tokens end with their lifetime (5 minutes, or its
+   * API's access_token_seconds, ub_auth.register_client).
    */
   async withdrawConsent(userId: string, clientId: string): Promise<void> {
     const found = await this.#db.asSystem(async (sql) => {
       const deleted = await sql`
         DELETE FROM ub_auth.oauth_consents WHERE user_id = ${userId} AND client_id = ${clientId} RETURNING id`;
-      if (deleted.length === 0) return false;
+      if (deleted.length === 0) return null;
       await sql`
         UPDATE ub_auth.oauth_refresh_tokens SET revoked = now()
         WHERE user_id = ${userId} AND client_id = ${clientId} AND revoked IS NULL`;
-      return true;
+      const [client] = await sql<{ uri: string | null }[]>`
+        SELECT backchannel_logout_uri AS uri FROM ub_auth.oauth_clients WHERE client_id = ${clientId} AND NOT disabled`;
+      return { backchannel: client?.uri ?? null };
     });
     if (!found) {
       throw ApiError.notFound('This app has no access to your account');
+    }
+    if (found.backchannel) await this.#backchannelLogout(found.backchannel, clientId, userId);
+  }
+
+  /**
+   * A back-channel logout token for one app (OIDC Back-Channel Logout 1.0), naming the user rather than a session:
+   * signed with the login server's key, as Better Auth's at the end of a session, posted once (5 seconds at most). A
+   * failure is logged, never the user's: their access is taken back here either way.
+   */
+  async #backchannelLogout(uri: string, clientId: string, userId: string): Promise<void> {
+    const iat = Math.floor(Date.now() / 1000);
+    try {
+      const { token } = await this.#auth.api.signJWT({
+        body: {
+          payload: {
+            iss: this.#issuer,
+            aud: clientId,
+            sub: userId,
+            iat,
+            exp: iat + 120,
+            jti: randomUUID(),
+            events: { 'http://schemas.openid.net/event/backchannel-logout': {} },
+          },
+        },
+      });
+      const response = await fetch(uri, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({ logout_token: token }),
+        signal: AbortSignal.timeout(5000),
+        redirect: 'manual',
+      });
+      if (response.status !== 200 && response.status !== 204) {
+        console.warn(`Unobase: back-channel logout to ${clientId} (access taken back) answered ${response.status}`);
+      }
+    } catch (e) {
+      console.warn(`Unobase: back-channel logout to ${clientId} (access taken back) failed: ${(e as Error).message}`);
     }
   }
 

@@ -40,7 +40,7 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 
 | Token | |
 |---|---|
-| Access token | A JWT signed RS256, **5 minutes**, made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `sid` (its session there), `email`, `email_verified`, `name`, `roles` (the user's roles [in that app](#roles-per-app)) |
+| Access token | A JWT signed RS256, **5 minutes** (less with its API's `access_token_seconds`), made for the app's API (`aud`). Claims: `sub` (the user's id at the login app), `sid` (its session there), `email`, `email_verified`, `name`, `roles` (the user's roles [in that app](#roles-per-app)) |
 | ID token | For the app's frontend (logging out with it) |
 | Refresh token | With the `offline_access` scope, stored hashed. **Gone with the login app's session**: logging out there, by any way, logs the user out of every app at its next refresh |
 
@@ -62,7 +62,8 @@ SELECT ub_auth.register_client(
     'https://shop.example.com/api',          -- its API, an absolute URI: auth.external.audience in the shop app
     trusted => true,                         -- the company's own app (the default): no consent page
     backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout', -- told at once of a logout
-    app => NULL                              -- whose roles its tokens carry: its own (the default), or an app's
+    app => NULL,                             -- whose roles its tokens carry: its own (the default), or an app's
+    access_token_seconds => NULL             -- its API's tokens: 10 to 300 seconds (null: as they are, 5 minutes at first)
 );
 SELECT ub_auth.disable_client('shop');      -- no more logins; its refresh tokens stop working
 ```
@@ -71,6 +72,7 @@ SELECT ub_auth.disable_client('shop');      -- no more logins; its refresh token
 - **`trusted`** (default `true`): the company's own app, which logs users in without asking. `false` for an app of another company: [the consent page](#apps-of-other-companies-the-consent-page).
 - **`backchannel_logout_uri`** (default none): the app's backend's `/auth/backchannel-logout`, to [cut its tokens at once](#logging-out) when a session ends. Without it, an app keeps a logged-out user until the token expires (5 minutes at most).
 - **`app`** (default: its own client id): another client of an app carries that app's roles, such as its admin page with a client of its own (`app => 'shop'`, [admin.md](../features/admin.md)); the app is registered first.
+- **`access_token_seconds`** (default: as they are, 5 minutes at first): how long the access tokens for its API (`audience`) last, 10 to 300 seconds. For an app without a back-channel logout, which keeps a logged-out user, or one whose access was taken back, until the token expires: a shorter time, such as 60. The API's, so shared by the clients of one app.
 - Running it again updates the app.
 - Redirect URIs are exact. Plain `http:` only on `localhost`, and only in dev mode or `UB_ENV=local`.
 
@@ -104,7 +106,7 @@ An app registered with `trusted => false` (a partner's site with "Log in with Yo
 
 3. Allowed: remembered (`ub_auth.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', … }`.
 
-The user's list of these apps, and taking access back: `client.auth.consents()` (`GET /auth/consents`) and `client.auth.withdrawConsent(clientId)` (`DELETE /auth/consents/{clientId}`). Withdrawn, the app asks again at the next login, and its refresh tokens stop working; its access tokens end within 5 minutes. The company's own apps (trusted) aren't on the list: the user never chose them.
+The user's list of these apps, and taking access back: `client.auth.consents()` (`GET /auth/consents`) and `client.auth.withdrawConsent(clientId)` (`DELETE /auth/consents/{clientId}`). Withdrawn, the app asks again at the next login, and its refresh tokens stop working. An app with a back-channel logout URI is told at once: a logout token naming the user, whose tokens it refuses from then on ([logging out](#logging-out)). Any other app keeps its access token until it expires: 5 minutes, or its API's `access_token_seconds`. The company's own apps (trusted) aren't on the list: the user never chose them.
 
 The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). Its tokens carry the roles given in it, usually none.
 
@@ -113,7 +115,7 @@ The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline
 The app's client opens `/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Logging out on the login app's own page does the same. Every app is logged out:
 
 - **An app with a back-channel logout URI: at once.** The login app sends its backend a logout token (a JWT it signs, OpenID Connect Back-Channel Logout) naming the session; the backend refuses that session's tokens from then on, and closes its realtime streams and sockets ([external-auth.md](external-auth.md#logging-out)).
-- **Any other app:** at its next refresh, or on its next page load; a token already issued works until it expires (5 minutes at most).
+- **Any other app:** at its next refresh, or on its next page load; a token already issued works until it expires (5 minutes at most, or its API's `access_token_seconds`).
 
 Limits:
 

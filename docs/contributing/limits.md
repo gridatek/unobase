@@ -55,13 +55,6 @@ A presence member carries its user id, checked by the backend, and a state the p
 - **The helpdesk:** the state is only a label; nothing relies on it. Who wrote a message comes from SQL (`from_agent`, set by `reply`).
 - **Fix:** the backend adds checked facts to each member (its roles, as `ub_auth.roles()` gives them), or a hook such as `protected.realtime_presence_state(channel, state)`, run as the user, that may change or refuse the state.
 
-### Taking an app's access back doesn't end its open session
-
-Withdrawn on the account page, the partner's open tab kept working: its access token stays valid until it expires (5 minutes). Its refresh token stops working, so a reload logs it out. The same after logging out on accounts: the partner has no back-channel logout (another company's app may not offer one), and keeps its access token until it expires.
-
-- **The partner:** nothing to do; documented in its README ([login-server.md](../auth/login-server.md#apps-of-other-companies-the-consent-page) says "within 5 minutes").
-- **Fix:** send the app a back-channel logout for the user's sessions when access is withdrawn (when it has one); a shorter access token lifetime per app (`register_client`), for apps without one.
-
 ### The login server's limits count per address
 
 Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.

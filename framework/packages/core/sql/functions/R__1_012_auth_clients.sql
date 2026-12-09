@@ -12,10 +12,14 @@
 -- are asked once, on the consent page, whether it may have their name and email address.
 -- backchannel_logout_uri: where the app's backend hears at once that a user's session ended here (its
 -- /auth/backchannel-logout); null: the app notices when its token expires (5 minutes at most).
+-- access_token_seconds: how long its access tokens last, 10 to 300 (the default, 5 minutes); null: as they are. Its
+-- API's, the audience's: shared by the clients of one app. For an app without a back-channel logout, which keeps a
+-- user's token until it expires: a shorter time, after a logout or access taken back.
 -- app: the app whose roles its tokens carry; null: its own (client_id). Another client of an app, such as its admin page
 -- with a client of its own (docs/features/admin.md): app => 'shop', registered first.
 DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text);
 DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text, boolean, text);
+DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text, boolean, text, text);
 CREATE OR REPLACE FUNCTION ub_auth.register_client(
     client_id text,
     name text,
@@ -24,7 +28,8 @@ CREATE OR REPLACE FUNCTION ub_auth.register_client(
     audience text,
     trusted boolean DEFAULT true,
     backchannel_logout_uri text DEFAULT NULL,
-    app text DEFAULT NULL
+    app text DEFAULT NULL,
+    access_token_seconds integer DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -42,6 +47,12 @@ BEGIN
     IF audience IS NULL OR audience !~ '^[A-Za-z][A-Za-z0-9+.-]*:[^#\s]+$' THEN
         RAISE EXCEPTION 'The client %''s audience (the API its tokens are for) must be an absolute URI, such as '
                         'https://shop.example.com/api, got: %', client_id, audience
+            USING ERRCODE = '22023';
+    END IF;
+
+    -- Under the login server's own 5 minutes (LOGIN_SERVER_ACCESS_TOKEN_SECONDS): a token can't last longer.
+    IF access_token_seconds IS NOT NULL AND access_token_seconds NOT BETWEEN 10 AND 300 THEN
+        RAISE EXCEPTION 'The client %''s access_token_seconds is from 10 to 300, got: %', client_id, access_token_seconds
             USING ERRCODE = '22023';
     END IF;
 
@@ -82,6 +93,9 @@ BEGIN
     INSERT INTO ub_auth.oauth_resources (identifier, name)
     VALUES (audience, audience)
     ON CONFLICT (identifier) DO NOTHING;
+    IF access_token_seconds IS NOT NULL THEN
+        UPDATE ub_auth.oauth_resources SET access_token_ttl = access_token_seconds WHERE identifier = audience;
+    END IF;
 
     DELETE FROM ub_auth.oauth_client_resources r
     WHERE r.client_id = register_client.client_id AND r.resource_id <> audience;
