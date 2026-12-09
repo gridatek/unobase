@@ -99,6 +99,7 @@
     "@angular/router": "~22.3.0",
     "@angular/ssr": "~22.3.0",
     "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@semantic-components/styles": "^0.82.0",
     "@semantic-components/ui": "^0.82.0",
     "@semantic-icons/lucide-icons": "^0.60.0",

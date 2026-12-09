@@ -4,6 +4,6 @@ export const appRoutes: Route[] = [
   {
     path: '',
     title: 'Unobase: build apps faster on PostgreSQL',
-    loadComponent: () => import('./pages/home-page').then((m) => m.HomePage),
+    loadComponent: () => import('./pages/home/home-page').then((m) => m.HomePage),
   },
 ];
