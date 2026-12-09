@@ -86,6 +86,9 @@ jobs:
       - name: Released framework migrations are unchanged (docs/database/migrations.md)
         run: node tools/check-framework-migrations.ts
 
+      - name: The release scripts' tests (tools/)
+        run: node --test "tools/*.test.ts"
+
       - name: Typecheck, unit tests
         run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend cli nx-plugin --output-style=static
         env:
