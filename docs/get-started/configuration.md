@@ -178,6 +178,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
+| `admin-frontend.url` |  | The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin. |
+| `admin-frontend.config-dir` |  | Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own. |
+| `admin-frontend.auth-client-id` |  | External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId. |
 | `admin-backend.url` | When admin-backend.port is written | The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. |
 | `admin-backend.port` | When admin-backend.url is written | The port the admin backend listens on (admin-backend.url is its public address). From 0 to 65535. |
 | `admin-backend.config-dir` |  | Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin). |

@@ -21,9 +21,16 @@ const FIELDS = {
 
 /**
  * Writes the environment's config.json; returns its path. Only the `${…}` of what it writes are read from `env`: the
- * backend's secrets aren't needed here.
+ * backend's secrets aren't needed here. `admin` (`--admin`): the admin page's, when it is hosted on its own
+ * (docs/features/admin.md), in admin-frontend.config-dir: its API the admin backend's (admin-backend.url), else the
+ * backend's (its admin piece); its own client at the login server, admin-frontend.auth-client-id.
  */
-export function frontendConfig(project: Project, name = 'local', env: NodeJS.ProcessEnv = process.env): string {
+export function frontendConfig(
+  project: Project,
+  name = 'local',
+  env: NodeJS.ProcessEnv = process.env,
+  admin = false,
+): string {
   let variables: Record<string, string>;
   try {
     variables = environmentSettings(project.config, name, null);
@@ -31,11 +38,15 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
     throw cliError(e);
   }
   const place = environmentPlace(project.config, name, (written) => inFolder(project, written));
-  const dir = variables['frontend.config-dir'];
-  if (!dir) {
+  const dirKey = admin ? 'admin-frontend.config-dir' : 'frontend.config-dir';
+  if (!variables[dirKey]) {
     throw new CliError(
-      `frontend.config-dir is not set for ${name}: where the frontend's config.json goes, from the Unobase folder. ` +
-        `In ${place}:\n  frontend:\n    config-dir: ../frontend/public`,
+      admin
+        ? `admin-frontend.config-dir is not set for ${name}: where the admin page's config.json goes, when it is hosted ` +
+            `on its own. In ${place}:\n  admin-frontend:\n    config-dir: ../admin-page\n` +
+            'Without it, the admin page is at its backend (/admin/), which serves its config.json.'
+        : `frontend.config-dir is not set for ${name}: where the frontend's config.json goes, from the Unobase folder. ` +
+            `In ${place}:\n  frontend:\n    config-dir: ../frontend/public`,
     );
   }
   const problems: string[] = [];
@@ -44,15 +55,23 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
     for (const ref of resolved.missing) problems.push(`${variable}: \${${ref}} is not set (${place})`);
     return resolved.value;
   };
-  const config = {
-    backendUrl: value(FIELDS.backendUrl),
-    storageUrl: value(FIELDS.storageUrl),
-    // External mode: a frontend's own client at the login server. Empty: the backend's (GET /auth/config), never copied
-    // here, so it can't go stale.
-    authClientId: value('frontend.auth-client-id'),
-    devMode: devMode(env, problems),
-  };
-  const out = resolve(project.unobase, value('frontend.config-dir'), 'config.json');
+  const config = admin
+    ? {
+        // The admin apart (admin-backend), else in the backend.
+        backendUrl: value(variables['admin-backend.url'] ? 'admin-backend.url' : FIELDS.backendUrl),
+        storageUrl: '',
+        authClientId: value('admin-frontend.auth-client-id'),
+        devMode: devMode(env, problems),
+      }
+    : {
+        backendUrl: value(FIELDS.backendUrl),
+        storageUrl: value(FIELDS.storageUrl),
+        // External mode: a frontend's own client at the login server. Empty: the backend's (GET /auth/config), never
+        // copied here, so it can't go stale.
+        authClientId: value('frontend.auth-client-id'),
+        devMode: devMode(env, problems),
+      };
+  const out = resolve(project.unobase, value(dirKey), 'config.json');
   if (problems.length > 0) throw new CliError(problems.join('\n'));
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(config, null, 2) + '\n');

@@ -20,7 +20,7 @@ export function admin(options: AdminPieceOptions = {}): Piece {
     routes({ app, config, db }) {
       adminRoutes(app, { db, project: config.db.name, devMode: config.devMode, environment: config.environment });
       const page = options.page === false ? null : readPage();
-      if (page) pageRoutes(app, page);
+      if (page) pageRoutes(app, page, { authClientId: config.adminFrontend.authClientId });
     },
   };
 }

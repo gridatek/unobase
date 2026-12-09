@@ -24,6 +24,7 @@ const CLI_KEYS = new Set([
   'frontend.config-dir',
   'frontend.auth-client-id',
   'backend.config-dir',
+  'admin-frontend.config-dir',
   'admin-backend.url',
   'admin-backend.port',
   'admin-backend.config-dir',

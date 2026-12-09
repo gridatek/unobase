@@ -75,6 +75,21 @@
         },
         "development": {
           "buildTarget": "admin-frontend:build:development"
+        },
+        "demo": {
+          "buildTarget": "admin-frontend:build:development"
+        },
+        "shop": {
+          "buildTarget": "admin-frontend:build:development"
+        },
+        "helpdesk": {
+          "buildTarget": "admin-frontend:build:development"
+        },
+        "partner": {
+          "buildTarget": "admin-frontend:build:development"
+        },
+        "accounts": {
+          "buildTarget": "admin-frontend:build:development"
         }
       }
     }

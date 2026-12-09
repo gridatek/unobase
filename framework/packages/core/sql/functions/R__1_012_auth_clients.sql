@@ -12,7 +12,10 @@
 -- are asked once, on the consent page, whether it may have their name and email address.
 -- backchannel_logout_uri: where the app's backend hears at once that a user's session ended here (its
 -- /auth/backchannel-logout); null: the app notices when its token expires (5 minutes at most).
+-- app: the app whose roles its tokens carry; null: its own (client_id). Another client of an app, such as its admin page
+-- with a client of its own (docs/features/admin.md): app => 'shop', registered first.
 DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text);
+DROP FUNCTION IF EXISTS ub_auth.register_client(text, text, text[], text[], text, boolean, text);
 CREATE OR REPLACE FUNCTION ub_auth.register_client(
     client_id text,
     name text,
@@ -20,7 +23,8 @@ CREATE OR REPLACE FUNCTION ub_auth.register_client(
     post_logout_redirect_uris text[],
     audience text,
     trusted boolean DEFAULT true,
-    backchannel_logout_uri text DEFAULT NULL
+    backchannel_logout_uri text DEFAULT NULL,
+    app text DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -47,7 +51,11 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
-    -- metadata.app: the client id, for the roles its tokens carry (Better Auth gives the claims only the metadata).
+    IF app IS NOT NULL AND app <> client_id THEN
+        PERFORM ub_auth.assert_app(app);
+    END IF;
+
+    -- metadata.app: whose roles its tokens carry, the client id or its app (Better Auth gives the claims only the metadata).
     INSERT INTO ub_auth.oauth_clients AS c (
         client_id, name, redirect_uris, post_logout_redirect_uris, disabled, skip_consent, enable_end_session,
         backchannel_logout_uri, backchannel_logout_session_required, token_endpoint_auth_method, application_type,
@@ -57,7 +65,8 @@ BEGIN
         to_jsonb(coalesce(post_logout_redirect_uris, ARRAY[]::text[])), false, coalesce(trusted, true), true,
         register_client.backchannel_logout_uri, register_client.backchannel_logout_uri IS NOT NULL,
         'none', 'web', '["authorization_code", "refresh_token"]', '["code"]', true,
-        '["openid", "profile", "email", "offline_access"]', jsonb_build_object('app', register_client.client_id)
+        '["openid", "profile", "email", "offline_access"]',
+        jsonb_build_object('app', coalesce(register_client.app, register_client.client_id))
     )
     ON CONFLICT ON CONSTRAINT oauth_clients_client_id_key DO UPDATE SET
         name = excluded.name,

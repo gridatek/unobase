@@ -16,6 +16,9 @@ backend:
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 # The admin apart from the backend (docs/features/admin.md): a backend of the project's own, with the admin piece
 # (../admin-backend); unobase backend-config --admin writes its config.yaml there.
+# Its page logs in at accounts with a client of its own (registered there with app => 'partner': the partner's roles).
+admin-frontend:
+  auth-client-id: partner-admin
 admin-backend:
   url: https://admin.partner.company.com
   port: ${PORT:3001}

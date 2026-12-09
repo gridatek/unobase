@@ -94,6 +94,17 @@ test("admin-backend-config when unobase.yaml has admin-backend.config-dir: the a
   assert.equal((await projects(['apps/blog/unobase/unobase.yaml']))['apps/blog/unobase'].targets['admin-backend-config'], undefined);
 });
 
+test("admin-frontend-config when unobase.yaml has admin-frontend.config-dir: the admin page's config.json", async () => {
+  write('apps/desk/unobase/unobase.yaml', 'project: desk\nadmin-frontend:\n  config-dir: ../admin-page\n');
+  const desk = (await projects(['apps/desk/unobase/unobase.yaml']))['apps/desk/unobase'];
+  assert.deepEqual(desk.targets['admin-frontend-config'].options, {
+    command: 'unobase frontend-config --admin',
+    cwd: 'apps/desk/unobase',
+  });
+  const renamed = await projects(['apps/desk/unobase/unobase.yaml'], { adminFrontendConfigTargetName: 'admin-page' });
+  assert.ok(renamed['apps/desk/unobase'].targets['admin-page']);
+});
+
 test('nx add runs init: the plugin registered in nx.json, once', async () => {
   const tree = createTreeWithEmptyWorkspace();
   await initGenerator(tree, { skipFormat: true });

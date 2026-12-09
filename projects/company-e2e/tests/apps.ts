@@ -16,6 +16,8 @@ export const SHOP_MAILPIT = process.env['E2E_SHOP_MAILPIT_URL'] ?? 'http://local
  * helpdesk.
  */
 export const ADMIN = 'admin@accounts.localhost';
+/** An admin of the partner (accounts' local seed): its admin page shows it the admin. */
+export const PARTNER_ADMIN_USER = 'partner.admin@accounts.localhost';
 export const PASSWORD = 'correct-horse-battery';
 
 export function uniqueEmail(): string {

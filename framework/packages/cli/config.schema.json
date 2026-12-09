@@ -47,6 +47,24 @@
         }
       }
     },
+    "admin-frontend": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin.",
+          "type": ["string", "number", "boolean"]
+        },
+        "config-dir": {
+          "description": "Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own.",
+          "type": ["string", "number", "boolean"]
+        },
+        "auth-client-id": {
+          "description": "External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId.",
+          "type": ["string", "number", "boolean"]
+        }
+      }
+    },
     "admin-backend": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -548,6 +566,24 @@
                 },
                 "config-dir": {
                   "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
+                  "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "admin-frontend": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "description": "The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "config-dir": {
+                  "description": "Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own.",
+                  "type": ["string", "number", "boolean"]
+                },
+                "auth-client-id": {
+                  "description": "External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId.",
                   "type": ["string", "number", "boolean"]
                 }
               }
@@ -1126,6 +1162,24 @@
               },
               "config-dir": {
                 "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
+                "type": ["string", "number", "boolean"]
+              }
+            }
+          },
+          "admin-frontend": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "description": "The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin.",
+                "type": ["string", "number", "boolean"]
+              },
+              "config-dir": {
+                "description": "Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own.",
+                "type": ["string", "number", "boolean"]
+              },
+              "auth-client-id": {
+                "description": "External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId.",
                 "type": ["string", "number", "boolean"]
               }
             }
