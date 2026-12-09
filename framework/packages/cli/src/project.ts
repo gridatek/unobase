@@ -4,7 +4,7 @@
  * of the folder is the builder's: backends, frontends. The commands run in the Unobase folder.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { environmentPlace } from '@unobase/core/settings';
 
@@ -87,20 +87,23 @@ function olderLayout(dir: string): string {
 }
 
 /**
- * The project whose Unobase folder is `cwd`: the folder the command runs in has the unobase.yaml, nothing is searched
- * (no folder above, no folder below). Its project folder is the one above.
- */
-/**
- * The folder the command was typed in. npx in npm workspaces runs it in the package's folder, above that one, which
- * INIT_CWD keeps: INIT_CWD when it is below the folder the command runs in; else that folder (a script that cds
- * elsewhere runs where it cds to).
+ * The folder the command is for: the one it runs in when it has the unobase.yaml (Nx, an npm script, typed in a
+ * subfolder of it). Else the one it was typed in: npx in npm workspaces runs it in the package's folder, above that
+ * one, which INIT_CWD keeps; INIT_CWD when it is below the folder the command runs in (a script that cds elsewhere
+ * runs where it cds to).
  */
 export function typedFolder(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   const here = resolve(cwd);
+  if (hasSettings(here)) return here;
   const typed = env['INIT_CWD'] ? relative(here, resolve(env['INIT_CWD'])) : '';
-  return typed && !typed.startsWith('..') && !isAbsolute(typed) ? join(here, typed) : here;
+  const below = typed && typed !== '..' && !typed.startsWith(`..${sep}`) && !isAbsolute(typed);
+  return below ? join(here, typed) : here;
 }
 
+/**
+ * The project whose Unobase folder is `cwd`: the folder the command runs in has the unobase.yaml, nothing is searched
+ * (no folder above, no folder below). Its project folder is the one above.
+ */
 export function findProject(cwd: string, env: NodeJS.ProcessEnv = process.env): Project {
   const unobase = typedFolder(cwd, env);
   if (hasSettings(unobase)) {

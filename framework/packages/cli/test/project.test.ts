@@ -163,3 +163,15 @@ test('npx in npm workspaces runs in the package folder: the folder it was typed 
     assert.throws(() => findProject(dir, { INIT_CWD: dir }), /It is in unobase\/: cd unobase/);
   });
 });
+
+test('a command typed in a subfolder of the Unobase folder and run in it (Nx, an npm script): the Unobase folder', () => {
+  withProject({ 'unobase/unobase.yaml': CONFIG, 'unobase/db/migrations/.gitkeep': '' }, (dir) => {
+    assert.equal(findProject(join(dir, 'unobase'), { INIT_CWD: join(dir, 'unobase', 'db', 'migrations') }).name, 'shop');
+  });
+});
+
+test('INIT_CWD in a folder whose name starts with two dots (..cache) is below: the folder typed in', () => {
+  withProject({ '..cache/unobase.yaml': CONFIG }, (dir) => {
+    assert.equal(findProject(dir, { INIT_CWD: join(dir, '..cache') }).name, 'shop');
+  });
+});
