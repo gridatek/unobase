@@ -81,14 +81,14 @@
     "api-types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name PartnerFunctions",
+        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name PartnerFunctions",
         "cwd": "projects/partner/unobase"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name PartnerFunctions --check",
+        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name PartnerFunctions --check",
         "cwd": "projects/partner/unobase"
       }
     }

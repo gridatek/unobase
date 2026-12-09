@@ -297,6 +297,21 @@ export interface ApiTypesOptions {
  * endpoints (the backend's openapi.yaml), for the client (docs/database/openapi.md). Settings: flags, else unobase.yaml's api-types.
  */
 export function apiTypes(project: Project, options: ApiTypesOptions): void {
+  const { args, cwd, env } = apiTypesCommand(project, options);
+  const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
+  if (result.status !== 0) {
+    throw new CliError(`unobase api-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
+  }
+}
+
+/**
+ * What `unobase api-types` runs: the script, its arguments, its folder and its variables. Every path, the flags' and
+ * unobase.yaml's, is from the Unobase folder, where the command runs (and unobase.yaml is).
+ */
+export function apiTypesCommand(
+  project: Project,
+  options: ApiTypesOptions,
+): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
   const settings = project.config.apiTypes ?? {};
   const out = options.out ?? settings.out;
   const name = options.name ?? settings.name;
@@ -317,24 +332,22 @@ export function apiTypes(project: Project, options: ApiTypesOptions): void {
   const openapi = installedPackage('openapi');
   const source = join(openapi, 'src', 'cli', 'api-types.ts');
   const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'api-types.js');
+  // --out as written: the script reads it from its folder, the Unobase folder, and shows it so.
   const args = [script, '--out', out, '--name', name, '--command', 'unobase api-types'];
   if (endpoints) args.push('--endpoints', endpoints);
   if (options.check) args.push('--check');
-  const result = spawnSync(process.execPath, args, {
-    cwd: project.dir,
-    stdio: 'inherit',
+  return {
+    args,
+    cwd: project.unobase,
     // The local settings, as the backend gets them from the files (the database's among them): no UB_ variable of
     // this machine's.
     env: {
       ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('UB_'))),
       ...project.env,
-      // Your backend's spec, for its endpoints' types: a path from the project's folder.
-      ...(spec ? { UB_OPENAPI_FILE: resolve(project.dir, spec) } : {}),
+      // Your backend's spec, for its endpoints' types.
+      ...(spec ? { UB_OPENAPI_FILE: resolve(project.unobase, spec) } : {}),
     },
-  });
-  if (result.status !== 0) {
-    throw new CliError(`unobase api-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
-  }
+  };
 }
 
 /** What a backend started here gets: dev mode on. It reads its settings from the project's files itself. */

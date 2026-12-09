@@ -148,14 +148,14 @@ Each command creates a file with the next number ([database-structure.md](../dat
 
 ## The commands' own settings
 
-In `unobase.yaml` too, so that they run without flags ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). With Nx, a target's flags do the same (the examples' frontends: `unobase api-types --out frontend/src/app/api-types.ts --name DemoFunctions`).
+In `unobase.yaml` too, so that they run without flags ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). With Nx, a target's flags do the same (the examples' frontends: `unobase api-types --out ../frontend/src/app/api-types.ts --name DemoFunctions`).
 
 ```yaml
 api-types:
-  out: frontend/src/app/api-types.ts
+  out: ../frontend/src/app/api-types.ts
   name: AppFunctions
   endpoints: AppEndpoints
-  spec: backend/openapi.yaml
+  spec: ../backend/openapi.yaml
 ```
 
 | Key | Used by |
@@ -163,13 +163,13 @@ api-types:
 | `api-types.out`, `api-types.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
 | `api-types.endpoints`, `api-types.spec` | `api-types`: the name of the endpoint map, and the spec it comes from, your backend's `openapi.yaml` (flags `--endpoints`, `--spec`) |
 
-Their paths are from the project's folder, the one above `unobase/` (`frontend/…`, not `../frontend/…`), the flags' too, though the command runs in `unobase/`.
+Their paths are from the Unobase folder, where the command runs and `unobase.yaml` is (`../frontend/…` for the project's `frontend/`), the flags' too.
 
 ## From an older version
 
 The commands say what to move when they find a project made by an older version.
 
-- **From 0.8:** the commands run in the Unobase folder only (`cd unobase`), and `--project` (`-C`) is gone; `unobase init` makes no folder (`mkdir unobase && cd unobase`, then `unobase init`). Your scripts that run `unobase` from the project folder: `cd unobase && unobase up`. The Nx targets run in the Unobase folder by themselves.
+- **From 0.8:** the commands run in the Unobase folder only (`cd unobase`), and `--project` (`-C`) is gone; `unobase init` makes no folder (`mkdir unobase && cd unobase`, then `unobase init`). Your scripts that run `unobase` from the project folder: `cd unobase && unobase up`. `api-types`' paths, its flags' and `unobase.yaml`'s, are from `unobase/` now: `../frontend/…`. The Nx targets run in the Unobase folder by themselves.
 
 - **Made by 0.5** (`infra/` and `db/` side by side): move `db/` into `unobase/`.
 - **Made before 0.5** (`compose.yaml` and `.env` in the project's folder): move `db/` into `unobase/`.

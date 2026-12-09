@@ -558,8 +558,8 @@ jobs:
           (cd unobase && npx unobase new function hello && npx unobase migrate)
           sleep 3
           curl -fsS -X POST $base/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
-          # Its paths from the project's folder, the one above unobase/.
-          (cd unobase && npx unobase api-types --out api-types.ts --name AppFunctions)
+          # Its paths from where it runs, unobase/: the file in the project's folder.
+          (cd unobase && npx unobase api-types --out ../api-types.ts --name AppFunctions)
           grep -q '  hello: { args' api-types.ts
 
       # The admin from the packages (docs/features/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
