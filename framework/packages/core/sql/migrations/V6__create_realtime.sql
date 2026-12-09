@@ -12,11 +12,6 @@ CREATE TABLE ub_realtime.events (
 CREATE INDEX events_tx_id_idx ON ub_realtime.events (tx, id);
 CREATE INDEX events_created_at_idx ON ub_realtime.events (created_at);
 
-COMMENT ON TABLE ub_realtime.events
-    IS 'Realtime events, delivered over SSE (GET /realtime/events). See docs/realtime.md.';
-COMMENT ON COLUMN ub_realtime.events.tx
-    IS 'The publishing transaction: delivery order, and only finished transactions are read.';
-
 CREATE TABLE ub_realtime.presence (
     channel       text        NOT NULL,
     connection_id uuid        NOT NULL,
@@ -27,5 +22,3 @@ CREATE TABLE ub_realtime.presence (
 );
 
 CREATE INDEX presence_seen_at_idx ON ub_realtime.presence (seen_at);
-
-COMMENT ON TABLE ub_realtime.presence IS 'Who is in each live channel (WebSocket). See docs/realtime.md.';
