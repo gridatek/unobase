@@ -215,7 +215,7 @@ auth:
 #     port: 587
 #     username: \${${prefix}_SMTP_USERNAME}
 #     password: \${${prefix}_SMTP_PASSWORD}
-#     security: starttls       # or tls (port 465)
+#     security: starttls       # or tls (port 465); none: Mailpit only
 storage:
   type: local                  # or s3 (storage.s3: endpoint, region, bucket, public-bucket, keys)
   max-file-size-mb: 10

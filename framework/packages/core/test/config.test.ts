@@ -190,6 +190,33 @@ test('email: logged without an SMTP server; with one, a sender is required', () 
   );
 });
 
+test('email: security none with a login only on this machine: elsewhere it sends the password unencrypted', () => {
+  const server = (host: string, security: string, username = 'me') =>
+    loadConfig({
+      ...REQUIRED,
+      'email.smtp.host': host,
+      'email.smtp.port': '587',
+      'email.smtp.username': username,
+      'email.smtp.password': 'pw',
+      'email.smtp.security': security,
+      'email.from': 'App <no-reply@example.com>',
+    });
+  assert.throws(
+    () => server('smtp-relay.brevo.com', 'none'),
+    (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [
+        'email.smtp.security none sends email.smtp.password unencrypted to smtp-relay.brevo.com: starttls or tls',
+      ]);
+      return true;
+    },
+  );
+  // On this machine (Mailpit), and without a login: none is fine.
+  for (const host of ['localhost', '127.0.0.1', '::1', '[::1]']) assert.equal(server(host, 'none').email.smtp.host, host);
+  assert.equal(server('smtp.example.com', 'none', '').email.smtp.security, 'none');
+  assert.equal(server('smtp.example.com', 'starttls').email.smtp.security, 'starttls');
+});
+
 test('storage: upload limits, and the public bucket', () => {
   const written = loadConfig(REQUIRED).storage;
   assert.equal(written.maxFileSizeMb, 10);
