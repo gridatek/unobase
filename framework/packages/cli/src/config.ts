@@ -34,10 +34,7 @@ export function configFile(unobase: string): string {
     throw new CliError(`${unobase} has both ${found.join(' and ')}: keep one, the project's settings.`);
   }
   if (found.length === 0) {
-    throw new CliError(
-      `${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/get-started/configuration.md). ` +
-        'A project made before 0.6 has unobase/.env.example instead: unobase init, in another folder, writes the new files to copy from.',
-    );
+    throw new CliError(`${join(unobase, CONFIG_FILE)} is missing: the project's settings (docs/get-started/configuration.md).`);
   }
   return join(unobase, found[0]!);
 }

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * A frontend on another origin (docs/deploy/README.md): the backend's CORS answers for the origins of cors-origins.
- * Runs when E2E_CORS_ORIGIN names one of them (CI sets it); the browser tests then run on a separate origin in the
- * S3 jobs.
+ * A frontend on another origin (docs/deploy/README.md): the backend's CORS answers for the allowed origins, frontend.url's
+ * (when not backend.url's) and those of cors-origins. Runs when E2E_CORS_ORIGIN names one of them (CI: the frontend's in
+ * the S3 jobs, where the browser tests run on a separate origin; elsewhere one listed in cors-origins).
  */
 
 const ALLOWED = process.env['E2E_CORS_ORIGIN'];

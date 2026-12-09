@@ -82,13 +82,6 @@ function hasCli(dir: string): boolean {
 }
 
 async function main(argv: string[]): Promise<number> {
-  // 0.8's --project (-C): the commands run in the Unobase folder now, nothing else.
-  const flag = argv[0] === 'compose' ? undefined : argv.find((a) => ['-C', '--project'].includes(a.split('=')[0]!));
-  if (flag) {
-    throw new CliError(
-      `${flag.split('=')[0]} is gone: run the command in the project's Unobase folder (cd <project>/unobase).`,
-    );
-  }
   // unobase compose <arguments>: Docker Compose's own arguments, passed as they are.
   if (argv[0] === 'compose') return composeAny(findProject(process.cwd()), argv.slice(1));
   const { values, positionals } = parseArgs({
@@ -150,7 +143,7 @@ async function main(argv: string[]): Promise<number> {
     case 'admin':
       return admin(project(), workspaceRoot(process.cwd()));
     case 'init': {
-      // 0.8's init <folder>: init makes no folder now.
+      // init <folder>: init makes no folder, it fills the one it runs in.
       if (rest.length > 0 && !(rest.length === 1 && rest[0] === '.')) {
         throw new CliError(
           `unobase init makes no folder: make it (mkdir ${rest[0]}), then run unobase init in it (cd ${rest[0]}).`,
@@ -193,11 +186,6 @@ async function main(argv: string[]): Promise<number> {
       console.log(`Created ${path}`);
       return 0;
     }
-    // 0.5's: the backend is the builder's now (docs/get-started/backend.md).
-    case 'create':
-      throw new CliError('unobase create is unobase init now: make the Unobase folder in your repository (mkdir unobase, then cd unobase) and run it there.');
-    case 'dev':
-      throw new CliError('unobase dev is gone: run unobase up, then your backend with UB_DEV_MODE=true.');
     default:
       throw new CliError(`Unknown command: ${command}. Run unobase help.`);
   }

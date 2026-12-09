@@ -94,9 +94,11 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   const project = loadProject(join(root, 'projects/shop'));
   const env = project.env;
   assert.deepEqual(
-    [env['backend.port'], env['db.port'], env['email.smtp.port'], env['frontend.url'], env['cors-origins']],
-    ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
+    [env['backend.port'], env['db.port'], env['email.smtp.port'], env['frontend.url']],
+    ['10201', '10202', '10206', 'http://localhost:10200'],
   );
+  // The frontend's origin is allowed by itself (frontend.url): no cors-origins written.
+  assert.equal(env['cors-origins'], undefined);
   assert.equal(env['services.mailpit-smtp'], env['email.smtp.port']);
   assert.deepEqual([env['db.name'], env['db.app-user']], ['shop', 'shop_app']);
   assert.deepEqual([env['email.smtp.host'], env['email.smtp.security']], ['localhost', 'none']);
@@ -292,12 +294,13 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
       again.stderr.trim(),
       'unobase: shop is a Unobase project already: database/unobase.yaml (one unobase.yaml per project).',
     );
-    // The commands' old --project (-C): gone, and said so.
+    // No flag or command of an older version: unknown, like any other.
     const flag = spawnSync(process.execPath, [main, '-C', 'apps/shop', 'up'], { cwd: dir, encoding: 'utf8' });
-    assert.equal(
-      flag.stderr.trim(),
-      "unobase: -C is gone: run the command in the project's Unobase folder (cd <project>/unobase).",
-    );
+    assert.match(flag.stderr.trim(), /^unobase: Unknown option '-C'/);
+    for (const command of ['create', 'dev']) {
+      const old = spawnSync(process.execPath, [main, command], { cwd: dir, encoding: 'utf8' });
+      assert.equal(old.stderr.trim(), `unobase: Unknown command: ${command}. Run unobase help.`);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

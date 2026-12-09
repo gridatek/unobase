@@ -67,25 +67,6 @@ export function unobaseFolder(dir: string): string | null {
 /** A path in the project's Unobase folder, as messages show it: `unobase/unobase.yaml`, `database/db/seeds`… */
 export const inFolder = (project: Project, ...path: string[]) => [basename(project.unobase), ...path].join('/');
 
-const OWN_COMPOSE =
-  ' Its compose.yaml is the framework\'s now: keep only the services you added, in unobase/compose.yaml (docs/get-started/cli.md, "From an older version").';
-
-/** What a project made by an older version has: what to move, or ''. */
-function olderLayout(dir: string): string {
-  // Before 0.6: unobase/ with its db/, and .env.example instead of unobase.yaml.
-  if (existsSync(join(dir, UNOBASE, 'db')) && !hasSettings(join(dir, UNOBASE))) {
-    return ' A project made before 0.6: its settings are in unobase/unobase.yaml now (docs/get-started/configuration.md; unobase init, in another folder, writes one to copy from).';
-  }
-  // 0.5: infra/ (compose.yaml, .env) and db/ side by side. Before: compose.yaml and .env in the project folder.
-  if (existsSync(join(dir, 'infra', 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ` A project made by 0.5: move db/ into unobase/, its settings into unobase/unobase.yaml.${OWN_COMPOSE}`;
-  }
-  if (existsSync(join(dir, 'compose.yaml')) && existsSync(join(dir, 'db'))) {
-    return ` A project made before 0.5: move db/ into unobase/, its settings into unobase/unobase.yaml.${OWN_COMPOSE}`;
-  }
-  return '';
-}
-
 /**
  * The folder the command is for: the one it runs in when it has the unobase.yaml (Nx, an npm script, typed in a
  * subfolder of it). Else the one it was typed in: npx in npm workspaces runs it in the package's folder, above that
@@ -133,9 +114,7 @@ export function findProject(cwd: string, env: NodeJS.ProcessEnv = process.env): 
         `unobase in ${below ? `${basename(below)}/` : 'the Unobase folder'}.`,
     );
   }
-  const hint = below
-    ? ` It is in ${basename(below)}/: cd ${basename(below)}, then run it again.`
-    : olderLayout(unobase) || olderLayout(dirname(unobase));
+  const hint = below ? ` It is in ${basename(below)}/: cd ${basename(below)}, then run it again.` : '';
   throw new CliError(
     `No unobase.yaml in ${unobase}: run the command in the project's Unobase folder (unobase/ by default), the ` +
       `one with unobase.yaml.${hint}`,
@@ -154,7 +133,7 @@ export function loadProject(dir: string): Project {
   if (!unobase) {
     throw new CliError(
       `${dir}: unobase.yaml is missing: the project's settings, in its Unobase folder (unobase/ by default), next to ` +
-        `db/ (docs/get-started/configuration.md).${olderLayout(dir)}`,
+        'db/ (docs/get-started/configuration.md).',
     );
   }
   return load(dir, unobase);

@@ -320,32 +320,14 @@ export const SETTINGS: readonly Setting[] = [
 /** Keys the code gives, never a file: the backend's own spec, and the project's db/ folder (for the startup check). */
 export const CODE_KEYS: readonly string[] = ['openapi.file', 'db.location'];
 
-/** Settings renamed before 1.0: their key now. */
-const MOVED: Record<string, string> = {
-  'app-url': 'frontend.url',
-  'backend-url': 'backend.url',
-  'server.port': 'backend.port',
-  'services.admin': 'admin-backend.port',
-};
-
-/** Before 1.0, the code named a setting by a variable: `UB_` + the key in uppercase, dots and dashes as underscores. */
-const OLD_NAMES = new Map(
-  [...SETTINGS.map((setting) => setting.key), ...CODE_KEYS, ...Object.keys(MOVED)].map((key) => [
-    `UB_${key.toUpperCase().replace(/[.-]/g, '_')}`,
-    MOVED[key] ?? key,
-  ]),
-);
-
 /**
  * Settings given in the code (`createBackend`'s `settings` and `defaults`, `where`): by key, as unobase.yaml writes
- * them, with `UB_ENV` and `UB_DEV_MODE`. A problem for each key that isn't a setting, an old `UB_` name with its key.
+ * them, with `UB_ENV` and `UB_DEV_MODE`. A problem for each key that isn't a setting.
  */
 export function codeSettingsProblems(where: string, settings: Record<string, unknown>): string[] {
   return Object.keys(settings).flatMap((key) => {
     // UB_ENV and UB_DEV_MODE: the framework's two variables, which code may give too (tests).
     if (KEYS.has(key) || CODE_KEYS.includes(key) || (RUNTIME_VARIABLES as readonly string[]).includes(key)) return [];
-    const moved = OLD_NAMES.get(key) ?? MOVED[key];
-    if (moved) return [`${where}: ${key} is ${moved} now (settings are by key, as in unobase.yaml)`];
     return [`${where}: ${key}: unknown setting`];
   });
 }
@@ -592,18 +574,6 @@ function flatten(block: Record<string, unknown>): {
         return;
       }
       for (const [key, child] of Object.entries(value)) walk(child, path === '' ? key : `${path}.${key}`);
-      return;
-    }
-    // A section that went before 1.0 (server:): its keys say where they are now.
-    if (isMap(value) && Object.keys(MOVED).some((old) => old.startsWith(`${path}.`))) {
-      for (const [key, child] of Object.entries(value)) walk(child, `${path}.${key}`);
-      return;
-    }
-    // Moved before 1.0: where it is now.
-    const moved = MOVED[path];
-    if (moved) {
-      const section = moved.split('.')[0]!;
-      problems.push(`${path}: now ${moved} (${section}: ${sectionKeys(section).join(', ')})`);
       return;
     }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
