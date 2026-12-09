@@ -158,7 +158,7 @@ test('users: search, and give and take away a role', async () => {
   const user = await signup();
   const [found] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.equal(found.id, user.id);
-  assert.equal(found.email_verified, false);
+  assert.equal(found.emailVerified, false);
   assert.equal(found.external, false);
   assert.deepEqual(found.roles, []);
   // A % in the search is a character, not a wildcard.
@@ -196,7 +196,7 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
     VALUES ('send_email', '{"to": "a@example.com", "subject": "Hello", "text": "secret body"}', 'system') RETURNING id`;
 
   const jobs = await json('/admin/api/jobs?exclude=send_email');
-  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.last_error === 'it broke'));
+  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.lastError === 'it broke'));
   assert.ok(!jobs.some((j: any) => j.kind === 'send_email'));
   const emails = await json('/admin/api/jobs?kind=send_email');
   const sent = emails.find((j: any) => j.id === Number(email));
@@ -224,7 +224,7 @@ test('schedules and files', async () => {
   await db.owner`INSERT INTO ub_storage.files (owner_id, name, path, size, content_type)
     VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
   const files = await json('/admin/api/files');
-  const file = files.find((f: any) => f.owner_email === user.email);
+  const file = files.find((f: any) => f.ownerEmail === user.email);
   assert.equal(file.name, 'report.pdf');
   assert.equal(file.size, 2048);
 });

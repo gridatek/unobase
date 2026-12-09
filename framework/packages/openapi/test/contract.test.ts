@@ -91,3 +91,21 @@ test("the live channels' protocol: the client's messages, the backend's, and the
     sorted([...all(LIVE, /\berror\(\s*'([a-z_]+)'/g), ...all(LIVE, /\bcode: '([a-z_]+)'/g)]),
   );
 });
+
+test("every JSON property of the spec is camelCase (a standard's form fields, such as logout_token, keep their names)", () => {
+  const found: string[] = [];
+  const walk = (node: unknown, where: string) => {
+    if (Array.isArray(node)) node.forEach((item, i) => walk(item, `${where}/${i}`));
+    else if (node && typeof node === 'object') {
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'application/x-www-form-urlencoded') continue;
+        if (key === 'properties' && value && typeof value === 'object') {
+          for (const name of Object.keys(value)) if (!/^[a-z][A-Za-z0-9]*$/.test(name)) found.push(`${where}: ${name}`);
+        }
+        walk(value, `${where}/${key}`);
+      }
+    }
+  };
+  walk(spec, '#');
+  assert.deepEqual(found, []);
+});

@@ -69,11 +69,11 @@ import { AdminApi, Job, JobStatus, Schedule, when } from './admin-api';
                 {{ job.status }}
               </td>
               @if (!emails()) {
-                <td>{{ job.run_as === 'user' ? (job.user_email ?? 'user') : job.run_as }}</td>
+                <td>{{ job.runAs === 'user' ? (job.userEmail ?? 'user') : job.runAs }}</td>
               }
-              <td>{{ job.attempts }} / {{ job.max_attempts }}</td>
-              <td>{{ when(emails() ? job.created_at : job.run_at) }}</td>
-              <td class="error-text">{{ job.last_error }}</td>
+              <td>{{ job.attempts }} / {{ job.maxAttempts }}</td>
+              <td>{{ when(emails() ? job.createdAt : job.runAt) }}</td>
+              <td class="error-text">{{ job.lastError }}</td>
               <td>
                 @if (job.status === 'failed') {
                   <button class="action" (click)="retry(job)">Retry</button>
@@ -109,8 +109,8 @@ import { AdminApi, Job, JobStatus, Schedule, when } from './admin-api';
                 <td>
                   <code>{{ s.kind }}</code>
                 </td>
-                <td>{{ when(s.next_run_at) }}</td>
-                <td>{{ when(s.last_run_at) }}</td>
+                <td>{{ when(s.nextRunAt) }}</td>
+                <td>{{ when(s.lastRunAt) }}</td>
               </tr>
             }
           </tbody>

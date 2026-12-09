@@ -60,12 +60,12 @@ import { AdminApi, User, when } from './admin-api';
                   <button class="action" (click)="addRole(user)">+ role</button>
                 }
               </td>
-              <td [class.good]="user.email_verified" [class.warn]="!user.email_verified">
-                {{ user.email_verified ? 'yes' : 'no' }}
+              <td [class.good]="user.emailVerified" [class.warn]="!user.emailVerified">
+                {{ user.emailVerified ? 'yes' : 'no' }}
               </td>
-              <td [class.muted]="!user.two_factor_enabled">{{ user.two_factor_enabled ? 'on' : 'off' }}</td>
-              <td>{{ when(user.created_at) }}</td>
-              <td>{{ when(user.last_seen_at) }}</td>
+              <td [class.muted]="!user.twoFactorEnabled">{{ user.twoFactorEnabled ? 'on' : 'off' }}</td>
+              <td>{{ when(user.createdAt) }}</td>
+              <td>{{ when(user.lastSeenAt) }}</td>
             </tr>
           }
         </tbody>

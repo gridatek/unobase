@@ -105,9 +105,10 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     const search = c.req.query('search')?.trim() ?? '';
     const pattern = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     const users = await db.sql`
-      SELECT u.id, u.email, u.name, u.email_verified, u.two_factor_enabled, u.created_at,
+      SELECT u.id, u.email, u.name, u.email_verified AS "emailVerified", u.two_factor_enabled AS "twoFactorEnabled",
+             u.created_at AS "createdAt",
              EXISTS (SELECT 1 FROM ub_auth.accounts a WHERE a.user_id = u.id AND a.provider_id = 'external') AS external,
-             (SELECT max(s.updated_at) FROM ub_auth.sessions s WHERE s.user_id = u.id) AS last_seen_at,
+             (SELECT max(s.updated_at) FROM ub_auth.sessions s WHERE s.user_id = u.id) AS "lastSeenAt",
              coalesce((SELECT jsonb_agg(jsonb_build_object('role', r.role, 'app', r.app) ORDER BY r.app NULLS FIRST, r.role)
                        FROM ub_auth.user_roles r WHERE r.user_id = u.id), '[]') AS roles
       FROM ub_auth.users u
@@ -152,8 +153,9 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     }
     const jobs = await db.sql`
       -- The id as a number in JSON (a bigint is a string in postgres.js): exact up to 2^53.
-      SELECT j.id::float8 AS id, j.kind, j.status, j.run_as, u.email AS user_email, j.attempts, j.max_attempts, j.run_at,
-             j.created_at, j.finished_at, j.last_error,
+      SELECT j.id::float8 AS id, j.kind, j.status, j.run_as AS "runAs", u.email AS "userEmail", j.attempts,
+             j.max_attempts AS "maxAttempts", j.run_at AS "runAt", j.created_at AS "createdAt",
+             j.finished_at AS "finishedAt", j.last_error AS "lastError",
              -- An email's recipient and subject, not its body.
              CASE WHEN j.kind = 'send_email' THEN jsonb_build_object('to', j.payload -> 'to', 'subject', j.payload -> 'subject')
                   ELSE j.payload END AS payload
@@ -181,7 +183,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
   app.get('/admin/api/schedules', async (c) => {
     return c.json(
       await db.sql`
-      SELECT name, cron, kind, payload, next_run_at, last_run_at FROM ub_jobs.schedules ORDER BY name`,
+      SELECT name, cron, kind, payload, next_run_at AS "nextRunAt", last_run_at AS "lastRunAt"
+      FROM ub_jobs.schedules ORDER BY name`,
     );
   });
 
@@ -189,7 +192,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
   app.get('/admin/api/files', async (c) => {
     return c.json(
       await db.sql`
-      SELECT f.id, f.name, f.content_type, f.size::float8 AS size, f.created_at, u.email AS owner_email
+      SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size, f.created_at AS "createdAt",
+             u.email AS "ownerEmail"
       FROM ub_storage.files f
       JOIN ub_auth.users u ON u.id = f.owner_id
       ORDER BY f.created_at DESC
