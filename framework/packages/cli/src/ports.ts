@@ -59,9 +59,9 @@ export function parseBlock(value: string): number {
   return block;
 }
 
-/** The ports a project uses on this machine: its frontend's (app-url), the backend's, and its services'. */
+/** The ports a project uses on this machine: its frontend's (frontend.url), the backend's, and its services'. */
 export function projectPorts(settings: Record<string, string>): number[] {
-  const ports = [urlPort(settings['UB_APP_URL']), urlPort(settings['UB_STORAGE_S3_ENDPOINT'])];
+  const ports = [urlPort(settings['UB_FRONTEND_URL']), urlPort(settings['UB_STORAGE_S3_ENDPOINT'])];
   for (const variable of [
     'UB_SERVER_PORT',
     'UB_DB_PORT',

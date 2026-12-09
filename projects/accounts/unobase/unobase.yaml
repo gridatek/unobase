@@ -8,7 +8,8 @@
 
 project: accounts
 
-app-url: https://accounts.company.com
+frontend:
+  url: https://accounts.company.com
 backend-url: https://accounts.company.com
 server:
   port: ${PORT:8080}

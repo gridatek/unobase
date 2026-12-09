@@ -26,7 +26,7 @@ Each is turned on by a setting, next to the password and the social providers; `
 ### How it works
 
 1. The user types their email: `POST /auth/email-login { email }`. Always **204**, whether an account exists or not: it reveals nothing.
-2. One email, with a **6-digit code** and a **link** to the frontend's `UB_APP_URL/email-login?email=…&code=…` page. The link carries the same code: one secret, one expiry, one attempt counter.
+2. One email, with a **6-digit code** and a **link** to the frontend's `UB_FRONTEND_URL/email-login?email=…&code=…` page. The link carries the same code: one secret, one expiry, one attempt counter.
    - The code is for typing on the device where the user started, when the email is read on another one (a phone).
    - The link's page calls the backend with the code. Never a backend `GET` that logs in: mail scanners that open links can't use it up. (That is why Better Auth's `magicLink` plugin is not used: it logs in on a `GET`.)
 3. `POST /auth/email-login/verify { email, code }`: `{ user, token }` and the session cookie, as `/auth/login`. The user's email is confirmed.
@@ -95,7 +95,7 @@ Each ceremony is two calls. The first gives the **options** for the browser and 
 
 ### The app's identity
 
-A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of `app-url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `app-url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
+A passkey belongs to a domain: the **RP ID**, `auth.passkeys.rp-id`: the host of `frontend.url` (`app.example.com`), or a parent domain (`example.com`) so the passkeys work on every subdomain. Anything else is refused at startup. Accepted origins: `frontend.url`, and the `cors-origins` on the RP ID's domain. **Changing the RP ID later makes every existing passkey useless.**
 
 Locally, `localhost` works (browsers allow passkeys on it without HTTPS).
 
@@ -115,7 +115,7 @@ Errors: `invalid_passkey` (400 when adding, 401 when logging in: wrong origin, R
 | Setting | Default |
 |---|---|
 | `auth.passkeys.enabled` | `false` (on: `true`; the demo has them on) |
-| `auth.passkeys.rp-id` | The host of `app-url` |
+| `auth.passkeys.rp-id` | The host of `frontend.url` |
 | `auth.passkeys.rp-name` | The app's name the device shows; default the RP ID |
 
 `GET /auth/providers` says whether they are on: `{ …, "passkeys": true }`.

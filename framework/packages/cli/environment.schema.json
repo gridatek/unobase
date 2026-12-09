@@ -6,12 +6,26 @@
   "type": ["object", "null"],
   "additionalProperties": false,
   "properties": {
-    "app-url": {
-      "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
-      "type": ["string", "number", "boolean"]
+    "frontend": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. Required.",
+          "type": ["string", "number", "boolean"]
+        },
+        "config-dir": {
+          "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
+          "type": ["string", "number", "boolean"]
+        },
+        "auth-client-id": {
+          "description": "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
+          "type": ["string", "number", "boolean"]
+        }
+      }
     },
     "backend-url": {
-      "description": "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. Required.",
+      "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. Required.",
       "type": ["string", "number", "boolean"]
     },
     "cors-origins": {
@@ -128,7 +142,7 @@
               "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
             },
             "rp-id": {
-              "description": "The domain passkeys belong to: app-url's host or a parent domain. Required when auth.passkeys.enabled is true.",
+              "description": "The domain passkeys belong to: frontend.url's host or a parent domain. Required when auth.passkeys.enabled is true.",
               "type": ["string", "number", "boolean"]
             },
             "rp-name": {

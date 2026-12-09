@@ -5,7 +5,8 @@
  * key (`unobase-local.yaml`: this machine). By topic in lowercase:
  *
  *     project: shop
- *     app-url: https://shop.example.com
+ *     frontend:
+ *       url: https://shop.example.com
  *     db:
  *       host: db.example.com
  *       app-password: ${SHOP_DB_APP_PASSWORD}
@@ -97,11 +98,21 @@ const PROVIDER_NAMES: Record<string, string> = {
 
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
-  s('app-url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys.", ALWAYS),
+  s('frontend.url', 'string', "The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys.", ALWAYS),
+  s(
+    'frontend.config-dir',
+    'string',
+    "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
+  ),
+  s(
+    'frontend.auth-client-id',
+    'string',
+    "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
+  ),
   s(
     'backend-url',
     'string',
-    "The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths.",
+    "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths.",
     ALWAYS,
   ),
   s('cors-origins', 'list', 'Frontends on another origin allowed to call the API with the session cookie.'),
@@ -139,7 +150,7 @@ export const SETTINGS: readonly Setting[] = [
     required: on('auth.email-login.enabled'),
   }),
   s('auth.passkeys.enabled', 'boolean', 'Passkeys (docs/auth/passwordless.md). Not written: off.'),
-  s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: app-url's host or a parent domain.", {
+  s('auth.passkeys.rp-id', 'string', "The domain passkeys belong to: frontend.url's host or a parent domain.", {
     required: on('auth.passkeys.enabled'),
   }),
   s('auth.passkeys.rp-name', 'string', "The app's name devices show.", { required: on('auth.passkeys.enabled') }),
@@ -426,7 +437,7 @@ export function checkProjectFile(
     }
     const block = empty(value) ? {} : value;
     if (!isMap(block)) {
-      say('must be a map of settings (app-url, db, auth…)');
+      say('must be a map of settings (frontend, db, auth…)');
       return;
     }
     for (const problem of flatten(block).problems) say(problem, true);
@@ -516,6 +527,11 @@ function flatten(block: Record<string, unknown>): {
       for (const [key, child] of Object.entries(value)) walk(child, path === '' ? key : `${path}.${key}`);
       return;
     }
+    // Moved before 1.0: where it is now.
+    if (path === 'app-url') {
+      problems.push(`${path}: now frontend.url (frontend: ${sectionKeys('frontend').join(', ')})`);
+      return;
+    }
     const parent = path.includes('.') ? path.slice(0, path.lastIndexOf('.')) : '';
     problems.push(
       `${path}: unknown setting (${parent === '' ? 'the sections' : parent}: ${sectionKeys(parent).join(', ')})`,
@@ -537,6 +553,19 @@ function sectionKeys(section: string): string[] {
 
 /** `${NAME}` or `${NAME:default}`. */
 const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::([^}]*))?\}/g;
+
+/** `value` with each `${…}` taken from `env`, else its default; the names neither gives are listed (left empty). */
+export function resolvePlaceholders(value: string, env: Env): { value: string; missing: string[] } {
+  const missing: string[] = [];
+  const resolved = value.replace(PLACEHOLDER, (_, ref: string, fallback: string | undefined) => {
+    const given = env[ref];
+    if (given !== undefined && given !== '') return given;
+    if (fallback !== undefined) return fallback;
+    missing.push(ref);
+    return '';
+  });
+  return { value: resolved, missing };
+}
 
 /**
  * An environment's settings as written, as variables: unobase.yaml's, then its own file's (or block's) on top, key by
@@ -582,13 +611,11 @@ export function environmentVariables(project: ProjectFile, name: string, env: En
   const problems: string[] = [];
   if (env !== null) {
     for (const [variable, value] of Object.entries(variables)) {
-      variables[variable] = value.replace(PLACEHOLDER, (_, ref: string, fallback: string | undefined) => {
-        const given = env[ref];
-        if (given !== undefined && given !== '') return given;
-        if (fallback !== undefined) return fallback;
+      const resolved = resolvePlaceholders(value, env);
+      variables[variable] = resolved.value;
+      for (const ref of resolved.missing) {
         problems.push(`${label(variable)}: \${${ref}} is not set (${environmentPlace(project, name)})`);
-        return '';
-      });
+      }
     }
   }
   if (problems.length > 0) throw new ConfigError(problems);

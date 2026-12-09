@@ -3,7 +3,8 @@
 # services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init
 # chose free ones, change any (two projects never share one).
 
-app-url: http://localhost:10500 # the frontend
+frontend:
+  url: http://localhost:10500 # the frontend
 backend-url: http://localhost:10500 # the same: the frontend forwards the API paths
 cors-origins: [http://localhost:10500]
 server:

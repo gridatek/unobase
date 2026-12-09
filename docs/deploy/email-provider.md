@@ -47,7 +47,7 @@ email:
 
 - Ports **587** (`starttls`) or **465** (`tls`). Port 25 is blocked by most clouds, Oracle Cloud included. `none` is for Mailpit only: it sends the password in clear.
 - The key is a secret, like the database password: in the server's `.env` file (readable only by you), or in GitHub's secrets if a workflow writes it. Never in the repository.
-- The links in emails point to `app-url` (the frontend: `https://app.example.com`). The frontend serves `/verify-email` and `/reset-password` ([frontend-cloudflare.md](frontend-cloudflare.md)).
+- The links in emails point to `frontend.url` (the frontend: `https://app.example.com`). The frontend serves `/verify-email` and `/reset-password` ([frontend-cloudflare.md](frontend-cloudflare.md)).
 
 ## 3. Check
 

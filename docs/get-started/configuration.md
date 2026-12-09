@@ -8,11 +8,12 @@ A monorepo can contain **many projects**, and a developer may run several at the
 
 ## Ports
 
-**Every port is written** in the project's local environment, `unobase/unobase-local.yaml`: the frontend's (`app-url`), the backend's, the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
+**Every port is written** in the project's local environment, `unobase/unobase-local.yaml`: the frontend's (`frontend.url`), the backend's, the database's, the services'. Nothing is worked out from a number: change any of them there, and `unobase up` moves the services to it (a backend restarted runs on it).
 
 ```yaml
 # unobase-local.yaml
-app-url: http://localhost:10100       # the frontend
+frontend:
+  url: http://localhost:10100       # the frontend
 server:
   port: 10101
 db:
@@ -61,7 +62,8 @@ unobase/
 # unobase.yaml
 project: shop
 
-app-url: https://shop.company.com
+frontend:
+  url: https://shop.company.com
 backend-url: https://shop.company.com
 server:
   port: ${PORT:8080}              # a default, in the file: the platform's PORT, else 8080
@@ -88,7 +90,8 @@ auth:
 ```yaml
 # yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
 # unobase-local.yaml: on top of unobase.yaml
-app-url: http://localhost:10300
+frontend:
+  url: http://localhost:10300
 backend-url: http://localhost:10300
 server:
   port: 10301
@@ -115,7 +118,7 @@ auth:
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
 | `api-types` | `unobase api-types`: `out`, `name`, `endpoints`, `spec` (your backend's `openapi.yaml`, [openapi.md](../database/openapi.md)); the flags win |
-| `app-url`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
+| `frontend`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
@@ -167,8 +170,10 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 <!-- settings-table:start -->
 | Key | Required | What |
 |---|---|---|
-| `app-url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
-| `backend-url` | Yes | The API's public URL, where login providers send users back: app-url when the frontend forwards the API paths. |
+| `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
+| `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
+| `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
+| `backend-url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
 | `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
 | `server.port` | Yes | The backend's HTTP port. From 0 to 65535. |
 | `db.host` | Yes | The database server's host. |
@@ -189,7 +194,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.email-login.enabled` |  | Login with a code sent by email (docs/auth/passwordless.md). Not written: off. |
 | `auth.email-login.signup` | When auth.email-login.enabled is true | An email login for an unknown address creates the account. |
 | `auth.passkeys.enabled` |  | Passkeys (docs/auth/passwordless.md). Not written: off. |
-| `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: app-url's host or a parent domain. |
+| `auth.passkeys.rp-id` | When auth.passkeys.enabled is true | The domain passkeys belong to: frontend.url's host or a parent domain. |
 | `auth.passkeys.rp-name` | When auth.passkeys.enabled is true | The app's name devices show. |
 | `auth.two-factor.enabled` |  | Two-factor authentication (docs/auth/two-factor.md). Not written: off. |
 | `auth.two-factor.issuer` | When auth.two-factor.enabled is true | The name authenticator apps show. |

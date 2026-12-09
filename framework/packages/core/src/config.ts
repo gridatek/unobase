@@ -40,17 +40,17 @@ export type Environment = string;
 
 /** Passkeys' settings (docs/auth/passwordless.md, "The app's identity"). */
 export interface Passkeys {
-  /** `UB_AUTH_PASSKEYS_RP_ID`: the domain passkeys belong to; default the host of UB_APP_URL. */
+  /** `UB_AUTH_PASSKEYS_RP_ID`: the domain passkeys belong to; default the host of UB_FRONTEND_URL. */
   rpId: string;
   /** `UB_AUTH_PASSKEYS_RP_NAME`: the app's name the device shows; default the RP ID. */
   rpName: string;
-  /** The origins a passkey may be used from: UB_APP_URL and the UB_CORS_ORIGINS on the RP ID's domain. */
+  /** The origins a passkey may be used from: UB_FRONTEND_URL and the UB_CORS_ORIGINS on the RP ID's domain. */
   origins: string[];
 }
 
 /** Two-factor settings (docs/auth/two-factor.md). */
 export interface TwoFactor {
-  /** `UB_AUTH_TWO_FACTOR_ISSUER`: the name the authenticator app shows; default the host of UB_APP_URL. */
+  /** `UB_AUTH_TWO_FACTOR_ISSUER`: the name the authenticator app shows; default the host of UB_FRONTEND_URL. */
   issuer: string;
   /**
    * `UB_AUTH_TWO_FACTOR_REQUIRED_ROLES`: users with one of these roles must pass a second step; their sessions without
@@ -99,13 +99,13 @@ export interface UnobaseConfig {
   /** `UB_SERVER_PORT`: HTTP port. */
   port: number;
   /**
-   * `UB_APP_URL`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
+   * `UB_FRONTEND_URL`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
    * `/reset-password`, docs/auth/authentication.md). Required.
    */
   appUrl: string;
   /**
    * `UB_BACKEND_URL`: the API's public URL, where login providers send users back (`/auth/callback/<provider>`,
-   * docs/auth/social-login.md). Default: `UB_APP_URL`, the frontend forwarding `/auth` to the backend (same origin).
+   * docs/auth/social-login.md). Default: `UB_FRONTEND_URL`, the frontend forwarding `/auth` to the backend (same origin).
    */
   backendUrl: string;
   db: {
@@ -241,7 +241,7 @@ export type DbSsl = (typeof DB_SSL)[number];
 export const SMTP_SECURITY = ['starttls', 'tls', 'none'] as const;
 export type SmtpSecurity = (typeof SMTP_SECURITY)[number];
 
-/** An http(s) URL without a trailing slash, query or fragment, as in UB_APP_URL. */
+/** An http(s) URL without a trailing slash, query or fragment, as in UB_FRONTEND_URL. */
 const APP_URL = /^https?:\/\/[^\s/?#]+(\/[^\s?#]*[^\s?#/])?$/;
 
 /** External mode's settings (docs/auth/external-auth.md); the other UB_AUTH_* settings are default mode's. */
@@ -372,10 +372,10 @@ export function loadConfig(
   }
   const bucket = s3 ? get('UB_STORAGE_S3_BUCKET') : optional('UB_STORAGE_S3_BUCKET');
 
-  const appUrl = get('UB_APP_URL');
+  const appUrl = get('UB_FRONTEND_URL');
   if (appUrl && !APP_URL.test(appUrl)) {
     problems.push(
-      `${label('UB_APP_URL')} must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${appUrl}`,
+      `${label('UB_FRONTEND_URL')} must be an http(s) URL without a trailing slash, e.g. https://app.example.com, got: ${appUrl}`,
     );
   }
 
@@ -441,7 +441,7 @@ export function loadConfig(
     const onDomain = (host: string) => host === rpId || host.endsWith(`.${rpId}`);
     if (rpId && !onDomain(appHost)) {
       problems.push(
-        `${label('UB_AUTH_PASSKEYS_RP_ID')} must be the host of app-url or a parent domain of it, got: ${rpId}`,
+        `${label('UB_AUTH_PASSKEYS_RP_ID')} must be the host of frontend.url or a parent domain of it, got: ${rpId}`,
       );
     }
     const origins = [

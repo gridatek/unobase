@@ -56,7 +56,8 @@ test('an environment: its block as variables, lists comma-separated, every value
 project: shop
 environments:
   production:
-    app-url: https://shop.example.com
+    frontend:
+      url: https://shop.example.com
     cors-origins: [https://admin.shop.example.com, https://shop.example.com]
     db:
       host: db.example.com
@@ -74,7 +75,7 @@ environments:
         bucket:
 `);
   assert.deepEqual(environmentVariables(shop, 'production', {}), {
-    UB_APP_URL: 'https://shop.example.com',
+    UB_FRONTEND_URL: 'https://shop.example.com',
     UB_CORS_ORIGINS: 'https://admin.shop.example.com,https://shop.example.com',
     UB_DB_HOST: 'db.example.com',
     UB_DB_PORT: '05432',
@@ -91,7 +92,8 @@ test('local: its block as written, like any environment: nothing added', () => {
 project: my-shop
 environments:
   local:
-    app-url: http://localhost:10300
+    frontend:
+      url: http://localhost:10300
     server:
       port: 10301
     db:
@@ -110,7 +112,7 @@ environments:
   const local = environmentVariables(shop, 'local', {});
   assert.equal(local['UB_SERVER_PORT'], '10301');
   assert.equal(local['UB_DB_PORT'], '10302');
-  assert.equal(local['UB_APP_URL'], 'http://localhost:10300');
+  assert.equal(local['UB_FRONTEND_URL'], 'http://localhost:10300');
   assert.equal(local['UB_STORAGE_S3_ENDPOINT'], 'http://localhost:10303');
   for (const variable of [
     'UB_DB_NAME',
@@ -139,7 +141,8 @@ test('${NAME} and ${NAME:default}: from the environment; a missing one is named'
 project: shop
 environments:
   production:
-    app-url: \${APP_URL:https://shop.example.com}
+    frontend:
+      url: \${APP_URL:https://shop.example.com}
     db:
       app-password: \${SHOP_DB_PASSWORD}
       migration-password: \${SHOP_DB_OWNER_PASSWORD}
@@ -154,7 +157,7 @@ environments:
   ]);
   const env = { SHOP_DB_PASSWORD: 'p1', SHOP_DB_OWNER_PASSWORD: 'p2', SHOP_SECRET: 's' };
   const resolved = environmentVariables(shop, 'production', env);
-  assert.equal(resolved['UB_APP_URL'], 'https://shop.example.com');
+  assert.equal(resolved['UB_FRONTEND_URL'], 'https://shop.example.com');
   assert.equal(resolved['UB_DB_APP_PASSWORD'], 'p1');
   assert.equal(resolved['UB_AUTH_SECRET'], 'prefix-s');
   assert.deepEqual(
@@ -173,8 +176,16 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
     [
-      'unobase.yaml: port: unknown setting (the sections: app-url, backend-url, cors-origins, server, db, auth, email, storage, realtime, jobs, services)',
+      'unobase.yaml: port: unknown setting (the sections: frontend, backend-url, cors-origins, server, db, auth, email, storage, realtime, jobs, services)',
     ],
+  );
+  // The frontend's URL moved: where it is now.
+  assert.deepEqual(problems(() => project(`${base}app-url: https://shop.com`)), [
+    'unobase.yaml: app-url: now frontend.url (frontend: url, config-dir, auth-client-id)',
+  ]);
+  assert.deepEqual(
+    problems(() => project(`${base}environments:\n  local:\n    app-url: http://localhost:10300`)),
+    ['unobase.yaml: environments.local.app-url: now frontend.url (frontend: url, config-dir, auth-client-id)'],
   );
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
@@ -195,7 +206,8 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     storage:
       s3: s3
     cors-origins: https://a.example.com
-    app-url: [a, b]
+    frontend:
+      url: [a, b]
   shared:
 `),
     ),
@@ -203,7 +215,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
       'unobase.yaml: environments.production.auth.passkey: unknown setting (auth: mode, secret, cookie-secure, rate-limit, password-login, require-verified-email, email-login, passkeys, two-factor, login-server, external, providers)',
       'unobase.yaml: environments.production.auth.passkeys: a section (enabled, rp-id, rp-name), not a value',
       'unobase.yaml: environments.production.storage.s3: a section (endpoint, region, bucket, public-bucket, access-key, secret-key, path-style, create-bucket), not a value',
-      'unobase.yaml: environments.production.app-url: one value, not a list',
+      'unobase.yaml: environments.production.frontend.url: one value, not a list',
       'unobase.yaml: environments.shared: an environment is named like its db/seeds/<name>/ folder (not shared)',
     ],
   );
@@ -222,7 +234,8 @@ test("unobase.yaml: the app's settings, every environment's; an environment's fi
       parseProjectText(
         [
           'project: shop',
-          'app-url: https://shop.example.com',
+          'frontend:',
+          '  url: https://shop.example.com',
           'db:',
           '  host: ${SHOP_DB_HOST}',
           '  name: shop',
@@ -239,7 +252,8 @@ test("unobase.yaml: the app's settings, every environment's; an environment's fi
   const shop = files([
     'unobase-local.yaml',
     [
-      'app-url: http://localhost:10300',
+      'frontend:',
+      '  url: http://localhost:10300',
       'db:',
       '  host: localhost',
       'email:',
@@ -252,7 +266,7 @@ test("unobase.yaml: the app's settings, every environment's; an environment's fi
   assert.deepEqual(
     environmentVariables(shop, 'production', { SHOP_DB_HOST: 'db.example.com', SHOP_SMTP_USERNAME: 'u' }),
     {
-      UB_APP_URL: 'https://shop.example.com',
+      UB_FRONTEND_URL: 'https://shop.example.com',
       UB_DB_HOST: 'db.example.com',
       UB_DB_NAME: 'shop',
       UB_DB_POOL_SIZE: '10',
@@ -264,7 +278,7 @@ test("unobase.yaml: the app's settings, every environment's; an environment's fi
   assert.deepEqual(placeholders(shop, 'production'), [{ name: 'SHOP_DB_HOST' }, { name: 'SHOP_SMTP_USERNAME' }]);
   // local: the app's, then its file's on top, key by key; a key written empty is unset.
   assert.deepEqual(environmentVariables(shop, 'local', {}), {
-    UB_APP_URL: 'http://localhost:10300',
+    UB_FRONTEND_URL: 'http://localhost:10300',
     UB_DB_HOST: 'localhost',
     UB_DB_NAME: 'shop',
     UB_DB_POOL_SIZE: '10',
@@ -293,7 +307,7 @@ test('an environment in its own file: unobase-<name>.yaml, checked like a block'
       list.map(([file, text]) => ({ file, data: parseProjectText(text) })),
     );
   const shop = files(
-    ['unobase-production.yaml', ['app-url: https://shop.example.com', 'db:', '  name: shop'].join('\n')],
+    ['unobase-production.yaml', ['frontend:', '  url: https://shop.example.com', 'db:', '  name: shop'].join('\n')],
     ['unobase-qa.yml', ''],
   );
   assert.deepEqual(Object.keys(shop.environments), ['local', 'production', 'qa']);
@@ -308,12 +322,12 @@ test('an environment in its own file: unobase-<name>.yaml, checked like a block'
     'unobase/unobase-production.yaml',
   );
   assert.deepEqual(environmentVariables(shop, 'production', {}), {
-    UB_APP_URL: 'https://shop.example.com',
+    UB_FRONTEND_URL: 'https://shop.example.com',
     UB_DB_NAME: 'shop',
   });
   const found = problems(() =>
     files(
-      ['unobase-local.yaml', 'app-url: x'],
+      ['unobase-local.yaml', 'frontend:\n  url: x'],
       ['unobase-staging.yaml', ['services:', '  mailpit: 8025', 'db:', '  hots: x', 'project: shop'].join('\n')],
       ['unobase-staging.yml', ''],
       ['unobase-Prod.yaml', ''],
@@ -330,9 +344,9 @@ test('an environment in its own file: unobase-<name>.yaml, checked like a block'
     'unobase-staging.yml: the staging environment is in unobase-staging.yaml too: write it in one place',
     `unobase-Prod.yaml: ${named}`,
     `unobase-shared.yaml: ${named}`,
-    'unobase-qa.yaml: must be a map of settings (app-url, db, auth…)',
+    'unobase-qa.yaml: must be a map of settings (frontend, db, auth…)',
   ]);
-  assert.match(found[2]!, /^unobase-staging\.yaml: project: unknown setting \(the sections: app-url, /);
+  assert.match(found[2]!, /^unobase-staging\.yaml: project: unknown setting \(the sections: frontend, /);
 });
 
 test('what a deployment lacks, as keys', () => {
@@ -340,7 +354,8 @@ test('what a deployment lacks, as keys', () => {
 project: shop
 environments:
   production:
-    app-url: https://shop.example.com
+    frontend:
+      url: https://shop.example.com
     db:
       host: db.example.com
       name: shop
@@ -390,7 +405,8 @@ test('the backend reads its environment from the file; of the variables, only UB
       password: string,
       secret: string,
     ) => `  ${name}:
-    app-url: ${url}
+    frontend:
+      url: ${url}
     backend-url: ${url}
     server:
       port: ${port}
@@ -476,7 +492,7 @@ ${block('local', 'http://localhost:10300', 10301, 'localhost', 'shop_app_local',
       ],
     );
     // Both places: one only.
-    writeFileSync(join(dir, 'unobase', 'unobase-local.yml'), 'app-url: http://localhost:10300\n');
+    writeFileSync(join(dir, 'unobase', 'unobase-local.yml'), 'frontend:\n  url: http://localhost:10300\n');
     assert.deepEqual(
       problems(() => fileSettings(file, {})),
       [

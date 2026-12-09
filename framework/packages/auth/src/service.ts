@@ -96,7 +96,7 @@ const ROLES = (sql: Sql | TransactionSql, userId: string) =>
  * are Better Auth's, in `ub_auth`. This class keeps today's `/auth/*` behavior on top of it: the validation and error
  * codes, the verification link (single use, stored as its SHA-256), at most one email a minute, the emails sent from
  * SQL (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`) with links to the frontend
- * (`UB_APP_URL`), and logout listeners for the realtime connections.
+ * (`UB_FRONTEND_URL`), and logout listeners for the realtime connections.
  */
 export class AuthService implements Sessions {
   readonly #db: Db;

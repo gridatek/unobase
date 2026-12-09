@@ -51,7 +51,7 @@ Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev m
 
 - **The admin backend's settings are the project's,** from its `unobase.yaml`, like a project's backend: its argument names the file, `unobase admin` gives it the project's, `nx serve admin-backend` the demo's. Its port is the local `services.admin`, ending in **08** (10108 for the demo, 10308 for the shop).
 - **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
-- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `app-url`…). No image for now ([deployment.md](../deploy/README.md)).
+- **Outside dev mode:** a normal backend of the framework, with the auth and admin pieces, run with the project's settings (database, `auth.secret`, `frontend.url`…). No image for now ([deployment.md](../deploy/README.md)).
 - **The page apart:** the admin frontend is built like the project frontends (`nx build admin-frontend`); its `config.json` (`/admin/config.json`) says where the admin backend is.
 - **Tests:** `framework/apps/admin-backend/test` starts it on a test database, as it runs, page included; CI's standalone-project job runs `npx unobase admin` from the packages, as builders get them.
 

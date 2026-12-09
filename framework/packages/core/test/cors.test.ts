@@ -74,7 +74,7 @@ test('origins: scheme://host[:port], as browsers send them', () => {
 });
 
 test('UB_CORS_ORIGINS: comma-separated, none when not written, every bad entry reported', () => {
-  const base = { ...TEST_SETTINGS, UB_APP_URL: 'http://a.com' };
+  const base = { ...TEST_SETTINGS, UB_FRONTEND_URL: 'http://a.com' };
   assert.deepEqual(loadConfig(base).cors.origins, []);
   assert.deepEqual(loadConfig({ ...base, UB_CORS_ORIGINS: ' https://a.com , http://localhost:10100,' }).cors.origins, [
     'https://a.com',

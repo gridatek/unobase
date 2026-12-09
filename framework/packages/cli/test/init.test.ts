@@ -93,7 +93,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   const project = loadProject(join(root, 'projects/shop'));
   const env = project.env;
   assert.deepEqual(
-    [env['UB_SERVER_PORT'], env['UB_DB_PORT'], env['UB_EMAIL_SMTP_PORT'], env['UB_APP_URL'], env['UB_CORS_ORIGINS']],
+    [env['UB_SERVER_PORT'], env['UB_DB_PORT'], env['UB_EMAIL_SMTP_PORT'], env['UB_FRONTEND_URL'], env['UB_CORS_ORIGINS']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
   assert.deepEqual([env['UB_DB_NAME'], env['UB_DB_APP_USER']], ['shop', 'shop_app']);
@@ -101,7 +101,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // unobase.yaml: the app, every environment's settings; unobase-local.yaml: what differs on this machine. staging and
   // production run with unobase.yaml alone, their secrets from the deployment.
   assert.deepEqual(project.config.sources, { local: 'unobase-local.yaml' });
-  assert.equal(project.config.settings['app-url'], 'https://shop.example.com');
+  assert.equal((project.config.settings['frontend'] as { url: string }).url, 'https://shop.example.com');
   assert.match(
     configReport(project, 'production'),
     /Its deployment provides: UB_ENV=production, PORT \(default 8080\), SHOP_DB_APP_PASSWORD, SHOP_DB_MIGRATION_PASSWORD, SHOP_AUTH_SECRET\./,
