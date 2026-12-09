@@ -6,12 +6,11 @@
   "properties": {
     "directory": {
       "type": "string",
-      "description": "The Unobase folder, from the workspace's root: apps/shop/unobase (or apps/shop/database). Its parent is the project folder, made if missing.",
+      "description": "The Unobase folder, from the workspace's root, as unobase init <folder> takes it: apps/shop/unobase (or apps/shop/database). Its parent is the project folder, made if missing. Default: unobase, at the root.",
       "$default": {
         "$source": "argv",
         "index": 0
-      },
-      "x-prompt": "Which Unobase folder? (apps/shop/unobase)"
+      }
     },
     "name": {
       "type": "string",
@@ -27,6 +26,5 @@
       "default": false
     }
   },
-  "required": ["directory"],
   "additionalProperties": false
 }

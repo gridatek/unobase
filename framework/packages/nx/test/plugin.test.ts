@@ -113,7 +113,7 @@ test('nx g @unobase/nx:project <folder>, as unobase init <folder>: its last part
     ['../outside', /a folder in the workspace/],
     ['.', /a folder in the workspace/],
     ['', /a folder in the workspace/],
-    ['apps/web/assets', /apps\/web\/assets already exists/],
+    ['apps/web/assets', /^Error: apps\/web\/assets exists already: choose another folder, or move it away\.$/],
     ['apps/web/.database', /dot/],
     ['apps/web/node_modules', /node_modules/],
   ] as const) {
@@ -135,4 +135,24 @@ test("unobaseInit: unobase init <folder> from the workspace's root makes the pro
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }
+});
+
+test('nx g @unobase/nx:project without a folder: unobase/, as unobase init; no prompt, nothing required', async () => {
+  const schema = JSON.parse(readFileSync(join(import.meta.dirname, '../generators/project.schema.json'), 'utf8')) as {
+    required?: string[];
+    properties: { directory: Record<string, unknown> };
+  };
+  assert.ok(!schema.required?.includes('directory'));
+  assert.ok(!('x-prompt' in schema.properties.directory));
+  const tree = createTreeWithEmptyWorkspace();
+  tree.write('unobase/notes.md', 'mine');
+  await assert.rejects(
+    projectGenerator(tree, {}),
+    /^Error: unobase exists already: choose another folder, or move it away\.$/,
+  );
+  tree.delete('unobase');
+  await projectGenerator(tree, { skipFormat: true });
+  // The workspace's root is the project then: refused once it has its Unobase folder.
+  tree.write('unobase/unobase.yaml', 'project: ws\n');
+  await assert.rejects(projectGenerator(tree, {}), /has its Unobase folder already: unobase\//);
 });

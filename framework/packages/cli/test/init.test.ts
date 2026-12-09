@@ -187,6 +187,10 @@ test('init <folder>, as Nx generators take a directory: its last part names the 
     const at = (folder: string) => init(repo, { ...FREE, folder });
     const configFile = (project: string) => loadProject(join(repo, project)).configFile;
 
+    // The default: unobase/ there already (without unobase.yaml) is refused, as any folder there.
+    mkdirSync(join(repo, 'unobase'));
+    assert.throws(() => init(repo, FREE), /^Error: unobase exists already: choose another folder, or move it away\.$/);
+    rmSync(join(repo, 'unobase'), { recursive: true });
     // A name: the folder in the repository itself, as unobase/ is.
     assert.equal(at('database').unobase, join(repo, 'database'));
     assert.equal(configFile('.'), join(repo, 'database', 'unobase.yaml'));
@@ -234,7 +238,7 @@ test('init <folder>, as Nx generators take a directory: its last part names the 
       ['', /inside/],
       ['.unobase', /dot/],
       ['apps/web/node_modules', /node_modules/],
-      ['apps/web/assets', /exists already/],
+      ['apps/web/assets', /^Error: apps\/web\/assets exists already: choose another folder, or move it away\.$/],
       ['apps/shop/other', /has its Unobase folder already: sql\//],
     ] as const) {
       assert.throws(() => at(folder), error, folder);

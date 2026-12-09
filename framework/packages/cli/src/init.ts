@@ -102,7 +102,10 @@ export function init(base: string, options: InitOptions = {}): InitResult {
   const { project: dir, unobase } = unobasePath(base, options.folder ?? UNOBASE);
   const existing = unobaseFolder(dir);
   if (existing) throw new CliError(`${dir} has its Unobase folder already: ${basename(existing)}/`);
-  if (existsSync(unobase)) throw new CliError(`${unobase} exists already: move it away, or choose another folder.`);
+  if (existsSync(unobase)) {
+    const shown = relative(base, unobase).replaceAll('\\', '/');
+    throw new CliError(`${shown} exists already: choose another folder, or move it away.`);
+  }
   mkdirSync(dir, { recursive: true });
   const name = options.name ?? defaultName(dir);
 

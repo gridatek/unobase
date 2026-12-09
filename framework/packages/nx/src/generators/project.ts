@@ -16,9 +16,9 @@ import { initGenerator } from './init.ts';
 export interface ProjectOptions {
   /**
    * The Unobase folder, from the workspace's root: apps/shop/unobase (or apps/shop/database). Its parent is the project
-   * folder, made if missing.
+   * folder, made if missing. Default: unobase, at the root (as `unobase init` run there).
    */
-  directory: string;
+  directory?: string;
   /** unobase init's --name: else the project folder's package.json name, else its name. */
   name?: string;
   /** unobase init's --base-port: the first port of its block of 100 (10700); else the next free block. */
@@ -30,7 +30,7 @@ export interface ProjectOptions {
 const SETTINGS = ['unobase.yaml', 'unobase.yml'];
 
 export async function projectGenerator(tree: Tree, options: ProjectOptions): Promise<GeneratorCallback> {
-  const directory = normalizePath(options.directory).replace(/^(\.\/)+|\/+$/g, '');
+  const directory = normalizePath(options.directory ?? 'unobase').replace(/^(\.\/)+|\/+$/g, '');
   if (!directory || directory === '.' || directory.startsWith('..')) {
     throw new Error(`directory: a folder in the workspace, not "${options.directory}"`);
   }
@@ -42,13 +42,15 @@ export async function projectGenerator(tree: Tree, options: ProjectOptions): Pro
     );
   }
   // One Unobase folder per project: the folder with unobase.yaml, whatever its name.
-  const existing = tree.exists(project)
-    ? tree
-        .children(project)
-        .find((child) => SETTINGS.some((file) => tree.exists(joinPathFragments(project, child, file))))
-    : undefined;
-  if (existing) throw new Error(`${project} has its Unobase folder already: ${existing}/`);
-  if (tree.exists(directory)) throw new Error(`${directory} already exists`);
+  // The workspace's root is '' to the tree (children of a folder not there: none).
+  const at = project === '.' ? '' : project;
+  const existing = tree
+    .children(at)
+    .find((child) => SETTINGS.some((file) => tree.exists(joinPathFragments(at, child, file))));
+  if (existing) {
+    throw new Error(`${at || "The workspace's root"} has its Unobase folder already: ${existing}/`);
+  }
+  if (tree.exists(directory)) throw new Error(`${directory} exists already: choose another folder, or move it away.`);
   const install = await initGenerator(tree, { skipFormat: options.skipFormat });
   return async () => {
     await install();
