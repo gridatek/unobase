@@ -1624,6 +1624,8 @@ export interface FrontendConfig {
    * it isn't the backend's. Empty: the backend's.
    */
   authClientId: string;
+  /** Unobase's dev mode (UB_DEV_MODE), as `unobase frontend-config` found it: for the app's own dev tools. Default false. */
+  devMode: boolean;
 }
 
 /**
@@ -1640,7 +1642,7 @@ export async function loadConfig(
   const response = await fetchFn(target, { cache: 'no-store' });
   const type = response.headers.get('Content-Type') ?? '';
   if (response.status === 404 || (response.ok && type.includes('text/html'))) {
-    return { backendUrl: '', storageUrl: '', authClientId: '' };
+    return { backendUrl: '', storageUrl: '', authClientId: '', devMode: false };
   }
   if (!response.ok) {
     throw new Error(`Unobase client: ${url}: HTTP ${response.status}`);
@@ -1649,10 +1651,12 @@ export async function loadConfig(
     backendUrl?: unknown;
     storageUrl?: unknown;
     authClientId?: unknown;
+    devMode?: unknown;
   };
   const backendUrl = body.backendUrl ?? '';
   const storageUrl = body.storageUrl ?? '';
   const authClientId = body.authClientId ?? '';
+  const devMode = body.devMode ?? false;
   if (typeof backendUrl !== 'string') {
     throw new Error(`Unobase client: ${url}: backendUrl must be a string`);
   }
@@ -1662,7 +1666,10 @@ export async function loadConfig(
   if (typeof authClientId !== 'string') {
     throw new Error(`Unobase client: ${url}: authClientId must be a string`);
   }
-  return { backendUrl, storageUrl, authClientId };
+  if (typeof devMode !== 'boolean') {
+    throw new Error(`Unobase client: ${url}: devMode must be true or false`);
+  }
+  return { backendUrl, storageUrl, authClientId, devMode };
 }
 
 /** Creates a client. See {@link ClientOptions}; the type parameters type `rpc` and the custom endpoints. */

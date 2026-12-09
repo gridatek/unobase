@@ -17,7 +17,12 @@ const dir = mkdtempSync(join(tmpdir(), 'frontend-config-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 function unobase(cwd: string, args: string[], env: Record<string, string> = {}) {
-  return spawnSync(process.execPath, [main, ...args], { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
+  // UB_DEV_MODE: this run's only (the shell's own would change devMode).
+  return spawnSync(process.execPath, [main, ...args], {
+    cwd,
+    env: { ...process.env, UB_DEV_MODE: '', ...env },
+    encoding: 'utf8',
+  });
 }
 
 /** A key of a settings file, written as YAML (the path, e.g. ['frontend', 'config-dir']). */
@@ -70,6 +75,7 @@ test("local: config.json in frontend.config-dir, from the Unobase folder; the fr
     backendUrl: backend,
     storageUrl: 'http://localhost:10303/shop-public',
     authClientId: '',
+    devMode: false,
   });
   // Nothing of the backend's: no secret, no database.
   assert.doesNotMatch(readFileSync(file, 'utf8'), /password|secret|db/i);
@@ -88,7 +94,12 @@ test("another environment: its own values, its ${…} from the variables (named 
   assert.equal(written.status, 0, written.stderr);
   const config = join(dir, 'helpdesk', 'dist', 'production', 'config.json');
   assert.ok(existsSync(config));
-  assert.deepEqual(json(config), { backendUrl: 'https://api.helpdesk.com', storageUrl: '', authClientId: '' });
+  assert.deepEqual(json(config), {
+    backendUrl: 'https://api.helpdesk.com',
+    storageUrl: '',
+    authClientId: '',
+    devMode: false,
+  });
 });
 
 test("authClientId: empty, the backend's client (GET /auth/config); frontend.auth-client-id for a frontend's own", () => {
@@ -111,4 +122,22 @@ test("authClientId: empty, the backend's client (GET /auth/config); frontend.aut
   const written = unobase(folder, ['frontend-config'], { PARTNER_WEB_CLIENT: 'partner-web' });
   assert.equal(written.status, 0, written.stderr);
   assert.equal(json(out).authClientId, 'partner-web');
+});
+
+test('devMode: UB_DEV_MODE, as the backend reads it (true or false; not set: false)', () => {
+  const folder = project('notes-dev');
+  set(join(folder, 'unobase.yaml'), ['frontend', 'config-dir'], '../web');
+  const out = join(dir, 'notes-dev', 'web', 'config.json');
+  assert.equal(unobase(folder, ['frontend-config']).status, 0);
+  assert.equal(json(out).devMode, false);
+  const on = unobase(folder, ['frontend-config'], { UB_DEV_MODE: 'true' });
+  assert.equal(on.status, 0, on.stderr);
+  assert.equal(json(out).devMode, true);
+  const off = unobase(folder, ['frontend-config'], { UB_DEV_MODE: 'false' });
+  assert.equal(off.status, 0, off.stderr);
+  assert.equal(json(out).devMode, false);
+  // Anything else: refused, as the backend refuses it.
+  const typo = unobase(folder, ['frontend-config'], { UB_DEV_MODE: 'yes' });
+  assert.equal(typo.status, 1);
+  assert.match(typo.stderr, /UB_DEV_MODE must be true or false, got: yes/);
 });

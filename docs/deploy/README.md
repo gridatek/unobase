@@ -37,12 +37,13 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 **One build for every environment.** The build doesn't contain the backend's URL. The app reads it at startup from **`config.json`**, next to `index.html`:
 
 ```json
-{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "authClientId": "" }
+{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com", "authClientId": "", "devMode": false }
 ```
 
 - `backendUrl` empty (`""`, the default in `public/config.json`): the backend is on the page's own origin.
 - `storageUrl`: where browsers read public files, such as profile pictures, without the backend: the public bucket or a CDN ([storage.md](../features/storage.md#example-a-profile-picture)). Empty: from the backend.
 - `authClientId`: in [external mode](../auth/external-auth.md#the-client), this frontend's own client at the login server, when it isn't the backend's (`auth.external.client-id`). Empty: the backend's. The demo's image writes it from its `UB_AUTH_EXTERNAL_CLIENT_ID` variable.
+- `devMode`: Unobase's dev mode, for the app's own dev tools (a debug panel, details on errors). `unobase frontend-config` writes it from `UB_DEV_MODE`, as the backend reads it: the variable of the shell it runs in (`UB_DEV_MODE=true npx unobase frontend-config`), so set it there too. Not written: `false`.
 - Each deployment writes its own file, so staging and production use the same build:
 
 | How it's deployed | Who writes `config.json` |
