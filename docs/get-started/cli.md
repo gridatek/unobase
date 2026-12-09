@@ -1,4 +1,4 @@
-# The `unobase` command
+# CLI
 
 > Status: built — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither (decided 2026-12-08). `@unobase/cli` and the backend packages are ready to publish to npm ([Publishing](#publishing));
 

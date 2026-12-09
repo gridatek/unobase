@@ -94,3 +94,11 @@ test('the home page links to the deploy guides', async ({ page }) => {
   await page.locator('main').getByRole('link', { name: 'Hosted PostgreSQL' }).click();
   await expect(page.locator('article h1')).toHaveText('Guide: PostgreSQL on a hosted database');
 });
+
+test('the CLI page: the sidebar and the page call it CLI', async ({ page }) => {
+  await page.goto('/docs');
+  await page.locator('aside nav').getByRole('link', { name: 'CLI', exact: true }).click();
+  await expect(page).toHaveURL(/\/docs\/get-started\/cli$/);
+  await expect(page.locator('article h1')).toHaveText('CLI');
+  await expect(page).toHaveTitle('CLI · Unobase docs');
+});
