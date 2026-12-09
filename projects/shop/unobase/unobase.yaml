@@ -9,6 +9,7 @@ project: shop
 
 frontend:
   url: https://shop.company.com
+  config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)
 backend:
   url: https://shop.company.com
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads

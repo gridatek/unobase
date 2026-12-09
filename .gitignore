@@ -54,3 +54,6 @@ Thumbs.db
 
 # Written by unobase backend-config (nx serve writes it first)
 projects/*/backend/config.yaml
+
+# The example projects' config.json: written by unobase frontend-config (nx serve and nx build run it first)
+projects/*/frontend/public/config.json

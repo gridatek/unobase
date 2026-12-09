@@ -7,6 +7,7 @@
   "tags": ["project:demo", "type:frontend"],
   "targets": {
     "build": {
+      "dependsOn": ["^build", { "projects": ["demo-unobase"], "target": "frontend-config" }],
       "executor": "@angular/build:application",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
@@ -47,6 +48,7 @@
       }
     },
     "serve": {
+      "dependsOn": ["^build", { "projects": ["demo-unobase"], "target": "frontend-config" }],
       "continuous": true,
       "readyWhen": {
         "signal": true

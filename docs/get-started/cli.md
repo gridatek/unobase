@@ -93,6 +93,7 @@ A project has one Unobase folder: one with a `unobase.yaml` already, whatever it
 | `admin` | `unobase admin` (continuous) |
 | `config` | `unobase config` |
 | `api-types`, `api-types-check` | `unobase api-types`, `--check`: only when `unobase.yaml` has `api-types` with `out` and `name` |
+| `frontend-config` | `unobase frontend-config`: only when `unobase.yaml` has `frontend.config-dir`. A frontend's `serve` and `build` can run it first: `"dependsOn": [{ "projects": ["shop-unobase"], "target": "frontend-config" }]` (this repository's example projects do) |
 
 - **Its name and tags:** `<project>-unobase` (`unobase.yaml`'s `project`), tagged `project:<project>` and `type:unobase`. Nothing is cached: each target acts on the database or Docker.
 - **Target names** are the plugin's options in `nx.json`: `{ "plugin": "@unobase/nx", "options": { "upTargetName": "db-up" } }` (`upTargetName`, `downTargetName`, `migrateTargetName`, `dbResetTargetName`, `adminTargetName`, `configTargetName`, `apiTypesTargetName`, `apiTypesCheckTargetName`).

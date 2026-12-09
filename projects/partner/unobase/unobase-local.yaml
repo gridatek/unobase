@@ -6,7 +6,7 @@
 frontend:
   url: http://localhost:10500 # the frontend
 backend:
-  url: http://localhost:10500 # the same: the frontend forwards the API paths
+  url: http://localhost:10501 # the backend: the frontend calls it directly (no proxy)
 cors-origins: [http://localhost:10500]
 server:
   port: 10501

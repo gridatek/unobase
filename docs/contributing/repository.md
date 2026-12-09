@@ -61,6 +61,8 @@ npx nx run demo-backend:serve # backend on http://localhost:10101
 npx nx run demo-frontend:serve     # frontend on http://localhost:10100
 ```
 
+The example frontends' `public/config.json` is written from their `unobase.yaml` (`frontend.config-dir`) by `<project>-unobase:frontend-config`, which their `serve` and `build` run first; it is git-ignored.
+
 After changing SQL files: `npx nx run demo-unobase:migrate`. Every project task is a [`unobase` command](../get-started/cli.md) (`npx unobase help` in `projects/demo/unobase/`); the Nx targets just call it.
 
 ## Docs

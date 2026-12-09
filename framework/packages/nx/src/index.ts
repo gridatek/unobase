@@ -27,6 +27,8 @@ export interface UnobaseNxOptions {
   /** Only when unobase.yaml has its api-types settings: their file and names. */
   apiTypesTargetName?: string;
   apiTypesCheckTargetName?: string;
+  /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
+  frontendConfigTargetName?: string;
 }
 
 export const name = '@unobase/nx';
@@ -42,6 +44,7 @@ const TARGETS = {
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
   apiTypes: ['unobase api-types', "The TypeScript types of the SQL functions (unobase.yaml's api-types)"],
   apiTypesCheck: ['unobase api-types --check', 'Fails if the API types are not up to date'],
+  frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
 } as const;
 
 type TargetKey = keyof typeof TARGETS;
@@ -56,6 +59,7 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   backendConfig: 'backend-config',
   apiTypes: 'api-types',
   apiTypesCheck: 'api-types-check',
+  frontendConfig: 'frontend-config',
 };
 
 /** A target's name: the option's (`upTargetName`), else its usual one. */
@@ -76,6 +80,8 @@ export function unobaseProject(
   const root = dirname(file).replaceAll('\\', '/');
   const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config', 'backendConfig'];
   if (typeof apiTypes?.out === 'string' && typeof apiTypes.name === 'string') keys.push('apiTypes', 'apiTypesCheck');
+  const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
+  if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
   const targets: Record<string, TargetConfiguration> = {};
   for (const key of keys) {
     const [command, description, continuous] = TARGETS[key] as readonly [string, string, string?];

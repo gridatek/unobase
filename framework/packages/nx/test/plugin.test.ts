@@ -69,6 +69,20 @@ test("api-types and api-types-check when unobase.yaml has api-types' file and na
   assert.equal(billing.targets['api-types-check'].options.command, 'unobase api-types --check');
 });
 
+test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's config.json, in the Unobase folder", async () => {
+  write('apps/notes/unobase/unobase.yaml', 'project: notes\nfrontend:\n  url: https://notes.example.com\n  config-dir: ../frontend/public\n');
+  const notes = (await projects(['apps/notes/unobase/unobase.yaml']))['apps/notes/unobase'];
+  assert.deepEqual(notes.targets['frontend-config'].options, { command: 'unobase frontend-config', cwd: 'apps/notes/unobase' });
+  assert.equal(notes.targets['frontend-config'].continuous, undefined);
+  // Its name from the options, as the others'.
+  const renamed = await projects(['apps/notes/unobase/unobase.yaml'], { frontendConfigTargetName: 'write-config' });
+  assert.ok(renamed['apps/notes/unobase'].targets['write-config']);
+  // Without config-dir: no target (unobase frontend-config would refuse).
+  write('apps/plain/unobase/unobase.yaml', 'project: plain\nfrontend:\n  url: https://plain.example.com\n');
+  const plain = (await projects(['apps/plain/unobase/unobase.yaml']))['apps/plain/unobase'];
+  assert.equal(plain.targets['frontend-config'], undefined);
+});
+
 test('nx add runs init: the plugin registered in nx.json, once', async () => {
   const tree = createTreeWithEmptyWorkspace();
   await initGenerator(tree, { skipFormat: true });
