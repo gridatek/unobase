@@ -78,7 +78,7 @@ services:
       migrate-framework:
         condition: service_completed_successfully
 
-  # S3-compatible storage (RustFS), used when UB_STORAGE_TYPE=s3. Console: http://localhost:${UB_SERVICES_S3_CONSOLE}
+  # S3-compatible storage (RustFS), used when storage.type: s3. Console: http://localhost:${UB_SERVICES_S3_CONSOLE}
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:

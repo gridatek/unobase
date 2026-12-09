@@ -2,7 +2,7 @@
 
 -- Registers an app (or updates it: a seed can run again). From SQL only, like ub_auth.grant_role: request roles have no
 -- rights on ub_auth's tables. The app is a public client (a frontend, no secret) with PKCE that may log out here; its
--- tokens are JWTs made for `audience`, the API of its backend (UB_AUTH_EXTERNAL_AUDIENCE there): an absolute URI, such as the
+-- tokens are JWTs made for `audience`, the API of its backend (auth.external.audience there): an absolute URI, such as the
 -- API's URL.
 --   SELECT ub_auth.register_client('shop', 'Shop', ARRAY['https://shop.example.com/'],
 --                                  ARRAY['https://shop.example.com/'], 'https://shop.example.com/api',

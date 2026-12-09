@@ -80,7 +80,7 @@ environments:
   });
   assert.throws(
     () => composeSettings(bare, localSettings(bare, {})),
-    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, storage\.s3\.endpoint, services\.s3-console, services\.mailpit, services\.keycloak missing/,
+    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, services\.s3-console, services\.mailpit, services\.keycloak, storage\.s3\.endpoint missing/,
   );
 });
 

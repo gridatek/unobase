@@ -98,29 +98,29 @@ const COMPOSE_VARIABLES: Record<string, string> = {
   UB_STORAGE_S3_SECRET_KEY: 'storage.s3.secret-key',
   UB_DB_PORT: 'db.port',
   UB_EMAIL_SMTP_PORT: 'email.smtp.port',
-  UB_S3_ENDPOINT: 'storage.s3.endpoint',
   UB_SERVICES_S3_CONSOLE: 'services.s3-console',
   UB_SERVICES_MAILPIT: 'services.mailpit',
   UB_SERVICES_KEYCLOAK: 'services.keycloak',
 };
+
+/** Not one of compose.yaml's variables: RustFS's S3 port comes from it. */
+const S3_ENDPOINT = 'storage.s3.endpoint';
 
 /**
  * compose.yaml's variables, from the local settings (by key), with RustFS's S3 port (its endpoint's). A CliError
  * naming the local settings it runs the services with that the local environment doesn't have.
  */
 export function composeSettings(config: Config, settings: Record<string, string>): Record<string, string> {
-  const missing = Object.values(COMPOSE_VARIABLES).filter((key) => !settings[key]);
+  const missing = [...Object.values(COMPOSE_VARIABLES), S3_ENDPOINT].filter((key) => !settings[key]);
   if (missing.length > 0) {
     throw new CliError(
       `${environmentPlace(config, 'local')}: ${missing.join(', ')} missing: the services on this machine run with them (unobase init writes them)`,
     );
   }
   const variables = Object.fromEntries(
-    Object.entries(COMPOSE_VARIABLES)
-      .filter(([variable]) => variable !== 'UB_S3_ENDPOINT')
-      .map(([variable, key]) => [variable, settings[key]!]),
+    Object.entries(COMPOSE_VARIABLES).map(([variable, key]) => [variable, settings[key]!]),
   );
-  return { ...variables, UB_S3_PORT: String(urlPort(settings['storage.s3.endpoint'])) };
+  return { ...variables, UB_S3_PORT: String(urlPort(settings[S3_ENDPOINT])) };
 }
 
 /**

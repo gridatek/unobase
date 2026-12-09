@@ -46,7 +46,7 @@ END
 $$;
 
 -- Sent by the backend after signup, and on POST /auth/resend-verification: the link opens the frontend's
--- /verify-email page (UB_FRONTEND_URL). Valid 24 hours.
+-- /verify-email page (frontend.url). Valid 24 hours.
 CREATE OR REPLACE FUNCTION ub_auth.send_verification_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -61,7 +61,7 @@ AS $$
 $$;
 
 -- Sent by the backend on POST /auth/forgot-password: the link opens the frontend's /reset-password page
--- (UB_FRONTEND_URL). Valid 1 hour.
+-- (frontend.url). Valid 1 hour.
 CREATE OR REPLACE FUNCTION ub_auth.send_password_reset_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -77,7 +77,7 @@ AS $$
 $$;
 
 -- Sent by the backend on POST /auth/email-login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
--- /email-login page (UB_FRONTEND_URL), which sends the same code. Valid 15 minutes, once.
+-- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once.
 CREATE OR REPLACE FUNCTION ub_auth.send_email_login_email(recipient text, link text, code text)
 RETURNS bigint
 LANGUAGE sql
@@ -94,7 +94,7 @@ AS $$
 $$;
 
 -- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
--- one silently. link: the frontend (UB_FRONTEND_URL), where the passkeys are listed and removed.
+-- one silently. link: the frontend (frontend.url), where the passkeys are listed and removed.
 CREATE OR REPLACE FUNCTION ub_auth.send_passkey_added_email(recipient text, link text, passkey_name text)
 RETURNS bigint
 LANGUAGE sql
