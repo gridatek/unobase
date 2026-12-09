@@ -223,3 +223,20 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
   assert.equal(typeof (await from('apps', 'apps-old/unobase')), 'function');
   assert.ok(!tree.exists('apps-old'));
 });
+
+test("the example projects run their Unobase project's config targets the same way: <project>-unobase:<target>", () => {
+  const projects = join(import.meta.dirname, '../../../../projects');
+  for (const p of ['demo', 'shop', 'helpdesk', 'partner', 'accounts']) {
+    for (const [app, target, names] of [
+      ['frontend', 'frontend-config', ['serve', 'build']],
+      ['backend', 'backend-config', ['serve', 'dev']],
+    ] as const) {
+      const file = join(projects, p, app, 'project.json');
+      const { targets } = JSON.parse(readFileSync(file, 'utf8')) as { targets: Record<string, { dependsOn?: unknown[] }> };
+      for (const name of names) {
+        const dependsOn = targets[name]?.dependsOn ?? [];
+        assert.ok(dependsOn.includes(`${p}-unobase:${target}`), `${p}/${app} ${name}: ${JSON.stringify(dependsOn)}`);
+      }
+    }
+  }
+});

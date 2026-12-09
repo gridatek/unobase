@@ -7,7 +7,7 @@
   "tags": ["project:helpdesk", "type:frontend"],
   "targets": {
     "build": {
-      "dependsOn": ["^build", { "projects": ["helpdesk-unobase"], "target": "frontend-config" }],
+      "dependsOn": ["^build", "helpdesk-unobase:frontend-config"],
       "executor": "@angular/build:application",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
@@ -47,7 +47,7 @@
       }
     },
     "serve": {
-      "dependsOn": ["^build", { "projects": ["helpdesk-unobase"], "target": "frontend-config" }],
+      "dependsOn": ["^build", "helpdesk-unobase:frontend-config"],
       "continuous": true,
       "readyWhen": {
         "signal": true
