@@ -53,7 +53,7 @@ services:
     restart: unless-stopped
     env_file: backend.env
     volumes:
-      - storage:/app/unobase/data/storage   # files on the VM's disk, only with storage.type: local: storage.local.path, from unobase.yaml's folder
+      - storage:/data/storage   # files on the VM's disk, only with storage.type: local and storage.local.path: /data/storage
 
   tunnel:
     image: cloudflare/cloudflared:latest
@@ -91,7 +91,8 @@ db:
   migration-password: ${MYAPP_DB_MIGRATION_PASSWORD}   # the migrate job's, never the backend's
   ssl: verify-full
 
-# Files on Cloudflare R2 (storage-r2.md). Or type: local: the volume above, backed up by you.
+# Files on Cloudflare R2 (storage-r2.md). Or type: local with local.path: /data/storage, the volume above, backed up by you
+# (absolute: a relative path would count from where the image puts backend/).
 storage:
   type: s3
   s3:

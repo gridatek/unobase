@@ -70,3 +70,15 @@ test("README.md: the frontend's config.json written before the frontend starts, 
   assert.match(text, /await loadConfig\(\)/);
   assert.doesNotMatch(text, /createClient\(\{ baseUrl: 'http:\/\/localhost/);
 });
+
+test("the Oracle guide's storage volume is storage.local.path, absolute: config.yaml's relative path depends on the image's layout", () => {
+  const guide = readFileSync(resolve(REPO, 'docs/deploy/backend-oracle-cloud.md'), 'utf8');
+  const volume = /- storage:(\S+)/.exec(guide)?.[1];
+  assert.ok(volume?.startsWith('/'), `the volume: ${volume}`);
+  assert.match(guide, new RegExp(`path: ${volume}\\b`), 'storage.local.path names the volume');
+});
+
+test("cli.md: an older Unobase folder gets init's .gitignore by hand (data/)", () => {
+  const cli = readFileSync(resolve(REPO, 'docs/get-started/cli.md'), 'utf8');
+  assert.match(cli, /^- \*\*From 0\.9:\*\*.*`unobase\/\.gitignore`.*`data\/`/m);
+});
