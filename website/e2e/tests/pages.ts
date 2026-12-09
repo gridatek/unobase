@@ -21,9 +21,19 @@ export function errorsOf(page: Page): string[] {
 
 /**
  * Playwright's test, failing a test when its page had an error (uncaught, or logged: a hydration mismatch is), on
- * any page it went to.
+ * any page it went to. Its `page.goto` returns once the app has taken the prerendered page over (hydration: no
+ * `ngh` attribute left), as a visitor who waits a moment: before, a link reloads the page and a button may not answer.
  */
 export const test = base.extend<{ errors: string[] }>({
+  page: async ({ page }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, options) => {
+      const response = await goto(url, options);
+      await page.waitForFunction(() => document.querySelector('[ngh]') === null);
+      return response;
+    };
+    await use(page);
+  },
   errors: [
     async ({ page }, use) => {
       const errors = errorsOf(page);
