@@ -1,0 +1,199 @@
+<main>
+  <section class="mx-auto flex max-w-6xl flex-wrap items-center gap-14 px-6 pt-22 pb-18">
+    <div class="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
+      <span class="text-muted-foreground self-start rounded-full border px-3 py-1 text-[13px]">
+        0.6 on npm · MIT · not 1.0 yet
+      </span>
+      <h1 class="m-0 text-5xl leading-[1.05] font-bold tracking-tight md:text-[56px]">
+        Build apps faster on PostgreSQL.
+      </h1>
+      <p class="text-muted-foreground m-0 max-w-[520px] text-lg md:text-[19px]">
+        Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime,
+        background jobs and email already there. Your backend stays yours.
+      </p>
+      <div class="flex flex-wrap gap-3">
+        <a
+          scLink
+          variant="button"
+          size="lg"
+          class="bg-brand hover:bg-brand/85 h-11 px-5 text-base text-white"
+          [href]="links.getStarted"
+        >
+          Get started
+        </a>
+        <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [href]="links.docs">Read the docs</a>
+      </div>
+      <code class="bg-muted text-muted-foreground self-start rounded-lg border px-3.5 py-2.5 font-mono text-sm">
+        npm install -D &#64;unobase/cli &amp;&amp; npx unobase init
+      </code>
+    </div>
+
+    <div class="flex min-w-0 flex-[1_1_460px] flex-col gap-3">
+      <app-code-panel title="unobase/db/functions/R__1_010_hello.sql">
+        <pre><span class="kw">CREATE OR REPLACE FUNCTION</span> public.hello(name text)
+<span class="kw">RETURNS</span> text <span class="kw">LANGUAGE</span> sql <span class="kw">STABLE</span>
+<span class="kw">AS</span> $$
+    <span class="kw">SELECT</span> <span class="str">'Hello '</span> || name
+$$;</pre>
+      </app-code-panel>
+      <p class="text-muted-foreground m-0 flex items-center gap-2.5 pl-5 text-[13px]">
+        <svg siArrowDownIcon class="size-4" aria-hidden="true"></svg>
+        served at <code class="text-foreground font-mono">POST /rpc/hello</code>, as the logged-in user
+      </p>
+      <app-code-panel title="frontend">
+        <pre><span class="kw">const</span> greeting = <span class="kw">await</span> client.rpc(<span class="str">'hello'</span>, &#123; name: <span class="str">'Ada'</span> &#125;);
+<span class="cm">// "Hello Ada", typed from your database</span></pre>
+      </app-code-panel>
+    </div>
+  </section>
+
+  <section class="bg-muted/40 border-y">
+    <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-20">
+      <div class="flex max-w-2xl flex-col gap-2">
+        <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">
+          From an empty folder to an API in three steps
+        </h2>
+        <p class="text-muted-foreground m-0 text-[17px]">
+          Like a Supabase project folder, with the backend as a library in your own code.
+        </p>
+      </div>
+      <ol class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-5 p-0">
+        <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
+          <span class="text-brand font-mono text-[13px] font-medium">01</span>
+          <h3 class="m-0 text-lg font-semibold">Init and start</h3>
+          <p class="text-muted-foreground m-0 text-[15px]">
+            A <code class="font-mono">unobase/</code> folder in your repository. One command starts PostgreSQL, storage
+            and a mail catcher in Docker, and migrates.
+          </p>
+          <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+npx unobase init
+npx unobase up</pre>
+        </li>
+        <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
+          <span class="text-brand font-mono text-[13px] font-medium">02</span>
+          <h3 class="m-0 text-lg font-semibold">Write SQL</h3>
+          <p class="text-muted-foreground m-0 text-[15px]">
+            Functions, policies and migrations, numbered for you. Row-level security decides what each user sees.
+          </p>
+          <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+npx unobase new function hello
+npx unobase migrate</pre>
+        </li>
+        <li class="bg-background flex flex-col gap-3 rounded-xl border p-6">
+          <span class="text-brand font-mono text-[13px] font-medium">03</span>
+          <h3 class="m-0 text-lg font-semibold">Call it</h3>
+          <p class="text-muted-foreground m-0 text-[15px]">
+            Your backend mounts the pieces it needs; your frontend calls them with the typed client.
+          </p>
+          <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+app.use(unobase(backend))
+client.rpc('hello', &#123; name &#125;)</pre>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-22">
+    <div class="flex max-w-2xl flex-col gap-2">
+      <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Everything an app needs, already there</h2>
+      <p class="text-muted-foreground m-0 text-[17px]">
+        Built and tested end to end, each a package you add when you need it.
+      </p>
+    </div>
+    <ul
+      class="bg-border m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-px overflow-hidden rounded-xl border p-0"
+    >
+      @for (feature of features; track feature.title) {
+      <li class="bg-background flex flex-col gap-2 p-6">
+        @switch (feature.icon) { @case ('database') {
+        <svg siDatabaseIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('shield') {
+        <svg siShieldCheckIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('folder') {
+        <svg siFolderOpenIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('activity') {
+        <svg siActivityIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('mail') {
+        <svg siMailCheckIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('list') {
+        <svg siListOrderedIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('braces') {
+        <svg siBracesIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('dashboard') {
+        <svg siLayoutDashboardIcon class="text-brand size-5.5" aria-hidden="true"></svg> } @case ('terminal') {
+        <svg siSquareTerminalIcon class="text-brand size-5.5" aria-hidden="true"></svg> } }
+        <h3 class="m-0 text-[17px] font-semibold">{{ feature.title }}</h3>
+        <p class="text-muted-foreground m-0 text-[15px]">{{ feature.text }}</p>
+      </li>
+      }
+    </ul>
+  </section>
+
+  <section class="dark bg-background text-foreground">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-14 px-6 py-22">
+      <div class="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
+        <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Your backend stays yours</h2>
+        <p class="text-muted-foreground m-0 text-[17px]">
+          Unobase is a set of packages inside your own Node app, not a platform you deploy to. Add your own routes next
+          to the API, in the framework you already use.
+        </p>
+        <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+          @for (framework of frameworks; track framework) {
+          <li class="rounded-full border px-3.5 py-1.5 text-sm">{{ framework }}</li>
+          }
+        </ul>
+      </div>
+      <div class="min-w-0 flex-[1_1_480px]">
+        <app-code-panel title="backend/src/main.ts">
+          <pre><span class="kw">const</span> backend = <span class="kw">await</span> createBackend(&#123;
+  config: <span class="str">'../unobase/unobase.yaml'</span>,
+  pieces: [auth(), rpc(), storage(), jobs()],
+&#125;);
+<span class="kw">const</span> app = <span class="kw">new</span> Hono();
+app.use(unobase(backend));      <span class="cm">// /auth, /rpc, the user</span>
+app.get(<span class="str">'/custom/report'</span>, report); <span class="cm">// yours</span>
+<span class="kw">await</span> serve(app, backend);</pre>
+        </app-code-panel>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto grid max-w-6xl grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5 px-6 py-22">
+    <div class="flex flex-col gap-3 rounded-xl border p-7">
+      <h3 class="m-0 text-[22px] font-semibold tracking-tight">Fits your monorepo</h3>
+      <p class="text-muted-foreground m-0 text-[15px]">
+        npm, pnpm, Yarn and Bun. Each project gets its own <code class="font-mono">unobase/</code> folder and its own
+        ports; the Nx plugin makes the commands targets, Turborepo runs them as tasks.
+      </p>
+      <pre class="bg-muted text-muted-foreground m-0 rounded-lg px-3.5 py-3 font-mono text-[13px]">
+npx nx add &#64;unobase/nx
+npx nx g &#64;unobase/nx:project apps/shop</pre>
+    </div>
+    <div class="flex flex-col gap-3 rounded-xl border p-7">
+      <h3 class="m-0 text-[22px] font-semibold tracking-tight">Deploys where Node and PostgreSQL run</h3>
+      <p class="text-muted-foreground m-0 text-[15px]">
+        No platform to sign up for. Guides cover the settings each environment needs, and the usual hosts.
+      </p>
+      <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1.5 p-0 text-[15px]">
+        @for (guide of guides; track guide.href) {
+        <li><a scLink [href]="guide.href">{{ guide.label }}</a></li>
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="border-t">
+    <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-6 py-22 text-center">
+      <app-logo [size]="56" />
+      <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight md:text-[40px]">
+        One project, one database, one command.
+      </h2>
+      <p class="text-muted-foreground m-0 text-[17px]">You need Node 26 and Docker.</p>
+      <div class="flex flex-wrap justify-center gap-3">
+        <a
+          scLink
+          variant="button"
+          size="lg"
+          class="bg-brand hover:bg-brand/85 h-11 px-5 text-base text-white"
+          [href]="links.getStarted"
+        >
+          Get started
+        </a>
+        <a scLink variant="outline" size="lg" class="h-11 px-5 text-base" [href]="links.github">Star on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
