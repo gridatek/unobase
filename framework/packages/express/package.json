@@ -1,6 +1,6 @@
 {
   "name": "@unobase/express",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Unobase for Express: the framework's routes and the request's user in an Express app.",
   "license": "MIT",
