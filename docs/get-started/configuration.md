@@ -179,6 +179,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
+| `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `admin-frontend.url` |  | The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin. |
 | `admin-frontend.config-dir` |  | Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own. |
@@ -199,7 +200,10 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.mode` | Yes | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
 | `auth.secret` | When auth.mode is default | Signs the cookies and tokens, at least 32 characters: ${…}. |
 | `auth.cookie-secure` | When auth.mode is default | HTTPS-only session cookie: false on plain HTTP (this machine). |
-| `auth.rate-limit` | When auth.mode is default | Limits per address on logins and signups. false: for tests only. |
+| `auth.rate-limit.enabled` | When auth.mode is default | Better Auth's limits per address: the login server's endpoints, login providers. false: on this machine and in tests only. |
+| `auth.rate-limit.authorize` |  | Apps' logins (/auth/oauth2/authorize) a minute per address. Not written: 30. From 1 to 100000. |
+| `auth.rate-limit.token` |  | Tokens made and refreshed (/auth/oauth2/token) a minute per address. Not written: 20. From 1 to 100000. |
+| `auth.rate-limit.userinfo` |  | The user read by apps (/auth/oauth2/userinfo) a minute per address. Not written: 60. From 1 to 100000. |
 | `auth.password-login` | When auth.mode is default | Email and password login. |
 | `auth.require-verified-email` |  | No session before the email address is confirmed. Not written: off. |
 | `auth.email-login.enabled` |  | Login with a code sent by email (docs/auth/passwordless.md). Not written: off. |
@@ -307,7 +311,7 @@ Off when unset, so a server that forgets the variable is safe. Only the dev tool
 **Your own environments.** `local`, `staging` and `production` are the usual ones (`unobase init` makes the seeds folders of the first two: seeds never run in production). A project may add others (`qa`, `demo`, `preprod`…): any name of lowercase letters, digits and dashes, with a `unobase/db/seeds/<name>` folder.
 
 - **The folder must exist**, even if empty (keep a `.gitkeep` in it: Git drops empty folders). Without it, `unobase migrate` stops: a typo can't silently skip the seeds. `unobase new seed <name> --env qa` makes the folder; the environment runs with `unobase.yaml`'s settings, and `unobase-qa.yaml` changes what differs, if anything.
-- **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `auth.rate-limit: false`).
+- **Behaves like staging and production:** only `local` loosens anything (plain `http:` redirect URIs on `localhost`, no warning without SMTP or with `auth.rate-limit.enabled: false`).
 
 Both are **decided by `UB_ENV` and `UB_DEV_MODE`**, variables set where the backend runs (the Nx serve targets, CI, the servers): the same files serve every environment.
 

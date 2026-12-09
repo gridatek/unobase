@@ -34,7 +34,8 @@ auth:
   mode: default
   secret: ${ACCOUNTS_AUTH_SECRET}
   cookie-secure: true
-  rate-limit: true
+  rate-limit: # limits per address (docs/auth/login-server.md)
+    enabled: true
   password-login: true
   login-server: true
 email:                             # a real SMTP server: its variables

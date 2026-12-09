@@ -99,6 +99,8 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   );
   // The frontend's origin is allowed by itself (frontend.url): no cors-origins written.
   assert.equal(env['cors-origins'], undefined);
+  // No limits per address on this machine (its browsers share one); on everywhere else (unobase.yaml).
+  assert.equal(env['auth.rate-limit.enabled'], 'false');
   assert.equal(env['services.mailpit-smtp'], env['email.smtp.port']);
   assert.deepEqual([env['db.name'], env['db.app-user']], ['shop', 'shop_app']);
   assert.deepEqual([env['email.smtp.host'], env['email.smtp.security']], ['localhost', 'none']);

@@ -1,6 +1,6 @@
 import { ApiError, type Backend, openCors, type Piece, readToken, requireUser } from '@unobase/core';
 
-import { LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './better-auth.ts';
+import { CLIENT_ADDRESS_HEADER, LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
 import { authRoutes } from './routes.ts';
 import { AuthService } from './service.ts';
@@ -208,14 +208,14 @@ function authPieceRoutes(backend: Backend): void {
     // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token. Not on
     // the login server's endpoints for apps: their Bearer token is the app's.
     const token = readToken(c, config.auth.cookieName);
-    let request = c.req.raw;
+    const headers = new Headers(c.req.raw.headers);
     const usesSession = !loginServerPaths.has(c.req.path) || LOGIN_SERVER_SESSION.has(c.req.path);
-    if (token && usesSession && !c.req.header('Authorization')) {
-      const headers = new Headers(request.headers);
-      headers.set('Authorization', `Bearer ${token}`);
-      request = new Request(request, { headers });
-    }
-    const response = await auth.betterAuth.handler(request);
+    if (token && usesSession && !c.req.header('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+    // The browser's address, for Better Auth's limits: found here, whatever the browser sent in that header.
+    headers.delete(CLIENT_ADDRESS_HEADER);
+    const address = clientAddress(c, config.clientAddressHeader);
+    if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
+    const response = await auth.betterAuth.handler(new Request(c.req.raw, { headers }));
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
     // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.
     if (LOGIN_SERVER_PAGES.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {
@@ -234,4 +234,17 @@ function authPieceRoutes(backend: Backend): void {
     // Through the context, so the headers set before (CORS) are kept: a Response returned as is would drop them.
     return c.newResponse(response.body, response);
   });
+}
+
+/**
+ * The browser's address (docs/auth/login-server.md, "Limits per address"): behind a proxy, the header it names
+ * (`backend.client-address-header`; a list such as X-Forwarded-For: its last address, the one the proxy added); else the
+ * connection's. '' when unknown.
+ */
+export function clientAddress(c: { req: { header(name: string): string | undefined }; remoteAddress?: string }, header: string): string {
+  if (header) {
+    const value = c.req.header(header) ?? '';
+    return value.split(',').map((part) => part.trim()).filter(Boolean).at(-1) ?? '';
+  }
+  return c.remoteAddress ?? '';
 }

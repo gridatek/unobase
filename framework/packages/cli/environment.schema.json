@@ -40,6 +40,10 @@
             { "type": "string", "pattern": "\\$\\{" }
           ]
         },
+        "client-address-header": {
+          "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
+          "type": ["string", "number", "boolean"]
+        },
         "config-dir": {
           "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
           "type": ["string", "number", "boolean"]
@@ -152,8 +156,38 @@
           "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "rate-limit": {
-          "description": "Limits per address on logins and signups. false: for tests only. Required when auth.mode is default.",
-          "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Better Auth's limits per address: the login server's endpoints, login providers. false: on this machine and in tests only. Required when auth.mode is default.",
+              "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }, { "type": "string", "pattern": "\\$\\{" }]
+            },
+            "authorize": {
+              "description": "Apps' logins (/auth/oauth2/authorize) a minute per address. Not written: 30.",
+              "anyOf": [
+                { "type": "integer", "minimum": 1, "maximum": 100000 },
+                { "type": "string", "pattern": "^[0-9]+$" },
+                { "type": "string", "pattern": "\\$\\{" }
+              ]
+            },
+            "token": {
+              "description": "Tokens made and refreshed (/auth/oauth2/token) a minute per address. Not written: 20.",
+              "anyOf": [
+                { "type": "integer", "minimum": 1, "maximum": 100000 },
+                { "type": "string", "pattern": "^[0-9]+$" },
+                { "type": "string", "pattern": "\\$\\{" }
+              ]
+            },
+            "userinfo": {
+              "description": "The user read by apps (/auth/oauth2/userinfo) a minute per address. Not written: 60.",
+              "anyOf": [
+                { "type": "integer", "minimum": 1, "maximum": 100000 },
+                { "type": "string", "pattern": "^[0-9]+$" },
+                { "type": "string", "pattern": "\\$\\{" }
+              ]
+            }
+          }
         },
         "password-login": {
           "description": "Email and password login. Required when auth.mode is default.",

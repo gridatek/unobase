@@ -312,8 +312,6 @@ jobs:
       - name: Start accounts, the login server (docs/auth/login-server.md)
         run: |
           (cd projects/accounts/unobase && npx unobase up)
-          # Every browser of the tests comes from one address: Better Auth's limits per address would refuse logins.
-          node tools/set-local.ts projects/accounts auth.rate-limit=false
           tools/start-backend.sh projects/accounts
           curl -fsS http://localhost:10201/auth/.well-known/openid-configuration | tee /dev/stderr | grep -F '"issuer":"http://localhost:10201/auth"'
 

@@ -142,6 +142,39 @@ Limits:
 
 A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:3000/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `auth.external.issuer` instead.
 
+## Limits per address
+
+Better Auth counts the requests it answers (the login server's endpoints, and login providers) per browser address, and answers `429` over its limit. Per minute and address, by default:
+
+| Endpoint | Setting | Default |
+|---|---|---|
+| `/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
+| `/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
+| `/auth/oauth2/userinfo`: the user, read by an app | `auth.rate-limit.userinfo` | 60 |
+
+```yaml
+auth:
+  rate-limit:
+    enabled: true        # false: on this machine and in tests only (the backend warns elsewhere)
+    authorize: 300       # an office of many users behind one address
+    token: 200
+```
+
+- **Users who share an address count together**: an office behind one NAT, a school. Every app refreshes its token every few minutes for each user: 100 users with two apps open each are about 40 token requests a minute from that address. Raise the limits for them.
+- **On or off as written**, whatever `NODE_ENV` (Better Auth's own default would follow it). The local files of `unobase init` and of the examples turn it off: a machine's browsers, and the E2E's, share one address.
+- **The browser's address** is the connection's, or behind a proxy the header it names: `backend.client-address-header`. Without it behind a proxy, every user has the proxy's address and shares one count. With it but no proxy, a browser could pick any address. The header for some proxies:
+
+| In front of the backend | `backend.client-address-header` |
+|---|---|
+| Cloudflare (proxied DNS, a Tunnel) | `cf-connecting-ip` |
+| nginx with `proxy_set_header X-Real-IP $remote_addr;` | `x-real-ip` |
+| Fly.io | `fly-client-ip` |
+| Caddy (`reverse_proxy`), and most load balancers | `x-forwarded-for`: its last address is the one the proxy added |
+
+Behind two proxies, the header of the one nearest the browser: Cloudflare's `cf-connecting-ip` keeps the browser's address through a load balancer after it, while `x-forwarded-for`'s last address would be Cloudflare's.
+
+The backend's own `/auth/login` and `/auth/signup` have no limit per address yet ([limits.md](../contributing/limits.md#the-backends-own-logins-have-no-limit-per-address)).
+
 ## The login page
 
 Any login page of the login app's frontend works, with two calls of the client ([client.md](../get-started/client.md)):
@@ -158,6 +191,7 @@ if (client.auth.continueLogin()) return;       // the browser goes back to the a
 
 - **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`unobase/db/functions/R__1_020_admin.sql`, over `ub_auth.grant_role`). `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts at its local address, and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts and the shop, and an agent of the helpdesk. What building them showed: [limits.md](../contributing/limits.md).
 - **Integration tests** (`framework/packages/auth/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its roles and not the login app's; roles per app granted and revoked; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
+- **Limits per address** (`framework/packages/auth/test/rate-limit.it.ts`): each endpoint's limit as a setting; counted per the connection's address whatever the browser sends, or behind a proxy per the header it names.
 - **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.
 
 ## Later

@@ -115,3 +115,11 @@ test("the examples' local CORS: their frontend allowed by itself (frontend.url),
     }
   }
 });
+
+test("the examples with accounts of their own: no limits per address on this machine, on elsewhere", () => {
+  for (const name of ['accounts', 'demo']) {
+    const local = readFileSync(join(PROJECTS, name, 'unobase', 'unobase-local.yaml'), 'utf8');
+    assert.match(local, /^  rate-limit:[^\n]*\n    enabled: false\b/m, name);
+    assert.match(readFileSync(join(PROJECTS, name, 'unobase', 'unobase.yaml'), 'utf8'), /^  rate-limit:[^\n]*\n    enabled: true$/m, name);
+  }
+});

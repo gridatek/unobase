@@ -75,6 +75,7 @@ frontend:
   url: https://app.example.com
 backend:
   url: https://api.example.com   # another origin: the backend allows frontend.url's (CORS) by itself
+  client-address-header: cf-connecting-ip   # the browser's address, through the tunnel (limits per address)
 auth:
   secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
 

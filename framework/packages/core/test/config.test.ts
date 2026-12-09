@@ -30,7 +30,7 @@ test('every value from the settings: none in the code', () => {
     mode: 'default',
     external: null,
     loginServer: false,
-    rateLimit: true,
+    rateLimit: { enabled: false, authorize: 30, token: 20, userinfo: 60 },
     secret: 'a-test-secret-of-at-least-32-characters',
     cookieName: 'unobase_session',
     sessionDays: 30,
@@ -112,8 +112,8 @@ test("a project's own environment: any lowercase name with a db/seeds/<name> fol
     mkdirSync(join(db, 'seeds', 'qa-eu'), { recursive: true });
     assert.equal(loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: 'qa-eu' }).environment, 'qa-eu');
     // Treated like staging or production, not local: turning the login limit off warns.
-    const qa = loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: 'qa-eu', 'auth.rate-limit': 'false' });
-    assert.ok(qa.warnings.some((w) => w.startsWith('auth.rate-limit false')));
+    const qa = loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: 'qa-eu', 'auth.rate-limit.enabled': 'false' });
+    assert.ok(qa.warnings.some((w) => w.startsWith('auth.rate-limit.enabled false')));
     for (const name of ['Prod', 'qa_eu', '../x', 'shared']) {
       assert.throws(
         () => loadConfig({ ...REQUIRED, 'db.location': db, UB_ENV: name }),
@@ -287,7 +287,7 @@ test('every problem is listed at once: each value not given, named (the code has
         'auth.mode is required',
         'auth.password-login is required',
         'auth.secret is required',
-        'auth.rate-limit is required',
+        'auth.rate-limit.enabled is required',
         'db.ssl is required',
         'backend.port is required',
         'db.host is required',
@@ -503,7 +503,7 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
   const {
     'auth.secret': _secret,
     'auth.cookie-secure': _cookie,
-    'auth.rate-limit': _rate,
+    'auth.rate-limit.enabled': _rate,
     'auth.password-login': _password,
     ...base
   } = REQUIRED;
@@ -583,13 +583,44 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
   assert.equal(loadConfig({ ...REQUIRED, 'auth.login-server': 'true' }).auth.loginServer, true);
 });
 
-test('auth.rate-limit: as written; off warns outside local', () => {
-  assert.equal(loadConfig(REQUIRED).auth.rateLimit, true);
-  const off = loadConfig({ ...REQUIRED, 'auth.rate-limit': 'false' });
-  assert.equal(off.auth.rateLimit, false);
+test('auth.rate-limit: as written, whatever NODE_ENV; each endpoint a minute; off warns outside local', () => {
+  const on = { ...REQUIRED, 'auth.rate-limit.enabled': 'true' };
+  assert.deepEqual(loadConfig(on).auth.rateLimit, { enabled: true, authorize: 30, token: 20, userinfo: 60 });
+  assert.equal(loadConfig({ ...on, UB_ENV: 'staging' }).auth.rateLimit.enabled, true);
+  const written = loadConfig({
+    ...on,
+    'auth.rate-limit.authorize': '300',
+    'auth.rate-limit.token': '100',
+    'auth.rate-limit.userinfo': '120',
+  });
+  assert.deepEqual(written.auth.rateLimit, { enabled: true, authorize: 300, token: 100, userinfo: 120 });
+
+  const off = loadConfig({ ...REQUIRED, 'auth.rate-limit.enabled': 'false' });
+  assert.equal(off.auth.rateLimit.enabled, false);
   assert.ok(!off.warnings.some((w) => w.includes('auth.rate-limit')), 'local: no warning');
-  const staging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', 'auth.rate-limit': 'false' });
-  assert.ok(staging.warnings.some((w) => w.includes('auth.rate-limit false')));
+  const offStaging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', 'auth.rate-limit.enabled': 'false' });
+  assert.equal(offStaging.auth.rateLimit.enabled, false);
+  assert.ok(offStaging.warnings.some((w) => w.includes('auth.rate-limit.enabled false')));
+
+  for (const raw of ['0', '1.5', 'many']) {
+    assert.throws(
+      () => loadConfig({ ...REQUIRED, 'auth.rate-limit.token': raw }),
+      (e: unknown) =>
+        e instanceof ConfigError &&
+        e.problems.includes(`auth.rate-limit.token must be a number of requests a minute (1 to 100000), got: ${raw}`),
+    );
+  }
+});
+
+test("backend.client-address-header: the header where the proxy in front puts the browser's address", () => {
+  assert.equal(loadConfig(REQUIRED).clientAddressHeader, '');
+  assert.equal(loadConfig({ ...REQUIRED, 'backend.client-address-header': 'CF-Connecting-IP' }).clientAddressHeader, 'cf-connecting-ip');
+  assert.throws(
+    () => loadConfig({ ...REQUIRED, 'backend.client-address-header': 'x real ip' }),
+    (e: unknown) =>
+      e instanceof ConfigError &&
+      e.problems.includes('backend.client-address-header must be a header name, e.g. x-real-ip, got: x real ip'),
+  );
 });
 
 test("createBackend's settings and defaults: by key, as unobase.yaml writes them; a UB_ name or an unknown key refused", async () => {

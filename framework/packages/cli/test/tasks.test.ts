@@ -234,7 +234,8 @@ environments:
       mode: default
       secret: \${SHOP_AUTH_SECRET}
       cookie-secure: true
-      rate-limit: true
+      rate-limit:
+        enabled: true
       password-login: true
     email:
       from: \${SHOP_EMAIL_FROM:Shop <no-reply@shop.com>}
@@ -270,7 +271,7 @@ environments:
       '  auth.cookie-secure        true',
       '  auth.mode                 default',
       '  auth.password-login       true',
-      '  auth.rate-limit           true',
+      '  auth.rate-limit.enabled   true',
       '  auth.secret               ${SHOP_AUTH_SECRET}',
       '  backend.port              3000',
       '  backend.url               https://shop.com',

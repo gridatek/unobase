@@ -20,6 +20,8 @@ db:
 auth:
   secret: demo_local_auth_secret_not_for_production
   cookie-secure: false # plain HTTP here
+  rate-limit:
+    enabled: false # this machine's browsers, and the E2E's, share one address
   # Passkeys (docs/auth/passwordless.md). They belong to frontend.url's host (or rp-id, a parent domain): changing it later
   # makes every passkey useless.
   passkeys:

@@ -16,7 +16,8 @@ export const TEST_SETTINGS: Readonly<Record<string, string>> = {
   'auth.mode': 'default',
   'auth.secret': 'a-test-secret-of-at-least-32-characters',
   'auth.cookie-secure': 'true',
-  'auth.rate-limit': 'true',
+  // Off: every test's requests come from one address (the rate limit tests turn them on).
+  'auth.rate-limit.enabled': 'false',
   'auth.password-login': 'true',
   'storage.type': 'local',
   'storage.max-file-size-mb': '10',

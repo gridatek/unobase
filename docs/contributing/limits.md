@@ -48,12 +48,12 @@ PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE
 
 - **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase api-types`, would.
 
-### The login server's limits count per address
+### The backend's own logins have no limit per address
 
-Better Auth limits requests per address: on a login server, 30 logins from apps (`/auth/oauth2/authorize`) from one address, counted until a minute passes without any. The company E2E, with four apps, went over it in CI (all its browsers share one address) and got `429 Too many requests` on the login page. A company whose users share one public address (an office behind one NAT, a proxy that doesn't pass the browser's address) would hit it the same way.
+Better Auth's limits per address ([login-server.md](../auth/login-server.md#limits-per-address)) count the requests it answers itself: the login server's endpoints and login providers. The backend's own `/auth/login`, `/auth/signup` and `/auth/email-login` call Better Auth's functions directly, so nothing counts them per address. Wrong codes are counted per code (5 tries) and verification emails per account (one a minute), but passwords can be tried without a limit.
 
-- **The examples:** CI sets `auth.rate-limit: false` for accounts (for tests only: [configuration.md](../get-started/configuration.md)).
-- **Fix:** limits as settings (per endpoint), and documenting which header carries the browser's address behind a proxy.
+- **The examples:** nothing to do; the demo and accounts log in this way.
+- **Fix:** count these routes per address too, with the same address (`backend.client-address-header`) and their own settings.
 
 ### Seeds can't read settings
 

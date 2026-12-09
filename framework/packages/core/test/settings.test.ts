@@ -189,6 +189,10 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     assert.match(found[0]!, new RegExp(`^unobase\\.yaml: ${key!.replace(/\./g, '\\.')}: unknown setting \\(`), yaml);
     assert.doesNotMatch(found[0]!, /\bnow\b/, yaml);
   }
+  // auth.rate-limit is a section: whether the limits are on, and each endpoint's.
+  assert.deepEqual(problems(() => project(`${base}environments:\n  production:\n    auth:\n      rate-limit: true`)), [
+    'unobase.yaml: environments.production.auth.rate-limit: a section (enabled, authorize, token, userinfo), not a value',
+  ]);
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
     problems(() => project('project: shop\nports: 10300'))[0]!,
@@ -428,7 +432,8 @@ test("an environment's settings: unobase.yaml with its own file on top (what bac
       mode: default
       secret: ${secret}
       cookie-secure: false
-      rate-limit: true
+      rate-limit:
+        enabled: true
       password-login: true
 ${name === 'local' ? '      two-factor:\n        enabled: true\n        issuer: Shop\n' : ''}    storage:
       type: local

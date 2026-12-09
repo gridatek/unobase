@@ -63,6 +63,8 @@ const s = (key: string, type: Setting['type'], description: string, more: Partia
 });
 
 const PORT = { minimum: 0, maximum: 65535 };
+/** A limit a minute per address (auth.rate-limit). */
+const RATE = { minimum: 1, maximum: 100_000 };
 
 /** A setting's value as written, by key ('' when it isn't). */
 export type Read = (key: string) => string;
@@ -119,6 +121,11 @@ export const SETTINGS: readonly Setting[] = [
     'integer',
     "The port the backend listens on, on its machine or in its container (backend.url is its public address).",
     { ...ALWAYS, ...PORT },
+  ),
+  s(
+    'backend.client-address-header',
+    'string',
+    "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
   ),
   s(
     'backend.config-dir',
@@ -190,7 +197,15 @@ export const SETTINGS: readonly Setting[] = [
   }),
   s('auth.secret', 'string', 'Signs the cookies and tokens, at least 32 characters: ${…}.', DEFAULT_MODE),
   s('auth.cookie-secure', 'boolean', 'HTTPS-only session cookie: false on plain HTTP (this machine).', DEFAULT_MODE),
-  s('auth.rate-limit', 'boolean', 'Limits per address on logins and signups. false: for tests only.', DEFAULT_MODE),
+  s(
+    'auth.rate-limit.enabled',
+    'boolean',
+    "Better Auth's limits per address: the login server's endpoints, login providers. false: on this machine and in tests only.",
+    DEFAULT_MODE,
+  ),
+  s('auth.rate-limit.authorize', 'integer', "Apps' logins (/auth/oauth2/authorize) a minute per address. Not written: 30.", RATE),
+  s('auth.rate-limit.token', 'integer', 'Tokens made and refreshed (/auth/oauth2/token) a minute per address. Not written: 20.', RATE),
+  s('auth.rate-limit.userinfo', 'integer', 'The user read by apps (/auth/oauth2/userinfo) a minute per address. Not written: 60.', RATE),
   s('auth.password-login', 'boolean', 'Email and password login.', DEFAULT_MODE),
   s('auth.require-verified-email', 'boolean', 'No session before the email address is confirmed. Not written: off.'),
   s('auth.email-login.enabled', 'boolean', 'Login with a code sent by email (docs/auth/passwordless.md). Not written: off.'),
