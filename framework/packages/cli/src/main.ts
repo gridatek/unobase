@@ -3,7 +3,7 @@
  * The unobase command (docs/get-started/cli.md). Run it in the project's Unobase folder, the one with unobase.yaml.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
@@ -128,7 +128,7 @@ async function main(argv: string[]): Promise<number> {
       return admin(project(), workspaceRoot(process.cwd()));
     case 'init': {
       // 0.8's init <folder>: init makes no folder now.
-      if (rest.length > 0) {
+      if (rest.length > 0 && !(rest.length === 1 && rest[0] === '.')) {
         throw new CliError(
           `unobase init makes no folder: make it (mkdir ${rest[0]}), then run unobase init in it (cd ${rest[0]}).`,
         );
@@ -146,13 +146,14 @@ async function main(argv: string[]): Promise<number> {
       console.log('Next:');
       // Run through npx @unobase/cli (pnpm dlx…): the repository gets the command, in its versions.
       if (!workspaceRoot(process.cwd()) && !hasCli(process.cwd())) {
-        console.log(`  ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])}`);
+        // In the project folder: with no package.json above, npm would install it in the Unobase folder.
+        console.log(`  cd .. && ${pmCommand(pm, 'add', ['-D', '@unobase/cli'])} && cd ${basename(created.unobase)}`);
       }
       console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
       console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');
       if (nxWithoutPlugin(process.cwd())) {
         console.log(
-          `  ${unobaseCommand(pm).replace(/unobase$/, 'nx')} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,
+          `  ${pmCommand(pm, 'execute-local', ['nx'])} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,
         );
       }
       return 0;
@@ -168,7 +169,7 @@ async function main(argv: string[]): Promise<number> {
     }
     // 0.5's: the backend is the builder's now (docs/get-started/backend.md).
     case 'create':
-      throw new CliError('unobase create is unobase init now: run it in your repository, it makes unobase/ only.');
+      throw new CliError('unobase create is unobase init now: make the Unobase folder in your repository (mkdir unobase, then cd unobase) and run it there.');
     case 'dev':
       throw new CliError('unobase dev is gone: run unobase up, then your backend with UB_DEV_MODE=true.');
     default:

@@ -135,6 +135,8 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
     };
     const project: Project = { dir, unobase, db: join(unobase, 'db'), name: 'shop', config: CONFIG, env, configFile };
     const base = composeCommand(project, '/fw/sql');
+    // Docker runs in unobase/, where the commands run: `unobase compose --env-file x.env` reads unobase/x.env.
+    assert.equal(base.cwd, unobase);
     // No compose.yaml of its own: the framework's file only.
     assert.deepEqual(base.args, [
       'compose',

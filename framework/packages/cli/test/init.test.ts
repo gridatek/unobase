@@ -239,6 +239,19 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
       /^Created unobase\.yaml, unobase-local\.yaml and db\/ for shop \(ports \d+-\d+, in unobase-local\.yaml\)\.$/,
     );
     assert.match(created.stdout, /^ {2}npx unobase up /m);
+    // The CLI isn't installed: in the project folder, not in database/ (no package.json above: npm would install there).
+    assert.match(created.stdout, /^ {2}cd \.\. && npm install -D @unobase\/cli && cd database$/m);
+    // init . is init: the folder it runs in.
+    const here = run(made(join(dir, 'apps', 'notes', 'unobase')), '.');
+    assert.equal(here.status, 0, here.stderr);
+    // A repository's root (.git): the Unobase folder goes in it, made first.
+    const repository = made(join(dir, 'fresh-repo'));
+    mkdirSync(join(repository, '.git'));
+    assert.equal(
+      run(repository).stderr.trim(),
+      "unobase: This folder is a repository's root (.git): unobase init writes in the project's Unobase folder, made " +
+        'first: mkdir unobase, then cd unobase, and run it there.',
+    );
     const folder = run(dir, 'apps/blog/unobase');
     assert.equal(
       folder.stderr.trim(),

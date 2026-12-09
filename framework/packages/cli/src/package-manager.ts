@@ -1,7 +1,7 @@
 /**
  * The builder's package manager (docs/get-started/cli.md, "Package managers"), read from their repository: its package.json's
  * `packageManager`, else its lockfile. npm, pnpm, Yarn (2 and later) and Bun. It only spells the commands the CLI
- * prints or runs (`pnpm exec unobase`, `bun x unobase`, `pnpm dlx`…), which come from package-manager-detector.
+ * prints or runs (`npx unobase`, `bun x unobase`, `pnpm dlx`…), which come from package-manager-detector.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -79,5 +79,10 @@ export function command(pm: PackageManager, name: CommandName, args: string[] = 
   return words.join(' ');
 }
 
-/** The `unobase` command of a project: `npx unobase`, `pnpm exec unobase`, `yarn exec unobase`, `bun x unobase`. */
-export const unobaseCommand = (pm: PackageManager) => command(pm, 'execute-local', ['unobase']);
+/**
+ * The `unobase` command of a project: `npx unobase`, `yarn exec unobase`, `bun x unobase`. With pnpm, `npx unobase`
+ * too: `pnpm exec` runs its command in the package's folder, not in the Unobase folder where the commands run; npx
+ * keeps the folder and finds the CLI pnpm installed.
+ */
+export const unobaseCommand = (pm: PackageManager) =>
+  pm.name === 'pnpm' ? command({ name: 'npm' }, 'execute-local', ['unobase']) : command(pm, 'execute-local', ['unobase']);

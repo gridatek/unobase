@@ -102,6 +102,13 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
       `${basename(dir)} is a Unobase project already: ${basename(sibling)}/${file} (one unobase.yaml per project).`,
     );
   }
+  // A repository's root (git init, then unobase init): not a Unobase folder, its parent isn't the project.
+  if (existsSync(join(unobase, '.git'))) {
+    throw new CliError(
+      "This folder is a repository's root (.git): unobase init writes in the project's Unobase folder, made first: " +
+        'mkdir unobase, then cd unobase, and run it there.',
+    );
+  }
   const contents = readdirSync(unobase).filter((entry) => !entry.startsWith('.'));
   if (contents.length > 0) {
     throw new CliError(
