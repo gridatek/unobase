@@ -9,7 +9,8 @@ project: partner
 
 frontend:
   url: https://partner.company.com
-backend-url: https://partner.company.com
+backend:
+  url: https://partner.company.com
 server:
   port: ${PORT:8080}
 db:

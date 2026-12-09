@@ -8,7 +8,8 @@ project: demo
 
 frontend:
   url: https://demo.example.com
-backend-url: https://demo.example.com
+backend:
+  url: https://demo.example.com
 server:
   port: ${PORT:8080}
 db:

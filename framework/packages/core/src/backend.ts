@@ -196,8 +196,13 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   if (warning) console.warn(`Unobase: WARNING: ${warning}`);
 
   try {
-    const applied = await verifyDatabase(db.sql, config.db.location, config.environment);
-    log(`database is up to date (${applied} migrations applied)`);
+    if (config.db.location === '') {
+      // config.yaml: no db/ folder; unobase migrate keeps the database current.
+      log('database not checked against the SQL files (no db/ folder: config.yaml)');
+    } else {
+      const applied = await verifyDatabase(db.sql, config.db.location, config.environment);
+      log(`database is up to date (${applied} migrations applied)`);
+    }
   } catch (e) {
     await db.close();
     throw connectionError(e, config) ?? e;

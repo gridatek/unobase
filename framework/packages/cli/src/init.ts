@@ -185,7 +185,9 @@ project: ${p.name}
 frontend:
   url: ${url}                # replace the example.com addresses
   # config-dir: ../frontend/public   # where unobase frontend-config writes its config.json (production: its own)
-backend-url: ${url}
+backend:
+  url: ${url}
+  # config-dir: ../backend           # where unobase backend-config writes its config.yaml (production: its own)
 server:
   port: \${PORT:8080}           # the platform's PORT, if it gives one
 db:
@@ -232,7 +234,8 @@ function localYaml(p: NewProject, schema: string): string {
 
 frontend:
   url: http://localhost:${port(p, 0)}        # your frontend
-backend-url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
+backend:
+  url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
 cors-origins: [http://localhost:${port(p, 0)}]
 server:
   port: ${port(p, 1)}

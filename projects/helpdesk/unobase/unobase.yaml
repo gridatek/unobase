@@ -9,7 +9,8 @@ project: helpdesk
 
 frontend:
   url: https://helpdesk.company.com
-backend-url: https://helpdesk.company.com
+backend:
+  url: https://helpdesk.company.com
 server:
   port: ${PORT:8080}
 db:

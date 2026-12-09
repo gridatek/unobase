@@ -83,7 +83,7 @@ Each step: the plugin's tables in the auth migrations (in place), the schema tes
 | `auth.secret` | **New, required:** signs cookies and encrypts secrets (32 random bytes). The CLI writes a fresh one into a new project's `.env`. Losing it logs everyone out and breaks two-factor |
 | Today's auth settings | Unchanged (`auth.require-verified-email`, `auth.cookie-secure`, …) |
 | Per plugin | As in the design pages (`auth.providers.google.client-id`, …: [social-login.md](social-login.md#providers); later `auth.passkeys.enabled`, …) |
-| `backend-url` | The API's public URL, where providers send users back. Default `frontend.url` |
+| `backend.url` | The API's public URL, where providers send users back. Default `frontend.url` |
 
 ## The client
 

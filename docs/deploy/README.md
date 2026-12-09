@@ -48,7 +48,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 | How it's deployed | Who writes `config.json` |
 |---|---|
-| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, after the build: from `unobase.yaml`'s `backend-url`, `storage.public-url` and `frontend.auth-client-id`, in production's `frontend.config-dir` (set in `unobase-production.yaml`, e.g. the build's folder: not the local `public/`) ([cli.md](../get-started/cli.md#running-a-project)) |
+| From the project's settings | `npx unobase frontend-config --env production` in its Unobase folder, after the build: from `unobase.yaml`'s `backend.url`, `storage.public-url` and `frontend.auth-client-id`, in production's `frontend.config-dir` (set in `unobase-production.yaml`, e.g. the build's folder: not the local `public/`) ([cli.md](../get-started/cli.md#running-a-project)) |
 | CDN or static host from GitHub Actions | A step after the build: `echo '{ "backendUrl": "https://api.example.com" }' > dist/.../config.json` |
 | By hand | Edit the file after copying the build |
 | The demo's Docker image (nginx) | The container when it starts, from its `UB_BACKEND_URL` and `UB_STORAGE_PUBLIC_URL` variables (`frontend/write-config.sh`) |
@@ -99,4 +99,4 @@ What the backend answers (`cors.ts`):
 ## Tests
 
 - **Unit:** `framework/packages/core/test/cors.test.ts`, including the startup check of `cors-origins`.
-- **E2E (CI):** every job allows the frontend's origin (`cors-origins: http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`backend-url: http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`storage.public-url: http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.
+- **E2E (CI):** every job allows the frontend's origin (`cors-origins: http://localhost:10100`) and runs `tests/api/cors.spec.ts`. The **S3 job runs the frontend on its own origin** (`backend.url: http://localhost:10101`): the browser tests, including realtime events, live channels and presence, call the backend directly with CORS and the session cookie, and `tests/ui/demo.spec.ts` checks the app calls the configured backend. It also reads public files straight from RustFS (`storage.public-url: http://localhost:10103/demo-public`): the profile picture test checks the image loads from there. The local job keeps the same origin, through nginx, and reads public files from the backend.

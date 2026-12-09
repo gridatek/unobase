@@ -42,6 +42,17 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
 
 3. **Run it**, after `unobase up`: `UB_DEV_MODE=true node --watch src/main.ts`. It reads its settings itself, `unobase.yaml` with this machine's `unobase-local.yaml` on top ([configuration.md](configuration.md#who-reads-it)), and listens on `server.port`.
 
+### Its own file: `config.yaml`
+
+To keep your backend apart from `unobase/`, give it its own file instead of `unobase.yaml`. In `unobase.yaml` (or `unobase-local.yaml`), say where it goes:
+
+```yaml
+backend:
+  config-dir: ../backend
+```
+
+Then `npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. The backend reads it with `config: resolve(import.meta.dirname, '../config.yaml')`, filling the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml`. A backend started this way doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
+
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
 - **Your endpoints' spec**, `openapi.yaml`: `defaults: { UB_OPENAPI_FILE: resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` ([Custom endpoints](#custom-endpoints)).
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).

@@ -64,7 +64,8 @@ project: shop
 
 frontend:
   url: https://shop.company.com
-backend-url: https://shop.company.com
+backend:
+  url: https://shop.company.com
 server:
   port: ${PORT:8080}              # a default, in the file: the platform's PORT, else 8080
 db:
@@ -92,7 +93,8 @@ auth:
 # unobase-local.yaml: on top of unobase.yaml
 frontend:
   url: http://localhost:10300
-backend-url: http://localhost:10300
+backend:
+  url: http://localhost:10300
 server:
   port: 10301
 db:
@@ -173,7 +175,8 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
 | `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
-| `backend-url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
+| `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
+| `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
 | `server.port` | Yes | The backend's HTTP port. From 0 to 65535. |
 | `db.host` | Yes | The database server's host. |

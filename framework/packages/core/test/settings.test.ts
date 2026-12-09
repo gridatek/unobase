@@ -176,7 +176,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   assert.deepEqual(
     problems(() => project(`${base}port: 1`)),
     [
-      'unobase.yaml: port: unknown setting (the sections: frontend, backend-url, cors-origins, server, db, auth, email, storage, realtime, jobs, services)',
+      'unobase.yaml: port: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)',
     ],
   );
   // The frontend's URL moved: where it is now.
@@ -187,6 +187,9 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     problems(() => project(`${base}environments:\n  local:\n    app-url: http://localhost:10300`)),
     ['unobase.yaml: environments.local.app-url: now frontend.url (frontend: url, config-dir, auth-client-id)'],
   );
+  assert.deepEqual(problems(() => project(`${base}backend-url: https://shop.com`)), [
+    'unobase.yaml: backend-url: now backend.url (backend: url, config-dir)',
+  ]);
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
     problems(() => project('project: shop\nports: 10300'))[0]!,
@@ -368,7 +371,7 @@ environments:
       type: s3
 `);
   assert.deepEqual(missingSettings(environmentVariables(shop, 'production', null)), [
-    'backend-url',
+    'backend.url',
     'server.port',
     'db.port',
     'db.migration-password',
@@ -407,7 +410,8 @@ test('the backend reads its environment from the file; of the variables, only UB
     ) => `  ${name}:
     frontend:
       url: ${url}
-    backend-url: ${url}
+    backend:
+      url: ${url}
     server:
       port: ${port}
     db:
@@ -546,4 +550,52 @@ test('db.ssl and db.pool-size; storage.s3.path-style', () => {
       'db.pool-size must be a number of connections (1 to 1000), got: 0',
     ],
   );
+});
+
+test("config.yaml, the backend's own file (unobase backend-config): one environment's settings, its ${…} from the variables", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-config-yaml-'));
+  try {
+    const file = join(dir, 'backend', 'config.yaml');
+    mkdirSync(join(dir, 'backend'));
+    writeFileSync(
+      file,
+      [
+        'frontend:',
+        '  url: https://shop.example.com',
+        'backend:',
+        '  url: https://api.shop.example.com',
+        'cors-origins: [https://shop.example.com, https://admin.shop.example.com]',
+        'server:',
+        '  port: ${PORT:8080}',
+        'auth:',
+        '  secret: ${SHOP_AUTH_SECRET}',
+        'storage:',
+        '  type: local',
+        '  local:',
+        '    path: ../unobase/data/storage',
+      ].join('\n'),
+    );
+    const variables = fileSettings(file, { SHOP_AUTH_SECRET: 'a-secret' });
+    assert.equal(variables['UB_FRONTEND_URL'], 'https://shop.example.com');
+    assert.equal(variables['UB_BACKEND_URL'], 'https://api.shop.example.com');
+    assert.equal(variables['UB_CORS_ORIGINS'], 'https://shop.example.com,https://admin.shop.example.com');
+    assert.equal(variables['UB_SERVER_PORT'], '8080');
+    assert.equal(variables['UB_AUTH_SECRET'], 'a-secret');
+    // A relative folder counts from the file's folder: the one unobase.yaml's means.
+    assert.equal(variables['UB_STORAGE_LOCAL_PATH'], join(dir, 'unobase', 'data', 'storage'));
+    // No db/ folder: the backend doesn't check the database against the SQL files (unobase migrate keeps it current).
+    assert.equal(variables['UB_DB_LOCATION'], undefined);
+    // A missing variable is named; unobase.yaml's own keys aren't settings here.
+    assert.match(problems(() => fileSettings(file, {}))[0]!, /auth\.secret: \$\{SHOP_AUTH_SECRET\} is not set \(.*config\.yaml\)/);
+    writeFileSync(file, 'project: shop\nenvironments:\n  local:\n    server:\n      port: 1\n');
+    assert.deepEqual(problems(() => fileSettings(file, {})), [
+      `${file}: project: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)`,
+      `${file}: environments: unknown setting (the sections: frontend, backend, cors-origins, server, db, auth, email, storage, realtime, jobs, services)`,
+    ]);
+    // Read as config.yml too.
+    writeFileSync(join(dir, 'backend', 'config.yml'), 'server:\n  port: 9000\n');
+    assert.equal(fileSettings(join(dir, 'backend', 'config.yml'), {})['UB_SERVER_PORT'], '9000');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

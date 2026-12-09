@@ -204,7 +204,8 @@ environments:
   production:
     frontend:
       url: https://shop.com
-    backend-url: https://shop.com
+    backend:
+      url: https://shop.com
     server:
       port: 8080
     db:
@@ -259,7 +260,7 @@ environments:
       '  auth.password-login       true',
       '  auth.rate-limit           true',
       '  auth.secret               ${SHOP_AUTH_SECRET}',
-      '  backend-url               https://shop.com',
+      '  backend.url               https://shop.com',
       '  db.app-password           ${SHOP_DB_PASSWORD}',
       '  db.app-user               shop_app',
       '  db.host                   db.shop.com',
@@ -288,12 +289,12 @@ environments:
   assert.deepEqual(json.variables[0], { name: 'SHOP_DB_PASSWORD' });
   assert.throws(
     () => configReport(project, 'staging'),
-    /environments\.staging in unobase\/unobase\.yaml: backend-url, server\.port, db\.host, .* required, written or as \$\{NAME\}/,
+    /environments\.staging in unobase\/unobase\.yaml: backend.url, server\.port, db\.host, .* required, written or as \$\{NAME\}/,
   );
   // local: checked like any other, nothing made up for it.
   assert.throws(
     () => configReport({ ...project, config: { ...config, environments: { local: {} } } }, 'local'),
-    /unobase\/unobase\.yaml or unobase\/unobase-local\.yaml: frontend.url, backend-url, .* required/,
+    /unobase\/unobase\.yaml or unobase\/unobase-local\.yaml: frontend.url, backend.url, .* required/,
   );
   assert.throws(() => configReport(project, 'production', 'yaml'), /--format must be text or json/);
   assert.throws(

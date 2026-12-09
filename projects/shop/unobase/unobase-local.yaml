@@ -5,7 +5,8 @@
 
 frontend:
   url: http://localhost:10300 # the frontend
-backend-url: http://localhost:10300 # the same: the frontend forwards the API paths
+backend:
+  url: http://localhost:10300 # the same: the frontend forwards the API paths
 cors-origins: [http://localhost:10300]
 server:
   port: 10301
