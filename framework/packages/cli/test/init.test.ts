@@ -145,6 +145,19 @@ test("init in the builder's repository: its name from package.json, the schemas 
       /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
     );
     assert.equal(loadProject(dir).config.project, 'invoice-app');
+    // email: written, commented (no real server yet: without smtp, emails go to the log), its secrets as ${…}.
+    const yaml = readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8');
+    for (const line of [
+      /^# email:/m,
+      /^#   from: /m,
+      /^#     host: /m,
+      /^#     port: 587/m,
+      /^#     username: \$\{INVOICE_APP_SMTP_USERNAME\}/m,
+      /^#     password: \$\{INVOICE_APP_SMTP_PASSWORD\}/m,
+      /^#     security: starttls/m,
+    ]) {
+      assert.match(yaml, line);
+    }
     // What the commands write on this machine stays out of Git: the uploaded files (data/storage), the admin's and
     // api-types' config.yaml (data/admin, data/api-types).
     assert.equal(readFileSync(join(dir, 'unobase', '.gitignore'), 'utf8').split('\n').filter((l) => !l.startsWith('#')).join('').trim(), 'data/');

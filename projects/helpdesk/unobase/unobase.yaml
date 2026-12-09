@@ -32,6 +32,14 @@ auth:
     client-id: helpdesk
     roles-claim: roles
     scope: openid email profile offline_access
+email:                             # a real SMTP server: its variables
+  from: ${HELPDESK_EMAIL_FROM}
+  smtp:
+    host: ${HELPDESK_SMTP_HOST}
+    port: ${HELPDESK_SMTP_PORT:587}
+    username: ${HELPDESK_SMTP_USERNAME}
+    password: ${HELPDESK_SMTP_PASSWORD}
+    security: ${HELPDESK_SMTP_SECURITY:starttls}
 storage:
   type: local
   max-file-size-mb: 10

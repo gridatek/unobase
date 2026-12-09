@@ -19,12 +19,14 @@ db:
 auth:
   secret: accounts_local_auth_secret_not_for_production
   cookie-secure: false
-email:
-  from: Accounts <no-reply@accounts.localhost>
+email:                             # Mailpit; a real SMTP server when its variables are set
+  from: ${ACCOUNTS_EMAIL_FROM:Accounts <no-reply@accounts.localhost>}
   smtp:
-    host: localhost
-    port: 10206 # Mailpit
-    security: none
+    host: ${ACCOUNTS_SMTP_HOST:localhost}
+    port: ${ACCOUNTS_SMTP_PORT:10206}
+    username: ${ACCOUNTS_SMTP_USERNAME:}
+    password: ${ACCOUNTS_SMTP_PASSWORD:}
+    security: ${ACCOUNTS_SMTP_SECURITY:none}
 storage:
   s3:
     endpoint: http://localhost:10203 # RustFS

@@ -40,14 +40,14 @@ auth:
     enabled: true
     issuer: demo.example.com
     required-roles: [admin]
-email:
-  from: Unobase Demo <no-reply@demo.example.com>
+email:                             # a real SMTP server: its variables
+  from: ${DEMO_EMAIL_FROM}
   smtp:
-    host: smtp.example.com
-    port: 587
+    host: ${DEMO_SMTP_HOST}
+    port: ${DEMO_SMTP_PORT:587}
     username: ${DEMO_SMTP_USERNAME}
     password: ${DEMO_SMTP_PASSWORD}
-    security: starttls
+    security: ${DEMO_SMTP_SECURITY:starttls}
 storage:
   type: local
   max-file-size-mb: 10

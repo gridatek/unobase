@@ -22,12 +22,14 @@ auth:
   external:
     issuer: http://localhost:10201/auth
     audience: http://localhost:10301
-email:
-  from: Shop <no-reply@shop.localhost>
+email:                             # Mailpit; a real SMTP server when its variables are set
+  from: ${SHOP_EMAIL_FROM:Shop <no-reply@shop.localhost>}
   smtp:
-    host: localhost
-    port: 10306 # Mailpit
-    security: none
+    host: ${SHOP_SMTP_HOST:localhost}
+    port: ${SHOP_SMTP_PORT:10306}
+    username: ${SHOP_SMTP_USERNAME:}
+    password: ${SHOP_SMTP_PASSWORD:}
+    security: ${SHOP_SMTP_SECURITY:none}
 storage:
   s3:
     endpoint: http://localhost:10303 # RustFS

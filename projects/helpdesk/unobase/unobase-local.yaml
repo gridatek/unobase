@@ -22,12 +22,14 @@ auth:
   external:
     issuer: http://localhost:10201/auth
     audience: http://localhost:10401
-email:
-  from: Helpdesk <no-reply@helpdesk.localhost>
+email:                             # Mailpit; a real SMTP server when its variables are set
+  from: ${HELPDESK_EMAIL_FROM:Helpdesk <no-reply@helpdesk.localhost>}
   smtp:
-    host: localhost
-    port: 10406 # Mailpit
-    security: none
+    host: ${HELPDESK_SMTP_HOST:localhost}
+    port: ${HELPDESK_SMTP_PORT:10406}
+    username: ${HELPDESK_SMTP_USERNAME:}
+    password: ${HELPDESK_SMTP_PASSWORD:}
+    security: ${HELPDESK_SMTP_SECURITY:none}
 storage:
   s3:
     endpoint: http://localhost:10403 # RustFS

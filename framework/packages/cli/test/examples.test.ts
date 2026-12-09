@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { test } from 'node:test';
+
+import { environmentSettings, placeholders, type ProjectFile, readProjectFile } from '@unobase/core/settings';
+
+const PROJECTS = resolve(import.meta.dirname, '../../../../projects');
+
+/** The example projects, and their variables' prefix. */
+const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts'].map((name) => ({
+  name,
+  prefix: name.toUpperCase(),
+  file: readProjectFile(resolve(PROJECTS, name, 'unobase', 'unobase.yaml')),
+}));
+
+const EMAIL = [
+  'email.from',
+  'email.smtp.host',
+  'email.smtp.port',
+  'email.smtp.username',
+  'email.smtp.password',
+  'email.smtp.security',
+];
+const email = (settings: Record<string, string>) => Object.fromEntries(EMAIL.map((key) => [key, settings[key] ?? '']));
+
+/** A real SMTP server's settings, as its variables. */
+const real = (prefix: string): Record<string, string> => ({
+  [`${prefix}_EMAIL_FROM`]: 'Test <no-reply@real.test>',
+  [`${prefix}_SMTP_HOST`]: 'smtp.real.test',
+  [`${prefix}_SMTP_PORT`]: '465',
+  [`${prefix}_SMTP_USERNAME`]: 'user',
+  [`${prefix}_SMTP_PASSWORD`]: 'secret',
+  [`${prefix}_SMTP_SECURITY`]: 'tls',
+});
+const REAL = {
+  'email.from': 'Test <no-reply@real.test>',
+  'email.smtp.host': 'smtp.real.test',
+  'email.smtp.port': '465',
+  'email.smtp.username': 'user',
+  'email.smtp.password': 'secret',
+  'email.smtp.security': 'tls',
+};
+
+test("the examples' email, local: Mailpit, or a real SMTP server when its variables are set (no file edit)", () => {
+  for (const { name, prefix, file } of EXAMPLES) {
+    const mailpit = email(environmentSettings(file, 'local', {}));
+    assert.equal(mailpit['email.smtp.host'], 'localhost', name);
+    assert.equal(mailpit['email.smtp.security'], 'none', name);
+    assert.equal(mailpit['email.smtp.username'], '', name);
+    assert.equal(mailpit['email.smtp.password'], '', name);
+    assert.deepEqual(email(environmentSettings(file, 'local', real(prefix))), REAL, name);
+  }
+});
+
+/** A deployment's variables: every secret its files name (the database's, auth's…) set, email's aside, then these. */
+function deployment(file: ProjectFile, variables: Record<string, string>): Record<string, string> {
+  const secrets = placeholders(file, 'production')
+    .map((variable) => variable.name)
+    .filter((name) => !/_(SMTP|EMAIL)_/.test(name));
+  return { ...Object.fromEntries(secrets.map((name) => [name, 'set'])), ...variables };
+}
+
+test("the examples' email, deployed: a real SMTP server, every value from its variables", () => {
+  for (const { name, prefix, file } of EXAMPLES) {
+    const deployed = (variables: Record<string, string>) =>
+      email(environmentSettings(file, 'production', deployment(file, variables)));
+    assert.deepEqual(deployed(real(prefix)), REAL, name);
+    // Its port and security have a default (587, starttls); the rest must be given.
+    const { [`${prefix}_SMTP_PORT`]: _port, [`${prefix}_SMTP_SECURITY`]: _security, ...given } = real(prefix);
+    const defaults = deployed(given);
+    assert.deepEqual([defaults['email.smtp.port'], defaults['email.smtp.security']], ['587', 'starttls'], name);
+    assert.throws(() => deployed({}), new RegExp(`\\$\\{${prefix}_SMTP_HOST\\} is not set`), name);
+  }
+});

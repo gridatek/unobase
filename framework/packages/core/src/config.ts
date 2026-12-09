@@ -528,6 +528,12 @@ export function loadConfig(
       `email.smtp.security must be one of ${SMTP_SECURITY.join(', ')}, got: ${smtpSecurity}`,
     );
   }
+  // none: no TLS at all. Only for a server on this machine (Mailpit); elsewhere the login would cross the network
+  // in clear text (a real server with its security forgotten).
+  const LOOPBACK = ['localhost', '127.0.0.1', '::1', '[::1]'];
+  if (smtpHost && smtpSecurity === 'none' && optional('email.smtp.username') && !LOOPBACK.includes(smtpHost)) {
+    problems.push(`email.smtp.security none sends email.smtp.password unencrypted to ${smtpHost}: starttls or tls`);
+  }
   const emailFrom = smtpHost ? get('email.from') : optional('email.from');
 
   const config: UnobaseConfig = {
