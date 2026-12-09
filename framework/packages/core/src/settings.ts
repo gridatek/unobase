@@ -159,7 +159,12 @@ export const SETTINGS: readonly Setting[] = [
     "Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. " +
       'Unset: data/admin (unobase admin).',
   ),
-  s('cors-origins', 'list', 'Frontends on another origin allowed to call the API with the session cookie.'),
+  s(
+    'cors-origins',
+    'list',
+    'Other frontends on another origin allowed to call the API with the session cookie. ' +
+      'frontend.url and admin-frontend.url are allowed already.',
+  ),
 
   s('db.host', 'string', "The database server's host.", ALWAYS),
   s('db.port', 'integer', "The database server's port.", { ...ALWAYS, ...PORT }),

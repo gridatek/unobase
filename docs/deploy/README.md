@@ -82,9 +82,9 @@ Check that the host forwards cookies, doesn't cache API answers, and supports We
 The frontend calls the backend directly: `https://app.example.com` → `https://api.example.com`.
 
 - **Frontend:** `config.json` gives the backend's URL.
-- **Backend:** `cors-origins` lists the frontends allowed to call it with the session cookie, comma-separated: `cors-origins: https://app.example.com`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup. Empty (the default): no CORS.
+- **Backend:** it allows `frontend.url`'s origin by itself when it differs from `backend.url`'s (and `admin-frontend.url`'s, [admin.md](../features/admin.md)): nothing to write for your frontend. `cors-origins` lists **other** frontends allowed to call it with the session cookie: `cors-origins: [https://other.example.com]`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup.
 - **Same site required for the cookie:** the session cookie is `SameSite=Lax`, so browsers send it with API calls only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
-- **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin and from the origins of `cors-origins`, and from no other site.
+- **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin, `frontend.url`'s and the origins of `cors-origins`, and from no other site.
 
 What the backend answers (`cors.ts`):
 

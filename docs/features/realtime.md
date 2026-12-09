@@ -121,7 +121,7 @@ For messages that only matter now (typing, cursors, a chat message in flight): n
 - **One WebSocket per tab** (`GET /realtime/socket`), for all its channels, opened on first use.
 - **Same channels, same rule:** joining runs `protected.realtime_authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
 - **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
-- **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin or a frontend of `cors-origins`, [deployment.md](../deploy/README.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
+- **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin, `frontend.url`'s or a frontend of `cors-origins`, [deployment.md](../deploy/README.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
 
 ### Messages
 

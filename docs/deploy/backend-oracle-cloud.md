@@ -76,8 +76,7 @@ The backend's settings are the app's, in `unobase/unobase.yaml` ([configuration.
 frontend:
   url: https://app.example.com
 backend:
-  url: https://api.example.com
-cors-origins: [https://app.example.com]
+  url: https://api.example.com   # another origin: the backend allows frontend.url's (CORS) by itself
 auth:
   secret: ${MYAPP_AUTH_SECRET}           # openssl rand -base64 32; changing it logs everyone out
 

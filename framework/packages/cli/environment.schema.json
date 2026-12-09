@@ -87,7 +87,7 @@
       }
     },
     "cors-origins": {
-      "description": "Frontends on another origin allowed to call the API with the session cookie.",
+      "description": "Other frontends on another origin allowed to call the API with the session cookie. frontend.url and admin-frontend.url are allowed already.",
       "type": "array",
       "items": { "type": "string" }
     },

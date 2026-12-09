@@ -184,7 +184,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `admin-backend.url` | When admin-backend.port is written | The admin's URL when it runs apart from the backend (unobase admin, or a backend of its own): its page at /admin/. |
 | `admin-backend.port` | When admin-backend.url is written | The port the admin backend listens on (admin-backend.url is its public address). From 0 to 65535. |
 | `admin-backend.config-dir` |  | Where unobase backend-config --admin writes the admin backend's config.yaml, from unobase.yaml's folder. Unset: data/admin (unobase admin). |
-| `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
+| `cors-origins` |  | Other frontends on another origin allowed to call the API with the session cookie. frontend.url and admin-frontend.url are allowed already. A list. |
 | `db.host` | Yes | The database server's host. |
 | `db.port` | Yes | The database server's port. From 0 to 65535. |
 | `db.name` | Yes | The database. |

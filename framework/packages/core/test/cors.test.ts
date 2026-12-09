@@ -73,12 +73,14 @@ test('origins: scheme://host[:port], as browsers send them', () => {
   }
 });
 
-test('cors-origins: comma-separated, none when not written, every bad entry reported', () => {
+test('cors-origins: comma-separated, frontend.url only when not written, every bad entry reported', () => {
+  // frontend.url on another origin than backend.url: allowed without cors-origins.
   const base = { ...TEST_SETTINGS, 'frontend.url': 'http://a.com' };
-  assert.deepEqual(loadConfig(base).cors.origins, []);
+  assert.deepEqual(loadConfig(base).cors.origins, ['http://a.com']);
   assert.deepEqual(loadConfig({ ...base, 'cors-origins': ' https://a.com , http://localhost:10100,' }).cors.origins, [
     'https://a.com',
     'http://localhost:10100',
+    'http://a.com',
   ]);
   assert.throws(
     () => loadConfig({ ...base, 'cors-origins': 'https://a.com/,*' }),
