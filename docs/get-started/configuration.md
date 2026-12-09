@@ -30,7 +30,7 @@ services:                             # this machine's other services: local onl
   admin: 10108                        # unobase admin
 ```
 
-**`unobase init` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces: every other `unobase/` folder in it), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10708).
+**`unobase init` chooses them, once:** nine ports in a row from the first **free** block of 100: no other project of the repository uses one of them (inside this repository: after the highest; in a monorepo, with Nx, Turborepo or workspaces, else in the folder `init` runs in: every other Unobase folder in it), and none is in use on this machine. So the demo has 10100-10108, the next project 10200-10208. A project in its own repository can't see the developer's other projects, only what runs: start them first, or choose the block with `--base-port <port>`, its first port, a multiple of 100 (`unobase init --base-port 10700`: 10700-10708).
 
 - **No clashes:** in this repository, every command refuses a project with a port another one has.
 - **Only host ports change.** Inside Docker, services keep their standard ports (e.g. PostgreSQL stays on `5432` inside its container).
@@ -121,7 +121,7 @@ auth:
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
 - **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase init` writes them), for this machine's services only.
-- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: any name works, `db/` next to the files. Renamed later, the backend's `src/main.ts` has the path (`config:`): change it there too.
+- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: `unobase init <folder>` names it at the start (`unobase init database`, [cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, the backend's `src/main.ts` has the path (`config:`): change it there too.
 
 ### Environments
 
