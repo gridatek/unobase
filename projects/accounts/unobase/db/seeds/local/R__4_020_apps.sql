@@ -35,7 +35,9 @@ SELECT ub_auth.register_client(
     ARRAY['http://localhost:10500/'],
     ARRAY['http://localhost:10500/'],
     'http://localhost:10501',
-    trusted => false
+    trusted => false,
+    -- Without a back-channel logout, it keeps a token until it expires (a logout here, access taken back): 1 minute.
+    access_token_seconds => 60
 );
 
 -- The partner's admin page, apart from its backend (projects/partner/admin-backend, 10508; docs/features/admin.md): a

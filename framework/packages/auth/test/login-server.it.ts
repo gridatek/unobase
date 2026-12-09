@@ -368,6 +368,53 @@ describe('the login server', () => {
     assert.equal(refreshed.status, 400);
   });
 
+  test("taking an app's access back tells it at once (back-channel logout): its open session ends there", async () => {
+    // The shop, for this test an app of another company (its users allow it first), with its back-channel logout.
+    const backchannel = `http://localhost:${app.port}/auth/backchannel-logout`;
+    const register = (trusted: boolean) => db.owner`
+      SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, ${trusted}, ${backchannel})`;
+    await register(false);
+    try {
+      const user = await signup();
+      const verifier = randomBytes(32).toString('base64url');
+      const page = new URL((await browse(authorizeUrl(verifier), user.token)).headers.get('location')!);
+      assert.equal(page.pathname, '/consent');
+      const allowed = await frontend('POST', '/auth/oauth2/consent', user.token, {
+        accept: true,
+        oauth_query: page.search.slice(1),
+      });
+      const tokens = await exchange((await allowed.json()).url, verifier);
+      assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
+
+      assert.equal((await frontend('DELETE', `/auth/consents/${CLIENT}`, user.token)).status, 204);
+      // At once, not when its token expires: the shop refuses it.
+      assert.equal((await shop('/auth/me', tokens.access_token)).status, 401);
+      // The user's session on the login server goes on.
+      assert.equal((await frontend('GET', '/auth/me', user.token)).status, 200);
+    } finally {
+      await register(true);
+    }
+  });
+
+  test("an app without back-channel logout: a shorter token lifetime, its API's (register_client's access_token_seconds)", async () => {
+    const audience = 'https://kiosk.example.com/api';
+    await db.owner`
+      SELECT ub_auth.register_client('short', 'Short', ${[REDIRECT]}, ${[]}, ${audience}, access_token_seconds => 60)`;
+    const user = await signup();
+    const verifier = randomBytes(32).toString('base64url');
+    const back = await browse(authorizeUrl(verifier, { client_id: 'short', resource: audience }), user.token);
+    const access = claims((await exchange(back.headers.get('location')!, verifier, 'short', audience)).access_token);
+    assert.equal(access.exp - access.iat, 60);
+    // Never longer than the login server's 5 minutes, never under 10 seconds.
+    for (const seconds of [301, 9]) {
+      await assert.rejects(
+        db.owner`
+          SELECT ub_auth.register_client('short', 'Short', ${[REDIRECT]}, ${[]}, ${audience}, access_token_seconds => ${seconds})`,
+        /access_token_seconds is from 10 to 300/,
+      );
+    }
+  });
+
   test('an app of another company, refused on the consent page: back to it with access_denied', async () => {
     const user = await signup();
     const asked = await browse(
