@@ -1,6 +1,6 @@
 {
   "name": "@unobase/cli",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "The unobase command: a project's unobase/ folder, its database and services, its migrations and functions (docs/get-started/cli.md).",
   "license": "MIT",
