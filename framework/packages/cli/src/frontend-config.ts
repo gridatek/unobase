@@ -2,7 +2,7 @@
  * `unobase frontend-config` (docs/get-started/cli.md): the frontend's config.json, which it reads at startup
  * (`loadConfig()` of @unobase/client), written in the environment's `frontend.config-dir`, from the Unobase folder. The
  * frontend never reads unobase.yaml: it gets what the browser needs, never a secret: the backend's URL, the public
- * files' URL, and in external mode its public client at the login server.
+ * files' URL, and in external mode its own client at the login server if it has one.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -46,8 +46,9 @@ export function frontendConfig(project: Project, name = 'local', env: NodeJS.Pro
   const config = {
     backendUrl: value(FIELDS.backendUrl),
     storageUrl: value(FIELDS.storageUrl),
-    // External mode: the frontend's public client at the login server. Otherwise none: the backend's own login.
-    authClientId: variables['UB_AUTH_MODE'] === 'external' ? value('UB_AUTH_EXTERNAL_CLIENT_ID') : '',
+    // External mode: a frontend's own client at the login server. Empty: the backend's (GET /auth/config), never copied
+    // here, so it can't go stale.
+    authClientId: value('UB_FRONTEND_AUTH_CLIENT_ID'),
   };
   const out = resolve(project.unobase, value('UB_FRONTEND_CONFIG_DIR'), 'config.json');
   if (problems.length > 0) throw new CliError(problems.join('\n'));

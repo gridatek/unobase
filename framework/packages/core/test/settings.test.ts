@@ -181,11 +181,11 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   );
   // The frontend's URL moved: where it is now.
   assert.deepEqual(problems(() => project(`${base}app-url: https://shop.com`)), [
-    'unobase.yaml: app-url: now frontend.url (frontend: url, config-dir)',
+    'unobase.yaml: app-url: now frontend.url (frontend: url, config-dir, auth-client-id)',
   ]);
   assert.deepEqual(
     problems(() => project(`${base}environments:\n  local:\n    app-url: http://localhost:10300`)),
-    ['unobase.yaml: environments.local.app-url: now frontend.url (frontend: url, config-dir)'],
+    ['unobase.yaml: environments.local.app-url: now frontend.url (frontend: url, config-dir, auth-client-id)'],
   );
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(

@@ -105,6 +105,11 @@ export const SETTINGS: readonly Setting[] = [
     "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
   ),
   s(
+    'frontend.auth-client-id',
+    'string',
+    "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
+  ),
+  s(
     'backend-url',
     'string',
     "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths.",

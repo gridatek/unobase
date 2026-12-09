@@ -172,6 +172,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 |---|---|---|
 | `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
 | `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
+| `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
 | `backend-url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
 | `cors-origins` |  | Frontends on another origin allowed to call the API with the session cookie. A list. |
 | `server.port` | Yes | The backend's HTTP port. From 0 to 65535. |

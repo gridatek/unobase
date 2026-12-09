@@ -17,6 +17,10 @@
         "config-dir": {
           "description": "Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public.",
           "type": ["string", "number", "boolean"]
+        },
+        "auth-client-id": {
+          "description": "External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId.",
+          "type": ["string", "number", "boolean"]
         }
       }
     },

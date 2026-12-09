@@ -91,20 +91,23 @@ test("another environment: its own values, its ${…} from the variables (named 
   assert.deepEqual(json(config), { backendUrl: 'https://api.helpdesk.com', storageUrl: '', authClientId: '' });
 });
 
-test("external mode: authClientId, the frontend's public client at the login server (auth.external.client-id)", () => {
+test("authClientId: empty, the backend's client (GET /auth/config); frontend.auth-client-id for a frontend's own", () => {
   const folder = project('partner');
   const file = join(folder, 'unobase.yaml');
   set(file, ['frontend', 'config-dir'], '../web');
   const out = join(dir, 'partner', 'web', 'config.json');
-  // Default mode: the backend's own login, no client.
+  // External mode: the backend's client reaches the frontend through GET /auth/config, never copied here (it would
+  // go stale when the ID changes).
+  set(file, ['auth', 'mode'], 'external');
+  set(file, ['auth', 'external', 'client-id'], 'partner');
   assert.equal(unobase(folder, ['frontend-config']).status, 0);
   assert.equal(json(out).authClientId, '');
 
-  set(file, ['auth', 'mode'], 'external');
-  set(file, ['auth', 'external', 'client-id'], '${PARTNER_WEB_CLIENT}');
+  // A frontend with its own client at the login server (the demo's demo-web): the setting, its ${…} from the variables.
+  set(file, ['frontend', 'auth-client-id'], '${PARTNER_WEB_CLIENT}');
   const missing = unobase(folder, ['frontend-config']);
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /auth\.external\.client-id: \$\{PARTNER_WEB_CLIENT\} is not set/);
+  assert.match(missing.stderr, /frontend\.auth-client-id: \$\{PARTNER_WEB_CLIENT\} is not set/);
   const written = unobase(folder, ['frontend-config'], { PARTNER_WEB_CLIENT: 'partner-web' });
   assert.equal(written.status, 0, written.stderr);
   assert.equal(json(out).authClientId, 'partner-web');
