@@ -1,6 +1,6 @@
 # @unobase/admin
 
-The admin of a project: the admin frontend at `/admin/` (its build is in this package) and its API at `/admin/api/`, for a logged-in user with the `admin` role; in dev mode, from this machine, without logging in. With the auth piece; `admin({ page: false })` for the API only. Or run it apart from your backend: `npx unobase admin`. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
+The admin of a project: the admin frontend at `/admin/` (its build is in this package) and its API at `/admin/api/`, for a logged-in user with the `admin` role; in dev mode on the developer's machine (the `local` environment, from this machine, not through a proxy), without logging in. With the auth piece; `admin({ page: false })` for the API only. Or run it apart from your backend: `npx unobase admin`. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';

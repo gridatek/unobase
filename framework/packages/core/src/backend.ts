@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 
-import { ConfigError, type Env, loadConfig, type UnobaseConfig } from './config.ts';
+import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
 import { createDb, type Db } from './db.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
@@ -192,6 +192,8 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   );
   const db = createDb(config.db);
   log(`dev mode = ${config.devMode ? 'on' : 'off'}, environment = ${config.environment}`);
+  const warning = devModeWarning(config);
+  if (warning) console.warn(`Unobase: WARNING: ${warning}`);
 
   try {
     const applied = await verifyDatabase(db.sql, config.db.location, config.environment);

@@ -1,7 +1,7 @@
 /**
  * The admin API (docs/features/admin.md), for the framework's admin app (framework/apps/admin-frontend): the framework's own state
  * of this project (users and their roles, jobs and emails, schedules, files). For a logged-in user with the `admin`
- * role; in dev mode, from this machine, without logging in.
+ * role; in dev mode on the developer's machine (the local environment, from this machine), without logging in.
  */
 import { readFileSync } from 'node:fs';
 
@@ -19,25 +19,41 @@ const JOB_STATUSES = ['pending', 'running', 'done', 'failed'] as const;
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string })
   .version;
 
-/** A loopback address: the request comes from this machine. */
+/** A loopback address: the connection comes from this machine (perhaps from a proxy on it). */
 export function isLoopback(address: string | undefined): boolean {
   if (!address) return false;
   return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.');
+}
+
+/** Headers a proxy adds: their request came through one. */
+const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-real-ip'];
+
+/**
+ * A request from this machine, not through a proxy: a loopback address, and no `Forwarded`, `X-Forwarded-For` or
+ * `X-Real-IP` (nginx may send only that one). A proxy on this machine (Caddy, nginx, a dev server's) connects from
+ * loopback whoever the browser is.
+ */
+export function fromThisMachine(c: Context): boolean {
+  const headers = c.req.raw.headers;
+  return isLoopback(c.remoteAddress) && !PROXY_HEADERS.some((name) => headers.has(name));
 }
 
 export interface AdminOptions {
   db: Db;
   /** The project's name, shown on the page: its database's. */
   project: string;
-  /** Dev mode: open to requests from this machine, without logging in. */
+  /** Dev mode: with `environment` local, open to requests from this machine, without logging in. */
   devMode: boolean;
+  /** The environment (UB_ENV): dev mode elsewhere (debugging) still needs a login. */
+  environment: string;
 }
 
-/** `/admin/api/...`, for a user with the admin role, or in dev mode from this machine. */
-export function adminRoutes(app: Router, { db, project, devMode }: AdminOptions): void {
+/** `/admin/api/...`, for a user with the admin role, or in dev mode on the developer's machine. */
+export function adminRoutes(app: Router, { db, project, devMode, environment }: AdminOptions): void {
   app.use('/admin/api/*', async (c, next) => {
-    // Dev mode is the developer's, on their machine; its port may be reachable from the network: not from there.
-    if (!(devMode && isLoopback(c.remoteAddress))) requireRole(c.state, ADMIN_ROLE);
+    // Dev mode is the developer's, on their machine: its port may be reachable from the network, and a production
+    // server debugged in dev mode is behind a proxy on its machine. Neither gets in without a login.
+    if (!(devMode && environment === 'local' && fromThisMachine(c))) requireRole(c.state, ADMIN_ROLE);
     await next();
   });
 

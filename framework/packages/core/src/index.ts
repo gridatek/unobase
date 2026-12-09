@@ -29,6 +29,7 @@ export {
   ENVIRONMENTS,
   type ExternalAuthSettings,
   type LoginProviders,
+  devModeWarning,
   loadConfig,
   type OAuthClient,
   type Passkeys,

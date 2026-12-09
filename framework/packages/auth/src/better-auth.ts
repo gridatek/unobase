@@ -288,8 +288,7 @@ export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: Aut
  * ends, the apps registered with a back-channel logout URI are told at once.
  */
 function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
-  // Browsers reach apps over plain HTTP only on this machine, and only in development.
-  const local = config.devMode || config.environment === 'local';
+  const insecureRedirectUri = localRedirectUris(config);
   return [
     jwt({
       disableSettingJwtHeader: true,
@@ -314,9 +313,7 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       accessTokenExpiresIn: LOGIN_SERVER_ACCESS_TOKEN_SECONDS,
       allowDynamicClientRegistration: false,
       allowUnauthenticatedClientRegistration: false,
-      ...(local && {
-        allowInsecureRedirectUri: (url: URL) => url.hostname === 'localhost' || url.hostname === '127.0.0.1',
-      }),
+      ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
       // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (UB_AUTH_EXTERNAL_ROLES_CLAIM=roles): the
       // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
       customAccessTokenClaims: async ({ user, metadata }) =>
@@ -446,6 +443,15 @@ function socialProviders(providers: LoginProviders) {
     ...(providers.github && { github: providers.github }),
     ...(providers.facebook && { facebook: providers.facebook }),
   };
+}
+
+/**
+ * The login server's `http://localhost` redirect URIs: browsers reach apps over plain HTTP only on the developer's
+ * machine, so in the local environment only. Dev mode elsewhere (debugging a deployment) doesn't loosen OAuth there.
+ */
+export function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): ((url: URL) => boolean) | undefined {
+  if (config.environment !== 'local') return undefined;
+  return (url) => url.hostname === 'localhost' || url.hostname === '127.0.0.1';
 }
 
 /** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */

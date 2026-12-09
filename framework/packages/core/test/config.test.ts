@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 
-import { ConfigError, loadConfig } from '../../core/src/config.ts';
+import { ConfigError, devModeWarning, loadConfig } from '../../core/src/config.ts';
 
 const REQUIRED = TEST_SETTINGS;
 
@@ -66,6 +66,18 @@ test('dev mode: true or false; the session cookie as written, dev mode or not', 
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'false' }).devMode, false);
   assert.equal(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' }).auth.cookieSecure, true);
   assert.equal(loadConfig({ ...REQUIRED, UB_AUTH_COOKIE_SECURE: 'false' }).auth.cookieSecure, false);
+});
+
+test('dev mode outside the local environment (debugging): allowed, with a warning at startup', () => {
+  const staging = loadConfig({ ...REQUIRED, UB_ENV: 'staging', UB_DEV_MODE: 'true' });
+  assert.equal(staging.devMode, true, 'allowed: how to debug there');
+  assert.equal(
+    devModeWarning(staging),
+    'dev mode is on in staging: error details and the API docs are public. Turn it off when you are done ' +
+      '(UB_DEV_MODE=false). The admin still needs a login here.',
+  );
+  assert.equal(devModeWarning(loadConfig({ ...REQUIRED, UB_DEV_MODE: 'true' })), null, 'local');
+  assert.equal(devModeWarning(loadConfig({ ...REQUIRED, UB_ENV: 'staging' })), null, 'off');
 });
 
 test('only true or false for dev mode, and environments with seeds, are accepted', () => {

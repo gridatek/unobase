@@ -281,9 +281,10 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
 | API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](../database/openapi.md)) | 404 |
-| Admin API (`/admin/...`, for the admin frontend) | Served, from this machine only ([admin.md](../features/admin.md)) | 404 |
+| Admin API (`/admin/api/...`, for the admin frontend) | Without a login from this machine, in the `local` environment only, never through a proxy; elsewhere, a user with the `admin` role ([admin.md](../features/admin.md)) | A user with the `admin` role |
+| The login server's `http://localhost` redirect URIs | In the `local` environment, dev mode or not | The same |
 
-Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
+Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. **Debugging a deployment:** `UB_DEV_MODE=true` works in any environment, for the error details and the API docs; the backend then warns at startup that they are public, and its shortcuts for the developer's machine (the admin without a login, the `http://localhost` redirects) stay off. Turn it off when you are done. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).
 
 **Environment** selects data and configuration: the `unobase/db/seeds/<env>` folder applied by the migrate step (none in production), and its settings, `unobase.yaml`'s with its own `unobase-<env>.yaml` if it has one (database, storage, secrets as `${…}`).
 
