@@ -453,8 +453,11 @@ test('presence: a hook that fails refuses the state, never lets the page say wha
      LANGUAGE sql STABLE AS $$ SELECT state $$`,
   ];
   for (const hook of broken) {
-    await database.owner.unsafe('SET check_function_bodies = off');
-    await database.owner.unsafe(hook);
+    // One transaction: the owner's pool has 2 connections, and the setting must hold for this CREATE, and only for it.
+    await database.owner.begin(async (sql) => {
+      await sql.unsafe('SET LOCAL check_function_bodies = off');
+      await sql.unsafe(hook);
+    });
     try {
       a.send({ type: 'track', channel, state: { name: 'Alice', agent: true } });
       assert.equal((await a.next()).type, 'error', hook);
