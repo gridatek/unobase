@@ -7,7 +7,7 @@
   "tags": ["project:shop", "type:frontend"],
   "targets": {
     "build": {
-      "dependsOn": ["^build", { "projects": ["shop-unobase"], "target": "frontend-config" }],
+      "dependsOn": ["^build", "shop-unobase:frontend-config"],
       "executor": "@angular/build:application",
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
@@ -47,7 +47,7 @@
       }
     },
     "serve": {
-      "dependsOn": ["^build", { "projects": ["shop-unobase"], "target": "frontend-config" }],
+      "dependsOn": ["^build", "shop-unobase:frontend-config"],
       "continuous": true,
       "readyWhen": {
         "signal": true
