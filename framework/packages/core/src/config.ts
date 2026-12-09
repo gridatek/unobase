@@ -179,8 +179,8 @@ export interface UnobaseConfig {
   warnings: string[];
   cors: {
     /**
-     * `cors-origins`: frontends on another origin allowed to call the API with the session cookie, comma-separated
-     * (docs/deploy/README.md). Default: none, the frontend is on the same origin.
+     * The origins allowed to call the API with the session cookie (docs/deploy/README.md): `cors-origins`', then
+     * `frontend.url`'s and `admin-frontend.url`'s when they differ from `backend.url`'s. Empty: all on its origin.
      */
     origins: string[];
   };
@@ -392,15 +392,20 @@ export function loadConfig(
     problems.push(`backend.url must be an http(s) URL without a trailing slash, got: ${backendUrl}`);
   }
 
-  // The admin page on its own origin calls this API: its origin allowed, as a cors-origins frontend's.
+  // The frontend and the admin page on another origin than this API call it: their origins allowed, as a cors-origins
+  // frontend's (cors-origins: other frontends only).
+  const own = backendUrl && APP_URL.test(backendUrl) ? new URL(backendUrl).origin : '';
+  const pageOrigins: string[] = [];
+  const allow = (url: string) => {
+    const origin = new URL(url).origin;
+    if (origin !== own && !corsOrigins.includes(origin) && !pageOrigins.includes(origin)) pageOrigins.push(origin);
+  };
+  if (appUrl && APP_URL.test(appUrl)) allow(appUrl);
   const adminPage = optional('admin-frontend.url');
-  const adminOrigins: string[] = [];
   if (adminPage && !/^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(adminPage)) {
     problems.push(`admin-frontend.url must be an http(s) URL, e.g. https://admin.example.com/admin/, got: ${adminPage}`);
   } else if (adminPage) {
-    const origin = new URL(adminPage).origin;
-    const own = backendUrl && APP_URL.test(backendUrl) ? new URL(backendUrl).origin : '';
-    if (origin !== own && !corsOrigins.includes(origin)) adminOrigins.push(origin);
+    allow(adminPage);
   }
 
   // A provider is on when any of its settings is set; then all of them are required (docs/auth/social-login.md).
@@ -591,7 +596,7 @@ export function loadConfig(
       providers: external ? {} : providers,
     },
     warnings,
-    cors: { origins: [...corsOrigins, ...adminOrigins] },
+    cors: { origins: [...corsOrigins, ...pageOrigins] },
     adminFrontend: { url: adminPage, authClientId: optional('admin-frontend.auth-client-id') },
     realtime: {
       retentionHours: hours('realtime.retention-hours'),

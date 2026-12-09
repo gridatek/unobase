@@ -2,13 +2,13 @@ import { errorBody } from './errors.ts';
 import type { Handler } from './http/router.ts';
 
 /**
- * Cross-origin requests from the frontends of `cors-origins` (docs/deploy/README.md, frontend on another origin), with
- * these rules:
+ * Cross-origin requests from the allowed origins (config.cors.origins: `cors-origins`', and `frontend.url`'s and
+ * `admin-frontend.url`'s when they differ from `backend.url`'s; docs/deploy/README.md), with these rules:
  *
  * - an allowed origin gets `Access-Control-Allow-Origin` and `-Allow-Credentials` on every response, errors included;
  * - a preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered here, before the login check: 204 with the
  *   allowed methods and headers for an allowed origin, 403 otherwise;
- * - everything else passes through unchanged. No origins (the default): no CORS at all.
+ * - everything else passes through unchanged. No origins (everything on the backend's origin): no CORS at all.
  */
 
 export const CORS_METHODS = 'GET, POST, PUT, PATCH, DELETE';

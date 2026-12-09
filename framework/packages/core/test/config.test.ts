@@ -620,6 +620,25 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
   }
 });
 
+test('frontend.url on another origin than backend.url may call the API (CORS): no cors-origins to write', () => {
+  const api = { ...REQUIRED, 'backend.url': 'https://api.example.com' };
+  assert.deepEqual(loadConfig({ ...api, 'frontend.url': 'https://app.example.com' }).cors.origins, [
+    'https://app.example.com',
+  ]);
+  // Its origin only (a path is no part of it), listed once, after cors-origins'.
+  assert.deepEqual(
+    loadConfig({ ...api, 'frontend.url': 'https://example.com/app', 'cors-origins': 'https://other.dev' }).cors.origins,
+    ['https://other.dev', 'https://example.com'],
+  );
+  assert.deepEqual(
+    loadConfig({ ...api, 'frontend.url': 'https://app.example.com', 'cors-origins': 'https://app.example.com' }).cors
+      .origins,
+    ['https://app.example.com'],
+  );
+  // The same origin (the platform routes the API paths to the backend): nothing to allow.
+  assert.deepEqual(loadConfig(REQUIRED).cors.origins, []);
+});
+
 test('admin-frontend: the admin page on its own origin may call the API (CORS); its own client at the login server', () => {
   const config = loadConfig({
     ...REQUIRED,

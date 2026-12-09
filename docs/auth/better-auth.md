@@ -47,7 +47,7 @@ Better Auth's core tables, in `ub_auth`, with our names (`modelName` and `fields
 - **Browsers:** Better Auth's session cookie (httpOnly, signed with `auth.secret`). **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>`, as today's token mode.
 - **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as today. Better Auth's short cookie cache avoids a database read on most requests.
 - **Realtime:** the same check when a stream or socket opens, and the `{"type": "auth"}` message for token clients ([realtime.md](../features/realtime.md)).
-- **CORS and cookies:** Better Auth's trusted origins = `frontend.url` and `cors-origins`; cookie attributes follow today's settings (`auth.cookie-secure`, `SameSite`).
+- **CORS and cookies:** Better Auth's trusted origins = `frontend.url`, `admin-frontend.url` and `cors-origins` (the backend's CORS origins); cookie attributes follow today's settings (`auth.cookie-secure`, `SameSite`).
 
 ## Endpoints
 

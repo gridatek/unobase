@@ -4,7 +4,7 @@
 
 See also: [deployment.md](README.md#the-frontend) · [backend-oracle-cloud.md](backend-oracle-cloud.md) · [hosted-postgres.md](hosted-postgres.md) · [client.md](../get-started/client.md)
 
-The frontend is `https://app.example.com`, the backend `https://api.example.com` ([backend-oracle-cloud.md](backend-oracle-cloud.md)): two subdomains of one domain, so the session cookie works across them, with CORS on the backend (`cors-origins: https://app.example.com`, [deployment.md](README.md#b-the-api-on-its-own-origin)).
+The frontend is `https://app.example.com`, the backend `https://api.example.com` ([backend-oracle-cloud.md](backend-oracle-cloud.md)): two subdomains of one domain, so the session cookie works across them, with CORS on the backend (it allows `frontend.url`'s origin by itself, [deployment.md](README.md#b-the-api-on-its-own-origin)).
 
 ## 1. `wrangler.jsonc`
 
