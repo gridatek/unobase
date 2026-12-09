@@ -104,18 +104,21 @@ test('nx g @unobase/nx:project <folder>, as unobase init <folder>: its last part
   for (const directory of ['packages/billing/unobase', 'packages/billing/database']) {
     await assert.rejects(
       projectGenerator(tree, { directory }),
-      /packages\/billing has its Unobase folder already: sql\//,
+      /^Error: packages\/billing is a Unobase project already: sql\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
       directory,
     );
   }
   tree.write('apps/web/assets/logo.svg', '<svg/>');
   for (const [directory, error] of [
-    ['../outside', /a folder in the workspace/],
-    ['.', /a folder in the workspace/],
-    ['', /a folder in the workspace/],
+    ['../outside', /^Error: \.\.\/outside is outside the workspace: Nx writes its files in it\.$/],
+    ['.', /^Error: \. exists already: choose another folder, or move it away\.$/],
+    ['', /^Error: \. exists already: choose another folder, or move it away\.$/],
     ['apps/web/assets', /^Error: apps\/web\/assets exists already: choose another folder, or move it away\.$/],
-    ['apps/web/.database', /dot/],
-    ['apps/web/node_modules', /node_modules/],
+    [
+      'apps/web/.database',
+      /^Error: \.database: the commands look for unobase\.yaml in the project's folders, not in node_modules or a folder starting with a dot; choose another name\.$/,
+    ],
+    ['apps/web/node_modules', /not in node_modules/],
   ] as const) {
     await assert.rejects(projectGenerator(tree, { directory }), error, directory);
   }
@@ -154,5 +157,8 @@ test('nx g @unobase/nx:project without a folder: unobase/, as unobase init; no p
   await projectGenerator(tree, { skipFormat: true });
   // The workspace's root is the project then: refused once it has its Unobase folder.
   tree.write('unobase/unobase.yaml', 'project: ws\n');
-  await assert.rejects(projectGenerator(tree, {}), /has its Unobase folder already: unobase\//);
+  await assert.rejects(
+    projectGenerator(tree, {}),
+    /^Error: The workspace root is a Unobase project already: unobase\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
+  );
 });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -105,7 +106,10 @@ test('init in the repository: unobase/ only, with its own db/, the next port blo
   // The repository's package.json is not changed: there is no backend to add to its workspaces.
   assert.equal(read('package.json'), readFileSync(join(REPO, 'package.json'), 'utf8'));
 
-  assert.throws(() => init(join(root, 'projects/shop'), FREE), /has its Unobase folder already: unobase\//);
+  assert.throws(
+    () => init(join(root, 'projects/shop'), FREE),
+    /^Error: This folder is a Unobase project already: unobase\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
+  );
 });
 
 test('the next project gets the next port block; --name names it', () => {
@@ -228,22 +232,60 @@ test('init <folder>, as Nx generators take a directory: its last part names the 
       /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
     );
 
-    // Refused: outside the repository, no name, a name the commands don't look in, a folder there already, a project
-    // that has its Unobase folder already.
+    // Anywhere: what counts is unobase.yaml in a folder of the project folder, not where init runs.
     mkdirSync(join(repo, 'apps', 'web', 'assets'), { recursive: true });
+    const api = init(join(repo, 'apps', 'web'), { ...FREE, folder: '../api/database' });
+    assert.deepEqual([api.unobase, api.project.name], [join(repo, 'apps', 'api', 'database'), 'api']);
+
+    // Refused: a folder there already (., .. too), a name the commands don't look in for unobase.yaml, a project folder
+    // with its unobase.yaml already.
+    const exists = (shown: string) =>
+      new RegExp(`^Error: ${shown} exists already: choose another folder, or move it away\\.$`);
     for (const [folder, error] of [
-      ['..', /inside/],
-      ['../elsewhere', /inside/],
-      ['.', /inside/],
-      ['', /inside/],
-      ['.unobase', /dot/],
-      ['apps/web/node_modules', /node_modules/],
+      ['..', exists('\\.\\.')],
+      ['.', exists('\\.')],
+      ['', exists('\\.')],
+      [
+        '.unobase',
+        /^Error: \.unobase: the commands look for unobase\.yaml in the project's folders, not in node_modules or a folder starting with a dot; choose another name\.$/,
+      ],
+      ['apps/web/node_modules', /not in node_modules/],
       ['apps/web/assets', /^Error: apps\/web\/assets exists already: choose another folder, or move it away\.$/],
-      ['apps/shop/other', /has its Unobase folder already: sql\//],
+      [
+        'apps/shop/other',
+        /^Error: apps\/shop is a Unobase project already: sql\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
+      ],
+      [
+        'other',
+        /^Error: This folder is a Unobase project already: database\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
+      ],
     ] as const) {
       assert.throws(() => at(folder), error, folder);
     }
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('unobase init <folder> prints each path once: the folder, then its file by name', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-print-'));
+  try {
+    const main = join(import.meta.dirname, '../src/main.ts');
+    const run = (cwd: string, ...args: string[]) =>
+      spawnSync(process.execPath, [main, 'init', ...args], { cwd, encoding: 'utf8' });
+    const created = run(dir, 'apps/shop/database');
+    assert.equal(created.status, 0, created.stderr);
+    assert.match(
+      created.stdout.split('\n')[0]!,
+      /^Created apps\/shop\/database\/ for shop \(ports \d+-\d+, in unobase-local\.yaml\)\.$/,
+    );
+    assert.match(created.stdout, /^ {2}npx unobase -C apps\/shop up /m);
+    const again = run(dir, 'apps/shop/other');
+    assert.equal(
+      again.stderr.trim(),
+      'unobase: apps/shop is a Unobase project already: database/unobase.yaml (one unobase.yaml per project).',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

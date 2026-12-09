@@ -137,7 +137,7 @@ async function main(argv: string[]): Promise<number> {
       const projectDir = relative(process.cwd(), dirname(created.unobase)).replaceAll('\\', '/');
       const unobaseCmd = projectDir ? `${unobaseCommand(pm)} -C ${projectDir}` : unobaseCommand(pm);
       console.log(
-        `Created ${folder}/ for ${created.project.name} (ports ${block}-${block + 99}, in ${folder}/unobase-local.yaml).`,
+        `Created ${folder}/ for ${created.project.name} (ports ${block}-${block + 99}, in unobase-local.yaml).`,
       );
       console.log('Next:');
       // Run through npx @unobase/cli (pnpm dlx…): the repository gets the command, in its versions.

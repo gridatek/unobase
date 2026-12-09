@@ -29,16 +29,19 @@ export interface ProjectOptions {
 /** What makes a folder the Unobase folder (as the unobase command finds it). */
 const SETTINGS = ['unobase.yaml', 'unobase.yml'];
 
+const EXISTS = 'exists already: choose another folder, or move it away.';
+
 export async function projectGenerator(tree: Tree, options: ProjectOptions): Promise<GeneratorCallback> {
   const directory = normalizePath(options.directory ?? 'unobase').replace(/^(\.\/)+|\/+$/g, '');
-  if (!directory || directory === '.' || directory.startsWith('..')) {
-    throw new Error(`directory: a folder in the workspace, not "${options.directory}"`);
-  }
+  // The root itself (as `unobase init .`): there already.
+  if (!directory || directory === '.') throw new Error(`. ${EXISTS}`);
+  if (directory.startsWith('..')) throw new Error(`${directory} is outside the workspace: Nx writes its files in it.`);
   const project = posix.dirname(directory);
   const folder = posix.basename(directory);
   if (folder.startsWith('.') || folder === 'node_modules') {
     throw new Error(
-      `directory: the unobase commands don't look in node_modules or a folder starting with a dot: "${folder}"`,
+      `${folder}: the commands look for unobase.yaml in the project's folders, not in node_modules or a folder starting ` +
+        'with a dot; choose another name.',
     );
   }
   // One Unobase folder per project: the folder with unobase.yaml, whatever its name.
@@ -46,11 +49,15 @@ export async function projectGenerator(tree: Tree, options: ProjectOptions): Pro
   const at = project === '.' ? '' : project;
   const existing = tree
     .children(at)
-    .find((child) => SETTINGS.some((file) => tree.exists(joinPathFragments(at, child, file))));
+    .flatMap((child) => SETTINGS.map((file) => `${child}/${file}`))
+    .find((file) => tree.exists(joinPathFragments(at, file)));
   if (existing) {
-    throw new Error(`${at || "The workspace's root"} has its Unobase folder already: ${existing}/`);
+    // The project's path once: its file from there (database/unobase.yaml).
+    throw new Error(
+      `${at || 'The workspace root'} is a Unobase project already: ${existing} (one unobase.yaml per project).`,
+    );
   }
-  if (tree.exists(directory)) throw new Error(`${directory} exists already: choose another folder, or move it away.`);
+  if (tree.exists(directory)) throw new Error(`${directory} ${EXISTS}`);
   const install = await initGenerator(tree, { skipFormat: options.skipFormat });
   return async () => {
     await install();

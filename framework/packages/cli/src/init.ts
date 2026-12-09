@@ -8,8 +8,9 @@
  * Nx project (docs/get-started/cli.md, "Nx"): no project.json written.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
+import { CONFIG_FILES } from './config.ts';
 import { CliError, UNOBASE, unobaseFolder, workspaceRoot } from './project.ts';
 import {
   checkBlock,
@@ -75,20 +76,20 @@ function defaultName(dir: string): string {
 
 const numberOf = (block: number) => (block - 10000) / 100;
 
+/** A path as messages show it: from `base` (where init runs), `.` for `base` itself. */
+const shown = (base: string, path: string) => relative(base, path).replaceAll('\\', '/') || '.';
+
 /**
- * The Unobase folder `folder` names, from `base` (where init runs): inside it, a name the commands look in (they skip
- * `node_modules` and folders starting with a dot).
+ * The Unobase folder `folder` names, from `base` (where init runs), anywhere: the commands find a project by the
+ * unobase.yaml in one of its folders, skipping `node_modules` and folders starting with a dot.
  */
 export function unobasePath(base: string, folder: string): { project: string; unobase: string } {
   const unobase = resolve(base, folder.replaceAll('\\', '/').replace(/\/+$/, ''));
-  const inside = relative(base, unobase);
-  if (folder.trim() === '' || inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
-    throw new CliError(`The Unobase folder must be inside ${base}, with a name: ${folder || "''"}`);
-  }
   const name = basename(unobase);
   if (name.startsWith('.') || name === 'node_modules') {
     throw new CliError(
-      `${name}: the commands don't look in node_modules or a folder starting with a dot; choose another name.`,
+      `${name}: the commands look for unobase.yaml in the project's folders, not in node_modules or a folder starting ` +
+        'with a dot; choose another name.',
     );
   }
   return { project: dirname(unobase), unobase };
@@ -101,10 +102,17 @@ export function unobasePath(base: string, folder: string): { project: string; un
 export function init(base: string, options: InitOptions = {}): InitResult {
   const { project: dir, unobase } = unobasePath(base, options.folder ?? UNOBASE);
   const existing = unobaseFolder(dir);
-  if (existing) throw new CliError(`${dir} has its Unobase folder already: ${basename(existing)}/`);
+  if (existing) {
+    const file = join(
+      existing,
+      CONFIG_FILES.find((name) => existsSync(join(existing, name)))!,
+    );
+    const label = resolve(dir) === resolve(base) ? 'This folder' : shown(base, dir);
+    // The project's path once: its file from there (database/unobase.yaml).
+    throw new CliError(`${label} is a Unobase project already: ${shown(dir, file)} (one unobase.yaml per project).`);
+  }
   if (existsSync(unobase)) {
-    const shown = relative(base, unobase).replaceAll('\\', '/');
-    throw new CliError(`${shown} exists already: choose another folder, or move it away.`);
+    throw new CliError(`${shown(base, unobase)} exists already: choose another folder, or move it away.`);
   }
   mkdirSync(dir, { recursive: true });
   const name = options.name ?? defaultName(dir);
