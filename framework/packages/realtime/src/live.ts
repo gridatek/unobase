@@ -12,7 +12,15 @@ import {
 } from '@unobase/core';
 import { type WebSocket, WebSocketServer } from 'ws';
 
-import { isValidChannel, isValidEvent, MAX_CHANNELS, MAX_PAYLOAD_BYTES, mayUse, storedChannel } from './channels.ts';
+import {
+  isValidChannel,
+  isValidEvent,
+  MAX_CHANNELS,
+  MAX_PAYLOAD_BYTES,
+  mayUse,
+  presenceState,
+  storedChannel,
+} from './channels.ts';
 
 /** The notification that relays broadcasts between backend instances (it carries the message). */
 export const LIVE_CHANNEL = 'unobase_realtime_live';
@@ -349,7 +357,18 @@ export class LiveHub {
           error('not_joined', 'Join the channel before tracking presence in it', name);
           return;
         }
-        const state = message['state'] === undefined ? {} : message['state'];
+        const sent = message['state'] === undefined ? {} : message['state'];
+        if (Buffer.byteLength(JSON.stringify(sent), 'utf8') > MAX_PAYLOAD_BYTES) {
+          error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
+          return;
+        }
+        // The project's hook may replace what the page says with checked facts, or refuse it.
+        const checked = await presenceState(this.#db, user.id, name, sent, connection.options);
+        if (checked === null) {
+          error('presence_forbidden', 'Not allowed to track this presence state in this channel', name);
+          return;
+        }
+        const state = checked.state;
         if (Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_PAYLOAD_BYTES) {
           error('payload_too_large', `Presence states are at most ${MAX_PAYLOAD_BYTES} bytes of JSON`, name);
           return;

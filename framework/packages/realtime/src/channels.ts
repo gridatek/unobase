@@ -43,3 +43,31 @@ export async function mayUse(db: Db, userId: string, name: string, options?: AsU
     throw e;
   }
 }
+
+/**
+ * The presence state to store for a member (docs/features/realtime.md, "Presence"): what
+ * `protected.realtime_presence_state(channel, state)`, run as the user, returns, so that the project can replace what
+ * the page says with checked facts (`ub_auth.has_role(…)`); `null`: refused. Without that hook: the state as sent.
+ */
+export async function presenceState(
+  db: Db,
+  userId: string,
+  name: string,
+  state: unknown,
+  options?: AsUserOptions,
+): Promise<{ state: unknown } | null> {
+  try {
+    const [row] = await db.asUser(
+      userId,
+      (sql) => sql<{ state: unknown }[]>`
+        SELECT protected.realtime_presence_state(${name}, CAST(${JSON.stringify(state)} AS text)::jsonb) AS state`,
+      options,
+    );
+    return row?.state === null || row?.state === undefined ? null : { state: row.state };
+  } catch (e) {
+    // No protected.realtime_presence_state (the project's hook): the state as the page sent it.
+    const code = (e as { code?: string }).code;
+    if (code === '42883' || code === '3F000') return { state };
+    throw e;
+  }
+}

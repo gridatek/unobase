@@ -394,3 +394,45 @@ test('presence: members not refreshed for a while are removed and announced; liv
   await server.live.refreshPresence();
   assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: { here: true } }]);
 });
+
+test("presence: protected.realtime_presence_state, run as the user, checks the state: it may change or refuse it", async () => {
+  await allowRooms();
+  // A hook for these rooms only: `agent` is the user's role, not what the page says; `refuse` is refused (null).
+  await database.owner.unsafe(`
+    CREATE FUNCTION protected.realtime_presence_state(channel text, state jsonb) RETURNS jsonb
+    LANGUAGE sql STABLE AS $$
+      SELECT CASE
+        WHEN channel NOT LIKE 'room:test-checked-%' THEN state
+        WHEN state ? 'refuse' THEN NULL
+        ELSE state || jsonb_build_object('agent', ub_auth.has_role('agent'), 'user', ub_auth.user_id())
+      END
+    $$`);
+  try {
+    const channel = `room:test-checked-${randomUUID()}`;
+    const alice = await signup();
+    const bob = await signup();
+    const a = await connect(alice, [channel]);
+    const b = await connect(bob, [channel], other);
+
+    // The page says it's an agent: the backend stores and announces what the hook returned.
+    a.send({ type: 'track', channel, state: { name: 'Alice', agent: true } });
+    const checked = { name: 'Alice', agent: false, user: alice.id };
+    assert.deepEqual((await a.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
+    assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
+
+    // Null: refused, as an error to that socket only; its state before stays.
+    a.send({ type: 'track', channel, state: { refuse: true }, ref: 'r1' });
+    const refused = await a.next();
+    assert.equal(refused.code, 'presence_forbidden');
+    assert.equal(refused.ref, 'r1');
+    const [row] = await database.owner`SELECT state FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
+    assert.deepEqual(row!.state, checked);
+
+    // Added back by the refresh: with the checked state, not the page's.
+    await database.owner`DELETE FROM ub_realtime.presence WHERE connection_id = ${a.key}`;
+    await server.live.refreshPresence();
+    assert.deepEqual((await b.next()).joins, [{ key: a.key, user: alice.id, state: checked }]);
+  } finally {
+    await database.owner.unsafe('DROP FUNCTION protected.realtime_presence_state(text, jsonb)');
+  }
+});

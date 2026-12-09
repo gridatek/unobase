@@ -75,7 +75,7 @@ projects/
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|
 | `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
-| `protected` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
+| `protected` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `realtime_presence_state()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
 | `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](../auth/authentication.md)) | The framework | **Never** directly |
 | `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](../features/storage.md)) | The framework | **Never** directly |
 | `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](../features/realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
@@ -95,6 +95,7 @@ database
 │     ├── protected.projects           (table)
 │     ├── protected.some_helper()      (internal helper)
 │     ├── protected.realtime_authorize()  (a hook, called by the framework)
+│     ├── protected.realtime_presence_state()  (a hook, if the project writes one)
 │     └── protected.job_summarize_project()  (a SQL job handler)
 ├── auth
 │     ├── ub_auth.users, ub_auth.sessions, ub_auth.tokens, ub_auth.user_roles  (tables)
