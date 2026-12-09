@@ -1021,6 +1021,14 @@
                     { "type": "string", "pattern": "\\$\\{" }
                   ]
                 },
+                "mailpit-smtp": {
+                  "description": "local only: the port of Mailpit's SMTP server, where the backend sends this machine's emails (the local email.smtp.port).",
+                  "anyOf": [
+                    { "type": "integer", "minimum": 1, "maximum": 65535 },
+                    { "type": "string", "pattern": "^[0-9]+$" },
+                    { "type": "string", "pattern": "\\$\\{" }
+                  ]
+                },
                 "keycloak": {
                   "description": "local only: the port of Keycloak (unobase compose --profile keycloak), on this machine.",
                   "anyOf": [

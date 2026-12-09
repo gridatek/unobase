@@ -62,7 +62,8 @@ test("a project's ports: the frontend's, the backend's, the services'", () => {
       'storage.s3.endpoint': 'http://localhost:10303',
       'services.s3-console': '10304',
       'services.mailpit': '10305',
-      'email.smtp.port': '10306',
+      'services.mailpit-smtp': '10306',
+      'email.smtp.port': '587',
       'services.keycloak': '10307',
       'services.admin': '10308',
       'db.name': 'shop',
@@ -100,10 +101,11 @@ test('init: every port written in local, from the first free block, or --base-po
       [
         local['services.s3-console'],
         local['services.mailpit'],
+        local['services.mailpit-smtp'],
         local['services.keycloak'],
         local['services.admin'],
       ],
-      ['10104', '10105', '10107', '10108'],
+      ['10104', '10105', '10106', '10107', '10108'],
     );
     project('two', { inUse: BUSY_10200 });
     assert.equal(port('two'), '10301', '10200 in use');

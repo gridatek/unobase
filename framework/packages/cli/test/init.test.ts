@@ -97,6 +97,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
     [env['backend.port'], env['db.port'], env['email.smtp.port'], env['frontend.url'], env['cors-origins']],
     ['10201', '10202', '10206', 'http://localhost:10200', 'http://localhost:10200'],
   );
+  assert.equal(env['services.mailpit-smtp'], env['email.smtp.port']);
   assert.deepEqual([env['db.name'], env['db.app-user']], ['shop', 'shop_app']);
   assert.deepEqual([env['email.smtp.host'], env['email.smtp.security']], ['localhost', 'none']);
   // unobase.yaml: the app, every environment's settings; unobase-local.yaml: what differs on this machine. staging and

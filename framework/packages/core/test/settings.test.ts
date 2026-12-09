@@ -534,6 +534,7 @@ test('the schema: every setting, by section', () => {
   assert.deepEqual(Object.keys(local['properties'].services.properties), [
     's3-console',
     'mailpit',
+    'mailpit-smtp',
     'keycloak',
     'admin',
   ]);

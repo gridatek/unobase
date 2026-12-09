@@ -265,11 +265,12 @@ export const SETTINGS: readonly Setting[] = [
   }),
 
   // This machine's services (Docker Compose), local only: their ports. The backend's own are its settings above
-  // (backend.port, db.port, email.smtp.port, storage.s3.endpoint).
+  // (backend.port, db.port, storage.s3.endpoint).
   ...(
     [
       ['s3-console', "RustFS's console (S3), on this machine."],
       ['mailpit', "Mailpit's page, where this machine's emails are."],
+      ['mailpit-smtp', "Mailpit's SMTP server, where the backend sends this machine's emails (the local email.smtp.port)."],
       ['keycloak', 'Keycloak (unobase compose --profile keycloak), on this machine.'],
       ['admin', 'The admin backend and its page (unobase admin), on this machine.'],
     ] as const

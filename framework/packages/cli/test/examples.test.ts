@@ -48,7 +48,10 @@ test("the examples' email, local: Mailpit, or a real SMTP server when its variab
     assert.equal(mailpit['email.smtp.security'], 'none', name);
     assert.equal(mailpit['email.smtp.username'], '', name);
     assert.equal(mailpit['email.smtp.password'], '', name);
-    assert.deepEqual(email(environmentSettings(file, 'local', real(prefix))), REAL, name);
+    assert.equal(mailpit['email.smtp.port'], environmentSettings(file, 'local', {})['services.mailpit-smtp'], name);
+    const local = environmentSettings(file, 'local', real(prefix));
+    assert.deepEqual(email(local), REAL, name);
+    assert.notEqual(local['services.mailpit-smtp'], '465', `${name}: Mailpit keeps its port`);
   }
 });
 

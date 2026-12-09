@@ -97,12 +97,12 @@ services:
       retries: 30
 
   # Catches the emails the backend sends (docs/features/email.md): nothing leaves the machine. Read them at
-  # http://localhost:${UB_SERVICES_MAILPIT}; the backend sends to SMTP port ${UB_EMAIL_SMTP_PORT}.
+  # http://localhost:${UB_SERVICES_MAILPIT}; the backend sends to its SMTP port, ${UB_SERVICES_MAILPIT_SMTP}.
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
       - "${UB_SERVICES_MAILPIT}:8025"
-      - "${UB_EMAIL_SMTP_PORT}:1025"
+      - "${UB_SERVICES_MAILPIT_SMTP}:1025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s

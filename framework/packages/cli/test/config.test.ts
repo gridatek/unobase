@@ -42,6 +42,7 @@ environments:
     services:
       s3-console: 10304
       mailpit: 10305
+      mailpit-smtp: 10306
       keycloak: 10307
 `);
   const local = localSettings(shop, { UB_STORAGE_TYPE: 'local', UB_ENV: 'staging', OTHER: 'x' });
@@ -72,7 +73,7 @@ environments:
     UB_STORAGE_S3_ACCESS_KEY: 'k',
     UB_STORAGE_S3_SECRET_KEY: 's',
     UB_DB_PORT: '10302',
-    UB_EMAIL_SMTP_PORT: '10306',
+    UB_SERVICES_MAILPIT_SMTP: '10306',
     UB_SERVICES_S3_CONSOLE: '10304',
     UB_SERVICES_MAILPIT: '10305',
     UB_SERVICES_KEYCLOAK: '10307',
@@ -80,7 +81,7 @@ environments:
   });
   assert.throws(
     () => composeSettings(bare, localSettings(bare, {})),
-    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, email\.smtp\.port, services\.s3-console, services\.mailpit, services\.keycloak, storage\.s3\.endpoint missing/,
+    /unobase\.yaml or unobase-local\.yaml: db\.name, db\.app-user, db\.app-password, db\.migration-user, db\.migration-password, storage\.s3\.access-key, storage\.s3\.secret-key, db\.port, services\.s3-console, services\.mailpit, services\.mailpit-smtp, services\.keycloak, storage\.s3\.endpoint missing/,
   );
 });
 

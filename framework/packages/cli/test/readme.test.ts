@@ -82,3 +82,8 @@ test("cli.md: an older Unobase folder gets init's .gitignore by hand (data/)", (
   const cli = readFileSync(resolve(REPO, 'docs/get-started/cli.md'), 'utf8');
   assert.match(cli, /^- \*\*From 0\.9:\*\*.*`unobase\/\.gitignore`.*`data\/`/m);
 });
+
+test("cli.md: an older Unobase folder gets services.mailpit-smtp by hand (Mailpit's SMTP port)", () => {
+  const cli = readFileSync(resolve(REPO, 'docs/get-started/cli.md'), 'utf8');
+  assert.match(cli, /^- \*\*From 0\.9:\*\*.*`services\.mailpit-smtp`.*`unobase-local\.yaml`/m);
+});

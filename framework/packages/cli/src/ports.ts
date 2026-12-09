@@ -65,9 +65,10 @@ export function projectPorts(settings: Record<string, string>): number[] {
   for (const variable of [
     'backend.port',
     'db.port',
-    'email.smtp.port',
     'services.s3-console',
     'services.mailpit',
+    // Mailpit's, never email.smtp.port: that one can be a real server's.
+    'services.mailpit-smtp',
     'services.keycloak',
     'services.admin',
   ]) {
