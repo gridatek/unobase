@@ -1,5 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Unobase">
   <title>Unobase</title>
-  <rect width="64" height="64" rx="16" style="fill: var(--logo-color, #3346d3)"/>
-  <path d="M14 22 L21 17 V47 M34 17 V47 M34 39 A8 8 0 1 0 50 39 A8 8 0 1 0 34 39" fill="none" style="stroke: var(--logo-foreground, #ffffff)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <style>
+    .tile { fill: var(--logo-color, #171717); }
+    .mark { stroke: var(--logo-foreground, #fafafa); }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: var(--logo-color, #e5e5e5); }
+      .mark { stroke: var(--logo-foreground, #171717); }
+    }
+  </style>
+  <rect class="tile" width="64" height="64" rx="16"/>
+  <path class="mark" d="M14 22 L21 17 V47 M34 17 V47 M34 39 A8 8 0 1 0 50 39 A8 8 0 1 0 34 39" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
