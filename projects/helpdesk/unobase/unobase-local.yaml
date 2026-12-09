@@ -43,5 +43,6 @@ storage:
 services:
   s3-console: 10404
   mailpit: 10405 # its page, the emails
+  mailpit-smtp: 10406 # its SMTP server, the email.smtp.port above by default
   keycloak: 10407
   admin: 10408 # unobase admin

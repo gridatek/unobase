@@ -97,9 +97,9 @@ const COMPOSE_VARIABLES: Record<string, string> = {
   UB_STORAGE_S3_ACCESS_KEY: 'storage.s3.access-key',
   UB_STORAGE_S3_SECRET_KEY: 'storage.s3.secret-key',
   UB_DB_PORT: 'db.port',
-  UB_EMAIL_SMTP_PORT: 'email.smtp.port',
   UB_SERVICES_S3_CONSOLE: 'services.s3-console',
   UB_SERVICES_MAILPIT: 'services.mailpit',
+  UB_SERVICES_MAILPIT_SMTP: 'services.mailpit-smtp',
   UB_SERVICES_KEYCLOAK: 'services.keycloak',
 };
 

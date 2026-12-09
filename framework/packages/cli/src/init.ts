@@ -259,7 +259,7 @@ email:
   from: ${title} <no-reply@${p.name}.localhost>
   smtp:
     host: localhost                         # Mailpit
-    port: ${port(p, 6)}
+    port: ${port(p, 6)}                         # services.mailpit-smtp
     security: none
 storage:
   s3:                                       # with type: s3, here: RustFS
@@ -274,6 +274,7 @@ storage:
 services:                                   # this machine's other services
   s3-console: ${port(p, 4)}
   mailpit: ${port(p, 5)}                      # its page, the emails
+  mailpit-smtp: ${port(p, 6)}                 # its SMTP server, email.smtp.port here
   keycloak: ${port(p, 7)}
   admin: ${port(p, 8)}                        # unobase admin
 `;

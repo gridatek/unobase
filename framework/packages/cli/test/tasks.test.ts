@@ -125,7 +125,9 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
     const configFile = join(unobase, 'unobase.yaml');
     const env = {
       ...ENV,
-      'email.smtp.port': '10306',
+      // A real server's port: not Mailpit's.
+      'email.smtp.port': '587',
+      'services.mailpit-smtp': '10306',
       'storage.s3.endpoint': 'http://localhost:10303',
       'storage.s3.access-key': 'shop_s3_local',
       'storage.s3.secret-key': 'shop_s3_local_secret',
@@ -158,7 +160,7 @@ test("compose: the framework's compose.yaml, the project's on top, its name, set
       UB_STORAGE_S3_ACCESS_KEY: env['storage.s3.access-key'],
       UB_STORAGE_S3_SECRET_KEY: env['storage.s3.secret-key'],
       UB_DB_PORT: env['db.port'],
-      UB_EMAIL_SMTP_PORT: env['email.smtp.port'],
+      UB_SERVICES_MAILPIT_SMTP: '10306',
       UB_SERVICES_S3_CONSOLE: env['services.s3-console'],
       UB_SERVICES_MAILPIT: env['services.mailpit'],
       UB_SERVICES_KEYCLOAK: env['services.keycloak'],

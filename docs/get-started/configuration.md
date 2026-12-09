@@ -20,13 +20,14 @@ db:
   port: 10102
 email:
   smtp:
-    port: 10106                       # Mailpit
+    port: 10106                       # Mailpit's, services.mailpit-smtp
 storage:
   s3:
     endpoint: http://localhost:10103  # RustFS
 services:                             # this machine's other services: local only
   s3-console: 10104
   mailpit: 10105                      # its page, the emails
+  mailpit-smtp: 10106                 # its SMTP server: Docker maps it, whatever email.smtp.port says
   keycloak: 10107                     # unobase compose --profile keycloak
   admin: 10108                        # unobase admin
 ```
@@ -248,6 +249,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `jobs.retention-days` | Yes | Done and failed jobs are deleted after this many days. From 1 to 3650. |
 | `services.s3-console` |  | local only: the port of RustFS's console (S3), on this machine. From 1 to 65535. |
 | `services.mailpit` |  | local only: the port of Mailpit's page, where this machine's emails are. From 1 to 65535. |
+| `services.mailpit-smtp` |  | local only: the port of Mailpit's SMTP server, where the backend sends this machine's emails (the local email.smtp.port). From 1 to 65535. |
 | `services.keycloak` |  | local only: the port of Keycloak (unobase compose --profile keycloak), on this machine. From 1 to 65535. |
 | `services.admin` |  | local only: the port of The admin backend and its page (unobase admin), on this machine. From 1 to 65535. |
 <!-- settings-table:end -->
