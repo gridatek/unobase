@@ -41,8 +41,9 @@
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,
+      "dependsOn": ["shop-unobase:up"],
       "options": {
-        "command": "npx unobase up && node --watch src/main.ts",
+        "command": "node --watch src/main.ts",
         "cwd": "projects/shop/backend",
         "env": {
           "UB_DEV_MODE": "true"

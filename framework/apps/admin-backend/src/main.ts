@@ -5,8 +5,8 @@
  * project: run it, don't copy it. A normal backend of the framework, in any mode: the admin API for
  * the project's users with the admin role, and in dev mode for this machine without logging in.
  *
- *   npx unobase admin                         # in a project: dev mode, on its database
- *   npx unobase admin -C projects/shop        # in this repository: a project's
+ *   npx unobase admin                         # in a project's unobase/: dev mode, on its database
+ *   cd projects/shop/unobase && npx unobase admin   # in this repository: a project's
  *   npx nx serve admin-backend                # in this repository: the demo's
  *
  * Like a project's backend, it reads the project's unobase.yaml (docs/get-started/configuration.md), named as its argument:

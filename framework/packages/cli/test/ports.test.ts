@@ -76,9 +76,10 @@ function repository() {
   const root = mkdtempSync(join(tmpdir(), 'ub-ports-'));
   mkdirSync(join(root, 'framework', 'packages', 'core'), { recursive: true });
   writeFileSync(join(root, 'framework', 'packages', 'core', 'package.json'), '{}\n');
+  // Its Unobase folder made first, init run in it.
   const project = (name: string, options: Parameters<typeof init>[1]) => {
-    mkdirSync(join(root, 'projects', name), { recursive: true });
-    init(join(root, 'projects', name), options);
+    mkdirSync(join(root, 'projects', name, 'unobase'), { recursive: true });
+    init(join(root, 'projects', name, 'unobase'), options);
   };
   return { root, project };
 }
@@ -86,11 +87,11 @@ function repository() {
 test('init: every port written in local, from the first free block, or --base-port', () => {
   const { root, project } = repository();
   try {
-    const port = (name: string) => findProject(join(root, 'projects', name)).env['UB_SERVER_PORT'];
+    const port = (name: string) => findProject(join(root, 'projects', name, 'unobase')).env['UB_SERVER_PORT'];
     project('one', { inUse: BUSY_10200 });
     // Nothing else in the repository, 10100 free.
     assert.equal(port('one'), '10101');
-    const local = findProject(join(root, 'projects', 'one')).env;
+    const local = findProject(join(root, 'projects', 'one', 'unobase')).env;
     assert.deepEqual(
       [local['UB_APP_URL'], local['UB_DB_PORT'], local['UB_EMAIL_SMTP_PORT'], local['UB_STORAGE_S3_ENDPOINT']],
       ['http://localhost:10100', '10102', '10106', 'http://localhost:10103'],
@@ -111,8 +112,8 @@ test('init: every port written in local, from the first free block, or --base-po
     assert.throws(() => project('four', { basePort: '10300', inUse: FREE }), /projects\/two has 10300/);
     assert.equal(repositoryPorts(join(root, 'projects')).get(10905), 'projects/three');
     // A project of its own: the first block free on this machine.
-    mkdirSync(join(root, 'elsewhere'));
-    const own = init(join(root, 'elsewhere'), { name: 'mine', inUse: (ports) => ports.filter((p) => p < 10200) });
+    mkdirSync(join(root, 'elsewhere', 'unobase'), { recursive: true });
+    const own = init(join(root, 'elsewhere', 'unobase'), { name: 'mine', inUse: (ports) => ports.filter((p) => p < 10200) });
     assert.equal(own.project.number, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -129,10 +130,10 @@ test('ports changed by hand in unobase-local.yaml: used at once; two projects of
     const setDbPort = (from: number, to: number) =>
       writeFileSync(file, readFileSync(file, 'utf8').replace(`  port: ${from}\n`, `  port: ${to}\n`));
     setDbPort(10202, 10502);
-    assert.equal(findProject(join(projects, 'two')).env['UB_DB_PORT'], '10502');
+    assert.equal(findProject(join(projects, 'two', 'unobase')).env['UB_DB_PORT'], '10502');
     setDbPort(10502, 10102);
     assert.throws(
-      () => findProject(join(projects, 'two')),
+      () => findProject(join(projects, 'two', 'unobase')),
       /ports 10102: projects\/one has them too, so they clash\. Change them in .*unobase-local\.yaml\./,
     );
   } finally {

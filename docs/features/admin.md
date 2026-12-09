@@ -28,7 +28,7 @@ A project that doesn't want an admin uses neither: nothing changes for it.
 In a builder's project (its `unobase/` made by `unobase init`), nothing to install or build:
 
 ```bash
-npx unobase admin       # up, then the admin on the project's database, dev mode on: http://localhost:10108/admin/
+npx unobase admin       # in unobase/: up, then the admin on the project's database, dev mode on: http://localhost:10108/admin/
 ```
 
 The admin backend comes from npm (`@unobase/admin-backend`, the project's if installed, else the CLI's version through
@@ -41,7 +41,7 @@ In this repository, to work on the admin:
 npx nx serve admin-frontend                                                # and the admin backend, on the demo's database
 ADMIN_BACKEND_URL=http://localhost:10101 npx nx serve admin-frontend       # a project's backend with the admin piece (1)
 # Another project's: its admin backend, then the page on its port (its local services.admin)
-npx unobase admin -C projects/shop
+(cd projects/shop/unobase && npx unobase admin)
 ADMIN_PORT=10308 npx nx serve admin-frontend --exclude-task-dependencies
 ```
 

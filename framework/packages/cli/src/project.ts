@@ -1,7 +1,7 @@
 /**
  * A Unobase project (docs/get-started/cli.md): a folder with its Unobase folder in it (`unobase/` by default, any name: the one
  * with `unobase.yaml`), like Supabase's `supabase/`: its configuration (`unobase.yaml`, the environments in it or in their own `unobase-<name>.yaml`), the SQL (`db/`) and, optionally, services of its own (`compose.yaml`, on top of the framework's). The rest
- * of the folder is the builder's: backends, frontends.
+ * of the folder is the builder's: backends, frontends. The commands run in the Unobase folder.
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -64,8 +64,6 @@ export function unobaseFolder(dir: string): string | null {
   return found[0] ?? null;
 }
 
-export const isProject = (dir: string): boolean => unobaseFolder(dir) !== null;
-
 /** A path in the project's Unobase folder, as messages show it: `unobase/unobase.yaml`, `database/db/seeds`… */
 export const inFolder = (project: Project, ...path: string[]) => [basename(project.unobase), ...path].join('/');
 
@@ -88,23 +86,27 @@ function olderLayout(dir: string): string {
   return '';
 }
 
-/** The project at `start` or in a folder above it (from inside its Unobase folder too). */
-export function findProject(start: string): Project {
-  let dir = resolve(start);
-  for (;;) {
-    // In the Unobase folder (or below it): the project is the folder above.
-    if (hasSettings(dir)) return loadProject(dirname(dir));
-    if (isProject(dir)) return loadProject(dir);
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new CliError(
-        `Not in a Unobase project: no folder with unobase.yaml in ${resolve(start)} or above. ` +
-          'Run the command in a project folder, or pass --project <folder>.' +
-          olderLayout(resolve(start)),
-      );
-    }
-    dir = parent;
+/**
+ * The project whose Unobase folder is `cwd`: the folder the command runs in has the unobase.yaml, nothing is searched
+ * (no folder above, no folder below). Its project folder is the one above.
+ */
+export function findProject(cwd: string): Project {
+  const unobase = resolve(cwd);
+  if (hasSettings(unobase)) return load(dirname(unobase), unobase);
+  // The project folder instead (or another one): say where to go.
+  let below: string | null = null;
+  try {
+    below = unobaseFolder(unobase);
+  } catch {
+    // Two folders with unobase.yaml: no hint.
   }
+  const hint = below
+    ? ` It is in ${basename(below)}/: cd ${basename(below)}, then run it again.`
+    : olderLayout(unobase) || olderLayout(dirname(unobase));
+  throw new CliError(
+    `No unobase.yaml in ${unobase}: run the command in the project's Unobase folder (unobase/ by default), the ` +
+      `one with unobase.yaml.${hint}`,
+  );
 }
 
 /** The project in `dir`: its unobase.yaml read and checked, its local settings read. */
@@ -116,6 +118,11 @@ export function loadProject(dir: string): Project {
         `db/ (docs/get-started/configuration.md).${olderLayout(dir)}`,
     );
   }
+  return load(dir, unobase);
+}
+
+/** The project in `dir` whose Unobase folder is `unobase`. */
+function load(dir: string, unobase: string): Project {
   const config = readConfig(unobase);
   const db = join(unobase, 'db');
   checkEnvironments(config, db);

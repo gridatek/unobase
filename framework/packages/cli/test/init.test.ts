@@ -32,11 +32,17 @@ after(() => rmSync(root, { recursive: true, force: true }));
 
 const read = (path: string) => readFileSync(isAbsolute(path) ? path : join(root, path), 'utf8');
 
-/** A folder in the repository's projects/, as a builder makes it before running init there. */
+/** A project's Unobase folder in the repository's projects/, as a builder makes it before running init in it. */
 function projectFolder(name: string): string {
-  const dir = join(root, 'projects', name);
+  const dir = join(root, 'projects', name, 'unobase');
   mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+/** `path`, made with its parents: a Unobase folder, as the builder makes it before init. */
+function made(path: string): string {
+  mkdirSync(path, { recursive: true });
+  return path;
 }
 
 test('names are checked', () => {
@@ -46,7 +52,7 @@ test('names are checked', () => {
   }
 });
 
-test('init in the repository: unobase/ only, with its own db/, the next port block (Nx: @unobase/nx, no project.json)', () => {
+test('init in the repository: in unobase/, made first, its own db/, the next port block (Nx: @unobase/nx, no project.json)', () => {
   const created = init(projectFolder('shop'), FREE);
   assert.equal(created.project.number, 2);
   assert.equal(created.project.layout, 'repository');
@@ -107,8 +113,12 @@ test('init in the repository: unobase/ only, with its own db/, the next port blo
   assert.equal(read('package.json'), readFileSync(join(REPO, 'package.json'), 'utf8'));
 
   assert.throws(
-    () => init(join(root, 'projects/shop'), FREE),
-    /^Error: This folder is a Unobase project already: unobase\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
+    () => init(join(root, 'projects/shop/unobase'), FREE),
+    /^Error: This folder is a Unobase folder already: unobase\.yaml\.$/,
+  );
+  assert.throws(
+    () => init(made(join(root, 'projects/shop/database')), FREE),
+    /^Error: shop is a Unobase project already: unobase\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
   );
 });
 
@@ -123,7 +133,7 @@ test("init in the builder's repository: its name from package.json, the schemas 
   const dir = mkdtempSync(join(tmpdir(), 'unobase-own-'));
   try {
     writeFileSync(join(dir, 'package.json'), '{ "name": "@acme/Invoice_App", "private": true }\n');
-    const created = init(dir, FREE);
+    const created = init(made(join(dir, 'unobase')), FREE);
     assert.deepEqual([created.project.name, created.project.layout], ['invoice-app', 'standalone']);
     assert.equal(created.project.number, 1, 'the first free block');
     // Nothing else of the builder's changes: their package.json, no Nx project.
@@ -143,11 +153,9 @@ test("init in the builder's repository: its name from package.json, the schemas 
 test("without package.json: the folder's name; a name that can't be one is refused", () => {
   const parent = mkdtempSync(join(tmpdir(), 'unobase-names-'));
   try {
-    const plain = join(parent, 'My Notes');
-    mkdirSync(plain);
+    const plain = made(join(parent, 'My Notes', 'unobase'));
     assert.equal(init(plain, FREE).project.name, 'my-notes');
-    const digits = join(parent, '42');
-    mkdirSync(digits);
+    const digits = made(join(parent, '42', 'unobase'));
     assert.throws(() => init(digits, FREE), /--name <name>/);
     assert.equal(init(digits, { ...FREE, name: 'answers' }).project.name, 'answers');
   } finally {
@@ -159,10 +167,7 @@ test('in a monorepo (Nx, workspaces): each project its own block, not another un
   const workspace = mkdtempSync(join(tmpdir(), 'unobase-monorepo-'));
   try {
     writeFileSync(join(workspace, 'nx.json'), '{}');
-    const folder = (path: string) => {
-      mkdirSync(join(workspace, path), { recursive: true });
-      return join(workspace, path);
-    };
+    const folder = (path: string) => made(join(workspace, path, 'unobase'));
     assert.equal(init(folder('packages/shop'), FREE).project.number, 1);
     assert.equal(init(folder('apps/deep/billing'), FREE).project.number, 2);
     assert.throws(
@@ -173,9 +178,9 @@ test('in a monorepo (Nx, workspaces): each project its own block, not another un
     const npmWorkspace = mkdtempSync(join(tmpdir(), 'unobase-workspaces-'));
     try {
       writeFileSync(join(npmWorkspace, 'package.json'), '{ "workspaces": ["packages/*"] }');
-      for (const name of ['alpha', 'beta']) mkdirSync(join(npmWorkspace, 'packages', name), { recursive: true });
-      init(join(npmWorkspace, 'packages', 'alpha'), FREE);
-      assert.equal(init(join(npmWorkspace, 'packages', 'beta'), FREE).project.number, 2);
+      for (const name of ['alpha', 'beta']) made(join(npmWorkspace, 'packages', name, 'unobase'));
+      init(join(npmWorkspace, 'packages', 'alpha', 'unobase'), FREE);
+      assert.equal(init(join(npmWorkspace, 'packages', 'beta', 'unobase'), FREE).project.number, 2);
     } finally {
       rmSync(npmWorkspace, { recursive: true, force: true });
     }
@@ -184,106 +189,73 @@ test('in a monorepo (Nx, workspaces): each project its own block, not another un
   }
 });
 
-test('init <folder>, as Nx generators take a directory: its last part names the Unobase folder, its parent is the project', () => {
+test('init makes no folder: it writes in the one it runs in, empty, any name; the project is the folder above', () => {
   const repo = mkdtempSync(join(tmpdir(), 'unobase-folder-'));
   try {
-    writeFileSync(join(repo, 'nx.json'), '{}'); // a monorepo: each project its own block
-    const at = (folder: string) => init(repo, { ...FREE, folder });
-    const configFile = (project: string) => loadProject(join(repo, project)).configFile;
-
-    // The default: unobase/ there already (without unobase.yaml) is refused, as any folder there.
-    mkdirSync(join(repo, 'unobase'));
-    assert.throws(() => init(repo, FREE), /^Error: unobase exists already: choose another folder, or move it away\.$/);
-    rmSync(join(repo, 'unobase'), { recursive: true });
-    // A name: the folder in the repository itself, as unobase/ is.
-    assert.equal(at('database').unobase, join(repo, 'database'));
-    assert.equal(configFile('.'), join(repo, 'database', 'unobase.yaml'));
-    // A path: the project folder is made when it isn't there, and named after it.
-    const shop = at('apps/shop/sql');
-    assert.deepEqual([shop.unobase, shop.project.name], [join(repo, 'apps', 'shop', 'sql'), 'shop']);
-    assert.equal(configFile('apps/shop'), join(repo, 'apps', 'shop', 'sql', 'unobase.yaml'));
-    // Written as people write paths: ./, a trailing slash, Windows' backslashes, absolute.
-    assert.equal(at('./apps/blog/db/').unobase, join(repo, 'apps', 'blog', 'db'));
-    assert.equal(at('apps\\notes\\data-layer').unobase, join(repo, 'apps', 'notes', 'data-layer'));
-    assert.equal(
-      at(join(repo, 'services', 'billing', 'unobase')).unobase,
-      join(repo, 'services', 'billing', 'unobase'),
-    );
-    // Each project its own ports, whatever its folder's name.
-    assert.equal(
-      new Set(
-        ['.', 'apps/shop', 'apps/blog', 'apps/notes', 'services/billing'].map(
-          (p) => loadProject(join(repo, p)).env['UB_DB_PORT'],
-        ),
-      ).size,
-      5,
-    );
-    // Without Nx or workspaces too: init skips the ports of the projects in the folder it runs in.
-    const plain = mkdtempSync(join(tmpdir(), 'unobase-plain-'));
-    try {
-      const first = init(plain, { ...FREE, folder: 'apps/one/database' }).project.number;
-      assert.notEqual(init(plain, { ...FREE, folder: 'apps/two/database' }).project.number, first);
-    } finally {
-      rmSync(plain, { recursive: true, force: true });
-    }
-    // The editor's schemas from the repository's node_modules, however deep the folder.
+    // A repository without Nx or workspaces, @unobase/cli installed at its root: its projects' ports are skipped, and
+    // the editor's schemas come from its node_modules, however deep the folder.
+    mkdirSync(join(repo, 'node_modules', '@unobase', 'cli'), { recursive: true });
+    const sql = init(made(join(repo, 'apps', 'shop', 'sql')), FREE);
+    assert.deepEqual([sql.unobase, sql.project.name], [join(repo, 'apps', 'shop', 'sql'), 'shop']);
+    assert.equal(loadProject(join(repo, 'apps', 'shop')).configFile, join(repo, 'apps', 'shop', 'sql', 'unobase.yaml'));
+    assert.deepEqual(readdirSync(join(repo, 'apps', 'shop')), ['sql'], 'no folder of its own');
     assert.match(
       read(join(repo, 'apps', 'shop', 'sql', 'unobase.yaml')),
       /^# yaml-language-server: \$schema=\.\.\/\.\.\/\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
     );
+    assert.notEqual(init(made(join(repo, 'apps', 'blog', 'unobase')), FREE).project.number, sql.project.number);
 
-    // Anywhere: what counts is unobase.yaml in a folder of the project folder, not where init runs.
-    mkdirSync(join(repo, 'apps', 'web', 'assets'), { recursive: true });
-    const api = init(join(repo, 'apps', 'web'), { ...FREE, folder: '../api/database' });
-    assert.deepEqual([api.unobase, api.project.name], [join(repo, 'apps', 'api', 'database'), 'api']);
-
-    // Refused: a folder there already (., .. too), a name the commands don't look in for unobase.yaml, a project folder
-    // with its unobase.yaml already.
-    const exists = (shown: string) =>
-      new RegExp(`^Error: ${shown} exists already: choose another folder, or move it away\\.$`);
-    for (const [folder, error] of [
-      ['..', exists('\\.\\.')],
-      ['.', exists('\\.')],
-      ['', exists('\\.')],
-      [
-        '.unobase',
-        /^Error: \.unobase: the commands look for unobase\.yaml in the project's folders, not in node_modules or a folder starting with a dot; choose another name\.$/,
-      ],
-      ['apps/web/node_modules', /not in node_modules/],
-      ['apps/web/assets', /^Error: apps\/web\/assets exists already: choose another folder, or move it away\.$/],
-      [
-        'apps/shop/other',
-        /^Error: apps\/shop is a Unobase project already: sql\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
-      ],
-      [
-        'other',
-        /^Error: This folder is a Unobase project already: database\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
-      ],
-    ] as const) {
-      assert.throws(() => at(folder), error, folder);
-    }
+    // Hidden files are fine (.gitkeep); anything else is refused, as a name the commands skip and a second Unobase
+    // folder in the project.
+    const keep = made(join(repo, 'apps', 'notes', 'unobase'));
+    writeFileSync(join(keep, '.gitkeep'), '');
+    assert.equal(init(keep, FREE).project.name, 'notes');
+    const busy = made(join(repo, 'apps', 'web'));
+    writeFileSync(join(busy, 'package.json'), '{}');
+    assert.throws(
+      () => init(busy, FREE),
+      /^Error: This folder has files already \(package\.json\): unobase init writes unobase\.yaml, unobase-local\.yaml and db\/ in the folder it runs in\. Make one for them \(mkdir unobase, then cd unobase\) and run it there\.$/,
+    );
+    assert.throws(() => init(made(join(repo, 'apps', 'web', '.unobase')), FREE), /^Error: \.unobase: unobase\.yaml goes in a folder of the project's, not in node_modules or a folder starting with a dot; make another one\.$/);
+    assert.throws(() => init(made(join(repo, 'apps', 'web', 'node_modules')), FREE), /not in node_modules/);
+    assert.throws(
+      () => init(made(join(repo, 'apps', 'shop', 'other')), FREE),
+      /^Error: shop is a Unobase project already: sql\/unobase\.yaml \(one unobase\.yaml per project\)\.$/,
+    );
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
 });
 
-test('unobase init <folder> prints each path once: the folder, then its file by name', () => {
+test('unobase init prints what it wrote and what to run there; init <folder> is refused', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-print-'));
   try {
     const main = join(import.meta.dirname, '../src/main.ts');
     const run = (cwd: string, ...args: string[]) =>
       spawnSync(process.execPath, [main, 'init', ...args], { cwd, encoding: 'utf8' });
-    const created = run(dir, 'apps/shop/database');
+    const created = run(made(join(dir, 'apps', 'shop', 'database')));
     assert.equal(created.status, 0, created.stderr);
     assert.match(
       created.stdout.split('\n')[0]!,
-      /^Created apps\/shop\/database\/ for shop \(ports \d+-\d+, in unobase-local\.yaml\)\.$/,
+      /^Created unobase\.yaml, unobase-local\.yaml and db\/ for shop \(ports \d+-\d+, in unobase-local\.yaml\)\.$/,
     );
-    assert.match(created.stdout, /^ {2}npx unobase -C apps\/shop up /m);
-    const again = run(dir, 'apps/shop/other');
+    assert.match(created.stdout, /^ {2}npx unobase up /m);
+    const folder = run(dir, 'apps/blog/unobase');
+    assert.equal(
+      folder.stderr.trim(),
+      'unobase: unobase init makes no folder: make it (mkdir apps/blog/unobase), then run unobase init in it (cd apps/blog/unobase).',
+    );
+    assert.ok(!existsSync(join(dir, 'apps', 'blog')));
+    const again = run(made(join(dir, 'apps', 'shop', 'other')));
     assert.equal(
       again.stderr.trim(),
-      'unobase: apps/shop is a Unobase project already: database/unobase.yaml (one unobase.yaml per project).',
+      'unobase: shop is a Unobase project already: database/unobase.yaml (one unobase.yaml per project).',
+    );
+    // The commands' old --project (-C): gone, and said so.
+    const flag = spawnSync(process.execPath, [main, '-C', 'apps/shop', 'up'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(
+      flag.stderr.trim(),
+      "unobase: -C is gone: run the command in the project's Unobase folder (cd <project>/unobase).",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

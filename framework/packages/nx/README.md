@@ -4,7 +4,7 @@ The Nx plugin of [Unobase](https://github.com/gridatek/unobase): each project's 
 
 ```bash
 npx nx add @unobase/nx                         # installs it, registers it in nx.json, adds @unobase/cli if missing
-npx nx g @unobase/nx:project packages/my-app/unobase   # from the root: unobase init packages/my-app/unobase
+npx nx g @unobase/nx:project packages/my-app/unobase   # from the root: makes the folder, runs unobase init in it
 npx nx run my-app-unobase:up
 ```
 

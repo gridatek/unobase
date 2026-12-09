@@ -82,14 +82,14 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name ShopFunctions",
-        "cwd": "projects/shop"
+        "cwd": "projects/shop/unobase"
       }
     },
     "api-types-check": {
       "executor": "nx:run-commands",
       "options": {
         "command": "npx unobase api-types --out frontend/src/app/api-types.ts --name ShopFunctions --check",
-        "cwd": "projects/shop"
+        "cwd": "projects/shop/unobase"
       }
     }
   }

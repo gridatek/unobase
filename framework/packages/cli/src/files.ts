@@ -143,7 +143,8 @@ export function createFile(project: Project, kind: FileKind, name: string, env?:
   if (kind === 'seed' && env && env !== 'shared' && env !== 'local' && !app && !project.config.environments[env]) {
     addEnvironment(project.unobase, env);
   }
-  return relative(project.dir, path).replaceAll('\\', '/');
+  // From the Unobase folder, where the command runs.
+  return relative(project.unobase, path).replaceAll('\\', '/');
 }
 
 const words = (id: string): string => {

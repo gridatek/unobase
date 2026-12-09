@@ -1,7 +1,7 @@
 /**
  * @unobase/nx (docs/get-started/cli.md, "Nx"): each project's Unobase folder, the folder with its unobase.yaml, is an Nx project,
- * `<project>-unobase`, with no project.json: its targets are the unobase commands, run in the project's folder (the
- * folder above). Registered in nx.json's plugins (`nx add @unobase/nx`); updated with the package, never copied.
+ * `<project>-unobase`, with no project.json: its targets are the unobase commands, run in that folder. Registered in
+ * nx.json's plugins (`nx add @unobase/nx`); updated with the package, never copied.
  */
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -69,9 +69,8 @@ export function unobaseProject(
   const data = (parse(readFileSync(join(context.workspaceRoot, file), 'utf8')) ?? {}) as Record<string, unknown>;
   const project = typeof data['project'] === 'string' ? data['project'] : basename(dirname(dirname(file)));
   const apiTypes = data['api-types'] as { out?: unknown; name?: unknown } | undefined;
-  // The unobase folder is the Nx project; the commands run in the project's folder, above it.
+  // The unobase folder is the Nx project; the commands run in it.
   const root = dirname(file).replaceAll('\\', '/');
-  const cwd = dirname(root);
   const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config'];
   if (typeof apiTypes?.out === 'string' && typeof apiTypes.name === 'string') keys.push('apiTypes', 'apiTypesCheck');
   const targets: Record<string, TargetConfiguration> = {};
@@ -80,7 +79,7 @@ export function unobaseProject(
     targets[targetName(key, options)] = {
       executor: 'nx:run-commands',
       ...(continuous ? { continuous: true } : {}),
-      options: { command, cwd },
+      options: { command, cwd: root },
       metadata: { description, technologies: ['unobase'] },
     };
   }

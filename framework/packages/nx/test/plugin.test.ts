@@ -25,7 +25,7 @@ async function projects(files: string[], options?: UnobaseNxOptions) {
   return Object.assign({}, ...results.map(([, result]) => result.projects));
 }
 
-test('each unobase.yaml: <project>-unobase, its targets the unobase commands in the project folder', async () => {
+test('each unobase.yaml: <project>-unobase, its targets the unobase commands in its folder', async () => {
   assert.equal(createNodes[0], '**/unobase.{yaml,yml}');
   assert.equal(createNodesV2, createNodes);
   write('apps/shop/unobase/unobase.yaml', 'project: shop\napp-url: https://shop.example.com\n');
@@ -34,7 +34,7 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   assert.equal(shop.name, 'shop-unobase');
   assert.deepEqual(shop.tags, ['project:shop', 'type:unobase']);
   assert.deepEqual(Object.keys(shop.targets), ['up', 'down', 'migrate', 'db-reset', 'admin', 'config']);
-  assert.deepEqual(shop.targets.up.options, { command: 'unobase up', cwd: 'apps/shop' });
+  assert.deepEqual(shop.targets.up.options, { command: 'unobase up', cwd: 'apps/shop/unobase' });
   assert.equal(shop.targets['db-reset'].options.command, 'unobase db-reset');
   // The admin keeps running; the others end.
   assert.equal(shop.targets.admin.continuous, true);
@@ -62,7 +62,7 @@ test("api-types and api-types-check when unobase.yaml has api-types' file and na
     'types',
     'api-types-check',
   ]);
-  assert.deepEqual(billing.targets.types.options, { command: 'unobase api-types', cwd: 'billing' });
+  assert.deepEqual(billing.targets.types.options, { command: 'unobase api-types', cwd: 'billing/db' });
   assert.equal(billing.targets['api-types-check'].options.command, 'unobase api-types --check');
 });
 
@@ -94,7 +94,7 @@ test("init adds @unobase/cli at the plugin's version when the workspace doesn't 
   assert.equal(readJson(pinned, 'package.json').devDependencies['@unobase/cli'], '0.5.0');
 });
 
-test('nx g @unobase/nx:project <folder>, as unobase init <folder>: its last part the Unobase folder, its parent the project', async () => {
+test('nx g @unobase/nx:project <folder>: its last part the Unobase folder, its parent the project', async () => {
   const tree = createTreeWithEmptyWorkspace();
   const callback = await projectGenerator(tree, { directory: './apps/shop/database/', skipFormat: true });
   assert.equal(typeof callback, 'function');
@@ -124,25 +124,24 @@ test('nx g @unobase/nx:project <folder>, as unobase init <folder>: its last part
   }
 });
 
-test('unobaseInit: unobase init <folder> in the folder the generator runs in', () => {
+test('unobaseInit: the folder made, then unobase init in it', () => {
   // A workspace inside this package: Node finds @unobase/cli from it (this repository's).
   const workspace = mkdtempSync(join(import.meta.dirname, 'tmp-'));
   try {
     writeFileSync(join(workspace, 'package.json'), '{ "name": "ws", "private": true }');
-    unobaseInit(workspace, '', 'packages/shop/unobase', { name: 'shop', basePort: '10700' });
+    unobaseInit(workspace, 'packages/shop/unobase', 'packages/shop/unobase', { name: 'shop', basePort: '10700' });
     assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase.yaml'), 'utf8'), /^project: shop$/m);
     assert.match(readFileSync(join(workspace, 'packages/shop/unobase/unobase-local.yaml'), 'utf8'), /10701/);
     assert.ok(existsSync(join(workspace, 'packages/shop/unobase/db')));
-    // In packages/blog: database is packages/blog/database, as unobase init database there.
-    mkdirSync(join(workspace, 'packages/blog'), { recursive: true });
-    unobaseInit(workspace, 'packages/blog', 'database', {});
+    // The project named after its folder, the one above.
+    unobaseInit(workspace, 'packages/blog/database', 'database', {});
     assert.match(readFileSync(join(workspace, 'packages/blog/database/unobase.yaml'), 'utf8'), /^project: blog$/m);
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }
 });
 
-test('nx g @unobase/nx:project without a folder: unobase/, as unobase init; no prompt, nothing required', async () => {
+test('nx g @unobase/nx:project without a folder: unobase/; no prompt, nothing required', async () => {
   const schema = JSON.parse(readFileSync(join(import.meta.dirname, '../generators/project.schema.json'), 'utf8')) as {
     required?: string[];
     properties: { directory: Record<string, unknown> };
@@ -186,7 +185,7 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
     );
   // In apps/shop, no folder: unobase/ in this folder, a project already.
   await assert.rejects(from('apps/shop'), already('This folder'));
-  // In apps/: shop/other is apps/shop/other; the paths shown from apps/, as unobase init shows them.
+  // In apps/: shop/other is apps/shop/other; the paths shown from apps/.
   await assert.rejects(from('apps', 'shop/other'), already('shop'));
   await assert.rejects(
     from('apps', 'web/assets'),

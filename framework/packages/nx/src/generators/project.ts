@@ -1,12 +1,12 @@
 /**
  * `nx g @unobase/nx:project [<folder>]` (docs/get-started/cli.md, "Nx"): the path read as Nx's own generators read it,
  * from the folder it runs in unless it starts with that folder; its last part the Unobase folder's name, its parent the
- * project folder. The unobase command makes it: this generator registers the plugin and adds @unobase/cli when they are
- * missing (the init generator), then runs `unobase init <folder>` in the folder it runs in, once those are written and
- * installed.
+ * project folder. The generator makes the folder (unobase init makes none): it registers the plugin and adds @unobase/cli
+ * when they are missing (the init generator), then, once those are written and installed, makes the folder and runs
+ * `unobase init` in it.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, posix, relative } from 'node:path';
 
@@ -16,8 +16,8 @@ import { initGenerator } from './init.ts';
 
 export interface ProjectOptions {
   /**
-   * The Unobase folder, from the folder the generator runs in, as `unobase init <folder>` there: apps/shop/unobase from
-   * the root, unobase in apps/shop. Its parent is the project folder, made if missing. Default: unobase.
+   * The Unobase folder, from the folder the generator runs in: apps/shop/unobase from the root, unobase in apps/shop.
+   * Its parent is the project folder, made if missing. Default: unobase.
    */
   directory?: string;
   /** unobase init's --name: else the project folder's package.json name, else its name. */
@@ -55,7 +55,7 @@ export async function projectGenerator(tree: Tree, options: ProjectOptions): Pro
   // folder the generator runs in, unless the path is that folder or starts with it, from the root then.
   const fromRoot = cwd !== '' && (folderPath === cwd || folderPath.startsWith(`${cwd}/`));
   const directory = (fromRoot ? folderPath : posix.join(cwd, folderPath)).replace(/\/+$/, '');
-  /** A path as unobase init shows it: from the folder the generator runs in, `.` for that folder. */
+  /** A path as messages show it: from the folder the generator runs in, `.` for that folder. */
   const shown = (path: string) => posix.relative(`/${cwd}`, `/${path === '.' ? '' : path}`) || '.';
   if (directory.startsWith('..')) throw new Error(`${folderPath} is outside the workspace: Nx writes its files in it.`);
   // The root itself (as `unobase init .` there): there already.
@@ -84,8 +84,8 @@ export async function projectGenerator(tree: Tree, options: ProjectOptions): Pro
   const install = await initGenerator(tree, { skipFormat: options.skipFormat });
   return async () => {
     await install();
-    // unobase init in the folder the generator runs in: the path from there.
-    unobaseInit(tree.root, cwd, shown(directory), options);
+    // The folder, then unobase init in it; its path as typed, from the folder the generator runs in.
+    unobaseInit(tree.root, directory, shown(directory), options);
   };
 }
 
@@ -104,24 +104,25 @@ function cliMain(root: string): string {
 }
 
 /**
- * `unobase init <folder>` in `cwd` (from the workspace's root), with Node, its output shown, as typed there; then the
- * Nx project it is.
+ * The Unobase folder `directory` (from the workspace's root, made with its parents), then `unobase init` in it, with
+ * Node, its output shown; then the Nx project it is. `shown`: the folder as messages name it.
  */
 export function unobaseInit(
   root: string,
-  cwd: string,
-  folder: string,
+  directory: string,
+  shown: string,
   options: Pick<ProjectOptions, 'name' | 'basePort'>,
 ): void {
   const args = [
     'init',
-    folder,
     ...(options.name ? ['--name', options.name] : []),
     ...(options.basePort ? ['--base-port', options.basePort] : []),
   ];
-  const result = spawnSync(process.execPath, [cliMain(root), ...args], { cwd: join(root, cwd), stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`unobase init failed for ${folder}`);
-  const file = join(root, cwd, folder, 'unobase.yaml');
+  const unobase = join(root, directory);
+  mkdirSync(unobase, { recursive: true });
+  const result = spawnSync(process.execPath, [cliMain(root), ...args], { cwd: unobase, stdio: 'inherit' });
+  if (result.status !== 0) throw new Error(`unobase init failed for ${shown}`);
+  const file = join(unobase, 'unobase.yaml');
   const project = existsSync(file) ? /^project:\s*(\S+)/m.exec(readFileSync(file, 'utf8'))?.[1] : undefined;
   if (project) logger.info(`Nx: the project ${project}-unobase (npx nx run ${project}-unobase:up)`);
 }
