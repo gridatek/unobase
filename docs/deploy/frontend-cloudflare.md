@@ -28,7 +28,13 @@ Static files only: no Worker code to write.
 
 ## 2. `config.json`
 
-One build for every environment: the app reads the backend's URL at startup from `config.json` ([deployment.md](README.md#the-frontend)). The deploy job writes it after the build (step 3).
+One build for every environment: the app reads the backend's URL at startup from `config.json` ([deployment.md](README.md#the-frontend)). The deploy job writes it after the build (step 3), with `npx unobase frontend-config --env production`, into the build: production's own `config-dir`, so the local `public/config.json` stays as it is:
+
+```yaml
+# unobase/unobase-production.yaml
+frontend:
+  config-dir: ../dist/browser   # the build, from the Unobase folder
+```
 
 So that a change applies on the next page load, a `_headers` file next to `index.html` (in Angular's `public/` folder, copied into the build) turns caching off for it:
 
@@ -58,18 +64,17 @@ The last job of `.github/workflows/deploy.yml`, after the backend's ([backend-or
           node-version: 26
       - run: npm ci
       - run: npm run build   # the frontend's build
-      - name: This environment's config.json
-        run: |
-          echo '{ "backendUrl": "https://api.example.com", "storageUrl": "https://files.example.com" }' \
-            > dist/browser/config.json
+      - name: This environment's config.json, from unobase.yaml (backend-url, storage.public-url)
+        run: npx unobase frontend-config --env production   # into dist/browser: production's frontend.config-dir
+        working-directory: unobase
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-- **`storageUrl`**: the public bucket's domain, where browsers read public files such as profile pictures ([storage.md](../features/storage.md#setting-up-the-public-bucket)). Leave it out to read them from the backend.
-- **Staging**: the same build, another `config.json` and another Worker (`npx wrangler deploy --name myapp-staging`, or an `env` section in `wrangler.jsonc`).
+- **`storageUrl`**: `storage.public-url`, the public bucket's domain, where browsers read public files such as profile pictures ([storage.md](../features/storage.md#setting-up-the-public-bucket)). Leave it out to read them from the backend.
+- **Staging**: the same build, another `config.json` (`--env staging`) and another Worker (`npx wrangler deploy --name myapp-staging`, or an `env` section in `wrangler.jsonc`).
 
 ## Use the custom domain
 

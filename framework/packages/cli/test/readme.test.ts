@@ -60,3 +60,13 @@ test("no && in the commands to type: Windows PowerShell 5.1 (Windows' default) r
   }
   assert.deepEqual(found, []);
 });
+
+test("README.md: the frontend's config.json written before the frontend starts, and read by it", () => {
+  const run = commands('README.md');
+  const at = run.findIndex(([, command]) => command.startsWith('npx unobase frontend-config'));
+  assert.ok(at >= 0, 'the quick start runs npx unobase frontend-config');
+  const text = readFileSync(resolve(REPO, 'README.md'), 'utf8');
+  // The frontend reads it (loadConfig), no address written in its code.
+  assert.match(text, /await loadConfig\(\)/);
+  assert.doesNotMatch(text, /createClient\(\{ baseUrl: 'http:\/\/localhost/);
+});

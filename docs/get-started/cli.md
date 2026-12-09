@@ -23,6 +23,8 @@ npx unobase init                            # here: its settings, free ports (or
 npx unobase up                              # PostgreSQL, storage and Mailpit in Docker, then the migrations
 ```
 
+Before starting your frontend, `npx unobase frontend-config` writes its `config.json`, in the folder `frontend.config-dir` names (uncomment it in `unobase.yaml`: `../frontend/public`) ([client.md](client.md#runtime-configuration-configjson)).
+
 Then your backend, next to `unobase/` (e.g. `backend/src/main.ts`): `createBackend({ config: '<path to>/unobase/unobase.yaml', pieces: [...] })` ([backend.md](backend.md#your-backend)), run with `UB_DEV_MODE=true` on your machine (`node --watch src/main.ts`).
 
 What `unobase/` gets:
