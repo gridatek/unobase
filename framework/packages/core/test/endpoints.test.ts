@@ -8,7 +8,8 @@ import { isOpenPath } from '@unobase/testing';
 
 import { TestApp } from './router-app.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
-import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../../rpc/src/function.ts';
+import { argumentProblem, ident, jsonName, literal, querySql, type RpcFunction, type Shape } from '../../rpc/src/function.ts';
+import { namingWarnings } from '../../rpc/src/registry.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';
 import { LocalFileStore } from '../../storage/src/store.ts';
 
@@ -98,15 +99,15 @@ test('the SQL call passes only provided arguments, cast from the JSON body', () 
   });
   const body = 'CAST(CAST($1 AS text) AS jsonb)';
   assert.equal(
-    querySql(create, new Set(['project_name', 'tags', 'meta'])),
+    querySql(create, new Set(['projectName', 'tags', 'meta'])),
     'SELECT CAST(to_jsonb(public."create_project"(' +
-      `"project_name" => CAST((${body} ->> 'project_name') AS text), ` +
+      `"project_name" => CAST((${body} ->> 'projectName') AS text), ` +
       `"tags" => CAST(ARRAY(SELECT jsonb_array_elements_text(${body} -> 'tags')) AS text[]), ` +
       `"meta" => CAST((${body} -> 'meta') AS jsonb))) AS text)`,
   );
   assert.equal(
-    querySql(create, new Set(['project_name'])),
-    `SELECT CAST(to_jsonb(public."create_project"("project_name" => CAST((${body} ->> 'project_name') AS text))) AS text)`,
+    querySql(create, new Set(['projectName'])),
+    `SELECT CAST(to_jsonb(public."create_project"("project_name" => CAST((${body} ->> 'projectName') AS text))) AS text)`,
   );
 });
 
@@ -133,6 +134,102 @@ test('unknown and missing arguments', () => {
     ],
   });
   assert.deepEqual(argumentProblem(two, new Set()), { code: 'missing_argument', message: 'Missing argument(s): a, b' });
+  // By their JSON names: project_name is projectName.
+  const create = fn({ args: [{ name: 'project_name', type: 'text', hasDefault: false }] });
+  assert.equal(argumentProblem(create, new Set(['projectName'])), null);
+  assert.deepEqual(argumentProblem(create, new Set(['project_name'])), {
+    code: 'unknown_argument',
+    message: 'Unknown argument(s): project_name',
+  });
+  assert.deepEqual(argumentProblem(create, new Set()), { code: 'missing_argument', message: 'Missing argument(s): projectName' });
+});
+
+test("JSON names: a snake_case SQL name in camelCase; any other name as written", () => {
+  for (const [sql, json] of [
+    ['id', 'id'],
+    ['created_at', 'createdAt'],
+    ['owner_id', 'ownerId'],
+    ['file2_id', 'file2Id'],
+    ['a__b', 'aB'],
+    ['_private', 'private'],
+    ['trailing_', 'trailing'],
+    ['createdAt', 'createdAt'],
+    ['avatarURL', 'avatarURL'],
+    ['Name', 'Name'],
+  ]) {
+    assert.equal(jsonName(sql!), json, sql);
+  }
+});
+
+const value: Shape = { kind: 'value' };
+
+test('results: the fields of a row or a composite type by their JSON names, built by PostgreSQL', () => {
+  const row: Shape = { kind: 'object', fields: [{ name: 'id', shape: value }, { name: 'owner_id', shape: value }] };
+  assert.equal(
+    querySql(fn({ returnsSet: true, returnKind: 'c', result: row }), new Set()),
+    "SELECT CAST(coalesce(jsonb_agg(CASE WHEN to_jsonb(r) IS NULL THEN NULL ELSE jsonb_build_object('id', to_jsonb((r).\"id\"), " +
+      "'ownerId', to_jsonb((r).\"owner_id\")) END), CAST('[]' AS jsonb)) AS text) FROM public.\"f\"() AS r",
+  );
+  // One value: a function that returns no row gives null, as before.
+  assert.equal(
+    querySql(fn({ returnKind: 'c', result: row }), new Set()),
+    "SELECT CAST(CASE WHEN to_jsonb(x.v) IS NULL THEN NULL ELSE jsonb_build_object('id', to_jsonb((x.v).\"id\"), " +
+      "'ownerId', to_jsonb((x.v).\"owner_id\")) END AS text) FROM (SELECT public.\"f\"() AS v) AS x",
+  );
+  // Nothing to rename: as PostgreSQL writes it.
+  const plain: Shape = { kind: 'object', fields: [{ name: 'id', shape: value }, { name: 'name', shape: value }] };
+  assert.equal(
+    querySql(fn({ returnsSet: true, returnKind: 'c', result: plain }), new Set()),
+    `SELECT CAST(coalesce(jsonb_agg(to_jsonb(r)), CAST('[]' AS jsonb)) AS text) FROM public."f"() AS r`,
+  );
+  // Nested: a composite field, and an array of them; jsonb values are data, as written.
+  const item: Shape = { kind: 'object', fields: [{ name: 'item_id', shape: value }] };
+  const nested: Shape = {
+    kind: 'object',
+    fields: [
+      { name: 'first_item', shape: item },
+      { name: 'all_items', shape: { kind: 'array', of: item } },
+    ],
+  };
+  const sql = querySql(fn({ returnsSet: true, returnKind: 'c', result: nested }), new Set());
+  assert.match(sql, /'firstItem', CASE WHEN to_jsonb\(\(r\)\."first_item"\) IS NULL THEN NULL ELSE jsonb_build_object\('itemId'/);
+  assert.match(sql, /'allItems', CASE WHEN \(r\)\."all_items" IS NULL THEN NULL ELSE coalesce\(\(SELECT jsonb_agg\(/);
+  assert.match(sql, /generate_subscripts\(\(r\)\."all_items", 1\)/);
+  // More than 50 fields: jsonb_build_object takes at most 100 arguments, so the object is built in parts.
+  const wide: Shape = {
+    kind: 'object',
+    fields: Array.from({ length: 60 }, (_, i) => ({ name: `field_${i}`, shape: value })),
+  };
+  const parts = querySql(fn({ returnsSet: true, returnKind: 'c', result: wide }), new Set()).match(/jsonb_build_object\(/g);
+  assert.equal(parts?.length, 2);
+});
+
+test("SQL names not in snake_case, warned about: the functions', their arguments', their results' fields, the tables'", () => {
+  const item: Shape = { kind: 'object', fields: [{ name: 'itemId', shape: value }, { name: 'label', shape: value }] };
+  const functions = [
+    fn({ name: 'listOrders', args: [{ name: 'pageSize', type: 'integer', hasDefault: true }] }),
+    fn({
+      name: 'order_lines',
+      args: [{ name: 'order_id', type: 'uuid', hasDefault: false }],
+      result: { kind: 'object', fields: [{ name: 'line_id', shape: value }, { name: 'items', shape: { kind: 'array', of: item } }] },
+    }),
+    // The same type in two results: once.
+    fn({ name: 'first_item', result: item }),
+  ];
+  const tables = [
+    { schema: 'protected', table: 'orders', column: 'created_at' },
+    { schema: 'protected', table: 'orders', column: 'totalPrice' },
+    { schema: 'protected', table: 'LineItems', column: 'id' },
+  ];
+  const hint = 'SQL names are snake_case, the API gives them in camelCase (docs/get-started/backend.md, "Endpoints")';
+  assert.deepEqual(namingWarnings(functions, tables), [
+    `public.listOrders is not snake_case: ${hint}`,
+    `public.listOrders's argument pageSize is not snake_case: ${hint}`,
+    `public.order_lines's result field itemId is not snake_case: ${hint}`,
+    `protected.orders.totalPrice is not snake_case: ${hint}`,
+    `protected.LineItems is not snake_case: ${hint}`,
+  ]);
+  assert.deepEqual(namingWarnings([fn({ name: 'hello' })], [{ schema: 'protected', table: 'projects', column: 'owner_id' }]), []);
 });
 
 // ---- Storage -------------------------------------------------------------------------------------

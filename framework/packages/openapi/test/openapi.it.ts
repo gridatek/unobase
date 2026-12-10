@@ -15,6 +15,7 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { CODE_KEYS } from '@unobase/core/settings';
+import { jsonName } from '../../rpc/src/function.ts';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
 
@@ -51,6 +52,19 @@ before(async () => {
   );
   await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
+  // JSON names (docs/get-started/backend.md, "Endpoints"): every kind of SQL name, in arguments, columns and a type.
+  await db.owner.unsafe(`
+    CREATE TYPE protected.spec_names AS (created_at timestamptz, file2_id integer, a__b integer, _private integer,
+                                        trailing_ integer, "keptAsIs" integer, plain_data jsonb)`);
+  await db.owner`COMMENT ON TYPE protected.spec_names IS E'Names.\\n@not-null created_at'`;
+  await db.owner.unsafe(
+    `COMMENT ON COLUMN protected.spec_names.plain_data IS E'@schema {"type": "object", "properties": {"keep_me": {"type": "integer"}}}'`,
+  );
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.spec_names(some_arg integer, x_1y integer DEFAULT 0)
+    RETURNS TABLE (row_id integer, nested_one protected.spec_names) LANGUAGE sql
+    AS $$ SELECT some_arg, ROW(now(), 2, 3, 4, 5, 6, '{"keep_me": 1}')::protected.spec_names $$`);
+  await db.owner`COMMENT ON FUNCTION public.spec_names(integer, integer) IS E'Names.\\n@not-null row_id'`;
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -109,6 +123,7 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/rpc/numbers',
     '/rpc/set_avatar',
     '/rpc/settings',
+    '/rpc/spec_names',
     '/rpc/tagged',
   ]);
 });
@@ -192,6 +207,26 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
   assert.equal((await fetch(url(dev, '/rpc/with_out'), { method: 'POST' })).status, 404);
 });
 
+test('JSON names: arguments, columns and fields as the API answers them, the same as the rpc piece', async () => {
+  const doc = await document();
+  const op = doc.paths['/rpc/spec_names'].post;
+  const body = op.requestBody.content['application/json'].schema;
+  // A jsonb object: its keys in jsonb's order.
+  assert.deepEqual(Object.keys(body.properties).sort(), ['someArg', 'x1y']);
+  assert.deepEqual(body.required, ['someArg']);
+  const row = op.responses['200'].content['application/json'].schema.items;
+  assert.deepEqual(row.required, ['rowId', 'nestedOne']);
+  // @not-null names the SQL column.
+  assert.deepEqual(row.properties.rowId, { type: 'integer' });
+  const type = doc.components.schemas['protected.spec_names'];
+  const sqlNames = ['created_at', 'file2_id', 'a__b', '_private', 'trailing_', 'keptAsIs', 'plain_data'];
+  assert.deepEqual(Object.keys(type.properties).sort(), sqlNames.map(jsonName).sort());
+  assert.deepEqual(type.required, sqlNames.map(jsonName));
+  assert.deepEqual(type.properties.createdAt, { type: 'string', format: 'date-time' });
+  // A @schema describes the column's data: as written.
+  assert.deepEqual(type.properties.plainData.anyOf[0].properties, { keep_me: { type: 'integer' } });
+});
+
 test('arguments: types, defaults and comments from PostgreSQL', async () => {
   const doc = await document();
 
@@ -217,8 +252,8 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.equal(remove.requestBody.required, true);
   assert.deepEqual(remove.requestBody.content['application/json'].schema, {
     type: 'object',
-    properties: { project_id: { type: 'string', format: 'uuid' } },
-    required: ['project_id'],
+    properties: { projectId: { type: 'string', format: 'uuid' } },
+    required: ['projectId'],
     additionalProperties: false,
   });
   assert.deepEqual(remove.responses['400'], { $ref: '#/components/responses/FunctionBadRequest' });
@@ -242,16 +277,16 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
     description: 'A project, owned by one user.',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      owner_id: { type: 'string', format: 'uuid', description: 'The user who created the project.' },
+      ownerId: { type: 'string', format: 'uuid', description: 'The user who created the project.' },
       name: { type: 'string', description: 'From 1 to 200 characters.' },
-      created_at: { type: 'string', format: 'date-time' },
+      createdAt: { type: 'string', format: 'date-time' },
       // A column that may be NULL (V7__project_summary.sql).
       summary: {
         anyOf: [{ type: 'string' }, { type: 'null' }],
         description: 'Filled in the background shortly after the project is created (a job). Null until then.',
       },
     },
-    required: ['id', 'owner_id', 'name', 'created_at', 'summary'],
+    required: ['id', 'ownerId', 'name', 'createdAt', 'summary'],
     additionalProperties: false,
   });
   assert.ok(doc.components.schemas.StoredFile, 'the fixed schemas are kept');
@@ -284,14 +319,15 @@ test('the generated schemas are valid and match what the functions return', asyn
 
   for (const [name, args] of [
     ['hello', {}],
-    ['create_project', { project_name: 'documented' }],
+    ['create_project', { projectName: 'documented' }],
     ['list_my_projects', {}],
-    ['delete_project', { project_id: randomUUID() }],
+    ['delete_project', { projectId: randomUUID() }],
     ['numbered', {}],
     ['numbers', {}],
     ['hinted', {}],
     ['tagged', {}],
     ['settings', {}],
+    ['spec_names', { someArg: 1 }],
   ] as const) {
     const check = resultSchema(name);
     const value = await call(name, args);

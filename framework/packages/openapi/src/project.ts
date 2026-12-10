@@ -205,3 +205,42 @@ export function compareRoutes(project: ProjectSpec | null, routes: { method: str
   }
   return warnings;
 }
+
+/** A camelCase JSON name, as the API answers them (docs/get-started/backend.md, "Endpoints"). */
+const CAMEL_CASE = /^[a-z][A-Za-z0-9]*$/;
+
+/**
+ * The JSON properties of the project spec not in camelCase, as warnings (dev mode): the API answers camelCase, so a
+ * project's own endpoints should too. A form body's fields keep the names their standard gives them (logout_token).
+ */
+export function namingWarnings(project: ProjectSpec | null): string[] {
+  if (!project) return [];
+  const warnings: string[] = [];
+  const walk = (node: unknown, where: string) => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, where);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'application/x-www-form-urlencoded') continue;
+      if (key === 'properties' && value && typeof value === 'object') {
+        for (const name of Object.keys(value)) {
+          if (CAMEL_CASE.test(name)) continue;
+          const camel = /^[a-z_][a-z0-9_]*$/.test(name)
+            ? `, ${name.replace(/_+([a-z0-9])/g, (_, c: string) => c.toUpperCase()).replaceAll('_', '')}`
+            : '';
+          warnings.push(`the project spec (openapi.yaml) names a JSON property ${name} (${where}): JSON names are camelCase${camel}`);
+        }
+      }
+      walk(value, where);
+    }
+  };
+  for (const [path, item] of Object.entries(project.paths)) {
+    for (const [method, operation] of Object.entries(item)) walk(operation, `${method.toUpperCase()} ${path}`);
+  }
+  for (const [kind, entries] of Object.entries(project.components)) {
+    for (const [name, entry] of Object.entries(entries ?? {})) walk(entry, `components.${kind}.${name}`);
+  }
+  return warnings;
+}

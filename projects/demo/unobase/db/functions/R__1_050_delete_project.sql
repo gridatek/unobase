@@ -1,4 +1,4 @@
--- Exposed at POST /rpc/delete_project — body: {"project_id": "..."}
+-- Exposed at POST /rpc/delete_project — body: {"projectId": "..."} (camelCase in JSON)
 -- Returns true if a project was deleted. RLS prevents deleting other users' projects.
 CREATE OR REPLACE FUNCTION public.delete_project(project_id uuid)
 RETURNS boolean

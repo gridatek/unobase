@@ -29,11 +29,11 @@
       <div class="products" data-testid="products">
         @for (product of products(); track product.id) {
           <div class="product card" [attr.data-testid]="'product-' + product.name">
-            @if (product.image_path) {
-              <img [src]="imageUrl(product.image_path)" [alt]="product.name" data-testid="product-image" />
+            @if (product.imagePath) {
+              <img [src]="imageUrl(product.imagePath)" [alt]="product.name" data-testid="product-image" />
             }
             <strong>{{ product.name }}</strong>
-            <p class="muted">{{ price(product.price_cents) }}</p>
+            <p class="muted">{{ price(product.priceCents) }}</p>
             <button type="button" data-testid="order" (click)="order(product)">Order</button>
           </div>
         }
@@ -47,8 +47,8 @@
       } @else {
         <ul data-testid="orders">
           @for (order of orders(); track order.id) {
-            <li class="row spread" [attr.data-testid]="'order-' + order.product_name">
-              <span>{{ order.quantity }} × {{ order.product_name }}, {{ price(order.total_cents) }}</span>
+            <li class="row spread" [attr.data-testid]="'order-' + order.productName">
+              <span>{{ order.quantity }} × {{ order.productName }}, {{ price(order.totalCents) }}</span>
               <span data-testid="order-status">{{ order.status }}</span>
             </li>
           }
@@ -80,8 +80,8 @@
         <h3>Every order</h3>
         <ul data-testid="all-orders">
           @for (order of allOrders(); track order.id) {
-            <li class="row spread" [attr.data-testid]="'all-order-' + order.buyer_email">
-              <span>{{ order.buyer_email }}: {{ order.quantity }} × {{ order.product_name }}</span>
+            <li class="row spread" [attr.data-testid]="'all-order-' + order.buyerEmail">
+              <span>{{ order.buyerEmail }}: {{ order.quantity }} × {{ order.productName }}</span>
               <select data-testid="set-status" [value]="order.status" (change)="setStatus(order, value($event))">
                 @for (status of statuses; track status) {
                   <option [value]="status">{{ status }}</option>

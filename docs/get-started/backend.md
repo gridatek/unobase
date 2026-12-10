@@ -63,12 +63,20 @@ backend:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}` |
+| `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"projectName": "Website"}` |
 | `/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
 | `/actuator/health` | Health check (`{"status":"UP"}`, the path and body deployment tools know from Spring Boot) |
+
+**Names: snake_case in SQL, camelCase in JSON.** The rpc piece renames at the boundary, so the SQL keeps PostgreSQL's convention and the API answers like the rest of Unobase's:
+
+- **Arguments** by their camelCase names: `create_project(project_name text)` takes `{"projectName": "Website"}`; `{"project_name": …}` is an unknown argument (400).
+- **Result fields** in camelCase: the columns of a row, of `RETURNS TABLE (…)` and of composite types, nested ones and arrays of them included (`created_at` → `createdAt`). PostgreSQL still writes the JSON, so numbers stay exact.
+- **Unchanged:** the function's name in the path (`/rpc/create_project`), and what a `json`/`jsonb` value holds: that's data, as the SQL wrote it (`jsonb_build_object('a_key', …)` answers `a_key`).
+- **A SQL name that isn't snake_case** (a quoted `"createdAt"`) is kept as written. In dev mode the backend warns about every such name, in the exposed functions and the project's tables, and about JSON properties of the project's own spec (`openapi.yaml`) that aren't camelCase.
+- **The spec and the types** say the same names ([openapi.md](../database/openapi.md)): `unobase api-types` writes `{ projectName: string }`.
 
 **`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
 

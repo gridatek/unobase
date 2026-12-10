@@ -6,11 +6,11 @@
 /** A message of a ticket. */
 export interface MessageRow {
   id: string;
-  ticket_id: string;
-  from_agent: boolean;
+  ticketId: string;
+  fromAgent: boolean;
   mine: boolean;
   body: string;
-  created_at: string;
+  createdAt: string;
 }
 
 /** A ticket. */
@@ -18,9 +18,9 @@ export interface TicketRow {
   id: string;
   subject: string;
   status: string;
-  customer_email: string | null;
-  created_at: string;
-  updated_at: string;
+  customerEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<HelpdeskFunctions>). */
@@ -28,13 +28,13 @@ export interface HelpdeskFunctions {
   /** Agents: the last 200 tickets, open ones first. */
   all_tickets: { args: {}; returns: TicketRow[] };
   /** Closes a ticket (its customer, or an agent). */
-  close_ticket: { args: { ticket_id: string }; returns: TicketRow };
+  close_ticket: { args: { ticketId: string }; returns: TicketRow };
   /** My tickets, the last updated first. */
   my_tickets: { args: {}; returns: TicketRow[] };
   /** Opens a ticket with its first message; the agents see it at once. */
   open_ticket: { args: { body: string; subject: string }; returns: TicketRow };
   /** Writes on a ticket: its open pages show the message at once. */
-  reply: { args: { body: string; ticket_id: string }; returns: MessageRow };
+  reply: { args: { body: string; ticketId: string }; returns: MessageRow };
   /** The messages of a ticket, oldest first. */
-  ticket_messages: { args: { ticket_id: string }; returns: MessageRow[] };
+  ticket_messages: { args: { ticketId: string }; returns: MessageRow[] };
 }

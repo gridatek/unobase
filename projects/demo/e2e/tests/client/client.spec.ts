@@ -98,7 +98,7 @@ test('errors are thrown as UnobaseError with status and code', async () => {
   expect(error).toBeInstanceOf(UnobaseError);
   expect((error as UnobaseError).status).toBe(401);
 
-  const forbidden = await client.rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
+  const forbidden = await client.rpc('create_project', { projectName: 'x' }).catch((e: unknown) => e);
   expect(forbidden).toBeInstanceOf(UnobaseError);
   expect((forbidden as UnobaseError).status).toBe(403);
   expect((forbidden as UnobaseError).code).toBe('forbidden');
@@ -111,14 +111,14 @@ test('rpc calls typed SQL functions', async () => {
   expect(await client.rpc('hello', { name: 'Unobase' })).toBe('Hello, Unobase!');
 
   const created = await client.rpc('create_project', {
-    project_name: 'From the client',
+    projectName: 'From the client',
   });
   expect(created.name).toBe('From the client');
 
   const projects = await client.rpc('list_my_projects');
   expect(projects.map((p) => p.id)).toEqual([created.id]);
 
-  expect(await client.rpc('delete_project', { project_id: created.id })).toBe(true);
+  expect(await client.rpc('delete_project', { projectId: created.id })).toBe(true);
   expect(await client.rpc('list_my_projects')).toEqual([]);
 
   // Compile-time checks: wrong names and arguments do not type-check.
@@ -138,8 +138,8 @@ test('untyped client calls any function by name', async () => {
 
 test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async () => {
   const client = await loggedIn();
-  const one = await client.rpc('create_project', { project_name: 'one' });
-  await client.rpc('create_project', { project_name: 'two' });
+  const one = await client.rpc('create_project', { projectName: 'one' });
+  await client.rpc('create_project', { projectName: 'two' });
 
   // Typed: the result is ProjectStats, without a type argument.
   const stats: ProjectStats = await client.get('/custom/project-stats');

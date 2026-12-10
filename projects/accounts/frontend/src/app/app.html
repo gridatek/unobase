@@ -84,7 +84,7 @@
           <thead>
             <tr>
               <th>User</th>
-              @for (app of apps(); track app.client_id) {
+              @for (app of apps(); track app.clientId) {
                 <th>{{ app.name }} admin</th>
               }
             </tr>
@@ -93,11 +93,11 @@
             @for (u of users(); track u.id) {
               <tr [attr.data-testid]="'user-' + u.email">
                 <td>{{ u.email }}</td>
-                @for (app of apps(); track app.client_id) {
+                @for (app of apps(); track app.clientId) {
                   <td>
-                    <input type="checkbox" [attr.data-testid]="'role-' + app.client_id + '-admin'"
-                           [checked]="hasRole(u, app.client_id, 'admin')"
-                           (change)="setRole(u, app.client_id, 'admin', $any($event.target).checked)" />
+                    <input type="checkbox" [attr.data-testid]="'role-' + app.clientId + '-admin'"
+                           [checked]="hasRole(u, app.clientId, 'admin')"
+                           (change)="setRole(u, app.clientId, 'admin', $any($event.target).checked)" />
                   </td>
                 }
               </tr>
