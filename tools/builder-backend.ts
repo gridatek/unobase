@@ -6,8 +6,6 @@
  *
  *   node src/main.ts [piece,piece…]
  */
-import { resolve } from 'node:path';
-
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import { createBackend, type Piece } from '@unobase/core';
@@ -24,7 +22,6 @@ const PIECES: Record<string, () => Piece> = { auth, rpc, storage, realtime, jobs
 const names = process.argv[2]?.split(',') ?? Object.keys(PIECES);
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../config.yaml'),
   pieces: names.map((name) => PIECES[name]!()),
 });
 const app = new Hono();

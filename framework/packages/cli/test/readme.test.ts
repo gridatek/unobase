@@ -104,15 +104,15 @@ test('the docs describe this version only: no upgrade notes from older ones, no 
   assert.deepEqual(found, []);
 });
 
-test("every createBackend in the docs names the backend's config.yaml: without it, it refuses to start", () => {
+test("no createBackend in the docs or the examples names ../config.yaml: it's where createBackend looks by itself", () => {
   const found: string[] = [];
-  for (const file of allDocs()) {
-    const text = readFileSync(resolve(REPO, file), 'utf8');
-    for (const block of text.matchAll(/```ts\n([\s\S]*?)```/g)) {
-      for (const call of block[1]!.matchAll(/createBackend\(\{([\s\S]*?)\}\);/g)) {
-        if (!/config:/.test(call[1]!)) found.push(`${file}: createBackend({${call[1]!.trim().slice(0, 60)}`);
-      }
-    }
+  const files = [...allDocs(), ...['accounts', 'demo', 'helpdesk', 'partner', 'shop'].map((p) => `projects/${p}/backend/src/main.ts`), 'tools/builder-backend.ts'];
+  for (const file of files) {
+    readFileSync(resolve(REPO, file), 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (/config: resolve\(import\.meta\.dirname, '\.\.\/config\.yaml'\)/.test(line)) found.push(`${file}:${i + 1}`);
+      });
   }
   assert.deepEqual(found, []);
 });

@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 import { ConfigError, devModeWarning, type Env, loadConfig, type UnobaseConfig } from './config.ts';
 import { cors } from './cors.ts';
@@ -103,6 +104,9 @@ export interface BackendOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
+   * Not given (nor `settings`): the config.yaml one folder above the script that started the process, where
+   * `unobase backend-config` writes it: `backend/config.yaml` for `backend/src/main.ts` (or a build's
+   * `backend/dist/main.js`), wherever it runs from.
    */
   config?: string;
   /**
@@ -178,8 +182,14 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   const pieces = options.pieces ?? [];
   checkPieces(pieces);
   const env = options.env ?? process.env;
-  if (options.config === undefined && options.settings === undefined) {
-    throw new ConfigError(["createBackend: no configuration, config names the backend's config.yaml (npx unobase backend-config writes it)"]);
+  let file = options.config;
+  if (file === undefined && options.settings === undefined) {
+    file = defaultConfigFile();
+    if (!existsSync(file)) {
+      throw new ConfigError([
+        `createBackend: no config.yaml at ${file}, one folder above the backend's main script: npx unobase backend-config writes it (or config names another)`,
+      ]);
+    }
   }
   // By key, as unobase.yaml writes them: an old UB_ name or a typo is refused, not ignored.
   const named = [
@@ -191,7 +201,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     runtimeVariables(env),
     {
       ...options.defaults,
-      ...(options.config !== undefined ? fileSettings(resolve(options.config), env) : {}),
+      ...(file !== undefined ? fileSettings(resolve(file), env) : {}),
       ...options.settings,
     },
     { auth: pieces.some((piece) => piece.name === 'auth') },
@@ -391,4 +401,14 @@ function connectionError(e: unknown, config: UnobaseConfig): Error | null {
 
 function log(message: string): void {
   console.log(`Unobase: ${message}`);
+}
+
+/**
+ * The backend's config.yaml when createBackend names none: one folder above the script that started the process
+ * (`backend/src/main.ts`, or a build's `backend/dist/main.js`), where `unobase backend-config` writes it
+ * (`backend.config-dir: ../backend`). Without a script (a REPL): the working directory's.
+ */
+function defaultConfigFile(): string {
+  const main = process.argv[1];
+  return main ? join(dirname(dirname(resolve(main))), 'config.yaml') : join(process.cwd(), 'config.yaml');
 }

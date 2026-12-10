@@ -1,7 +1,7 @@
 /**
  * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, one environment's settings as written
  * (`${…}` kept: the backend fills them in at startup, no secret in the file), in `backend.config-dir` (from the
- * Unobase folder). The backend reads it (`createBackend({ config: '…/config.yaml' })`): never unobase.yaml.
+ * Unobase folder). The backend reads it (`createBackend()`, one folder above its main script): never unobase.yaml.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
