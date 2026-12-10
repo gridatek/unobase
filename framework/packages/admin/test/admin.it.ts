@@ -3,9 +3,14 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import ajv2020 from 'ajv/dist/2020.js';
+import ajvFormats from 'ajv-formats';
+import { parse } from 'yaml';
 
 import { isLoopback } from '../../admin/src/routes.ts';
 
@@ -28,8 +33,49 @@ after(async () => {
 
 const url = (server: RunningServer, path: string) => `http://localhost:${server.port}${path}`;
 
+/**
+ * The framework's spec (framework/packages/openapi/spec/openapi.yaml): every admin API answer in these tests is checked
+ * against it, as the E2E tests check the others (projects/demo/e2e/tests/contract.ts): its path and method described,
+ * its status listed, a JSON body matching its schema.
+ */
+const SPEC = parse(readFileSync(resolve(import.meta.dirname, '../../openapi/spec/openapi.yaml'), 'utf8'));
+const ajv = new ajv2020.default({ strict: false, allErrors: true });
+ajvFormats.default(ajv);
+ajv.addSchema(SPEC, 'openapi');
+const escape = (part: string) => part.replaceAll('~', '~0').replaceAll('/', '~1');
+const pattern = (template: string) => new RegExp('^' + template.replace(/\{[^}]+\}/g, '[^/]+') + '$');
+
+async function followsSpec(method: string, path: string, response: Response): Promise<void> {
+  if (!path.startsWith('/admin/api/')) return;
+  const where = `${method} ${path} → ${response.status}`;
+  const template = Object.keys(SPEC.paths).find((p) => pattern(p).test(path));
+  assert.ok(template, `${where}: not in the spec`);
+  const operation = SPEC.paths[template][method.toLowerCase()];
+  assert.ok(operation, `${where}: no ${method} in the spec`);
+  let found = operation.responses[String(response.status)];
+  assert.ok(found, `${where}: status not in the spec`);
+  let base = ['paths', template, method.toLowerCase(), 'responses', String(response.status)].map(escape).join('/');
+  if (found.$ref) {
+    base = found.$ref.slice(2);
+    found = base.split('/').reduce((node: any, key: string) => node[key], SPEC);
+  }
+  if (!found.content?.['application/json']) {
+    assert.equal((await response.clone().text()).length, 0, `${where}: no body in the spec`);
+    return;
+  }
+  const check = ajv.getSchema(`openapi#/${base}/content/application~1json/schema`)!;
+  assert.ok(check(await response.clone().json()), `${where}: ${ajv.errorsText(check.errors, { dataVar: 'body' })}`);
+}
+
+/** fetch, its admin API answers checked against the spec. */
+async function checkedFetch(target: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(target, init);
+  await followsSpec(init.method ?? 'GET', new URL(target).pathname, response);
+  return response;
+}
+
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(url(dev, path), {
+  return checkedFetch(url(dev, path), {
     ...init,
     headers: init.body ? { 'Content-Type': 'application/json' } : {},
   });
@@ -62,17 +108,17 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
   ];
   // A user of the project, logged in on the backend outside dev mode.
   const email = `staff-${randomUUID()}@example.com`;
-  const signedUp = await fetch(url(prod, '/auth/signup'), {
+  const signedUp = await checkedFetch(url(prod, '/auth/signup'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: 'correct-horse-battery' }),
   });
   assert.equal(signedUp.status, 201);
   const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
-  const as = (path: string) => fetch(url(prod, path), { headers: { Authorization: `Bearer ${token}` } });
+  const as = (path: string) => checkedFetch(url(prod, path), { headers: { Authorization: `Bearer ${token}` } });
 
   for (const path of paths) {
-    assert.equal((await fetch(url(prod, path))).status, 401, `${path}, not logged in`);
+    assert.equal((await checkedFetch(url(prod, path))).status, 401, `${path}, not logged in`);
     assert.equal((await as(path)).status, 403, `${path}, without the admin role`);
     assert.equal((await call(path)).status, 200, `${path}, dev mode from this machine`);
   }
@@ -83,7 +129,7 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
 test('dev mode, through a proxy on this machine: a login, as from anywhere else', async () => {
   // The proxy (Caddy, nginx) reaches the backend from this machine; the browser is wherever the header says.
   for (const headers of [{ 'X-Forwarded-For': '203.0.113.9' }, { Forwarded: 'for=203.0.113.9' }]) {
-    const response = await fetch(url(dev, '/admin/api/overview'), { headers });
+    const response = await checkedFetch(url(dev, '/admin/api/overview'), { headers });
     assert.equal(response.status, 401, JSON.stringify(headers));
   }
 });
@@ -112,7 +158,7 @@ test('users: search, and give and take away a role', async () => {
   const user = await signup();
   const [found] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.equal(found.id, user.id);
-  assert.equal(found.email_verified, false);
+  assert.equal(found.emailVerified, false);
   assert.equal(found.external, false);
   assert.deepEqual(found.roles, []);
   // A % in the search is a character, not a wildcard.
@@ -150,7 +196,7 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
     VALUES ('send_email', '{"to": "a@example.com", "subject": "Hello", "text": "secret body"}', 'system') RETURNING id`;
 
   const jobs = await json('/admin/api/jobs?exclude=send_email');
-  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.last_error === 'it broke'));
+  assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.lastError === 'it broke'));
   assert.ok(!jobs.some((j: any) => j.kind === 'send_email'));
   const emails = await json('/admin/api/jobs?kind=send_email');
   const sent = emails.find((j: any) => j.id === Number(email));
@@ -178,7 +224,7 @@ test('schedules and files', async () => {
   await db.owner`INSERT INTO ub_storage.files (owner_id, name, path, size, content_type)
     VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
   const files = await json('/admin/api/files');
-  const file = files.find((f: any) => f.owner_email === user.email);
+  const file = files.find((f: any) => f.ownerEmail === user.email);
   assert.equal(file.name, 'report.pdf');
   assert.equal(file.size, 2048);
 });

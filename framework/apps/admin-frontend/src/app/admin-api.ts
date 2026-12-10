@@ -33,11 +33,11 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  email_verified: boolean;
-  two_factor_enabled: boolean;
-  created_at: string;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
+  createdAt: string;
   external: boolean;
-  last_seen_at: string | null;
+  lastSeenAt: string | null;
   roles: Role[];
 }
 
@@ -47,14 +47,14 @@ export interface Job {
   id: number;
   kind: string;
   status: JobStatus;
-  run_as: 'user' | 'anon' | 'system';
-  user_email: string | null;
+  runAs: 'user' | 'anon' | 'system';
+  userEmail: string | null;
   attempts: number;
-  max_attempts: number;
-  run_at: string;
-  created_at: string;
-  finished_at: string | null;
-  last_error: string | null;
+  maxAttempts: number;
+  runAt: string;
+  createdAt: string;
+  finishedAt: string | null;
+  lastError: string | null;
   /** An email's recipient and subject only (not its body). */
   payload: Record<string, unknown>;
 }
@@ -64,17 +64,17 @@ export interface Schedule {
   cron: string;
   kind: string;
   payload: unknown;
-  next_run_at: string;
-  last_run_at: string | null;
+  nextRunAt: string;
+  lastRunAt: string | null;
 }
 
 export interface StoredFile {
   id: string;
   name: string;
-  content_type: string;
+  contentType: string;
   size: number;
-  created_at: string;
-  owner_email: string;
+  createdAt: string;
+  ownerEmail: string;
 }
 
 export interface JobFilter {

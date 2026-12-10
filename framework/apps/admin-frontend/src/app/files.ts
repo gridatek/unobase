@@ -25,10 +25,10 @@ import { AdminApi, bytes, StoredFile, when } from './admin-api';
           @for (file of files(); track file.id) {
             <tr>
               <td>{{ file.name }}</td>
-              <td>{{ file.content_type }}</td>
+              <td>{{ file.contentType }}</td>
               <td>{{ bytes(file.size) }}</td>
-              <td>{{ file.owner_email }}</td>
-              <td>{{ when(file.created_at) }}</td>
+              <td>{{ file.ownerEmail }}</td>
+              <td>{{ when(file.createdAt) }}</td>
             </tr>
           }
         </tbody>
