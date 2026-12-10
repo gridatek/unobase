@@ -52,15 +52,15 @@ const picture = await client.storage.upload(input.files[0], { public: true });
 **2. The app saves it on the profile** (SQL, `unobase/db/functions/R__1_090_profiles.sql`):
 
 ```ts
-const profile = await client.rpc('set_avatar', { file_id: picture.id });
+const profile = await client.rpc('set_avatar', { fileId: picture.id });
 ```
 
-`set_avatar` checks the file is a public file of the caller (`ub_storage.is_my_public_file(id)`: request roles can't read `ub_storage.files` themselves), then saves its **id** in `protected.profiles.avatar_file_id`. The column references `ub_storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `ub_storage.public_path(id)`), as does `my_profile`.
+`set_avatar` checks the file is a public file of the caller (`ub_storage.is_my_public_file(id)`: request roles can't read `ub_storage.files` themselves), then saves its **id** in `protected.profiles.avatar_file_id`. The column references `ub_storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatarPath` in the JSON, the column `avatar_path`, from `ub_storage.public_path(id)`), as does `my_profile`.
 
 **3. The page shows it**, the browser reading it straight from the storage:
 
 ```ts
-const url = client.storage.publicUrl(profile.avatar_path); // https://files.example.com/<path>
+const url = client.storage.publicUrl(profile.avatarPath); // https://files.example.com/<path>
 ```
 ```html
 <img [src]="url" alt="Profile picture" />

@@ -202,7 +202,7 @@ test('a project created by its owner arrives on their user channel', async () =>
   assert.deepEqual(ready.data, { channels: ['user'] });
   assert.match(ready.id!, /^\d+-0-\d+$/, 'a fresh stream starts at (xmin, 0)');
 
-  const project = await alice.rpc('create_project', { project_name: 'Live' });
+  const project = await alice.rpc('create_project', { projectName: 'Live' });
   const message = await stream.next();
   assert.equal(message?.event, 'event');
   assert.deepEqual(message?.data, {
@@ -217,7 +217,7 @@ test("other users' events never arrive", async () => {
   const alice = await User.signup();
   const bob = await User.signup();
   const { stream } = track(await bob.ready());
-  await alice.rpc('create_project', { project_name: 'Not for Bob' });
+  await alice.rpc('create_project', { projectName: 'Not for Bob' });
   await stream.quiet();
 });
 
@@ -225,7 +225,7 @@ test('project channels: allowed by protected.realtime_authorize, refused otherwi
   const alice = await User.signup();
   const bob = await User.signup();
   const project = await alice.rpc('create_project', {
-    project_name: 'Shared?',
+    projectName: 'Shared?',
   });
 
   const { stream, ready } = track(await alice.ready({ channels: `user,project:${project.id}` }));
@@ -244,7 +244,7 @@ test('project channels: allowed by protected.realtime_authorize, refused otherwi
   assert.equal(((await invalid.json()) as { error: string }).error, 'invalid_channel');
 
   // Deleting: one event per channel, in order, with the channel names the client used.
-  await alice.rpc('delete_project', { project_id: project.id });
+  await alice.rpc('delete_project', { projectId: project.id });
   const first = await stream.next();
   const second = await stream.next();
   assert.deepEqual(
@@ -276,7 +276,7 @@ test('Last-Event-ID resumes: missed events are replayed, then ready, then live',
 
   const missed = [];
   for (const name of ['One', 'Two', 'Three']) {
-    missed.push((await alice.rpc('create_project', { project_name: name })).id);
+    missed.push((await alice.rpc('create_project', { projectName: name })).id);
   }
   // Resumed on the other instance: positions are the database's, not an instance's.
   const resumed = track(await alice.ready({ lastEventId: ready.id!, on: other }));
@@ -289,7 +289,7 @@ test('Last-Event-ID resumes: missed events are replayed, then ready, then live',
     resumed.before[2]!.id!.split('-').slice(0, 2).join('-'),
   );
 
-  const live = await alice.rpc('create_project', { project_name: 'Four' });
+  const live = await alice.rpc('create_project', { projectName: 'Four' });
   const last = await resumed.stream.next();
   assert.equal(last?.data.payload.id, live.id);
 
@@ -350,7 +350,7 @@ test('a rolled-back transaction delivers nothing', async () => {
 test('an event committed through one instance is delivered by the other', async () => {
   const alice = await User.signup();
   const { stream } = track(await alice.ready({ on: other }));
-  const project = await alice.rpc('create_project', { project_name: 'Across' }, server);
+  const project = await alice.rpc('create_project', { projectName: 'Across' }, server);
   assert.equal((await stream.next())?.data.payload.id, project.id);
 });
 

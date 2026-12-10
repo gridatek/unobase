@@ -6,14 +6,14 @@
 /** An order, with its product. */
 export interface OrderLine {
   id: string;
-  product_id: string;
-  product_name: string;
+  productId: string;
+  productName: string;
   quantity: number;
-  total_cents: number;
+  totalCents: number;
   status: string;
-  buyer_email: string | null;
-  created_at: string;
-  updated_at: string;
+  buyerEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** A product, with its picture's path. */
@@ -21,9 +21,9 @@ export interface Product {
   id: string;
   name: string;
   description: string;
-  price_cents: number;
-  image_path: string | null;
-  created_at: string;
+  priceCents: number;
+  imagePath: string | null;
+  createdAt: string;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<ShopFunctions>). */
@@ -31,13 +31,13 @@ export interface ShopFunctions {
   /** Admins: the last 200 orders, newest first. */
   all_orders: { args: {}; returns: OrderLine[] };
   /** Admins: adds a product, with a picture (a public file uploaded by the caller) or none. */
-  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: Product };
+  create_product: { args: { description?: string; imageFileId?: string; priceCents: number; productName: string }; returns: Product };
   /** The products, newest first. */
   list_products: { args: {}; returns: Product[] };
   /** My orders, newest first. */
   my_orders: { args: {}; returns: OrderLine[] };
   /** Orders a product; a confirmation email follows. */
-  place_order: { args: { product_id: string; quantity?: number }; returns: OrderLine };
+  place_order: { args: { productId: string; quantity?: number }; returns: OrderLine };
   /** Admins: placed, shipped, delivered or cancelled; the buyer is told at once and by email. */
-  set_order_status: { args: { order_id: string; status: string }; returns: OrderLine };
+  set_order_status: { args: { orderId: string; status: string }; returns: OrderLine };
 }

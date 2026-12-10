@@ -1,11 +1,13 @@
 import type { Db } from '@unobase/core';
-import type { RpcArg, RpcFunction } from './function.ts';
+import { type RpcArg, type RpcFunction, type Shape, SNAKE_CASE } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
          p.proretset                                 AS returns_set,
          CAST(t.typtype AS text)                     AS return_kind,
          format_type(p.prorettype, NULL)             AS return_type,
+         CAST(p.prorettype AS text)                  AS return_oid,
+         CAST(p.proallargtypes AS text[])            AS all_arg_oids,
          p.proargnames                               AS arg_names,
          CAST(p.proargmodes AS text[])               AS arg_modes,
          p.pronargs                                  AS arg_count,
@@ -22,11 +24,123 @@ const QUERY = `
                     WHERE d.classid = CAST('pg_proc' AS regclass) AND d.objid = p.oid AND d.deptype = 'e')
   ORDER BY p.proname`;
 
+/**
+ * The types a result is made of, from the result types ($1): a composite type's fields, an array's element type, a
+ * domain's base type, recursively (docs/get-started/backend.md, "Endpoints": the fields get their JSON names).
+ */
+const TYPES = `
+  WITH RECURSIVE needed (oid) AS (
+    SELECT CAST(x AS oid) FROM unnest(CAST($1 AS text[])) AS x
+    UNION
+    SELECT inner_type.oid
+    FROM needed
+    JOIN pg_type t ON t.oid = needed.oid
+    CROSS JOIN LATERAL (
+      SELECT a.atttypid AS oid FROM pg_attribute a
+      WHERE t.typtype = 'c' AND a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
+      UNION ALL SELECT t.typelem WHERE t.typcategory = 'A' AND t.typelem <> 0
+      UNION ALL SELECT t.typbasetype WHERE t.typtype = 'd'
+    ) AS inner_type
+  )
+  SELECT CAST(t.oid AS text) AS oid, CAST(t.typtype AS text) AS kind, CAST(t.typcategory AS text) AS category,
+         CAST(t.typelem AS text) AS element, CAST(t.typbasetype AS text) AS base,
+         coalesce((SELECT json_agg(json_build_object('name', a.attname, 'type', CAST(a.atttypid AS text)) ORDER BY a.attnum)
+                   FROM pg_attribute a
+                   WHERE t.typtype = 'c' AND a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
+                  CAST('[]' AS json)) AS fields
+  FROM needed JOIN pg_type t ON t.oid = needed.oid`;
+
+/**
+ * The columns of the project's tables, views and composite types (not the framework's ub_ schemas, nor PostgreSQL's),
+ * for the naming warnings (dev mode).
+ */
+const COLUMNS = `
+  SELECT n.nspname AS schema, c.relname AS table, a.attname AS column
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'c')
+    AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname NOT LIKE 'ub\\_%' AND n.nspname <> 'information_schema'
+    AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                    WHERE d.classid = CAST('pg_class' AS regclass) AND d.objid = c.oid AND d.deptype = 'e')
+  ORDER BY n.nspname, c.relname, a.attnum`;
+
+/** A column of the project's, for the naming warnings. */
+export interface ColumnName {
+  schema: string;
+  table: string;
+  column: string;
+}
+
+const NAMING_HINT = 'SQL names are snake_case, the API gives them in camelCase (docs/get-started/backend.md, "Endpoints")';
+
+/**
+ * The SQL names not in snake_case, as warnings (dev mode): the exposed functions', their arguments', the fields of
+ * their results (each name once), the project's tables' and columns'. Such a name is answered as written, not in
+ * camelCase.
+ */
+export function namingWarnings(functions: readonly RpcFunction[], columns: readonly ColumnName[]): string[] {
+  const warnings: string[] = [];
+  const warn = (what: string) => warnings.push(`${what} is not snake_case: ${NAMING_HINT}`);
+  const fields = new Set<string>();
+  const walk = (shape: Shape, fn: string) => {
+    if (shape.kind === 'array') walk(shape.of, fn);
+    if (shape.kind !== 'object') return;
+    for (const field of shape.fields) {
+      if (!SNAKE_CASE.test(field.name) && !fields.has(field.name)) {
+        fields.add(field.name);
+        warn(`public.${fn}'s result field ${field.name}`);
+      }
+      walk(field.shape, fn);
+    }
+  };
+  for (const fn of functions) {
+    if (!SNAKE_CASE.test(fn.name)) warn(`public.${fn.name}`);
+    for (const arg of fn.args) if (!SNAKE_CASE.test(arg.name)) warn(`public.${fn.name}'s argument ${arg.name}`);
+    if (fn.result) walk(fn.result, fn.name);
+  }
+  const tables = new Set<string>();
+  for (const { schema, table, column } of columns) {
+    if (!SNAKE_CASE.test(table) && !tables.has(`${schema}.${table}`)) {
+      tables.add(`${schema}.${table}`);
+      warn(`${schema}.${table}`);
+    }
+    if (!SNAKE_CASE.test(column)) warn(`${schema}.${table}.${column}`);
+  }
+  return warnings;
+}
+
+interface TypeRow {
+  oid: string;
+  kind: string;
+  category: string;
+  element: string;
+  base: string;
+  fields: { name: string; type: string }[];
+}
+
+const VALUE: Shape = { kind: 'value' };
+
+/** The shape of a value of this type: an object for a composite type, an array, else a value. */
+function shapeOf(oid: string, types: ReadonlyMap<string, TypeRow>, depth = 0): Shape {
+  const type = types.get(oid);
+  if (!type || depth > 32) return VALUE;
+  if (type.kind === 'd') return shapeOf(type.base, types, depth + 1);
+  if (type.category === 'A' && type.element !== '0') return { kind: 'array', of: shapeOf(type.element, types, depth + 1) };
+  if (type.kind === 'c') {
+    return { kind: 'object', fields: type.fields.map((f) => ({ name: f.name, shape: shapeOf(f.type, types, depth + 1) })) };
+  }
+  return VALUE;
+}
+
 interface CatalogRow {
   name: string;
   returns_set: boolean;
   return_kind: string;
   return_type: string;
+  return_oid: string;
+  /** Every argument's type, the RETURNS TABLE columns' too; null when all are `in`. */
+  all_arg_oids: string[] | null;
   arg_names: string[] | null;
   /** i (in), o (out), b (inout), v (variadic), t (a RETURNS TABLE column); null when all are `in`. */
   arg_modes: string[] | null;
@@ -52,14 +166,21 @@ export class FunctionRegistry {
 
   readonly #db: Db;
   readonly #checkIntervalMs: number | null;
+  readonly #warnNaming: boolean;
+  /** The naming warnings already logged: each once, not at every reload. */
+  readonly #warned = new Set<string>();
   #functions: Map<string, RpcFunction> | undefined;
   #version = -1;
   #checkedAt = 0;
   #checking: Promise<Map<string, RpcFunction>> | undefined;
 
-  /** @param options.checkIntervalMs how often to look for a new migration: 0 on every call, null never */
-  constructor(db: Db, options: { checkIntervalMs?: number | null } = {}) {
+  /**
+   * @param options.checkIntervalMs how often to look for a new migration: 0 on every call, null never
+   * @param options.warnNaming log the SQL names that aren't snake_case (dev mode)
+   */
+  constructor(db: Db, options: { checkIntervalMs?: number | null; warnNaming?: boolean } = {}) {
     this.#db = db;
+    this.#warnNaming = options.warnNaming ?? false;
     this.#checkIntervalMs =
       options.checkIntervalMs === undefined ? FunctionRegistry.DEFAULT_CHECK_INTERVAL_MS : options.checkIntervalMs;
   }
@@ -104,6 +225,11 @@ export class FunctionRegistry {
 
   async #load(): Promise<Map<string, RpcFunction>> {
     const rows = await this.#db.asSystem((sql) => sql.unsafe<CatalogRow[]>(QUERY));
+    // The types the results are made of: their fields get their JSON names.
+    const resultTypes = rows.flatMap((row) => [row.return_oid, ...(row.all_arg_oids ?? [])]);
+    const types = new Map(
+      (await this.#db.asSystem((sql) => sql.unsafe<TypeRow[]>(TYPES, [resultTypes]))).map((t) => [t.oid, t]),
+    );
     const counts = new Map<string, number>();
     for (const row of rows) {
       counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
@@ -112,7 +238,7 @@ export class FunctionRegistry {
     const result = new Map<string, RpcFunction>();
     const skipped = new Set<string>();
     for (const row of rows) {
-      const candidate = toFunction(row);
+      const candidate = toFunction(row, types);
       const problem = counts.get(row.name)! > 1 ? 'overloaded name' : candidate.problem;
       if (problem) {
         if (!skipped.has(row.name)) {
@@ -124,11 +250,19 @@ export class FunctionRegistry {
       result.set(row.name, candidate.fn!);
     }
     console.log(`Unobase: exposing ${result.size} function(s) at /rpc: [${[...result.keys()].sort().join(', ')}]`);
+    if (this.#warnNaming) {
+      const columns = await this.#db.asSystem((sql) => sql.unsafe<ColumnName[]>(COLUMNS));
+      for (const warning of namingWarnings([...result.values()], columns)) {
+        if (this.#warned.has(warning)) continue;
+        this.#warned.add(warning);
+        console.warn(`Unobase: warning: ${warning}`);
+      }
+    }
     return result;
   }
 }
 
-function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
+function toFunction(row: CatalogRow, types: ReadonlyMap<string, TypeRow>): { fn?: RpcFunction; problem?: string } {
   const modes = row.arg_modes;
   if (modes && modes.some((mode) => mode !== 'i' && mode !== 't')) {
     return { problem: 'OUT, INOUT or VARIADIC arguments are not supported' };
@@ -148,6 +282,12 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
     }
     args.push({ name, type: row.arg_types[i]!, hasDefault: i >= row.arg_count - row.default_count });
   }
+  // One result: RETURNS TABLE (…) of several columns is a row of those columns; anything else, its type's shape.
+  const columns = (row.arg_names ?? []).flatMap((name, i) => (modes?.[i] === 't' ? [{ name, type: row.all_arg_oids![i]! }] : []));
+  const result: Shape =
+    table && row.return_type === 'record'
+      ? { kind: 'object', fields: columns.map((c) => ({ name: c.name, shape: shapeOf(c.type, types) })) }
+      : shapeOf(row.return_oid, types);
   return {
     fn: {
       name: row.name,
@@ -155,6 +295,7 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
       returnKind: row.return_kind,
       returnType: row.return_type,
       args,
+      result,
     },
   };
 }

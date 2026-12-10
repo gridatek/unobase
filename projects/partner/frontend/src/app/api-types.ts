@@ -5,9 +5,9 @@
 
 export interface Wish {
   id: string;
-  user_id: string;
+  userId: string;
   wish: string;
-  created_at: string;
+  createdAt: string;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<PartnerFunctions>). */

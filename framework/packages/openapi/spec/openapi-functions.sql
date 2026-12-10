@@ -20,6 +20,11 @@
 --                     function: of its json/jsonb result.
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
 -- A @schema that isn't JSON becomes {} with a description saying so.
+--
+-- JSON names (docs/get-started/backend.md, "Endpoints"): the arguments, the RETURNS TABLE columns and the fields of
+-- composite types are in camelCase, as the rpc piece answers them (jsonName, framework/packages/rpc/src/function.ts):
+-- a snake_case name loses its underscores, each letter after one in uppercase; any other name stays as written. Hints
+-- name the SQL names; a @schema describes data, as written.
 WITH RECURSIVE
   fn AS (
     SELECT p.oid,
@@ -164,7 +169,7 @@ WITH RECURSIVE
              'type', 'object',
              'description', th.description,
              'properties', (
-               SELECT jsonb_object_agg(a.attname, jsonb_strip_nulls(
+               SELECT jsonb_object_agg(CASE WHEN CAST(a.attname AS text) ~ '^[a-z_][a-z0-9_]*$' THEN lower(left(replace(initcap(CAST(a.attname AS text)), '_', ''), 1)) || substr(replace(initcap(CAST(a.attname AS text)), '_', ''), 2) ELSE CAST(a.attname AS text) END, jsonb_strip_nulls(
                         CASE WHEN a.attnotnull OR coalesce(th.not_null && ARRAY['*', CAST(a.attname AS text)], false)
                                   OR c.schema = CAST('{}' AS jsonb)
                                THEN c.schema
@@ -180,7 +185,7 @@ WITH RECURSIVE
                ) c
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
              'required', (
-               SELECT jsonb_agg(a.attname ORDER BY a.attnum)
+               SELECT jsonb_agg(CASE WHEN CAST(a.attname AS text) ~ '^[a-z_][a-z0-9_]*$' THEN lower(left(replace(initcap(CAST(a.attname AS text)), '_', ''), 1)) || substr(replace(initcap(CAST(a.attname AS text)), '_', ''), 2) ELSE CAST(a.attname AS text) END ORDER BY a.attnum)
                FROM pg_attribute a
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
              'additionalProperties', false)) AS schema
@@ -192,7 +197,7 @@ WITH RECURSIVE
   ),
   args AS (
     SELECT fn.oid,
-           a.name,
+           CASE WHEN a.name ~ '^[a-z_][a-z0-9_]*$' THEN lower(left(replace(initcap(a.name), '_', ''), 1)) || substr(replace(initcap(a.name), '_', ''), 2) ELSE a.name END AS name,
            s.schema,
            a.pos <= fn.arg_count - fn.default_count AS required,
            a.pos
@@ -205,11 +210,11 @@ WITH RECURSIVE
     SELECT fn.oid,
            jsonb_build_object(
              'type', 'object',
-             'properties', jsonb_object_agg(o.name,
+             'properties', jsonb_object_agg(CASE WHEN o.name ~ '^[a-z_][a-z0-9_]*$' THEN lower(left(replace(initcap(o.name), '_', ''), 1)) || substr(replace(initcap(o.name), '_', ''), 2) ELSE o.name END,
                CASE WHEN coalesce(h.not_null && ARRAY['*', o.name], false) OR c.schema = CAST('{}' AS jsonb) THEN c.schema
                     ELSE jsonb_build_object('anyOf', jsonb_build_array(c.schema, jsonb_build_object('type', 'null')))
                END),
-             'required', jsonb_agg(o.name ORDER BY o.pos),
+             'required', jsonb_agg(CASE WHEN o.name ~ '^[a-z_][a-z0-9_]*$' THEN lower(left(replace(initcap(o.name), '_', ''), 1)) || substr(replace(initcap(o.name), '_', ''), 2) ELSE o.name END ORDER BY o.pos),
              'additionalProperties', false) AS schema
     FROM fn
     CROSS JOIN LATERAL unnest(fn.out_names, fn.out_types) WITH ORDINALITY AS o(name, type_oid, pos)

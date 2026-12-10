@@ -22,7 +22,7 @@ await client.auth.signup('me@example.com', 'a-long-password');
 const user = await client.auth.me(); // null when not logged in
 
 const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
-await client.rpc('create_project', { project_name: 'Hello' });
+await client.rpc('create_project', { projectName: 'Hello' }); // create_project(project_name text): camelCase in JSON
 
 const file = await client.storage.upload(input.files[0]); // POST /storage/files
 const blob = await client.storage.download(file.id);
@@ -99,7 +99,7 @@ Pass a map of the project's exposed SQL functions, and `rpc` checks names, argum
 ```ts
 interface DemoFunctions {
   hello: { args: { name?: string }; returns: string };
-  create_project: { args: { project_name: string }; returns: Project };
+  create_project: { args: { projectName: string }; returns: Project };
   list_my_projects: { args: {}; returns: Project[] };
 }
 

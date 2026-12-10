@@ -458,10 +458,10 @@ export class App implements OnInit {
     const file = input.files?.[0];
     if (!file) return Promise.resolve();
     return this.run(async () => {
-      const previous = (await this.client.rpc('my_profile')).avatar_file_id;
+      const previous = (await this.client.rpc('my_profile')).avatarFileId;
       const picture = await this.client.storage.upload(file, { public: true });
       const profile = await this.client.rpc('set_avatar', {
-        file_id: picture.id,
+        fileId: picture.id,
       });
       input.value = '';
       this.showAvatar(profile);
@@ -473,7 +473,7 @@ export class App implements OnInit {
   protected createProject(): Promise<void> {
     return this.run(async () => {
       await this.client.rpc('create_project', {
-        project_name: this.newProject(),
+        projectName: this.newProject(),
       });
       this.newProject.set('');
       await this.loadProjects();
@@ -482,7 +482,7 @@ export class App implements OnInit {
 
   protected deleteProject(project: Project): Promise<void> {
     return this.run(async () => {
-      await this.client.rpc('delete_project', { project_id: project.id });
+      await this.client.rpc('delete_project', { projectId: project.id });
       await this.loadProjects();
     });
   }
@@ -593,7 +593,7 @@ export class App implements OnInit {
   }
 
   private showAvatar(profile: Profile): void {
-    const path = profile.avatar_path;
+    const path = profile.avatarPath;
     this.avatarUrl.set(path ? this.client.storage.publicUrl(path) : null);
   }
 

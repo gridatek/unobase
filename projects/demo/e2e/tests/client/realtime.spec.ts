@@ -51,8 +51,8 @@ test('events arrive on the user channel; handlers filter by event name', async (
   await ready(client);
   expect(client.realtime.connected).toBe(true);
 
-  const project = await client.rpc('create_project', { project_name: 'Live' });
-  await client.rpc('delete_project', { project_id: project.id });
+  const project = await client.rpc('create_project', { projectName: 'Live' });
+  await client.rpc('delete_project', { projectId: project.id });
 
   const events = await all.waitFor(2);
   expect(events.map((e) => e.event)).toEqual(['project_created', 'project_deleted']);
@@ -67,7 +67,7 @@ test('events arrive on the user channel; handlers filter by event name', async (
 test('several channels share one stream', async () => {
   const client = await loggedIn();
   const project = await client.rpc('create_project', {
-    project_name: 'Watched',
+    projectName: 'Watched',
   });
   const requests: string[] = [];
   const counting = createClient<DemoFunctions>({
@@ -85,7 +85,7 @@ test('several channels share one stream', async () => {
   expect(requests).toHaveLength(1);
   expect(decodeURIComponent(requests[0]!)).toContain(`channels=user,project:${project.id}`);
 
-  await client.rpc('delete_project', { project_id: project.id });
+  await client.rpc('delete_project', { projectId: project.id });
   expect((await user.waitFor(1))[0]!.event).toBe('project_deleted');
   expect((await watched.waitFor(1))[0]).toEqual({
     channel: `project:${project.id}`,
@@ -134,7 +134,7 @@ test('after a dropped connection, it reconnects and replays what was missed', as
 
   cuts.at(-1)!(); // the connection drops…
   const missed = await client.rpc('create_project', {
-    project_name: 'While away',
+    projectName: 'While away',
   }); // …an event is published…
   // …the client reconnects with Last-Event-ID (after about a second) and the event is replayed.
   const received = await events.waitFor(1);
@@ -167,7 +167,7 @@ test('logout closes the stream; logging in again reopens it', async () => {
   const again = ready(client);
   await client.auth.login(email, PASSWORD);
   await again;
-  await client.rpc('create_project', { project_name: 'After login' });
+  await client.rpc('create_project', { projectName: 'After login' });
   expect((await events.waitFor(1))[0]!.event).toBe('project_created');
 });
 

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { compareRoutes, loadProjectSpec, mergeProjectSpec, ProjectSpecError } from '../../openapi/src/project.ts';
+import { compareRoutes, loadProjectSpec, mergeProjectSpec, namingWarnings, ProjectSpecError } from '../../openapi/src/project.ts';
 import { fixedSpec } from '../../openapi/src/routes.ts';
 
 const folders: string[] = [];
@@ -158,4 +158,32 @@ test('routes and the spec compared: undescribed routes, operations without a rou
   assert.deepEqual(compareRoutes(null, [{ method: 'GET', path: '/custom/x' }]), [
     'route GET /custom/x is not described in the project spec (openapi.yaml)',
   ]);
+});
+
+test("JSON names: the project spec's JSON properties not in camelCase, warned about; a form body's fields as their standard names them", () => {
+  const spec = loadProjectSpec(
+    project(`
+paths:
+  /custom/orders:
+    post:
+      operationId: order
+      requestBody:
+        content:
+          application/json: { schema: { type: object, properties: { productId: { type: string }, gift_note: { type: string } } } }
+          application/x-www-form-urlencoded: { schema: { type: object, properties: { logout_token: { type: string } } } }
+      responses:
+        '200': { description: The order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+components:
+  schemas:
+    Order: { type: object, properties: { id: { type: string }, created_at: { type: string }, lines: { type: array, items: { type: object, properties: { unit_price: { type: number } } } } } }
+`),
+    fixedSpec(),
+  );
+  assert.deepEqual(namingWarnings(spec), [
+    'the project spec (openapi.yaml) names a JSON property gift_note (POST /custom/orders): JSON names are camelCase, giftNote',
+    'the project spec (openapi.yaml) names a JSON property created_at (components.schemas.Order): JSON names are camelCase, createdAt',
+    'the project spec (openapi.yaml) names a JSON property unit_price (components.schemas.Order): JSON names are camelCase, unitPrice',
+  ]);
+  assert.deepEqual(namingWarnings(loadProjectSpec(project(VALID), fixedSpec())), []);
+  assert.deepEqual(namingWarnings(null), []);
 });

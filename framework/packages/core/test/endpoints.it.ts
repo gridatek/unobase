@@ -29,6 +29,21 @@ before(async () => {
   // A function returning one row, or none (a project id that doesn't exist).
   await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql
     AS $$ SELECT * FROM protected.projects WHERE id = project_id $$`;
+  // JSON names: a composite type, and functions returning it (docs/get-started/backend.md, "Endpoints").
+  await db.owner`CREATE TYPE protected.naming_item AS (item_id integer, item_label text)`;
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.naming_check(some_value integer, other_value text DEFAULT 'x')
+    RETURNS TABLE (row_id bigint, big_number numeric, raw_data jsonb, first_item protected.naming_item,
+                   all_items protected.naming_item[], no_items protected.naming_item[], missing_item protected.naming_item,
+                   plain integer, "otherValue" text)
+    LANGUAGE sql AS $$
+      SELECT 9007199254740993, 123456789012345678901234567890.5, '{"keep_me": 1}'::jsonb,
+             ROW(1, 'a')::protected.naming_item,
+             ARRAY[ROW(2, 'b')::protected.naming_item, ROW(3, NULL)::protected.naming_item],
+             ARRAY[]::protected.naming_item[], NULL::protected.naming_item, some_value, other_value
+    $$`);
+  await db.owner`CREATE FUNCTION public.naming_one(wanted boolean) RETURNS protected.naming_item LANGUAGE sql
+    AS $$ SELECT ROW(7, 'seven')::protected.naming_item WHERE wanted $$`;
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
@@ -266,7 +281,7 @@ describe('rpc', () => {
     assert.deepEqual(await unknown.json(), { error: 'unknown_argument', message: 'Unknown argument(s): nope' });
 
     const missing = await user.api.post('/rpc/create_project', {});
-    assert.deepEqual(await missing.json(), { error: 'missing_argument', message: 'Missing argument(s): project_name' });
+    assert.deepEqual(await missing.json(), { error: 'missing_argument', message: 'Missing argument(s): projectName' });
 
     const array = await user.api.post('/rpc/hello', [1]);
     assert.equal((await array.json()).error, 'invalid_body');
@@ -277,26 +292,26 @@ describe('rpc', () => {
   });
 
   test('creating a project requires login (RLS / grants: 403)', async () => {
-    const response = await new Client().post('/rpc/create_project', { project_name: 'x' });
+    const response = await new Client().post('/rpc/create_project', { projectName: 'x' });
     assert.equal(response.status, 403);
     assert.equal((await response.json()).error, 'forbidden');
   });
 
   test('a function returning no row returns null, not an object of nulls', async () => {
     const user = await signup();
-    const none = await user.api.post('/rpc/project_or_none', { project_id: randomUUID() });
+    const none = await user.api.post('/rpc/project_or_none', { projectId: randomUUID() });
     assert.equal(none.status, 200);
     assert.equal(await none.text(), 'null');
 
-    const created = await (await user.api.post('/rpc/create_project', { project_name: 'found' })).json();
-    const found = await (await user.api.post('/rpc/project_or_none', { project_id: created.id })).json();
+    const created = await (await user.api.post('/rpc/create_project', { projectName: 'found' })).json();
+    const found = await (await user.api.post('/rpc/project_or_none', { projectId: created.id })).json();
     assert.equal(found.name, 'found');
   });
 
   test('a function returning a row returns a JSON object', async () => {
     const user = await signup();
     const name = `project-${randomUUID()}`;
-    const response = await user.api.post('/rpc/create_project', { project_name: name });
+    const response = await user.api.post('/rpc/create_project', { projectName: name });
     assert.equal(response.status, 200);
     const project = await response.json();
     assert.equal(project.name, name);
@@ -307,8 +322,8 @@ describe('rpc', () => {
     const alice = await signup();
     const bob = await signup();
 
-    const aliceProject = await (await alice.api.post('/rpc/create_project', { project_name: 'alice' })).json();
-    await bob.api.post('/rpc/create_project', { project_name: 'bob' });
+    const aliceProject = await (await alice.api.post('/rpc/create_project', { projectName: 'alice' })).json();
+    await bob.api.post('/rpc/create_project', { projectName: 'bob' });
 
     const aliceList = await (await alice.api.post('/rpc/list_my_projects', {})).json();
     assert.deepEqual(
@@ -321,8 +336,8 @@ describe('rpc', () => {
       ['bob'],
     );
 
-    assert.equal(await (await bob.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), false);
-    assert.equal(await (await alice.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), true);
+    assert.equal(await (await bob.api.post('/rpc/delete_project', { projectId: aliceProject.id })).json(), false);
+    assert.equal(await (await alice.api.post('/rpc/delete_project', { projectId: aliceProject.id })).json(), true);
   });
 
   test('a new user starts with no projects (empty set is [])', async () => {
@@ -330,9 +345,43 @@ describe('rpc', () => {
     assert.deepEqual(await (await user.api.post('/rpc/list_my_projects', {})).json(), []);
   });
 
+  test('JSON names (docs/get-started/backend.md, "Endpoints"): arguments and fields in camelCase, built by PostgreSQL', async () => {
+    const call = (name: string, body: unknown) => new Client().post(`/rpc/${name}`, body);
+    // The raw text: numbers exactly as PostgreSQL writes them, past what a JavaScript number holds.
+    const text = await (await call('naming_check', { someValue: 5 })).text();
+    assert.match(text, /"rowId": 9007199254740993/);
+    assert.match(text, /"bigNumber": 123456789012345678901234567890\.5/);
+    assert.deepEqual(JSON.parse(text.replace(/\d{16,}(\.\d+)?/g, '0')), [
+      {
+        rowId: 0,
+        bigNumber: 0,
+        rawData: { keep_me: 1 },
+        firstItem: { itemId: 1, itemLabel: 'a' },
+        allItems: [
+          { itemId: 2, itemLabel: 'b' },
+          { itemId: 3, itemLabel: null },
+        ],
+        noItems: [],
+        missingItem: null,
+        plain: 5,
+        otherValue: 'x',
+      },
+    ]);
+    // A composite value: its fields too; none (no row): null.
+    assert.deepEqual(await (await call('naming_one', { wanted: true })).json(), { itemId: 7, itemLabel: 'seven' });
+    assert.equal(await (await call('naming_one', { wanted: false })).text(), 'null');
+    // The SQL names are not the API's.
+    const snake = await call('naming_check', { some_value: 5 });
+    assert.deepEqual(await snake.json(), { error: 'unknown_argument', message: 'Unknown argument(s): some_value' });
+    assert.deepEqual(await (await call('naming_check', {})).json(), {
+      error: 'missing_argument',
+      message: 'Missing argument(s): someValue',
+    });
+  });
+
   test('a bad value for a typed argument is invalid input', async () => {
     const user = await signup();
-    const response = await user.api.post('/rpc/delete_project', { project_id: 'not-a-uuid' });
+    const response = await user.api.post('/rpc/delete_project', { projectId: 'not-a-uuid' });
     assert.equal(response.status, 400);
     assert.equal((await response.json()).error, 'invalid_input');
   });

@@ -103,7 +103,7 @@ test('the project list updates live when a project is created elsewhere', async 
   // The same user on another device (the TypeScript client in Node, token mode).
   const elsewhere = createClient<DemoFunctions>({ baseUrl: baseURL() });
   await elsewhere.auth.login(email, PASSWORD);
-  await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
+  await elsewhere.rpc('create_project', { projectName: 'Made elsewhere' });
 
   // No reload: the realtime event (docs/features/realtime.md) refreshes the list.
   await expect(page.getByTestId('projects')).toContainText('Made elsewhere', {

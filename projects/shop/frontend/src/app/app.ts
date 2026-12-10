@@ -92,7 +92,7 @@ export class App implements OnInit, OnDestroy {
 
   protected async order(product: Product): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('place_order', { product_id: product.id, quantity: 1 });
+      await this.client.rpc('place_order', { productId: product.id, quantity: 1 });
       this.notice.set(`Ordered: ${product.name}. A confirmation email is on its way.`);
       await this.loadOrders();
     });
@@ -103,9 +103,9 @@ export class App implements OnInit, OnDestroy {
       const file = this.productPicture();
       const picture = file ? await this.client.storage.upload(file, { public: true }) : null;
       await this.client.rpc('create_product', {
-        product_name: this.productName(),
-        price_cents: Math.round(Number(this.productPrice()) * 100),
-        image_file_id: picture?.id,
+        productName: this.productName(),
+        priceCents: Math.round(Number(this.productPrice()) * 100),
+        imageFileId: picture?.id,
       });
       this.productName.set('');
       this.productPrice.set('');
@@ -116,7 +116,7 @@ export class App implements OnInit, OnDestroy {
 
   protected async setStatus(order: OrderLine, status: string): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('set_order_status', { order_id: order.id, status });
+      await this.client.rpc('set_order_status', { orderId: order.id, status });
       await this.loadOrders();
     });
   }

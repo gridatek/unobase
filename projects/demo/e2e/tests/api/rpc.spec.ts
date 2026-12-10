@@ -43,7 +43,7 @@ test('unknown and missing arguments are rejected', async () => {
 
 test('creating a project requires login', async () => {
   const anon = await anonymousClient();
-  const response = await anon.post('/rpc/create_project', { data: { project_name: 'x' } });
+  const response = await anon.post('/rpc/create_project', { data: { projectName: 'x' } });
   expect(response.status()).toBe(403);
   await anon.dispose();
 });
@@ -51,7 +51,7 @@ test('creating a project requires login', async () => {
 test('a function returning a row returns a JSON object', async () => {
   const user = await signup();
   const name = `project-${randomUUID()}`;
-  const response = await user.api.post('/rpc/create_project', { data: { project_name: name } });
+  const response = await user.api.post('/rpc/create_project', { data: { projectName: name } });
   expect(response.status()).toBe(200);
   const project = await response.json();
   expect(project.name).toBe(name);
@@ -62,8 +62,8 @@ test('row-level security: users only see and delete their own projects', async (
   const alice = await signup();
   const bob = await signup();
 
-  const aliceProject = await (await alice.api.post('/rpc/create_project', { data: { project_name: 'alice' } })).json();
-  await bob.api.post('/rpc/create_project', { data: { project_name: 'bob' } });
+  const aliceProject = await (await alice.api.post('/rpc/create_project', { data: { projectName: 'alice' } })).json();
+  await bob.api.post('/rpc/create_project', { data: { projectName: 'bob' } });
 
   const aliceList = await (await alice.api.post('/rpc/list_my_projects', { data: {} })).json();
   expect(aliceList.map((p: { name: string }) => p.name)).toEqual(['alice']);
@@ -72,10 +72,10 @@ test('row-level security: users only see and delete their own projects', async (
   expect(bobList.map((p: { name: string }) => p.name)).toEqual(['bob']);
 
   // Bob cannot delete Alice's project.
-  const bobDelete = await bob.api.post('/rpc/delete_project', { data: { project_id: aliceProject.id } });
+  const bobDelete = await bob.api.post('/rpc/delete_project', { data: { projectId: aliceProject.id } });
   expect(await bobDelete.json()).toBe(false);
 
-  const aliceDelete = await alice.api.post('/rpc/delete_project', { data: { project_id: aliceProject.id } });
+  const aliceDelete = await alice.api.post('/rpc/delete_project', { data: { projectId: aliceProject.id } });
   expect(await aliceDelete.json()).toBe(true);
 });
 

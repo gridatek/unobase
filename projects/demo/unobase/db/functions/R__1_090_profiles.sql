@@ -31,7 +31,7 @@ $$;
 
 COMMENT ON FUNCTION public.my_profile() IS 'The logged-in user''s profile (no picture until they set one).';
 
--- Exposed at POST /rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
+-- Exposed at POST /rpc/set_avatar — body: {"fileId": "<a public file of mine>"}, or null to remove the picture.
 CREATE FUNCTION public.set_avatar(file_id uuid)
 RETURNS protected.profile
 LANGUAGE plpgsql

@@ -183,7 +183,7 @@ test('joining runs protected.realtime_authorize; refused channels are errors, th
     await fetch(`http://localhost:${server.port}/rpc/create_project`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
-      body: JSON.stringify({ project_name: 'Private' }),
+      body: JSON.stringify({ projectName: 'Private' }),
     })
   ).json()) as { id: string };
 
