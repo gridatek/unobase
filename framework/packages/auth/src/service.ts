@@ -21,6 +21,10 @@ export const MAX_PASSWORD_LENGTH = 128;
 const VERIFY_EMAIL_HOURS = 24;
 /** At most one email of each kind per user in this time (seconds): no flooding someone's inbox. */
 const EMAIL_INTERVAL_SECONDS = 60;
+/** The backend's own limits per address count a minute (auth.rate-limit.login, auth.rate-limit.signup). */
+const RATE_WINDOW_MS = 60_000;
+/** Our keys in \`ub_auth.rate_limits\`, apart from Better Auth's (\`address|path\` both). */
+const RATE_KEY_PREFIX = 'unobase:';
 
 const VERIFY_PREFIX = 'verify-email:';
 const RESET_PREFIX = 'reset-password:';
@@ -666,6 +670,35 @@ export class AuthService implements Sessions {
       }
     } catch (e) {
       console.warn(`Unobase: back-channel logout to ${clientId} (access taken back) failed: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * Counts a request to one of the backend's own routes for its address (docs/auth/login-server.md, "Limits per
+   * address"): 429 \`too_many_requests\` past \`max\` until a minute passes without an allowed one. In
+   * \`ub_auth.rate_limits\`, Better Auth's table, its way (a key per address and path), shared by every instance: ours
+   * start with \`unobase:\`, since Better Auth's are \`address|path\` too, and its windows are its own.
+   */
+  async countRequest(address: string, path: string, max: number): Promise<void> {
+    const now = Date.now();
+    const windowStart = now - RATE_WINDOW_MS;
+    const key = `${RATE_KEY_PREFIX}${address}|${path}`;
+    const allowed = await this.#db.asSystem(async (sql) => {
+      // One statement: concurrent requests can't all pass a stale count. A refused one doesn't move last_request.
+      const [row] = await sql<{ allowed: boolean; count: number }[]>`
+        INSERT INTO ub_auth.rate_limits AS r (key, count, last_request) VALUES (${key}, 1, ${now})
+        ON CONFLICT (key) DO UPDATE SET
+          count = CASE WHEN r.last_request <= ${windowStart} THEN 1 WHEN r.count >= ${max} THEN r.count ELSE r.count + 1 END,
+          last_request = CASE WHEN r.last_request <= ${windowStart} OR r.count < ${max} THEN ${now} ELSE r.last_request END
+        RETURNING last_request = ${now} AS allowed, count`;
+      // A count started again: our rows of addresses gone quiet go too; Better Auth's keep their own windows.
+      if (row?.count === 1) {
+        await sql`DELETE FROM ub_auth.rate_limits WHERE starts_with(key, ${RATE_KEY_PREFIX}) AND last_request < ${windowStart}`;
+      }
+      return row?.allowed ?? true;
+    });
+    if (!allowed) {
+      throw new ApiError(429, 'too_many_requests', 'Too many attempts from this address: wait a minute');
     }
   }
 

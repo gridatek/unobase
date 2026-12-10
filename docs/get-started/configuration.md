@@ -200,7 +200,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.mode` | Yes | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
 | `auth.secret` | When auth.mode is default | Signs the cookies and tokens, at least 32 characters: ${…}. |
 | `auth.cookie-secure` | When auth.mode is default | HTTPS-only session cookie: false on plain HTTP (this machine). |
-| `auth.rate-limit.enabled` | When auth.mode is default | Better Auth's limits per address: the login server's endpoints, login providers. false: on this machine and in tests only. |
+| `auth.rate-limit.enabled` | When auth.mode is default | Limits per address on logins, signups and the login server. false: on this machine and in tests only. |
+| `auth.rate-limit.login` | When auth.rate-limit.enabled is true | Login attempts (password, email code, passkey, two-factor code) a minute per address, each way its own count, e.g. 10. From 1 to 100000. |
+| `auth.rate-limit.signup` | When auth.rate-limit.enabled is true | Accounts made and emails asked (signup, email code, password reset, verification) a minute per address, e.g. 5. From 1 to 100000. |
 | `auth.rate-limit.authorize` | When auth.rate-limit.enabled is true | Apps' logins (/auth/oauth2/authorize) a minute per address, e.g. 30. From 1 to 100000. |
 | `auth.rate-limit.token` | When auth.rate-limit.enabled is true | Tokens made and refreshed (/auth/oauth2/token) a minute per address, e.g. 20. From 1 to 100000. |
 | `auth.rate-limit.userinfo` | When auth.rate-limit.enabled is true | The user read by apps (/auth/oauth2/userinfo) a minute per address, e.g. 60. From 1 to 100000. |

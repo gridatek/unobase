@@ -92,6 +92,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/login:
     post:
@@ -130,6 +131,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/logout:
     post:
@@ -242,6 +244,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Email login is off }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/email-login/verify:
     post:
@@ -276,6 +279,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Email login is off }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/two-factor/setup:
     post:
@@ -401,7 +405,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429':
-          description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes'
+          description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes; `too_many_requests`: past `auth.rate-limit.login` a minute from this address'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -591,6 +595,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Passkeys are off }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/passkeys:
     get:
@@ -797,7 +802,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429':
-          description: '`too_many_requests`: one was sent less than a minute ago'
+          description: '`too_many_requests`: one was sent less than a minute ago, or past `auth.rate-limit.signup` a minute from this address'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -828,6 +833,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/reset-password:
     post:
@@ -1299,6 +1305,13 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     AdminForbidden:
       description: '`forbidden`: logged in, without the admin role'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: |
+        `too_many_requests`: past this route's limit, its requests a minute from this address (`auth.rate-limit.login`
+        or `auth.rate-limit.signup`, when `auth.rate-limit.enabled`); the count starts again a minute after its first
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

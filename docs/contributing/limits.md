@@ -48,13 +48,6 @@ PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE
 
 - **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase api-types`, would.
 
-### The backend's own logins have no limit per address
-
-Better Auth's limits per address ([login-server.md](../auth/login-server.md#limits-per-address)) count the requests it answers itself: the login server's endpoints and login providers. The backend's own `/auth/login`, `/auth/signup` and `/auth/email-login` call Better Auth's functions directly, so nothing counts them per address. Wrong codes are counted per code (5 tries) and verification emails per account (one a minute), but passwords can be tried without a limit.
-
-- **The examples:** nothing to do; the demo and accounts log in this way.
-- **Fix:** count these routes per address too, with the same address (`backend.client-address-header`) and their own settings.
-
 ### Seeds can't read settings
 
 A seed is plain SQL: the shop's registration on accounts (`register_client`) writes its addresses once. The back-channel URL differs between environments: the local seed uses `localhost`, and other environments need their own seed.
@@ -72,6 +65,12 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 A role given on accounts reaches the shop when its next token is made: the user logs out and in, or waits up to 5 minutes. Documented ([login-server.md](../auth/login-server.md#roles-per-app)), but felt in the app: the admin page can't say "now".
 
 - **Fix:** when a role in an app changes, end that user's tokens for the app (like a back-channel logout, but only a refresh), or let the app refresh at once.
+
+### Login attempts are limited per address, not per account
+
+The limits count per browser address (`auth.rate-limit.login`, [login-server.md](../auth/login-server.md#limits-per-address)): an attacker with many addresses can still try one account's password without limit.
+
+- **Fix:** a limit per account too: failed logins counted per email, with a growing wait between attempts.
 
 ### A removed seed breaks existing local databases
 

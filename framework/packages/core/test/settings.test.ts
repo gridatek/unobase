@@ -191,7 +191,7 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
   }
   // auth.rate-limit is a section: whether the limits are on, and each endpoint's.
   assert.deepEqual(problems(() => project(`${base}environments:\n  production:\n    auth:\n      rate-limit: true`)), [
-    'unobase.yaml: environments.production.auth.rate-limit: a section (enabled, authorize, token, userinfo), not a value',
+    'unobase.yaml: environments.production.auth.rate-limit: a section (enabled, login, signup, authorize, token, userinfo), not a value',
   ]);
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
   assert.match(
@@ -434,6 +434,8 @@ test("an environment's settings: unobase.yaml with its own file on top (what bac
       cookie-secure: false
       rate-limit:
         enabled: true
+        login: 10
+        signup: 5
         authorize: 30
         token: 20
         userinfo: 60

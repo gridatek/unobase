@@ -236,6 +236,8 @@ environments:
       cookie-secure: true
       rate-limit:
         enabled: true
+        login: 10
+        signup: 5
         authorize: 30
         token: 20
         userinfo: 60
@@ -276,6 +278,8 @@ environments:
       '  auth.password-login        true',
       '  auth.rate-limit.authorize  30',
       '  auth.rate-limit.enabled    true',
+      '  auth.rate-limit.login      10',
+      '  auth.rate-limit.signup     5',
       '  auth.rate-limit.token      20',
       '  auth.rate-limit.userinfo   60',
       '  auth.secret                ${SHOP_AUTH_SECRET}',

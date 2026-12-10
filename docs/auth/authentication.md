@@ -148,6 +148,7 @@ CREATE POLICY own_projects ON protected.projects
 | `POST /auth/forgot-password` `{email}` | Email a password reset link |
 | `POST /auth/reset-password` `{token, password}` | Choose a new password (the link of the reset email) |
 
+- **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429 too_many_requests` ([login-server.md](login-server.md#limits-per-address)).
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
 - Session tokens are random (Better Auth's), stored in `ub_auth.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**.
