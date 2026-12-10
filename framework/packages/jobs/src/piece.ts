@@ -1,6 +1,6 @@
-import type { Piece } from '@unobase/core';
+import type { Backend, Piece } from '@unobase/core';
 
-import { checkKind, type JobHandler, JobWorker } from './worker.ts';
+import { checkKind, type Job, JobWorker } from './worker.ts';
 
 declare module '@unobase/core' {
   interface Backend {
@@ -9,12 +9,18 @@ declare module '@unobase/core' {
   }
 }
 
+/**
+ * A code handler given to `jobs({ handlers })`: the job, and the backend, for another piece's part (`backend.store`,
+ * `backend.realtime`…) without a closure on the variable being declared.
+ */
+export type BackendJobHandler = (job: Job, backend: Backend) => Promise<void> | void;
+
 export interface JobsOptions {
   /**
-   * The project's code handlers, by job kind (docs/features/jobs.md): `{ send_welcome_email: async (job) => { … } }`.
+   * The project's code handlers, by job kind (docs/features/jobs.md): `{ send_welcome_email: async (job, backend) => { … } }`.
    * A kind is lowercase letters, digits and _, starting with a letter.
    */
-  handlers?: Readonly<Record<string, JobHandler>>;
+  handlers?: Readonly<Record<string, BackendJobHandler>>;
 }
 
 /** The jobs piece (docs/features/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
@@ -26,7 +32,7 @@ export function jobs(options: JobsOptions = {}): Piece {
     name: 'jobs',
     setup(backend) {
       backend.jobs = new JobWorker(backend.db, backend.config.jobs);
-      for (const [kind, handler] of handlers) backend.jobs.handle(kind, handler);
+      for (const [kind, handler] of handlers) backend.jobs.handle(kind, (job) => handler(job, backend));
     },
     async listening({ jobs }) {
       await jobs!.start();

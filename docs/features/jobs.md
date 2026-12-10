@@ -83,6 +83,7 @@ pieces: [
 
 - `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anon` or `system`), `attempt` (from 1), `maxAttempts`.
 - `job.db(work)` runs SQL as the job's identity, in a transaction.
+- `backend`, the handler's second argument: what the pieces made (`backend.store`, `backend.realtime`…), for a handler that needs another piece's part: `async (job, backend) => { … }`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.
 - Throw to fail the attempt.
 

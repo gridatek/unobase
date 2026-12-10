@@ -291,3 +291,27 @@ test("the builder's handlers go to the piece: jobs({ handlers }), no backend.job
 test('jobs({ handlers }) refuses an invalid kind when the piece is made, before the backend starts', () => {
   assert.throws(() => jobs({ handlers: { 'Send-Email': () => {} } }), /Invalid job kind: Send-Email/);
 });
+
+test("a handler gets the backend too, as jobs({ handlers }) gives it: another piece's part without a closure", async () => {
+  const got: { kind: string; same: boolean; port: number }[] = [];
+  const server = await start({
+    env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
+    pieces: [
+      jobs({
+        handlers: {
+          with_backend: (j, backend) => {
+            got.push({ kind: j.kind, same: backend.jobs instanceof JobWorker, port: backend.config.port });
+          },
+        },
+      }),
+    ],
+    handleSignals: false,
+  });
+  try {
+    await enqueue('with_backend');
+    await waitFor('the handler', async () => got.length === 1);
+    assert.deepEqual(got, [{ kind: 'with_backend', same: true, port: 0 }]);
+  } finally {
+    await server.close();
+  }
+});
