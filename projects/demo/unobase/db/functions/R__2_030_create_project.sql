@@ -1,4 +1,4 @@
--- Exposed at POST /rpc/create_project — body: {"project_name": "..."}
+-- Exposed at POST /rpc/create_project — body: {"projectName": "..."} (camelCase in JSON)
 CREATE OR REPLACE FUNCTION public.create_project(project_name text)
 RETURNS protected.projects
 LANGUAGE plpgsql

@@ -6,30 +6,30 @@
 // do. Columns without NOT NULL are typed `| null`.
 
 export interface ProfileView {
-  user_id: string | null;
+  userId: string | null;
   /** The profile picture: a public file. Null: none. */
-  avatar_file_id: string | null;
+  avatarFileId: string | null;
   /** The picture's path in the storage: shown with client.storage.publicUrl(path). Null: none. */
-  avatar_path: string | null;
-  updated_at: Temporal.Instant | null;
+  avatarPath: string | null;
+  updatedAt: Temporal.Instant | null;
 }
 
 /** A user's profile. */
 export interface Profile {
-  user_id: string;
+  userId: string;
   /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
-  avatar_file_id: string | null;
-  updated_at: Temporal.Instant;
+  avatarFileId: string | null;
+  updatedAt: Temporal.Instant;
 }
 
 /** A project, owned by one user. */
 export interface Project {
   id: string;
   /** The user who created the project. */
-  owner_id: string;
+  ownerId: string;
   /** From 1 to 200 characters. */
   name: string;
-  created_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
   /** Filled in the background shortly after the project is created (a job). Null until then. */
   summary: string | null;
 }
@@ -50,12 +50,12 @@ export interface DemoFunctions {
   /** Admins only: how many users and projects the app has. */
   admin_overview: { args: {}; returns: unknown };
   /** Creates a project owned by the logged-in user. */
-  create_project: { args: { project_name: string }; returns: Project };
+  create_project: { args: { projectName: string }; returns: Project };
   /**
    * Deletes one of my projects.
    * Returns false if there is no such project, or it belongs to someone else.
    */
-  delete_project: { args: { project_id: string }; returns: boolean };
+  delete_project: { args: { projectId: string }; returns: boolean };
   /** Says hello. Callable without logging in. */
   hello: { args: { name?: string }; returns: string };
   /** The projects of the logged-in user, oldest first. */
@@ -63,7 +63,7 @@ export interface DemoFunctions {
   /** The logged-in user's profile (no picture until they set one). */
   my_profile: { args: {}; returns: ProfileView };
   /** Sets my profile picture: a public file I uploaded (file_id), or none (null). */
-  set_avatar: { args: { file_id: string }; returns: ProfileView };
+  set_avatar: { args: { fileId: string }; returns: ProfileView };
 }
 
 /** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */
@@ -77,10 +77,10 @@ export interface DemoEndpoints {
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */
 export const values = {
   functions: {
-    create_project: { created_at: 'instant' },
-    list_my_projects: [{ created_at: 'instant' }],
-    my_profile: { updated_at: 'instant' },
-    set_avatar: { updated_at: 'instant' },
+    create_project: { createdAt: 'instant' },
+    list_my_projects: [{ createdAt: 'instant' }],
+    my_profile: { updatedAt: 'instant' },
+    set_avatar: { updatedAt: 'instant' },
   },
   endpoints: {},
 } as const;

@@ -18,7 +18,7 @@ test('malformed or forbidden channels: 400 invalid_channel, 403 channel_forbidde
   const bob = await signup();
   const project = await (
     await alice.api.post('/rpc/create_project', {
-      data: { project_name: 'Mine' },
+      data: { projectName: 'Mine' },
     })
   ).json();
 
@@ -84,7 +84,7 @@ test('the stream: ready, then each event as it is committed, not buffered by the
 
     const project = await (
       await alice.api.post('/rpc/create_project', {
-        data: { project_name: 'Live' },
+        data: { projectName: 'Live' },
       })
     ).json();
     // Within a few seconds: a buffering proxy would hold it until the stream ends.

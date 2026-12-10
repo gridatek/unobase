@@ -22,7 +22,7 @@ await client.auth.signup('me@example.com', 'a-long-password');
 const user = await client.auth.me(); // null when not logged in
 
 const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
-await client.rpc('create_project', { project_name: 'Hello' });
+await client.rpc('create_project', { projectName: 'Hello' }); // create_project(project_name text): camelCase in JSON
 await client.rpc('list_my_projects', {}, { method: 'GET' }); // another method the function answers (@method)
 
 const file = await client.storage.upload(input.files[0]); // POST /storage/files
@@ -100,13 +100,13 @@ Pass a map of the project's exposed SQL functions, and `rpc` checks names, argum
 ```ts
 interface DemoFunctions {
   hello: { args: { name?: string }; returns: string };
-  create_project: { args: { project_name: string }; returns: Project };
+  create_project: { args: { projectName: string }; returns: Project };
   list_my_projects: { args: {}; returns: Project[] };
 }
 
 const client = createClient<DemoFunctions>({ values }); // values: see below
 const projects = await client.rpc('list_my_projects'); // Project[]
-client.rpc('create_project'); // ✗ compile error: project_name is required
+client.rpc('create_project'); // ✗ compile error: projectName is required
 ```
 
 In a Unobase project the map is **generated from the database**, with the row types and a `values` map: `unobase types` writes the project's `types.ts`, shared with the backend, and CI checks it is up to date (see [types.md](../database/types.md)). Outside a project, write it by hand, with `values: { functions: {}, endpoints: {} }`.
@@ -116,7 +116,7 @@ In a Unobase project the map is **generated from the database**, with the row ty
 ```ts
 import { type DemoFunctions, values } from './types';
 const client = createClient<DemoFunctions>({ values });
-const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
+const [project] = await client.rpc('list_my_projects'); // project.createdAt: Temporal.Instant
 ```
 
 An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt`, a passkey's `createdAt` and `lastUsedAt`, a consent's `allowedAt` and a login method's `createdAt` are `Temporal.Instant`. Your TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.

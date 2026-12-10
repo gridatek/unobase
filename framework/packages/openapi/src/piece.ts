@@ -1,7 +1,7 @@
 import type { Piece } from '@unobase/core';
 import '@unobase/rpc';
 
-import { compareRoutes, loadProjectSpec } from './project.ts';
+import { compareRoutes, loadProjectSpec, namingWarnings } from './project.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
@@ -24,9 +24,9 @@ export function openapi(): Piece {
     start({ config, log, projectRoutes }) {
       // The project's routes and its spec in step: only warnings.
       if (!config.devMode) return;
-      for (const warning of compareRoutes(loadProjectSpec(config.api.spec, fixedSpec()), projectRoutes())) {
-        log(`warning: ${warning}`);
-      }
+      const spec = loadProjectSpec(config.api.spec, fixedSpec());
+      // And its JSON names, camelCase like the framework's (docs/get-started/backend.md, "Endpoints").
+      for (const warning of [...compareRoutes(spec, projectRoutes()), ...namingWarnings(spec)]) log(`warning: ${warning}`);
     },
   };
 }

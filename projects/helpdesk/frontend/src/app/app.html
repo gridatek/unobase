@@ -32,7 +32,7 @@
         </div>
         <p class="muted">
           <span data-testid="ticket-status">{{ current.status }}</span>
-          @if (current.customer_email) { · {{ current.customer_email }} }
+          @if (current.customerEmail) { · {{ current.customerEmail }} }
         </p>
         <p class="muted" data-testid="here">
           @if (here()) { Here now: {{ here() }} } @else { Nobody else here }
@@ -40,8 +40,8 @@
 
         <ul class="messages" data-testid="messages">
           @for (message of messages(); track message.id) {
-            <li data-testid="message" [class.mine]="message.mine" [class.agent]="message.from_agent">
-              <span class="muted">{{ message.mine ? 'You' : message.from_agent ? 'Support' : 'Customer' }}</span>
+            <li data-testid="message" [class.mine]="message.mine" [class.agent]="message.fromAgent">
+              <span class="muted">{{ message.mine ? 'You' : message.fromAgent ? 'Support' : 'Customer' }}</span>
               <span data-testid="message-body">{{ message.body }}</span>
             </li>
           }
@@ -103,7 +103,7 @@
             @for (t of allTickets(); track t.id) {
               <li class="row spread" [attr.data-testid]="'all-ticket-' + t.subject">
                 <button type="button" class="link" (click)="show(t)">{{ t.subject }}</button>
-                <span class="muted">{{ t.customer_email }} · {{ t.status }}</span>
+                <span class="muted">{{ t.customerEmail }} · {{ t.status }}</span>
               </li>
             }
           </ul>

@@ -98,7 +98,7 @@ test('errors are thrown as UnobaseError with status and code', async () => {
   expect(error).toBeInstanceOf(UnobaseError);
   expect((error as UnobaseError).status).toBe(401);
 
-  const forbidden = await client.rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
+  const forbidden = await client.rpc('create_project', { projectName: 'x' }).catch((e: unknown) => e);
   expect(forbidden).toBeInstanceOf(UnobaseError);
   expect((forbidden as UnobaseError).status).toBe(403);
   expect((forbidden as UnobaseError).code).toBe('forbidden');
@@ -106,7 +106,7 @@ test('errors are thrown as UnobaseError with status and code', async () => {
 
 test("rpc with another method (@method): GET's arguments in the query string, QUERY's in its body; 405 otherwise", async () => {
   const client = await loggedIn();
-  const project = await client.rpc('create_project', { project_name: 'Read three ways' });
+  const project = await client.rpc('create_project', { projectName: 'Read three ways' });
   // The project ids each way: a project's summary is filled by a job shortly after it's made (R__2_080_project_jobs.sql),
   // so the rows themselves may change between two calls.
   const ids = (projects: { id: string }[]) => projects.map((p) => p.id);
@@ -116,7 +116,7 @@ test("rpc with another method (@method): GET's arguments in the query string, QU
   expect(ids(await client.rpc('list_my_projects', {}, { method: 'GET' }))).toEqual(posted);
   expect(ids(await client.rpc('list_my_projects', {}, { method: 'QUERY' }))).toEqual(posted);
   // A function that answers POST only: 405, which names its methods.
-  const refused = await client.rpc('delete_project', { project_id: project.id }, { method: 'GET' }).catch((e: unknown) => e);
+  const refused = await client.rpc('delete_project', { projectId: project.id }, { method: 'GET' }).catch((e: unknown) => e);
   expect(refused).toBeInstanceOf(UnobaseError);
   expect((refused as UnobaseError).status).toBe(405);
   expect((refused as UnobaseError).code).toBe('method_not_allowed');
@@ -129,14 +129,14 @@ test('rpc calls typed SQL functions', async () => {
   expect(await client.rpc('hello', { name: 'Unobase' })).toBe('Hello, Unobase!');
 
   const created = await client.rpc('create_project', {
-    project_name: 'From the client',
+    projectName: 'From the client',
   });
   expect(created.name).toBe('From the client');
 
   const projects = await client.rpc('list_my_projects');
   expect(projects.map((p) => p.id)).toEqual([created.id]);
 
-  expect(await client.rpc('delete_project', { project_id: created.id })).toBe(true);
+  expect(await client.rpc('delete_project', { projectId: created.id })).toBe(true);
   expect(await client.rpc('list_my_projects')).toEqual([]);
 
   // Compile-time checks: wrong names and arguments do not type-check.
@@ -149,17 +149,17 @@ test('rpc calls typed SQL functions', async () => {
 test('values as the types say (docs/database/types.md): dates are Temporal values, with the generated map and in the framework\'s results', async () => {
   const client = createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
   await client.auth.signup(uniqueEmail(), PASSWORD);
-  const created = await client.rpc('create_project', { project_name: 'Dated' });
-  expect(created.created_at).toBeInstanceOf(Temporal.Instant);
+  const created = await client.rpc('create_project', { projectName: 'Dated' });
+  expect(created.createdAt).toBeInstanceOf(Temporal.Instant);
   const [listed] = await client.rpc('list_my_projects', {});
-  expect(listed!.created_at.equals(created.created_at)).toBe(true);
+  expect(listed!.createdAt.equals(created.createdAt)).toBe(true);
   // The framework's own results, without the map: a file's createdAt.
   const stored = await client.storage.upload(new Blob(['dated'], { type: 'text/plain' }), 'dated.txt');
   expect(stored.createdAt).toBeInstanceOf(Temporal.Instant);
   // An untyped client has no map: a function's dates are the ISO strings JSON gives.
   const plain = createClient({ backendUrl: baseURL(), token: client.token! });
-  const [raw] = (await plain.rpc('list_my_projects', {})) as { created_at: unknown }[];
-  expect(typeof raw!.created_at).toBe('string');
+  const [raw] = (await plain.rpc('list_my_projects', {})) as { createdAt: unknown }[];
+  expect(typeof raw!.createdAt).toBe('string');
 });
 
 test("the backend's URL: backendUrl, kept without its trailing slash", async () => {
@@ -177,8 +177,8 @@ test('untyped client calls any function by name', async () => {
 
 test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async () => {
   const client = await loggedIn();
-  const one = await client.rpc('create_project', { project_name: 'one' });
-  await client.rpc('create_project', { project_name: 'two' });
+  const one = await client.rpc('create_project', { projectName: 'one' });
+  await client.rpc('create_project', { projectName: 'two' });
 
   // Typed: the result is ProjectStats, without a type argument.
   const stats: ProjectStats = await client.get('/custom/project-stats');

@@ -7,9 +7,9 @@
 
 export interface Wish {
   id: string;
-  user_id: string;
+  userId: string;
   wish: string;
-  created_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<PartnerFunctions>). */
@@ -23,8 +23,8 @@ export interface PartnerFunctions {
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */
 export const values = {
   functions: {
-    add_wish: { created_at: 'instant' },
-    my_wishes: [{ created_at: 'instant' }],
+    add_wish: { createdAt: 'instant' },
+    my_wishes: [{ createdAt: 'instant' }],
   },
   endpoints: {},
 } as const;

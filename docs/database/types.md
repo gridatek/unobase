@@ -24,17 +24,17 @@ types:
 export interface Project {
   id: string;
   /** The user who created the project. */
-  owner_id: string;
+  ownerId: string;
   /** From 1 to 200 characters. */
   name: string;
-  created_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
   /** Filled in the background shortly after the project is created (a job). Null until then. */
   summary: string | null;
 }
 
 export interface DemoFunctions {
   /** Creates a project owned by the logged-in user. */
-  create_project: { args: { project_name: string }; returns: Project };
+  create_project: { args: { projectName: string }; returns: Project };
   list_my_projects: { args: {}; returns: Project[] };
   // …
 }
@@ -42,8 +42,8 @@ export interface DemoFunctions {
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */
 export const values = {
   functions: {
-    create_project: { created_at: 'instant' },
-    list_my_projects: [{ created_at: 'instant' }],
+    create_project: { createdAt: 'instant' },
+    list_my_projects: [{ createdAt: 'instant' }],
     // …
   },
   endpoints: {},
@@ -55,7 +55,7 @@ export const values = {
 import { type DemoEndpoints, type DemoFunctions, values } from '../../../shared/types';
 const client = createClient<DemoFunctions, DemoEndpoints>({ values }); // required with the types
 const [project] = await client.rpc('list_my_projects', {});
-project.created_at; // Temporal.Instant
+project.createdAt; // Temporal.Instant
 
 // The backend: its own queries, typed with the same rows.
 import type { Project } from '../../shared/types.ts';

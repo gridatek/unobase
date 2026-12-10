@@ -55,8 +55,8 @@ becomes:
         application/json:
           schema:
             type: object
-            properties: { project_name: { type: string } }
-            required: [project_name]          # arguments without a SQL default
+            properties: { projectName: { type: string } }   # the JSON name of project_name
+            required: [projectName]           # arguments without a SQL default
             additionalProperties: false       # unknown arguments are rejected (400)
     responses:
       '200':
@@ -67,6 +67,7 @@ becomes:
       '403': { $ref: '#/components/responses/Forbidden' }
 ```
 
+- **Names in camelCase,** as the API answers them ([backend.md](../get-started/backend.md#endpoints)): arguments, `RETURNS TABLE` columns and the fields of tables and composite types (`owner_id` → `ownerId`). Hints keep naming the SQL names (`@not-null owner_id`); a `@schema` describes JSON data, as written.
 - **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS protected.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.

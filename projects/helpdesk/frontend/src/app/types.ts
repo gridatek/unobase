@@ -8,20 +8,20 @@
 /** A message of a ticket. */
 export interface MessageRow {
   id: string;
-  ticket_id: string;
-  from_agent: boolean;
+  ticketId: string;
+  fromAgent: boolean;
   mine: boolean;
   body: string;
-  created_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
 }
 
 export interface Message {
   id: string;
-  ticket_id: string;
-  user_id: string;
-  from_agent: boolean;
+  ticketId: string;
+  userId: string;
+  fromAgent: boolean;
   body: string;
-  created_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
 }
 
 /** A ticket. */
@@ -29,18 +29,18 @@ export interface TicketRow {
   id: string;
   subject: string;
   status: string;
-  customer_email: string | null;
-  created_at: Temporal.Instant;
-  updated_at: Temporal.Instant;
+  customerEmail: string | null;
+  createdAt: Temporal.Instant;
+  updatedAt: Temporal.Instant;
 }
 
 export interface Ticket {
   id: string;
-  user_id: string;
+  userId: string;
   subject: string;
   status: string;
-  created_at: Temporal.Instant;
-  updated_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
+  updatedAt: Temporal.Instant;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<HelpdeskFunctions>). */
@@ -48,26 +48,26 @@ export interface HelpdeskFunctions {
   /** Agents: the last 200 tickets, open ones first. */
   all_tickets: { args: {}; returns: TicketRow[] };
   /** Closes a ticket (its customer, or an agent). */
-  close_ticket: { args: { ticket_id: string }; returns: TicketRow };
+  close_ticket: { args: { ticketId: string }; returns: TicketRow };
   /** My tickets, the last updated first. */
   my_tickets: { args: {}; returns: TicketRow[] };
   /** Opens a ticket with its first message; the agents see it at once. */
   open_ticket: { args: { body: string; subject: string }; returns: TicketRow };
   /** Writes on a ticket: its open pages show the message at once. */
-  reply: { args: { body: string; ticket_id: string }; returns: MessageRow };
+  reply: { args: { body: string; ticketId: string }; returns: MessageRow };
   /** The messages of a ticket, oldest first. */
-  ticket_messages: { args: { ticket_id: string }; returns: MessageRow[] };
+  ticket_messages: { args: { ticketId: string }; returns: MessageRow[] };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */
 export const values = {
   functions: {
-    all_tickets: [{ created_at: 'instant', updated_at: 'instant' }],
-    close_ticket: { created_at: 'instant', updated_at: 'instant' },
-    my_tickets: [{ created_at: 'instant', updated_at: 'instant' }],
-    open_ticket: { created_at: 'instant', updated_at: 'instant' },
-    reply: { created_at: 'instant' },
-    ticket_messages: [{ created_at: 'instant' }],
+    all_tickets: [{ createdAt: 'instant', updatedAt: 'instant' }],
+    close_ticket: { createdAt: 'instant', updatedAt: 'instant' },
+    my_tickets: [{ createdAt: 'instant', updatedAt: 'instant' }],
+    open_ticket: { createdAt: 'instant', updatedAt: 'instant' },
+    reply: { createdAt: 'instant' },
+    ticket_messages: [{ createdAt: 'instant' }],
   },
   endpoints: {},
 } as const;

@@ -69,7 +69,7 @@ export class App implements OnInit {
   }
 
   protected hasRole(user: UserAppRole, app: string | null, role: string): boolean {
-    return user.app_roles.some((r) => r.app === app && r.role === role);
+    return user.appRoles.some((r) => r.app === app && r.role === role);
   }
 
   protected async login(): Promise<void> {
@@ -118,7 +118,7 @@ export class App implements OnInit {
 
   protected async setRole(user: UserAppRole, app: string | null, role: string, granted: boolean): Promise<void> {
     await this.run(async () => {
-      await this.client.rpc('admin_set_app_role', { user_id: user.id, app: app!, role_name: role, granted });
+      await this.client.rpc('admin_set_app_role', { userId: user.id, app: app!, roleName: role, granted });
       await this.findUsers();
     });
   }

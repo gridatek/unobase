@@ -8,24 +8,24 @@
 /** An order, with its product. */
 export interface OrderLine {
   id: string;
-  product_id: string;
-  product_name: string;
+  productId: string;
+  productName: string;
   quantity: number;
-  total_cents: number;
+  totalCents: number;
   status: string;
-  buyer_email: string | null;
-  created_at: Temporal.Instant;
-  updated_at: Temporal.Instant;
+  buyerEmail: string | null;
+  createdAt: Temporal.Instant;
+  updatedAt: Temporal.Instant;
 }
 
 export interface Order {
   id: string;
-  user_id: string;
-  product_id: string;
+  userId: string;
+  productId: string;
   quantity: number;
   status: string;
-  created_at: Temporal.Instant;
-  updated_at: Temporal.Instant;
+  createdAt: Temporal.Instant;
+  updatedAt: Temporal.Instant;
 }
 
 /** A product, with its picture's path. */
@@ -33,18 +33,18 @@ export interface ProductView {
   id: string;
   name: string;
   description: string;
-  price_cents: number;
-  image_path: string | null;
-  created_at: Temporal.Instant;
+  priceCents: number;
+  imagePath: string | null;
+  createdAt: Temporal.Instant;
 }
 
 export interface Product {
   id: string;
   name: string;
   description: string;
-  price_cents: number;
-  image_file_id: string | null;
-  created_at: Temporal.Instant;
+  priceCents: number;
+  imageFileId: string | null;
+  createdAt: Temporal.Instant;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<ShopFunctions>). */
@@ -52,26 +52,26 @@ export interface ShopFunctions {
   /** Admins: the last 200 orders, newest first. */
   all_orders: { args: {}; returns: OrderLine[] };
   /** Admins: adds a product, with a picture (a public file uploaded by the caller) or none. */
-  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: ProductView };
+  create_product: { args: { description?: string; imageFileId?: string; priceCents: number; productName: string }; returns: ProductView };
   /** The products, newest first. */
   list_products: { args: {}; returns: ProductView[] };
   /** My orders, newest first. */
   my_orders: { args: {}; returns: OrderLine[] };
   /** Orders a product; a confirmation email follows. */
-  place_order: { args: { product_id: string; quantity?: number }; returns: OrderLine };
+  place_order: { args: { productId: string; quantity?: number }; returns: OrderLine };
   /** Admins: placed, shipped, delivered or cancelled; the buyer is told at once and by email. */
-  set_order_status: { args: { order_id: string; status: string }; returns: OrderLine };
+  set_order_status: { args: { orderId: string; status: string }; returns: OrderLine };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */
 export const values = {
   functions: {
-    all_orders: [{ created_at: 'instant', updated_at: 'instant' }],
-    create_product: { created_at: 'instant' },
-    list_products: [{ created_at: 'instant' }],
-    my_orders: [{ created_at: 'instant', updated_at: 'instant' }],
-    place_order: { created_at: 'instant', updated_at: 'instant' },
-    set_order_status: { created_at: 'instant', updated_at: 'instant' },
+    all_orders: [{ createdAt: 'instant', updatedAt: 'instant' }],
+    create_product: { createdAt: 'instant' },
+    list_products: [{ createdAt: 'instant' }],
+    my_orders: [{ createdAt: 'instant', updatedAt: 'instant' }],
+    place_order: { createdAt: 'instant', updatedAt: 'instant' },
+    set_order_status: { createdAt: 'instant', updatedAt: 'instant' },
   },
   endpoints: {},
 } as const;

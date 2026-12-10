@@ -14,7 +14,7 @@ test('a browser without Temporal: the polyfill gives it one, and the dates are r
   await page.getByTestId('signup').click();
   await expect(page.getByTestId('current-user')).toContainText(email);
 
-  // Projects (created_at, through the values map) and files (createdAt, the client's own) hold dates.
+  // Projects (createdAt, through the values map) and files (createdAt, the client's own) hold dates.
   await page.getByTestId('project-name').fill('Dated project');
   await page.getByTestId('create-project').click();
   await expect(page.getByTestId('projects')).toContainText('Dated project');
