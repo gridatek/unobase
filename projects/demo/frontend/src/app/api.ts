@@ -52,7 +52,7 @@ export class Api {
     DemoEndpoints
   >({
     auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
-    baseUrl: inject(BACKEND_URL),
+    backendUrl: inject(BACKEND_URL),
     storageUrl: inject(STORAGE_URL),
     clientId: inject(AUTH_CLIENT_ID) || undefined,
   });

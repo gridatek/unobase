@@ -15,7 +15,7 @@ test.afterEach(() => {
 
 async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<DemoFunctions>> {
   const client = createClient<DemoFunctions>({
-    baseUrl: baseURL(),
+    backendUrl: baseURL(),
     fetch: fetchFn,
   });
   clients.push(client);
@@ -71,7 +71,7 @@ test('several channels share one stream', async () => {
   });
   const requests: string[] = [];
   const counting = createClient<DemoFunctions>({
-    baseUrl: baseURL(),
+    backendUrl: baseURL(),
     token: client.token,
     fetch: (input, init) => {
       if (String(input).includes('/realtime/')) requests.push(String(input));
@@ -155,7 +155,7 @@ test('a refused channel stops the stream with an error, without retrying', async
 
 test('logout closes the stream; logging in again reopens it', async () => {
   const email = uniqueEmail();
-  const client = createClient<DemoFunctions>({ baseUrl: baseURL() });
+  const client = createClient<DemoFunctions>({ backendUrl: baseURL() });
   clients.push(client);
   await client.auth.signup(email, PASSWORD);
   const events = collect(client, 'user');

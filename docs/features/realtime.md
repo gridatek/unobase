@@ -206,7 +206,7 @@ Live channels:
 - **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. A `4401` close stops it and reaches `client.realtime.onError`.
 - **Heartbeat:** a `ping` every 25 seconds; no `pong` within 10 seconds means the connection is dead: it reconnects.
 - **Presence:** the members are replaced at each join and cleared while disconnected (`onPresence` is called with the empty list), so they are never stale.
-- **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `baseUrl` is required there.
+- **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `backendUrl` is required there.
 
 ## Database
 
