@@ -103,8 +103,9 @@ jobs:
             import { createClient, UnobaseError } from '@unobase/client';
             if (typeof createBackend !== 'function' || typeof requireUser !== 'function') process.exit(1);
             for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function') process.exit(1);
-            const client = createClient({ baseUrl: 'http://localhost:1' });
+            const client = createClient({ backendUrl: 'http://localhost:1/' });
             if (client.mode !== 'token' || typeof client.rpc !== 'function' || typeof UnobaseError !== 'function') process.exit(1);
+            if (client.backendUrl !== 'http://localhost:1') process.exit(1);
             console.log('import ok');
           "
           # The admin frontend's build, in @unobase/admin.

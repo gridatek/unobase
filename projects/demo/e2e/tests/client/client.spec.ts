@@ -133,6 +133,12 @@ test("the backend's URL: backendUrl, kept without its trailing slash", async () 
   expect(await createClient({ backendUrl: `${baseURL()}/` }).rpc('hello', { name: 'slash' })).toBe('Hello, slash!');
 });
 
+test('the old baseUrl option and property throw, rather than quietly call the same origin', () => {
+  // @ts-expect-error: the old option, as plain JavaScript or a config object spread into the options still passes it.
+  expect(() => createClient({ baseUrl: baseURL() })).toThrow(/baseUrl option was renamed to backendUrl/);
+  expect(() => newClient().baseUrl).toThrow(/client.baseUrl was renamed to client.backendUrl/);
+});
+
 test('untyped client calls any function by name', async () => {
   const client = createClient({ backendUrl: baseURL() });
   expect(await client.rpc('hello', { name: 'untyped' })).toBe('Hello, untyped!');

@@ -276,6 +276,13 @@ export class UnobaseClient<
   readonly realtime: RealtimeApi;
 
   readonly backendUrl: string;
+  /**
+   * @deprecated Renamed to {@link UnobaseClient.backendUrl}; reading it throws, rather than give `undefined` (a URL such
+   * as `undefined/auth/...`).
+   */
+  get baseUrl(): never {
+    throw new Error('Unobase client: client.baseUrl was renamed to client.backendUrl');
+  }
   readonly storageUrl: string;
   private readonly fetchFn: typeof fetch;
   readonly mode: AuthMode;
@@ -284,6 +291,10 @@ export class UnobaseClient<
   readonly external: ExternalLogin | null;
 
   constructor(options: ClientOptions = {}) {
+    // Renamed before v1, with no alias: the old option would otherwise be ignored, and the client would call the same origin.
+    if ((options as { baseUrl?: unknown }).baseUrl !== undefined) {
+      throw new Error('Unobase client: the baseUrl option was renamed to backendUrl: createClient({ backendUrl })');
+    }
     this.backendUrl = (options.backendUrl ?? '').replace(/\/+$/, '');
     this.storageUrl = (options.storageUrl || `${this.backendUrl}/storage/public`).replace(/\/+$/, '');
     this.mode = options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
@@ -1679,11 +1690,22 @@ export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E exte
   return new UnobaseClient<F, E>(options);
 }
 
-/** `ws(s)://<host>/realtime/socket` from the backend URL (same origin when it is empty). */
+/**
+ * `ws(s)://<host>[/<path>]/realtime/socket` from the backend URL. In a browser, a relative backend URL (`''`, `/api` behind a
+ * reverse proxy) is resolved against the page, as `fetch` resolves it: a WebSocket needs an absolute URL.
+ */
 function socketUrl(backendUrl: string): string {
-  const base = backendUrl || (typeof location === 'undefined' ? '' : location.origin);
-  if (!base) throw new Error('Unobase client: backendUrl is required for live channels outside a browser');
-  return base.replace(/^http/, 'ws') + '/realtime/socket';
+  let base: URL;
+  if (typeof location !== 'undefined') {
+    base = new URL(backendUrl || '/', location.href);
+  } else {
+    try {
+      base = new URL(backendUrl);
+    } catch {
+      throw new Error('Unobase client: an absolute backendUrl is required for live channels outside a browser');
+    }
+  }
+  return `${base.origin}${base.pathname}`.replace(/\/+$/, '').replace(/^http/, 'ws') + '/realtime/socket';
 }
 
 function isNamed(file: Blob): file is Blob & { name: string } {

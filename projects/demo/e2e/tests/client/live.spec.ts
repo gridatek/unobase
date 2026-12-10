@@ -35,6 +35,43 @@ async function loggedIn(
   return client;
 }
 
+/** The URL the client opens its socket at, with `location` set to `page` for the call (a browser), or none (Node). */
+function socketUrlOf(backendUrl: string, page?: string): string {
+  const urls: string[] = [];
+  class Recorded {
+    readonly readyState = 0;
+    onopen = null;
+    onmessage = null;
+    onclose = null;
+    onerror = null;
+    constructor(url: string) {
+      urls.push(url);
+    }
+    send(): void {}
+    close(): void {}
+  }
+  const client = createClient({ backendUrl, auth: 'token', WebSocket: Recorded });
+  if (page) Object.defineProperty(globalThis, 'location', { value: new URL(page), configurable: true });
+  try {
+    client.realtime.channel('room:lobby'); // opens the socket, synchronously
+  } finally {
+    if (page) delete (globalThis as { location?: unknown }).location;
+    client.realtime.close();
+  }
+  return urls[0];
+}
+
+test('the socket URL: the backend URL with ws(s), relative ones resolved against the page', () => {
+  expect(socketUrlOf('http://localhost:10101')).toBe('ws://localhost:10101/realtime/socket');
+  expect(socketUrlOf('https://api.example.com/v1')).toBe('wss://api.example.com/v1/realtime/socket');
+  // In a browser: the same origin, and a path behind a reverse proxy.
+  expect(socketUrlOf('', 'https://app.example.com/projects/1')).toBe('wss://app.example.com/realtime/socket');
+  expect(socketUrlOf('/api', 'https://app.example.com/projects/1')).toBe('wss://app.example.com/api/realtime/socket');
+  expect(socketUrlOf('https://api.example.com', 'https://app.example.com/')).toBe('wss://api.example.com/realtime/socket');
+  // In Node, a relative one can't be resolved.
+  expect(() => socketUrlOf('/api')).toThrow(/absolute backendUrl is required/);
+});
+
 /** An event name of this test only: room:lobby is shared by the tests running in parallel. */
 const unique = (name: string) => `${name}-${randomUUID().slice(0, 8)}`;
 
