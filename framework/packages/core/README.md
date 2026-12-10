@@ -5,8 +5,6 @@ What every [Unobase](https://github.com/gridatek/unobase) backend needs: setting
 The pieces' routes run on the web's standard `Request` and `Response`, so that the backend's own app can be in any of the supported frameworks, through its adapter: `@unobase/hono`, `@unobase/express` or `@unobase/fastify`.
 
 ```ts
-import { resolve } from 'node:path';
-
 import { createBackend } from '@unobase/core';
 import { auth } from '@unobase/auth';
 import { requireUser, serve, unobase } from '@unobase/hono';
@@ -14,7 +12,6 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../config.yaml'), // written by npx unobase backend-config
   pieces: [auth(), rpc()],
 });
 const app = new Hono();

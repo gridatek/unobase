@@ -3,15 +3,12 @@
 Background jobs and schedules of `ub_jobs`, run in SQL or by the project's handlers. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
 
 ```ts
-import { resolve } from 'node:path';
-
 import { createBackend } from '@unobase/core';
 import { serve, unobase } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../config.yaml'), // written by npx unobase backend-config
   pieces: [
     jobs({
       // The project's code handlers, by job kind; SQL handlers are protected.job_<kind>() functions.

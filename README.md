@@ -63,8 +63,6 @@ npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
 
 ```ts
 // backend/src/main.ts
-import { resolve } from 'node:path';
-
 import { auth } from '@unobase/auth';
 import { createBackend } from '@unobase/core';
 import { requireUser, serve, unobase } from '@unobase/hono';
@@ -72,7 +70,6 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../config.yaml'), // written by unobase backend-config
   pieces: [auth(), rpc()],
 });
 const app = new Hono();

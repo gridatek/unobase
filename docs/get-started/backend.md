@@ -20,8 +20,6 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
 2. **Write `src/main.ts`:** the backend, from its `config.yaml` with its pieces, then your framework's app, the adapter first:
 
    ```ts
-   import { resolve } from 'node:path';
-
    import { auth } from '@unobase/auth';
    import { createBackend } from '@unobase/core';
    import { requireUser, serve, unobase } from '@unobase/hono';
@@ -29,7 +27,6 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    import { Hono } from 'hono';
 
    const backend = await createBackend({
-     config: resolve(import.meta.dirname, '../config.yaml'), // its settings, written by unobase backend-config
      pieces: [auth(), rpc()],
    });
    const app = new Hono();
@@ -49,7 +46,7 @@ backend:
   config-dir: ../backend
 ```
 
-`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. The backend reads it with `config: resolve(import.meta.dirname, '../config.yaml')`, filling the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. `createBackend` reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `createBackend({ config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
 - **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
@@ -92,7 +89,6 @@ The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backen
 
 ```ts
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../config.yaml'),
   pieces: [auth(), rpc() /* … */],
 });
 const { db } = backend;
@@ -131,8 +127,6 @@ Because TypeScript runs directly, only syntax that can simply be removed is allo
 The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](../contributing/architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the pieces it uses, and installs only their packages:
 
 ```ts
-import { resolve } from 'node:path';
-
 import { createBackend } from '@unobase/core';
 import { auth } from '@unobase/auth';
 import { requireUser, serve, unobase } from '@unobase/hono';
@@ -141,7 +135,6 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  config: resolve(import.meta.dirname, '../config.yaml'),
   pieces: [auth(), rpc(), jobs({ handlers: { announce: async (job) => console.log(job.payload) } })],
 });
 const app = new Hono();

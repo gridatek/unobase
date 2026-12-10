@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
 import { TEST_SETTINGS } from '@unobase/testing/settings';
@@ -707,4 +709,36 @@ test('admin-frontend: the admin page on its own origin may call the API (CORS); 
         'admin-frontend.url must be an http(s) URL, e.g. https://admin.example.com/admin/, got: admin.example.com',
       ),
   );
+});
+
+test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {
+  // A builder's repository (README.md): one package.json at its root, backend/src/main.ts, createBackend() with no config.
+  const app = mkdtempSync(join(tmpdir(), 'ub-app-'));
+  try {
+    writeFileSync(join(app, 'package.json'), '{ "type": "module" }\n');
+    mkdirSync(join(app, 'backend', 'src'), { recursive: true });
+    const core = pathToFileURL(resolve(import.meta.dirname, '../src/backend.ts')).href;
+    writeFileSync(
+      join(app, 'backend', 'src', 'main.ts'),
+      `import { createBackend } from '${core}';\ntry { await createBackend(); } catch (e) { console.error(String(e)); process.exit(1); }\n`,
+    );
+    // Started from elsewhere: the working directory doesn't matter, the script's place does.
+    const run = () => spawnSync(process.execPath, [join(app, 'backend', 'src', 'main.ts')], { cwd: tmpdir(), encoding: 'utf8' });
+    const file = join(app, 'backend', 'config.yaml');
+
+    // None written yet: says where it looked, and what writes it.
+    const missing = run();
+    assert.equal(missing.status, 1);
+    assert.ok(missing.stderr.includes(`no config.yaml at ${file}`), missing.stderr);
+    assert.match(missing.stderr, /npx unobase backend-config writes it/);
+
+    // That file is the one read; not the one next to the package.json.
+    writeFileSync(join(app, 'config.yaml'), 'other: 1\n');
+    writeFileSync(file, 'not-a-setting: 1\n');
+    const read = run();
+    assert.equal(read.status, 1);
+    assert.match(read.stderr, /not-a-setting: unknown setting/);
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+  }
 });

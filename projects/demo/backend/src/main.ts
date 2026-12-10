@@ -19,9 +19,8 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  // Its settings (docs/get-started/backend.md): the config.yaml unobase backend-config writes from unobase/unobase.yaml,
-  // one environment's (nx serve writes the local one first); ${…} from the environment. Never unobase.yaml itself.
-  config: resolve(import.meta.dirname, '../config.yaml'),
+  // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
+  // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   defaults: {
     // This backend's own endpoints, described in its spec (docs/database/openapi.md, "Custom endpoints").
     'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
