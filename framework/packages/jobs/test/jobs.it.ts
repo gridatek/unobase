@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
-import { type Database, startDatabase } from '@unobase/testing';
+import { type Database, start, startDatabase } from '@unobase/testing';
 
 import { type Db, dbFor } from '../../core/src/db.ts';
-import { type Job, JobWorker, type JobWorkerOptions } from '../../jobs/src/worker.ts';
+import { jobs } from '../src/piece.ts';
+import { type Job, JobWorker, type JobWorkerOptions } from '../src/worker.ts';
 
 let database: Database;
 let db: Db;
@@ -268,4 +269,25 @@ test('jobs.concurrency=0: this instance runs nothing', async () => {
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(ran, false);
   assert.equal((await job(id)).status, 'pending');
+});
+
+test("the builder's handlers go to the piece: jobs({ handlers }), no backend.jobs to reach", async () => {
+  const got: Job[] = [];
+  const server = await start({
+    env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
+    pieces: [jobs({ handlers: { piece_handler: (j) => void got.push(j) } })],
+    handleSignals: false,
+  });
+  try {
+    const id = await enqueue('piece_handler', { n: 1 });
+    await waitFor('the handler', async () => got.length === 1);
+    assert.deepEqual([got[0]!.id, got[0]!.payload], [id, { n: 1 }]);
+    await waitFor('the job done', async () => (await job(id)).status === 'done');
+  } finally {
+    await server.close();
+  }
+});
+
+test('jobs({ handlers }) refuses an invalid kind when the piece is made, before the backend starts', () => {
+  assert.throws(() => jobs({ handlers: { 'Send-Email': () => {} } }), /Invalid job kind: Send-Email/);
 });

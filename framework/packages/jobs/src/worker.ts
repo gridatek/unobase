@@ -4,6 +4,13 @@ import type { Db, TransactionSql } from '@unobase/core';
 export const JOBS_CHANNEL = 'unobase_jobs';
 const KIND = /^[a-z][a-z0-9_]{0,62}$/;
 
+/** Refuses a job kind `ub_jobs.enqueue()` would refuse: lowercase letters, digits and _, starting with a letter. */
+export function checkKind(kind: string): void {
+  if (!KIND.test(kind)) {
+    throw new Error(`Invalid job kind: ${kind} (lowercase letters, digits and _, starting with a letter)`);
+  }
+}
+
 /** A job being run, as a handler gets it (docs/features/jobs.md). */
 export interface Job {
   readonly id: string;
@@ -91,9 +98,7 @@ export class JobWorker {
 
   /** Registers the code handler of a kind of job (it wins over a SQL handler of the same name). Before `start()`. */
   handle(kind: string, handler: JobHandler): this {
-    if (!KIND.test(kind)) {
-      throw new Error(`Invalid job kind: ${kind} (lowercase letters, digits and _, starting with a letter)`);
-    }
+    checkKind(kind);
     if (this.#handlers.has(kind)) {
       throw new Error(`A handler for the job kind ${kind} is already registered`);
     }

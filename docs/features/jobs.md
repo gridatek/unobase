@@ -63,13 +63,23 @@ $$;
 
 **Code**: in the backend, for what SQL can't do (email, HTTP calls, files). A code handler wins over a SQL one of the same name.
 
+Given to the piece, by kind, in the backend's `createBackend` (the demo's: `projects/demo/backend/src/main.ts`):
+
 ```ts
-// projects/demo/backend/src/main.ts, after createBackend()
-backend.jobs!.handle('send_welcome_email', async (job) => {
-  const [user] = await job.db((sql) => sql`SELECT email FROM ...`); // as the job's user, RLS applies
-  await backend.mailer!.send(user.email, ...);
-});
+pieces: [
+  jobs({
+    handlers: {
+      announce_order: async (job) => {
+        const { id } = job.payload as { id: string };
+        const [order] = await job.db((sql) => sql`SELECT total FROM protected.orders WHERE id = ${id}`); // as the job's user, RLS applies
+        await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order) });
+      },
+    },
+  }),
+],
 ```
+
+- A kind is lowercase letters, digits and `_`, starting with a letter: another is refused when the piece is made, before the backend starts. One handler a kind: a kind another piece handles (`send_email`, the email piece's) is refused at startup.
 
 - `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anon` or `system`), `attempt` (from 1), `maxAttempts`.
 - `job.db(work)` runs SQL as the job's identity, in a transaction.
