@@ -66,6 +66,12 @@ A role given on accounts reaches the shop when its next token is made: the user 
 
 - **Fix:** when a role in an app changes, end that user's tokens for the app (like a back-channel logout, but only a refresh), or let the app refresh at once.
 
+### Login attempts are limited per address, not per account
+
+The limits count per browser address (`auth.rate-limit.login`, [login-server.md](../auth/login-server.md#limits-per-address)): an attacker with many addresses can still try one account's password without limit.
+
+- **Fix:** a limit per account too: failed logins counted per email, with a growing wait between attempts.
+
 ### A removed seed breaks existing local databases
 
 Removing a repeatable seed that already ran makes Flyway refuse the database ("applied migration not resolved locally"). Locally: `npx unobase db-reset`.

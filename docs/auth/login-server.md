@@ -144,7 +144,7 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit (`too_many_requests` on the backend's own routes). The backend counts its own routes; Better Auth the requests it answers (the login server's endpoints, and login providers), in the same table (`ub_auth.rate_limits`), so every instance shares the counts. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
+Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit (`too_many_requests` on the backend's own routes). The backend counts its own routes; Better Auth the requests it answers (the login server's endpoints, and login providers), in the same table (`ub_auth.rate_limits`, the backend's keys starting with `unobase:`, each side clearing only its own), so every instance shares the counts. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|

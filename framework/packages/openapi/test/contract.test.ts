@@ -14,7 +14,10 @@ import { parse } from 'yaml';
 const PACKAGES = resolve(import.meta.dirname, '../..');
 const spec = parse(readFileSync(resolve(import.meta.dirname, '../spec/openapi.yaml'), 'utf8')) as {
   paths: Record<string, unknown>;
-  components: { schemas: Record<string, { enum?: string[]; oneOf?: { properties: { type: { const: string } } }[] }> };
+  components: {
+    schemas: Record<string, { enum?: string[]; oneOf?: { properties: { type: { const: string } } }[] }>;
+    responses: Record<string, { description?: string }>;
+  };
 };
 
 /** A source without its comments: an example in a doc comment is no route. */
@@ -58,6 +61,19 @@ test('every route the pieces serve is a path of the spec', () => {
     .map((route) => route.replace(/:([A-Za-z]+)/g, '{}'));
   const paths = new Set(Object.keys(spec.paths).map((path) => path.replace(/\{[^}]+\}/g, '{}')));
   assert.deepEqual(sorted(routes.filter((route) => !paths.has(route))), []);
+});
+
+test("a rate-limited route (limit(c, …), auth.rate-limit.*) lists its 429 too_many_requests", () => {
+  const routes = readFileSync(join(PACKAGES, 'auth', 'src', 'routes.ts'), 'utf8');
+  const limited = all(code(routes), /\.post\(\s*'(\/[^']+)',\s*async \(c\) => \{(?:(?!\.post\()[^])*?await limit\(c, '[a-z]+'\);/g);
+  assert.ok(limited.length >= 8, `the limited routes, read from auth's routes.ts: ${limited.join(', ')}`);
+  const resolveResponse = (r: { $ref?: string; description?: string } | undefined) =>
+    r?.$ref ? spec.components.responses[r.$ref.split('/').pop()!] : r;
+  const missing = limited.filter((route) => {
+    const post = (spec.paths[route] as { post?: { responses: Record<string, { $ref?: string; description?: string }> } }).post;
+    return !resolveResponse(post?.responses['429'])?.description?.includes('too_many_requests');
+  });
+  assert.deepEqual(sorted(missing), []);
 });
 
 test("the HTTP error codes: what the pieces send is ErrorCode's list, no more, no less", () => {
