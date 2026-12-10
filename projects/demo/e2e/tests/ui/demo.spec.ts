@@ -101,7 +101,7 @@ test('the project list updates live when a project is created elsewhere', async 
   await expect(page.getByTestId('projects')).toContainText('No projects yet');
 
   // The same user on another device (the TypeScript client in Node, token mode).
-  const elsewhere = createClient<DemoFunctions>({ baseUrl: baseURL() });
+  const elsewhere = createClient<DemoFunctions>({ backendUrl: baseURL() });
   await elsewhere.auth.login(email, PASSWORD);
   await elsewhere.rpc('create_project', { project_name: 'Made elsewhere' });
 
