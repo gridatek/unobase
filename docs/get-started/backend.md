@@ -140,11 +140,13 @@ import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
-const backend = await createBackend({ config: resolve(import.meta.dirname, '../config.yaml'), pieces: [auth(), rpc(), jobs()] });
+const backend = await createBackend({
+  config: resolve(import.meta.dirname, '../config.yaml'),
+  pieces: [auth(), rpc(), jobs({ handlers: { announce: async (job) => console.log(job.payload) } })],
+});
 const app = new Hono();
 app.use(unobase(backend));
 app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-backend.jobs!.handle('announce', async (job) => console.log(job.payload));
 await serve(app, backend);
 ```
 

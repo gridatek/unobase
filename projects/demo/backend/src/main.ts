@@ -27,7 +27,26 @@ const backend = await createBackend({
     'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
-  pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
+  pieces: [
+    auth(),
+    rpc(),
+    storage(),
+    realtime(),
+    jobs({
+      handlers: {
+        // A code handler (docs/features/jobs.md): enqueued when a project is created
+        // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
+        announce_project: async (job) => {
+          const { id } = job.payload as { id: string };
+          const [project] = await job.db((sql) => sql`SELECT name FROM protected.projects WHERE id = ${id}`);
+          if (project) console.log(`Demo: project "${project.name}" created`);
+        },
+      },
+    }),
+    email(),
+    openapi(),
+    admin(),
+  ],
 });
 const { db } = backend;
 
@@ -56,15 +75,6 @@ app.post('/rpc/hello', async (c) => {
   if (typeof name !== 'string') throw ApiError.badRequest('invalid_input', 'name must be a string');
   c.header('X-Demo-Implementation', 'node');
   return c.json(`Hello, ${name}!`);
-});
-
-// A code handler (docs/features/jobs.md): enqueued when a project is created
-// (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
-// The worker is there: the jobs piece is in the list.
-backend.jobs!.handle('announce_project', async (job) => {
-  const { id } = job.payload as { id: string };
-  const [project] = await job.db((sql) => sql`SELECT name FROM protected.projects WHERE id = ${id}`);
-  if (project) console.log(`Demo: project "${project.name}" created`);
 });
 
 // Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.

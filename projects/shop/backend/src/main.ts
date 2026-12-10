@@ -35,6 +35,6 @@ const backend = await createBackend({
 const app = new Hono();
 app.use(unobase(backend));
 
-// Job handlers (docs/features/jobs.md): backend.jobs!.handle('kind', async (job) => { … });
+// Job handlers (docs/features/jobs.md), given to the piece above: jobs({ handlers: { kind: async (job) => { … } } }).
 
 await serve(app, backend);

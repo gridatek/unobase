@@ -36,6 +36,6 @@ app.use(unobase(backend));
 // After it: the framework's routes read their own bodies.
 app.use(express.json());
 
-// Job handlers (docs/features/jobs.md): backend.jobs!.handle('kind', async (job) => { … });
+// Job handlers (docs/features/jobs.md), given to the piece above: jobs({ handlers: { kind: async (job) => { … } } }).
 
 await serve(app, backend);
