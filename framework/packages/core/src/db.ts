@@ -86,14 +86,18 @@ function pgYears(text: string): string {
 /** A Temporal date or time, or a Date, as a parameter: its ISO text, which PostgreSQL reads. */
 const isoText = (value: unknown): string => pgYears(value instanceof Date ? value.toISOString() : String(value));
 
-/** Parses with Temporal; a value past its range (years beyond ±271821) says so, with what to do. */
+/** Parses with Temporal; a value past its range (years beyond ±271821) says so, any other its reason. */
 function temporal<T>(from: (text: string) => T): (text: string) => T {
   return (text) => {
     const iso = isoYears(text);
     try {
       return from(iso);
-    } catch {
-      throw new RangeError(`${text}: past Temporal's range. Cast it to text in SQL`);
+    } catch (error) {
+      const year = /^[+-]?(\d+)-/.exec(iso);
+      if (year && Number(year[1]) > 271_820) {
+        throw new RangeError(`${text}: past Temporal's range. Cast it to text in SQL`);
+      }
+      throw new RangeError(`${text}: Temporal can't read it (${(error as Error).message})`);
     }
   };
 }
@@ -132,8 +136,11 @@ export const TYPES = {
   bigint: { to: 20, from: [20], serialize: (value: unknown) => String(value), parse: safeNumber },
 };
 
-/** postgres.js' options for these values: every pool of the project's database (and the tests') takes them. */
-export const TYPE_OPTIONS = { types: TYPES, connection: { IntervalStyle: 'iso_8601' } };
+/**
+ * postgres.js' options for these values: every pool of the project's database (and the tests') takes them. The
+ * connection asks for ISO text, whatever the database's or role's DateStyle and IntervalStyle.
+ */
+export const TYPE_OPTIONS = { types: TYPES, connection: { DateStyle: 'ISO, MDY', IntervalStyle: 'iso_8601' } };
 
 /** postgres.js' options for the project's database: the connection, the pool's size, and how many connections. */
 function connection(config: UnobaseConfig['db']) {

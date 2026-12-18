@@ -118,3 +118,32 @@ test('years before 1 and past 9999, read and sent; infinity is an error that say
   const [after] = await db.sql`SELECT date '2026-12-18' AS day`;
   assert.equal(after!.day.toString(), '2026-12-18');
 });
+
+test("the database's own DateStyle changes nothing: the pool asks for ISO", async () => {
+  const name = loadConfig(database.env()).db.name;
+  await database.owner.unsafe(`ALTER DATABASE "${name}" SET datestyle = 'German, DMY'`);
+  const german = createDb(loadConfig(database.env()).db);
+  try {
+    const [row] = await german.sql`SELECT date '2026-12-18' AS day, timestamptz '2026-12-18 14:32:40+00' AS at`;
+    assert.equal(row!.day.toString(), '2026-12-18');
+    assert.equal(row!.at.toString(), '2026-12-18T14:32:40Z');
+  } finally {
+    await german.close();
+    await database.owner.unsafe(`ALTER DATABASE "${name}" RESET datestyle`);
+  }
+});
+
+test("a text Temporal can't read: the error gives Temporal's reason, not a range", async () => {
+  // Past Temporal's range: said so. A text it can't read (a session that changed DateStyle): its reason.
+  await assert.rejects(
+    db.sql`SELECT CAST('5874897-12-31' AS date) AS far`,
+    /5874897-12-31: past Temporal's range\. Cast it to text in SQL/,
+  );
+  await assert.rejects(
+    db.asSystem(async (sql) => {
+      await sql`SET LOCAL datestyle = 'SQL, DMY'`;
+      return sql`SELECT date '2026-12-18' AS day`;
+    }),
+    (error: Error) => /18\/12\/2026: Temporal can't read it \(/.test(error.message) && !/range/.test(error.message),
+  );
+});
