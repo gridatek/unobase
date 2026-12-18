@@ -15,7 +15,7 @@ import {
   placeholders,
 } from '@unobase/core/settings';
 
-import { adminConfig, apiTypesConfig, apiTypesConfigPath, dbTypesConfig, dbTypesConfigPath } from './backend-config.ts';
+import { adminConfig, typesConfig, typesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
@@ -283,7 +283,7 @@ export function configReport(project: Project, name = 'local', format = 'text'):
   return lines.join('\n') + '\n';
 }
 
-export interface ApiTypesOptions {
+export interface TypesOptions {
   out?: string;
   name?: string;
   endpoints?: string;
@@ -292,49 +292,47 @@ export interface ApiTypesOptions {
 }
 
 /**
- * `unobase api-types`: the TypeScript types of the project's SQL functions, from its local database, and of its own
- * endpoints (the backend's openapi.yaml), for the client (docs/database/openapi.md). Settings: flags, else unobase.yaml's api-types.
+ * `unobase types`: the project's TypeScript types, the same for its frontend and its backend (docs/database/types.md),
+ * from its local database and its backend's openapi.yaml. Settings: flags, else unobase.yaml's types.
  */
-export function apiTypes(project: Project, options: ApiTypesOptions): void {
-  const { args, cwd, env } = apiTypesCommand(project, options);
-  apiTypesConfig(project);
+export function types(project: Project, options: TypesOptions): void {
+  const { args, cwd, env } = typesCommand(project, options);
+  typesConfig(project);
   const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
   if (result.status !== 0) {
-    throw new CliError(`unobase api-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
+    throw new CliError(`unobase types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
   }
 }
 
 /**
- * What `unobase api-types` runs: the script, its arguments, its folder and its variables. Every path, the flags' and
+ * What `unobase types` runs: the script, its arguments, its folder and its variables. Every path, the flags' and
  * unobase.yaml's, is from the Unobase folder, where the command runs (and unobase.yaml is).
  */
-export function apiTypesCommand(
-  project: Project,
-  options: ApiTypesOptions,
-): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
-  const settings = project.config.apiTypes ?? {};
-  const out = options.out ?? settings.out;
+export function typesCommand(project: Project, options: TypesOptions): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
+  const settings = project.config.types ?? {};
+  const outs = options.out ? [options.out] : (settings.out ?? []);
   const name = options.name ?? settings.name;
   const endpoints = options.endpoints ?? settings.endpoints;
   const spec = options.spec ?? settings.spec;
   if (endpoints && !spec) {
     throw new CliError(
-      `--endpoints needs the backend's spec: --spec <openapi.yaml>, or api-types.spec in ${inFolder(project, project.config.file)}`,
+      `--endpoints needs the backend's spec: --spec <openapi.yaml>, or types.spec in ${inFolder(project, project.config.file)}`,
     );
   }
-  if (!out || !name) {
+  if (outs.length === 0 || !name) {
     throw new CliError(
       'Where should the types go? Pass --out <file.ts> --name <TypeName> (and --endpoints <TypeName> --spec <openapi.yaml> for ' +
-        `your backend's endpoints), or set them in ${inFolder(project, project.config.file)}: api-types: { out, name, endpoints, spec }`,
+        `your backend's endpoints), or set them in ${inFolder(project, project.config.file)}: types: { out, name, endpoints, spec }`,
     );
   }
   // The TypeScript source in this repository, the compiled script in the npm package (Node runs no .ts from node_modules).
   const openapi = installedPackage('openapi');
-  const source = join(openapi, 'src', 'cli', 'api-types.ts');
-  const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'api-types.js');
-  // --out as written: the script reads it from its folder, the Unobase folder, and shows it so.
-  // Its settings, as a backend's: the config.yaml apiTypes writes, the local ones (its database).
-  const args = [script, '--config', apiTypesConfigPath(project), '--out', out, '--name', name, '--command', 'unobase api-types'];
+  const source = join(openapi, 'src', 'cli', 'types.ts');
+  const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'types.js');
+  // Each --out as written: the script reads it from its folder, the Unobase folder, and shows it so.
+  // Its settings, as a backend's: the config.yaml types writes, the local ones (its database).
+  const args = [script, '--config', typesConfigPath(project), ...outs.flatMap((out) => ['--out', out])];
+  args.push('--name', name, '--command', 'unobase types');
   if (endpoints) args.push('--endpoints', endpoints);
   // Your backend's spec, for its endpoints' types.
   if (spec) args.push('--spec', resolve(project.unobase, spec));
@@ -345,40 +343,6 @@ export function apiTypesCommand(
     // ${…} from this machine's variables, as a backend's.
     env: process.env,
   };
-}
-
-export interface DbTypesOptions {
-  out?: string;
-  check?: boolean;
-}
-
-/**
- * `unobase db-types`: the backend's TypeScript types of the project's tables, views, composite types and enums, from its
- * local database (docs/get-started/backend.md). Settings: the flag, else unobase.yaml's db-types.
- */
-export function dbTypes(project: Project, options: DbTypesOptions): void {
-  const { args, cwd, env } = dbTypesCommand(project, options);
-  dbTypesConfig(project);
-  const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
-  if (result.status !== 0) {
-    throw new CliError(`unobase db-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
-  }
-}
-
-/** What `unobase db-types` runs: the script, its arguments (paths from the Unobase folder), its folder and variables. */
-export function dbTypesCommand(project: Project, options: DbTypesOptions): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
-  const out = options.out ?? project.config.dbTypes?.out;
-  if (!out) {
-    throw new CliError(
-      `Where should the types go? Pass --out <file.ts>, or set it in ${inFolder(project, project.config.file)}: db-types: { out }`,
-    );
-  }
-  const openapi = installedPackage('openapi');
-  const source = join(openapi, 'src', 'cli', 'db-types.ts');
-  const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'db-types.js');
-  const args = [script, '--config', dbTypesConfigPath(project), '--out', out, '--command', 'unobase db-types'];
-  if (options.check) args.push('--check');
-  return { args, cwd: project.unobase, env: process.env };
 }
 
 /** What a backend started here gets: dev mode on. It reads its settings from the project's files itself. */

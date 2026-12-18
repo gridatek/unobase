@@ -5,7 +5,7 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.lib.tsbuildinfo",
     "emitDeclarationOnly": false,
-    "lib": ["es2022", "dom"],
+    "lib": ["es2022", "dom", "esnext.temporal"],
     "types": []
   },
   "include": ["src/**/*.ts"]

@@ -1,6 +1,6 @@
 # CLI
 
-> Status: built and published on npm — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `api-types`, `down`, `db-reset`), writing the apps' settings (`backend-config`, `frontend-config`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither ([Publishing](#publishing)).
+> Status: built and published on npm — a project's `unobase/` folder (`init`, in your repository or inside this one), running its services (`up`, `migrate`, `admin`, `types`, `down`, `db-reset`), writing the apps' settings (`backend-config`, `frontend-config`), creating SQL files (`new …`), the Nx plugin (`@unobase/nx`, [Nx](#nx)) and Turborepo's tasks ([Turborepo](#turborepo)). Your backend and frontend are yours: the CLI generates neither ([Publishing](#publishing)).
 
 See also: [development-and-testing.md](../contributing/development-and-testing.md) · [migrations.md](../database/migrations.md) · [database-structure.md](../database/database-structure.md)
 
@@ -33,7 +33,7 @@ What `unobase/` gets:
 |---|---|
 | `unobase.yaml`, `unobase-local.yaml` | `unobase.yaml`: the project's name and the app's settings, every environment's, with the secrets a deployment provides as `${NAME}`, to fill in ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). `unobase-local.yaml`: what differs on this machine, its **ports**, the first free ones (`--base-port <port>` to choose their block, e.g. 10700; edit them later, [configuration.md](configuration.md#ports)), its own database accounts and bucket, `frontend.url` and `backend.url` at the block's frontend port (`…00`: the frontend forwards the API paths), and the admin's address (`admin-backend`, `…08`) |
 | `db/` | Only the project's SQL, empty to start: `migrations/` (its first migration is `V1`), `functions/`, `policies/` and `seeds/` (`shared/`, `local/`, `staging/`: seeds never run in production). The framework's SQL (auth, storage, realtime, jobs, email) is not copied: it comes with `@unobase/core` and is applied first ([migrations.md](../database/migrations.md#the-frameworks-sql)). Nor are its hooks, such as `protected.realtime_authorize` (who may join which realtime channel): you write one when you need it ([realtime.md](../features/realtime.md#channels)) |
-| `.gitignore` | `data/`: what this machine writes there stays out of Git, the uploaded files (`data/storage`) and the `config.yaml` that `unobase admin` and `unobase api-types` write (`data/admin`, `data/api-types`) |
+| `.gitignore` | `data/`: what this machine writes there stays out of Git, the uploaded files (`data/storage`) and the `config.yaml` that `unobase admin` and `unobase types` write (`data/admin`, `data/types`) |
 
 - **The folder is yours to make:** `unobase init` makes none; it writes `unobase.yaml`, `unobase-local.yaml`, `.gitignore` and `db/` in the folder it runs in, which must be empty (hidden files aside, such as `.gitkeep`). That folder is the Unobase folder, any name (`unobase/`, `database/`…), its parent the project folder: `npx unobase init` in `apps/shop/unobase/` (`mkdir -p apps/shop/unobase`, then `cd apps/shop/unobase`) makes the project `apps/shop`. Refused: `unobase init <folder>` (make the folder, then run it there), a folder with files, `node_modules` or a name starting with a dot, a project folder that has a `unobase.yaml` already in another folder (one per project). Your backend reads the `config.yaml` that `unobase backend-config` writes from it.
 - **The project's name:** `--name <name>`, else your `package.json`'s (without its scope), else the folder's; 2 to 32 lowercase letters, digits and dashes. It names the local database, accounts and bucket.
@@ -51,8 +51,7 @@ Tested as builders get it by [unobase-tests](https://github.com/gridatek/unobase
 | `unobase up` | Starts the development services (every service without a profile: PostgreSQL, RustFS, Mailpit), then runs the migrations |
 | `unobase migrate [--flyway]` | Applies the framework's SQL, then `unobase/db/`, to the database (Flyway, [migrations.md](../database/migrations.md)); run it after changing a SQL file. `--flyway`: with the Flyway command line on the `PATH` instead of Docker ([without Docker](../database/migrations.md#without-docker-unobase-migrate---flyway)) |
 | `unobase admin` | `up`, then the framework's admin on the project's database, with dev mode on: the admin backend and the admin frontend, at the local `admin-backend.url` (`/admin/`) ([admin.md](../features/admin.md)). `@unobase/admin-backend`: the project's if installed, else the one of the CLI's version, through `npx` |
-| `unobase db-types [--check]` | Writes your backend's TypeScript types of the project's tables, views, composite types and enums, from the local database, to `unobase.yaml`'s `db-types.out` (or `--out <file>`), as postgres.js returns them ([backend.md](backend.md#typed-queries-db-types)); `--check` fails if the file is not up to date (CI) |
-| `unobase api-types [--check]` | Writes the TypeScript types of the SQL functions, from the local database, and of your backend's endpoints, from its `openapi.yaml` (`--endpoints <Type> --spec <file>`) ([openapi.md](../database/openapi.md#typescript-types-for-the-client)); `--check` fails if the file is not up to date (CI) |
+| `unobase types [--check]` | Writes the project's TypeScript types, the same for the frontend and the backend: its tables, views, composite types and enums and its SQL functions, from the local database, its backend's endpoints, from its `openapi.yaml` (`--endpoints <Type> --spec <file>`), and the values map for the client, to `unobase.yaml`'s `types.out` (one file, or a list of copies; or `--out <file>`, repeated) ([types.md](../database/types.md)); `--check` fails if a file is not up to date (CI) |
 | `unobase config [--env <name>] [--format text\|json]` | Shows an environment's settings as the backend reads them (`local` by default), and the variables its deployment provides; refuses when something it requires is missing ([configuration.md](configuration.md#who-reads-it)) |
 | `unobase backend-config [--env <name>] [--admin]` | Writes the backend's `config.yaml` in the environment's `backend.config-dir`, from the Unobase folder (default `local`): its settings as `unobase.yaml` and the environment's file write them, `${…}` kept (the backend fills them in at startup: no secret in the file), this machine's services left out. The backend reads it, and nothing else: `createBackend` finds it one folder above its main script (`backend/config.yaml` for `backend/src/main.ts`; a `config-dir` elsewhere: `createBackend({ config })` names it); run it before starting the backend, and again after changing `unobase.yaml` ([backend.md](backend.md#its-settings-configyaml)); start it with `UB_ENV` and `UB_DEV_MODE` as always. As for the frontend, give production its own `config-dir` (`unobase-production.yaml`), so `--env production` doesn't overwrite the local file. `--admin`: the admin backend's, at `admin-backend`'s address, in `admin-backend.config-dir`, else `data/admin/` ([admin.md](../features/admin.md)) |
 | `unobase frontend-config [--env <name>] [--admin]` | Writes the frontend's `config.json` ([client.md](client.md#runtime-configuration-configjson)) in the environment's `frontend.config-dir`, from the Unobase folder (default `local`): `backendUrl` from `backend.url`, `storageUrl` from `storage.public-url`, `authClientId` from `frontend.auth-client-id` (external mode, a frontend with its own client at the login server; empty: the backend's, from `GET /auth/config`); `devMode` from `UB_DEV_MODE` (where it runs), never a secret. Another environment's `${…}` come from the variables: only these values'. `config-dir` in `unobase.yaml` is every environment's: give production its own in `unobase-production.yaml` (e.g. `config-dir: ../frontend/dist/browser`, the build), so `--env production` doesn't overwrite the local `config.json`. `--admin`: the admin page's, when hosted on its own, in `admin-frontend.config-dir` ([admin.md](../features/admin.md)) |
@@ -93,8 +92,7 @@ A project has one Unobase folder: one with a `unobase.yaml` already, whatever it
 | `admin` | `unobase admin` (continuous) |
 | `config` | `unobase config` |
 | `backend-config` | `unobase backend-config`. A backend's `serve` and `dev` can run it first: `"dependsOn": ["shop-unobase:backend-config"]` (this repository's example projects do) |
-| `api-types`, `api-types-check` | `unobase api-types`, `--check`: only when `unobase.yaml` has `api-types` with `out` and `name` |
-| `db-types`, `db-types-check` | `unobase db-types`, `--check`: only when `unobase.yaml` has `db-types.out` |
+| `types`, `types-check` | `unobase types`, `--check`: only when `unobase.yaml` has `types` with `out` and `name` |
 | `frontend-config` | `unobase frontend-config`: only when `unobase.yaml` has `frontend.config-dir`. A frontend's `serve` and `build` can run it first: `"dependsOn": ["^build", "shop-unobase:frontend-config"]` (this repository's example projects do; `^build` keeps Nx's default) |
 | `admin-backend-config` | `unobase backend-config --admin`: only when `unobase.yaml` has `admin-backend.config-dir` (an admin backend of the project's own, [admin.md](../features/admin.md)) |
 | `admin-frontend-config` | `unobase frontend-config --admin`: only when `unobase.yaml` has `admin-frontend.config-dir` (the admin page hosted on its own) |
@@ -161,11 +159,11 @@ Each command creates a file with the next number ([database-structure.md](../dat
 
 ## The commands' own settings
 
-In `unobase.yaml` too, so that they run without flags ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). With Nx, a target's flags do the same (the examples' frontends: `unobase api-types --out ../frontend/src/app/api-types.ts --name DemoFunctions`).
+In `unobase.yaml` too, so that they run without flags ([configuration.md](configuration.md#the-projects-configuration-unobaseyaml)). With Nx, a target's flags do the same (the examples' frontends: `unobase types --out ../frontend/src/app/types.ts --name ShopFunctions`).
 
 ```yaml
-api-types:
-  out: ../frontend/src/app/api-types.ts
+types:
+  out: ../shared/types.ts         # or a list: [../frontend/src/app/types.ts, ../backend/src/types.ts]
   name: AppFunctions
   endpoints: AppEndpoints
   spec: ../backend/openapi.yaml
@@ -173,9 +171,8 @@ api-types:
 
 | Key | Used by |
 |---|---|
-| `api-types.out`, `api-types.name` | `api-types`: the file to write, and the name of the function map. Flags `--out` and `--name` win |
-| `db-types.out` | `db-types`: the file to write, your backend's (flag `--out`) |
-| `api-types.endpoints`, `api-types.spec` | `api-types`: the name of the endpoint map, and the spec it comes from, your backend's `openapi.yaml` (flags `--endpoints`, `--spec`) |
+| `types.out`, `types.name` | `types`: the file to write, or a list of files with the same content (a standalone frontend and backend each get a copy), and the name of the function map. Flags `--out` (repeated) and `--name` win |
+| `types.endpoints`, `types.spec` | `types`: the name of the endpoint map, and the spec it comes from, your backend's `openapi.yaml` (flags `--endpoints`, `--spec`) |
 
 Their paths are from the Unobase folder, where the command runs and `unobase.yaml` is (`../frontend/…` for the project's `frontend/`), the flags' too.
 
@@ -192,7 +189,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
-| `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`api-types`) |
+| `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`types`) |
 | `@unobase/nx` | The Nx plugin ([Nx](#nx)), compiled, and its generators, `init` and `project` (`generators.json`, pointing at `dist/`); `nx`, `@nx/devkit` and `yaml` are peer dependencies |
 
 ```bash

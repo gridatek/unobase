@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createClient, type RealtimeEvent, UnobaseClient, UnobaseError } from '@unobase/client';
-import type { DemoFunctions } from '../../../frontend/src/app/api-types';
+import type { DemoFunctions } from '../../../shared/types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**

@@ -127,28 +127,18 @@ await serve(app, backend);
 - `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
-### Typed queries: `db-types`
+### Typed queries: `types`
 
-Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase db-types` writes their TypeScript types, from the local database, for them:
-
-```yaml
-# unobase.yaml
-db-types:
-  out: ../backend/src/db-types.ts
-```
+Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
 
 ```ts
-import type { Projects } from './db-types.ts';
+import type { Project } from '../../shared/types.ts';
 
-const [project] = await db.asUser(user.id, (sql) => sql<Pick<Projects, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+const [project] = await db.asUser(user.id, (sql) => sql<Pick<Project, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
 ```
 
-- **Every table, view, composite type and enum** of the project's schemas, used by a function or not; not the framework's (`ub_`), nor Flyway's history.
-- **As core's pool gives them** ([Values in JavaScript](../database/types.md)): dates and times are Temporal values (`created_at: Temporal.Instant`), `bigint` a `number`, `numeric` a `string`; a column without `NOT NULL` is `| null`; the columns keep their SQL names (`created_at`).
-- **A view's columns are all `| null`:** PostgreSQL marks none `NOT NULL`. Say which never are with the `@not-null` hint ([openapi.md](../database/openapi.md)): `COMMENT ON VIEW protected.totals IS E'Totals.\n@not-null day, amount';`. A partitioned table gives one type, its partitions none.
-- **Named as written** (`protected.projects` → `Projects`, the type `profile` → `Profile`), not made singular: a name is unique in its schema, so a table and a type of the same root never clash. An enum is a named union, like in the API types. The same name in two schemas gets each its schema in front: a view `public.projects` over `protected.projects` turns `Projects` into `ProtectedProjects` and `PublicProjects`, and the compiler (and `--check`) shows where it was used.
-- **The backend's, not the frontend's:** the frontend uses the API's types (`unobase api-types`, [openapi.md](../database/openapi.md#typescript-types-for-the-client)), what the functions take and return. `db-types` is what the database holds.
-- **Kept up to date:** run it again after `unobase migrate`; `unobase db-types --check` fails when the file is out of date (CI does it for the demo). With Nx: `<project>-unobase:db-types` and `db-types-check`.
+- **Every table, view, composite type and enum**, named in the singular, as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
+- **Kept up to date:** run it again after `unobase migrate`; `unobase types --check` fails when a file is out of date (CI). With Nx: `<project>-unobase:types` and `types-check`.
 
 ## Technology
 

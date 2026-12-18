@@ -3,5 +3,21 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "library",
   "sourceRoot": "framework/packages/client/src",
-  "tags": ["scope:framework", "type:client"]
+  "tags": [
+    "scope:framework",
+    "type:client"
+  ],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default"
+      ],
+      "options": {
+        "command": "node --test \"test/**/*.test.ts\"",
+        "cwd": "framework/packages/client"
+      }
+    }
+  }
 }

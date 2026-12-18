@@ -40,13 +40,13 @@ A refused Bearer token is a **401** on every path but `/auth/*`, and the client 
 
 A function with OUT arguments isn't exposed at `/rpc` (a single OUT argument returns a bare value, several a record).
 
-- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase api-types`), or a row type. accounts' admin functions use `RETURNS TABLE`.
+- **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase types`), or a row type. accounts' admin functions use `RETURNS TABLE`.
 
 ### Type hints are promises
 
-PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase api-types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them.
+PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's, the helpdesk's and accounts' types use them.
 
-- **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase api-types`, would.
+- **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase types`, would.
 
 ### Seeds can't read settings
 

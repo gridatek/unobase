@@ -15,8 +15,6 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { CODE_KEYS } from '@unobase/core/settings';
-import { databaseTypes } from '../src/routes.ts';
-import { generateDbTypes } from '../src/types.ts';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
 
@@ -68,7 +66,7 @@ before(async () => {
     CREATE FUNCTION public.mood_of(m protected.spec_mood) RETURNS protected.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
     CREATE TYPE protected.spec_nothing AS ENUM ();
     CREATE FUNCTION public.nothing_of() RETURNS protected.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::protected.spec_nothing $$;`);
-  // numeric, in a function (the public document) and a partitioned table (db-types: one interface, not one a partition).
+  // numeric, in a function (the public document) and a partitioned table (unobase types: one interface, not one a partition).
   await db.owner.unsafe(`
     CREATE FUNCTION public.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
     CREATE TABLE protected.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint, local timestamp,
@@ -265,30 +263,7 @@ test('an enum: a named schema, with its values in order and its comment, referre
   assert.deepEqual(doc.components.schemas['protected.spec_nothing'], { type: 'string', enum: [] });
 });
 
-test("db-types: every table, view, composite type and enum of the project's schemas; none of the framework's", async () => {
-  const source = generateDbTypes(await databaseTypes(db.owner), { command: 'unobase db-types' });
-  // Named as written (a table's name is unique in its schema): the demo's table profiles and its type profile, apart.
-  assert.match(source, /export interface Projects \{\n  id: string;/);
-  // As core's pool gives them (docs/database/types.md): a timestamptz is a Temporal.Instant.
-  assert.match(source, /export interface Projects \{[^}]*\n  created_at: Temporal\.Instant;/);
-  assert.match(source, /export interface Profiles \{/);
-  assert.match(source, /export interface Profile \{/);
-  assert.match(source, /export interface Hinted \{/);
-  assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
-  // Not the framework's (ub_ schemas), nor Flyway's history table.
-  assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
-  assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
-  // A partitioned table: one interface, its partitions none. Its values as core's pool gives them.
-  assert.match(
-    source,
-    /export interface SpecEvents \{\n  at: Temporal\.PlainDate;\n  amount: string;\n  big: number \| null;\n  local: Temporal\.PlainDateTime \| null;\n  clock: Temporal\.PlainTime \| null;\n  span: Temporal\.Duration \| null;\n\}/,
-  );
-  assert.doesNotMatch(source, /SpecEvents2026/);
-  // A view: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
-  assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotals \{\n  at: Temporal\.PlainDate;\n  amount: string \| null;\n\}/);
-});
-
-test("the public document's formats are all known to a strict Ajv with ajv-formats: numeric's is db-types' only", async () => {
+test("the public document's formats are all known to a strict Ajv with ajv-formats: numeric's is unobase types' only", async () => {
   const doc = await document();
   const ajv = new Ajv2020();
   addFormats(ajv);
@@ -450,12 +425,13 @@ test('a project spec that breaks a rule stops the backend from starting', async 
   }
 });
 
-test('unobase api-types writes its file, making a folder that is not there yet (the frontend not made yet)', () => {
+test("unobase types: the same file in each --out (folders made); every table, view, type and enum of the project's schemas, none of the framework's", () => {
   const folder = mkdtempSync(join(tmpdir(), 'unobase-api-'));
   try {
-    const out = join(folder, 'frontend', 'src', 'app', 'api-types.ts');
-    const script = fileURLToPath(new URL('../src/cli/api-types.ts', import.meta.url));
-    // Its settings as a backend's: a config.yaml (unobase api-types writes one), by key, nested as in unobase.yaml.
+    const out = join(folder, 'frontend', 'src', 'app', 'types.ts');
+    const backend = join(folder, 'backend', 'src', 'types.ts');
+    const script = fileURLToPath(new URL('../src/cli/types.ts', import.meta.url));
+    // Its settings as a backend's: a config.yaml (unobase types writes one), by key, nested as in unobase.yaml.
     const settings: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(db.env())) {
       if (CODE_KEYS.includes(key)) continue;
@@ -468,11 +444,34 @@ test('unobase api-types writes its file, making a folder that is not there yet (
     writeFileSync(config, stringify(settings));
     const result = spawnSync(
       process.execPath,
-      [script, '--config', config, '--out', out, '--name', 'Functions', '--spec', DEMO_SPEC],
+      [script, '--config', config, '--out', out, '--out', backend, '--name', 'Functions', '--spec', DEMO_SPEC],
       { encoding: 'utf8' },
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(readFileSync(out, 'utf8'), /export (interface|type) Functions/);
+    const source = readFileSync(out, 'utf8');
+    assert.equal(readFileSync(backend, 'utf8'), source, 'the same file in each');
+    assert.match(source, /export interface Functions \{/);
+    // Singular names: the demo's table profiles is Profile, its type profile_view ProfileView.
+    assert.match(source, /export interface Project \{\n  id: string;/);
+    // As core's pool and the client give them (docs/database/types.md): a timestamptz is a Temporal.Instant.
+    assert.match(source, /export interface Project \{[^}]*\n  created_at: Temporal\.Instant;/);
+    assert.match(source, /export interface Profile \{/);
+    assert.match(source, /export interface ProfileView \{/);
+    assert.match(source, /export interface Hinted \{/);
+    assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
+    // Not the framework's (ub_ schemas), nor Flyway's history table.
+    assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
+    assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
+    // A partitioned table: one interface, its partitions none.
+    assert.match(
+      source,
+      /export interface SpecEvent \{\n  at: Temporal\.PlainDate;\n  amount: string;\n  big: number \| null;\n  local: Temporal\.PlainDateTime \| null;\n  clock: Temporal\.PlainTime \| null;\n  span: Temporal\.Duration \| null;\n\}/,
+    );
+    assert.doesNotMatch(source, /SpecEvent2026/);
+    // A view: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
+    assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotal \{\n  at: Temporal\.PlainDate;\n  amount: string \| null;\n\}/);
+    // The values map: the client reads list_my_projects' dates as Temporal values.
+    assert.match(source, /export const values = \{\n  functions: \{\n[^]*\n    list_my_projects: \[\{ created_at: 'instant' \}\],\n/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

@@ -4,7 +4,7 @@ For a first project, start with the [README](../README.md): what Unobase is, and
 
 ## Get started
 
-- [CLI](get-started/cli.md) — a project's `unobase/` folder (`npx unobase init` in it, made first), the commands run in it, its services (up, migrate, admin, api-types), SQL files with the next number, the Nx plugin (`@unobase/nx`) and Turborepo's tasks
+- [CLI](get-started/cli.md) — a project's `unobase/` folder (`npx unobase init` in it, made first), the commands run in it, its services (up, migrate, admin, types), SQL files with the next number, the Nx plugin (`@unobase/nx`) and Turborepo's tasks
 - [Configuration](get-started/configuration.md) — `unobase.yaml`, environments, secrets, ports
 - [Backend](get-started/backend.md) — yours, in your stack: the packages in Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
 - [TypeScript client](get-started/client.md) — `@unobase/client`: auth, typed SQL functions, storage
@@ -13,8 +13,8 @@ For a first project, start with the [README](../README.md): what Unobase is, and
 
 - [Database structure](database/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Migrations](database/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's
-- [Values in JavaScript](database/types.md) — Temporal for dates and times, `bigint` a number, `numeric` a string
-- [OpenAPI](database/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI in dev mode, and TypeScript types generated from the database (`unobase api-types`)
+- [Types](database/types.md) — one set of TypeScript types for the frontend and the backend, generated from the database (`unobase types`): Temporal for dates and times, `bigint` a number, `numeric` a string
+- [OpenAPI](database/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI in dev mode, and TypeScript types generated from the database (`unobase types`)
 
 ## Authentication
 

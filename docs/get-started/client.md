@@ -109,11 +109,21 @@ const projects = await client.rpc('list_my_projects'); // Project[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
 ```
 
-In a Unobase project the map is **generated from the database**, with the row types: `unobase api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](../database/openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
+In a Unobase project the map is **generated from the database**, with the row types and a `values` map: `unobase types` writes the project's `types.ts`, shared with the backend, and CI checks it is up to date (see [types.md](../database/types.md)). Outside a project, write it by hand.
+
+**Dates, `bigint`, `numeric`:** pass the generated `values` map, and the results are what the types say: dates and times are Temporal values, `bigint` a `number` (an error past 2^53), `numeric` its exact text.
+
+```ts
+import { type DemoFunctions, values } from './types';
+const client = createClient<DemoFunctions>({ values });
+const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
+```
+
+Without it, they stay what JSON gives (ISO strings, numbers). The client's own results are read so without it: a file's `createdAt`, a passkey's `createdAt` and `lastUsedAt`, a consent's `allowedAt` and a login method's `createdAt` are `Temporal.Instant`. Your TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
 
 ## Typed custom endpoints
 
-A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
+A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `types` command:
 
 ```ts
 const client = createClient<DemoFunctions, DemoEndpoints>();

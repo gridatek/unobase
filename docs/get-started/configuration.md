@@ -120,15 +120,14 @@ auth:
 | Key | What |
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
-| `api-types` | `unobase api-types`: `out`, `name`, `endpoints`, `spec` (your backend's `openapi.yaml`, [openapi.md](../database/openapi.md)); the flags win |
-| `db-types` | `unobase db-types`: `out`, your backend's types of the tables ([backend.md](backend.md#typed-queries-db-types)); the flag wins |
+| `types` | `unobase types`: `out` (a file, or a list of files), `name`, `endpoints`, `spec` (your backend's `openapi.yaml`) ([types.md](../database/types.md)); the flags win |
 | `frontend`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 
 - **Checked wherever it is read:** an unknown key or a wrong value is refused, naming the file, the key and the problem. Editors check it as you type, with the schema of its first line (`config.schema.json`, and `environment.schema.json` for an environment's file, part of `@unobase/cli`; VS Code: the YAML extension), and complete every key with its description.
 - **Every value is text, as written:** no YAML type guessing (`08` stays `08`, `no` stays `no`), then checked against the setting's type. A list is a YAML list (`allowed-types: [image/*, application/pdf]`), or a single value.
 - **Never a secret in it:** it is committed. A secret is a `${NAME}` the deployment provides. Locally there is none to keep: the local passwords are made-up ones (`unobase init` writes them), for this machine's services only.
-- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: the one you make and run `unobase init` in names it ([cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, check the paths written from it (`config-dir`, `api-types`, `storage.local.path`).
+- **The names are Unobase's**, `unobase.yaml` and `unobase-<name>.yaml` (`.yml` works too, both at once is refused), so tools find a project by it (`@unobase/nx`, [cli.md](cli.md#nx)). The folder's is yours: the one you make and run `unobase init` in names it ([cli.md](cli.md#starting-a-project)), and any name works, `db/` next to the files. Renamed later, check the paths written from it (`config-dir`, `types`, `storage.local.path`).
 
 ### Environments
 

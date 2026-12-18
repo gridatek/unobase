@@ -2,12 +2,12 @@
 -- shows it with client.storage.publicUrl(image_path).
 
 -- What list_products and create_product answer. Its fields are never null but the picture (docs/database/openapi.md, "Hints").
-COMMENT ON TYPE protected.product IS
+COMMENT ON TYPE protected.product_view IS
     E'A product, with its picture''s path.\n@not-null id, name, description, price_cents, created_at';
 
 -- Exposed at POST /rpc/list_products
 CREATE OR REPLACE FUNCTION public.list_products()
-RETURNS SETOF protected.product
+RETURNS SETOF protected.product_view
 LANGUAGE sql
 STABLE
 AS $$
@@ -25,7 +25,7 @@ CREATE OR REPLACE FUNCTION public.create_product(
     description text DEFAULT '',
     image_file_id uuid DEFAULT NULL
 )
-RETURNS protected.product
+RETURNS protected.product_view
 LANGUAGE plpgsql
 AS $$
 DECLARE

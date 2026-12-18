@@ -56,7 +56,7 @@ export interface ApiDocument {
   components?: { schemas?: Record<string, Schema>; responses?: Record<string, Response> };
 }
 
-export interface ApiTypesOptions {
+export interface TypesOptions {
   /** The name of the function map, for example `DemoFunctions`. */
   name: string;
   /** How to regenerate the file, written in its header. */
@@ -101,12 +101,9 @@ function pascal(words: string): string {
  * singular: analysis is Analysis), its schema in front when a row has that name already (the enum role, the table roles:
  * ProtectedRole and Role). Two that still share one stop the generator: the file wouldn't compile.
  */
-function typeNames(names: string[], schemas: Record<string, Schema>, singular = true): Map<string, string> {
+function typeNames(names: string[], schemas: Record<string, Schema>): Map<string, string> {
   const enums = names.filter((name) => schemas[name]?.enum);
-  const result = rowNames(
-    names.filter((name) => !enums.includes(name)),
-    singular,
-  );
+  const result = rowNames(names.filter((name) => !enums.includes(name)));
   const taken = new Set(result.values());
   const short = (name: string) => pascal(name.slice(name.indexOf('.') + 1));
   const counts = new Map<string, number>();
@@ -124,12 +121,9 @@ function typeNames(names: string[], schemas: Record<string, Schema>, singular = 
   return result;
 }
 
-/** TypeScript names for the row schemas: the type name (singular, or as written), with the schema in front if two collide. */
-function rowNames(schemas: string[], inSingular = true): Map<string, string> {
-  const short = (name: string) => {
-    const own = name.slice(name.indexOf('.') + 1);
-    return pascal(inSingular ? singular(own) : own);
-  };
+/** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
+function rowNames(schemas: string[]): Map<string, string> {
+  const short = (name: string) => pascal(singular(name.slice(name.indexOf('.') + 1)));
   const counts = new Map<string, number>();
   for (const name of schemas) counts.set(short(name), (counts.get(short(name)) ?? 0) + 1);
   return new Map(
@@ -148,29 +142,66 @@ function literal(value: unknown): string {
   return typeof value === 'string' ? quote(value) : JSON.stringify(value);
 }
 
-/** Core's Temporal type for each date and time format (docs/database/types.md). */
-const TEMPORAL: Record<string, string> = {
-  'date-time': 'Temporal.Instant',
-  'local-date-time': 'Temporal.PlainDateTime',
-  date: 'Temporal.PlainDate',
-  time: 'Temporal.PlainTime',
-  duration: 'Temporal.Duration',
+/** Each date and time format's Temporal type, and its name in the values map (docs/database/types.md). */
+const TEMPORAL: Record<string, { type: string; value: string }> = {
+  'date-time': { type: 'Temporal.Instant', value: 'instant' },
+  'local-date-time': { type: 'Temporal.PlainDateTime', value: 'dateTime' },
+  date: { type: 'Temporal.PlainDate', value: 'date' },
+  time: { type: 'Temporal.PlainTime', value: 'time' },
+  duration: { type: 'Temporal.Duration', value: 'duration' },
 };
+
+/**
+ * Where a value holds what JSON can't carry, for the client (`createClient({ values })`): a date or time's kind,
+ * `bigint`, `decimal`; an array's item's (`[…]`); an object's fields' (`{ … }`, only those that hold one). None: undefined.
+ */
+type Shape = string | Shape[] | { [field: string]: Shape };
+
+function shapeOf(schema: Schema | undefined, schemas: Record<string, Schema>): Shape | undefined {
+  if (!schema) return undefined;
+  if (schema.$ref) return shapeOf(schemas[schema.$ref.slice(REF.length)], schemas);
+  const members = schema.anyOf ?? schema.oneOf;
+  if (members) {
+    // A nullable value: its other member's; a union of several: none (which one it is, JSON doesn't say).
+    const values = members.filter((member) => !isNull(member));
+    return values.length === 1 ? shapeOf(values[0], schemas) : undefined;
+  }
+  if (Array.isArray(schema.type)) {
+    const types = schema.type.filter((type) => type !== 'null');
+    return types.length === 1 ? shapeOf({ ...schema, type: types[0] }, schemas) : undefined;
+  }
+  if (schema.type === 'string') return TEMPORAL[schema.format ?? '']?.value;
+  if (schema.type === 'integer' && schema.format === 'int64') return 'bigint';
+  if (schema.type === 'number' && schema.format === 'decimal') return 'decimal';
+  if (schema.type === 'array') {
+    const item = shapeOf(schema.items, schemas);
+    return item === undefined ? undefined : [item];
+  }
+  if (schema.properties && !schema.enum) {
+    const fields = Object.entries(schema.properties).flatMap(([name, field]) => {
+      const shape = shapeOf(field, schemas);
+      return shape === undefined ? [] : [[name, shape] as const];
+    });
+    return fields.length > 0 ? Object.fromEntries(fields) : undefined;
+  }
+  return undefined;
+}
+
+function shapeSource(shape: Shape): string {
+  if (typeof shape === 'string') return quote(shape);
+  if (Array.isArray(shape)) return `[${shapeSource(shape[0]!)}]`;
+  return `{ ${Object.entries(shape)
+    .map(([name, field]) => `${key(name)}: ${shapeSource(field)}`)
+    .join(', ')} }`;
+}
 
 /** Turns schemas into TypeScript types; `$ref`s to schemas without a name are written inline. */
 class Types {
   private readonly names: Map<string, string>;
   private readonly schemas: Record<string, Schema>;
-  /**
-   * As core's pool gives the values (db-types: the backend's own queries, docs/database/types.md), not as JSON
-   * (api-types): dates and times Temporal values, bigint (format int64) a number, numeric (format decimal) a string.
-   */
-  private readonly driver: boolean;
-
-  constructor(names: Map<string, string>, schemas: Record<string, Schema>, driver = false) {
+  constructor(names: Map<string, string>, schemas: Record<string, Schema>) {
     this.names = names;
     this.schemas = schemas;
-    this.driver = driver;
   }
 
   of(schema: Schema): string {
@@ -201,10 +232,11 @@ class Types {
     }
     switch (schema.type) {
       case 'string':
-        return (this.driver && TEMPORAL[schema.format ?? '']) || 'string';
+        // The project's values (docs/database/types.md): as core's pool and the client give them.
+        return TEMPORAL[schema.format ?? '']?.type ?? 'string';
       case 'integer':
       case 'number':
-        return this.driver && schema.format === 'decimal' ? 'string' : 'number';
+        return schema.format === 'decimal' ? 'string' : 'number';
       case 'boolean':
         return 'boolean';
       case 'null':
@@ -323,7 +355,12 @@ function json(content: Content | undefined): Schema | undefined {
 }
 
 /** The TypeScript source: row interfaces, the function map and the project's endpoints, in a stable order. */
-export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions): string {
+/**
+ * The project's TypeScript types (`unobase types`, docs/database/types.md), the same in its frontend and its backend:
+ * every table, view, composite type and enum of `document` (openapi-functions.sql with all of them), the exposed
+ * functions, the project spec's endpoints, and the values map the client reads its results with.
+ */
+export function generateTypes(document: ApiDocument, options: TypesOptions): string {
   // A function (`/rpc/<name>`) answers one or more methods (@method): its main operation (operationId: its name) types
   // it, else its first one; GET's arguments are query parameters, the others' a JSON body.
   const operations = Object.entries(document.paths)
@@ -360,7 +397,8 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     collectRefs(json(operation.requestBody?.content), schemas, used);
     collectRefs(json(success(operation)?.content), schemas, used);
   }
-  const rows = [...used].filter((name) => name.includes('.')).sort();
+  // Every row type, used by a function or not: the backend queries them.
+  const rows = Object.keys(schemas).filter((name) => name.includes('.')).sort();
   const clientTypes = [...used].filter((name) => CLIENT_TYPES.includes(name)).sort();
   const names = typeNames(rows, schemas);
   const imports = clientTypes.map((name) => {
@@ -381,15 +419,12 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
   const types = new Types(names, schemas);
 
   const out: string[] = [
+    `// Generated by \`${options.command}\` from the project's database: its tables, views, types and exposed SQL functions`,
     ...(options.endpoints
-      ? [
-          `// Generated by \`${options.command}\` from the database's exposed SQL functions and the project spec`,
-          "// (the backend's openapi.yaml, docs/database/openapi.md). Do not edit.",
-        ]
-      : [
-          `// Generated by \`${options.command}\` from the database's exposed SQL functions (docs/database/openapi.md). Do not edit.`,
-        ]),
+      ? ["// and the backend's spec (openapi.yaml), docs/database/types.md. Do not edit."]
+      : ['// (docs/database/types.md). Do not edit.']),
     '//',
+    '// The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.',
     '// Function results are typed without null: SQL cannot declare a function that never returns null, and most never',
     '// do. Columns without NOT NULL are typed `| null`.',
     '',
@@ -470,6 +505,27 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     }
     out.push('}', '');
   }
+
+  collapseEmpty(out);
+
+  // The values map: per function and endpoint, where its result holds values JSON can't carry.
+  const entries = (list: [string, Shape | undefined][]) =>
+    list.flatMap(([name, shape]) => (shape === undefined ? [] : [`${name}: ${shapeSource(shape)}`]));
+  const functionValues = entries(operations.map((op) => [key(op.operationId), shapeOf(json(op.responses['200']?.content), schemas)]));
+  const endpointValues = entries(
+    endpoints.map(({ method, path, operation }) => [
+      quote(`${method.toUpperCase()} ${path}`),
+      shapeOf(json(success(operation)?.content), schemas),
+    ]),
+  );
+  const section = (name: string, list: string[]) =>
+    list.length > 0 ? [`  ${name}: {`, ...list.map((entry) => `    ${entry},`), '  },'] : [`  ${name}: {},`];
+  out.push("/** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */");
+  if (functionValues.length === 0 && endpointValues.length === 0) {
+    out.push('export const values = { functions: {}, endpoints: {} } as const;', '');
+  } else {
+    out.push('export const values = {', ...section('functions', functionValues), ...section('endpoints', endpointValues), '} as const;', '');
+  }
   return out.join('\n');
 }
 
@@ -486,7 +542,7 @@ function queryArguments(op: Operation): Operation['requestBody'] {
 }
 
 /**
- * The database's types, in order (api-types' and db-types'): an interface per row type (table, view, composite type),
+ * The database's types, in order: an interface per row type (table, view, composite type),
  * its columns in table order; a named union per enum (none: never).
  */
 function rowSource(rows: string[], schemas: Record<string, Schema>, names: Map<string, string>, types: Types): string[] {
@@ -517,26 +573,4 @@ function collapseEmpty(out: string[]): void {
   for (let i = 1; i < out.length; i++) {
     if (out[i] === '}' && out[i - 1]!.endsWith(' {')) out.splice(i - 1, 2, out[i - 1]! + '}');
   }
-}
-
-/**
- * The backend's types (`unobase db-types`, docs/get-started/backend.md): every table, view, composite type and enum of
- * the project's schemas (`document` from openapi-functions.sql with all of them), for its own queries (`db.asUser`).
- * The same rules as api-types' rows: names, nullable columns, hints, enums. The frontend's types stay api-types'.
- */
-export function generateDbTypes(document: ApiDocument, options: { command: string }): string {
-  const schemas = document.components?.schemas ?? {};
-  const rows = Object.keys(schemas).filter((name) => name.includes('.')).sort();
-  // Named as written, not made singular: a name is unique in its schema, so the table profiles and the type profile
-  // (an API shape) don't clash.
-  const names = typeNames(rows, schemas, false);
-  const out = [
-    `// Generated by \`${options.command}\` from the project's tables, views and types (docs/get-started/backend.md). Do not edit.`,
-    '//',
-    "// For the backend's own queries: the frontend's types are api-types'. Columns without NOT NULL are typed `| null`.",
-    '',
-    ...rowSource(rows, schemas, names, new Types(names, schemas, true)),
-  ];
-  collapseEmpty(out);
-  return out.join('\n');
 }

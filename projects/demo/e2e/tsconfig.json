@@ -5,7 +5,7 @@
     "declarationMap": false,
     "emitDeclarationOnly": false,
     "noEmit": true,
-    "lib": ["es2022", "dom"],
+    "lib": ["es2022", "dom", "esnext.temporal"],
     "module": "preserve",
     "moduleResolution": "bundler",
     "types": ["node"]

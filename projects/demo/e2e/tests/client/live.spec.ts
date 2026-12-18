@@ -7,7 +7,7 @@ import {
   UnobaseError,
   type WebSocketFactory,
 } from '@unobase/client';
-import type { DemoFunctions } from '../../../frontend/src/app/api-types';
+import type { DemoFunctions } from '../../../shared/types';
 import { randomUUID } from 'node:crypto';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 

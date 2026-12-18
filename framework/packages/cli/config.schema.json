@@ -560,26 +560,18 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
     },
-    "api-types": {
-      "description": "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/database/openapi.md).",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "out": { "type": "string", "description": "The file the types go to, from unobase.yaml's folder." },
-        "name": { "type": "string", "description": "The SQL functions' type." },
-        "endpoints": { "type": "string", "description": "Your backend's endpoints' type (with spec)." },
-        "spec": { "type": "string", "description": "Your backend's openapi.yaml, from unobase.yaml's folder." }
-      }
-    },
-    "db-types": {
-      "description": "unobase db-types: where your backend's TypeScript types of the project's tables, views and enums go (docs/get-started/backend.md).",
+    "types": {
+      "description": "unobase types: the project's TypeScript types, the same for its frontend and its backend (docs/database/types.md).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "out": {
-          "type": "string",
-          "description": "The file the types go to, from unobase.yaml's folder, e.g. ../backend/src/db-types.ts."
-        }
+          "description": "The file the types go to, or a list of files that each get them (a standalone frontend's and backend's), from unobase.yaml's folder.",
+          "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }]
+        },
+        "name": { "type": "string", "description": "The SQL functions' type, e.g. ShopFunctions." },
+        "endpoints": { "type": "string", "description": "Your backend's endpoints' type (with spec)." },
+        "spec": { "type": "string", "description": "Your backend's openapi.yaml, from unobase.yaml's folder." }
       }
     },
     "environments": {

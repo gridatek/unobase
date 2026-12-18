@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { createClient } from '@unobase/client';
-import type { DemoFunctions } from '../../../frontend/src/app/api-types';
+import type { DemoFunctions } from '../../../shared/types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 test('the app calls the backend of its config.json (docs/deploy/README.md)', async ({ page }) => {
