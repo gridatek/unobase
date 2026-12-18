@@ -88,13 +88,18 @@ test('each repeatable file carries its folder group: migrations 1, functions 2, 
   for (const project of readdirSync(join(root, 'projects'))) folders.push(join(root, 'projects', project, 'unobase', 'db'));
   const wrong: string[] = [];
   for (const db of folders) {
-    const group = (folder: string): string => (folder === 'migrations' ? '1' : folder === 'functions' ? '2' : folder === 'seeds/shared' ? '3' : '4');
+    // By the top folder (Flyway reads subfolders too): seeds/shared/ and its subfolders 3, another seeds folder 4.
+    const GROUPS: Record<string, string> = { migrations: '1', functions: '2', 'seeds/shared': '3', seeds: '4' };
+    const group = (folder: string): string => {
+      const [top, sub] = folder.split('/');
+      return GROUPS[top === 'seeds' && sub === 'shared' ? 'seeds/shared' : top!]!;
+    };
     const walk = (folder: string): void => {
       const path = join(db, ...folder.split('/'));
       if (!existsSync(path)) return;
       for (const entry of readdirSync(path, { withFileTypes: true })) {
         if (entry.isDirectory()) walk(`${folder}/${entry.name}`);
-        else if (entry.name.startsWith('R__') && !entry.name.startsWith(`R__${group(folder.startsWith('seeds/') && folder !== 'seeds/shared' ? 'seeds/env' : folder)}_`)) {
+        else if (entry.name.startsWith('R__') && !entry.name.startsWith(`R__${group(folder)}_`)) {
           wrong.push(`${db.slice(root.length + 1).replaceAll('\\', '/')}/${folder}/${entry.name}`);
         }
       }
