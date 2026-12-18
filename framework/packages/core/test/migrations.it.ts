@@ -20,7 +20,7 @@ import {
 } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
-import { DatabaseNotUpToDateError, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { DatabaseNotUpToDateError, functionsWithoutFile, verifyDatabase } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
 
 let db: Database;
@@ -127,6 +127,13 @@ describe('startup check', () => {
     assert.ok((await verifyDatabase(db.app, folder, ENVIRONMENT)) > 0);
     rmSync(join(folder, 'migrations', 'V2__describe_projects.sql'));
     await assertNotUpToDate(folder, /V2__describe_projects\.sql: applied to the database but not found locally/);
+  });
+
+  test('functions no file creates anymore: none in the demo; a deleted function file leaves one', async () => {
+    assert.deepEqual(await functionsWithoutFile(db.app, DEMO_DB, ENVIRONMENT), []);
+    const folder = db.copyDb();
+    rmSync(join(folder, 'functions', 'R__1_020_hello.sql'));
+    assert.deepEqual(await functionsWithoutFile(db.app, folder, ENVIRONMENT), ['public.hello']);
   });
 
   test('a line ending change is not a change (like Flyway)', async () => {

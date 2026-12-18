@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -180,4 +181,58 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
     }
   }
   return problems;
+}
+
+/** `CREATE [OR REPLACE] FUNCTION|PROCEDURE [schema.]name (`: the name, quoted or not. */
+const CREATE_FUNCTION = /CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+((?:"[^"]+"|\w+)(?:\s*\.\s*(?:"[^"]+"|\w+))?)\s*\(/gi;
+
+/** An identifier as PostgreSQL stores it: a quoted one as written, another in lower case. */
+function identifier(part: string): string {
+  return part.startsWith('"') ? part.slice(1, -1) : part.toLowerCase();
+}
+
+/**
+ * The functions (and procedures) a SQL file creates, as `schema.name`: an unqualified name is in Flyway's default
+ * schema (protected). By name only, not arguments; a text search, so one in a comment counts too.
+ */
+export function createdFunctions(sql: string): string[] {
+  const names = new Set<string>();
+  for (const match of sql.matchAll(CREATE_FUNCTION)) {
+    const parts = match[1]!.split(/\s*\.\s*/);
+    const [schema, name] = parts.length === 2 ? parts : [DEFAULT_SCHEMA, parts[0]!];
+    names.add(`${identifier(schema!)}.${identifier(name!)}`);
+  }
+  return [...names];
+}
+
+/**
+ * The project's functions in the database that no SQL file creates anymore (its file deleted, the function never
+ * dropped: docs/database/database-structure.md, "Removing a function"), in public (exposed) and protected, not an
+ * extension's. Compared by name with the framework's and the project's files (migrations, functions, seeds).
+ *
+ * @param sql a connection pool (pg_proc is readable by any account)
+ * @returns `schema.name` of each, sorted
+ */
+export async function functionsWithoutFile(
+  sql: Sql,
+  dbLocation: string,
+  environment: string,
+  frameworkSql: string = FRAMEWORK_SQL,
+): Promise<string[]> {
+  const scripts = [
+    ...findScripts([join(frameworkSql, 'migrations'), join(frameworkSql, 'functions')]),
+    ...findScripts(locations(dbLocation, environment)),
+  ];
+  const created = new Set(scripts.flatMap((script) => createdFunctions(readFileSync(script.path, 'utf8'))));
+  const rows = await sql<{ name: string }[]>`
+    SELECT DISTINCT n.nspname || '.' || p.proname AS name
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname IN ('public', 'protected')
+      AND p.prokind IN ('f', 'p')
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+      )
+    ORDER BY 1`;
+  return rows.map((row) => row.name).filter((name) => !created.has(name));
 }

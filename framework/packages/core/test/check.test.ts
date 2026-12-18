@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type AppliedMigration, compareWithHistory } from '../../core/src/migrations/check.ts';
+import { type AppliedMigration, compareWithHistory, createdFunctions } from '../../core/src/migrations/check.ts';
 import type { Script } from '../../core/src/migrations/scripts.ts';
 
 const v = (version: string, description: string, checksum: number): Script => ({
@@ -118,4 +118,24 @@ test('repeatable script deleted locally: not a problem (Flyway ignores it too, r
 test('baseline marks versions as applied', () => {
   const baseline = applied(v('1', '<< Flyway Baseline >>', 0), { type: 'BASELINE', checksum: null });
   assert.deepEqual(compareWithHistory([V1, V2], [baseline, applied(V2)]), []);
+});
+
+test("the functions a SQL file creates: schema.name, unqualified ones in protected (Flyway's default schema)", () => {
+  const sql = [
+    "CREATE OR REPLACE FUNCTION public.hello(name text DEFAULT 'world')",
+    'create function Protected.Helper() returns int',
+    'CREATE OR REPLACE PROCEDURE public."Mixed_Case"(a int)',
+    'CREATE FUNCTION job_count_users (payload jsonb)',
+    '-- CREATE FUNCTION public.in_a_comment() (still counted: a name, not a check of the SQL)',
+    'DROP FUNCTION IF EXISTS public.dropped(text);',
+    "COMMENT ON FUNCTION public.hello(text) IS 'Says hello.';",
+    'CREATE TRIGGER t AFTER INSERT ON protected.x FOR EACH ROW EXECUTE FUNCTION protected.trigger_fn();',
+  ].join('\n');
+  assert.deepEqual(createdFunctions(sql).sort(), [
+    'protected.helper',
+    'protected.job_count_users',
+    'public.Mixed_Case',
+    'public.hello',
+    'public.in_a_comment',
+  ]);
 });
