@@ -208,7 +208,8 @@ test("methods (@method): an operation for each, the first the function's operati
   const read = doc.paths['/rpc/read_tags'];
   assert.deepEqual(Object.keys(read).sort(), ['get', 'post']);
   assert.equal(read.get.operationId, 'read_tags');
-  assert.equal(read.post.operationId, 'read_tags_post');
+  // The others: <name>.<method>, which no SQL function's name can be (read_tags_post could).
+  assert.equal(read.post.operationId, 'read_tags.post');
   assert.equal(read.get.requestBody, undefined);
   assert.deepEqual(read.get.parameters, [
     { name: 'n', in: 'query', required: true, schema: { type: 'integer' } },
@@ -220,7 +221,7 @@ test("methods (@method): an operation for each, the first the function's operati
   const change = doc.paths['/rpc/change_it'];
   assert.deepEqual(Object.keys(change).sort(), ['delete', 'put']);
   assert.equal(change.put.operationId, 'change_it');
-  assert.equal(change.delete.operationId, 'change_it_delete');
+  assert.equal(change.delete.operationId, 'change_it.delete');
   assert.ok(change.delete.requestBody, 'DELETE takes its arguments from its body');
   // QUERY: OpenAPI 3.1 has no operation for it; the function's other methods are described.
   assert.deepEqual(Object.keys(doc.paths['/rpc/search_it']), ['post']);

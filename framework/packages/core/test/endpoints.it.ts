@@ -39,7 +39,12 @@ before(async () => {
     CREATE FUNCTION public.method_delete(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
     COMMENT ON FUNCTION public.method_delete(integer) IS E'@method delete';
     CREATE FUNCTION public.method_unsafe_get() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
-    COMMENT ON FUNCTION public.method_unsafe_get() IS E'@method get';`);
+    COMMENT ON FUNCTION public.method_unsafe_get() IS E'@method get';
+    CREATE TABLE protected.sneaky_writes (n integer);
+    CREATE FUNCTION public.sneaky_write() RETURNS integer LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.sneaky_writes VALUES (1) RETURNING n $$;
+    CREATE FUNCTION public.sneaky_read() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT public.sneaky_write() $$;
+    COMMENT ON FUNCTION public.sneaky_read() IS E'@method get, query, post';`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
@@ -380,6 +385,39 @@ describe('rpc', () => {
     // @method get on a function that may change data: refused, so it answers no method at all.
     assert.equal((await call('GET', '/rpc/method_unsafe_get')).status, 404);
     assert.equal((await call('POST', '/rpc/method_unsafe_get', {})).status, 404);
+  });
+
+  test('GET and QUERY run read-only: a STABLE function that still writes (through a VOLATILE one) is refused', async () => {
+    const call = (method: string) =>
+      fetch(`${base}/rpc/sneaky_read`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
+    const rows = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.sneaky_writes`)[0]!.n;
+    // PostgreSQL doesn't stop a STABLE function from calling one that writes: the transaction does.
+    for (const method of ['GET', 'QUERY']) {
+      const refused = await call(method);
+      assert.equal(refused.status, 405, method);
+      assert.equal(refused.headers.get('allow'), 'POST', method);
+      const body = (await refused.json()) as { error: string; message: string };
+      assert.equal(body.error, 'method_not_allowed');
+      assert.match(body.message, /sneaky_read changes data: GET and QUERY only read/);
+      assert.equal(await rows(), 0, `${method}: nothing written`);
+    }
+    // POST may write.
+    assert.equal((await call('POST')).status, 200);
+    assert.equal(await rows(), 1);
+  });
+
+  test("GET's answers: private when a session asked (a shared cache keeps none), Vary on the session's headers; [] as ?tags=", async () => {
+    const anonymous = await fetch(`${base}/rpc/method_get?n=1`);
+    assert.equal(anonymous.status, 200);
+    assert.equal(anonymous.headers.get('vary'), 'Cookie, Authorization');
+    assert.equal(anonymous.headers.get('cache-control'), null);
+    const user = await signup();
+    const mine = await fetch(`${base}/rpc/method_get?n=1`, { headers: { Authorization: `Bearer ${user.token}` } });
+    assert.equal(mine.status, 200);
+    assert.equal(mine.headers.get('cache-control'), 'private');
+    assert.equal(mine.headers.get('vary'), 'Cookie, Authorization');
+    // An empty array: the name with no value.
+    assert.deepEqual(await (await fetch(`${base}/rpc/method_get?n=1&tags=`)).json(), { n: 1, tags: [] });
   });
 
   test('a bad value for a typed argument is invalid input', async () => {

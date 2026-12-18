@@ -4,7 +4,7 @@
 -- One parameter, $1: a JSON object of the exposed functions, each with the methods it answers, its main one first
 -- ({"read_tags": ["get", "post"]}): the backend's function registry decides; this query only describes them. Each method
 -- is an operation (GET with its arguments in the query string), the main one with the function's name as operationId,
--- the others <name>_<method>. QUERY has no operation in OpenAPI 3.1: not described.
+-- the others <name>.<method>, which no function's name can be. QUERY has no operation in OpenAPI 3.1: not described.
 -- Returns one row, one column, as text: {"paths": {"/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
@@ -290,7 +290,7 @@ SELECT CAST(jsonb_build_object(
                        CASE WHEN m.method = 'get'
                             THEN (o.operation - 'requestBody') || jsonb_build_object('parameters', o.query_parameters)
                             ELSE o.operation END
-                       || jsonb_build_object('operationId', CASE WHEN m.pos = 1 THEN o.name ELSE o.name || '_' || m.method END)
+                       || jsonb_build_object('operationId', CASE WHEN m.pos = 1 THEN o.name ELSE o.name || '.' || m.method END)
                      ) AS operations
               FROM jsonb_array_elements_text(CAST(CAST($1 AS text) AS jsonb) -> o.name) WITH ORDINALITY AS m(method, pos)
               WHERE m.method <> 'query'

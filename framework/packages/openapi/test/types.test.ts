@@ -315,15 +315,15 @@ test("a function's methods (@method): typed from its main operation; GET's argum
             { name: 'tags', in: 'query', required: false, schema: { type: 'array', items: { type: 'string' } } },
           ],
         }),
-        post: op('read_tags_post', body),
+        post: op('read_tags.post', body),
       },
       // Main method QUERY (not in OpenAPI 3.1): its other one, POST, gives the types.
-      '/rpc/search_it': { post: op('search_it_post', body) },
+      '/rpc/search_it': { post: op('search_it.post', body) },
     },
     components: { schemas: {} },
   } as unknown as ApiDocument;
   const out = generateApiTypes(doc, { name: 'AppFunctions', command: 'x' });
   assert.match(out, /  read_tags: \{ args: \{ n: number; tags\?: string\[\] \}; returns: number \};/);
   assert.match(out, /  search_it: \{ args: \{ id: number \}; returns: number \};/);
-  assert.doesNotMatch(out, /read_tags_post|search_it_post/);
+  assert.doesNotMatch(out, /read_tags\.post|search_it\.post/);
 });

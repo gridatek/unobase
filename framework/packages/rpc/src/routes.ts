@@ -30,17 +30,22 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
       throw ApiError.notFound(`Function not found: ${name}`);
     }
     const methods = fn.methods ?? ['POST'];
-    if (!(methods as readonly string[]).includes(method)) {
-      const allowed = methods.flatMap((m) => (m === 'GET' ? ['GET', 'HEAD'] : [m])).join(', ');
-      const response = errorBody(c, 405, 'method_not_allowed', `${name} answers ${allowed}`);
-      response.headers.set('Allow', allowed);
+    const allow = (list: readonly string[]) => list.flatMap((m) => (m === 'GET' ? ['GET', 'HEAD'] : [m])).join(', ');
+    const notAllowed = (message: string, list: readonly string[]) => {
+      const response = errorBody(c, 405, 'method_not_allowed', message);
+      response.headers.set('Allow', allow(list));
       return response;
-    }
+    };
+    if (!(methods as readonly string[]).includes(method)) return notAllowed(`${name} answers ${allow(methods)}`, methods);
+    // GET and QUERY only read: PostgreSQL doesn't stop a STABLE function from calling one that writes, a read-only
+    // transaction does. A link on another site can't make the user's browser change data (the cookie is SameSite=Lax).
+    const reading = method === 'GET' || method === 'QUERY';
     const json = method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : await bodyArguments(c.req.text());
 
-    const result = await db.asUser(
+    const call = db.asUser(
       c.get('user')?.id ?? null,
       async (sql) => {
+        if (reading) await sql.unsafe('SET TRANSACTION READ ONLY');
         // PostgreSQL reads the argument names: invalid JSON fails here as invalid_input (22P02).
         const [{ keys }] = (await sql.unsafe(
           `SELECT CASE WHEN jsonb_typeof(b) = 'object' THEN ARRAY(SELECT jsonb_object_keys(b)) END AS keys
@@ -63,11 +68,23 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
       },
       sqlOptions(c),
     );
-
-    if (isVoid(fn)) {
-      return c.body(null, 204);
+    let result: string | null;
+    try {
+      result = await call;
+    } catch (e) {
+      // 25006: a write in a read-only transaction.
+      if (!reading || (e as { code?: string }).code !== '25006') throw e;
+      const others = methods.filter((m) => m !== 'GET' && m !== 'QUERY');
+      return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
     }
-    return c.body(result ?? 'null', 200, { 'Content-Type': 'application/json' });
+
+    // A GET answer may be cached: never a user's by a shared cache, and apart by session.
+    const headers: Record<string, string> = method === 'GET' ? { Vary: 'Cookie, Authorization' } : {};
+    if (method === 'GET' && c.get('user')) headers['Cache-Control'] = 'private';
+    if (isVoid(fn)) {
+      return c.body(null, 204, headers);
+    }
+    return c.body(result ?? 'null', 200, { ...headers, 'Content-Type': 'application/json' });
   });
 }
 
@@ -82,7 +99,9 @@ function queryArguments(fn: RpcFunction, params: URLSearchParams): string {
   const values: Record<string, string | string[] | null> = {};
   for (const key of new Set(params.keys())) {
     const arg = fn.args.find((a) => a.name === key);
-    values[key] = arg?.type.endsWith('[]') ? params.getAll(key) : params.get(key);
+    // An empty array: its name with no value (`?tags=`), which a query string can't say otherwise.
+    const all = params.getAll(key);
+    values[key] = arg?.type.endsWith('[]') ? (all.length === 1 && all[0] === '' ? [] : all) : params.get(key);
   }
   return JSON.stringify(values);
 }

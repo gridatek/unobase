@@ -115,7 +115,7 @@ paths:
 paths:
   /rpc/read_it:
     get: { tags: [functions], operationId: read_it, responses: {} }
-    delete: { tags: [functions], operationId: read_it_delete, responses: {} }
+    delete: { tags: [functions], operationId: read_it.delete, responses: {} }
 `),
     fixedSpec(),
   );

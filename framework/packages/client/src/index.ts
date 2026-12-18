@@ -248,7 +248,10 @@ type RpcArgs<F extends RpcFunctions<F>, K extends keyof F> = object extends F[K]
 
 /** How a function is called: its method, one the function answers (`@method` in its SQL comment; none: POST). */
 export interface RpcOptions {
-  /** POST by default. GET sends the arguments in the query string (an array: its name repeated); the others, a JSON body. */
+  /**
+   * POST by default. GET sends the arguments in the query string (an array: its name repeated; an empty one, its name
+   * with no value); the others, a JSON body.
+   */
   method?: 'GET' | 'QUERY' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 }
 
@@ -351,6 +354,8 @@ export class UnobaseClient<
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(args ?? {})) {
       if (value === undefined || value === null) continue;
+      // An empty array: its name with no value (`?tags=`), which the backend reads as [].
+      if (Array.isArray(value) && value.length === 0) query.append(key, '');
       for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));
     }
     const search = query.toString();

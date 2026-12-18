@@ -80,11 +80,12 @@ COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@
 
 | Method | The arguments | The function |
 |---|---|---|
-| `GET` (and `HEAD`) | The query string: `?n=2&tags=a&tags=b` (an array: its name repeated). Simple types only: text, numbers, booleans, dates, uuids, enums, arrays of them | `STABLE` or `IMMUTABLE` |
+| `GET` (and `HEAD`) | The query string: `?n=2&tags=a&tags=b` (an array: its name repeated; an empty one: `?tags=`). Simple types only: text, numbers, booleans, dates, uuids, enums, arrays of them | `STABLE` or `IMMUTABLE` |
 | `QUERY` | A JSON body, any type: a read with a filter too large or too rich for a URL | `STABLE` or `IMMUTABLE` |
 | `POST`, `PUT`, `PATCH`, `DELETE` | A JSON body | any |
 
-- **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed.
+- **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed. And since PostgreSQL lets a `STABLE` function call one that writes, `GET` and `QUERY` run in a read-only transaction: a write fails, answered `405 method_not_allowed`, nothing changed.
+- **Cache:** a `GET` answer says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
 - **Another method** answers `405 method_not_allowed`, with `Allow` naming the function's.
 - **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method ([openapi.md](../database/openapi.md)); `QUERY`'s needs OpenAPI 3.2, not yet.
 - **Moved to code:** a route on the same method and path replaces the function for that method.
