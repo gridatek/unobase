@@ -126,3 +126,13 @@ test("every JSON property of the spec is camelCase (a standard's form fields, su
   walk(spec, '#');
   assert.deepEqual(found, []);
 });
+
+test("OpenAPI 3.2, so QUERY is an operation: /rpc/{function} describes every method the rpc piece answers", async () => {
+  const { RPC_METHODS } = await import('../../rpc/src/function.ts');
+  const document = spec as unknown as { openapi: string; paths: Record<string, Record<string, unknown>> };
+  assert.equal(document.openapi, '3.2.0');
+  assert.deepEqual(
+    Object.keys(document.paths['/rpc/{function}']!).sort(),
+    RPC_METHODS.map((m) => m.toLowerCase()).sort(),
+  );
+});

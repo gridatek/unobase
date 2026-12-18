@@ -25,7 +25,7 @@ const RESERVED_PATHS = ['/openapi.json', '/docs'];
 const ALLOWED_KEYS = ['paths', 'components', 'tags'];
 const ALLOWED_COMPONENTS = ['schemas', 'responses'];
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 
 export interface ProjectSpec {
   paths: Record<string, Record<string, unknown>>;
@@ -150,7 +150,7 @@ export function loadProjectSpec(file: string, framework: Document): ProjectSpec 
 }
 
 /** The methods a function moved to code may describe (@method, docs/get-started/backend.md, "Endpoints"). */
-const RPC_OPERATIONS = ['get', 'post', 'put', 'patch', 'delete'];
+const RPC_OPERATIONS = ['get', 'query', 'post', 'put', 'patch', 'delete'];
 
 /**
  * An `/rpc/<name>` path describes one function, like the generated ones: operations of its methods, each tagged

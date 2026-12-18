@@ -67,7 +67,7 @@ export interface ApiTypesOptions {
 
 const REF = '#/components/schemas/';
 const RESPONSE_REF = '#/components/responses/';
-const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
+const METHODS = ['get', 'query', 'post', 'put', 'patch', 'delete'] as const;
 
 /**
  * Framework schemas the client exports a type for: used by name, imported from @unobase/client. When a row type has

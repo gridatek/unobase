@@ -51,7 +51,7 @@ before(async () => {
   );
   await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
-  // Methods (@method): GET with its arguments in the query string, PUT and DELETE with a body, QUERY not in OpenAPI 3.1.
+  // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
   await db.owner.unsafe(`
     CREATE FUNCTION public.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
     COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post';
@@ -101,7 +101,7 @@ test('dev mode: Swagger UI loads the document', async () => {
 
 test('the fixed spec plus one path per exposed function, and nothing else', async () => {
   const doc = await document();
-  assert.equal(doc.openapi, '3.1.1');
+  assert.equal(doc.openapi, '3.2.0');
   assert.ok(doc.paths['/auth/login'], 'fixed spec');
   const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
   assert.deepEqual(functions.sort(), [
@@ -223,8 +223,11 @@ test("methods (@method): an operation for each, the first the function's operati
   assert.equal(change.put.operationId, 'change_it');
   assert.equal(change.delete.operationId, 'change_it.delete');
   assert.ok(change.delete.requestBody, 'DELETE takes its arguments from its body');
-  // QUERY: OpenAPI 3.1 has no operation for it; the function's other methods are described.
-  assert.deepEqual(Object.keys(doc.paths['/rpc/search_it']), ['post']);
+  // QUERY: an operation of OpenAPI 3.2, its arguments in the body; the main one, so the function's operationId.
+  const search = doc.paths['/rpc/search_it'];
+  assert.deepEqual(Object.keys(search).sort(), ['post', 'query']);
+  assert.equal(search.query.operationId, 'search_it');
+  assert.ok(search.query.requestBody, 'QUERY takes its arguments from its body');
 });
 
 test('arguments: types, defaults and comments from PostgreSQL', async () => {
@@ -342,7 +345,7 @@ test("the project's own spec is merged: its paths, schemas, responses and tags",
   assert.ok(doc.components.responses.ProjectNotFound);
   assert.ok(doc.components.responses.Unauthorized); // the framework's, still there
   assert.equal(doc.tags.at(-1).name, 'custom');
-  // Still a valid OpenAPI 3.1 document for its JSON Schemas: every $ref resolves.
+  // A valid OpenAPI 3.2 document for its JSON Schemas: every $ref resolves.
   const ajv = new Ajv2020({ strict: false });
   addFormats(ajv);
   ajv.addSchema(doc, 'doc');

@@ -17,7 +17,7 @@ import { parse } from 'yaml';
 const SPEC_FILE = join(__dirname, '../../../../framework/packages/openapi/spec/openapi.yaml');
 const PROJECT_SPEC_FILE = join(__dirname, '../../backend/openapi.yaml');
 const SPEC_ID = 'openapi';
-const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head'] as const;
+const METHODS = ['get', 'query', 'post', 'put', 'patch', 'delete', 'head'] as const;
 
 interface Operation {
   responses: Record<string, Response | Ref>;
@@ -40,7 +40,7 @@ Object.assign(spec.paths, project.paths);
 for (const [kind, entries] of Object.entries(project.components ?? {})) {
   spec.components[kind] = { ...spec.components[kind], ...entries };
 }
-// OpenAPI 3.1 schemas are JSON Schema 2020-12. The whole document is registered so `$ref`s resolve; strict mode is
+// OpenAPI 3.2 schemas, like 3.1's, are JSON Schema 2020-12. The whole document is registered so `$ref`s resolve; strict mode is
 // off because the document also has OpenAPI keywords (paths, responses…).
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);

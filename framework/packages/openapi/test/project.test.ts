@@ -116,6 +116,7 @@ paths:
   /rpc/read_it:
     get: { tags: [functions], operationId: read_it, responses: {} }
     delete: { tags: [functions], operationId: read_it.delete, responses: {} }
+    query: { tags: [functions], operationId: read_it.query, responses: {} }
 `),
     fixedSpec(),
   );
@@ -134,8 +135,8 @@ paths:
     'path "/rpc/two": one operation, its main method, must have operationId "two"',
     'path "/rpc/two": post: tags must include "functions"',
     'path "/rpc/three": post: tags must include "functions"',
-    'path "/rpc/four" is an RPC function: its methods are get, post, put, patch, delete, not head',
-    'path "/rpc/five" is an RPC function: it needs an operation (get, post, put, patch, delete)',
+    'path "/rpc/four" is an RPC function: its methods are get, query, post, put, patch, delete, not head',
+    'path "/rpc/five" is an RPC function: it needs an operation (get, query, post, put, patch, delete)',
   ]) {
     assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
   }
