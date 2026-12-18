@@ -15,6 +15,8 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { CODE_KEYS } from '@unobase/core/settings';
+import { databaseTypes } from '../src/routes.ts';
+import { generateDbTypes } from '../src/types.ts';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
 
@@ -66,6 +68,13 @@ before(async () => {
     CREATE FUNCTION public.mood_of(m protected.spec_mood) RETURNS protected.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
     CREATE TYPE protected.spec_nothing AS ENUM ();
     CREATE FUNCTION public.nothing_of() RETURNS protected.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::protected.spec_nothing $$;`);
+  // numeric, in a function (the public document) and a partitioned table (db-types: one interface, not one a partition).
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
+    CREATE TABLE protected.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint) PARTITION BY RANGE (at);
+    CREATE TABLE protected.spec_events_2026 PARTITION OF protected.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+    CREATE VIEW protected.spec_totals AS SELECT at, amount FROM protected.spec_events;
+    COMMENT ON VIEW protected.spec_totals IS E'Totals.\\n@not-null at';`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -125,6 +134,7 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/rpc/nothing_of',
     '/rpc/numbered',
     '/rpc/numbers',
+    '/rpc/price_of',
     '/rpc/read_tags',
     '/rpc/search_it',
     '/rpc/set_avatar',
@@ -252,6 +262,49 @@ test('an enum: a named schema, with its values in order and its comment, referre
   assert.deepEqual(op.responses['200'].content['application/json'].schema, { anyOf: [ref, { type: 'null' }] });
   // Its description without the hint lines, as a table's; no values: an empty enum, nothing matches.
   assert.deepEqual(doc.components.schemas['protected.spec_nothing'], { type: 'string', enum: [] });
+});
+
+test("db-types: every table, view, composite type and enum of the project's schemas; none of the framework's", async () => {
+  const source = generateDbTypes(await databaseTypes(db.owner), { command: 'unobase db-types' });
+  // Named as written (a table's name is unique in its schema): the demo's table profiles and its type profile, apart.
+  assert.match(source, /export interface Projects \{\n  id: string;/);
+  // As postgres.js returns them: a timestamp is a Date.
+  assert.match(source, /export interface Projects \{[^}]*\n  created_at: Date;/);
+  assert.match(source, /export interface Profiles \{/);
+  assert.match(source, /export interface Profile \{/);
+  assert.match(source, /export interface Hinted \{/);
+  assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
+  // Not the framework's (ub_ schemas), nor Flyway's history table.
+  assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
+  assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
+  // A partitioned table: one interface, its partitions none. Its numbers as postgres.js gives them: numeric and bigint text.
+  assert.match(source, /export interface SpecEvents \{\n  at: Date;\n  amount: string;\n  big: string \| null;\n\}/);
+  assert.doesNotMatch(source, /SpecEvents2026/);
+  // A view: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
+  assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotals \{\n  at: Date;\n  amount: string \| null;\n\}/);
+});
+
+test("the public document's formats are all known to a strict Ajv with ajv-formats: numeric's is db-types' only", async () => {
+  const doc = await document();
+  const ajv = new Ajv2020();
+  addFormats(ajv);
+  // Each format with the type it is given with (int64: integer, uuid: string).
+  const formats = new Map<string, { type: unknown; format: string }>();
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') {
+      const { type, format } = value as { type?: unknown; format?: unknown };
+      if (typeof format === 'string') formats.set(`${String(type)} ${format}`, { type, format });
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(doc);
+  assert.ok(formats.has('integer int64'), 'bigint keeps int64');
+  for (const [name, schema] of formats) assert.doesNotThrow(() => ajv.compile(schema), name);
+  // numeric: a number, no format.
+  const price = doc.paths['/rpc/price_of'].post.responses['200'].content['application/json'].schema;
+  assert.match(JSON.stringify(price), /"type":"number"/);
+  assert.doesNotMatch(JSON.stringify(price), /format/);
 });
 
 test('arguments: types, defaults and comments from PostgreSQL', async () => {

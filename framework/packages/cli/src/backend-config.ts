@@ -109,6 +109,17 @@ export function apiTypesConfig(project: Project): string {
   ]);
 }
 
+/** Where `unobase db-types` writes its file: data/db-types/ of the Unobase folder. */
+export const dbTypesConfigPath = (project: Project): string => join(project.unobase, 'data', 'db-types', 'config.yaml');
+
+/** `unobase db-types`'s file: the local settings (its database's), as a backend reads them. Returns its path. */
+export function dbTypesConfig(project: Project): string {
+  return write(project, settings(project, 'local'), dbTypesConfigPath(project), [
+    `# Written by unobase db-types from ${inFolder(project, project.config.file)} (local): the database it reads.`,
+    '# Written again at each unobase db-types.',
+  ]);
+}
+
 /** The environment's settings, by key, as the files write them (${…} kept). */
 function settings(project: Project, name: string): Record<string, string> {
   try {

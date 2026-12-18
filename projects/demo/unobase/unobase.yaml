@@ -6,6 +6,10 @@
 
 project: demo
 
+# The backend's types of the tables, views and enums, for its own queries (docs/get-started/backend.md): unobase db-types.
+db-types:
+  out: ../backend/src/db-types.ts
+
 frontend:
   url: https://demo.example.com
   config-dir: ../frontend/public   # nx serve and nx build write its config.json first (frontend-config)

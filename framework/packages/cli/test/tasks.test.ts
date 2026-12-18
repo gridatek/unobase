@@ -10,7 +10,7 @@ import { checkProjectFile } from '@unobase/core/settings';
 
 import { type Config, parseProjectText } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
-import { apiTypesCommand, composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
+import { apiTypesCommand, composeCommand, configReport, dbTypesCommand, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
 
 const ENV = {
   'db.host': 'localhost',
@@ -361,4 +361,41 @@ api-types:
   const fromFlags = apiTypesCommand(project, { out: 'types.ts', spec: 'openapi.yaml' });
   assert.equal(out(fromFlags), join(unobase, 'types.ts'));
   assert.equal(flag(fromFlags, '--spec'), join(unobase, 'openapi.yaml'));
+});
+
+test("db-types: the backend's types, written where unobase.yaml's db-types.out says, from the Unobase folder", () => {
+  const config = checkProjectFile(parseProjectText('project: shop\ndb-types:\n  out: ../backend/src/db-types.ts\n'), 'unobase.yaml');
+  const unobase = join(tmpdir(), 'shop', 'unobase');
+  const project: Project = {
+    dir: join(tmpdir(), 'shop'),
+    unobase,
+    db: join(unobase, 'db'),
+    name: 'shop',
+    config,
+    env: { 'db.port': '10302' },
+    configFile: join(unobase, 'unobase.yaml'),
+  };
+  const flag = (command: { args: string[] }, name: string) => command.args[command.args.indexOf(name) + 1];
+  const fromSettings = dbTypesCommand(project, {});
+  assert.equal(fromSettings.cwd, unobase, 'run in the Unobase folder');
+  assert.match(fromSettings.args[0]!, /db-types\.(ts|js)$/);
+  assert.equal(resolve(unobase, flag(fromSettings, '--out')!), join(tmpdir(), 'shop', 'backend', 'src', 'db-types.ts'));
+  assert.equal(flag(fromSettings, '--command'), 'unobase db-types');
+  // The local database's settings, as a backend's, in a config.yaml of its own.
+  assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'db-types', 'config.yaml'));
+  assert.ok(!fromSettings.args.includes('--check'));
+  // The flag wins; --check.
+  const fromFlags = dbTypesCommand(project, { out: 'types.ts', check: true });
+  assert.equal(resolve(unobase, flag(fromFlags, '--out')!), join(unobase, 'types.ts'));
+  assert.ok(fromFlags.args.includes('--check'));
+  // Nowhere to write: said so.
+  assert.throws(
+    () => dbTypesCommand({ ...project, config: checkProjectFile(parseProjectText('project: shop\n'), 'unobase.yaml') }, {}),
+    /Where should the types go\? Pass --out <file\.ts>, or set it in unobase\/unobase\.yaml: db-types: \{ out \}/,
+  );
+  // Only out.
+  assert.throws(
+    () => checkProjectFile(parseProjectText('project: shop\ndb-types:\n  name: X\n'), 'unobase.yaml'),
+    /db-types: unknown key "name" \(out\)/,
+  );
 });

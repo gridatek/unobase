@@ -18,6 +18,9 @@ import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
+// The project's tables, for its own queries: written by unobase db-types (unobase.yaml's db-types).
+import type { Projects } from './db-types.ts';
+
 const backend = await createBackend({
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
@@ -37,7 +40,7 @@ const backend = await createBackend({
         // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
         announce_project: async (job) => {
           const { id } = job.payload as { id: string };
-          const [project] = await job.db((sql) => sql`SELECT name FROM protected.projects WHERE id = ${id}`);
+          const [project] = await job.db((sql) => sql<Pick<Projects, 'name'>[]>`SELECT name FROM protected.projects WHERE id = ${id}`);
           if (project) console.log(`Demo: project "${project.name}" created`);
         },
       },
@@ -88,7 +91,7 @@ app.get('/custom/projects/:id', async (c) => {
   const user = requireUser(c);
   const [project] = await db.asUser(
     user.id,
-    (sql) => sql`SELECT id, name FROM protected.projects WHERE id::text = ${c.req.param('id')}`,
+    (sql) => sql<Pick<Projects, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects WHERE id::text = ${c.req.param('id')}`,
   );
   if (!project) throw ApiError.notFound('No such project');
   return c.json({ id: project.id, name: project.name });

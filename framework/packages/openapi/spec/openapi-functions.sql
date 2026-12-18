@@ -1,15 +1,18 @@
 -- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /openapi.json in dev mode.
 -- Every backend runs this same query, so they all serve the same document.
 --
--- One parameter, $1: a JSON object of the exposed functions, each with the methods it answers, its main one first
+-- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first
 -- ({"read_tags": ["get", "post"]}): the backend's function registry decides; this query only describes them. Each method
 -- is an operation (GET with its arguments in the query string), the main one with the function's name as operationId,
 -- the others <name>.<method>, which no function's name can be; QUERY too (OpenAPI 3.2), with its arguments in the body.
+-- $2: true for db-types (the backend's types, docs/get-started/backend.md): every table, view, composite type and enum
+-- of the project's schemas is described too, used by a function or not.
 -- Returns one row, one column, as text: {"paths": {"/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
 --   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
---   smallint, integer, bigint -> integer; numeric, real, double precision -> number; boolean -> boolean;
+--   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number (decimal: $2);
+--   boolean -> boolean;
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
 --   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
 -- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
@@ -63,6 +66,18 @@ WITH RECURSIVE
   needed (type_oid) AS (
     SELECT ret FROM fn
     UNION
+    -- $2, db-types (docs/get-started/backend.md): every table, view, composite type and enum of the project's schemas
+    -- too, used by a function or not; not the framework's (ub_), PostgreSQL's, an extension's, nor Flyway's history.
+    SELECT t.oid
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    LEFT JOIN pg_class c ON c.oid = t.typrelid
+    WHERE CAST($2 AS boolean)
+      AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'ub\_%'
+      AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c') AND NOT c.relispartition))
+      AND NOT (n.nspname = 'protected' AND t.typname = 'flyway_schema_history')
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid IN (t.oid, c.oid) AND d.deptype = 'e')
+    UNION
     SELECT unnest(arg_types) FROM fn
     UNION
     SELECT unnest(out_types) FROM fn
@@ -86,8 +101,13 @@ WITH RECURSIVE
            CASE
              -- An enum, like a table or composite type: a shared schema (below), named, its values once.
              WHEN t.typtype IN ('c', 'e') THEN jsonb_build_object('$ref', '#/components/schemas/' || n.nspname || '.' || t.typname)
-             WHEN t.typname IN ('int2', 'int4', 'int8') THEN jsonb_build_object('type', 'integer')
-             WHEN t.typname IN ('numeric', 'float4', 'float8') THEN jsonb_build_object('type', 'number')
+             -- bigint carries its format (OpenAPI's int64); numeric only for db-types ($2): decimal is no format a
+             -- validator knows (Ajv's strict mode refuses it). The backend's driver (postgres.js) gives both as text.
+             WHEN t.typname IN ('int2', 'int4') THEN jsonb_build_object('type', 'integer')
+             WHEN t.typname = 'int8' THEN jsonb_build_object('type', 'integer', 'format', 'int64')
+             WHEN t.typname IN ('float4', 'float8') THEN jsonb_build_object('type', 'number')
+             WHEN t.typname = 'numeric' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'number', 'format', 'decimal')
+             WHEN t.typname = 'numeric' THEN jsonb_build_object('type', 'number')
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
              WHEN t.typname IN ('json', 'jsonb') THEN CAST('{}' AS jsonb)
              WHEN t.typname = 'uuid' THEN jsonb_build_object('type', 'string', 'format', 'uuid')

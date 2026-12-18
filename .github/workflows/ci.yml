@@ -169,10 +169,13 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-      - name: The generated TypeScript types match the database's functions
-        # Once is enough: the types come from the database, not from the backend (docs/database/openapi.md).
+      - name: The generated TypeScript types match the database's functions, tables and types
+        # Once is enough: the types come from the database, not from the backend (docs/database/openapi.md): the frontend's
+        # (api-types) and the backend's (db-types, docs/get-started/backend.md).
         if: matrix.storage == 'local'
-        run: npx nx run demo-frontend:api-types-check
+        run: |
+          npx nx run demo-frontend:api-types-check
+          npx nx run demo-unobase:db-types-check
         env:
           NX_DAEMON: 'false'
 

@@ -15,7 +15,7 @@ import {
   placeholders,
 } from '@unobase/core/settings';
 
-import { adminConfig, apiTypesConfig, apiTypesConfigPath } from './backend-config.ts';
+import { adminConfig, apiTypesConfig, apiTypesConfigPath, dbTypesConfig, dbTypesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
 import { command, projectPackageManager } from './package-manager.ts';
@@ -345,6 +345,40 @@ export function apiTypesCommand(
     // ${…} from this machine's variables, as a backend's.
     env: process.env,
   };
+}
+
+export interface DbTypesOptions {
+  out?: string;
+  check?: boolean;
+}
+
+/**
+ * `unobase db-types`: the backend's TypeScript types of the project's tables, views, composite types and enums, from its
+ * local database (docs/get-started/backend.md). Settings: the flag, else unobase.yaml's db-types.
+ */
+export function dbTypes(project: Project, options: DbTypesOptions): void {
+  const { args, cwd, env } = dbTypesCommand(project, options);
+  dbTypesConfig(project);
+  const result = spawnSync(process.execPath, args, { cwd, stdio: 'inherit', env });
+  if (result.status !== 0) {
+    throw new CliError(`unobase db-types failed${options.check ? '' : ' (is the database up? unobase up)'}`);
+  }
+}
+
+/** What `unobase db-types` runs: the script, its arguments (paths from the Unobase folder), its folder and variables. */
+export function dbTypesCommand(project: Project, options: DbTypesOptions): { args: string[]; cwd: string; env: NodeJS.ProcessEnv } {
+  const out = options.out ?? project.config.dbTypes?.out;
+  if (!out) {
+    throw new CliError(
+      `Where should the types go? Pass --out <file.ts>, or set it in ${inFolder(project, project.config.file)}: db-types: { out }`,
+    );
+  }
+  const openapi = installedPackage('openapi');
+  const source = join(openapi, 'src', 'cli', 'db-types.ts');
+  const script = existsSync(source) ? source : join(openapi, 'dist', 'cli', 'db-types.js');
+  const args = [script, '--config', dbTypesConfigPath(project), '--out', out, '--command', 'unobase db-types'];
+  if (options.check) args.push('--check');
+  return { args, cwd: project.unobase, env: process.env };
 }
 
 /** What a backend started here gets: dev mode on. It reads its settings from the project's files itself. */

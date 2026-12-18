@@ -101,9 +101,12 @@ function pascal(words: string): string {
  * singular: analysis is Analysis), its schema in front when a row has that name already (the enum role, the table roles:
  * ProtectedRole and Role). Two that still share one stop the generator: the file wouldn't compile.
  */
-function typeNames(names: string[], schemas: Record<string, Schema>): Map<string, string> {
+function typeNames(names: string[], schemas: Record<string, Schema>, singular = true): Map<string, string> {
   const enums = names.filter((name) => schemas[name]?.enum);
-  const result = rowNames(names.filter((name) => !enums.includes(name)));
+  const result = rowNames(
+    names.filter((name) => !enums.includes(name)),
+    singular,
+  );
   const taken = new Set(result.values());
   const short = (name: string) => pascal(name.slice(name.indexOf('.') + 1));
   const counts = new Map<string, number>();
@@ -121,9 +124,12 @@ function typeNames(names: string[], schemas: Record<string, Schema>): Map<string
   return result;
 }
 
-/** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
-function rowNames(schemas: string[]): Map<string, string> {
-  const short = (name: string) => pascal(singular(name.slice(name.indexOf('.') + 1)));
+/** TypeScript names for the row schemas: the type name (singular, or as written), with the schema in front if two collide. */
+function rowNames(schemas: string[], inSingular = true): Map<string, string> {
+  const short = (name: string) => {
+    const own = name.slice(name.indexOf('.') + 1);
+    return pascal(inSingular ? singular(own) : own);
+  };
   const counts = new Map<string, number>();
   for (const name of schemas) counts.set(short(name), (counts.get(short(name)) ?? 0) + 1);
   return new Map(
@@ -146,10 +152,16 @@ function literal(value: unknown): string {
 class Types {
   private readonly names: Map<string, string>;
   private readonly schemas: Record<string, Schema>;
+  /**
+   * As postgres.js returns the values (db-types: the backend's own queries), not as JSON (api-types): timestamps and
+   * dates are Dates, bigint (format int64) and numeric (format decimal) text, to keep their precision.
+   */
+  private readonly driver: boolean;
 
-  constructor(names: Map<string, string>, schemas: Record<string, Schema>) {
+  constructor(names: Map<string, string>, schemas: Record<string, Schema>, driver = false) {
     this.names = names;
     this.schemas = schemas;
+    this.driver = driver;
   }
 
   of(schema: Schema): string {
@@ -180,10 +192,10 @@ class Types {
     }
     switch (schema.type) {
       case 'string':
-        return 'string';
+        return this.driver && (schema.format === 'date-time' || schema.format === 'date') ? 'Date' : 'string';
       case 'integer':
       case 'number':
-        return 'number';
+        return this.driver && (schema.format === 'int64' || schema.format === 'decimal') ? 'string' : 'number';
       case 'boolean':
         return 'boolean';
       case 'null':
@@ -377,24 +389,7 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     out.push(`import type { ${imports.join(', ')} } from '@unobase/client';`, '');
   }
 
-  for (const row of rows) {
-    const schema = schemas[row]!;
-    // A PostgreSQL enum: a named union of its values, for the rows and functions that use it, and the project's code.
-    if (schema.enum) {
-      const values = schema.enum.length > 0 ? schema.enum.map(literal).join(' | ') : 'never';
-      out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${values};`, '');
-      continue;
-    }
-    out.push(...comment(schema.description, ''), `export interface ${names.get(row)} {`);
-    const properties = schema.properties ?? {};
-    // Column order: `required` lists every column, in table order.
-    const order = [...(schema.required ?? []), ...Object.keys(properties).filter((p) => !schema.required?.includes(p))];
-    for (const property of order) {
-      const column = properties[property]!;
-      out.push(...comment(column.description, '  '), `  ${key(property)}: ${types.of(column)};`);
-    }
-    out.push('}', '');
-  }
+  out.push(...rowSource(rows, schemas, names, types));
 
   for (const name of projectSchemas) {
     const schema = schemas[name]!;
@@ -416,10 +411,7 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     }
   }
 
-  // An empty interface on one line.
-  for (let i = 1; i < out.length; i++) {
-    if (out[i] === '}' && out[i - 1]!.endsWith(' {')) out.splice(i - 1, 2, out[i - 1]! + '}');
-  }
+  collapseEmpty(out);
 
   out.push(`/** The exposed SQL functions, to type \`client.rpc\` (createClient<${options.name}>). */`);
   out.push(`export interface ${options.name} {`);
@@ -482,4 +474,60 @@ function queryArguments(op: Operation): Operation['requestBody'] {
     required: query.filter((p) => p.required).map((p) => p.name),
   };
   return { content: { 'application/json': { schema } } };
+}
+
+/**
+ * The database's types, in order (api-types' and db-types'): an interface per row type (table, view, composite type),
+ * its columns in table order; a named union per enum (none: never).
+ */
+function rowSource(rows: string[], schemas: Record<string, Schema>, names: Map<string, string>, types: Types): string[] {
+  const out: string[] = [];
+  for (const row of rows) {
+    const schema = schemas[row]!;
+    // A PostgreSQL enum: a named union of its values, for the rows and functions that use it, and the project's code.
+    if (schema.enum) {
+      const values = schema.enum.length > 0 ? schema.enum.map(literal).join(' | ') : 'never';
+      out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${values};`, '');
+      continue;
+    }
+    out.push(...comment(schema.description, ''), `export interface ${names.get(row)} {`);
+    const properties = schema.properties ?? {};
+    // Column order: `required` lists every column, in table order.
+    const order = [...(schema.required ?? []), ...Object.keys(properties).filter((p) => !schema.required?.includes(p))];
+    for (const property of order) {
+      const column = properties[property]!;
+      out.push(...comment(column.description, '  '), `  ${key(property)}: ${types.of(column)};`);
+    }
+    out.push('}', '');
+  }
+  return out;
+}
+
+/** An empty interface on one line. */
+function collapseEmpty(out: string[]): void {
+  for (let i = 1; i < out.length; i++) {
+    if (out[i] === '}' && out[i - 1]!.endsWith(' {')) out.splice(i - 1, 2, out[i - 1]! + '}');
+  }
+}
+
+/**
+ * The backend's types (`unobase db-types`, docs/get-started/backend.md): every table, view, composite type and enum of
+ * the project's schemas (`document` from openapi-functions.sql with all of them), for its own queries (`db.asUser`).
+ * The same rules as api-types' rows: names, nullable columns, hints, enums. The frontend's types stay api-types'.
+ */
+export function generateDbTypes(document: ApiDocument, options: { command: string }): string {
+  const schemas = document.components?.schemas ?? {};
+  const rows = Object.keys(schemas).filter((name) => name.includes('.')).sort();
+  // Named as written, not made singular: a name is unique in its schema, so the table profiles and the type profile
+  // (an API shape) don't clash.
+  const names = typeNames(rows, schemas, false);
+  const out = [
+    `// Generated by \`${options.command}\` from the project's tables, views and types (docs/get-started/backend.md). Do not edit.`,
+    '//',
+    "// For the backend's own queries: the frontend's types are api-types'. Columns without NOT NULL are typed `| null`.",
+    '',
+    ...rowSource(rows, schemas, names, new Types(names, schemas, true)),
+  ];
+  collapseEmpty(out);
+  return out.join('\n');
 }
