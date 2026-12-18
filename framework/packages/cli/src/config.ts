@@ -123,7 +123,8 @@ export function composeSettings(config: Config, settings: Record<string, string>
 /**
  * Each environment of the file (but local and production) has its seeds folder, and each seeds folder (but shared/ and
  * local/) its environment: the two lists can't drift apart. Seeds never run in production: a seeds/production/ folder
- * with SQL files is refused (docs/database/database-structure.md, "Seeds").
+ * with SQL files is refused (docs/database/database-structure.md, "Seeds"). So is a policies/ folder with files: Flyway
+ * no longer runs it (policies are in migrations), and its policies would be silently missing from a new database.
  */
 export function checkEnvironments(config: Config, db: string): void {
   const seeds = join(db, 'seeds');
@@ -146,6 +147,13 @@ export function checkEnvironments(config: Config, db: string): void {
         `db/seeds/production/ has seeds (${files.join(', ')}), but seeds never run in production: put the data production needs in a migration (unobase new migration <name>), or move the files to seeds/shared/ for the other environments`,
       );
     }
+  }
+  const policies = join(db, 'policies');
+  const policyFiles = existsSync(policies) ? readdirSync(policies).filter((f) => f !== '.gitkeep') : [];
+  if (policyFiles.length > 0) {
+    throw new CliError(
+      `db/policies/ has files (${policyFiles.join(', ')}), but policies now go in migrations: move each into a migration (unobase new migration <name>), with ENABLE ROW LEVEL SECURITY, then remove the folder (docs/database/database-structure.md)`,
+    );
   }
   for (const folder of folders) {
     if (folder === 'production') continue;

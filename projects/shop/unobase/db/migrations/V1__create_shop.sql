@@ -40,3 +40,19 @@ CREATE TYPE protected.order_line AS (
     created_at   timestamptz,
     updated_at   timestamptz
 );
+
+ALTER TABLE protected.products ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY products_read ON protected.products FOR SELECT USING (ub_auth.user_id() IS NOT NULL);
+CREATE POLICY products_admin ON protected.products
+    USING (ub_auth.has_role('admin'))
+    WITH CHECK (ub_auth.has_role('admin'));
+
+ALTER TABLE protected.orders ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY own_orders ON protected.orders
+    USING (user_id = ub_auth.user_id())
+    WITH CHECK (user_id = ub_auth.user_id());
+CREATE POLICY orders_admin ON protected.orders
+    USING (ub_auth.has_role('admin'))
+    WITH CHECK (ub_auth.has_role('admin'));

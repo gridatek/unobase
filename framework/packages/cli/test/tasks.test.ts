@@ -70,7 +70,7 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
     ...shared,
     FLYWAY_LOCATIONS: [
       `filesystem:${fw}/callbacks`,
-      ...['migrations', 'functions', 'policies', 'seeds/shared', 'seeds/local'].map((f) => `filesystem:${db}/${f}`),
+      ...['migrations', 'functions', 'seeds/shared', 'seeds/local'].map((f) => `filesystem:${db}/${f}`),
     ].join(','),
     FLYWAY_DEFAULT_SCHEMA: 'protected',
     FLYWAY_SCHEMAS: 'protected',
@@ -115,8 +115,8 @@ test("migrate: UB_ENV's database and seeds, from the files; the project's own en
     assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:5432/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory');
     assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
     assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/shared,filesystem:.*\/db\/seeds\/staging$/);
-    // No seeds in production: the project's migrations, functions and policies only.
-    assert.match(runs('production')[1]!['FLYWAY_LOCATIONS']!, /\/db\/policies$/);
+    // No seeds in production: the project's migrations and functions only (policies are in migrations).
+    assert.match(runs('production')[1]!['FLYWAY_LOCATIONS']!, /\/db\/migrations,filesystem:.*\/db\/functions$/);
     assert.throws(() => runs('qa'), /UB_ENV=qa: no unobase\/db\/seeds\/qa\/ folder/);
     mkdirSync(join(dir, 'unobase', 'db', 'seeds', 'qa'), { recursive: true });
     assert.match(runs('qa')[1]!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/qa$/);
@@ -237,7 +237,7 @@ test('migrate.runner: written, docker or download; docker, another environment: 
     const db = slash(join('/p', 'shop', 'unobase', 'db'));
     assert.deepEqual(docker.done, [
       `image migrate ub_flyway ${url} filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions /fw/sql ${db}`,
-      `image migrate protected ${url} filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies /fw/sql ${db}`,
+      `image migrate protected ${url} filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions /fw/sql ${db}`,
     ]);
   } finally {
     if (before === undefined) delete process.env['UB_ENV'];
@@ -517,4 +517,12 @@ test('types in unobase.yaml: out a file or a list of files; api-types and db-typ
   assert.throws(check('project: shop\ntypes:\n  other: x\n'), /types: unknown key "other" \(out, name, endpoints, spec\)/);
   assert.throws(check('project: shop\napi-types:\n  out: a.ts\n'), /api-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
   assert.throws(check('project: shop\ndb-types:\n  out: a.ts\n'), /db-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
+});
+
+test('no policies/ folder: policies are in migrations, everywhere Flyway runs (Compose, the tests)', () => {
+  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
+  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
+  assert.ok(compose.includes('filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/seeds/shared'));
+  assert.ok(!compose.includes('policies'), 'compose.yaml');
+  assert.ok(!testing.includes("'policies'"), '@unobase/testing');
 });

@@ -19,7 +19,7 @@ export interface Script {
 
 /** The project's Flyway locations, the same as the migrate step (docs/database/migrations.md). */
 export function locations(dbLocation: string, environment: string): string[] {
-  return ['migrations', 'functions', 'policies', ...seedFolders(environment)].map((folder) => join(dbLocation, folder));
+  return ['migrations', 'functions', ...seedFolders(environment)].map((folder) => join(dbLocation, folder));
 }
 
 /**
@@ -58,7 +58,7 @@ export function findScripts(folders: readonly string[]): Script[] {
       const content = readFileSync(path, 'utf8');
       if (content.includes('${')) {
         throw new Error(
-          `${name}: placeholders (\${…}) are only allowed in the framework's callbacks, not in migrations, functions, policies or seeds`,
+          `${name}: placeholders (\${…}) are only allowed in the framework's callbacks, not in migrations, functions or seeds`,
         );
       }
       let version: string | null = null;

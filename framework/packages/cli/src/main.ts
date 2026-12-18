@@ -56,9 +56,8 @@ Flyway's command line (migrate.runner: download, docs/database/migrations.md), a
                         work); unobase migrate downloads it when it isn't there yet
 
 Create a SQL file with the next number:
-  new migration <name>  unobase/db/migrations/V<next>__<name>.sql
+  new migration <name>  unobase/db/migrations/V<next>__<name>.sql (tables, their RLS policies, data production needs)
   new function <name>   unobase/db/functions/R__1_<next>_<name>.sql
-  new policy <name>     unobase/db/policies/R__2_<next>_<name>.sql
   new seed <name> [--env shared|local|staging|<your own>]
                         unobase/db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared; never production)
 
@@ -200,8 +199,8 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case 'new': {
       const [kind, ...words] = rest;
-      if (!['migration', 'function', 'policy', 'seed'].includes(kind ?? '') || words.length === 0) {
-        throw new CliError('Usage: unobase new migration|function|policy|seed <name>');
+      if (!['migration', 'function', 'seed'].includes(kind ?? '') || words.length === 0) {
+        throw new CliError('Usage: unobase new migration|function|seed <name>');
       }
       const path = createFile(project(), kind as FileKind, words.join(' '), values.env);
       console.log(`Created ${path}`);

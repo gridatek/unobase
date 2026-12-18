@@ -7,7 +7,7 @@ trusted. Each user allows it first, on the consent page there, and can take that
 [`helpdesk`](../helpdesk) and [`company-e2e`](../company-e2e), of apps built together on Unobase
 ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
-- **Its SQL**: each user's wishlist (`unobase/db/migrations`), their own only (`unobase/db/policies`, `unobase/db/functions`).
+- **Its SQL**: each user's wishlist, their own only (`unobase/db/migrations`, `unobase/db/functions`).
 - **Its page** (`frontend/`): log in (the consent page the first time), the wishlist, and the user's roles here: none,
   whatever they are in the company's own apps.
 - **No back-channel logout**: another company's app may not offer one. Logged out on the login server, or its access

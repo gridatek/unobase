@@ -161,7 +161,6 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
     '.gitignore': '# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n',
     'db/migrations/.gitkeep': '',
     'db/functions/.gitkeep': '',
-    'db/policies/.gitkeep': '',
     'db/seeds/shared/.gitkeep': '',
     'db/seeds/local/.gitkeep': '',
     'db/seeds/staging/.gitkeep': '',

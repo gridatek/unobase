@@ -5,8 +5,8 @@ docs/auth/external-auth.md), and its agents are those given the agent role in th
 accounts, [`shop`](../shop) and [`company-e2e`](../company-e2e), of apps built together on Unobase
 ([docs/contributing/limits.md](../../docs/contributing/limits.md)).
 
-- **Its SQL**: tickets and their messages (`unobase/db/migrations`); row-level security, a customer's own tickets or any for an
-  agent (`unobase/db/policies`); each new message is an event on the ticket's channel, and each new or updated ticket one on the
+- **Its SQL**: tickets and their messages, with their row-level security, a customer's own tickets or any for an agent
+  (`unobase/db/migrations`); each new message is an event on the ticket's channel, and each new or updated ticket one on the
   agents' channel (`unobase/db/functions`). Who may join which channel: `protected.realtime_authorize`; "an agent is here" from the role, not the page: `protected.realtime_presence_state`. The customer's address,
   for the agents: `ub_auth.user_email`.
 - **Its page** (`frontend/`): log in, open a ticket, my tickets, and for its agents every ticket. On a ticket, the

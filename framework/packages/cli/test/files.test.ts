@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { createFile, nextOrder, nextVersion, plan, slug } from '../src/files.ts';
@@ -32,7 +33,6 @@ test('each kind: its folder, its group and a starting content', () => {
   const fn = plan('function', 'list invoices', ['R__1_020_x.sql']);
   assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__1_030_list_invoices.sql']);
   assert.match(fn.content, /CREATE OR REPLACE FUNCTION public\.list_invoices\(\)/);
-  assert.equal(plan('policy', 'invoices', []).fileName, 'R__2_010_invoices.sql');
   const shared = plan('seed', 'countries', []);
   assert.deepEqual([shared.folder, shared.fileName], ['seeds/shared', 'R__3_010_countries.sql']);
   const local = plan('seed', 'demo users', [], 'local');
@@ -65,4 +65,15 @@ test('creates the file in the project, once per name', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('unobase new policy is gone: a policy goes in the migration of its table (unobase new migration)', () => {
+  const run = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'new', 'policy', 'invoices'], {
+    cwd: tmpdir(),
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /Usage: unobase new migration\|function\|seed <name>/);
+  const help = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'help'], { encoding: 'utf8' });
+  assert.doesNotMatch(help.stdout, /new policy/);
 });

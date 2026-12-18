@@ -162,7 +162,7 @@ projects/
     ├── unobase/       (Unobase's folder, like Supabase's supabase/)
     │   ├── unobase.yaml        (the project, the app's settings)
     │   ├── unobase-local.yaml  (what differs on this machine)
-    │   ├── db/            (SQL: migrations, functions, policies, seeds)
+    │   ├── db/            (SQL: migrations with their policies, functions, seeds)
     │   └── compose.yaml   (optional: its own services, on top of the framework's)
     ├── frontend/      (client app — Angular by default; any framework can be used)
     └── backend/       (the app every request goes through — Node with @unobase/core and the pieces)

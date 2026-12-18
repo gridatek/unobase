@@ -17,9 +17,8 @@ projects/
 └── <project>/
     └── unobase/
         └── db/
-            ├── migrations/      (V__ table DDL)
+            ├── migrations/      (V__ tables, their RLS policies, data production needs)
             ├── functions/       (R__ SQL functions)
-            ├── policies/        (R__ RLS policies)
             └── seeds/           (R__ data, never in production)
                 ├── shared/      (every environment but production)
                 ├── local/
@@ -31,8 +30,9 @@ projects/
 ### `migrations/` — table structure (versioned)
 
 - Flyway **versioned** scripts: `V<version>__<name>.sql`
-- Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints.
+- Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints, and each table's **row-level security**: `ENABLE ROW LEVEL SECURITY` and its policies ([below](#policies-in-the-migration-of-their-table)).
 - Each script runs **once**, in order. Once applied, it is never edited — changes go in a new script.
+- One migration per change, not one per kind of SQL: a new table comes with its policies, in the same file.
 
 ### `functions/` — business logic (repeatable)
 
@@ -41,11 +41,31 @@ projects/
 - Re-applied automatically whenever the file changes. The file always describes the **current** version of the function.
 - Kept apart from `migrations/`: functions do not live with the schema.
 
-### `policies/` — security (repeatable)
+### Policies: in the migration of their table
 
-- Flyway **repeatable** scripts: `R__<name>.sql`
-- Contains Row-Level Security: `ENABLE ROW LEVEL SECURITY`, `CREATE POLICY`.
-- Re-applied automatically whenever the file changes.
+Row-level security is written in migrations, with the table it protects. A migration runs in one transaction: the table appears with its policies, or not at all, never without them.
+
+```sql
+CREATE TABLE protected.projects (
+    id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id uuid NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    name     text NOT NULL
+);
+
+ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY own_projects ON protected.projects
+    USING (owner_id = ub_auth.user_id())
+    WITH CHECK (owner_id = ub_auth.user_id());
+```
+
+- **Changing a policy** is a new migration: `DROP POLICY`, then `CREATE POLICY` (PostgreSQL has no `CREATE OR REPLACE POLICY`). **Renaming** one is the same: the old name is dropped there, explicitly. A policy left behind would still grant what it granted: permissive policies add up (OR).
+- **Changing a column a policy uses** (its type, or dropping it): PostgreSQL refuses while the policy uses it. The migration drops the policy, changes the column, then creates the policy again, in that order. Never `DROP COLUMN … CASCADE`: it silently removes the policy.
+- **A policy that calls the project's own function** (`protected.is_member(team_id)`): the function must exist when the policy is created, but `functions/` runs after the migrations. Create it in the same migration, before the policy; it can stay in `functions/` as well, whose file then keeps its body current (same arguments). The framework's functions (`ub_auth.user_id()`, `ub_auth.has_role()`) always exist: its SQL runs first.
+- **A lock:** creating or dropping a policy locks its table, reads included, until the migration ends. It is brief, but it waits for the queries running on the table, and the queries that arrive meanwhile wait behind it: change policies when no long query runs.
+- **Seeing a table's current policies:** in the database, `\d protected.projects` in psql or `SELECT * FROM pg_policies`, or in the [admin](../features/admin.md).
+
+Why not a repeatable file per table, re-applied when it changes (`DROP POLICY IF EXISTS` + `CREATE POLICY`): it locks the table at every change of the file (a comment, a space), leaves a renamed policy's old name in place, granting, and runs after every migration, so a migration can't change a column its policies use (PostgreSQL refuses), and a `CASCADE` loses the policy for good when the file didn't change. A `policies/` folder with files in it is refused.
 
 ### `seeds/` — development and test data (repeatable, never in production)
 
@@ -70,7 +90,7 @@ projects/
 
 > **Only functions in `public` are exposed. No other schema ever is.**
 
-`protected` is the project's own: never exposed, but used by the framework, which calls the project's hooks there. The name says nothing about row-level security: a table there has policies only if the project writes them ([`policies/`](#policies--security-repeatable)).
+`protected` is the project's own: never exposed, but used by the framework, which calls the project's hooks there. The name says nothing about row-level security: a table there has policies only if the project writes them ([in its migrations](#policies-in-the-migration-of-their-table)).
 
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|
@@ -124,12 +144,13 @@ database
 
 ```text
 migrations/  →  CREATE TABLE protected.projects ...
+                ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY ... ON protected.projects ...
 functions/   →  CREATE OR REPLACE FUNCTION public.create_project ...   (exposed)
                 CREATE OR REPLACE FUNCTION protected.current_user_id ... (internal)
-policies/    →  CREATE POLICY ... ON protected.projects ...
 ```
 
-RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`protected`). The `policies/` folder is only how the files are organized in Git.
+RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`protected`), and is written in the table's migrations.
 
 ### Names reserved by the framework: the `ub_` prefix
 
@@ -151,14 +172,14 @@ Flyway runs **before** the app starts, never inside it: two migrate services in 
 ## Execution order
 
 1. `migrations/` — pending versioned scripts, in version order
-2. Repeatable scripts (`functions/`, `policies/`, `seeds/shared/`, `seeds/<env>/`) — any whose content changed, in name order (see below)
+2. Repeatable scripts (`functions/`, `seeds/shared/`, `seeds/<env>/`) — any whose content changed, in name order (see below)
 
 ## Naming rule for repeatable scripts
 
 Flyway runs all repeatable (`R__`) scripts from all folders **together, sorted alphabetically by name** — the folder they are in does not matter. Two problems follow:
 
-- **Order:** a policy that uses a function must run after that function; a seed must run after the policies and functions it relies on.
-- **Duplicates:** two `R__` files with the same name in different folders (e.g. `functions/R__projects.sql` and `policies/R__projects.sql`) make Flyway fail.
+- **Order:** a seed must run after the functions it relies on.
+- **Duplicates:** two `R__` files with the same name in different folders (e.g. `functions/R__projects.sql` and `seeds/shared/R__projects.sql`) make Flyway fail.
 
 To solve both, every repeatable script follows this pattern:
 
@@ -175,8 +196,7 @@ R__<group>_<order>_<name>.sql
 | Group | Folder | Runs |
 |---|---|---|
 | `1` | `functions/` | first |
-| `2` | `policies/` | after functions |
-| `3` | `seeds/shared/` | after policies |
+| `3` | `seeds/shared/` | after functions |
 | `4` | `seeds/<env>/` | last |
 
 Examples:
@@ -184,15 +204,14 @@ Examples:
 ```text
 functions/R__1_010_current_user_id.sql
 functions/R__1_020_create_project.sql      (uses current_user_id → higher number)
-policies/R__2_010_projects.sql
 seeds/shared/R__3_010_countries.sql
 seeds/local/R__4_010_demo_users.sql
 ```
 
-`unobase new migration|function|policy|seed <name>` creates the file with the next number ([cli.md](../get-started/cli.md)).
+`unobase new migration|function|seed <name>` creates the file with the next number ([cli.md](../get-started/cli.md)).
 
 Notes:
 
-- Versioned scripts (`V__`) in `migrations/` always run **before** all repeatable scripts, so functions and policies can rely on the tables existing.
+- Versioned scripts (`V__`) in `migrations/` always run **before** all repeatable scripts, so functions can rely on the tables existing.
 - When a repeatable script changes, **only that script** re-runs. Scripts that depend on it are not re-run automatically.
 

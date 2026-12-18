@@ -68,7 +68,8 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   // The framework's SQL is not copied (it comes with the framework, docs/database/migrations.md), nor are its hooks
   // (protected.realtime_authorize…: the framework calls them when the project writes them): db/ starts empty.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/callbacks')));
-  for (const folder of ['migrations', 'functions', 'policies']) {
+  assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/policies')), 'no policies/: policies are in migrations');
+  for (const folder of ['migrations', 'functions']) {
     assert.deepEqual(readdirSync(join(root, `projects/shop/unobase/db/${folder}`)), ['.gitkeep'], folder);
   }
   for (const env of ['shared', 'local', 'staging']) {

@@ -40,7 +40,7 @@ framework/packages/core/sql/
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
 - **Before 1.0, framework migrations are edited in place:** a change to `ub_auth`, `ub_jobs`, … goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`).
 - **From 1.0 on, released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`; it checks nothing while the last tag is `v0.*`).
-- **No comments in migrations**, the framework's or a project's: a migration runs once, and correcting a comment later would change its checksum, which every database that ran it refuses. What a migration does is explained in these docs. Repeatable files (`R__` functions, policies, seeds, the callbacks) keep their comments: they run again when they change, so a comment can be corrected freely.
+- **No comments in migrations**, the framework's or a project's: a migration runs once, and correcting a comment later would change its checksum, which every database that ran it refuses. What a migration does is explained in these docs. Repeatable files (`R__` functions, seeds, the callbacks) keep their comments: they run again when they change, so a comment can be corrected freely.
 - **The project changes the framework through hooks**, SQL functions in `protected` that the framework calls when they exist: `protected.realtime_authorize(channel)` and `protected.realtime_presence_state(channel, state)` ([realtime.md](../features/realtime.md)), `protected.auth_email(kind, link)` ([authentication.md](../auth/authentication.md#email-texts)) and the SQL job handlers `protected.job_<kind>(payload)` ([jobs.md](../features/jobs.md)). Its own tables can reference the framework's (`REFERENCES ub_auth.users`).
 
 ## Where Flyway runs
@@ -103,7 +103,7 @@ The same settings in every environment:
 
 | Setting | Framework run (`migrate-framework`) | Project run (`migrate`) |
 |---|---|---|
-| Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `unobase/db/migrations`, `unobase/db/functions`, `unobase/db/policies`, `unobase/db/seeds/shared`, `unobase/db/seeds/<env>` (`<env>` from `UB_ENV`) |
+| Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `unobase/db/migrations`, `unobase/db/functions`, `unobase/db/seeds/shared`, `unobase/db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `ub_flyway` (created if missing) | `protected` (created if missing) |
 | History table | `ub_flyway.schema_history` | `protected.flyway_schema_history` |
 
