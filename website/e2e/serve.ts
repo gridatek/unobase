@@ -37,5 +37,5 @@ createServer(async (request, response) => {
     }
   }
   response.writeHead(404, { 'content-type': TYPES['.html'] });
-  response.end(await readFile(join(root, '404.html')));
+  return response.end(await readFile(join(root, '404.html')));
 }).listen(Number(port), () => console.log(`http://localhost:${port}`));
