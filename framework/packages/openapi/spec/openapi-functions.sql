@@ -11,7 +11,7 @@
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
 --   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
---   smallint, integer -> integer, bigint -> integer int64; real, double precision -> number, numeric -> number decimal;
+--   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number (decimal: $2);
 --   boolean -> boolean;
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
 --   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
@@ -74,7 +74,7 @@ WITH RECURSIVE
     LEFT JOIN pg_class c ON c.oid = t.typrelid
     WHERE CAST($2 AS boolean)
       AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'ub\_%'
-      AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c')))
+      AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c') AND NOT c.relispartition))
       AND NOT (n.nspname = 'protected' AND t.typname = 'flyway_schema_history')
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid IN (t.oid, c.oid) AND d.deptype = 'e')
     UNION
@@ -101,12 +101,13 @@ WITH RECURSIVE
            CASE
              -- An enum, like a table or composite type: a shared schema (below), named, its values once.
              WHEN t.typtype IN ('c', 'e') THEN jsonb_build_object('$ref', '#/components/schemas/' || n.nspname || '.' || t.typname)
-             -- bigint and numeric carry their format (OpenAPI's registry): the same JSON, but the backend's driver
-             -- (postgres.js) gives them as text, to keep their precision (db-types).
+             -- bigint carries its format (OpenAPI's int64); numeric only for db-types ($2): decimal is no format a
+             -- validator knows (Ajv's strict mode refuses it). The backend's driver (postgres.js) gives both as text.
              WHEN t.typname IN ('int2', 'int4') THEN jsonb_build_object('type', 'integer')
              WHEN t.typname = 'int8' THEN jsonb_build_object('type', 'integer', 'format', 'int64')
              WHEN t.typname IN ('float4', 'float8') THEN jsonb_build_object('type', 'number')
-             WHEN t.typname = 'numeric' THEN jsonb_build_object('type', 'number', 'format', 'decimal')
+             WHEN t.typname = 'numeric' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'number', 'format', 'decimal')
+             WHEN t.typname = 'numeric' THEN jsonb_build_object('type', 'number')
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
              WHEN t.typname IN ('json', 'jsonb') THEN CAST('{}' AS jsonb)
              WHEN t.typname = 'uuid' THEN jsonb_build_object('type', 'string', 'format', 'uuid')

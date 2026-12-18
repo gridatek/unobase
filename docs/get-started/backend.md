@@ -145,7 +145,8 @@ const [project] = await db.asUser(user.id, (sql) => sql<Pick<Projects, 'id' | 'n
 
 - **Every table, view, composite type and enum** of the project's schemas, used by a function or not; not the framework's (`ub_`), nor Flyway's history.
 - **As postgres.js returns them**, not as JSON: a timestamp or a date is a `Date`, `bigint` and `numeric` are text (their precision kept), a column without `NOT NULL` is `| null`, the columns keep their SQL names (`created_at`).
-- **Named as written** (`protected.projects` → `Projects`, the type `profile` → `Profile`), not made singular: a name is unique in its schema, so a table and a type of the same root never clash. An enum is a named union, like in the API types.
+- **A view's columns are all `| null`:** PostgreSQL marks none `NOT NULL`. Say which never are with the `@not-null` hint ([openapi.md](../database/openapi.md)): `COMMENT ON VIEW protected.totals IS E'Totals.\n@not-null day, amount';`. A partitioned table gives one type, its partitions none.
+- **Named as written** (`protected.projects` → `Projects`, the type `profile` → `Profile`), not made singular: a name is unique in its schema, so a table and a type of the same root never clash. An enum is a named union, like in the API types. The same name in two schemas gets each its schema in front: a view `public.projects` over `protected.projects` turns `Projects` into `ProtectedProjects` and `PublicProjects`, and the compiler (and `--check`) shows where it was used.
 - **The backend's, not the frontend's:** the frontend uses the API's types (`unobase api-types`, [openapi.md](../database/openapi.md#typescript-types-for-the-client)), what the functions take and return. `db-types` is what the database holds.
 - **Kept up to date:** run it again after `unobase migrate`; `unobase db-types --check` fails when the file is out of date (CI does it for the demo). With Nx: `<project>-unobase:db-types` and `db-types-check`.
 
