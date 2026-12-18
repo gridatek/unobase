@@ -96,13 +96,14 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/dist-packages/unobase-*.tgz
           node --input-type=module -e "
-            import { createBackend, requireUser } from '@unobase/core';
+            import { ApiError, createBackend } from '@unobase/core';
             import * as hono from '@unobase/hono';
             import * as express from '@unobase/express';
             import * as fastify from '@unobase/fastify';
             import { createClient, UnobaseError } from '@unobase/client';
-            if (typeof createBackend !== 'function' || typeof requireUser !== 'function') process.exit(1);
-            for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function') process.exit(1);
+            if (typeof createBackend !== 'function' || typeof ApiError !== 'function') process.exit(1);
+            // A request's user comes from the adapter (requireUser), on its framework's request.
+            for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function' || typeof adapter.requireUser !== 'function') process.exit(1);
             const client = createClient({ backendUrl: 'http://localhost:1' });
             if (client.mode !== 'token' || client.backendUrl !== 'http://localhost:1' || typeof client.rpc !== 'function' || typeof UnobaseError !== 'function') process.exit(1);
             console.log('import ok');
