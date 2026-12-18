@@ -152,8 +152,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
       throw ApiError.badRequest('invalid_status', `status must be one of ${JOB_STATUSES.join(', ')}`);
     }
     const jobs = await db.sql`
-      -- The id as a number in JSON (a bigint is a string in postgres.js): exact up to 2^53.
-      SELECT j.id::float8 AS id, j.kind, j.status, j.run_as AS "runAs", u.email AS "userEmail", j.attempts,
+      SELECT j.id, j.kind, j.status, j.run_as AS "runAs", u.email AS "userEmail", j.attempts,
              j.max_attempts AS "maxAttempts", j.run_at AS "runAt", j.created_at AS "createdAt",
              j.finished_at AS "finishedAt", j.last_error AS "lastError",
              -- An email's recipient and subject, not its body.

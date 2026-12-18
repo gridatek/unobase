@@ -163,8 +163,9 @@ export function auth(): Piece {
       }
     },
 
-    async stop({ external }) {
+    async stop({ external, auth }) {
       await external?.stop();
+      await auth?.close();
     },
   };
 }

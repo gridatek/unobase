@@ -13,7 +13,7 @@ export function checkKind(kind: string): void {
 
 /** A job being run, as a handler gets it (docs/features/jobs.md). */
 export interface Job {
-  readonly id: string;
+  readonly id: number;
   readonly kind: string;
   /** The JSON given to `ub_jobs.enqueue()`. */
   readonly payload: unknown;
@@ -47,7 +47,7 @@ export interface JobWorkerOptions {
 }
 
 interface JobRow {
-  id: string;
+  id: number;
   kind: string;
   payload: unknown;
   run_as: 'user' | 'anon' | 'system';

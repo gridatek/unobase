@@ -8,7 +8,7 @@ export interface Profile {
   avatar_file_id: string | null;
   /** The picture's path in the storage: shown with client.storage.publicUrl(path). Null: none. */
   avatar_path: string | null;
-  updated_at: Date | null;
+  updated_at: Temporal.Instant | null;
 }
 
 /** A user's profile. */
@@ -16,7 +16,7 @@ export interface Profiles {
   user_id: string;
   /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
   avatar_file_id: string | null;
-  updated_at: Date;
+  updated_at: Temporal.Instant;
 }
 
 /** A project, owned by one user. */
@@ -26,7 +26,7 @@ export interface Projects {
   owner_id: string;
   /** From 1 to 200 characters. */
   name: string;
-  created_at: Date;
+  created_at: Temporal.Instant;
   /** Filled in the background shortly after the project is created (a job). Null until then. */
   summary: string | null;
 }

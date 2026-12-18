@@ -1,7 +1,15 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { ApiError, type CurrentUser, type Db, type Sql, type TransactionSql, type UnobaseConfig } from '@unobase/core';
-import { type FoundSession, hashToken, newToken, sessionKey, type Sessions } from '@unobase/core/internal';
+import {
+  createDriverPool,
+  type DriverSql,
+  type FoundSession,
+  hashToken,
+  newToken,
+  sessionKey,
+  type Sessions,
+} from '@unobase/core/internal';
 import { APIError } from 'better-auth/api';
 
 import {
@@ -35,8 +43,8 @@ const EMAIL_LOGIN_PREFIX = 'sign-in-otp-';
 export interface Passkey {
   id: string;
   name: string;
-  createdAt: Date;
-  lastUsedAt: Date | null;
+  createdAt: Temporal.Instant;
+  lastUsedAt: Temporal.Instant | null;
 }
 
 /**
@@ -93,6 +101,8 @@ const ROLES = (sql: Sql | TransactionSql, userId: string) =>
  */
 export class AuthService implements Sessions {
   readonly #db: Db;
+  /** Better Auth's own pool: postgres.js' own types (Date), which it expects; the project's values are Temporal. */
+  readonly #driver: DriverSql;
   readonly #auth: BetterAuth;
   readonly #requireVerifiedEmail: boolean;
   readonly #appUrl: string;
@@ -109,7 +119,8 @@ export class AuthService implements Sessions {
     this.#issuer = `${config.backendUrl}/auth`;
     this.#emailLogin = config.auth.emailLogin;
     this.#twoFactor = config.auth.twoFactor !== null;
-    this.#auth = createBetterAuth(db.sql, config, {
+    this.#driver = createDriverPool(config.db);
+    this.#auth = createBetterAuth(this.#driver, config, {
       sendResetPassword: async (user, token) => {
         const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
         await db.sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
@@ -128,6 +139,11 @@ export class AuthService implements Sessions {
         await db.sql`SELECT ub_auth.send_email_login_email(${email}, ${link}, ${code})`;
       },
     });
+  }
+
+  /** Closes Better Auth's pool (the piece's stop). */
+  async close(): Promise<void> {
+    await this.#driver.end();
   }
 
   /**
@@ -598,7 +614,7 @@ export class AuthService implements Sessions {
   /** The login server: the apps of other companies the user allowed on the consent page (docs/auth/login-server.md). */
   async consents(userId: string): Promise<{ clientId: string; name: string; scopes: string[]; allowedAt: string }[]> {
     const rows = await this.#db.asSystem(
-      (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Date }[]>`
+      (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Temporal.Instant }[]>`
         SELECT c.client_id, c.name, cs.scopes, cs.created_at AS allowed_at
         FROM ub_auth.oauth_consents cs JOIN ub_auth.oauth_clients c ON c.client_id = cs.client_id
         WHERE cs.user_id = ${userId}
@@ -609,7 +625,7 @@ export class AuthService implements Sessions {
       name: row.name ?? row.client_id,
       // Better Auth stores the list as a JSON string in the jsonb column.
       scopes: (typeof row.scopes === 'string' ? JSON.parse(row.scopes) : row.scopes) as string[],
-      allowedAt: row.allowed_at.toISOString(),
+      allowedAt: row.allowed_at.toString(),
     }));
   }
 
