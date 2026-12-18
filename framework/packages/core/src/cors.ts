@@ -11,7 +11,7 @@ import type { Handler } from './http/router.ts';
  * - everything else passes through unchanged. No origins (everything on the backend's origin): no CORS at all.
  */
 
-export const CORS_METHODS = 'GET, POST, PUT, PATCH, DELETE';
+export const CORS_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE';
 export const CORS_HEADERS = 'Accept, Authorization, Content-Type, Last-Event-ID';
 export const CORS_MAX_AGE = '3600';
 

@@ -104,6 +104,21 @@ test('errors are thrown as UnobaseError with status and code', async () => {
   expect((forbidden as UnobaseError).code).toBe('forbidden');
 });
 
+test("rpc with another method (@method): GET's arguments in the query string, QUERY's in its body; 405 otherwise", async () => {
+  const client = await loggedIn();
+  const project = await client.rpc('create_project', { project_name: 'Read three ways' });
+  const posted = await client.rpc('list_my_projects', {});
+  expect(posted.map((p) => p.id)).toContain(project.id);
+  // list_my_projects answers POST, GET and QUERY: the same rows each way.
+  expect(await client.rpc('list_my_projects', {}, { method: 'GET' })).toEqual(posted);
+  expect(await client.rpc('list_my_projects', {}, { method: 'QUERY' })).toEqual(posted);
+  // A function that answers POST only: 405, which names its methods.
+  const refused = await client.rpc('delete_project', { project_id: project.id }, { method: 'GET' }).catch((e: unknown) => e);
+  expect(refused).toBeInstanceOf(UnobaseError);
+  expect((refused as UnobaseError).status).toBe(405);
+  expect((refused as UnobaseError).code).toBe('method_not_allowed');
+});
+
 test('rpc calls typed SQL functions', async () => {
   const client = await loggedIn();
 

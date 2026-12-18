@@ -11,12 +11,70 @@ export interface RpcFunction {
   returnType: string;
   /** Input arguments, in order. */
   args: RpcArg[];
+  /** The HTTP methods it answers (`@method` in its comment), the main one first. Not given: POST. */
+  methods?: readonly RpcMethod[];
 }
 
 export interface RpcArg {
   name: string;
   type: string;
+  /** PostgreSQL's category of its type (`pg_type.typcategory`), of its elements' for an array: S text, N number… */
+  category?: string;
   hasDefault: boolean;
+}
+
+/** The methods a function can answer (docs/get-started/backend.md, "Endpoints"). */
+export const RPC_METHODS = ['GET', 'QUERY', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export type RpcMethod = (typeof RPC_METHODS)[number];
+
+/** Safe methods: they only read, so the function must not change data. */
+const READING = new Set<RpcMethod>(['GET', 'QUERY']);
+
+/** Types a query string carries (GET): text, numbers, booleans, dates, times, enums, and uuid; arrays of them. */
+const QUERY_STRING_CATEGORIES = new Set(['S', 'N', 'B', 'D', 'T', 'E']);
+
+/**
+ * The methods a function answers, from the `@method` hint of its comment, on a line of its own (`@method get, query`):
+ * the first is its main one. No hint: POST. GET and QUERY only read, so they need a STABLE or IMMUTABLE function
+ * (`volatility`: `pg_proc.provolatile`, i, s or v); GET takes its arguments from the query string, so simple types
+ * only. What can't be answered is left out, with the reason.
+ */
+export function methodsOf(fn: { comment: string | null; volatility: string; args: readonly RpcArg[] }): {
+  methods: RpcMethod[];
+  problems: string[];
+} {
+  const hint = /(?:^|\n)@method[ \t]+([^\n]*)/.exec(fn.comment ?? '');
+  if (!hint) return { methods: ['POST'], problems: [] };
+  const methods: RpcMethod[] = [];
+  const problems: string[] = [];
+  for (const word of hint[1]!.split(/[\s,]+/).filter(Boolean)) {
+    const method = word.toUpperCase() as RpcMethod;
+    const at = `@method ${word.toLowerCase()}`;
+    if (!(RPC_METHODS as readonly string[]).includes(method)) {
+      problems.push(`${at}: not a method (${RPC_METHODS.map((m) => m.toLowerCase()).join(', ')})`);
+      continue;
+    }
+    if (methods.includes(method)) continue;
+    if (READING.has(method) && fn.volatility === 'v') {
+      problems.push(`${at}: GET and QUERY only read, so the function must be STABLE or IMMUTABLE`);
+      continue;
+    }
+    const complex = method === 'GET' ? fn.args.find((arg) => !inQueryString(arg)) : undefined;
+    if (complex) {
+      problems.push(
+        `${at}: its arguments come from the query string (text, numbers, booleans, dates, uuids, enums, arrays of them), ` +
+          `not ${complex.name} ${complex.type}: QUERY takes a JSON body`,
+      );
+      continue;
+    }
+    methods.push(method);
+  }
+  return { methods, problems };
+}
+
+/** Whether a query string can carry the argument: a simple type, or an array of one. */
+function inQueryString(arg: RpcArg): boolean {
+  return QUERY_STRING_CATEGORIES.has(arg.category ?? '') || arg.type.replace(/\[\]$/, '') === 'uuid';
 }
 
 /** Quotes an identifier: `my"name` becomes `"my""name"`. */

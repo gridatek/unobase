@@ -897,6 +897,86 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    get:
+      tags: [rpc]
+      operationId: callFunctionGet
+      summary: Call a reading function (STABLE or IMMUTABLE) whose comment says `@method get`; HEAD too, without the body
+      security: []
+      parameters:
+        - { name: function, in: path, required: true, schema: { type: string } }
+        - name: arguments
+          in: query
+          description: 'The named arguments, as text: an array argument repeats its name (`?tags=a&tags=b`)'
+          style: form
+          explode: true
+          schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: "The function's result", content: { application/json: { schema: {} } } }
+        '204': { description: The function returns `void` }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [rpc]
+      operationId: callFunctionPut
+      summary: Call a function whose comment says `@method put`
+      security: []
+      parameters:
+        - { name: function, in: path, required: true, schema: { type: string } }
+      requestBody:
+        description: The named arguments, as for POST.
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200': { description: "The function's result", content: { application/json: { schema: {} } } }
+        '204': { description: The function returns `void` }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [rpc]
+      operationId: callFunctionPatch
+      summary: Call a function whose comment says `@method patch`
+      security: []
+      parameters:
+        - { name: function, in: path, required: true, schema: { type: string } }
+      requestBody:
+        description: The named arguments, as for POST.
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200': { description: "The function's result", content: { application/json: { schema: {} } } }
+        '204': { description: The function returns `void` }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [rpc]
+      operationId: callFunctionDelete
+      summary: Call a function whose comment says `@method delete`
+      security: []
+      parameters:
+        - { name: function, in: path, required: true, schema: { type: string } }
+      requestBody:
+        description: The named arguments, as for POST.
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200': { description: "The function's result", content: { application/json: { schema: {} } } }
+        '204': { description: The function returns `void` }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /realtime/events:
@@ -1315,6 +1395,15 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    MethodNotAllowed:
+      description: '`method_not_allowed`: the function answers other methods (`@method` in its comment; none: POST), listed in Allow'
+      headers:
+        Allow:
+          description: The methods it answers, e.g. `GET, HEAD`
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     InternalError:
       description: '`internal_error`: the message is the real error in dev mode, `Internal error` outside dev mode'
       content:
@@ -1472,6 +1561,7 @@ components:
         - invalid_ticket
         - invalid_token
         - last_login_method
+        - method_not_allowed
         - missing_argument
         - missing_file
         - not_enabled

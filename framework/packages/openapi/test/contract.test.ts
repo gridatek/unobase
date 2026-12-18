@@ -83,6 +83,7 @@ test("the HTTP error codes: what the pieces send is ErrorCode's list, no more, n
     ...all(text, /ApiError\.\w+\(\s*'([a-z_]+)'/g),
     ...all(text, /new ApiError\(\s*\d+,\s*'([a-z_]+)'/g),
     ...all(text, /\bjson\(\s*\d+,\s*'([a-z_]+)'/g),
+    ...all(text, /\berrorBody\(\s*\w+,\s*\d+,\s*'([a-z_]+)'/g),
     ...all(text, /\berror:\s*'([a-z_]+)'/g),
     // The rpc piece's argument problems, and core's codes of a framework's own client errors (CLIENT_CODES).
     ...all(text, /\bcode:\s*'([a-z_]+)'/g),

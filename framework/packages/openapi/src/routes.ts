@@ -34,8 +34,13 @@ export function fixedSpec(): Document {
 export async function openApiDocument(db: Db, functions: FunctionRegistry, backendSpec?: string): Promise<Document> {
   const document = fixedSpec();
   const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
-  const names = [...(await functions.all()).keys()].sort();
-  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(names)])) as unknown as [
+  // Each exposed function with its methods (@method), the main one first.
+  const exposed = Object.fromEntries(
+    [...(await functions.all()).values()]
+      .sort((x, y) => x.name.localeCompare(y.name))
+      .map((fn) => [fn.name, (fn.methods ?? ['POST']).map((m) => m.toLowerCase())]),
+  );
+  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(exposed)])) as unknown as [
     { document: string },
   ];
   const generated = JSON.parse(row.document) as { paths: Record<string, unknown>; schemas: Record<string, unknown> };

@@ -37,6 +37,8 @@ interface Response {
 interface Parameter {
   in?: string;
   name?: string;
+  required?: boolean;
+  schema?: Schema;
 }
 
 interface Operation {
@@ -50,7 +52,7 @@ interface Operation {
 }
 
 export interface ApiDocument {
-  paths: Record<string, { post?: Operation }>;
+  paths: Record<string, Partial<Record<(typeof METHODS)[number], Operation>>>;
   components?: { schemas?: Record<string, Schema>; responses?: Record<string, Response> };
 }
 
@@ -276,9 +278,16 @@ function json(content: Content | undefined): Schema | undefined {
 
 /** The TypeScript source: row interfaces, the function map and the project's endpoints, in a stable order. */
 export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions): string {
-  const operations = Object.values(document.paths)
-    .map((path) => path.post)
-    .filter((op): op is Operation => !!op?.tags?.includes('functions'))
+  // A function (`/rpc/<name>`) answers one or more methods (@method): its main operation (operationId: its name) types
+  // it, else its first one; GET's arguments are query parameters, the others' a JSON body.
+  const operations = Object.entries(document.paths)
+    .flatMap(([path, item]) => {
+      const found = METHODS.map((method) => item[method]).filter((op): op is Operation => !!op?.tags?.includes('functions'));
+      if (found.length === 0) return [];
+      const name = path.startsWith('/rpc/') ? path.slice('/rpc/'.length) : found[0]!.operationId;
+      const main = found.find((op) => op.operationId === name) ?? found[0]!;
+      return [{ ...main, operationId: name, requestBody: main.requestBody ?? queryArguments(main) }];
+    })
     .sort((a, b) => a.operationId.localeCompare(b.operationId));
 
   const schemas = document.components?.schemas ?? {};
@@ -430,4 +439,16 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     out.push('}', '');
   }
   return out.join('\n');
+}
+
+/** GET's arguments, its query parameters, as the JSON body the other methods take: one object of them. */
+function queryArguments(op: Operation): Operation['requestBody'] {
+  const query = (op.parameters ?? []).filter((p): p is Parameter & { name: string } => p.in === 'query' && !!p.name);
+  if (query.length === 0) return undefined;
+  const schema: Schema = {
+    type: 'object',
+    properties: Object.fromEntries(query.map((p) => [p.name, p.schema ?? {}])),
+    required: query.filter((p) => p.required).map((p) => p.name),
+  };
+  return { content: { 'application/json': { schema } } };
 }

@@ -1,5 +1,5 @@
 import type { Db } from '@unobase/core';
-import type { RpcArg, RpcFunction } from './function.ts';
+import { methodsOf, type RpcArg, type RpcFunction } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
@@ -12,7 +12,15 @@ const QUERY = `
          p.pronargdefaults                           AS default_count,
          ARRAY(SELECT format_type(a.oid, NULL)
                FROM unnest(CAST(p.proargtypes AS oid[])) WITH ORDINALITY AS a(oid, pos)
-               ORDER BY a.pos)                       AS arg_types
+               ORDER BY a.pos)                       AS arg_types,
+         -- Each argument's type category, its elements' for an array (whether a query string can carry it: GET).
+         ARRAY(SELECT CAST(coalesce(e.typcategory, t2.typcategory) AS text)
+               FROM unnest(CAST(p.proargtypes AS oid[])) WITH ORDINALITY AS a(oid, pos)
+               JOIN pg_type t2 ON t2.oid = a.oid
+               LEFT JOIN pg_type e ON e.oid = t2.typelem AND t2.typcategory = 'A'
+               ORDER BY a.pos)                       AS arg_categories,
+         CAST(p.provolatile AS text)                 AS volatility,
+         obj_description(p.oid, 'pg_proc')           AS comment
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
   JOIN pg_type t ON t.oid = p.prorettype
@@ -33,6 +41,10 @@ interface CatalogRow {
   arg_count: number;
   default_count: number;
   arg_types: string[];
+  arg_categories: string[];
+  /** i (immutable), s (stable) or v (volatile: it may change data). */
+  volatility: string;
+  comment: string | null;
 }
 
 /**
@@ -146,8 +158,17 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
     if (!name) {
       return { problem: 'all arguments must have a name' };
     }
-    args.push({ name, type: row.arg_types[i]!, hasDefault: i >= row.arg_count - row.default_count });
+    args.push({
+      name,
+      type: row.arg_types[i]!,
+      category: row.arg_categories[i]!,
+      hasDefault: i >= row.arg_count - row.default_count,
+    });
   }
+  // The methods it answers (@method in its comment): what it can't answer is said, and left out.
+  const { methods, problems } = methodsOf({ comment: row.comment, volatility: row.volatility, args });
+  for (const problem of problems) console.warn(`Unobase: public.${row.name}: ${problem}`);
+  if (methods.length === 0) return { problem: 'none of its @method methods can be answered' };
   return {
     fn: {
       name: row.name,
@@ -155,6 +176,7 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
       returnKind: row.return_kind,
       returnType: row.return_type,
       args,
+      methods,
     },
   };
 }

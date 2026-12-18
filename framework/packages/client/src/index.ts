@@ -243,8 +243,17 @@ export class UnobaseError extends Error {
 }
 
 type RpcArgs<F extends RpcFunctions<F>, K extends keyof F> = object extends F[K]['args']
-  ? [args?: F[K]['args']]
-  : [args: F[K]['args']];
+  ? [args?: F[K]['args'], options?: RpcOptions]
+  : [args: F[K]['args'], options?: RpcOptions];
+
+/** How a function is called: its method, one the function answers (`@method` in its SQL comment; none: POST). */
+export interface RpcOptions {
+  /**
+   * POST by default. GET sends the arguments in the query string (an array: its name repeated; an empty one, its name
+   * with no value); the others, a JSON body.
+   */
+  method?: 'GET' | 'QUERY' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+}
 
 export type RequestBody = object | FormData | Blob | undefined;
 
@@ -333,9 +342,24 @@ export class UnobaseClient<
     this.sessionToken = value;
   }
 
-  /** Calls an exposed SQL function (a function in the `public` schema): `POST /rpc/<name>`. */
-  rpc<K extends keyof F & string>(name: K, ...[args]: RpcArgs<F, K>): Promise<F[K]['returns']> {
-    return this.request<F[K]['returns']>('POST', `/rpc/${encodeURIComponent(name)}`, args ?? {});
+  /**
+   * Calls an exposed SQL function (a function in the `public` schema): `POST /rpc/<name>`, or another of the methods it
+   * answers (`{ method: 'GET' }`, the function's `@method`).
+   */
+  rpc<K extends keyof F & string>(name: K, ...[args, options]: RpcArgs<F, K>): Promise<F[K]['returns']> {
+    const path = `/rpc/${encodeURIComponent(name)}`;
+    const method = options?.method ?? 'POST';
+    if (method !== 'GET') return this.request<F[K]['returns']>(method, path, args ?? {});
+    // GET: the arguments in the query string, an array as its name repeated.
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(args ?? {})) {
+      if (value === undefined || value === null) continue;
+      // An empty array: its name with no value (`?tags=`), which the backend reads as [].
+      if (Array.isArray(value) && value.length === 0) query.append(key, '');
+      for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));
+    }
+    const search = query.toString();
+    return this.request<F[K]['returns']>('GET', search ? `${path}?${search}` : path);
   }
 
   /**

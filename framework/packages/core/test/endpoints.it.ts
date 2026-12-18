@@ -29,6 +29,22 @@ before(async () => {
   // A function returning one row, or none (a project id that doesn't exist).
   await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql
     AS $$ SELECT * FROM protected.projects WHERE id = project_id $$`;
+  // Methods (docs/get-started/backend.md, "Endpoints"): @method in the comment; GET and QUERY only for reading functions.
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.method_get(n integer, tags text[] DEFAULT '{}') RETURNS jsonb STABLE LANGUAGE sql
+      AS $$ SELECT jsonb_build_object('n', n, 'tags', tags) $$;
+    COMMENT ON FUNCTION public.method_get(integer, text[]) IS E'Reads.\\n@method get';
+    CREATE FUNCTION public.method_query(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
+    COMMENT ON FUNCTION public.method_query(jsonb) IS E'@method query, post';
+    CREATE FUNCTION public.method_delete(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
+    COMMENT ON FUNCTION public.method_delete(integer) IS E'@method delete';
+    CREATE FUNCTION public.method_unsafe_get() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION public.method_unsafe_get() IS E'@method get';
+    CREATE TABLE protected.sneaky_writes (n integer);
+    CREATE FUNCTION public.sneaky_write() RETURNS integer LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.sneaky_writes VALUES (1) RETURNING n $$;
+    CREATE FUNCTION public.sneaky_read() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT public.sneaky_write() $$;
+    COMMENT ON FUNCTION public.sneaky_read() IS E'@method get, query, post';`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
@@ -328,6 +344,95 @@ describe('rpc', () => {
   test('a new user starts with no projects (empty set is [])', async () => {
     const user = await signup();
     assert.deepEqual(await (await user.api.post('/rpc/list_my_projects', {})).json(), []);
+  });
+
+  test('methods: @method in the comment; GET from the query string, the others from a JSON body; 405 otherwise', async () => {
+    const call = (method: string, path: string, body?: unknown) =>
+      fetch(`${base}${path}`, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      });
+    // GET: the query string, an array as a repeated parameter; HEAD as GET, without the body.
+    const got = await call('GET', '/rpc/method_get?n=2&tags=a&tags=b');
+    assert.equal(got.status, 200);
+    assert.deepEqual(await got.json(), { n: 2, tags: ['a', 'b'] });
+    const head = await call('HEAD', '/rpc/method_get?n=2');
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+    assert.deepEqual(await (await call('GET', '/rpc/method_get?n=1&nope=1')).json(), {
+      error: 'unknown_argument',
+      message: 'Unknown argument(s): nope',
+    });
+    // Not one of its methods: 405, with the ones it answers.
+    const post = await call('POST', '/rpc/method_get', { n: 1 });
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.get('allow'), 'GET, HEAD');
+    assert.equal(((await post.json()) as { error: string }).error, 'method_not_allowed');
+    // QUERY: a read with a JSON body; and POST, the second method listed.
+    const queried = await call('QUERY', '/rpc/method_query', { filter: { status: 'open', tags: ['x'] } });
+    assert.equal(queried.status, 200);
+    assert.deepEqual(await queried.json(), { status: 'open', tags: ['x'] });
+    assert.equal((await call('POST', '/rpc/method_query', { filter: {} })).status, 200);
+    assert.equal((await call('GET', '/rpc/method_query')).headers.get('allow'), 'QUERY, POST');
+    // DELETE, from its body.
+    const deleted = await call('DELETE', '/rpc/method_delete', { id: 7 });
+    assert.equal(deleted.status, 200);
+    assert.equal(await deleted.json(), 7);
+    // No hint: POST only.
+    const hello = await call('GET', '/rpc/hello');
+    assert.equal(hello.status, 405);
+    assert.equal(hello.headers.get('allow'), 'POST');
+    // @method get on a function that may change data: refused, so it answers no method at all.
+    assert.equal((await call('GET', '/rpc/method_unsafe_get')).status, 404);
+    assert.equal((await call('POST', '/rpc/method_unsafe_get', {})).status, 404);
+  });
+
+  test('GET and QUERY run read-only: a STABLE function that still writes (through a VOLATILE one) is refused', async () => {
+    const call = (method: string) =>
+      fetch(`${base}/rpc/sneaky_read`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
+    const rows = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.sneaky_writes`)[0]!.n;
+    // PostgreSQL doesn't stop a STABLE function from calling one that writes: the transaction does. The backend's log
+    // names the function, for the builder: the client only sees the 405. Once: a crawler or a retrying client repeats
+    // the request, not the warning.
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void warned.push(args.join(' '));
+    try {
+      await call('GET');
+      await call('GET');
+      await call('QUERY');
+    } finally {
+      console.warn = warn;
+    }
+    const about = warned.filter((w) => /public\.sneaky_read changes data/.test(w));
+    assert.equal(about.length, 1, warned.join('\n'));
+    assert.match(about[0]!, /public\.sneaky_read changes data, so it can't answer GET: remove get and query from its @method/);
+    for (const method of ['GET', 'QUERY']) {
+      const refused = await call(method);
+      assert.equal(refused.status, 405, method);
+      assert.equal(refused.headers.get('allow'), 'POST', method);
+      const body = (await refused.json()) as { error: string; message: string };
+      assert.equal(body.error, 'method_not_allowed');
+      assert.match(body.message, /sneaky_read changes data: GET and QUERY only read/);
+      assert.equal(await rows(), 0, `${method}: nothing written`);
+    }
+    // POST may write.
+    assert.equal((await call('POST')).status, 200);
+    assert.equal(await rows(), 1);
+  });
+
+  test("GET's answers: private when a session asked (a shared cache keeps none), Vary on the session's headers; [] as ?tags=", async () => {
+    const anonymous = await fetch(`${base}/rpc/method_get?n=1`);
+    assert.equal(anonymous.status, 200);
+    assert.equal(anonymous.headers.get('vary'), 'Cookie, Authorization');
+    assert.equal(anonymous.headers.get('cache-control'), null);
+    const user = await signup();
+    const mine = await fetch(`${base}/rpc/method_get?n=1`, { headers: { Authorization: `Bearer ${user.token}` } });
+    assert.equal(mine.status, 200);
+    assert.equal(mine.headers.get('cache-control'), 'private');
+    assert.equal(mine.headers.get('vary'), 'Cookie, Authorization');
+    // An empty array: the name with no value.
+    assert.deepEqual(await (await fetch(`${base}/rpc/method_get?n=1&tags=`)).json(), { n: 1, tags: [] });
   });
 
   test('a bad value for a typed argument is invalid input', async () => {

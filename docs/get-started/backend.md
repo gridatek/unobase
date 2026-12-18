@@ -63,12 +63,32 @@ backend:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}` |
+| `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
 | `/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
 | `/actuator/health` | Health check (`{"status":"UP"}`, the path and body deployment tools know from Spring Boot) |
+
+### Methods: `@method`
+
+A function answers `POST`. The `@method` hint in its comment, on a line of its own, lists the methods it answers instead, the first its main one:
+
+```sql
+COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@method post, get, query';
+```
+
+| Method | The arguments | The function |
+|---|---|---|
+| `GET` (and `HEAD`) | The query string: `?n=2&tags=a&tags=b` (an array: its name repeated; an empty one: `?tags=`, so an array of one empty text, `['']`, arrives as `[]`: use `POST` or `QUERY` for it). Simple types only: text, numbers, booleans, dates, uuids, enums, arrays of them | `STABLE` or `IMMUTABLE` |
+| `QUERY` | A JSON body, any type: a read with a filter too large or too rich for a URL | `STABLE` or `IMMUTABLE` |
+| `POST`, `PUT`, `PATCH`, `DELETE` | A JSON body | any |
+
+- **`GET` and `QUERY` only read.** The browser sends the session cookie with a `GET` from another site (`SameSite=Lax`), so a function that may change data can't answer it: PostgreSQL's `STABLE` or `IMMUTABLE` says it doesn't. On a `VOLATILE` function, `@method get` is refused, with a warning at startup; a function left with no method isn't exposed. And since PostgreSQL lets a `STABLE` function call one that writes, `GET` and `QUERY` run in a read-only transaction: a write fails, answered `405 method_not_allowed`, nothing changed, and the backend's log names the function.
+- **Cache:** a `GET` answer says `Vary: Cookie, Authorization`, and `Cache-Control: private` when a session asked, so a shared cache (a CDN) never keeps one user's result for another; an anonymous one it may.
+- **Another method** answers `405 method_not_allowed`, with `Allow` naming the function's.
+- **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method ([openapi.md](../database/openapi.md)); `QUERY`'s needs OpenAPI 3.2, not yet.
+- **Moved to code:** a route on the same method and path replaces the function for that method.
 
 **`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
 

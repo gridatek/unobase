@@ -1,8 +1,10 @@
 -- The exposed SQL functions as OpenAPI 3.1 (docs/database/openapi.md), for GET /openapi.json in dev mode.
 -- Every backend runs this same query, so they all serve the same document.
 --
--- One parameter, $1: a JSON array of the names of the exposed functions (the backend's function registry decides
--- which functions are exposed; this query only describes them).
+-- One parameter, $1: a JSON object of the exposed functions, each with the methods it answers, its main one first
+-- ({"read_tags": ["get", "post"]}): the backend's function registry decides; this query only describes them. Each method
+-- is an operation (GET with its arguments in the query string), the main one with the function's name as operationId,
+-- the others <name>.<method>, which no function's name can be. QUERY has no operation in OpenAPI 3.1: not described.
 -- Returns one row, one column, as text: {"paths": {"/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
@@ -19,6 +21,7 @@
 --   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a
 --                     function: of its json/jsonb result.
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
+--   @method get, …    on a function: the methods it answers (the rpc piece reads it; $1 gives them).
 -- A @schema that isn't JSON becomes {} with a description saying so.
 WITH RECURSIVE
   fn AS (
@@ -53,7 +56,7 @@ WITH RECURSIVE
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
       AND p.prokind = 'f'
-      AND p.proname IN (SELECT jsonb_array_elements_text(CAST(CAST($1 AS text) AS jsonb)))
+      AND p.proname IN (SELECT jsonb_object_keys(CAST(CAST($1 AS text) AS jsonb)))
   ),
   -- Every type the document needs: arguments, results, and what they contain (array elements, domain base types,
   -- composite columns), recursively.
@@ -122,7 +125,7 @@ WITH RECURSIVE
   -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
   hints AS (
     SELECT c.comment,
-           nullif(btrim(regexp_replace(c.comment, '(^|\n)@(not-null|schema)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+           nullif(btrim(regexp_replace(c.comment, '(^|\n)@(not-null|schema|method)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
                   '') AS description,
            CASE
              WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
@@ -225,6 +228,10 @@ WITH RECURSIVE
   ),
   operations AS (
     SELECT fn.name,
+           -- GET: the arguments as query parameters (an array: its name repeated, OpenAPI's form style).
+           coalesce((SELECT jsonb_agg(jsonb_build_object('name', args.name, 'in', 'query', 'required', args.required,
+                                                         'schema', args.schema) ORDER BY args.pos)
+                     FROM args WHERE args.oid = fn.oid), CAST('[]' AS jsonb)) AS query_parameters,
            jsonb_strip_nulls(jsonb_build_object(
              'tags', jsonb_build_array('functions'),
              'operationId', fn.name,
@@ -275,7 +282,20 @@ WITH RECURSIVE
   )
 SELECT CAST(jsonb_build_object(
          'paths', coalesce(
-           (SELECT jsonb_object_agg('/rpc/' || name, jsonb_build_object('post', operation)) FROM operations),
+           (SELECT jsonb_object_agg('/rpc/' || o.name, methods.operations)
+            FROM operations o
+            CROSS JOIN LATERAL (
+              SELECT jsonb_object_agg(
+                       m.method,
+                       CASE WHEN m.method = 'get'
+                            THEN (o.operation - 'requestBody') || jsonb_build_object('parameters', o.query_parameters)
+                            ELSE o.operation END
+                       || jsonb_build_object('operationId', CASE WHEN m.pos = 1 THEN o.name ELSE o.name || '.' || m.method END)
+                     ) AS operations
+              FROM jsonb_array_elements_text(CAST(CAST($1 AS text) AS jsonb) -> o.name) WITH ORDINALITY AS m(method, pos)
+              WHERE m.method <> 'query'
+            ) methods
+            WHERE methods.operations IS NOT NULL),
            CAST('{}' AS jsonb)),
          'schemas', coalesce(
            (SELECT jsonb_object_agg(name, schema) FROM components),
