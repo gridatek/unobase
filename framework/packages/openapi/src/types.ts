@@ -148,7 +148,6 @@ function literal(value: unknown): string {
   return typeof value === 'string' ? quote(value) : JSON.stringify(value);
 }
 
-/** Turns schemas into TypeScript types; `$ref`s to schemas without a name are written inline. */
 /** Core's Temporal type for each date and time format (docs/database/types.md). */
 const TEMPORAL: Record<string, string> = {
   'date-time': 'Temporal.Instant',
@@ -158,6 +157,7 @@ const TEMPORAL: Record<string, string> = {
   duration: 'Temporal.Duration',
 };
 
+/** Turns schemas into TypeScript types; `$ref`s to schemas without a name are written inline. */
 class Types {
   private readonly names: Map<string, string>;
   private readonly schemas: Record<string, Schema>;

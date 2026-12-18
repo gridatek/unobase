@@ -130,7 +130,7 @@
           "anyOf": [{ "enum": ["disable", "require", "verify-full"] }, { "type": "string", "pattern": "\\$\\{" }]
         },
         "pool-size": {
-          "description": "Connections the backend keeps open. Required.",
+          "description": "Connections of each of the backend's pools, opened when needed: its own and, with the auth piece, Better Auth's (docs/database/types.md). Up to twice this many in all. Required.",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 1000 },
             { "type": "string", "pattern": "^[0-9]+$" },

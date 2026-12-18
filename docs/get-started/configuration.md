@@ -197,7 +197,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `db.migration-user` | Yes | The account migrations run as: the owner of the project's objects. |
 | `db.migration-password` | Yes | The migrations' account's password: ${…}. |
 | `db.ssl` | Yes | TLS to the database: disable, require (encrypted), verify-full (and the certificate checked). One of: `disable`, `require`, `verify-full`. |
-| `db.pool-size` | Yes | Connections the backend keeps open. From 1 to 1000. |
+| `db.pool-size` | Yes | Connections of each of the backend's pools, opened when needed: its own and, with the auth piece, Better Auth's (docs/database/types.md). Up to twice this many in all. From 1 to 1000. |
 | `auth.mode` | Yes | default: the app has its accounts. external: a login server has them (auth.external). One of: `default`, `external`. |
 | `auth.secret` | When auth.mode is default | Signs the cookies and tokens, at least 32 characters: ${…}. |
 | `auth.cookie-secure` | When auth.mode is default | HTTPS-only session cookie: false on plain HTTP (this machine). |

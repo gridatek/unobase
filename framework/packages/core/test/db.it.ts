@@ -75,3 +75,46 @@ test('Temporal values as parameters; a Date still is one', async () => {
   const [inside] = await db.asUser(null, (sql) => sql`SELECT ${Temporal.PlainDate.from('2026-12-18')} = date '2026-12-18' AS same`);
   assert.equal(inside!.same, true);
 });
+
+test('negative intervals, read and sent: PostgreSQL signs each part (P-1D), Temporal the whole (-P1D)', async () => {
+  const [row] = await db.sql`
+    SELECT interval '-1 day' AS day, interval '-2 hours' AS hours, interval '-1 day -2 hours -0.5 seconds' AS all_negative`;
+  assert.equal(row!.day.toString(), '-P1D');
+  assert.equal(row!.hours.toString(), '-PT2H');
+  assert.equal(row!.all_negative.toString(), '-P1DT2H0.5S');
+  const [sent] = await db.sql`
+    SELECT CAST(${Temporal.Duration.from('-PT2H')} AS interval) = interval '-2 hours' AS hours,
+           CAST(${Temporal.Duration.from('-P1DT2H')} AS interval) = interval '-1 day -2 hours' AS both`;
+  assert.deepEqual({ ...sent }, { hours: true, both: true });
+  // Mixed signs: no Temporal duration holds them; the error says so, and what to do.
+  await assert.rejects(
+    db.sql`SELECT interval '1 day -2 hours' AS span`,
+    /interval P1DT-2H: its parts have different signs, which no Temporal\.Duration holds\. Cast it to text in SQL/,
+  );
+});
+
+test('years before 1 and past 9999, read and sent; infinity is an error that says what to do', async () => {
+  const [row] = await db.sql`
+    SELECT date '0044-03-15 BC' AS ides, date '10000-01-01' AS far,
+           timestamptz '0001-01-01 00:00:00+00 BC' AS year_zero, timestamp '12345-06-07 08:09:10' AS local`;
+  // 44 BC is year -43 (1 BC is year 0), as ISO 8601 and Temporal count.
+  assert.equal(row!.ides.toString(), '-000043-03-15');
+  assert.equal(row!.far.toString(), '+010000-01-01');
+  assert.equal(row!.year_zero.toString(), '0000-01-01T00:00:00Z');
+  assert.equal(row!.local.toString(), '+012345-06-07T08:09:10');
+  const [sent] = await db.sql`
+    SELECT CAST(${row!.ides} AS date) = date '0044-03-15 BC' AS ides,
+           CAST(${row!.far} AS date) = date '10000-01-01' AS far,
+           CAST(${row!.year_zero} AS timestamptz) = timestamptz '0001-01-01 00:00:00+00 BC' AS year_zero,
+           CAST(${row!.local} AS timestamp) = timestamp '12345-06-07 08:09:10' AS local`;
+  assert.deepEqual({ ...sent }, { ides: true, far: true, year_zero: true, local: true });
+  for (const type of ['timestamptz', 'timestamp', 'date']) {
+    await assert.rejects(
+      db.sql.unsafe(`SELECT CAST('infinity' AS ${type}) AS t`),
+      /infinity: no Temporal value is infinite\. Use NULL, or cast it to text in SQL/,
+    );
+  }
+  // The pool goes on.
+  const [after] = await db.sql`SELECT date '2026-12-18' AS day`;
+  assert.equal(after!.day.toString(), '2026-12-18');
+});
