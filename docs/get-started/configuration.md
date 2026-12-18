@@ -181,6 +181,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
+| `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |
 | `admin-frontend.url` |  | The admin page's URL when it is hosted on its own (not at its backend's /admin/): the backend allows its origin. |
 | `admin-frontend.config-dir` |  | Where unobase frontend-config --admin writes the admin page's config.json, when it is hosted on its own. |
 | `admin-frontend.auth-client-id` |  | External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId. |

@@ -50,6 +50,16 @@
         }
       }
     },
+    "migrate": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "runner": {
+          "description": "How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it.",
+          "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
+        }
+      }
+    },
     "admin-frontend": {
       "type": ["object", "null"],
       "additionalProperties": false,

@@ -132,6 +132,12 @@ export const SETTINGS: readonly Setting[] = [
     'string',
     "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
   ),
+  s(
+    'migrate.runner',
+    'string',
+    "How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it.",
+    { values: ['docker', 'download'] },
+  ),
   // The admin page (docs/features/admin.md): served at /admin/ by the backend with the admin piece, or hosted on its own.
   s(
     'admin-frontend.url',

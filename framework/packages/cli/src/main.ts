@@ -7,6 +7,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFile, type FileKind } from './files.ts';
+import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { adminConfig, backendConfig } from './backend-config.ts';
 import { frontendConfig } from './frontend-config.ts';
 import { init } from './init.ts';
@@ -14,7 +15,7 @@ import { command as pmCommand, projectPackageManager, unobaseCommand } from './p
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
 
-import { admin, composeAny, dbReset, down, configReport, migrate, migrateWithFlyway, types, up } from './tasks.ts';
+import { admin, composeAny, dbReset, down, configReport, migrate, types, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
@@ -26,8 +27,9 @@ Start (in your repository, as supabase init: mkdir unobase, cd unobase, then):
 
 Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   up                    Start PostgreSQL, storage and Mailpit, then migrate (your backend runs on its own)
-  migrate [--flyway]    Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file)
-                        (--flyway: with the Flyway command line on the PATH, instead of Docker)
+  migrate               Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file),
+                        at UB_ENV's database (default local), with Flyway as migrate.runner says: download (its
+                        command line, downloaded once for this machine) or docker (its image: Linux on arm64)
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
                         backend and the admin frontend, at the local admin-backend.url (/admin/)
   types [--check]       Write the project's TypeScript types, the same for the frontend and the backend: tables,
@@ -48,6 +50,10 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   db-reset              Stop everything and delete the data
   compose <arguments>   Any Docker Compose command on the project's services: the framework's compose.yaml, then
                         unobase/compose.yaml's (e.g. unobase compose logs postgres)
+
+Flyway's command line (migrate.runner: download, docs/database/migrations.md), anywhere:
+  flyway install        Download it now, once for this machine, in the user's cache folder (CI caches, offline
+                        work); unobase migrate downloads it when it isn't there yet
 
 Create a SQL file with the next number:
   new migration <name>  unobase/db/migrations/V<next>__<name>.sql
@@ -113,11 +119,13 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case 'up':
-      up(project());
+      await up(project());
       return 0;
     case 'migrate':
-      if (values.flyway) migrateWithFlyway(project());
-      else migrate(project());
+      if (values.flyway) {
+        throw new CliError('--flyway is now migrate.runner: download in unobase.yaml: Flyway downloaded once for this machine (docs/database/migrations.md)');
+      }
+      await migrate(project());
       return 0;
     case 'down':
       down(project());
@@ -181,6 +189,15 @@ async function main(argv: string[]): Promise<number> {
       }
       return 0;
     }
+    case 'flyway':
+      if (rest.length !== 1 || rest[0] !== 'install') throw new CliError('Usage: unobase flyway install');
+      console.log(
+        await installFlyway({
+          log: (line) => console.error(line),
+          progress: progressLine((text) => process.stderr.write(text), process.stderr.isTTY === true, flywayArchive().size),
+        }),
+      );
+      return 0;
     case 'new': {
       const [kind, ...words] = rest;
       if (!['migration', 'function', 'policy', 'seed'].includes(kind ?? '') || words.length === 0) {

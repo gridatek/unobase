@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { CONFIG_FILES } from './config.ts';
+import { flywayArchive } from './flyway.ts';
 import { CliError, unobaseFolder, workspaceRoot } from './project.ts';
 import {
   checkBlock,
@@ -46,6 +47,8 @@ export interface InitOptions {
   basePort?: string;
   /** Which ports are in use on this machine now (tests give their own). */
   inUse?: PortsInUse;
+  /** This machine's system (tests give their own): Linux on arm64 has no Flyway download, so Docker migrates here. */
+  system?: { platform: string; arch: string };
 }
 
 export interface InitResult {
@@ -83,6 +86,16 @@ function cliInstalled(dir: string): string | null {
  * `unobase init` in `cwd`, the Unobase folder, made by the builder: empty (but for hidden files). Its parent is the
  * project folder, which has one Unobase folder.
  */
+/** Whether Flyway publishes its command line for this system (flyway.ts' archives): not for Linux on arm64. */
+function flywayDownloads(system: { platform: string; arch: string }): boolean {
+  try {
+    flywayArchive(system.platform, system.arch, false);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function init(cwd: string, options: InitOptions = {}): InitResult {
   const unobase = resolve(cwd);
   const dir = dirname(unobase);
@@ -143,7 +156,7 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
       : relative(unobase, join(repository, 'node_modules', '@unobase', 'cli'))
   ).replaceAll('\\', '/');
   const files: Record<string, string> = {
-    ...configFiles(project, schemas),
+    ...configFiles(project, schemas, flywayDownloads(options.system ?? process)),
     // What the commands write on this machine: the uploaded files, the admin's and types' config.yaml.
     '.gitignore': '# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n',
     'db/migrations/.gitkeep': '',
@@ -165,10 +178,10 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
  * every environment's (a deployment provides its ${NAME}); unobase-local.yaml, what differs on this machine (made-up
  * accounts, its ports), on top. Every value written: the code has none of its own.
  */
-export function configFiles(p: NewProject, schemas: string): Record<string, string> {
+export function configFiles(p: NewProject, schemas: string, downloads = true): Record<string, string> {
   return {
     'unobase.yaml': appYaml(p, `${schemas}/config.schema.json`),
-    'unobase-local.yaml': localYaml(p, `${schemas}/environment.schema.json`),
+    'unobase-local.yaml': localYaml(p, `${schemas}/environment.schema.json`, downloads),
   };
 }
 
@@ -201,6 +214,9 @@ db:
   migration-password: \${${prefix}_DB_MIGRATION_PASSWORD}
   ssl: require
   pool-size: 10
+migrate:
+  runner: download              # how unobase migrate runs Flyway: its command line, downloaded once for the machine;
+                                # or docker (its image, where Flyway has no download: Linux on arm64)
 auth:
   mode: default
   secret: \${${prefix}_AUTH_SECRET}
@@ -236,7 +252,7 @@ jobs:
 }
 
 /** This machine: what differs from unobase.yaml here, its services' made-up accounts and ports. */
-function localYaml(p: NewProject, schema: string): string {
+function localYaml(p: NewProject, schema: string, downloads: boolean): string {
   const title = p.name
     .split('-')
     .map((word) => word[0]!.toUpperCase() + word.slice(1))
@@ -260,7 +276,9 @@ db:
   app-password: ${p.id}_app_local
   migration-password: ${p.id}_owner_local
   ssl: disable
-auth:
+${downloads ? '' : `migrate:
+  runner: docker                            # Flyway has no download for Linux on arm64: its image, here
+`}auth:
   secret: ${p.id}_local_auth_secret_not_for_production
   cookie-secure: false                      # plain HTTP here
   rate-limit:
