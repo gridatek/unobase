@@ -104,19 +104,41 @@ interface DemoFunctions {
   list_my_projects: { args: {}; returns: Project[] };
 }
 
-const client = createClient<DemoFunctions>();
+const client = createClient<DemoFunctions>({ values }); // values: see below
 const projects = await client.rpc('list_my_projects'); // Project[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
 ```
 
-In a Unobase project the map is **generated from the database**, with the row types: `unobase api-types` writes `projects/<project>/frontend/src/app/api-types.ts`, and CI checks it is up to date (see [openapi.md](../database/openapi.md#typescript-types-for-the-client)). Outside a project, write it by hand.
+In a Unobase project the map is **generated from the database**, with the row types and a `values` map: `unobase types` writes the project's `types.ts`, shared with the backend, and CI checks it is up to date (see [types.md](../database/types.md)). Outside a project, write it by hand, with `values: { functions: {}, endpoints: {} }`.
+
+**Dates, `bigint`, `numeric`:** a typed client is given the generated `values` map (without it, `createClient<DemoFunctions>()` doesn't compile), and the results are what the types say: dates and times are Temporal values, `bigint` a `number` (an error past 2^53), `numeric` its exact text.
+
+```ts
+import { type DemoFunctions, values } from './types';
+const client = createClient<DemoFunctions>({ values });
+const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
+```
+
+An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt`, a passkey's `createdAt` and `lastUsedAt`, a consent's `allowedAt` and a login method's `createdAt` are `Temporal.Instant`. Your TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
+
+**Sent:** a Temporal value in the arguments or a body goes as the text PostgreSQL reads, as core's pool sends it: years before 1 as BC (`0044-03-15 BC`), a negative duration signed by part (`PT-2H`; PostgreSQL refuses `-PT2H`), a `ZonedDateTime` with its offset.
+
+**Browsers without Temporal** (Safari before 27.3, so every browser on iOS until then): load a polyfill first, in `main.ts`, before the app's code. The examples' frontends use `temporal-polyfill`, which installs itself only where Temporal is missing:
+
+```ts
+// main.ts
+import 'temporal-polyfill/global';
+import { bootstrapApplication } from '@angular/platform-browser';
+```
+
+Without one, reading a result that holds a date fails there, saying so: `Unobase client: this browser has no Temporal… load a polyfill first`. `bigint` and `numeric` need none. CI runs the demo's browser tests in WebKit too, and one test without Temporal, with the polyfill.
 
 ## Typed custom endpoints
 
-A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `api-types` command:
+A second map types `get`, `post`, `put`, `patch` and `delete` for the project's own endpoints. It is generated from the backend's spec (`backend/openapi.yaml`, see [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec)) by the same `types` command:
 
 ```ts
-const client = createClient<DemoFunctions, DemoEndpoints>();
+const client = createClient<DemoFunctions, DemoEndpoints>({ values });
 const stats = await client.get('/custom/project-stats'); // ProjectStats
 const project = await client.get(`/custom/projects/${id}`); // ProjectSummary: path parameters accept any string
 client.post('/custom/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string

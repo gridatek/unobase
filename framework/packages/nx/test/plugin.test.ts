@@ -46,12 +46,12 @@ test('each unobase.yaml: <project>-unobase, its targets the unobase commands in 
   assert.equal(shop.targets.migrate.metadata.technologies[0], 'unobase');
 });
 
-test("api-types and api-types-check when unobase.yaml has api-types' file and names; target names from the options", async () => {
+test("types and types-check when unobase.yaml has types' files and name; target names from the options", async () => {
   write(
     'billing/db/unobase.yml',
-    'project: billing\napi-types:\n  out: web/src/api-types.ts\n  name: BillingFunctions\n',
+    'project: billing\ntypes:\n  out: [web/src/types.ts, api/src/types.ts]\n  name: BillingFunctions\n',
   );
-  const found = await projects(['billing/db/unobase.yml'], { upTargetName: 'db-up', apiTypesTargetName: 'types' });
+  const found = await projects(['billing/db/unobase.yml'], { upTargetName: 'db-up', typesTargetName: 'db-types' });
   const billing = found['billing/db'];
   assert.equal(billing.name, 'billing-unobase');
   assert.deepEqual(Object.keys(billing.targets), [
@@ -62,18 +62,11 @@ test("api-types and api-types-check when unobase.yaml has api-types' file and na
     'admin',
     'config',
     'backend-config',
-    'types',
-    'api-types-check',
+    'db-types',
+    'types-check',
   ]);
-  assert.deepEqual(billing.targets.types.options, { command: 'unobase api-types', cwd: 'billing/db' });
-  assert.equal(billing.targets['api-types-check'].options.command, 'unobase api-types --check');
-});
-
-test("db-types and db-types-check when unobase.yaml has db-types.out: the backend's types", async () => {
-  write('apps/orders/unobase/unobase.yaml', 'project: orders\ndb-types:\n  out: ../backend/src/db-types.ts\n');
-  const orders = (await projects(['apps/orders/unobase/unobase.yaml']))['apps/orders/unobase'];
-  assert.deepEqual(orders.targets['db-types'].options, { command: 'unobase db-types', cwd: 'apps/orders/unobase' });
-  assert.equal(orders.targets['db-types-check'].options.command, 'unobase db-types --check');
+  assert.deepEqual(billing.targets['db-types'].options, { command: 'unobase types', cwd: 'billing/db' });
+  assert.equal(billing.targets['types-check'].options.command, 'unobase types --check');
 });
 
 test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's config.json, in the Unobase folder", async () => {

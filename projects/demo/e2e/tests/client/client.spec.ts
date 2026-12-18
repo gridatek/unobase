@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
-import type { DemoEndpoints, DemoFunctions, ProjectStats } from '../../../frontend/src/app/api-types';
+import { type DemoEndpoints, type DemoFunctions, type ProjectStats, values } from '../../../shared/types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
@@ -9,7 +9,7 @@ import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
  */
 
 function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
-  return createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL() });
+  return createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
 }
 
 async function loggedIn(): Promise<UnobaseClient<DemoFunctions, DemoEndpoints>> {
@@ -144,6 +144,22 @@ test('rpc calls typed SQL functions', async () => {
   await client.rpc('no_such_function').catch(() => undefined);
   // @ts-expect-error missing required argument
   await client.rpc('create_project').catch(() => undefined);
+});
+
+test('values as the types say (docs/database/types.md): dates are Temporal values, with the generated map and in the framework\'s results', async () => {
+  const client = createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
+  await client.auth.signup(uniqueEmail(), PASSWORD);
+  const created = await client.rpc('create_project', { project_name: 'Dated' });
+  expect(created.created_at).toBeInstanceOf(Temporal.Instant);
+  const [listed] = await client.rpc('list_my_projects', {});
+  expect(listed!.created_at.equals(created.created_at)).toBe(true);
+  // The framework's own results, without the map: a file's createdAt.
+  const stored = await client.storage.upload(new Blob(['dated'], { type: 'text/plain' }), 'dated.txt');
+  expect(stored.createdAt).toBeInstanceOf(Temporal.Instant);
+  // An untyped client has no map: a function's dates are the ISO strings JSON gives.
+  const plain = createClient({ backendUrl: baseURL(), token: client.token! });
+  const [raw] = (await plain.rpc('list_my_projects', {})) as { created_at: unknown }[];
+  expect(typeof raw!.created_at).toBe('string');
 });
 
 test("the backend's URL: backendUrl, kept without its trailing slash", async () => {

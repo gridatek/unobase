@@ -98,25 +98,14 @@ export function adminConfig(project: Project, name = 'local', env: NodeJS.Proces
   ]);
 }
 
-/** Where `unobase api-types` writes its file: data/api-types/ of the Unobase folder. */
-export const apiTypesConfigPath = (project: Project): string => join(project.unobase, 'data', 'api-types', 'config.yaml');
+/** Where `unobase types` writes its settings: data/types/ of the Unobase folder. */
+export const typesConfigPath = (project: Project): string => join(project.unobase, 'data', 'types', 'config.yaml');
 
-/** `unobase api-types`'s file: the local settings (its database's), as a backend reads them. Returns its path. */
-export function apiTypesConfig(project: Project): string {
-  return write(project, settings(project, 'local'), apiTypesConfigPath(project), [
-    `# Written by unobase api-types from ${inFolder(project, project.config.file)} (local): the database it reads.`,
-    '# Written again at each unobase api-types.',
-  ]);
-}
-
-/** Where `unobase db-types` writes its file: data/db-types/ of the Unobase folder. */
-export const dbTypesConfigPath = (project: Project): string => join(project.unobase, 'data', 'db-types', 'config.yaml');
-
-/** `unobase db-types`'s file: the local settings (its database's), as a backend reads them. Returns its path. */
-export function dbTypesConfig(project: Project): string {
-  return write(project, settings(project, 'local'), dbTypesConfigPath(project), [
-    `# Written by unobase db-types from ${inFolder(project, project.config.file)} (local): the database it reads.`,
-    '# Written again at each unobase db-types.',
+/** `unobase types`'s settings: the local ones (its database's), as a backend reads them. Returns its path. */
+export function typesConfig(project: Project): string {
+  return write(project, settings(project, 'local'), typesConfigPath(project), [
+    `# Written by unobase types from ${inFolder(project, project.config.file)} (local): the database it reads.`,
+    '# Written again at each unobase types.',
   ]);
 }
 

@@ -116,7 +116,7 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 - **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation.
 - **A promise, not a check.** The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
 - **Removed from the descriptions:** the hint lines don't show in the document.
-- **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase api-types --check` shows the change.
+- **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase types --check` shows the change.
 - **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/db/functions`), so changing it needs no new migration.
 
 ## Served in dev mode only
@@ -132,40 +132,9 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /auth/login` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
 - **Swagger UI files:** loaded from a CDN, at a pinned version (5.36.0, which reads OpenAPI 3.2), by a small HTML page. No dependency in the backend, and only in dev mode. (The page needs internet access.)
 
-## TypeScript types for the client
+## TypeScript types
 
-The types of `client.rpc` are generated from the database, so they can't drift from the SQL functions.
-
-**After changing a SQL function or a table it returns:** `unobase migrate`, then **`nx run demo-frontend:api-types`** (`unobase api-types` with the file and type names: `--out`, `--name`, `--endpoints` with `--spec`, or `unobase.yaml`'s `api-types`), and commit `projects/demo/frontend/src/app/api-types.ts` with the SQL change.
-
-```ts
-// projects/demo/frontend/src/app/api-types.ts (generated)
-/** A project, owned by one user. */
-export interface Project {
-  id: string;
-  /** The user who created the project. */
-  owner_id: string;
-  /** From 1 to 200 characters. */
-  name: string;
-  created_at: string;
-}
-
-export interface DemoFunctions {
-  /** Creates a project owned by the logged-in user. */
-  create_project: { args: { project_name: string }; returns: Project };
-  hello: { args: { name?: string }; returns: string };
-  list_my_projects: { args: {}; returns: Project[] };
-  // …
-}
-```
-
-- **How:** `framework/packages/openapi/src/cli/api-types.ts` connects to the project's local database (after `unobase up`), builds the document with the framework's code (the same as `/openapi.json`), and writes the file. No backend has to be running. It reads the database settings from the Unobase folder, the names from `unobase.yaml`'s `api-types` or the flags: `--out`, `--name` (`DemoFunctions`).
-- **Used by** the demo frontend (`api.ts` re-exports `DemoFunctions` and `Project`) and the client tests (`projects/demo/e2e/tests/client`). Nothing is written by hand.
-- **Committed, and checked by CI:** an E2E job runs `api-types-check` (`unobase api-types --check`) on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
-- **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
-- **Names:** one interface per table or composite type a function uses, named after it in the singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`; when a table has the name (a project's own `users` table gives `User`), the table keeps it and the client's is imported as `UnobaseUser`.
-- **Enums:** a named type, written once, for the rows, the functions and your own code: `CREATE TYPE protected.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`. Named as written (not made singular: `analysis` is `Analysis`), with its schema in front when a table has that name already (the enum `role` and the table `roles`: `ProtectedRole` and `Role`); no values: `never`. Two types that still share a name stop `unobase api-types`, naming both: rename one.
-- **A small generator of our own** (`framework/packages/openapi/src/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
+The project's types are generated from this document, built with every table and type of the project: `unobase types`, one set for the frontend and the backend, with the values map the client reads results with. See [types.md](types.md).
 
 ## Custom endpoints: the project's own spec
 
@@ -197,7 +166,7 @@ components:
       additionalProperties: false
 ```
 
-- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `openapi.file` (its `main.ts` sets it: `defaults` of `createBackend`). It describes the routes of that backend's code, so each backend of a project has its own; `unobase api-types --endpoints <Type> --spec <file>` reads the one you name (or `unobase.yaml`'s `api-types.spec`). Optional: without the file, a backend simply has no documented custom endpoints.
+- **Where:** the backend's `openapi.yaml`, next to its `src/` (`backend/openapi.yaml`), found through `openapi.file` (its `main.ts` sets it: `defaults` of `createBackend`). It describes the routes of that backend's code, so each backend of a project has its own; `unobase types --endpoints <Type> --spec <file>` reads the one you name (or `unobase.yaml`'s `types.spec`). Optional: without the file, a backend simply has no documented custom endpoints.
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
@@ -208,10 +177,10 @@ components:
 
 ### Typed calls in the client
 
-`unobase api-types` also reads the file and writes an endpoint map next to the function map:
+`unobase types` also reads the file and writes an endpoint map next to the function map ([types.md](types.md)):
 
 ```ts
-// api-types.ts (generated)
+// types.ts (generated)
 export interface ProjectStats {
   projectCount: number;
 }
@@ -224,7 +193,7 @@ export interface DemoEndpoints {
 ```
 
 ```ts
-const client = createClient<DemoFunctions, DemoEndpoints>();
+const client = createClient<DemoFunctions, DemoEndpoints>({ values });
 const stats = await client.get('/custom/project-stats');        // ProjectStats
 const project = await client.get(`/custom/projects/${id}`);      // ProjectSummary: path parameters match ${string}
 await client.post('/custom/other', { … });                       // the body is typed too
@@ -233,8 +202,9 @@ await client.get<Other>('/anything/else');                       // paths not in
 
 - **Path parameters** (`{id}`) become `${string}` in a template literal type; an operation with query parameters also accepts `?…` after the path.
 - **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`).
+- **Dates in your spec:** the format says what the client reads: `format: date-time` a `Temporal.Instant`, for a value with an offset (`timestamptz`), `local-date-time` a `Temporal.PlainDateTime` (a `timestamp`, no time zone: as `date-time`, its text has no offset and the client's read fails), `date`, `time`, `duration`. `int64` is a `bigint`'s number, `decimal` a `numeric`'s exact text.
 - **Results:** the JSON schema of the first 2xx response (`void` without a body); request bodies: `application/json` (a `multipart/form-data` body is typed `FormData`).
-- **CI:** `api-types-check` covers the endpoint map too.
+- **CI:** `types-check` covers the endpoint map too, and the values map reads its results' dates (`'GET /custom/stats': { since: 'instant' }`).
 
 ### Contract tests
 
@@ -248,5 +218,5 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 
 1. **Fixed spec** *(built)*: `framework/packages/openapi/spec/openapi.yaml`, and the Playwright API tests check responses against it.
 2. **Function spec and Swagger UI** *(built)*: the SQL query, `GET /openapi.json` and `GET /docs` in dev mode.
-3. **TypeScript types** *(built)*: `unobase api-types`, the demo frontend and the client tests use the generated types, and the CI check that they are up to date.
+3. **TypeScript types** *(built)*: `unobase types` ([types.md](types.md)), the demo frontend, backend and client tests use the generated types, and the CI check that they are up to date.
 4. **Custom endpoints:** the backend's `openapi.yaml`, merged and checked by the backend, the route warnings, the endpoint map and the typed client calls, the contract tests on `/custom/...`.

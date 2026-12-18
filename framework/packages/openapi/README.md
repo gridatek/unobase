@@ -1,6 +1,6 @@
 # @unobase/openapi
 
-The API's OpenAPI document (`/openapi.json`, `/docs` in dev mode), built from the exposed SQL functions and the project's own spec, and the TypeScript types for the client (`unobase api-types`). A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs. Needs the rpc piece.
+The API's OpenAPI document (`/openapi.json`, `/docs` in dev mode), built from the exposed SQL functions and the project's own spec, and the project's TypeScript types, for its frontend and its backend (`unobase types`). A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs. Needs the rpc piece.
 
 ```ts
 import { createBackend } from '@unobase/core';

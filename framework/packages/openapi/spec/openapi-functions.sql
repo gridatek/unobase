@@ -5,7 +5,7 @@
 -- ({"read_tags": ["get", "post"]}): the backend's function registry decides; this query only describes them. Each method
 -- is an operation (GET with its arguments in the query string), the main one with the function's name as operationId,
 -- the others <name>.<method>, which no function's name can be; QUERY too (OpenAPI 3.2), with its arguments in the body.
--- $2: true for db-types (the backend's types, docs/get-started/backend.md): every table, view, composite type and enum
+-- $2: true for unobase types (docs/database/types.md): every table, view, composite type and enum
 -- of the project's schemas is described too, used by a function or not.
 -- Returns one row, one column, as text: {"paths": {"/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
@@ -66,7 +66,7 @@ WITH RECURSIVE
   needed (type_oid) AS (
     SELECT ret FROM fn
     UNION
-    -- $2, db-types (docs/get-started/backend.md): every table, view, composite type and enum of the project's schemas
+    -- $2, unobase types (docs/database/types.md): every table, view, composite type and enum of the project's schemas
     -- too, used by a function or not; not the framework's (ub_), PostgreSQL's, an extension's, nor Flyway's history.
     SELECT t.oid
     FROM pg_type t
@@ -101,7 +101,7 @@ WITH RECURSIVE
            CASE
              -- An enum, like a table or composite type: a shared schema (below), named, its values once.
              WHEN t.typtype IN ('c', 'e') THEN jsonb_build_object('$ref', '#/components/schemas/' || n.nspname || '.' || t.typname)
-             -- bigint carries its format (OpenAPI's int64); numeric only for db-types ($2): decimal is no format a
+             -- bigint carries its format (OpenAPI's int64); numeric only for unobase types ($2): decimal is no format a
              -- validator knows (Ajv's strict mode refuses it). The backend's driver (postgres.js) gives both as text.
              WHEN t.typname IN ('int2', 'int4') THEN jsonb_build_object('type', 'integer')
              WHEN t.typname = 'int8' THEN jsonb_build_object('type', 'integer', 'format', 'int64')
@@ -111,7 +111,7 @@ WITH RECURSIVE
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
              WHEN t.typname IN ('json', 'jsonb') THEN CAST('{}' AS jsonb)
              WHEN t.typname = 'uuid' THEN jsonb_build_object('type', 'string', 'format', 'uuid')
-             -- db-types ($2) tells each date and time type apart, for its Temporal type (docs/database/types.md):
+             -- unobase types ($2) tells each date and time type apart, for its Temporal type (docs/database/types.md):
              -- timestamp local-date-time, time and interval duration, formats the public document doesn't give.
              WHEN t.typname = 'timestamp' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'local-date-time')
              WHEN t.typname = 'time' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'time')

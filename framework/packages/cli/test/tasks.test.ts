@@ -10,7 +10,7 @@ import { checkProjectFile } from '@unobase/core/settings';
 
 import { type Config, parseProjectText } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
-import { apiTypesCommand, composeCommand, configReport, dbTypesCommand, flywayRuns, FRAMEWORK_COMPOSE } from '../src/tasks.ts';
+import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE, typesCommand } from '../src/tasks.ts';
 
 const ENV = {
   'db.host': 'localhost',
@@ -326,11 +326,13 @@ environments:
   );
 });
 
-test("api-types reads every path from the Unobase folder, where it runs: the flags' and unobase.yaml's", () => {
+test("types: the same file to each of types.out (a frontend's and a backend's, or a shared one), every path from the Unobase folder", () => {
   const config = checkProjectFile(
     parseProjectText(`project: shop
-api-types:
-  out: ../frontend/src/app/api-types.ts
+types:
+  out:
+    - ../frontend/src/app/types.ts
+    - ../backend/src/types.ts
   name: ShopFunctions
   endpoints: ShopEndpoints
   spec: ../backend/openapi.yaml
@@ -347,55 +349,44 @@ api-types:
     env: { 'db.port': '10302' },
     configFile: join(unobase, 'unobase.yaml'),
   };
-  const fromSettings = apiTypesCommand(project, {});
-  assert.equal(fromSettings.cwd, unobase, 'run in the Unobase folder');
-  const out = (command: { cwd: string; args: string[] }) => resolve(command.cwd, command.args[command.args.indexOf('--out') + 1]!);
-  assert.equal(out(fromSettings), join(tmpdir(), 'shop', 'frontend', 'src', 'app', 'api-types.ts'));
-  assert.deepEqual(fromSettings.args.slice(fromSettings.args.indexOf('--name'), fromSettings.args.indexOf('--name') + 2), ['--name', 'ShopFunctions']);
   const flag = (command: { args: string[] }, name: string) => command.args[command.args.indexOf(name) + 1];
+  const outs = (command: { cwd: string; args: string[] }) =>
+    command.args.flatMap((arg, i) => (command.args[i - 1] === '--out' ? [resolve(command.cwd, arg)] : []));
+  const fromSettings = typesCommand(project, {});
+  assert.equal(fromSettings.cwd, unobase, 'run in the Unobase folder');
+  assert.match(fromSettings.args[0]!, /types\.(ts|js)$/);
+  assert.deepEqual(outs(fromSettings), [
+    join(tmpdir(), 'shop', 'frontend', 'src', 'app', 'types.ts'),
+    join(tmpdir(), 'shop', 'backend', 'src', 'types.ts'),
+  ]);
+  assert.equal(flag(fromSettings, '--name'), 'ShopFunctions');
+  assert.equal(flag(fromSettings, '--endpoints'), 'ShopEndpoints');
   assert.equal(flag(fromSettings, '--spec'), join(tmpdir(), 'shop', 'backend', 'openapi.yaml'));
+  assert.equal(flag(fromSettings, '--command'), 'unobase types');
   // Its settings, as a backend's: a config.yaml the command writes (the local ones), never variables.
-  assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'api-types', 'config.yaml'));
+  assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'types', 'config.yaml'));
   assert.ok(Object.keys(fromSettings.env).every((name) => !name.includes('.')), 'no setting as a variable');
-  // The flags win, from the same folder.
-  const fromFlags = apiTypesCommand(project, { out: 'types.ts', spec: 'openapi.yaml' });
-  assert.equal(out(fromFlags), join(unobase, 'types.ts'));
-  assert.equal(flag(fromFlags, '--spec'), join(unobase, 'openapi.yaml'));
-});
-
-test("db-types: the backend's types, written where unobase.yaml's db-types.out says, from the Unobase folder", () => {
-  const config = checkProjectFile(parseProjectText('project: shop\ndb-types:\n  out: ../backend/src/db-types.ts\n'), 'unobase.yaml');
-  const unobase = join(tmpdir(), 'shop', 'unobase');
-  const project: Project = {
-    dir: join(tmpdir(), 'shop'),
-    unobase,
-    db: join(unobase, 'db'),
-    name: 'shop',
-    config,
-    env: { 'db.port': '10302' },
-    configFile: join(unobase, 'unobase.yaml'),
-  };
-  const flag = (command: { args: string[] }, name: string) => command.args[command.args.indexOf(name) + 1];
-  const fromSettings = dbTypesCommand(project, {});
-  assert.equal(fromSettings.cwd, unobase, 'run in the Unobase folder');
-  assert.match(fromSettings.args[0]!, /db-types\.(ts|js)$/);
-  assert.equal(resolve(unobase, flag(fromSettings, '--out')!), join(tmpdir(), 'shop', 'backend', 'src', 'db-types.ts'));
-  assert.equal(flag(fromSettings, '--command'), 'unobase db-types');
-  // The local database's settings, as a backend's, in a config.yaml of its own.
-  assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'db-types', 'config.yaml'));
   assert.ok(!fromSettings.args.includes('--check'));
-  // The flag wins; --check.
-  const fromFlags = dbTypesCommand(project, { out: 'types.ts', check: true });
-  assert.equal(resolve(unobase, flag(fromFlags, '--out')!), join(unobase, 'types.ts'));
+  // The flags win, from the same folder; --check.
+  const fromFlags = typesCommand(project, { out: 'types.ts', spec: 'openapi.yaml', check: true });
+  assert.deepEqual(outs(fromFlags), [join(unobase, 'types.ts')]);
+  assert.equal(flag(fromFlags, '--spec'), join(unobase, 'openapi.yaml'));
   assert.ok(fromFlags.args.includes('--check'));
+  // One file: a monorepo's, shared by its frontend and backend.
+  const shared = checkProjectFile(parseProjectText('project: shop\ntypes:\n  out: ../shared/types.ts\n  name: ShopFunctions\n'), 'unobase.yaml');
+  assert.deepEqual(outs(typesCommand({ ...project, config: shared }, {})), [join(tmpdir(), 'shop', 'shared', 'types.ts')]);
   // Nowhere to write: said so.
   assert.throws(
-    () => dbTypesCommand({ ...project, config: checkProjectFile(parseProjectText('project: shop\n'), 'unobase.yaml') }, {}),
-    /Where should the types go\? Pass --out <file\.ts>, or set it in unobase\/unobase\.yaml: db-types: \{ out \}/,
+    () => typesCommand({ ...project, config: checkProjectFile(parseProjectText('project: shop\n'), 'unobase.yaml') }, {}),
+    /Where should the types go\? Pass --out <file\.ts> --name <TypeName>.*, or set them in unobase\/unobase\.yaml: types: \{ out, name, endpoints, spec \}/,
   );
-  // Only out.
-  assert.throws(
-    () => checkProjectFile(parseProjectText('project: shop\ndb-types:\n  name: X\n'), 'unobase.yaml'),
-    /db-types: unknown key "name" \(out\)/,
-  );
+});
+
+test('types in unobase.yaml: out a file or a list of files; api-types and db-types are now types', () => {
+  const check = (text: string) => () => checkProjectFile(parseProjectText(text), 'unobase.yaml');
+  assert.throws(check('project: shop\ntypes:\n  out: []\n  name: X\n'), /types\.out must be a file or a list of files/);
+  assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n  name: X\n'), /types\.out must be a file or a list of files/);
+  assert.throws(check('project: shop\ntypes:\n  other: x\n'), /types: unknown key "other" \(out, name, endpoints, spec\)/);
+  assert.throws(check('project: shop\napi-types:\n  out: a.ts\n'), /api-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
+  assert.throws(check('project: shop\ndb-types:\n  out: a.ts\n'), /db-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
 });

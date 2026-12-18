@@ -1,11 +1,11 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createClient, UnobaseClient } from '@unobase/client';
 
-import type { AccountsFunctions } from './api-types';
+import { type AccountsFunctions, values } from './types';
 
 export type { Consent, ConsentRequest, User } from '@unobase/client';
-// Generated from the database's functions: unobase api-types. Their rows (RETURNS TABLE) are typed inline.
-export type { AccountsFunctions } from './api-types';
+// The project's types, from its database: unobase types (docs/database/types.md). Their rows (RETURNS TABLE) are typed inline.
+export type { AccountsFunctions } from './types';
 export type RegisteredApp = AccountsFunctions['admin_apps']['returns'][number];
 export type UserAppRole = AccountsFunctions['admin_users']['returns'][number];
 
@@ -23,5 +23,7 @@ export class Api {
   readonly client: UnobaseClient<AccountsFunctions> = createClient<AccountsFunctions>({
     auth: 'cookie',
     backendUrl: inject(BACKEND_URL),
+    // Dates as Temporal values, as the types say (docs/database/types.md).
+    values,
   });
 }

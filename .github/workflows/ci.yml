@@ -169,18 +169,16 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-      - name: The generated TypeScript types match the database's functions, tables and types
-        # Once is enough: the types come from the database, not from the backend (docs/database/openapi.md): the frontend's
-        # (api-types) and the backend's (db-types, docs/get-started/backend.md).
+      - name: The generated TypeScript types match the database's tables, types and functions
+        # Once is enough: the types come from the database, not from the backend (docs/database/types.md): one file the
+        # demo's frontend and backend share.
         if: matrix.storage == 'local'
-        run: |
-          npx nx run demo-frontend:api-types-check
-          npx nx run demo-unobase:db-types-check
+        run: npx nx run demo-unobase:types-check
         env:
           NX_DAEMON: 'false'
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      - name: Install Playwright browsers (Chromium, and WebKit for Safari's engine)
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run API, client and browser tests
         run: npx nx run demo-e2e:e2e
@@ -353,8 +351,8 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-      - name: The generated TypeScript types match the databases' functions
-        run: npx nx run-many -t api-types-check -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
+      - name: The generated TypeScript types match the databases' tables, types and functions
+        run: npx nx run-many -t types-check -p accounts-frontend,shop-frontend,helpdesk-frontend,partner-frontend
         env:
           NX_DAEMON: 'false'
 
@@ -583,8 +581,8 @@ jobs:
           sleep 3
           curl -fsS -X POST $base/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           # Its paths from where it runs, unobase/: the file in the project's folder.
-          (cd unobase && npx unobase api-types --out ../api-types.ts --name AppFunctions)
-          grep -q '  hello: { args' api-types.ts
+          (cd unobase && npx unobase types --out ../types.ts --name AppFunctions)
+          grep -q '  hello: { args' types.ts
 
       # The admin from the packages (docs/features/admin.md): @unobase/admin-backend through npx, the page from @unobase/admin.
       - name: The admin (npx unobase admin)

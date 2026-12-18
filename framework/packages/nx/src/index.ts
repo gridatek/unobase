@@ -24,12 +24,9 @@ export interface UnobaseNxOptions {
   adminTargetName?: string;
   configTargetName?: string;
   backendConfigTargetName?: string;
-  /** Only when unobase.yaml has its api-types settings: their file and names. */
-  apiTypesTargetName?: string;
-  apiTypesCheckTargetName?: string;
-  /** Only when unobase.yaml has db-types.out: the backend's types of the tables. */
-  dbTypesTargetName?: string;
-  dbTypesCheckTargetName?: string;
+  /** Only when unobase.yaml has its types settings: their files and name. */
+  typesTargetName?: string;
+  typesCheckTargetName?: string;
   /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
   /** Only when unobase.yaml has admin-frontend.config-dir: the admin page hosted on its own. */
@@ -49,10 +46,8 @@ const TARGETS = {
   admin: ['unobase admin', "The framework's admin on the project's database, in dev mode", 'continuous'],
   config: ['unobase config', 'The local settings, as the backend reads them'],
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
-  apiTypes: ['unobase api-types', "The TypeScript types of the SQL functions (unobase.yaml's api-types)"],
-  apiTypesCheck: ['unobase api-types --check', 'Fails if the API types are not up to date'],
-  dbTypes: ['unobase db-types', "The backend's TypeScript types of the project's tables, views and enums (unobase.yaml's db-types)"],
-  dbTypesCheck: ['unobase db-types --check', "Fails if the backend's db types are not up to date"],
+  types: ['unobase types', "The project's TypeScript types, for the frontend and the backend (unobase.yaml's types)"],
+  typesCheck: ['unobase types --check', 'Fails if the types are not up to date'],
   frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
   adminFrontendConfig: [
     'unobase frontend-config --admin',
@@ -74,10 +69,8 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   admin: 'admin',
   config: 'config',
   backendConfig: 'backend-config',
-  apiTypes: 'api-types',
-  apiTypesCheck: 'api-types-check',
-  dbTypes: 'db-types',
-  dbTypesCheck: 'db-types-check',
+  types: 'types',
+  typesCheck: 'types-check',
   frontendConfig: 'frontend-config',
   adminFrontendConfig: 'admin-frontend-config',
   adminBackendConfig: 'admin-backend-config',
@@ -96,13 +89,14 @@ export function unobaseProject(
 ): CreateNodesResult {
   const data = (parse(readFileSync(join(context.workspaceRoot, file), 'utf8')) ?? {}) as Record<string, unknown>;
   const project = typeof data['project'] === 'string' ? data['project'] : basename(dirname(dirname(file)));
-  const apiTypes = data['api-types'] as { out?: unknown; name?: unknown } | undefined;
+  const types = data['types'] as { out?: unknown; name?: unknown } | undefined;
   // The unobase folder is the Nx project; the commands run in it.
   const root = dirname(file).replaceAll('\\', '/');
   const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config', 'backendConfig'];
-  if (typeof apiTypes?.out === 'string' && typeof apiTypes.name === 'string') keys.push('apiTypes', 'apiTypesCheck');
-  const dbTypes = data['db-types'] as { out?: unknown } | undefined;
-  if (typeof dbTypes?.out === 'string') keys.push('dbTypes', 'dbTypesCheck');
+  const out = types?.out;
+  if ((typeof out === 'string' || (Array.isArray(out) && out.length > 0)) && typeof types?.name === 'string') {
+    keys.push('types', 'typesCheck');
+  }
   const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
   if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
   const adminFrontend = data['admin-frontend'] as { 'config-dir'?: unknown } | undefined;

@@ -42,7 +42,7 @@ test("a project whose tsconfig has noEmit runs tsc in its own typecheck target, 
   assert.deepEqual(unchecked, []);
 });
 
-test("each project's declarations in a folder of its own: a shared outDir has one frontend's api-types.d.ts read for another's", () => {
+test("each project's declarations in a folder of its own: a shared outDir has one frontend's types.d.ts read for another's", () => {
   const byOutDir = new Map<string, string[]>();
   for (const root of ['framework', 'projects', 'website']) {
     for (const file of tsconfigs(resolve(REPO, root))) {

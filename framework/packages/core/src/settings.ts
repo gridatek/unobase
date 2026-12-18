@@ -403,10 +403,11 @@ export interface ProjectFile {
   file: string;
   /** The project's name: Docker Compose's, and the base of the local names (database, accounts, bucket). */
   project: string;
-  /** `unobase api-types`: where the TypeScript types go, their names, and the backend's spec. */
-  apiTypes?: { out?: string; name?: string; endpoints?: string; spec?: string };
-  /** `unobase db-types`: where the backend's types of the project's tables, views and enums go. */
-  dbTypes?: { out?: string };
+  /**
+   * `unobase types` (docs/database/types.md): the files the project's types go to (the same in each: a standalone
+   * frontend's and backend's, or one a monorepo shares), the function map's name, the endpoint map's and its spec.
+   */
+  types?: { out?: string[]; name?: string; endpoints?: string; spec?: string };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -477,7 +478,7 @@ export function checkProjectFile(
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
   // The project's keys; the rest are the app's settings, every environment's.
-  const known = ['project', 'api-types', 'db-types', 'environments'];
+  const known = ['project', 'types', 'environments', 'api-types', 'db-types'];
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
     if (key === 'ports') {
@@ -492,25 +493,25 @@ export function checkProjectFile(
   if (typeof project !== 'string' || !PROJECT_NAME.test(project) || project.includes('--')) {
     fail("project must be the project's name: 2 to 32 lowercase letters, digits and single dashes, e.g. project: shop");
   }
-  const apiTypes = data['api-types'];
-  if (apiTypes !== undefined) {
-    if (!isMap(apiTypes)) fail('api-types must be a map: out, name, endpoints, spec');
-    else {
-      for (const [key, value] of Object.entries(apiTypes)) {
-        if (!['out', 'name', 'endpoints', 'spec'].includes(key)) {
-          fail(`api-types: unknown key "${key}" (out, name, endpoints, spec)`);
-        }
-        if (typeof value !== 'string') fail(`api-types.${key} must be a string`);
-      }
-    }
+  for (const old of ['api-types', 'db-types']) {
+    if (data[old] !== undefined) fail(`${old} is now types: { out, name, endpoints, spec } (docs/database/types.md)`);
   }
-  const dbTypes = data['db-types'];
-  if (dbTypes !== undefined) {
-    if (!isMap(dbTypes)) fail('db-types must be a map: out');
+  const types = data['types'];
+  let typesFile: ProjectFile['types'];
+  if (types !== undefined) {
+    if (!isMap(types)) fail('types must be a map: out, name, endpoints, spec');
     else {
-      for (const [key, value] of Object.entries(dbTypes)) {
-        if (key !== 'out') fail(`db-types: unknown key "${key}" (out)`);
-        if (typeof value !== 'string') fail(`db-types.${key} must be a string`);
+      typesFile = {};
+      for (const [key, value] of Object.entries(types)) {
+        if (!['out', 'name', 'endpoints', 'spec'].includes(key)) {
+          fail(`types: unknown key "${key}" (out, name, endpoints, spec)`);
+        } else if (key === 'out') {
+          const files = typeof value === 'string' ? [value] : value;
+          if (!Array.isArray(files) || files.length === 0 || !files.every((file) => typeof file === 'string')) {
+            fail('types.out must be a file or a list of files, from unobase.yaml\'s folder');
+          } else typesFile.out = files as string[];
+        } else if (typeof value !== 'string') fail(`types.${key} must be a string`);
+        else typesFile[key as 'name' | 'endpoints' | 'spec'] = value;
       }
     }
   }
@@ -557,8 +558,7 @@ export function checkProjectFile(
   return {
     file: basename(path),
     project: project as string,
-    ...(apiTypes ? { apiTypes: { ...(apiTypes as ProjectFile['apiTypes']) } } : {}),
-    ...(dbTypes ? { dbTypes: { ...(dbTypes as ProjectFile['dbTypes']) } } : {}),
+    ...(typesFile ? { types: typesFile } : {}),
     settings,
     environments,
     sources,
@@ -803,25 +803,20 @@ export function configSchema(): Record<string, unknown> {
         type: 'string',
         pattern: PROJECT_NAME.source,
       },
-      'api-types': {
+      types: {
         description:
-          "unobase api-types: where the TypeScript types go, their names, and your backend's spec (docs/database/openapi.md).",
+          "unobase types: the project's TypeScript types, the same for its frontend and its backend (docs/database/types.md).",
         type: 'object',
         additionalProperties: false,
         properties: {
-          out: { type: 'string', description: "The file the types go to, from unobase.yaml's folder." },
-          name: { type: 'string', description: "The SQL functions' type." },
+          out: {
+            description:
+              "The file the types go to, or a list of files that each get them (a standalone frontend's and backend's), from unobase.yaml's folder.",
+            oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' }, minItems: 1 }],
+          },
+          name: { type: 'string', description: "The SQL functions' type, e.g. ShopFunctions." },
           endpoints: { type: 'string', description: "Your backend's endpoints' type (with spec)." },
           spec: { type: 'string', description: "Your backend's openapi.yaml, from unobase.yaml's folder." },
-        },
-      },
-      'db-types': {
-        description:
-          "unobase db-types: where your backend's TypeScript types of the project's tables, views and enums go (docs/get-started/backend.md).",
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          out: { type: 'string', description: "The file the types go to, from unobase.yaml's folder, e.g. ../backend/src/db-types.ts." },
         },
       },
       environments: {

@@ -9,4 +9,4 @@ export {
   rpcOverrideName,
 } from './project.ts';
 export { fixedSpec, openApiDocument, openApiRoutes } from './routes.ts';
-export { generateApiTypes } from './types.ts';
+export { generateTypes } from './types.ts';

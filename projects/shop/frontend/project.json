@@ -4,12 +4,20 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "projects/shop/frontend/src",
-  "tags": ["project:shop", "type:frontend"],
+  "tags": [
+    "project:shop",
+    "type:frontend"
+  ],
   "targets": {
     "build": {
-      "dependsOn": ["^build", "shop-unobase:frontend-config"],
+      "dependsOn": [
+        "^build",
+        "shop-unobase:frontend-config"
+      ],
       "executor": "@angular/build:application",
-      "outputs": ["{options.outputPath}"],
+      "outputs": [
+        "{options.outputPath}"
+      ],
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/projects/shop/frontend",
@@ -21,7 +29,9 @@
             "input": "projects/shop/frontend/public"
           }
         ],
-        "styles": ["projects/shop/frontend/src/styles.css"]
+        "styles": [
+          "projects/shop/frontend/src/styles.css"
+        ]
       },
       "configurations": {
         "production": {
@@ -47,7 +57,10 @@
       }
     },
     "serve": {
-      "dependsOn": ["^build", "shop-unobase:frontend-config"],
+      "dependsOn": [
+        "^build",
+        "shop-unobase:frontend-config"
+      ],
       "continuous": true,
       "readyWhen": {
         "signal": true
@@ -71,7 +84,9 @@
       "readyWhen": {
         "signal": true
       },
-      "dependsOn": ["build"],
+      "dependsOn": [
+        "build"
+      ],
       "executor": "@nx/web:file-server",
       "options": {
         "buildTarget": "shop-frontend:build",
@@ -80,17 +95,17 @@
         "spa": true
       }
     },
-    "api-types": {
+    "types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name ShopFunctions",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts --name ShopFunctions",
         "cwd": "projects/shop/unobase"
       }
     },
-    "api-types-check": {
+    "types-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx unobase api-types --out ../frontend/src/app/api-types.ts --name ShopFunctions --check",
+        "command": "npx unobase types --out ../frontend/src/app/types.ts --name ShopFunctions --check",
         "cwd": "projects/shop/unobase"
       }
     }

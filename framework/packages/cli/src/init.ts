@@ -144,7 +144,7 @@ export function init(cwd: string, options: InitOptions = {}): InitResult {
   ).replaceAll('\\', '/');
   const files: Record<string, string> = {
     ...configFiles(project, schemas),
-    // What the commands write on this machine: the uploaded files, the admin's and api-types' config.yaml.
+    // What the commands write on this machine: the uploaded files, the admin's and types' config.yaml.
     '.gitignore': '# Written on this machine by the unobase commands and the backend: uploaded files, generated settings.\ndata/\n',
     'db/migrations/.gitkeep': '',
     'db/functions/.gitkeep': '',

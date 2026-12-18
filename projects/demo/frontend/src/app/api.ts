@@ -1,18 +1,19 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createClient, UnobaseClient } from '@unobase/client';
 
-import type { DemoEndpoints, DemoFunctions } from './api-types';
+import { type DemoEndpoints, type DemoFunctions, values } from '../../../shared/types';
 
 export type { LoginMethod, Passkey, StoredFile, User } from '@unobase/client';
-// Generated from the database's functions and the backend's spec (backend/openapi.yaml): unobase api-types.
+// The project's types, shared with the backend (shared/types.ts): unobase types, from the database and the backend's
+// spec (backend/openapi.yaml).
 export type {
   DemoEndpoints,
   DemoFunctions,
-  Profile,
+  ProfileView,
   Project,
   ProjectStats,
   ProjectSummary,
-} from './api-types';
+} from '../../../shared/types';
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). Empty: the same origin, where nginx,
@@ -55,5 +56,7 @@ export class Api {
     backendUrl: inject(BACKEND_URL),
     storageUrl: inject(STORAGE_URL),
     clientId: inject(AUTH_CLIENT_ID) || undefined,
+    // Dates as Temporal values, as the types say (docs/database/types.md).
+    values,
   });
 }

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createClient, type RealtimeEvent, UnobaseClient, UnobaseError } from '@unobase/client';
-import type { DemoFunctions } from '../../../frontend/src/app/api-types';
+import { type DemoFunctions, values } from '../../../shared/types';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
 /**
@@ -15,6 +15,7 @@ test.afterEach(() => {
 
 async function loggedIn(fetchFn?: typeof fetch): Promise<UnobaseClient<DemoFunctions>> {
   const client = createClient<DemoFunctions>({
+    values,
     backendUrl: baseURL(),
     fetch: fetchFn,
   });
@@ -71,6 +72,7 @@ test('several channels share one stream', async () => {
   });
   const requests: string[] = [];
   const counting = createClient<DemoFunctions>({
+    values,
     backendUrl: baseURL(),
     token: client.token,
     fetch: (input, init) => {
@@ -155,7 +157,7 @@ test('a refused channel stops the stream with an error, without retrying', async
 
 test('logout closes the stream; logging in again reopens it', async () => {
   const email = uniqueEmail();
-  const client = createClient<DemoFunctions>({ backendUrl: baseURL() });
+  const client = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
   clients.push(client);
   await client.auth.signup(email, PASSWORD);
   const events = collect(client, 'user');
