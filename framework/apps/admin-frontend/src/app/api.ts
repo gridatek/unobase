@@ -28,7 +28,7 @@ export const AUTH_CLIENT_ID = new InjectionToken<string>('AUTH_CLIENT_ID', {
 export class Api {
   readonly client: UnobaseClient = createClient({
     auth: inject(EXTERNAL_AUTH) ? 'external' : 'cookie',
-    baseUrl: inject(BACKEND_URL),
+    backendUrl: inject(BACKEND_URL),
     clientId: inject(AUTH_CLIENT_ID) || undefined,
     // External mode: back to the admin, /admin/, not its origin's / (another page, or a redirect that drops the code).
     // The login server must know it: the admin's URL + /admin/ (docs/features/admin.md).

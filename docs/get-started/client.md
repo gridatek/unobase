@@ -16,7 +16,7 @@ See also: [backend.md](backend.md) · [authentication.md](../auth/authentication
 ```ts
 import { createClient, UnobaseError } from '@unobase/client';
 
-const client = createClient(); // same origin; or createClient({ baseUrl: 'https://api.example.com' })
+const client = createClient(); // same origin; or createClient({ backendUrl: 'https://api.example.com' })
 
 await client.auth.signup('me@example.com', 'a-long-password');
 const user = await client.auth.me(); // null when not logged in
@@ -69,7 +69,7 @@ frontend:
 import { createClient, loadConfig } from '@unobase/client';
 
 const { backendUrl, storageUrl, devMode } = await loadConfig(); // config.json next to index.html
-const client = createClient({ baseUrl: backendUrl, storageUrl });
+const client = createClient({ backendUrl, storageUrl });
 ```
 
 - The file is read relative to the page's base URL, without caching. A missing file (404, or the HTML page a static host returns instead) means the defaults: `backendUrl` and `storageUrl` empty, the backend on the same origin, which also serves the public files.

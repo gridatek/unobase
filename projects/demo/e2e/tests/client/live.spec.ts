@@ -26,7 +26,7 @@ async function loggedIn(
   options: { email?: string; WebSocket?: WebSocketFactory } = {},
 ): Promise<UnobaseClient<DemoFunctions>> {
   const client = createClient<DemoFunctions>({
-    baseUrl: baseURL(),
+    backendUrl: baseURL(),
     WebSocket: options.WebSocket,
   });
   clients.push(client);
@@ -76,7 +76,7 @@ test('a broadcast reaches the others in the channel, not the sender', async () =
 
 test("the user channel reaches the user's other devices", async () => {
   const email = uniqueEmail();
-  const phone = createClient<DemoFunctions>({ baseUrl: baseURL() });
+  const phone = createClient<DemoFunctions>({ backendUrl: baseURL() });
   clients.push(phone);
   await phone.auth.signup(email, PASSWORD);
   const laptop = await loggedIn({ email });
@@ -129,7 +129,7 @@ test('after the connection drops, it reconnects and joins its channels again', a
 
 test('logout closes the socket; logging in again reconnects and joins again', async () => {
   const email = uniqueEmail();
-  const client = createClient<DemoFunctions>({ baseUrl: baseURL() });
+  const client = createClient<DemoFunctions>({ backendUrl: baseURL() });
   clients.push(client);
   await client.auth.signup(email, PASSWORD);
   const { channel } = await join(client, 'room:lobby');

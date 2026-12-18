@@ -9,7 +9,7 @@ import { appConfig } from './app/app.config';
 // environment. Then how the backend logs users in: its own accounts, or a login server (docs/auth/external-auth.md).
 async function start(): Promise<void> {
   const { backendUrl, authClientId } = await loadConfig();
-  const auth = await createClient({ baseUrl: backendUrl }).auth.config();
+  const auth = await createClient({ backendUrl }).auth.config();
   await bootstrapApplication(App, {
     ...appConfig,
     providers: [

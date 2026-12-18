@@ -20,6 +20,6 @@ export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
 export class Api {
   readonly client: UnobaseClient<HelpdeskFunctions> = createClient<HelpdeskFunctions>({
     auth: 'external',
-    baseUrl: inject(BACKEND_URL),
+    backendUrl: inject(BACKEND_URL),
   });
 }

@@ -9,7 +9,7 @@ import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
  */
 
 function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
-  return createClient<DemoFunctions, DemoEndpoints>({ baseUrl: baseURL() });
+  return createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL() });
 }
 
 async function loggedIn(): Promise<UnobaseClient<DemoFunctions, DemoEndpoints>> {
@@ -29,7 +29,7 @@ test('a session ended elsewhere: the next call is a 401, onLoggedOut fires, the 
   expect(await client.rpc('hello', {})).toBe('Hello, world!');
 
   // The same session, logged out from another device.
-  const elsewhere = createClient({ baseUrl: baseURL(), token: client.token! });
+  const elsewhere = createClient({ backendUrl: baseURL(), token: client.token! });
   await elsewhere.auth.logout();
 
   const refused = await client.rpc('hello', {}).catch((e: unknown) => e);
@@ -88,7 +88,7 @@ test('a saved token can be reused by a new client', async () => {
   const first = newClient();
   const { user, token } = await first.auth.signup(uniqueEmail(), PASSWORD);
 
-  const second = createClient({ baseUrl: baseURL(), token });
+  const second = createClient({ backendUrl: baseURL(), token });
   expect(await second.auth.me()).toEqual(user);
 });
 
@@ -128,8 +128,13 @@ test('rpc calls typed SQL functions', async () => {
   await client.rpc('create_project').catch(() => undefined);
 });
 
+test("the backend's URL: backendUrl, kept without its trailing slash", async () => {
+  expect(createClient({ backendUrl: `${baseURL()}/` }).backendUrl).toBe(baseURL().replace(/\/+$/, ''));
+  expect(await createClient({ backendUrl: `${baseURL()}/` }).rpc('hello', { name: 'slash' })).toBe('Hello, slash!');
+});
+
 test('untyped client calls any function by name', async () => {
-  const client = createClient({ baseUrl: baseURL() });
+  const client = createClient({ backendUrl: baseURL() });
   expect(await client.rpc('hello', { name: 'untyped' })).toBe('Hello, untyped!');
 
   const error = await client.rpc('no_such_function').catch((e: unknown) => e);

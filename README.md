@@ -101,7 +101,7 @@ cd ..
 import { createClient, loadConfig } from '@unobase/client';
 
 const { backendUrl, storageUrl } = await loadConfig(); // config.json, next to index.html
-const client = createClient({ baseUrl: backendUrl, storageUrl });
+const client = createClient({ backendUrl, storageUrl });
 await client.auth.signup('me@example.com', 'a-long-password');
 const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
 ```

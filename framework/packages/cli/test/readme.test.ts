@@ -68,7 +68,7 @@ test("README.md: the frontend's config.json written before the frontend starts, 
   const text = readFileSync(resolve(REPO, 'README.md'), 'utf8');
   // The frontend reads it (loadConfig), no address written in its code.
   assert.match(text, /await loadConfig\(\)/);
-  assert.doesNotMatch(text, /createClient\(\{ baseUrl: 'http:\/\/localhost/);
+  assert.doesNotMatch(text, /createClient\(\{ backendUrl: 'http:\/\/localhost/);
 });
 
 test("the Oracle guide's storage volume is storage.local.path, absolute: config.yaml's relative path depends on the image's layout", () => {

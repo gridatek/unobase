@@ -11,7 +11,7 @@ npm install @unobase/client
 ```ts
 import { createClient, UnobaseError } from '@unobase/client';
 
-const client = createClient(); // same origin, or createClient({ baseUrl: 'https://api.example.com' })
+const client = createClient(); // same origin, or createClient({ backendUrl: 'https://api.example.com' })
 
 await client.auth.signup('me@example.com', 'a-long-password');
 const user = await client.auth.me(); // null when not logged in

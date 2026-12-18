@@ -51,7 +51,7 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 | By hand | Edit the file after copying the build |
 
 - **Not cached:** serve `config.json` with `Cache-Control: no-store`, so a change applies on the next page load.
-- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ baseUrl: backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
+- **In the app:** `loadConfig()` from `@unobase/client` reads it before the app starts (`projects/demo/frontend/src/main.ts`), then `createClient({ backendUrl, storageUrl })`. A missing file means the defaults. See [client.md](../get-started/client.md#runtime-configuration-configjson).
 
 ## Where the API is: two ways
 

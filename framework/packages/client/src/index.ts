@@ -204,10 +204,10 @@ export type AuthConfig =
 
 export interface ClientOptions {
   /** Backend URL, e.g. `http://localhost:10101`. Default: same origin (`''`). */
-  baseUrl?: string;
+  backendUrl?: string;
   /**
    * Where public files are read from, e.g. `https://files.example.com` (the public bucket, or a CDN in front of it):
-   * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<baseUrl>/storage/public`.
+   * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<backendUrl>/storage/public`.
    */
   storageUrl?: string;
   /** Default: `cookie` in a browser, `token` elsewhere. `external` for a backend in external mode. */
@@ -252,8 +252,8 @@ export type RequestBody = object | FormData | Blob | undefined;
 interface Transport {
   /** Where public files are read from (ClientOptions.storageUrl). */
   readonly storageUrl: string;
-  /** The backend's URL (ClientOptions.baseUrl), for the pages the browser opens. */
-  readonly baseUrl: string;
+  /** The backend's URL (ClientOptions.backendUrl), for the pages the browser opens. */
+  readonly backendUrl: string;
   readonly mode: AuthMode;
   /** The session token (token mode). */
   token: string | null;
@@ -275,7 +275,7 @@ export class UnobaseClient<
   /** Realtime events (SSE): `client.realtime.on('user', 'project_created', handler)`. */
   readonly realtime: RealtimeApi;
 
-  readonly baseUrl: string;
+  readonly backendUrl: string;
   readonly storageUrl: string;
   private readonly fetchFn: typeof fetch;
   readonly mode: AuthMode;
@@ -284,8 +284,8 @@ export class UnobaseClient<
   readonly external: ExternalLogin | null;
 
   constructor(options: ClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
-    this.storageUrl = (options.storageUrl || `${this.baseUrl}/storage/public`).replace(/\/+$/, '');
+    this.backendUrl = (options.backendUrl ?? '').replace(/\/+$/, '');
+    this.storageUrl = (options.storageUrl || `${this.backendUrl}/storage/public`).replace(/\/+$/, '');
     this.mode = options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
     this.sessionToken = options.token ?? null;
     const f = options.fetch ?? globalThis.fetch;
@@ -294,7 +294,7 @@ export class UnobaseClient<
     this.external =
       this.mode === 'external'
         ? new ExternalLogin({
-            baseUrl: this.baseUrl,
+            backendUrl: this.backendUrl,
             fetch: this.fetchFn,
             clientId: options.clientId,
             redirectUri: options.redirectUri,
@@ -312,7 +312,7 @@ export class UnobaseClient<
     this.realtime = new RealtimeApi(
       { open: (path, headers, signal) => this.open(path, headers, signal) },
       {
-        socketUrl: () => socketUrl(this.baseUrl),
+        socketUrl: () => socketUrl(this.backendUrl),
         createSocket: (url) => {
           if (!WebSocketImpl) throw new Error('Unobase client: no WebSocket implementation available');
           return new WebSocketImpl(url);
@@ -408,7 +408,7 @@ export class UnobaseClient<
     const bearer = await this.bearer();
     if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
 
-    const response = await this.fetchFn(this.baseUrl + path, {
+    const response = await this.fetchFn(this.backendUrl + path, {
       method,
       headers,
       body: payload,
@@ -463,7 +463,7 @@ export class UnobaseClient<
     const headers: Record<string, string> = { ...extraHeaders };
     const bearer = await this.bearer();
     if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
-    const response = await this.fetchFn(this.baseUrl + path, {
+    const response = await this.fetchFn(this.backendUrl + path, {
       method: 'GET',
       headers,
       credentials: this.mode === 'cookie' ? 'include' : 'omit',
@@ -839,7 +839,7 @@ export class AuthApi {
     for (const name of [...params.keys()]) {
       if (name === 'sig' || name === 'exp' || name.startsWith('ba_')) params.delete(name);
     }
-    page.assign(`${this.client.baseUrl}/auth/oauth2/authorize?${params}`);
+    page.assign(`${this.client.backendUrl}/auth/oauth2/authorize?${params}`);
     return true;
   }
 
@@ -861,7 +861,7 @@ export class AuthApi {
     const back = this.loginRequest() && page ? page.pathname + page.search : '/';
     const query = new URLSearchParams({ redirect: options.redirect ?? back });
     if (this.client.mode === 'token') query.set('mode', 'token');
-    const url = `${this.client.baseUrl}/auth/providers/${encodeURIComponent(provider)}/login?${query}`;
+    const url = `${this.client.backendUrl}/auth/providers/${encodeURIComponent(provider)}/login?${query}`;
     browserLocation()?.assign(url);
     return url;
   }
@@ -1630,7 +1630,7 @@ export interface FrontendConfig {
 
 /**
  * Reads the frontend's `config.json` before the app starts, relative to the page's base URL:
- * `createClient({ baseUrl: (await loadConfig()).backendUrl })`. Each deployment writes its own file (a CI step, the
+ * `createClient({ backendUrl: (await loadConfig()).backendUrl })`. Each deployment writes its own file (a CI step, the
  * Docker image at startup, or by hand), so the same build works everywhere. No file (404, or the HTML page a static
  * host returns instead) means the defaults: the backend on the same origin.
  */
@@ -1680,9 +1680,9 @@ export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E exte
 }
 
 /** `ws(s)://<host>/realtime/socket` from the backend URL (same origin when it is empty). */
-function socketUrl(baseUrl: string): string {
-  const base = baseUrl || (typeof location === 'undefined' ? '' : location.origin);
-  if (!base) throw new Error('Unobase client: baseUrl is required for live channels outside a browser');
+function socketUrl(backendUrl: string): string {
+  const base = backendUrl || (typeof location === 'undefined' ? '' : location.origin);
+  if (!base) throw new Error('Unobase client: backendUrl is required for live channels outside a browser');
   return base.replace(/^http/, 'ws') + '/realtime/socket';
 }
 
@@ -1774,7 +1774,7 @@ class ExternalLogin {
 
   constructor(
     private readonly deps: {
-      baseUrl: string;
+      backendUrl: string;
       fetch: typeof fetch;
       clientId: string | undefined;
       redirectUri: string | undefined;
@@ -1997,7 +1997,7 @@ class ExternalLogin {
         if (!response.ok) throw await toError(response);
         return (await response.json()) as Record<string, unknown>;
       };
-      const config = (await get(`${this.deps.baseUrl}/auth/config`)) as AuthConfig;
+      const config = (await get(`${this.deps.backendUrl}/auth/config`)) as AuthConfig;
       if (config.mode !== 'external') {
         throw new Error('Unobase client: the backend is not in external mode (auth: "external")');
       }
