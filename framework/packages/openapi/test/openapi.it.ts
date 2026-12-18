@@ -70,7 +70,7 @@ before(async () => {
     CREATE FUNCTION public.nothing_of() RETURNS protected.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::protected.spec_nothing $$;`);
   // numeric, in a function (the public document) and a partitioned table (db-types: one interface, not one a partition).
   await db.owner.unsafe(`
-    CREATE FUNCTION public.price_of(n integer) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
+    CREATE FUNCTION public.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
     CREATE TABLE protected.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint) PARTITION BY RANGE (at);
     CREATE TABLE protected.spec_events_2026 PARTITION OF protected.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
     CREATE VIEW protected.spec_totals AS SELECT at, amount FROM protected.spec_events;
@@ -288,18 +288,19 @@ test("the public document's formats are all known to a strict Ajv with ajv-forma
   const doc = await document();
   const ajv = new Ajv2020();
   addFormats(ajv);
-  const formats = new Set<string>();
+  // Each format with the type it is given with (int64: integer, uuid: string).
+  const formats = new Map<string, { type: unknown; format: string }>();
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk);
     else if (value && typeof value === 'object') {
-      for (const [key, item] of Object.entries(value)) {
-        if (key === 'format' && typeof item === 'string') formats.add(item);
-        else walk(item);
-      }
+      const { type, format } = value as { type?: unknown; format?: unknown };
+      if (typeof format === 'string') formats.set(`${String(type)} ${format}`, { type, format });
+      Object.values(value).forEach(walk);
     }
   };
   walk(doc);
-  for (const format of formats) assert.doesNotThrow(() => ajv.compile({ type: 'string', format }), format);
+  assert.ok(formats.has('integer int64'), 'bigint keeps int64');
+  for (const [name, schema] of formats) assert.doesNotThrow(() => ajv.compile(schema), name);
   // numeric: a number, no format.
   const price = doc.paths['/rpc/price_of'].post.responses['200'].content['application/json'].schema;
   assert.match(JSON.stringify(price), /"type":"number"/);
