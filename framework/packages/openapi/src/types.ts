@@ -148,13 +148,22 @@ function literal(value: unknown): string {
   return typeof value === 'string' ? quote(value) : JSON.stringify(value);
 }
 
+/** Core's Temporal type for each date and time format (docs/database/types.md). */
+const TEMPORAL: Record<string, string> = {
+  'date-time': 'Temporal.Instant',
+  'local-date-time': 'Temporal.PlainDateTime',
+  date: 'Temporal.PlainDate',
+  time: 'Temporal.PlainTime',
+  duration: 'Temporal.Duration',
+};
+
 /** Turns schemas into TypeScript types; `$ref`s to schemas without a name are written inline. */
 class Types {
   private readonly names: Map<string, string>;
   private readonly schemas: Record<string, Schema>;
   /**
-   * As postgres.js returns the values (db-types: the backend's own queries), not as JSON (api-types): timestamps and
-   * dates are Dates, bigint (format int64) and numeric (format decimal) text, to keep their precision.
+   * As core's pool gives the values (db-types: the backend's own queries, docs/database/types.md), not as JSON
+   * (api-types): dates and times Temporal values, bigint (format int64) a number, numeric (format decimal) a string.
    */
   private readonly driver: boolean;
 
@@ -192,10 +201,10 @@ class Types {
     }
     switch (schema.type) {
       case 'string':
-        return this.driver && (schema.format === 'date-time' || schema.format === 'date') ? 'Date' : 'string';
+        return (this.driver && TEMPORAL[schema.format ?? '']) || 'string';
       case 'integer':
       case 'number':
-        return this.driver && (schema.format === 'int64' || schema.format === 'decimal') ? 'string' : 'number';
+        return this.driver && schema.format === 'decimal' ? 'string' : 'number';
       case 'boolean':
         return 'boolean';
       case 'null':

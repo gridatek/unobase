@@ -12,7 +12,7 @@
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
 --   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
 --   smallint, integer -> integer, bigint -> integer int64; real, double precision, numeric -> number (decimal: $2);
---   boolean -> boolean;
+--   boolean -> boolean; with $2, timestamp -> string local-date-time, time -> string time, interval -> string duration;
 --   json, jsonb -> any; T[] -> array of T; domain -> its base type;
 --   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
 -- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
@@ -111,6 +111,11 @@ WITH RECURSIVE
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
              WHEN t.typname IN ('json', 'jsonb') THEN CAST('{}' AS jsonb)
              WHEN t.typname = 'uuid' THEN jsonb_build_object('type', 'string', 'format', 'uuid')
+             -- db-types ($2) tells each date and time type apart, for its Temporal type (docs/database/types.md):
+             -- timestamp local-date-time, time and interval duration, formats the public document doesn't give.
+             WHEN t.typname = 'timestamp' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'local-date-time')
+             WHEN t.typname = 'time' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'time')
+             WHEN t.typname = 'interval' AND CAST($2 AS boolean) THEN jsonb_build_object('type', 'string', 'format', 'duration')
              WHEN t.typname IN ('timestamptz', 'timestamp') THEN jsonb_build_object('type', 'string', 'format', 'date-time')
              WHEN t.typname = 'date' THEN jsonb_build_object('type', 'string', 'format', 'date')
              ELSE jsonb_build_object('type', 'string')

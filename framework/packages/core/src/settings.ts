@@ -189,7 +189,7 @@ export const SETTINGS: readonly Setting[] = [
       values: ['disable', 'require', 'verify-full'],
     },
   ),
-  s('db.pool-size', 'integer', 'Connections the backend keeps open.', { ...ALWAYS, minimum: 1, maximum: 1000 }),
+  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth piece, Better Auth's (docs/database/types.md). Up to twice this many in all.", { ...ALWAYS, minimum: 1, maximum: 1000 }),
 
   s('auth.mode', 'string', 'default: the app has its accounts. external: a login server has them (auth.external).', {
     ...ALWAYS,

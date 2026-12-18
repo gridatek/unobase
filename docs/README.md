@@ -13,6 +13,7 @@ For a first project, start with the [README](../README.md): what Unobase is, and
 
 - [Database structure](database/database-structure.md) — Flyway folders, Postgres schemas, naming rules
 - [Migrations](database/migrations.md) — Flyway before the app starts; the framework's SQL, then the project's
+- [Values in JavaScript](database/types.md) — Temporal for dates and times, `bigint` a number, `numeric` a string
 - [OpenAPI](database/openapi.md) — the API spec: fixed endpoints written by hand, SQL functions generated from PostgreSQL; Swagger UI in dev mode, and TypeScript types generated from the database (`unobase api-types`)
 
 ## Authentication

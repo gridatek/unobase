@@ -71,7 +71,8 @@ before(async () => {
   // numeric, in a function (the public document) and a partitioned table (db-types: one interface, not one a partition).
   await db.owner.unsafe(`
     CREATE FUNCTION public.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
-    CREATE TABLE protected.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint) PARTITION BY RANGE (at);
+    CREATE TABLE protected.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint, local timestamp,
+      clock time, span interval) PARTITION BY RANGE (at);
     CREATE TABLE protected.spec_events_2026 PARTITION OF protected.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
     CREATE VIEW protected.spec_totals AS SELECT at, amount FROM protected.spec_events;
     COMMENT ON VIEW protected.spec_totals IS E'Totals.\\n@not-null at';`);
@@ -268,8 +269,8 @@ test("db-types: every table, view, composite type and enum of the project's sche
   const source = generateDbTypes(await databaseTypes(db.owner), { command: 'unobase db-types' });
   // Named as written (a table's name is unique in its schema): the demo's table profiles and its type profile, apart.
   assert.match(source, /export interface Projects \{\n  id: string;/);
-  // As postgres.js returns them: a timestamp is a Date.
-  assert.match(source, /export interface Projects \{[^}]*\n  created_at: Date;/);
+  // As core's pool gives them (docs/database/types.md): a timestamptz is a Temporal.Instant.
+  assert.match(source, /export interface Projects \{[^}]*\n  created_at: Temporal\.Instant;/);
   assert.match(source, /export interface Profiles \{/);
   assert.match(source, /export interface Profile \{/);
   assert.match(source, /export interface Hinted \{/);
@@ -277,11 +278,14 @@ test("db-types: every table, view, composite type and enum of the project's sche
   // Not the framework's (ub_ schemas), nor Flyway's history table.
   assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
   assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
-  // A partitioned table: one interface, its partitions none. Its numbers as postgres.js gives them: numeric and bigint text.
-  assert.match(source, /export interface SpecEvents \{\n  at: Date;\n  amount: string;\n  big: string \| null;\n\}/);
+  // A partitioned table: one interface, its partitions none. Its values as core's pool gives them.
+  assert.match(
+    source,
+    /export interface SpecEvents \{\n  at: Temporal\.PlainDate;\n  amount: string;\n  big: number \| null;\n  local: Temporal\.PlainDateTime \| null;\n  clock: Temporal\.PlainTime \| null;\n  span: Temporal\.Duration \| null;\n\}/,
+  );
   assert.doesNotMatch(source, /SpecEvents2026/);
   // A view: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
-  assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotals \{\n  at: Date;\n  amount: string \| null;\n\}/);
+  assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotals \{\n  at: Temporal\.PlainDate;\n  amount: string \| null;\n\}/);
 });
 
 test("the public document's formats are all known to a strict Ajv with ajv-formats: numeric's is db-types' only", async () => {

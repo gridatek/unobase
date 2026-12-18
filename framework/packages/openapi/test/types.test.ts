@@ -427,8 +427,11 @@ test("db-types: the backend's types of every table, view and enum of the project
             big: { type: 'integer', format: 'int64' },
             amount: { type: 'number', format: 'decimal' },
             n: { type: 'integer' },
+            local: { type: 'string', format: 'local-date-time' },
+            clock: { type: 'string', format: 'time' },
+            span: { type: 'string', format: 'duration' },
           },
-          required: ['at', 'day', 'big', 'amount', 'n'],
+          required: ['at', 'day', 'big', 'amount', 'n', 'local', 'clock', 'span'],
         },
       },
     },
@@ -438,8 +441,11 @@ test("db-types: the backend's types of every table, view and enum of the project
   assert.match(out, /export type OrderStatus = 'pending' \| 'done';/);
   // Named as written, not made singular: a name is unique in its schema, so a table and a type never clash.
   assert.match(out, /\/\*\* An order\. \*\/\nexport interface Orders \{\n  id: string;\n  status: OrderStatus;\n  note: string \| null;\n\}/);
-  // Every one, used by a function or not: the backend queries them. As postgres.js returns them: timestamps and dates as
-  // Date, bigint and numeric as text (their precision kept), the other numbers as numbers.
-  assert.match(out, /export interface AuditLog \{\n  at: Date;\n  day: Date;\n  big: string;\n  amount: string;\n  n: number;\n\}/);
+  // Every one, used by a function or not: the backend queries them. As core's pool gives them (docs/database/types.md):
+  // dates and times Temporal values, bigint a number, numeric a string.
+  assert.match(
+    out,
+    /export interface AuditLog \{\n  at: Temporal\.Instant;\n  day: Temporal\.PlainDate;\n  big: number;\n  amount: string;\n  n: number;\n  local: Temporal\.PlainDateTime;\n  clock: Temporal\.PlainTime;\n  span: Temporal\.Duration;\n\}/,
+  );
   assert.doesNotMatch(out, /Functions|rpc/);
 });

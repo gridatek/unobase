@@ -21,6 +21,7 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/database/database-structure.md': () => import('../../../../docs/database/database-structure.md'),
   'docs/database/migrations.md': () => import('../../../../docs/database/migrations.md'),
   'docs/database/openapi.md': () => import('../../../../docs/database/openapi.md'),
+  'docs/database/types.md': () => import('../../../../docs/database/types.md'),
   'docs/deploy/README.md': () => import('../../../../docs/deploy/README.md'),
   'docs/deploy/backend-oracle-cloud.md': () => import('../../../../docs/deploy/backend-oracle-cloud.md'),
   'docs/deploy/email-provider.md': () => import('../../../../docs/deploy/email-provider.md'),

@@ -14,7 +14,7 @@ import postgres from 'postgres';
 import { Network, type StartedNetwork } from 'testcontainers';
 
 import type { Sql } from '@unobase/core';
-import { FRAMEWORK_SQL } from '@unobase/core/internal';
+import { FRAMEWORK_SQL, TYPE_OPTIONS } from '@unobase/core/internal';
 
 import { TEST_SETTINGS } from './settings.ts';
 
@@ -61,6 +61,8 @@ export async function startDatabase(): Promise<Database> {
       password,
       max,
       onnotice: () => {},
+      // The backend's values (Temporal, bigint as a number): the tests see what it sees.
+      ...TYPE_OPTIONS,
     });
 
   /** One Flyway run, as a Compose migrate service: the framework's run, or the project's. */

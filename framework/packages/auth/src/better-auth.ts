@@ -1,6 +1,7 @@
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { getAuthenticatorName, passkey } from '@better-auth/passkey';
-import type { Sql, UnobaseConfig } from '@unobase/core';
+import type { UnobaseConfig } from '@unobase/core';
+import type { DriverSql } from '@unobase/core/internal';
 import type { LoginProviders } from '@unobase/core/internal';
 import { betterAuth } from 'better-auth';
 import { bearer, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
@@ -82,7 +83,7 @@ export const EMAIL_LOGIN_ATTEMPTS = 5;
  * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
  * (SOCIAL_PATHS, docs/auth/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) are served.
  */
-export function createBetterAuth(sql: Sql, config: UnobaseConfig, callbacks: AuthCallbacks) {
+export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callbacks: AuthCallbacks) {
   const auth = config.auth;
   const providers = auth.providers;
   return betterAuth({

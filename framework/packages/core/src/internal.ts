@@ -39,7 +39,17 @@ export {
 } from './config.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
-export { type AsUserOptions, createDb, type Db, dbFor, type Sql, type TransactionSql } from './db.ts';
+export {
+  type AsUserOptions,
+  createDb,
+  createDriverPool,
+  type Db,
+  dbFor,
+  type DriverSql,
+  type Sql,
+  type TransactionSql,
+  TYPE_OPTIONS,
+} from './db.ts';
 export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson } from './errors.ts';
 export { bodyLimit } from './http/body-limit.ts';
 export { BodyTooLargeError, Context, RequestReader, type RequestState } from './http/context.ts';
