@@ -19,7 +19,7 @@ import {
 import { adminConfig, typesConfig, typesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
-import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
+import { FLYWAY_IMAGE, flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
@@ -117,6 +117,8 @@ export interface MigrateSteps {
   install: () => Promise<string>;
   /** One Flyway run: `flyway migrate` with these settings (environment variables). */
   flyway: (executable: string, settings: Record<string, string>, cwd: string) => void;
+  /** One Flyway run in its image (`docker run`), the framework's SQL and the project's db/ mounted. */
+  image: (settings: Record<string, string>, mounts: { framework: string; db: string }) => void;
   frameworkSql: () => string;
 }
 
@@ -128,13 +130,15 @@ const STEPS: MigrateSteps = {
       progress: progressLine((text) => process.stderr.write(text), process.stderr.isTTY === true, flywayArchive().size),
     }),
   flyway: runFlyway,
+  image: runImage,
   frameworkSql: () => frameworkSql(),
 };
 
 /**
  * `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway, as the environment's
- * migrate.runner says (docs/database/migrations.md): docker, the migrate services of compose.yaml (the local
- * database); download, Flyway's command line, downloaded once for the machine (UB_ENV's database, any).
+ * migrate.runner says (docs/database/migrations.md), at the database of the environment UB_ENV names: download,
+ * Flyway's command line, downloaded once for the machine; docker, its image: the migrate services of compose.yaml
+ * locally, else the image run with the same settings as the command line's (Linux on arm64, which has no download).
  */
 export async function migrate(project: Project, all = services(project), steps: MigrateSteps = STEPS): Promise<void> {
   const { environment, settings } = migrationEnvironment(project);
@@ -146,12 +150,13 @@ export async function migrate(project: Project, all = services(project), steps: 
     );
   }
   if (runner === 'docker') {
-    if (environment !== 'local') {
-      throw new CliError(
-        `UB_ENV=${environment}: migrate.runner: docker migrates the local database only (Docker Compose's); for ${environment}, migrate.runner: download (docs/database/migrations.md)`,
-      );
+    if (environment === 'local') {
+      for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
+      return;
     }
-    for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
+    // The folders as the container sees them, mounted read-only.
+    const mounts = { framework: steps.frameworkSql(), db: project.db };
+    for (const run of flywayRuns(project, '/framework', '/db')) steps.image(run, mounts);
     return;
   }
   if (runner !== 'download') throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
@@ -175,7 +180,7 @@ const JDBC_SSL: Record<string, string> = {
  * the migrate services of compose.yaml, with the database of the environment UB_ENV names (local by default), as its
  * backend gets it: the files' settings, their `${…}` from this machine's variables.
  */
-export function flywayRuns(project: Project, frameworkSql: string): Record<string, string>[] {
+export function flywayRuns(project: Project, frameworkSql: string, db = project.db): Record<string, string>[] {
   const { environment, settings } = migrationEnvironment(project);
   const get = (key: string) => setting(project, key, environment, settings);
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
@@ -204,7 +209,7 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
       FLYWAY_LOCATIONS: [
         callbacks,
         ...['migrations', 'functions', 'policies', ...seedFolders(environment)].map((f) =>
-          location(project.db, f),
+          location(db, f),
         ),
       ].join(','),
       FLYWAY_DEFAULT_SCHEMA: 'protected',
@@ -263,6 +268,34 @@ function migrationEnvironment(project: Project): { environment: string; settings
 /** The seeds the environment runs: shared/, then its own; none in production (docs/database/database-structure.md, "Seeds"). */
 export function seedFolders(environment: string): string[] {
   return environment === 'production' ? [] : ['seeds/shared', `seeds/${environment}`];
+}
+
+/**
+ * One Flyway run of migrate.runner: docker outside the local environment, in its image: the settings passed by name
+ * (`-e NAME`, their values from this process: no password on the command line), none of this shell's FLYWAY_*.
+ */
+function runImage(settings: Record<string, string>, mounts: { framework: string; db: string }): void {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
+  const result = spawnSync(
+    'docker',
+    [
+      'run',
+      '--rm',
+      '-v',
+      `${mounts.framework}:/framework:ro`,
+      '-v',
+      `${mounts.db}:/db:ro`,
+      ...Object.keys(settings).flatMap((name) => ['-e', name]),
+      FLYWAY_IMAGE,
+      'migrate',
+    ],
+    { stdio: 'inherit', env: { ...env, ...settings } },
+  );
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+    throw new CliError('docker is not installed, or not on the PATH (migrate.runner: docker)');
+  }
+  if (result.error) throw new CliError(`docker: ${result.error.message}`);
+  if (result.status !== 0) throw new CliError(`flyway migrate failed (exit code ${result.status ?? result.signal})`);
 }
 
 /**

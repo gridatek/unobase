@@ -16,6 +16,9 @@ import { CliError } from './project.ts';
 /** The Flyway of the CLI: the same version as the image of compose.yaml (a test checks). */
 export const FLYWAY_VERSION = '13.13.0';
 
+/** The same Flyway as an image (migrate.runner: docker; amd64 and arm64): compose.yaml's. */
+export const FLYWAY_IMAGE = `flyway/flyway:${FLYWAY_VERSION}-alpine`;
+
 export interface FlywayArchive {
   file: string;
   sha256: string;
@@ -64,7 +67,8 @@ function musl(): boolean {
 /** This system's archive; Flyway has none for some (Linux on arm64): Docker there. */
 export function flywayArchive(platform: string = process.platform, arch: string = process.arch, isMusl = musl()): FlywayArchive {
   const system = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macosx' : platform;
-  const key = system === 'linux' && isMusl ? `linux-alpine-${arch}` : `${system}-${arch}`;
+  // Windows on Arm runs x64 programs, their Java runtime too, through its emulation.
+  const key = system === 'linux' && isMusl ? `linux-alpine-${arch}` : system === 'windows' ? 'windows-x64' : `${system}-${arch}`;
   const archive = FLYWAY_ARCHIVES[key];
   if (!archive) {
     throw new CliError(
@@ -163,14 +167,16 @@ export async function installFlyway(options: InstallOptions = {}): Promise<strin
     mkdirSync(out);
     const result = spawnSync(tar(), ['-xf', file, '-C', out], { encoding: 'utf8' });
     if (result.status !== 0) throw new CliError(`Flyway's archive couldn't be unpacked (${tar()}): ${result.error?.message ?? result.stderr}`);
-    // Another install (a project migrating at the same time) may have finished first: its copy is kept, never
-    // replaced under a running Flyway. A folder without the executable (an interrupted copy, by hand) is replaced.
-    if (!existsSync(executable)) {
-      rmSync(cache, { recursive: true, force: true });
-      try {
+    // Moved in, in one step. It fails when the folder is there: another install (a project migrating at the same
+    // time) finished first, and its copy is kept, never replaced under a running Flyway; or a folder without Flyway in
+    // it (an interrupted copy, by hand), which is replaced.
+    try {
+      renameSync(out, cache);
+    } catch (error) {
+      if (!existsSync(executable)) {
+        if (!existsSync(cache)) throw error;
+        rmSync(cache, { recursive: true, force: true });
         renameSync(out, cache);
-      } catch (error) {
-        if (!existsSync(executable)) throw error;
       }
     }
     log(`Flyway ${FLYWAY_VERSION}: ${executable}`);

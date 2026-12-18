@@ -28,8 +28,8 @@ Start (in your repository, as supabase init: mkdir unobase, cd unobase, then):
 Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
   up                    Start PostgreSQL, storage and Mailpit, then migrate (your backend runs on its own)
   migrate               Apply the framework's SQL, then unobase/db/, to the database (after changing a SQL file),
-                        with Flyway as migrate.runner says: docker (its image, the local database) or download (its
-                        command line, downloaded once for this machine: UB_ENV's database, any)
+                        at UB_ENV's database (default local), with Flyway as migrate.runner says: download (its
+                        command line, downloaded once for this machine) or docker (its image: Linux on arm64)
   admin                 up, then the framework's admin on the project's database, with dev mode on: the admin
                         backend and the admin frontend, at the local admin-backend.url (/admin/)
   types [--check]       Write the project's TypeScript types, the same for the frontend and the backend: tables,

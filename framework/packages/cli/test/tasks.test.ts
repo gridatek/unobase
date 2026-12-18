@@ -179,6 +179,10 @@ function migrating(runner: string | undefined, written: Config['settings'] = {})
       return '/cache/flyway';
     },
     flyway: (executable, settings) => void done.push(`${executable} migrate ${settings['FLYWAY_DEFAULT_SCHEMA']} ${settings['FLYWAY_URL']}`),
+    image: (settings, mounts) =>
+      void done.push(
+        `image migrate ${settings['FLYWAY_DEFAULT_SCHEMA']} ${settings['FLYWAY_URL']} ${settings['FLYWAY_LOCATIONS']} ${slash(mounts.framework)} ${slash(mounts.db)}`,
+      ),
     frameworkSql: () => '/fw/sql',
   };
   return { done, project, run: () => migrate(project, ['migrate-framework', 'migrate', 'postgres'], steps) };
@@ -197,16 +201,24 @@ test('migrate.runner: docker, the migrate services; download, Flyway installed i
   ]);
 });
 
-test('migrate.runner: written, docker or download; docker reaches the local database only', async () => {
+test('migrate.runner: written, docker or download; docker, another environment: the image run with the same settings', async () => {
   await assert.rejects(migrating(undefined).run(), (e: Error) => e instanceof CliError && /migrate\.runner is not set for local: docker or download/.test(e.message));
   await assert.rejects(migrating('podman').run(), (e: Error) => e instanceof CliError && /migrate\.runner must be docker or download, got: podman/.test(e.message));
   const before = process.env['UB_ENV'];
   process.env['UB_ENV'] = 'production';
   try {
-    // The production environment's runner, as the files write it.
-    const docker = migrating(undefined, { migrate: { runner: 'docker' } });
-    await assert.rejects(docker.run(), (e: Error) => e instanceof CliError && /UB_ENV=production.*migrate\.runner: download/.test(e.message));
-    assert.deepEqual(docker.done, [], 'nothing migrated: not the local database by mistake');
+    // The production environment's runner and database, as the files write them (Linux arm64: no download, the image).
+    const docker = migrating(undefined, {
+      migrate: { runner: 'docker' },
+      db: { ...Object.fromEntries(Object.entries(ENV).map(([k, v]) => [k.slice(3), v])), host: 'db.example.com', ssl: 'verify-full' },
+    });
+    await docker.run();
+    const url = 'jdbc:postgresql://db.example.com:10302/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory';
+    const db = slash(join('/p', 'shop', 'unobase', 'db'));
+    assert.deepEqual(docker.done, [
+      `image migrate ub_flyway ${url} filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions /fw/sql ${db}`,
+      `image migrate protected ${url} filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies /fw/sql ${db}`,
+    ]);
   } finally {
     if (before === undefined) delete process.env['UB_ENV'];
     else process.env['UB_ENV'] = before;

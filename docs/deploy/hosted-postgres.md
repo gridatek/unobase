@@ -72,6 +72,7 @@ jobs:
 - **Flyway** is downloaded at the first run (about 360 MB, its sha256 checked), then restored from the cache; a new `@unobase/cli` may bring another version, so the key follows it.
 - **TLS:** as `db.ssl` says, the backend's: with `verify-full`, Flyway checks the server's certificate with its Java runtime's own list of authorities.
 - **No seeds in production** ([database-structure.md](../database/database-structure.md#seeds--development-and-test-data-repeatable-never-in-production)): the data production needs is in the migrations. A staging database: its own GitHub environment and `UB_ENV: staging`, which runs its seeds.
+- **From Linux on arm64** (an Ampere VM, GitHub's arm runners): Flyway has no download there; with Docker on the machine, set `migrate.runner: docker` for production (`environments.production` in `unobase.yaml`), and the same command runs Flyway's image, with the same settings.
 - **A project inside a monorepo:** `working-directory` is its Unobase folder (`projects/<name>/unobase`).
 - **A failed migration stops the workflow**: the next jobs don't run, and the running backend keeps the database it knows. Migrations must stay compatible with that running version: add before you remove ([migrations.md](../database/migrations.md#production-migrate-in-ci-then-deploy)).
 - **The database must accept GitHub's runners**: hosted databases accept connections from anywhere by default. With an IP allow list, the runners' addresses change: allow them all, or migrate from the VM instead (the same command there).

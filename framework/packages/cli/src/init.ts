@@ -216,7 +216,7 @@ db:
   pool-size: 10
 migrate:
   runner: download              # how unobase migrate runs Flyway: its command line, downloaded once for the machine;
-                                # or docker (its image: the local database only)
+                                # or docker (its image, where Flyway has no download: Linux on arm64)
 auth:
   mode: default
   secret: \${${prefix}_AUTH_SECRET}

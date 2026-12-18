@@ -11,10 +11,12 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { CliError } from '../src/project.ts';
-import { FLYWAY_ARCHIVES, FLYWAY_VERSION, flywayArchive, flywayCache, installFlyway, progressLine } from '../src/flyway.ts';
+import { FLYWAY_ARCHIVES, FLYWAY_IMAGE, FLYWAY_VERSION, flywayArchive, flywayCache, installFlyway, progressLine } from '../src/flyway.ts';
 
 test('the archive of each system; Linux on arm64 has none: Docker there', () => {
   assert.equal(flywayArchive('win32', 'x64', false).file, `flyway-commandline-${FLYWAY_VERSION}-windows-x64.zip`);
+  // Windows on Arm runs x64 programs (and their Java runtime) through its emulation.
+  assert.equal(flywayArchive('win32', 'arm64', false).file, `flyway-commandline-${FLYWAY_VERSION}-windows-x64.zip`);
   assert.equal(flywayArchive('darwin', 'arm64', false).file, `flyway-commandline-${FLYWAY_VERSION}-macosx-arm64.tar.gz`);
   assert.equal(flywayArchive('darwin', 'x64', false).file, `flyway-commandline-${FLYWAY_VERSION}-macosx-x64.tar.gz`);
   assert.equal(flywayArchive('linux', 'x64', false).file, `flyway-commandline-${FLYWAY_VERSION}-linux-x64.tar.gz`);
@@ -118,9 +120,10 @@ test('install: a wrong sha256 is refused, and leaves nothing in the cache', asyn
 
 test("the same Flyway as the Docker image's: one version for both", () => {
   const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  assert.match(compose, new RegExp(`image: flyway/flyway:${FLYWAY_VERSION.replaceAll('.', '\\.')}-alpine`));
+  assert.equal(FLYWAY_IMAGE, `flyway/flyway:${FLYWAY_VERSION}-alpine`);
+  assert.ok(compose.includes(`image: ${FLYWAY_IMAGE}`));
   const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
-  assert.match(testing, new RegExp(`'flyway/flyway:${FLYWAY_VERSION.replaceAll('.', '\\.')}-alpine'`));
+  assert.ok(testing.includes(`'${FLYWAY_IMAGE}'`));
 });
 
 test('unobase flyway: install is its one subcommand, run anywhere (no project needed)', () => {
@@ -163,6 +166,24 @@ test('two installs at once (projects migrating in parallel): both get the one co
     assert.ok(existsSync(a));
     // Nothing left of either's work: only the version's folder.
     assert.deepEqual(readdirSync(join(dir, 'cache')), [FLYWAY_VERSION]);
+  } finally {
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('install: a folder without Flyway in it (an interrupted copy, by hand) is replaced', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unobase-flyway-'));
+  const { bytes } = fakeArchive(dir);
+  const server = await serve(bytes);
+  try {
+    const archive = { file: 'archive.tar.gz', sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
+    const cache = join(dir, 'cache', FLYWAY_VERSION);
+    mkdirSync(join(cache, 'leftover'), { recursive: true });
+    writeFileSync(join(cache, 'leftover', 'half.jar'), 'x');
+    const flyway = await installFlyway({ cache, archive, base: server.base, log: () => {} });
+    assert.ok(existsSync(flyway));
+    assert.ok(!existsSync(join(cache, 'leftover')), 'the leftover is gone');
   } finally {
     await server.close();
     rmSync(dir, { recursive: true, force: true });
