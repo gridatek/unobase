@@ -125,3 +125,37 @@ export function endpointShape(values: Values | undefined, method: string, path: 
   }
   return undefined;
 }
+
+/** ISO's years in PostgreSQL's form (`-000043`: `0044 … BC`, `+010000`: `10000`), as core's pool sends them. */
+function pgYears(text: string): string {
+  const match = /^([+-]\d{6}|\d{4})(.*)$/.exec(text);
+  if (!match) return text;
+  const year = Number(match[1]);
+  return year >= 1 ? String(year).padStart(4, '0') + match[2] : `${String(1 - year).padStart(4, '0')}${match[2]} BC`;
+}
+
+/**
+ * A value sent to the backend (an argument, a body's field): a Temporal value as its text PostgreSQL reads, as core's
+ * pool sends it: years before 1 as BC, a negative duration signed by part (`PT-2H`, PostgreSQL refuses `-PT2H`), a
+ * zoned date and time with its offset (not its zone's name). Any other value as it is.
+ */
+export function writeValue(value: unknown): unknown {
+  if (typeof Temporal === 'undefined' || value === null || typeof value !== 'object') return value;
+  if (value instanceof Temporal.Duration) {
+    return value.sign >= 0 ? value.toString() : value.negated().toString().replace(/(\d+(?:\.\d+)?)([YMWDHS])/g, '-$1$2');
+  }
+  if (value instanceof Temporal.ZonedDateTime) return pgYears(value.toString({ timeZoneName: 'never' }));
+  if (value instanceof Temporal.Instant || value instanceof Temporal.PlainDate || value instanceof Temporal.PlainDateTime) {
+    return pgYears(value.toString());
+  }
+  return value;
+}
+
+/** A request's JSON body, its Temporal values written as {@link writeValue} says, at any depth. */
+export function writeJson(body: unknown): string {
+  return JSON.stringify(body, function (this: Record<string, unknown>, key: string, value: unknown) {
+    const original = this[key];
+    const written = writeValue(original);
+    return written === original ? value : written;
+  });
+}

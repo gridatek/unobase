@@ -22,7 +22,7 @@ const stats = await client.get('/custom/project-stats');
 ```
 
 - **Session:** `cookie` mode in browsers (HttpOnly cookie, no token in JS), `token` mode elsewhere (Bearer token kept in memory). Force with `createClient({ auth: 'cookie' | 'token' })`.
-- **Typed functions:** `createClient<MyFunctions>()` checks function names, arguments and results at compile time.
+- **Typed functions:** `createClient<MyFunctions>({ values })` checks function names, arguments and results at compile time, and reads dates as Temporal values, as the types say (`unobase types` writes both).
 - **Errors:** thrown as `UnobaseError` with `status`, `code` and `message`.
 
 Full documentation: [docs/get-started/client.md](https://github.com/gridatek/unobase/blob/main/docs/get-started/client.md). License: MIT.

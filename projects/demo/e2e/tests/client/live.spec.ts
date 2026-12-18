@@ -7,7 +7,7 @@ import {
   UnobaseError,
   type WebSocketFactory,
 } from '@unobase/client';
-import type { DemoFunctions } from '../../../shared/types';
+import { type DemoFunctions, values } from '../../../shared/types';
 import { randomUUID } from 'node:crypto';
 import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
 
@@ -26,6 +26,7 @@ async function loggedIn(
   options: { email?: string; WebSocket?: WebSocketFactory } = {},
 ): Promise<UnobaseClient<DemoFunctions>> {
   const client = createClient<DemoFunctions>({
+    values,
     backendUrl: baseURL(),
     WebSocket: options.WebSocket,
   });
@@ -76,7 +77,7 @@ test('a broadcast reaches the others in the channel, not the sender', async () =
 
 test("the user channel reaches the user's other devices", async () => {
   const email = uniqueEmail();
-  const phone = createClient<DemoFunctions>({ backendUrl: baseURL() });
+  const phone = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
   clients.push(phone);
   await phone.auth.signup(email, PASSWORD);
   const laptop = await loggedIn({ email });
@@ -129,7 +130,7 @@ test('after the connection drops, it reconnects and joins its channels again', a
 
 test('logout closes the socket; logging in again reconnects and joins again', async () => {
   const email = uniqueEmail();
-  const client = createClient<DemoFunctions>({ backendUrl: baseURL() });
+  const client = createClient<DemoFunctions>({ backendUrl: baseURL(), values });
   clients.push(client);
   await client.auth.signup(email, PASSWORD);
   const { channel } = await join(client, 'room:lobby');

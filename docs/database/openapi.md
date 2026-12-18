@@ -193,7 +193,7 @@ export interface DemoEndpoints {
 ```
 
 ```ts
-const client = createClient<DemoFunctions, DemoEndpoints>();
+const client = createClient<DemoFunctions, DemoEndpoints>({ values });
 const stats = await client.get('/custom/project-stats');        // ProjectStats
 const project = await client.get(`/custom/projects/${id}`);      // ProjectSummary: path parameters match ${string}
 await client.post('/custom/other', { … });                       // the body is typed too
@@ -202,6 +202,7 @@ await client.get<Other>('/anything/else');                       // paths not in
 
 - **Path parameters** (`{id}`) become `${string}` in a template literal type; an operation with query parameters also accepts `?…` after the path.
 - **Types:** each schema of the file becomes an interface named after it; inline schemas become inline types. The generator handles the JSON Schema a hand-written spec usually has: `type` (also `[x, 'null']`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`/`oneOf`, `$ref`. A `$ref` to a framework schema uses the client's own type (`User`, `StoredFile`).
+- **Dates in your spec:** the format says what the client reads: `format: date-time` a `Temporal.Instant`, for a value with an offset (`timestamptz`), `local-date-time` a `Temporal.PlainDateTime` (a `timestamp`, no time zone: as `date-time`, its text has no offset and the client's read fails), `date`, `time`, `duration`. `int64` is a `bigint`'s number, `decimal` a `numeric`'s exact text.
 - **Results:** the JSON schema of the first 2xx response (`void` without a body); request bodies: `application/json` (a `multipart/form-data` body is typed `FormData`).
 - **CI:** `types-check` covers the endpoint map too, and the values map reads its results' dates (`'GET /custom/stats': { since: 'instant' }`).
 

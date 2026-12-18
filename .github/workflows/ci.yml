@@ -177,8 +177,8 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      - name: Install Playwright browsers (Chromium, and WebKit: Safari's engine)
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run API, client and browser tests
         run: npx nx run demo-e2e:e2e

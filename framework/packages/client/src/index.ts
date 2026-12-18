@@ -10,7 +10,7 @@
  * optionally typed with a {@link RpcFunctions} map.
  */
 
-import { endpointShape, readJson, type Values, type ValueShape } from './values.js';
+import { endpointShape, readJson, type Values, type ValueShape, writeJson, writeValue } from './values.js';
 
 export type { Values, ValueShape } from './values.js';
 
@@ -385,7 +385,7 @@ export class UnobaseClient<
       if (value === undefined || value === null) continue;
       // An empty array: its name with no value (`?tags=`), which the backend reads as [].
       if (Array.isArray(value) && value.length === 0) query.append(key, '');
-      for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(item));
+      for (const item of Array.isArray(value) ? value : [value]) query.append(key, String(writeValue(item)));
     }
     const search = query.toString();
     return this.request<F[K]['returns']>('GET', search ? `${path}?${search}` : path, undefined, shape);
@@ -460,7 +460,8 @@ export class UnobaseClient<
       payload = body;
     } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
-      payload = JSON.stringify(body);
+      // Temporal values as PostgreSQL reads them (BC years, negative durations).
+      payload = writeJson(body);
     }
     const bearer = await this.bearer();
     if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
@@ -1729,7 +1730,16 @@ export async function loadConfig(
   return { backendUrl, storageUrl, authClientId, devMode };
 }
 
-/** Creates a client. See {@link ClientOptions}; the type parameters type `rpc` and the custom endpoints. */
+/**
+ * Creates a client. See {@link ClientOptions}. Untyped, its results are what JSON gives. Typed (`createClient<Fns,
+ * Endpoints>`, the maps `unobase types` writes), it is given the values map written with them, `values`: the types
+ * say Temporal values, bigint numbers and numeric strings, which only the map delivers (docs/database/types.md). A map
+ * written by hand, without such values, passes `values: { functions: {}, endpoints: {} }`.
+ */
+export function createClient(options?: ClientOptions): UnobaseClient;
+export function createClient<F extends RpcFunctions<F>, E extends Endpoints<E> = NoEndpoints>(
+  options: ClientOptions & { values: Values },
+): UnobaseClient<F, E>;
 export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E extends Endpoints<E> = NoEndpoints>(
   options: ClientOptions = {},
 ): UnobaseClient<F, E> {

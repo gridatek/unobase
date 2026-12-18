@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { endpointShape, readJson, type Values } from '../src/values.ts';
+import { endpointShape, readJson, type Values, writeJson, writeValue } from '../src/values.ts';
 
 test('dates and times: Temporal values where the shape says, nulls kept, everything else as JSON gives it', () => {
   const text = JSON.stringify([
@@ -67,4 +67,41 @@ test("an endpoint's shape: by its method and path template, with or without a qu
   assert.equal(endpointShape(values, 'POST', '/custom/stats'), undefined);
   assert.equal(endpointShape(values, 'GET', '/custom/projects/42/files'), undefined);
   assert.equal(endpointShape(undefined, 'GET', '/custom/stats'), undefined);
+});
+
+test("Temporal values sent: their text as PostgreSQL reads it, as core's pool sends them", () => {
+  const body = {
+    span: Temporal.Duration.from('-PT2H'),
+    long: Temporal.Duration.from({ days: -1, hours: -2, minutes: -30 }),
+    ahead: Temporal.Duration.from('P1DT2H'),
+    caesar: Temporal.PlainDate.from('-000043-03-15'),
+    far: Temporal.PlainDate.from('+010000-01-01'),
+    day: Temporal.PlainDate.from('2026-12-18'),
+    old: Temporal.PlainDateTime.from('-000043-03-15T12:00'),
+    at: Temporal.Instant.from('-000043-03-15T12:00:00Z'),
+    now: Temporal.Instant.from('2026-12-18T14:32:40.038123Z'),
+    zoned: Temporal.ZonedDateTime.from('2026-12-18T15:32:40+01:00[Europe/Paris]'),
+    list: [Temporal.PlainDate.from('-000043-03-15')],
+    nested: { clock: Temporal.PlainTime.from('14:32:40') },
+    n: 1,
+    s: 'text',
+  };
+  assert.deepEqual(JSON.parse(writeJson(body)), {
+    span: 'PT-2H',
+    long: 'P-1DT-2H-30M',
+    ahead: 'P1DT2H',
+    caesar: '0044-03-15 BC',
+    far: '10000-01-01',
+    day: '2026-12-18',
+    old: '0044-03-15T12:00:00 BC',
+    at: '0044-03-15T12:00:00Z BC',
+    now: '2026-12-18T14:32:40.038123Z',
+    zoned: '2026-12-18T15:32:40+01:00',
+    list: ['0044-03-15 BC'],
+    nested: { clock: '14:32:40' },
+    n: 1,
+    s: 'text',
+  });
+  assert.equal(writeValue(Temporal.Duration.from('-PT2H')), 'PT-2H', 'a query string argument too');
+  assert.equal(writeValue('x'), 'x');
 });

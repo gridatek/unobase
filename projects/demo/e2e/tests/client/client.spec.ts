@@ -9,7 +9,7 @@ import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
  */
 
 function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
-  return createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL() });
+  return createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
 }
 
 async function loggedIn(): Promise<UnobaseClient<DemoFunctions, DemoEndpoints>> {
@@ -156,9 +156,9 @@ test('values as the types say (docs/database/types.md): dates are Temporal value
   // The framework's own results, without the map: a file's createdAt.
   const stored = await client.storage.upload(new Blob(['dated'], { type: 'text/plain' }), 'dated.txt');
   expect(stored.createdAt).toBeInstanceOf(Temporal.Instant);
-  // Without the map, a function's dates are the ISO strings JSON gives: pass values to createClient.
-  const plain = createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), token: client.token! });
-  const [raw] = await plain.rpc('list_my_projects', {});
+  // An untyped client has no map: a function's dates are the ISO strings JSON gives.
+  const plain = createClient({ backendUrl: baseURL(), token: client.token! });
+  const [raw] = (await plain.rpc('list_my_projects', {})) as { created_at: unknown }[];
   expect(typeof raw!.created_at).toBe('string');
 });
 
