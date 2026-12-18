@@ -191,12 +191,13 @@ WITH RECURSIVE
     LEFT JOIN hints th ON th.comment = coalesce(obj_description(t.typrelid, 'pg_class'), obj_description(t.oid, 'pg_type'))
     WHERE t.typtype = 'c'
     UNION ALL
-    -- Enums: their values, in their order, and their comment.
+    -- Enums: their values, in their order (none: an empty list, nothing matches), and their comment without hint lines.
     SELECT n.nspname || '.' || t.typname,
            jsonb_strip_nulls(jsonb_build_object(
              'type', 'string',
-             'enum', (SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
-             'description', nullif(btrim(obj_description(t.oid, 'pg_type'), E' \t\n'), '')))
+             'enum', coalesce((SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
+                              CAST('[]' AS jsonb)),
+             'description', nullif(btrim(regexp_replace(obj_description(t.oid, 'pg_type'), '(^|\n)@(not-null|schema|method)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace

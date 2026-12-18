@@ -97,6 +97,31 @@ function pascal(words: string): string {
 }
 
 /** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
+/**
+ * The TypeScript names of the database's types: rows (tables, composite types) by rowNames; an enum as written (not made
+ * singular: analysis is Analysis), its schema in front when a row has that name already (the enum role, the table roles:
+ * ProtectedRole and Role). Two that still share one stop the generator: the file wouldn't compile.
+ */
+function typeNames(names: string[], schemas: Record<string, Schema>): Map<string, string> {
+  const enums = names.filter((name) => schemas[name]?.enum);
+  const result = rowNames(names.filter((name) => !enums.includes(name)));
+  const taken = new Set(result.values());
+  const short = (name: string) => pascal(name.slice(name.indexOf('.') + 1));
+  const counts = new Map<string, number>();
+  for (const name of enums) counts.set(short(name), (counts.get(short(name)) ?? 0) + 1);
+  for (const name of enums) {
+    const own = short(name);
+    result.set(name, taken.has(own) || counts.get(own)! > 1 ? pascal(name.slice(0, name.indexOf('.'))) + own : own);
+  }
+  const byName = new Map<string, string>();
+  for (const [schema, type] of result) {
+    const other = byName.get(type);
+    if (other) throw new Error(`${other} and ${schema} have the same TypeScript name, ${type}: rename one`);
+    byName.set(type, schema);
+  }
+  return result;
+}
+
 function rowNames(schemas: string[]): Map<string, string> {
   const short = (name: string) => pascal(singular(name.slice(name.indexOf('.') + 1)));
   const counts = new Map<string, number>();
@@ -316,7 +341,7 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
   }
   const rows = [...used].filter((name) => name.includes('.')).sort();
   const clientTypes = [...used].filter((name) => CLIENT_TYPES.includes(name)).sort();
-  const names = rowNames(rows);
+  const names = typeNames(rows, schemas);
   const imports = clientTypes.map((name) => {
     if (![...names.values()].includes(name)) {
       names.set(name, name);
@@ -356,7 +381,8 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
     const schema = schemas[row]!;
     // A PostgreSQL enum: a named union of its values, for the rows and functions that use it, and the project's code.
     if (schema.enum) {
-      out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${schema.enum.map(literal).join(' | ')};`, '');
+      const values = schema.enum.length > 0 ? schema.enum.map(literal).join(' | ') : 'never';
+      out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${values};`, '');
       continue;
     }
     out.push(...comment(schema.description, ''), `export interface ${names.get(row)} {`);
