@@ -75,6 +75,8 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
       // 25006: a write in a read-only transaction.
       if (!reading || (e as { code?: string }).code !== '25006') throw e;
       const others = methods.filter((m) => m !== 'GET' && m !== 'QUERY');
+      // The client only sees the 405: the log says what to fix, in the function's comment.
+      console.warn(`Unobase: public.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
       return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
     }
 
