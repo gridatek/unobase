@@ -113,6 +113,7 @@ COMMENT ON FUNCTION public.admin_users(text) IS E'Admins: the users.\n@not-null\
 COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
 ```
 
+- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>_<method>`; `GET`'s arguments are query parameters. `QUERY` has no operation in OpenAPI 3.1. The generated types take a function from its main operation.
 - **A promise, not a check.** The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
 - **Removed from the descriptions:** the hint lines don't show in the document.
 - **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase api-types --check` shows the change.

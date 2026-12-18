@@ -29,6 +29,17 @@ before(async () => {
   // A function returning one row, or none (a project id that doesn't exist).
   await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql
     AS $$ SELECT * FROM protected.projects WHERE id = project_id $$`;
+  // Methods (docs/get-started/backend.md, "Endpoints"): @method in the comment; GET and QUERY only for reading functions.
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.method_get(n integer, tags text[] DEFAULT '{}') RETURNS jsonb STABLE LANGUAGE sql
+      AS $$ SELECT jsonb_build_object('n', n, 'tags', tags) $$;
+    COMMENT ON FUNCTION public.method_get(integer, text[]) IS E'Reads.\\n@method get';
+    CREATE FUNCTION public.method_query(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
+    COMMENT ON FUNCTION public.method_query(jsonb) IS E'@method query, post';
+    CREATE FUNCTION public.method_delete(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
+    COMMENT ON FUNCTION public.method_delete(integer) IS E'@method delete';
+    CREATE FUNCTION public.method_unsafe_get() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION public.method_unsafe_get() IS E'@method get';`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
@@ -328,6 +339,47 @@ describe('rpc', () => {
   test('a new user starts with no projects (empty set is [])', async () => {
     const user = await signup();
     assert.deepEqual(await (await user.api.post('/rpc/list_my_projects', {})).json(), []);
+  });
+
+  test('methods: @method in the comment; GET from the query string, the others from a JSON body; 405 otherwise', async () => {
+    const call = (method: string, path: string, body?: unknown) =>
+      fetch(`${base}${path}`, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      });
+    // GET: the query string, an array as a repeated parameter; HEAD as GET, without the body.
+    const got = await call('GET', '/rpc/method_get?n=2&tags=a&tags=b');
+    assert.equal(got.status, 200);
+    assert.deepEqual(await got.json(), { n: 2, tags: ['a', 'b'] });
+    const head = await call('HEAD', '/rpc/method_get?n=2');
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+    assert.deepEqual(await (await call('GET', '/rpc/method_get?n=1&nope=1')).json(), {
+      error: 'unknown_argument',
+      message: 'Unknown argument(s): nope',
+    });
+    // Not one of its methods: 405, with the ones it answers.
+    const post = await call('POST', '/rpc/method_get', { n: 1 });
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.get('allow'), 'GET, HEAD');
+    assert.equal(((await post.json()) as { error: string }).error, 'method_not_allowed');
+    // QUERY: a read with a JSON body; and POST, the second method listed.
+    const queried = await call('QUERY', '/rpc/method_query', { filter: { status: 'open', tags: ['x'] } });
+    assert.equal(queried.status, 200);
+    assert.deepEqual(await queried.json(), { status: 'open', tags: ['x'] });
+    assert.equal((await call('POST', '/rpc/method_query', { filter: {} })).status, 200);
+    assert.equal((await call('GET', '/rpc/method_query')).headers.get('allow'), 'QUERY, POST');
+    // DELETE, from its body.
+    const deleted = await call('DELETE', '/rpc/method_delete', { id: 7 });
+    assert.equal(deleted.status, 200);
+    assert.equal(await deleted.json(), 7);
+    // No hint: POST only.
+    const hello = await call('GET', '/rpc/hello');
+    assert.equal(hello.status, 405);
+    assert.equal(hello.headers.get('allow'), 'POST');
+    // @method get on a function that may change data: refused, so it answers no method at all.
+    assert.equal((await call('GET', '/rpc/method_unsafe_get')).status, 404);
+    assert.equal((await call('POST', '/rpc/method_unsafe_get', {})).status, 404);
   });
 
   test('a bad value for a typed argument is invalid input', async () => {

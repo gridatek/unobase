@@ -8,7 +8,7 @@ import { isOpenPath } from '@unobase/testing';
 
 import { TestApp } from './router-app.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
-import { argumentProblem, ident, literal, querySql, type RpcFunction } from '../../rpc/src/function.ts';
+import { argumentProblem, ident, literal, methodsOf, querySql, type RpcArg, type RpcFunction } from '../../rpc/src/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';
 import { LocalFileStore } from '../../storage/src/store.ts';
 
@@ -133,6 +133,39 @@ test('unknown and missing arguments', () => {
     ],
   });
   assert.deepEqual(argumentProblem(two, new Set()), { code: 'missing_argument', message: 'Missing argument(s): a, b' });
+});
+
+test('methods: POST without a hint; @method lists them, the first the main one; GET and QUERY only to read', () => {
+  const arg = (name: string, type: string, category: string): RpcArg => ({ name, type, category, hasDefault: false });
+  const of = (comment: string | null, volatility = 'v', args: RpcArg[] = []) => methodsOf({ comment, volatility, args });
+  assert.deepEqual(of(null), { methods: ['POST'], problems: [] });
+  assert.deepEqual(of('Lists things.'), { methods: ['POST'], problems: [] });
+  // In the comment, on a line of its own, like the other hints: any order, the first is the main one.
+  assert.deepEqual(of('Things.\n@method get, query', 's'), { methods: ['GET', 'QUERY'], problems: [] });
+  assert.deepEqual(of('@method DELETE,post'), { methods: ['DELETE', 'POST'], problems: [] });
+  assert.deepEqual(of('@method put patch', 'i'), { methods: ['PUT', 'PATCH'], problems: [] });
+  // GET and QUERY are safe: a function that may change data (VOLATILE) can't answer them.
+  assert.deepEqual(of('@method get, post'), {
+    methods: ['POST'],
+    problems: ['@method get: GET and QUERY only read, so the function must be STABLE or IMMUTABLE'],
+  });
+  assert.deepEqual(of('@method query'), {
+    methods: [],
+    problems: ['@method query: GET and QUERY only read, so the function must be STABLE or IMMUTABLE'],
+  });
+  assert.deepEqual(of('@method fetch, post'), {
+    methods: ['POST'],
+    problems: ['@method fetch: not a method (get, query, post, put, patch, delete)'],
+  });
+  // GET's arguments come from the query string: simple types, arrays of them; JSON and rows need QUERY.
+  const simple = [arg('name', 'text', 'S'), arg('n', 'integer', 'N'), arg('id', 'uuid', 'U'), arg('tags', 'text[]', 'S')];
+  assert.deepEqual(of('@method get', 's', simple), { methods: ['GET'], problems: [] });
+  assert.deepEqual(of('@method get, query', 's', [arg('filter', 'jsonb', 'U')]), {
+    methods: ['QUERY'],
+    problems: [
+      '@method get: its arguments come from the query string (text, numbers, booleans, dates, uuids, enums, arrays of them), not filter jsonb: QUERY takes a JSON body',
+    ],
+  });
 });
 
 // ---- Storage -------------------------------------------------------------------------------------

@@ -36,6 +36,13 @@ export function frameworkTests(
 
   before(async () => {
     db = await startDatabase();
+    // A reading function answering QUERY and GET (@method), through the framework's request.
+    await db.owner.unsafe(`
+      CREATE FUNCTION public.echo_filter(filter jsonb DEFAULT '{}', n integer DEFAULT 0) RETURNS jsonb STABLE LANGUAGE sql
+        AS $$ SELECT jsonb_build_object('filter', filter, 'n', n) $$;
+      COMMENT ON FUNCTION public.echo_filter(jsonb, integer) IS E'@method query, post';
+      CREATE FUNCTION public.echo_n(n integer) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
+      COMMENT ON FUNCTION public.echo_n(integer) IS E'@method get';`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     const backend = await createBackend({
       settings: { ...db.env(), 'backend.port': '0', 'storage.local.path': storageDir, 'cors-origins': ORIGIN },
@@ -106,6 +113,22 @@ export function frameworkTests(
     const missing = await call('/rpc/no_such_function', { method: 'POST' });
     assert.equal(missing.status, 404);
     assert.match((await json(missing)).message, /Function not found/);
+  });
+
+  test(`${framework}: a function's methods (@method): QUERY with its JSON body, GET with its query string, 405 otherwise`, async () => {
+    const queried = await call('/rpc/echo_filter', {
+      method: 'QUERY',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"filter":{"open":true}}',
+    });
+    assert.equal(queried.status, 200);
+    assert.deepEqual(await json(queried), { filter: { open: true }, n: 0 });
+    const got = await call('/rpc/echo_n?n=3');
+    assert.equal(got.status, 200);
+    assert.equal(await json(got), 3);
+    const refused = await call('/rpc/echo_n', { method: 'POST' });
+    assert.equal(refused.status, 405);
+    assert.equal(refused.headers.get('allow'), 'GET, HEAD');
   });
 
   test(`${framework}: errors and unknown paths answer the framework's JSON`, async () => {

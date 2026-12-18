@@ -47,7 +47,7 @@ test('preflight: 204 with methods and headers for an allowed origin, 403 otherwi
   const ok = await preflight(APP);
   assert.equal(ok.status, 204);
   assert.equal(ok.headers.get('Access-Control-Allow-Origin'), APP);
-  assert.equal(ok.headers.get('Access-Control-Allow-Methods'), 'GET, POST, PUT, PATCH, DELETE');
+  assert.equal(ok.headers.get('Access-Control-Allow-Methods'), 'GET, QUERY, POST, PUT, PATCH, DELETE');
   assert.equal(ok.headers.get('Access-Control-Allow-Headers'), 'Accept, Authorization, Content-Type, Last-Event-ID');
   assert.equal(ok.headers.get('Access-Control-Max-Age'), '3600');
 

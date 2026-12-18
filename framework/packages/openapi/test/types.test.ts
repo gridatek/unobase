@@ -296,3 +296,34 @@ test("a project's own users table keeps User; the framework's User is imported a
   assert.ok(source.includes('  members: { args: {}; returns: User[] };'), source);
   assert.ok(source.includes('  me: { args: {}; returns: UnobaseUser };'), source);
 });
+
+test("a function's methods (@method): typed from its main operation; GET's arguments from its query parameters", () => {
+  const op = (operationId: string, more: object) => ({
+    operationId,
+    tags: ['functions'],
+    responses: { '200': { content: { 'application/json': { schema: { type: 'integer' } } } } },
+    ...more,
+  });
+  const body = { requestBody: { content: { 'application/json': { schema: { properties: { id: { type: 'integer' } }, required: ['id'] } } } } };
+  const doc = {
+    paths: {
+      // GET first: its arguments are query parameters; POST, its second method, has the body.
+      '/rpc/read_tags': {
+        get: op('read_tags', {
+          parameters: [
+            { name: 'n', in: 'query', required: true, schema: { type: 'integer' } },
+            { name: 'tags', in: 'query', required: false, schema: { type: 'array', items: { type: 'string' } } },
+          ],
+        }),
+        post: op('read_tags_post', body),
+      },
+      // Main method QUERY (not in OpenAPI 3.1): its other one, POST, gives the types.
+      '/rpc/search_it': { post: op('search_it_post', body) },
+    },
+    components: { schemas: {} },
+  } as unknown as ApiDocument;
+  const out = generateApiTypes(doc, { name: 'AppFunctions', command: 'x' });
+  assert.match(out, /  read_tags: \{ args: \{ n: number; tags\?: string\[\] \}; returns: number \};/);
+  assert.match(out, /  search_it: \{ args: \{ id: number \}; returns: number \};/);
+  assert.doesNotMatch(out, /read_tags_post|search_it_post/);
+});

@@ -51,6 +51,14 @@ before(async () => {
   );
   await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
   await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
+  // Methods (@method): GET with its arguments in the query string, PUT and DELETE with a body, QUERY not in OpenAPI 3.1.
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
+    COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post';
+    CREATE FUNCTION public.change_it(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
+    COMMENT ON FUNCTION public.change_it(integer) IS E'@method put, delete';
+    CREATE FUNCTION public.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
+    COMMENT ON FUNCTION public.search_it(jsonb) IS E'@method query, post';`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -99,6 +107,7 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
   assert.deepEqual(functions.sort(), [
     '/rpc/admin_overview',
     '/rpc/broken',
+    '/rpc/change_it',
     '/rpc/create_project',
     '/rpc/delete_project',
     '/rpc/hello',
@@ -107,6 +116,8 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/rpc/my_profile',
     '/rpc/numbered',
     '/rpc/numbers',
+    '/rpc/read_tags',
+    '/rpc/search_it',
     '/rpc/set_avatar',
     '/rpc/settings',
     '/rpc/tagged',
@@ -190,6 +201,29 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
   ]);
   assert.deepEqual(await call('numbers', {}), [1, 2]);
   assert.equal((await fetch(url(dev, '/rpc/with_out'), { method: 'POST' })).status, 404);
+});
+
+test("methods (@method): an operation for each, the first the function's operationId; GET's arguments in the query", async () => {
+  const doc = await document();
+  const read = doc.paths['/rpc/read_tags'];
+  assert.deepEqual(Object.keys(read).sort(), ['get', 'post']);
+  assert.equal(read.get.operationId, 'read_tags');
+  assert.equal(read.post.operationId, 'read_tags_post');
+  assert.equal(read.get.requestBody, undefined);
+  assert.deepEqual(read.get.parameters, [
+    { name: 'n', in: 'query', required: true, schema: { type: 'integer' } },
+    { name: 'tags', in: 'query', required: false, schema: { type: 'array', items: { type: 'string' } } },
+  ]);
+  // The hint is not part of the description.
+  assert.equal(read.get.description, 'Reads tags.');
+  assert.ok(read.post.requestBody, 'POST keeps its body');
+  const change = doc.paths['/rpc/change_it'];
+  assert.deepEqual(Object.keys(change).sort(), ['delete', 'put']);
+  assert.equal(change.put.operationId, 'change_it');
+  assert.equal(change.delete.operationId, 'change_it_delete');
+  assert.ok(change.delete.requestBody, 'DELETE takes its arguments from its body');
+  // QUERY: OpenAPI 3.1 has no operation for it; the function's other methods are described.
+  assert.deepEqual(Object.keys(doc.paths['/rpc/search_it']), ['post']);
 });
 
 test('arguments: types, defaults and comments from PostgreSQL', async () => {

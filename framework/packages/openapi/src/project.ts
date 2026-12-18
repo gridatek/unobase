@@ -149,17 +149,32 @@ export function loadProjectSpec(file: string, framework: Document): ProjectSpec 
   return spec;
 }
 
-/** An `/rpc/<name>` path describes one function, like the generated ones: only post, its operationId and tag. */
+/** The methods a function moved to code may describe (@method, docs/get-started/backend.md, "Endpoints"). */
+const RPC_OPERATIONS = ['get', 'post', 'put', 'patch', 'delete'];
+
+/**
+ * An `/rpc/<name>` path describes one function, like the generated ones: operations of its methods, each tagged
+ * `functions`, one of them (its main method) with the function's name as operationId.
+ */
 function rpcOverrideProblems(path: string, name: string, item: unknown): string[] {
   if (!isObject(item)) return [];
   const problems: string[] = [];
-  const others = Object.keys(item).filter((key) => METHODS.includes(key) && key !== 'post');
-  if (others.length > 0) problems.push(`path "${path}" is an RPC function: only post, got ${others.join(', ')}`);
-  const post = item['post'];
-  if (!isObject(post)) return [...problems, `path "${path}" is an RPC function: it needs post`];
-  if (post['operationId'] !== name) problems.push(`path "${path}": operationId must be "${name}"`);
-  if (!Array.isArray(post['tags']) || !post['tags'].includes('functions')) {
-    problems.push(`path "${path}": tags must include "functions"`);
+  const others = Object.keys(item).filter((key) => METHODS.includes(key) && !RPC_OPERATIONS.includes(key));
+  if (others.length > 0) {
+    problems.push(`path "${path}" is an RPC function: its methods are ${RPC_OPERATIONS.join(', ')}, not ${others.join(', ')}`);
+  }
+  const operations = RPC_OPERATIONS.filter((method) => isObject(item[method])).map((method) => [method, item[method] as Record<string, unknown>] as const);
+  if (operations.length === 0) {
+    if (others.length > 0) return problems;
+    return [...problems, `path "${path}" is an RPC function: it needs an operation (${RPC_OPERATIONS.join(', ')})`];
+  }
+  if (!operations.some(([, op]) => op['operationId'] === name)) {
+    problems.push(`path "${path}": one operation, its main method, must have operationId "${name}"`);
+  }
+  for (const [method, op] of operations) {
+    if (!Array.isArray(op['tags']) || !op['tags'].includes('functions')) {
+      problems.push(`path "${path}": ${method}: tags must include "functions"`);
+    }
   }
   return problems;
 }

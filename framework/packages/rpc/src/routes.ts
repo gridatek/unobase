@@ -1,23 +1,27 @@
 import { ApiError, type Db } from '@unobase/core';
-import { type RouteInfo, type Router, sqlOptions } from '@unobase/core/internal';
+import { errorBody, type RouteInfo, type Router, sqlOptions } from '@unobase/core/internal';
 
-import { argumentProblem, isVoid, querySql } from './function.ts';
+import { argumentProblem, isVoid, querySql, RPC_METHODS, type RpcFunction } from './function.ts';
 import type { FunctionRegistry } from './registry.ts';
 
 /**
- * `POST /rpc/<name>`: calls the exposed SQL function `public.<name>`.
+ * `POST /rpc/<name>`: calls the exposed SQL function `public.<name>`; with `@method` in its comment, the methods it
+ * lists (docs/get-started/backend.md, "Endpoints"): another one is a 405 naming them.
  *
- * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`. The call runs as the current user
+ * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`; for GET, the query string
+ * (`?n=2&tags=a&tags=b`). The call runs as the current user
  * (`authenticated`) or `anon`, so RLS applies. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  *
- * A project route on `POST /rpc/<name>` replaces the function of that name (docs/contributing/architecture.md, "Where the logic
+ * A project route on `/rpc/<name>`, for a method, replaces the function of that name for it (docs/contributing/architecture.md, "Where the logic
  * lives"): this route then lets it answer.
  */
 export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, projectRoutes: () => RouteInfo[]): void {
-  app.post('/rpc/:name', async (c, next) => {
+  app.on([...RPC_METHODS], '/rpc/:name', async (c, next) => {
     const name = c.req.param('name');
-    if (projectRoutes().some((r) => r.method === 'POST' && r.path === `/rpc/${name}`)) {
+    // HEAD is answered as GET, without its body.
+    const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
+    if (projectRoutes().some((r) => r.method === method && r.path === `/rpc/${name}`)) {
       await next();
       return undefined;
     }
@@ -25,8 +29,14 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
     if (!fn) {
       throw ApiError.notFound(`Function not found: ${name}`);
     }
-    const text = await c.req.text();
-    const json = text.trim() === '' ? '{}' : text;
+    const methods = fn.methods ?? ['POST'];
+    if (!(methods as readonly string[]).includes(method)) {
+      const allowed = methods.flatMap((m) => (m === 'GET' ? ['GET', 'HEAD'] : [m])).join(', ');
+      const response = errorBody(c, 405, 'method_not_allowed', `${name} answers ${allowed}`);
+      response.headers.set('Allow', allowed);
+      return response;
+    }
+    const json = method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : await bodyArguments(c.req.text());
 
     const result = await db.asUser(
       c.get('user')?.id ?? null,
@@ -59,4 +69,20 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
     }
     return c.body(result ?? 'null', 200, { 'Content-Type': 'application/json' });
   });
+}
+
+/** The arguments of a JSON body: an empty one is none. */
+async function bodyArguments(text: Promise<string>): Promise<string> {
+  const body = await text;
+  return body.trim() === '' ? '{}' : body;
+}
+
+/** The arguments of GET, from the query string, as JSON: an array argument from its repeated parameter. */
+function queryArguments(fn: RpcFunction, params: URLSearchParams): string {
+  const values: Record<string, string | string[] | null> = {};
+  for (const key of new Set(params.keys())) {
+    const arg = fn.args.find((a) => a.name === key);
+    values[key] = arg?.type.endsWith('[]') ? params.getAll(key) : params.get(key);
+  }
+  return JSON.stringify(values);
 }

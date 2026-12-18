@@ -110,19 +110,32 @@ paths:
   const document = fixedSpec();
   mergeProjectSpec(document, spec);
   assert.ok(document.paths!['/rpc/hello'], 'it replaces the generated path of the SQL function');
+  loadProjectSpec(
+    project(`
+paths:
+  /rpc/read_it:
+    get: { tags: [functions], operationId: read_it, responses: {} }
+    delete: { tags: [functions], operationId: read_it_delete, responses: {} }
+`),
+    fixedSpec(),
+  );
 
   const message = problems(`
 paths:
   /rpc/one: { get: { responses: {} } }
   /rpc/two: { post: { operationId: other, responses: {} } }
   /rpc/three: { post: { operationId: three, tags: [custom], responses: {} } }
+  /rpc/four: { head: { operationId: four, tags: [functions], responses: {} } }
+  /rpc/five: { summary: nothing }
 `);
   for (const expected of [
-    'path "/rpc/one" is an RPC function: only post, got get',
-    'path "/rpc/one" is an RPC function: it needs post',
-    'path "/rpc/two": operationId must be "two"',
-    'path "/rpc/two": tags must include "functions"',
-    'path "/rpc/three": tags must include "functions"',
+    'path "/rpc/one": one operation, its main method, must have operationId "one"',
+    'path "/rpc/one": get: tags must include "functions"',
+    'path "/rpc/two": one operation, its main method, must have operationId "two"',
+    'path "/rpc/two": post: tags must include "functions"',
+    'path "/rpc/three": post: tags must include "functions"',
+    'path "/rpc/four" is an RPC function: its methods are get, post, put, patch, delete, not head',
+    'path "/rpc/five" is an RPC function: it needs an operation (get, post, put, patch, delete)',
   ]) {
     assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
   }

@@ -23,6 +23,7 @@ const user = await client.auth.me(); // null when not logged in
 
 const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
 await client.rpc('create_project', { project_name: 'Hello' });
+await client.rpc('list_my_projects', {}, { method: 'GET' }); // another method the function answers (@method)
 
 const file = await client.storage.upload(input.files[0]); // POST /storage/files
 const blob = await client.storage.download(file.id);
