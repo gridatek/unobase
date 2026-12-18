@@ -330,3 +330,30 @@ test("a function's methods (@method): typed from its main operation; GET's argum
   assert.match(out, /  search_it: \{ args: \{ q: string \}; returns: number \};/);
   assert.doesNotMatch(out, /read_tags\.post|search_it\.post/);
 });
+
+test('a PostgreSQL enum: a named type, written once, used by the rows and the functions', () => {
+  const statusRef = { $ref: '#/components/schemas/protected.order_status' };
+  const doc = {
+    paths: {
+      '/rpc/set_status': {
+        post: {
+          operationId: 'set_status',
+          tags: ['functions'],
+          requestBody: { content: { 'application/json': { schema: { properties: { status: statusRef }, required: ['status'] } } } },
+          responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/protected.orders' } } } } },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        'protected.order_status': { type: 'string', enum: ['pending', 'done'], description: "An order's status." },
+        'protected.orders': { type: 'object', properties: { status: statusRef }, required: ['status'] },
+      },
+    },
+  } as unknown as ApiDocument;
+  const out = generateApiTypes(doc, { name: 'AppFunctions', command: 'x' });
+  assert.match(out, /\/\*\* An order's status\. \*\/\nexport type OrderStatus = 'pending' \| 'done';/);
+  assert.match(out, /export interface Order \{\n  status: OrderStatus;\n\}/);
+  assert.match(out, /  set_status: \{ args: \{ status: OrderStatus \}; returns: Order \};/);
+  assert.doesNotMatch(out, /interface OrderStatus/);
+});

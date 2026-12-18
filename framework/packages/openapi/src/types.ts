@@ -354,6 +354,11 @@ export function generateApiTypes(document: ApiDocument, options: ApiTypesOptions
 
   for (const row of rows) {
     const schema = schemas[row]!;
+    // A PostgreSQL enum: a named union of its values, for the rows and functions that use it, and the project's code.
+    if (schema.enum) {
+      out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${schema.enum.map(literal).join(' | ')};`, '');
+      continue;
+    }
     out.push(...comment(schema.description, ''), `export interface ${names.get(row)} {`);
     const properties = schema.properties ?? {};
     // Column order: `required` lists every column, in table order.

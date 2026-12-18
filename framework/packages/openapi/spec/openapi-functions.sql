@@ -10,8 +10,8 @@
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
 --   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
 --   smallint, integer, bigint -> integer; numeric, real, double precision -> number; boolean -> boolean;
---   json, jsonb -> any; T[] -> array of T; enum -> string enum; domain -> its base type;
---   table or composite type -> a $ref to its schema under components.schemas; anything else -> string.
+--   json, jsonb -> any; T[] -> array of T; domain -> its base type;
+--   table, composite type or enum -> a $ref to its schema under components.schemas; anything else -> string.
 -- RETURNS TABLE (…) of several columns: an object of those columns, inline (each may be null: a function's columns
 -- can't be declared NOT NULL). Of one column: its values, as SETOF that type.
 --
@@ -84,10 +84,8 @@ WITH RECURSIVE
   base AS (
     SELECT t.oid AS type_oid,
            CASE
-             WHEN t.typtype = 'e' THEN jsonb_build_object(
-               'type', 'string',
-               'enum', (SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid))
-             WHEN t.typtype = 'c' THEN jsonb_build_object('$ref', '#/components/schemas/' || n.nspname || '.' || t.typname)
+             -- An enum, like a table or composite type: a shared schema (below), named, its values once.
+             WHEN t.typtype IN ('c', 'e') THEN jsonb_build_object('$ref', '#/components/schemas/' || n.nspname || '.' || t.typname)
              WHEN t.typname IN ('int2', 'int4', 'int8') THEN jsonb_build_object('type', 'integer')
              WHEN t.typname IN ('numeric', 'float4', 'float8') THEN jsonb_build_object('type', 'number')
              WHEN t.typname = 'bool' THEN jsonb_build_object('type', 'boolean')
@@ -192,6 +190,17 @@ WITH RECURSIVE
     JOIN pg_namespace n ON n.oid = t.typnamespace
     LEFT JOIN hints th ON th.comment = coalesce(obj_description(t.typrelid, 'pg_class'), obj_description(t.oid, 'pg_type'))
     WHERE t.typtype = 'c'
+    UNION ALL
+    -- Enums: their values, in their order, and their comment.
+    SELECT n.nspname || '.' || t.typname,
+           jsonb_strip_nulls(jsonb_build_object(
+             'type', 'string',
+             'enum', (SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
+             'description', nullif(btrim(obj_description(t.oid, 'pg_type'), E' \t\n'), '')))
+    FROM needed nd
+    JOIN pg_type t ON t.oid = nd.type_oid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE t.typtype = 'e'
   ),
   args AS (
     SELECT fn.oid,

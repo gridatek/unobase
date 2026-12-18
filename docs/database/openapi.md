@@ -89,7 +89,7 @@ The JSON the backends actually send (`to_jsonb`):
 | `boolean` | `boolean` |
 | `json`, `jsonb` | any value (no `type`) |
 | `T[]` | `array` of `T` |
-| enum type | `string` with `enum: [...]` |
+| enum type | A `$ref` to a shared schema, `string` with `enum: [...]` (its values in order) and its comment |
 | table or composite type | `object`, a `$ref` to its shared schema |
 | anything else | `string` (the text form) |
 
@@ -164,6 +164,7 @@ export interface DemoFunctions {
 - **Committed, and checked by CI:** an E2E job runs `api-types-check` (`unobase api-types --check`) on the migrated database and fails if the file differs. A SQL change without updated types can't be merged.
 - **Function results without `null`:** SQL can't declare a function that never returns null, and most never do, so the TypeScript types leave it out (the OpenAPI document keeps it). Columns without `NOT NULL` (or a [hint](#hints)) are `| null`.
 - **Names:** one interface per table or composite type a function uses, named after it in the singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); when two would collide, the schema goes in front (`PrivateStatus`, `OtherStatus`). The framework's own types (`User`, `StoredFile`) come from `@unobase/client`; when a table has the name (a project's own `users` table gives `User`), the table keeps it and the client's is imported as `UnobaseUser`.
+- **Enums:** a named type, written once, for the rows, the functions and your own code: `CREATE TYPE protected.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`, named like the rows.
 - **A small generator of our own** (`framework/packages/openapi/src/types.ts`): the schemas use the small subset above, and the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 
 ## Custom endpoints: the project's own spec
