@@ -96,7 +96,6 @@ function pascal(words: string): string {
     .join('');
 }
 
-/** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
 /**
  * The TypeScript names of the database's types: rows (tables, composite types) by rowNames; an enum as written (not made
  * singular: analysis is Analysis), its schema in front when a row has that name already (the enum role, the table roles:
@@ -122,6 +121,7 @@ function typeNames(names: string[], schemas: Record<string, Schema>): Map<string
   return result;
 }
 
+/** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
 function rowNames(schemas: string[]): Map<string, string> {
   const short = (name: string) => pascal(singular(name.slice(name.indexOf('.') + 1)));
   const counts = new Map<string, number>();
