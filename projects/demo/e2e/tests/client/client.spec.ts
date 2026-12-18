@@ -107,11 +107,14 @@ test('errors are thrown as UnobaseError with status and code', async () => {
 test("rpc with another method (@method): GET's arguments in the query string, QUERY's in its body; 405 otherwise", async () => {
   const client = await loggedIn();
   const project = await client.rpc('create_project', { project_name: 'Read three ways' });
-  const posted = await client.rpc('list_my_projects', {});
-  expect(posted.map((p) => p.id)).toContain(project.id);
-  // list_my_projects answers POST, GET and QUERY: the same rows each way.
-  expect(await client.rpc('list_my_projects', {}, { method: 'GET' })).toEqual(posted);
-  expect(await client.rpc('list_my_projects', {}, { method: 'QUERY' })).toEqual(posted);
+  // The project ids each way: a project's summary is filled by a job shortly after it's made (R__1_080_project_jobs.sql),
+  // so the rows themselves may change between two calls.
+  const ids = (projects: { id: string }[]) => projects.map((p) => p.id);
+  const posted = ids(await client.rpc('list_my_projects', {}));
+  expect(posted).toContain(project.id);
+  // list_my_projects answers POST, GET and QUERY: the same projects each way.
+  expect(ids(await client.rpc('list_my_projects', {}, { method: 'GET' }))).toEqual(posted);
+  expect(ids(await client.rpc('list_my_projects', {}, { method: 'QUERY' }))).toEqual(posted);
   // A function that answers POST only: 405, which names its methods.
   const refused = await client.rpc('delete_project', { project_id: project.id }, { method: 'GET' }).catch((e: unknown) => e);
   expect(refused).toBeInstanceOf(UnobaseError);
