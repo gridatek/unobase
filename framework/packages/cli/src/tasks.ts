@@ -13,11 +13,13 @@ import {
   environmentSettings,
   missingSettings,
   placeholders,
+  resolvePlaceholders,
 } from '@unobase/core/settings';
 
 import { adminConfig, typesConfig, typesConfigPath } from './backend-config.ts';
 import { cliError, composeSettings } from './config.ts';
 import { ENVIRONMENT_NAME, ENVIRONMENTS } from './files.ts';
+import { flywayArchive, installFlyway, progressLine } from './flyway.ts';
 import { command, projectPackageManager } from './package-manager.ts';
 import { CliError, inFolder, type Project } from './project.ts';
 
@@ -98,21 +100,75 @@ export function composeAny(project: Project, args: string[]): number {
  * `unobase up`: the project's services (every one without a profile: PostgreSQL, storage, Mailpit), then the
  * migrations. Its apps run on their own: the builder's backend and frontend.
  */
-export function up(project: Project): void {
+export async function up(project: Project): Promise<void> {
   const all = services(project);
   compose(project, 'up', '-d', '--wait', ...all.filter((s) => !MIGRATE_STEPS.includes(s)));
-  migrate(project, all);
+  await migrate(project, all);
 }
 
 /** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/database/migrations.md). */
 const MIGRATE_STEPS = ['migrate-framework', 'migrate'];
 
-/** `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway (docs/database/migrations.md). */
-export function migrate(project: Project, all = services(project)): void {
-  for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) {
-    compose(project, 'run', '--rm', '--no-deps', step);
-  }
+/** What `unobase migrate` does, apart from deciding which (tests give their own). */
+export interface MigrateSteps {
+  /** A Docker Compose command on the project's services. */
+  compose: (project: Project, ...args: string[]) => void;
+  /** Flyway's command line, downloaded if it isn't there yet (flyway.ts): its executable. */
+  install: () => Promise<string>;
+  /** One Flyway run: `flyway migrate` with these settings (environment variables). */
+  flyway: (executable: string, settings: Record<string, string>, cwd: string) => void;
+  frameworkSql: () => string;
 }
+
+const STEPS: MigrateSteps = {
+  compose: (project, ...args) => compose(project, ...args),
+  install: () =>
+    installFlyway({
+      log: (line) => console.error(line),
+      progress: progressLine((text) => process.stderr.write(text), process.stderr.isTTY === true, flywayArchive().size),
+    }),
+  flyway: runFlyway,
+  frameworkSql: () => frameworkSql(),
+};
+
+/**
+ * `unobase migrate`: applies the framework's SQL, then the project's db/, with Flyway, as the environment's
+ * migrate.runner says (docs/database/migrations.md): docker, the migrate services of compose.yaml (the local
+ * database); download, Flyway's command line, downloaded once for the machine (UB_ENV's database, any).
+ */
+export async function migrate(project: Project, all = services(project), steps: MigrateSteps = STEPS): Promise<void> {
+  const { environment, settings } = migrationEnvironment(project);
+  const runner = settings['migrate.runner'];
+  if (!runner) {
+    const place = environmentPlace(project.config, environment, (file) => join(project.unobase, file));
+    throw new CliError(
+      `migrate.runner is not set for ${environment}: docker or download, how unobase migrate runs Flyway, in ${place} (docs/database/migrations.md)`,
+    );
+  }
+  if (runner === 'docker') {
+    if (environment !== 'local') {
+      throw new CliError(
+        `UB_ENV=${environment}: migrate.runner: docker migrates the local database only (Docker Compose's); for ${environment}, migrate.runner: download (docs/database/migrations.md)`,
+      );
+    }
+    for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
+    return;
+  }
+  if (runner !== 'download') throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
+  const runs = flywayRuns(project, steps.frameworkSql());
+  const executable = await steps.install();
+  for (const run of runs) steps.flyway(executable, run, project.dir);
+}
+
+/**
+ * TLS to the database as db.ssl says, the backend's (docs/deploy/hosted-postgres.md): verify-full checks the server's
+ * certificate with Java's own list of authorities (the command line's runtime has it), not a root.crt of this machine.
+ */
+const JDBC_SSL: Record<string, string> = {
+  disable: 'sslmode=disable',
+  require: 'sslmode=require',
+  'verify-full': 'sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory',
+};
 
 /**
  * The two Flyway runs of `unobase migrate`, as the Flyway command line's settings (environment variables): the same as
@@ -120,25 +176,11 @@ export function migrate(project: Project, all = services(project)): void {
  * backend gets it: the files' settings, their `${…}` from this machine's variables.
  */
 export function flywayRuns(project: Project, frameworkSql: string): Record<string, string>[] {
-  const environment = process.env['UB_ENV'] || 'local';
-  if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
-    // As the backend: the project's own environment needs its seeds folder (docs/get-started/configuration.md).
-    if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
-      throw new CliError(`UB_ENV=${environment}: no ${inFolder(project, 'db', 'seeds', environment)}/ folder`);
-    }
-  }
-  let settings = project.env;
-  if (environment !== 'local') {
-    try {
-      settings = environmentSettings(project.config, environment, process.env);
-    } catch (e) {
-      throw cliError(e);
-    }
-  }
+  const { environment, settings } = migrationEnvironment(project);
   const get = (key: string) => setting(project, key, environment, settings);
   const location = (...parts: string[]) => `filesystem:${join(...parts).replaceAll('\\', '/')}`;
   const shared = {
-    FLYWAY_URL: `jdbc:postgresql://${get('db.host')}:${get('db.port')}/${get('db.name')}`,
+    FLYWAY_URL: `jdbc:postgresql://${get('db.host')}:${get('db.port')}/${get('db.name')}?${JDBC_SSL[get('db.ssl')] ?? ''}`,
     FLYWAY_USER: get('db.migration-user'),
     FLYWAY_PASSWORD: get('db.migration-password'),
     FLYWAY_CREATE_SCHEMAS: 'true',
@@ -171,39 +213,75 @@ export function flywayRuns(project: Project, frameworkSql: string): Record<strin
   ];
 }
 
+/** What a migration reads: the database, its accounts, TLS, and the runner. */
+const MIGRATION_KEYS = [
+  'db.host',
+  'db.port',
+  'db.name',
+  'db.ssl',
+  'db.migration-user',
+  'db.migration-password',
+  'db.app-user',
+  'db.app-password',
+  'migrate.runner',
+];
+
+/**
+ * The environment UB_ENV names (local by default) and its settings, as its backend gets them: the files' settings,
+ * their `${…}` from this machine's variables (local: this machine's own, project.env). Another environment's: only
+ * what a migration reads, so its job needs the database's secrets, none of the app's (the auth secret, SMTP…).
+ */
+function migrationEnvironment(project: Project): { environment: string; settings: Record<string, string> } {
+  const environment = process.env['UB_ENV'] || 'local';
+  if (!(ENVIRONMENTS as readonly string[]).includes(environment)) {
+    // As the backend: the project's own environment needs its seeds folder (docs/get-started/configuration.md).
+    if (!ENVIRONMENT_NAME.test(environment) || !existsSync(join(project.db, 'seeds', environment))) {
+      throw new CliError(`UB_ENV=${environment}: no ${inFolder(project, 'db', 'seeds', environment)}/ folder`);
+    }
+  }
+  if (environment === 'local') return { environment, settings: project.env };
+  let written: Record<string, string>;
+  try {
+    written = environmentSettings(project.config, environment, null);
+  } catch (e) {
+    throw cliError(e);
+  }
+  const settings: Record<string, string> = {};
+  const problems: string[] = [];
+  for (const key of MIGRATION_KEYS) {
+    if (written[key] === undefined) continue;
+    const resolved = resolvePlaceholders(written[key], process.env);
+    settings[key] = resolved.value;
+    for (const ref of resolved.missing) {
+      problems.push(`${key}: \${${ref}} is not set (${environmentPlace(project.config, environment)})`);
+    }
+  }
+  if (problems.length > 0) throw new CliError(problems.join('\n'));
+  return { environment, settings };
+}
+
 /** The seeds the environment runs: shared/, then its own; none in production (docs/database/database-structure.md, "Seeds"). */
 export function seedFolders(environment: string): string[] {
   return environment === 'production' ? [] : ['seeds/shared', `seeds/${environment}`];
 }
 
 /**
- * `unobase migrate --flyway`: the same two runs with the Flyway command line (`flyway` on the PATH) instead of Docker,
- * for a machine or a CI job without Docker (docs/database/migrations.md, "Without Docker").
+ * One Flyway run of migrate.runner: download, `flyway migrate` with only these settings: none of this shell's FLYWAY_*
+ * variables (one run's history table would leak into the other).
  */
-export function migrateWithFlyway(project: Project): void {
-  const runs = flywayRuns(project, frameworkSql());
-  // Windows runs it through the shell, where a missing command is only an exit code: look for it first.
-  if (process.platform === 'win32' && spawnSync('where', ['flyway'], { stdio: 'ignore' }).status !== 0) {
-    throw new CliError(MISSING_FLYWAY);
-  }
-  for (const settings of runs) {
-    // Only these settings: none of this shell's FLYWAY_* variables (one run's history table would leak into the other).
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
-    // On Windows the command is flyway.cmd, which Node runs only through the shell; the arguments are fixed.
-    const result = spawnSync('flyway', ['migrate'], {
-      cwd: project.dir,
-      stdio: 'inherit',
-      env: { ...env, ...settings },
-      shell: process.platform === 'win32',
-    });
-    if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') throw new CliError(MISSING_FLYWAY);
-    if (result.error) throw new CliError(`flyway: ${result.error.message}`);
-    if (result.status !== 0) throw new CliError(`flyway migrate failed (exit code ${result.status ?? result.signal})`);
-  }
+function runFlyway(executable: string, settings: Record<string, string>, cwd: string): void {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
+  // On Windows the command is flyway.cmd, a batch file: run by cmd.exe, its path quoted (spaces in the user's folder),
+  // the line as written (/s keeps the inner quotes); the arguments are fixed.
+  const windows = process.platform === 'win32';
+  const result = spawnSync(
+    windows ? (process.env['ComSpec'] ?? 'cmd.exe') : executable,
+    windows ? ['/d', '/s', '/c', `""${executable}" migrate"`] : ['migrate'],
+    { cwd, stdio: 'inherit', env: { ...env, ...settings }, windowsVerbatimArguments: windows },
+  );
+  if (result.error) throw new CliError(`flyway: ${result.error.message}`);
+  if (result.status !== 0) throw new CliError(`flyway migrate failed (exit code ${result.status ?? result.signal})`);
 }
-
-const MISSING_FLYWAY =
-  'flyway is not installed, or not on the PATH: https://github.com/flyway/flyway/releases (docs/database/migrations.md, "Without Docker")';
 
 /** The framework's SQL: the sql/ folder of @unobase/core. */
 function frameworkSql(): string {
@@ -357,7 +435,7 @@ function projectEnv(): NodeJS.ProcessEnv {
  * (npx, pnpm dlx: nothing to install).
  */
 export async function admin(project: Project, repository: string | null): Promise<number> {
-  up(project);
+  await up(project);
   // Like a project's backend, the admin backend reads a config.yaml, never unobase.yaml: this one, the local
   // environment's settings at the admin's own address (admin-backend).
   const file = adminConfig(project);

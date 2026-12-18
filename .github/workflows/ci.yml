@@ -139,6 +139,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Flyway's command line (migrate.runner download), from the cache, keyed by the CLI's flyway.ts (its version)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unobase/flyway
+          key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
+
       - name: Start the demo's services (PostgreSQL + RustFS + Mailpit + Keycloak), then its backend and frontend
         working-directory: projects/demo/unobase
         run: |
@@ -241,6 +247,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Flyway's command line (migrate.runner download), from the cache, keyed by the CLI's flyway.ts (its version)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unobase/flyway
+          key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
+
       - name: Start the demo in external mode (docs/auth/external-auth.md), with a second app
         run: |
           cd projects/demo/unobase
@@ -313,6 +325,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Flyway's command line (migrate.runner download), from the cache, keyed by the CLI's flyway.ts (its version)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unobase/flyway
+          key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
 
       - name: Start accounts, the login server (docs/auth/login-server.md)
         run: |
@@ -399,6 +417,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Flyway's command line (migrate.runner download), from the cache, keyed by the CLI's flyway.ts (its version)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unobase/flyway
+          key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
+
+      - name: Download it if the cache had none (unobase flyway install, docs/get-started/cli.md)
+        run: npx unobase flyway install
+
       - name: Its unobase/ (unobase init, docs/get-started/cli.md), then the builder's backend next to it (tools/builder-backend.ts)
         run: |
           mkdir -p projects/ci-app/backend/src
@@ -415,11 +442,6 @@ jobs:
         run: |
           (cd projects/ci-app/unobase && npx unobase up)
           UB_DEV_MODE=true tools/start-backend.sh projects/ci-app
-
-      - name: Install the Flyway command line (unobase migrate --flyway)
-        run: |
-          curl -fsSL https://github.com/flyway/flyway/releases/download/flyway-13.13.0/flyway-commandline-13.13.0-linux-x64.tar.gz | tar -xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/flyway-13.13.0" >> "$GITHUB_PATH"
 
       - name: Sign up, log in, read the user and the API document
         run: |
@@ -449,9 +471,11 @@ jobs:
           echo "CREATE TABLE protected.notes (id serial PRIMARY KEY, text text NOT NULL);" >> db/migrations/V1__create_notes.sql
           npx unobase new function hello_notes
           npx unobase migrate
-          # The same migrate with the Flyway command line instead of Docker (docs/database/migrations.md, "Without Docker").
+          # The same migrate with Flyway's image instead of its command line: migrate.runner: docker, in this machine's
+          # unobase-local.yaml (docs/database/migrations.md).
           npx unobase new function bye_notes
-          npx unobase migrate --flyway
+          (cd ../../.. && node tools/set-local.ts projects/ci-app migrate.runner=docker)
+          npx unobase migrate
           # Dev mode: the backend reloads the exposed functions within a second of a migration.
           sleep 3
           curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
@@ -505,6 +529,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --registry https://registry.npmjs.org
+
+      - name: Flyway's command line (migrate.runner download), from the cache, keyed by the CLI's flyway.ts (its version)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unobase/flyway
+          key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
 
       - name: Build the packages as they are published (tools/stage-packages.ts)
         run: node tools/stage-packages.ts --pack

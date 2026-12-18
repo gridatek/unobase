@@ -30,6 +30,8 @@ db:
   migration-password: ${ACCOUNTS_DB_MIGRATION_PASSWORD}
   ssl: require
   pool-size: 10
+migrate:
+  runner: download              # how unobase migrate runs Flyway: its command line, downloaded once (docs/database/migrations.md)
 auth:
   mode: default
   secret: ${ACCOUNTS_AUTH_SECRET}

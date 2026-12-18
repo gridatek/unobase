@@ -51,6 +51,16 @@
         }
       }
     },
+    "migrate": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "runner": {
+          "description": "How unobase migrate runs Flyway: docker (its image, in Docker Compose: the local database) or download (its command line, downloaded once for this machine: any environment's database, no Docker). unobase migrate needs it.",
+          "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
+        }
+      }
+    },
     "admin-frontend": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -624,6 +634,16 @@
                 "config-dir": {
                   "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
                   "type": ["string", "number", "boolean"]
+                }
+              }
+            },
+            "migrate": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "properties": {
+                "runner": {
+                  "description": "How unobase migrate runs Flyway: docker (its image, in Docker Compose: the local database) or download (its command line, downloaded once for this machine: any environment's database, no Docker). unobase migrate needs it.",
+                  "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
                 }
               }
             },
@@ -1270,6 +1290,16 @@
               "config-dir": {
                 "description": "Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend.",
                 "type": ["string", "number", "boolean"]
+              }
+            }
+          },
+          "migrate": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "runner": {
+                "description": "How unobase migrate runs Flyway: docker (its image, in Docker Compose: the local database) or download (its command line, downloaded once for this machine: any environment's database, no Docker). unobase migrate needs it.",
+                "anyOf": [{ "enum": ["docker", "download"] }, { "type": "string", "pattern": "\\$\\{" }]
               }
             }
           },

@@ -154,6 +154,10 @@ test("init in the builder's repository: its name from package.json, the schemas 
       /^# yaml-language-server: \$schema=\.\.\/node_modules\/@unobase\/cli\/config\.schema\.json$/m,
     );
     assert.equal(loadProject(dir).config.project, 'invoice-app');
+    // How unobase migrate runs Flyway: its command line, downloaded, in every environment (docs/database/migrations.md).
+    assert.equal(loadProject(dir).env['migrate.runner'], 'download');
+    assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^migrate:\n  runner: download /m);
+    assert.doesNotMatch(readFileSync(join(dir, 'unobase', 'unobase-local.yaml'), 'utf8'), /runner/);
     // email: written, commented (no real server yet: without smtp, emails go to the log), its secrets as ${…}.
     const yaml = readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8');
     for (const line of [
@@ -307,6 +311,20 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
       const old = spawnSync(process.execPath, [main, command], { cwd: dir, encoding: 'utf8' });
       assert.equal(old.stderr.trim(), `unobase: Unknown command: ${command}. Run unobase help.`);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('init on Linux arm64 (no Flyway download there, e.g. a dev container on Apple Silicon): Docker on this machine', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ub-init-arm-'));
+  try {
+    mkdirSync(join(dir, 'unobase'));
+    init(join(dir, 'unobase'), { ...FREE, system: { platform: 'linux', arch: 'arm64' } });
+    const local = readFileSync(join(dir, 'unobase', 'unobase-local.yaml'), 'utf8');
+    assert.match(local, /^migrate:\n  runner: docker /m);
+    assert.equal(loadProject(dir).env['migrate.runner'], 'docker', 'this machine: docker');
+    assert.match(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), /^  runner: download /m, 'deployments: download');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

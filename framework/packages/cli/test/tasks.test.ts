@@ -10,7 +10,8 @@ import { checkProjectFile } from '@unobase/core/settings';
 
 import { type Config, parseProjectText } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
-import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE, typesCommand } from '../src/tasks.ts';
+import { CliError } from '../src/project.ts';
+import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE, migrate, type MigrateSteps, typesCommand } from '../src/tasks.ts';
 
 const ENV = {
   'db.host': 'localhost',
@@ -20,13 +21,14 @@ const ENV = {
   'db.migration-password': 'owner-secret',
   'db.app-user': 'shop_app',
   'db.app-password': 'app-secret',
+  'db.ssl': 'disable',
 };
 
 const CONFIG: Config = { file: 'unobase.yaml', project: 'shop', settings: {}, environments: {}, sources: {} };
 
 const slash = (path: string) => path.replaceAll('\\', '/');
 
-test('migrate --flyway: the same two runs as the migrate services, at the database from this machine', () => {
+test('migrate: the same two Flyway runs as the migrate services, at the database from this machine', () => {
   const project: Project = {
     dir: join('/p', 'shop'),
     unobase: join('/p', 'shop', 'unobase'),
@@ -38,7 +40,7 @@ test('migrate --flyway: the same two runs as the migrate services, at the databa
   };
   const [framework, own] = flywayRuns(project, join('/fw', 'sql'));
   const shared = {
-    FLYWAY_URL: 'jdbc:postgresql://localhost:10302/shop',
+    FLYWAY_URL: 'jdbc:postgresql://localhost:10302/shop?sslmode=disable',
     FLYWAY_USER: 'shop_owner',
     FLYWAY_PASSWORD: 'owner-secret',
     FLYWAY_CREATE_SCHEMAS: 'true',
@@ -66,7 +68,7 @@ test('migrate --flyway: the same two runs as the migrate services, at the databa
   });
 });
 
-test("migrate --flyway: UB_ENV's database and seeds, from the files; the project's own environment needs its seeds folder", () => {
+test("migrate: UB_ENV's database and seeds, from the files; the project's own environment needs its seeds folder", () => {
   const dir = mkdtempSync(join(tmpdir(), 'ub-flyway-'));
   const before = process.env['UB_ENV'];
   // The environment, from UB_ENV (as the backend).
@@ -90,6 +92,7 @@ test("migrate --flyway: UB_ENV's database and seeds, from the files; the project
           'app-password': 'x',
           'migration-user': 'shop_owner',
           'migration-password': '${SHOP_OWNER_PASSWORD}',
+          ssl: 'verify-full',
         },
       },
     },
@@ -100,7 +103,7 @@ test("migrate --flyway: UB_ENV's database and seeds, from the files; the project
     // Another environment: its database as the files say, ${…} from this machine's variables.
     process.env['SHOP_OWNER_PASSWORD'] = 'prod-secret';
     const [framework, own] = runs('staging');
-    assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:5432/shop');
+    assert.equal(framework!['FLYWAY_URL'], 'jdbc:postgresql://db.internal:5432/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory');
     assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
     assert.match(own!['FLYWAY_LOCATIONS']!, /\/db\/seeds\/shared,filesystem:.*\/db\/seeds\/staging$/);
     // No seeds in production: the project's migrations, functions and policies only.
@@ -114,6 +117,99 @@ test("migrate --flyway: UB_ENV's database and seeds, from the files; the project
     if (before === undefined) delete process.env['UB_ENV'];
     else process.env['UB_ENV'] = before;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("migrate: another environment needs only the database's secrets, not the app's (the migrate job has no others)", () => {
+  const before = process.env['UB_ENV'];
+  const project = (password: string | undefined): Project => {
+    if (password === undefined) delete process.env['SHOP_OWNER_PASSWORD'];
+    else process.env['SHOP_OWNER_PASSWORD'] = password;
+    return {
+      ...migrating('download').project,
+      config: {
+        ...CONFIG,
+        settings: {
+          db: { ...Object.fromEntries(Object.entries(ENV).map(([k, v]) => [k.slice(3), v])), 'migration-password': '${SHOP_OWNER_PASSWORD}' },
+          auth: { secret: '${SHOP_AUTH_SECRET}' },
+          email: { smtp: { password: '${SHOP_SMTP_PASSWORD}' } },
+        },
+      },
+    };
+  };
+  process.env['UB_ENV'] = 'production';
+  try {
+    const [framework] = flywayRuns(project('prod-secret'), '/fw');
+    assert.equal(framework!['FLYWAY_PASSWORD'], 'prod-secret');
+    assert.throws(() => flywayRuns(project(undefined), '/fw'), /db\.migration-password: \$\{SHOP_OWNER_PASSWORD\} is not set/);
+  } finally {
+    delete process.env['SHOP_OWNER_PASSWORD'];
+    if (before === undefined) delete process.env['UB_ENV'];
+    else process.env['UB_ENV'] = before;
+  }
+});
+
+test("migrate: TLS as db.ssl says, the backend's: verify-full checks the server's certificate with Java's own list", () => {
+  const url = (ssl: string) =>
+    flywayRuns({ ...migrating('download').project, env: { ...ENV, 'db.ssl': ssl } }, '/fw')[0]!['FLYWAY_URL'];
+  assert.equal(url('disable'), 'jdbc:postgresql://localhost:10302/shop?sslmode=disable');
+  assert.equal(url('require'), 'jdbc:postgresql://localhost:10302/shop?sslmode=require');
+  assert.equal(
+    url('verify-full'),
+    'jdbc:postgresql://localhost:10302/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory',
+  );
+});
+
+/** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
+function migrating(runner: string | undefined, written: Config['settings'] = {}) {
+  const done: string[] = [];
+  const project: Project = {
+    dir: join('/p', 'shop'),
+    unobase: join('/p', 'shop', 'unobase'),
+    db: join('/p', 'shop', 'unobase', 'db'),
+    name: 'shop',
+    config: { ...CONFIG, settings: written },
+    env: runner === undefined ? ENV : { ...ENV, 'migrate.runner': runner },
+    configFile: join('/p', 'shop', 'unobase', 'unobase.yaml'),
+  };
+  const steps: MigrateSteps = {
+    compose: (_project, ...args) => void done.push(`compose ${args.join(' ')}`),
+    install: async () => {
+      done.push('install');
+      return '/cache/flyway';
+    },
+    flyway: (executable, settings) => void done.push(`${executable} migrate ${settings['FLYWAY_DEFAULT_SCHEMA']} ${settings['FLYWAY_URL']}`),
+    frameworkSql: () => '/fw/sql',
+  };
+  return { done, project, run: () => migrate(project, ['migrate-framework', 'migrate', 'postgres'], steps) };
+}
+
+test('migrate.runner: docker, the migrate services; download, Flyway installed if needed, then the same two runs', async () => {
+  const docker = migrating('docker');
+  await docker.run();
+  assert.deepEqual(docker.done, ['compose run --rm --no-deps migrate-framework', 'compose run --rm --no-deps migrate']);
+  const download = migrating('download');
+  await download.run();
+  assert.deepEqual(download.done, [
+    'install',
+    '/cache/flyway migrate ub_flyway jdbc:postgresql://localhost:10302/shop?sslmode=disable',
+    '/cache/flyway migrate protected jdbc:postgresql://localhost:10302/shop?sslmode=disable',
+  ]);
+});
+
+test('migrate.runner: written, docker or download; docker reaches the local database only', async () => {
+  await assert.rejects(migrating(undefined).run(), (e: Error) => e instanceof CliError && /migrate\.runner is not set for local: docker or download/.test(e.message));
+  await assert.rejects(migrating('podman').run(), (e: Error) => e instanceof CliError && /migrate\.runner must be docker or download, got: podman/.test(e.message));
+  const before = process.env['UB_ENV'];
+  process.env['UB_ENV'] = 'production';
+  try {
+    // The production environment's runner, as the files write it.
+    const docker = migrating(undefined, { migrate: { runner: 'docker' } });
+    await assert.rejects(docker.run(), (e: Error) => e instanceof CliError && /UB_ENV=production.*migrate\.runner: download/.test(e.message));
+    assert.deepEqual(docker.done, [], 'nothing migrated: not the local database by mistake');
+  } finally {
+    if (before === undefined) delete process.env['UB_ENV'];
+    else process.env['UB_ENV'] = before;
   }
 });
 

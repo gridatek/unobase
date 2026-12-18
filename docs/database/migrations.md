@@ -47,11 +47,11 @@ framework/packages/core/sql/
 
 | Environment | Who runs Flyway | Image |
 |---|---|---|
-| **Local development** | The `migrate` services in Docker Compose (`unobase up`, `unobase migrate`), before the backend starts | `flyway/flyway:13.13.0-alpine` |
-| **CI tests** | The same `migrate` service (E2E), or a Flyway container in Testcontainers (backend integration tests) | `flyway/flyway` |
-| **Production** | A GitHub Actions step, **before** the deploy | `flyway/flyway` |
+| **Local development** | `unobase up`, `unobase migrate`, before the backend starts, as `migrate.runner` says: Flyway's command line (`download`, what `unobase init` writes), or the `migrate` services in Docker Compose (`docker`) | Flyway 13.13.0's command line, or the `flyway/flyway:13.13.0-alpine` image |
+| **CI tests** | `unobase up` (E2E: the command line, cached), or a Flyway container in Testcontainers (backend integration tests) | Both |
+| **Production** | `UB_ENV=production unobase migrate` in a GitHub Actions job, **before** the deploy | The command line |
 
-The same image, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside the Flyway image: not on the developer's machine, not on the production server (unless you choose the Flyway command line, [without Docker](#without-docker-unobase-migrate---flyway), which brings its own).
+The same Flyway, SQL folders and configuration are used everywhere, so what runs in production has already run locally and in CI. Java exists only inside Flyway: its image, or its command line's own runtime ([`migrate.runner: download`](#two-runners-migraterunner)); not in your backend, not on the production server.
 
 ### Local and CI: the migrate services
 
@@ -59,25 +59,38 @@ The same image, SQL folders and configuration are used everywhere, so what runs 
 - Each runs `migrate` and exits; `migrate` starts only after `migrate-framework` succeeded (`depends_on: condition: service_completed_successfully`). The backends are not in Compose: start yours after `unobase up`.
 - `unobase up` (dev mode) starts PostgreSQL and RustFS, then runs both. To migrate again, for example after editing a SQL function, run **`unobase migrate`**. You don't need to restart the backend for SQL changes: in dev mode it sees the new entry in the history table within a second and reloads the list of exposed functions, so new functions and changed arguments are picked up too. With dev mode off, the list is read once at startup (see [configuration.md](../get-started/configuration.md#dev-mode-and-environment)).
 
-### Without Docker: `unobase migrate --flyway`
+### Two runners: `migrate.runner`
 
-An option, for a machine or a CI job without Docker: the same two runs with the Flyway command line instead of the image.
+How `unobase migrate` (and `unobase up`) runs Flyway, written in `unobase.yaml`, for every environment or one (its `environments.<name>` block, or this machine's `unobase-local.yaml`). `unobase init` writes `download` in `unobase.yaml`: the same Flyway on this machine, in CI and in production. On a system without Flyway's download (Linux on arm64, a dev container on an Apple Silicon Mac), it also writes `docker` in `unobase-local.yaml`: this machine migrates with the image.
 
-- **Install it yourself:** the `flyway-commandline-13.13.0-<system>` download from [Flyway's releases](https://github.com/flyway/flyway/releases) (free, open source), with its own Java runtime and the PostgreSQL driver. Put its folder on the `PATH`. Use the same version as the image.
-- **The same settings** as the migrate services ([below](#flyway-configuration)): the locations, schemas, history tables and placeholders, passed as `FLYWAY_*` environment variables (the password is not on the command line). The framework's SQL comes from `@unobase/core`.
-- **The database of the environment `UB_ENV` names**, `local` by default: its `db.host`, `db.port`, `db.name` and migration account (`db.migration-user` / `db.migration-password`), as its backend gets them, the files' `${…}` from the variables. So a CI job migrates production with what the backend's deployment gives:
+```yaml
+migrate:
+  runner: download     # or docker
+```
+
+| | `docker` | `download` |
+|---|---|---|
+| **Flyway** | The `flyway/flyway` image, in the migrate services above | Its command line: the open-source release of the image's version, with its own Java runtime |
+| **Needs** | Docker | Nothing: `unobase migrate` downloads it the first time (about 360 MB), checks its sha256, and keeps it once for this machine, every project's, in the user's cache folder (Windows: `%LOCALAPPDATA%\unobase\flyway`, macOS: `~/Library/Caches/unobase/flyway`, else `~/.cache/unobase/flyway`) |
+| **Database** | The local one only (Docker Compose's settings); `UB_ENV=<other>` is refused, rather than migrating the local one | The one of the environment `UB_ENV` names, `local` by default |
+| **Where** | Any system with Docker | Windows x64, macOS (Intel, Apple), Linux x64 (glibc or musl/Alpine); not Linux on arm64 (Flyway publishes no archive): Docker there |
+
+- **The same two runs** either way: the same locations, schemas, history tables and placeholders ([below](#flyway-configuration)), passed to the command line as `FLYWAY_*` environment variables (the password is not on the command line).
+- **`download`: the environment's database**, its `db.host`, `db.port`, `db.name` and migration account (`db.migration-user` / `db.migration-password`), as its backend gets them, the files' `${…}` from the variables. Of another environment it reads only the database's settings and `migrate.runner`: the job needs the database's secrets, none of the app's (its auth secret, SMTP…). So a CI job migrates production with the two passwords:
 
 ```bash
 cd unobase   # the commands run in the Unobase folder
-UB_ENV=production SHOP_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" npx unobase migrate --flyway
+UB_ENV=production SHOP_DB_MIGRATION_PASSWORD="$OWNER_PASSWORD" SHOP_DB_APP_PASSWORD="$APP_PASSWORD" npx unobase migrate
 ```
 
-- **The PostgreSQL itself is yours**, already running: `unobase up` starts it in Docker.
+- **Ahead of time:** `unobase flyway install` downloads it now (for a CI cache, before working offline), anywhere, and prints its path ([cli.md](../get-started/cli.md)). In GitHub Actions, cache the folder (`~/.cache/unobase/flyway`), as this repository's CI does.
+- **One version:** the CLI's Flyway is the image's (a test checks), so both runners apply the same SQL the same way.
+- **The PostgreSQL itself is yours** with `download` outside `local`, already running; locally, `unobase up` starts it in Docker either way.
 
 ### Production: migrate in CI, then deploy
 
 ```text
-push to main → build + tests → flyway migrate (production DB) → deploy the app
+push to main → build + tests → UB_ENV=production unobase migrate → deploy the app
 ```
 
 - **A failed migration stops the deploy**, so the previous version keeps running.
