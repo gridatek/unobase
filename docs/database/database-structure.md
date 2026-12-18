@@ -59,8 +59,6 @@ DROP FUNCTION IF EXISTS public.hello(text);
   ```
 
   It compares names, not arguments: an old overload left behind (`hello()` after `hello(text)`) isn't caught.
-
-  A function first created in a migration (a policy's helper) never warns: that migration still creates it. It is removed by a migration anyway, like the table it belongs to.
 - **Deleting the file doesn't block anything:** Flyway ignores a repeatable file deleted since it ran (`repeatable:missing`), and so does the backend's startup check. Without that, every database that ran it, local, staging and production, would refuse to migrate.
 - Renaming a function, or changing its arguments, is the same: `DROP FUNCTION IF EXISTS` the old one in a migration, the file creates the new one.
 
