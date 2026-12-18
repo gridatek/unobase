@@ -32,7 +32,20 @@ projects/
 - Flyway **versioned** scripts: `V<version>__<name>.sql`
 - Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints, and each table's **row-level security**: `ENABLE ROW LEVEL SECURITY` and its policies ([below](#policies-in-the-migration-of-their-table)).
 - Each script runs **once**, in order. Once applied, it is never edited — changes go in a new script.
-- It can also hold **repeatable** files of the schema, `R__1_<order>_<name>.sql` ([naming](#naming-rule-for-repeatable-scripts)), such as a trigger's function with its trigger: re-applied when the file changes, after the versioned ones.
+- It can also hold **repeatable** files, `R__1_<order>_<name>.sql` ([naming](#naming-rule-for-repeatable-scripts)): re-applied when the file changes, after the versioned ones.
+
+#### Organizing `migrations/`: your choice
+
+`migrations/` holds the schema, organized as you choose: tables, row-level security, triggers, the functions the schema uses, in versioned or repeatable files. **One rule: the API is not here.** Exposed functions, the hooks the framework calls, and the functions only they use go in `functions/`: they are the app's logic, which may move to a backend one day.
+
+What each kind of file means, to choose:
+
+| | Versioned (`V__`) | Repeatable (`R__1_`) |
+|---|---|---|
+| **Runs** | Once, in order, in one transaction | Again whenever the file changes, after every versioned file |
+| **A change** | A new file | An edit of the same file, which stays the current version |
+| **Order** | Can use anything an earlier `V__` created | A `V__` can't use what it creates on a new database (a policy or a trigger calling its function): the `V__` runs first |
+| **Triggers, policies** | Created or dropped once, explicitly | Recreated each time the file changes, a comment included, which locks the table; renamed, the old one stays unless the file drops it |
 - One migration per change, not one per kind of SQL: a new table comes with its policies, in the same file.
 
 ### `functions/` — business logic (repeatable)
@@ -217,7 +230,7 @@ R__<group>_<order>_<name>.sql
 
 | Group | Folder | Runs |
 |---|---|---|
-| `1` | `migrations/` | first: the schema's repeatable files, such as a trigger's function with its trigger |
+| `1` | `migrations/` | first: the schema's repeatable files, if you use any ([your choice](#organizing-migrations-your-choice)) |
 | `2` | `functions/` | then: the API |
 | `3` | `seeds/shared/` | after functions |
 | `4` | `seeds/<env>/` | last |
@@ -225,7 +238,7 @@ R__<group>_<order>_<name>.sql
 Examples:
 
 ```text
-migrations/R__1_010_projects_triggers.sql
+migrations/R__1_010_schema_helpers.sql
 functions/R__2_010_current_user_id.sql
 functions/R__2_020_create_project.sql      (uses current_user_id → higher number)
 seeds/shared/R__3_010_countries.sql
