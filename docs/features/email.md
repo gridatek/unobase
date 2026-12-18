@@ -28,7 +28,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - **No template engine:** the function or code that sends the email writes its text (`format()` in SQL).
 - **From code:** the backend's code sends the same way, by calling `ub_email.send` in its own transaction (``sql`SELECT ub_email.send(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
 
-**In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `unobase/db/functions/R__1_080_project_jobs.sql`).
+**In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `unobase/db/functions/R__2_080_project_jobs.sql`).
 
 ## The mail server
 
@@ -78,7 +78,7 @@ Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](../deplo
 
 ## How it works
 
-- **SQL:** the `ub_email` schema (framework migration `V8__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/packages/core/sql/functions/R__1_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
+- **SQL:** the `ub_email` schema (framework migration `V8__create_email.sql`) holds only functions, `ub_email.send` and `ub_email.send_to_user` (`framework/packages/core/sql/functions/R__2_019_email.sql`): they check their input, then call `ub_jobs.enqueue('send_email', {to, subject, text, html})`. `send_to_user` is `SECURITY DEFINER` to read `ub_auth.users`; the job still runs as the caller.
 - **Backends:** a built-in code handler for `send_email` reads the payload and sends it: `nodemailer`, or the log (`framework/packages/email/src/mailer.ts`).
 
 ## Tests

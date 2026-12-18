@@ -81,7 +81,7 @@ ub_auth.user_email(user_id)            -- the logged-in user's own address; null
 ub_auth.user_email(user_id, 'admin')   -- anyone's, when the caller has the role admin
 ```
 
-It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__1_030_orders.sql`). To send a user an email, `ub_email.send_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
+It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__2_030_orders.sql`). To send a user an email, `ub_email.send_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
 
 ### Request flow
 
@@ -103,7 +103,7 @@ Settings are **transaction-only** on purpose: connections are reused, and a sett
 ### Example — what the developer writes
 
 ```sql
--- unobase/db/functions/R__1_010_list_my_projects.sql
+-- unobase/db/functions/R__2_010_list_my_projects.sql
 CREATE OR REPLACE FUNCTION public.list_my_projects()
 RETURNS SETOF protected.projects
 LANGUAGE sql
@@ -161,14 +161,14 @@ Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
 - **Tokens:** random, single use, in `ub_auth.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
-- **The emails' text** is the framework's (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`, `ub_auth.send_email_login_email`, `ub_auth.send_passkey_added_email`, and for [two-factor](two-factor.md) `ub_auth.send_two_factor_enabled_email`, `ub_auth.send_two_factor_disabled_email` and `ub_auth.send_recovery_code_used_email`, in `framework/packages/core/sql/functions/R__1_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
+- **The emails' text** is the framework's (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`, `ub_auth.send_email_login_email`, `ub_auth.send_passkey_added_email`, and for [two-factor](two-factor.md) `ub_auth.send_two_factor_enabled_email`, `ub_auth.send_two_factor_disabled_email` and `ub_auth.send_recovery_code_used_email`, in `framework/packages/core/sql/functions/R__2_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
 
 ### Email texts
 
 To change the wording, add HTML or translate, the project defines the hook `protected.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `frontend.url`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `protected.auth_email(kind text, link text, code text)` (null for the other kinds).
 
 ```sql
--- unobase/db/functions/R__1_090_auth_email.sql
+-- unobase/db/functions/R__2_090_auth_email.sql
 CREATE OR REPLACE FUNCTION protected.auth_email(kind text, link text)
 RETURNS TABLE (subject text, body text, html text)
 LANGUAGE sql
@@ -207,7 +207,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub_auth.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `db.asUser(user.id, work, sqlOptions(c))`.
-- **Demo:** `admin_overview` (`unobase/db/functions/R__1_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
+- **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 
 ## Later
 

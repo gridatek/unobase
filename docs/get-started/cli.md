@@ -152,7 +152,7 @@ Each command creates a file with the next number ([database-structure.md](../dat
 | Command | File |
 |---|---|
 | `unobase new migration <name>` | `unobase/db/migrations/V<next>__<name>.sql` (empty): runs once, never edited once applied ([migrations.md](../database/migrations.md)) |
-| `unobase new function <name>` | `unobase/db/functions/R__1_<next>_<name>.sql`, an exposed function to fill in |
+| `unobase new function <name>` | `unobase/db/functions/R__2_<next>_<name>.sql`, an exposed function to fill in |
 | `unobase new seed <name> [--env …]` | `unobase/db/seeds/shared/R__3_<next>_<name>.sql`, or `unobase/db/seeds/<env>/R__4_…` with `--env local\|staging`, or the project's own environment (its folder is made, and `environments.<env>` added to `unobase.yaml`). Never `--env production`: seeds don't run there ([database-structure.md](../database/database-structure.md#seeds--development-and-test-data-repeatable-never-in-production)) |
 
 `<next>` is one more than the highest migration version, or the next multiple of 10 in the folder (`010`, `020`, …). A name already used in the folder is refused.

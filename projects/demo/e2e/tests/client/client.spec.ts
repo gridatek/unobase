@@ -107,7 +107,7 @@ test('errors are thrown as UnobaseError with status and code', async () => {
 test("rpc with another method (@method): GET's arguments in the query string, QUERY's in its body; 405 otherwise", async () => {
   const client = await loggedIn();
   const project = await client.rpc('create_project', { project_name: 'Read three ways' });
-  // The project ids each way: a project's summary is filled by a job shortly after it's made (R__1_080_project_jobs.sql),
+  // The project ids each way: a project's summary is filled by a job shortly after it's made (R__2_080_project_jobs.sql),
   // so the rows themselves may change between two calls.
   const ids = (projects: { id: string }[]) => projects.map((p) => p.id);
   const posted = ids(await client.rpc('list_my_projects', {}));

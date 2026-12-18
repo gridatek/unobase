@@ -3,7 +3,7 @@ import { anonymousClient, signup } from '../helpers';
 
 /**
  * The demo's profile picture (docs/features/storage.md, "Example: a profile picture"): a public file, its id saved on the
- * profile by SQL (db/functions/R__1_090_profiles.sql), read by anyone without the backend.
+ * profile by SQL (db/functions/R__2_090_profiles.sql), read by anyone without the backend.
  */
 const picture = (isPublic: boolean) => ({
   multipart: {

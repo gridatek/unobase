@@ -99,8 +99,8 @@ describe('startup check', () => {
 
   test('a changed function is reported', async () => {
     const folder = db.copyDb();
-    appendFileSync(join(folder, 'functions', 'R__1_020_hello.sql'), '-- edited\n');
-    await assertNotUpToDate(folder, /R__1_020_hello\.sql: changed since it was applied/);
+    appendFileSync(join(folder, 'functions', 'R__2_020_hello.sql'), '-- edited\n');
+    await assertNotUpToDate(folder, /R__2_020_hello\.sql: changed since it was applied/);
   });
 
   test('an edited applied migration is reported', async () => {
@@ -123,7 +123,7 @@ describe('startup check', () => {
 
   test('a deleted function file is not a problem (Flyway ignores it too); a deleted migration is', async () => {
     const folder = db.copyDb();
-    rmSync(join(folder, 'functions', 'R__1_020_hello.sql'));
+    rmSync(join(folder, 'functions', 'R__2_020_hello.sql'));
     assert.ok((await verifyDatabase(db.app, folder, ENVIRONMENT)) > 0);
     rmSync(join(folder, 'migrations', 'V2__describe_projects.sql'));
     await assertNotUpToDate(folder, /V2__describe_projects\.sql: applied to the database but not found locally/);
@@ -132,13 +132,13 @@ describe('startup check', () => {
   test('functions no file creates anymore: none in the demo; a deleted function file leaves one', async () => {
     assert.deepEqual(await functionsWithoutFile(db.app, DEMO_DB, ENVIRONMENT), []);
     const folder = db.copyDb();
-    rmSync(join(folder, 'functions', 'R__1_020_hello.sql'));
+    rmSync(join(folder, 'functions', 'R__2_020_hello.sql'));
     assert.deepEqual(await functionsWithoutFile(db.app, folder, ENVIRONMENT), ['public.hello']);
   });
 
   test('a line ending change is not a change (like Flyway)', async () => {
     const folder = db.copyDb();
-    const file = join(folder, 'functions', 'R__1_020_hello.sql');
+    const file = join(folder, 'functions', 'R__2_020_hello.sql');
     writeFileSync(file, readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n'));
     assert.ok((await verifyDatabase(db.app, folder, ENVIRONMENT)) > 0);
   });

@@ -57,7 +57,7 @@ Flyway's command line (migrate.runner: download, docs/database/migrations.md), a
 
 Create a SQL file with the next number:
   new migration <name>  unobase/db/migrations/V<next>__<name>.sql (tables, their RLS policies, data production needs)
-  new function <name>   unobase/db/functions/R__1_<next>_<name>.sql
+  new function <name>   unobase/db/functions/R__2_<next>_<name>.sql
   new seed <name> [--env shared|local|staging|<your own>]
                         unobase/db/seeds/<env>/R__3 or 4_<next>_<name>.sql (default: shared; never production)
 
