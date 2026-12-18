@@ -41,6 +41,21 @@ projects/
 - Re-applied automatically whenever the file changes. The file always describes the **current** version of the function.
 - Kept apart from `migrations/`: functions do not live with the schema.
 
+#### Removing a function
+
+Delete its file, and drop the function in a new migration:
+
+```sql
+DROP FUNCTION IF EXISTS public.hello(text);
+```
+
+- **`IF EXISTS`:** a new database never had it (its file is gone, and migrations run before the files).
+- **The argument types, exactly:** `hello(name text DEFAULT 'world')` is `hello(text)`. With other types, the statement names another function, and `IF EXISTS` hides the mistake: nothing is dropped, without an error. Check with `\df public.hello` in psql.
+
+- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`.
+- **Deleting the file doesn't block anything:** Flyway ignores a repeatable file deleted since it ran (`repeatable:missing`), and so does the backend's startup check. Without that, every database that ran it, local, staging and production, would refuse to migrate.
+- Renaming a function, or changing its arguments, is the same: `DROP FUNCTION IF EXISTS` the old one in a migration, the file creates the new one.
+
 ### Policies: in the migration of their table
 
 Row-level security is written in migrations, with the table it protects. A migration runs in one transaction: the table appears with its policies, or not at all, never without them.
@@ -77,7 +92,7 @@ Why not a repeatable file per table, re-applied when it changes (`DROP POLICY IF
 | `<your own>/` | that environment | Any other environment of the project (`qa/`, `demo/`…): [configuration.md](../get-started/configuration.md#dev-mode-and-environment) |
 
 - Each migration run loads `shared/`, then the folder matching the active environment (`UB_ENV`).
-- Seeds are repeatable, so they re-run when changed and must be safe to run more than once (`ON CONFLICT DO NOTHING`, or an upsert). Removing a line doesn't remove its row where it already ran.
+- Seeds are repeatable, so they re-run when changed and must be safe to run more than once (`ON CONFLICT DO NOTHING`, or an upsert). Removing a line doesn't remove its row where it already ran, nor does deleting a seed file, which blocks nothing (Flyway ignores it).
 - **Never in production** (`UB_ENV=production`): a production database changes on its own (admins edit rows, users delete theirs), and a seed run again could overwrite those edits, or fail and stop the migrate step. There is no `seeds/production/`: the CLI refuses one with seed files in it, and `unobase new seed --env production`.
 - **Data production needs** (plans, countries, a login server's apps) goes in a migration: it runs once in every environment, then the data is the database's. Data that differs per environment, such as production addresses, is written once by hand (psql) or by the app itself.
 - **Only the name `production` counts:** call your production environment `production`, not `prod` or `prod-eu`, or its seeds would run.

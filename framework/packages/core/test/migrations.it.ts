@@ -121,10 +121,12 @@ describe('startup check', () => {
     await assertNotUpToDate(DEMO_DB, /framework SQL, V1__create_auth\.sql: changed after it was applied/, sql);
   });
 
-  test('a deleted function is reported', async () => {
+  test('a deleted function file is not a problem (Flyway ignores it too); a deleted migration is', async () => {
     const folder = db.copyDb();
     rmSync(join(folder, 'functions', 'R__1_020_hello.sql'));
-    await assertNotUpToDate(folder, /R__1_020_hello\.sql: applied to the database but not found locally/);
+    assert.ok((await verifyDatabase(db.app, folder, ENVIRONMENT)) > 0);
+    rmSync(join(folder, 'migrations', 'V2__describe_projects.sql'));
+    await assertNotUpToDate(folder, /V2__describe_projects\.sql: applied to the database but not found locally/);
   });
 
   test('a line ending change is not a change (like Flyway)', async () => {

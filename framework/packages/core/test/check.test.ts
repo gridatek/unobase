@@ -111,8 +111,8 @@ test('the last run of a repeatable script counts', () => {
   assert.deepEqual(compareWithHistory([edited], [applied(HELLO), applied(edited)]), []);
 });
 
-test('repeatable script deleted locally', () => {
-  assert.deepEqual(compareWithHistory([], [applied(HELLO)]), ['R__hello.sql: applied to the database but not found locally']);
+test('repeatable script deleted locally: not a problem (Flyway ignores it too, repeatable:missing)', () => {
+  assert.deepEqual(compareWithHistory([], [applied(HELLO)]), []);
 });
 
 test('baseline marks versions as applied', () => {
