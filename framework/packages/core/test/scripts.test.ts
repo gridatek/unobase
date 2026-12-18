@@ -19,12 +19,12 @@ function dbFolder(files: Record<string, string>): string {
 test('locations are the same as the migrate step', () => {
   assert.deepEqual(
     locations('/p/db', 'staging').map((l) => l.replaceAll('\\', '/')),
-    ['migrations', 'functions', 'policies', 'seeds/shared', 'seeds/staging'].map((f) => `/p/db/${f}`),
+    ['migrations', 'functions', 'seeds/shared', 'seeds/staging'].map((f) => `/p/db/${f}`),
   );
   // Seeds never run in production.
   assert.deepEqual(
     locations('/p/db', 'production').map((l) => l.replaceAll('\\', '/')),
-    ['migrations', 'functions', 'policies'].map((f) => `/p/db/${f}`),
+    ['migrations', 'functions'].map((f) => `/p/db/${f}`),
   );
 });
 

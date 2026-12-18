@@ -111,6 +111,16 @@ test('environments and seeds folders: each has the other', () => {
       () => checkEnvironments(config(`${base}environments:\n  staging:`), dir),
       /db\/seeds\/production\/ has seeds \(R__4_010_plans\.sql\), but seeds never run in production: put the data production needs in a migration/,
     );
+    rmSync(join(dir, 'seeds', 'production'), { recursive: true });
+    // policies/ is no longer run: its files would silently leave tables without their policies, so they are refused.
+    mkdirSync(join(dir, 'policies'));
+    writeFileSync(join(dir, 'policies', '.gitkeep'), '');
+    checkEnvironments(config(`${base}environments:\n  staging:`), dir);
+    writeFileSync(join(dir, 'policies', 'R__2_010_projects.sql'), 'SELECT 1;');
+    assert.throws(
+      () => checkEnvironments(config(`${base}environments:\n  staging:`), dir),
+      /db\/policies\/ has files \(R__2_010_projects\.sql\), but policies now go in migrations: move each into a migration \(unobase new migration <name>\), with ENABLE ROW LEVEL SECURITY, then remove the folder \(docs\/database\/database-structure\.md\)/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

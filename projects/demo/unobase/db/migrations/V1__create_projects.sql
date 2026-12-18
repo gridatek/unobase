@@ -6,3 +6,9 @@ CREATE TABLE protected.projects (
 );
 
 CREATE INDEX projects_owner_id_idx ON protected.projects (owner_id);
+
+ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY own_projects ON protected.projects
+    USING (owner_id = ub_auth.user_id())
+    WITH CHECK (owner_id = ub_auth.user_id());

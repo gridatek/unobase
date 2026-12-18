@@ -112,8 +112,9 @@ AS $$
 $$;
 ```
 
+In the migration that creates the table ([database-structure.md](../database/database-structure.md#policies-in-the-migration-of-their-table)):
+
 ```sql
--- unobase/db/policies/R__2_010_projects.sql
 ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY own_projects ON protected.projects

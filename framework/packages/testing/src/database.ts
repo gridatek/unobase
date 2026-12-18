@@ -67,7 +67,7 @@ export async function startDatabase(): Promise<Database> {
 
   /** One Flyway run, as a Compose migrate service: the framework's run, or the project's. */
   const flyway = async (db: string, step: 'framework' | 'project'): Promise<string> => {
-    const project = ['migrations', 'functions', 'policies', 'seeds/shared', `seeds/${ENVIRONMENT}`].map(
+    const project = ['migrations', 'functions', 'seeds/shared', `seeds/${ENVIRONMENT}`].map(
       (f) => `/db/${f}`,
     );
     const folders =

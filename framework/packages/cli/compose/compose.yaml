@@ -71,7 +71,7 @@ services:
     <<: *flyway
     environment:
       <<: *flyway-env
-      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/policies,filesystem:/db/seeds/shared,filesystem:/db/seeds/${UB_ENV:-local}
+      FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/seeds/shared,filesystem:/db/seeds/${UB_ENV:-local}
       FLYWAY_DEFAULT_SCHEMA: protected
       FLYWAY_SCHEMAS: protected
     depends_on:

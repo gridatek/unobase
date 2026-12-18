@@ -7,3 +7,9 @@ CREATE TABLE protected.profiles (
 COMMENT ON TABLE protected.profiles IS 'A user''s profile.';
 COMMENT ON COLUMN protected.profiles.avatar_file_id IS
     'The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none.';
+
+ALTER TABLE protected.profiles ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY own_profile ON protected.profiles
+    USING (user_id = ub_auth.user_id())
+    WITH CHECK (user_id = ub_auth.user_id());

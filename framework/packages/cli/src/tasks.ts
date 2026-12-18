@@ -208,7 +208,7 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
       ...shared,
       FLYWAY_LOCATIONS: [
         callbacks,
-        ...['migrations', 'functions', 'policies', ...seedFolders(environment)].map((f) =>
+        ...['migrations', 'functions', ...seedFolders(environment)].map((f) =>
           location(db, f),
         ),
       ].join(','),

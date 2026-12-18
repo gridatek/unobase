@@ -37,3 +37,19 @@ CREATE TYPE protected.message_row AS (
     body       text,
     created_at timestamptz
 );
+
+ALTER TABLE protected.tickets ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY own_tickets ON protected.tickets
+    USING (user_id = ub_auth.user_id())
+    WITH CHECK (user_id = ub_auth.user_id());
+CREATE POLICY tickets_agent ON protected.tickets
+    USING (ub_auth.has_role('agent'))
+    WITH CHECK (ub_auth.has_role('agent'));
+
+ALTER TABLE protected.messages ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY ticket_messages ON protected.messages FOR SELECT
+    USING (EXISTS (SELECT 1 FROM protected.tickets t WHERE t.id = ticket_id));
+CREATE POLICY write_messages ON protected.messages FOR INSERT
+    WITH CHECK (user_id = ub_auth.user_id() AND EXISTS (SELECT 1 FROM protected.tickets t WHERE t.id = ticket_id));
