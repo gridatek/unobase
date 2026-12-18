@@ -126,7 +126,7 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## How it works
 
-- **Tables:** `ub_jobs.jobs` and `ub_jobs.schedules` (framework migration `V7__create_jobs.sql`); functions in `R__1_016_jobs.sql` and `R__1_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. The `ub_jobs` schema is reserved to the application, like `ub_auth`, `ub_storage` and `ub_realtime`.
+- **Tables:** `ub_jobs.jobs` and `ub_jobs.schedules` (framework migration `V7__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. The `ub_jobs` schema is reserved to the application, like `ub_auth`, `ub_storage` and `ub_realtime`.
 - **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub_jobs.claim`, `ub_jobs.finish`, `ub_jobs.fail`, `ub_jobs.enqueue_due`, `ub_jobs.cleanup`), called by `jobs/worker.ts`.
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
 - **Waking:** `ub_jobs.enqueue` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
@@ -138,7 +138,7 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## In the demo
 
-- Creating a project enqueues three jobs (`R__1_080_project_jobs.sql`):
+- Creating a project enqueues three jobs (`R__2_080_project_jobs.sql`):
   - `summarize_project`, a **SQL handler**: fills the project's `summary`, as its owner.
   - `announce_project`, a **code handler** in both demo backends: reads the project as its owner and logs `Demo: project "<name>" created`.
   - `send_email`: an email to the owner, from `ub_email.send_to_user` ([email.md](email.md)).

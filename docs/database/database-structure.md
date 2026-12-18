@@ -32,6 +32,7 @@ projects/
 - Flyway **versioned** scripts: `V<version>__<name>.sql`
 - Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints, and each table's **row-level security**: `ENABLE ROW LEVEL SECURITY` and its policies ([below](#policies-in-the-migration-of-their-table)).
 - Each script runs **once**, in order. Once applied, it is never edited — changes go in a new script.
+- It can also hold **repeatable** files of the schema, `R__1_<order>_<name>.sql` ([naming](#naming-rule-for-repeatable-scripts)), such as a trigger's function with its trigger: re-applied when the file changes, after the versioned ones.
 - One migration per change, not one per kind of SQL: a new table comes with its policies, in the same file.
 
 ### `functions/` — business logic (repeatable)
@@ -199,7 +200,7 @@ Flyway runs **before** the app starts, never inside it: two migrate services in 
 
 Flyway runs all repeatable (`R__`) scripts from all folders **together, sorted alphabetically by name** — the folder they are in does not matter. Two problems follow:
 
-- **Order:** a seed must run after the functions it relies on.
+- **Order:** the API's functions may rely on the schema's; a seed, on both.
 - **Duplicates:** two `R__` files with the same name in different folders (e.g. `functions/R__projects.sql` and `seeds/shared/R__projects.sql`) make Flyway fail.
 
 To solve both, every repeatable script follows this pattern:
@@ -216,15 +217,17 @@ R__<group>_<order>_<name>.sql
 
 | Group | Folder | Runs |
 |---|---|---|
-| `1` | `functions/` | first |
+| `1` | `migrations/` | first: the schema's repeatable files, such as a trigger's function with its trigger |
+| `2` | `functions/` | then: the API |
 | `3` | `seeds/shared/` | after functions |
 | `4` | `seeds/<env>/` | last |
 
 Examples:
 
 ```text
-functions/R__1_010_current_user_id.sql
-functions/R__1_020_create_project.sql      (uses current_user_id → higher number)
+migrations/R__1_010_projects_triggers.sql
+functions/R__2_010_current_user_id.sql
+functions/R__2_020_create_project.sql      (uses current_user_id → higher number)
 seeds/shared/R__3_010_countries.sql
 seeds/local/R__4_010_demo_users.sql
 ```

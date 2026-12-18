@@ -73,7 +73,7 @@ export function plan(kind: FileKind, name: string, existing: string[], env = 'sh
     case 'function':
       return {
         folder: 'functions',
-        fileName: `R__1_${nextOrder(existing, 1)}_${id}.sql`,
+        fileName: `R__2_${nextOrder(existing, 2)}_${id}.sql`,
         content: `-- Exposed at POST /rpc/${id}: functions in the public schema are the API (docs/contributing/architecture.md).
 -- Runs with the caller's rights, so RLS applies; ub_auth.user_id() is the logged-in user (null when anonymous).
 CREATE OR REPLACE FUNCTION public.${id}()

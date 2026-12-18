@@ -22,16 +22,16 @@ test('migrations: one more than the highest version', () => {
 });
 
 test('repeatables: the next multiple of 10 in their group', () => {
-  assert.equal(nextOrder([], 1), '010');
-  assert.equal(nextOrder(['R__1_010_a.sql', 'R__1_025_b.sql', 'R__2_090_other_group.sql'], 1), '030');
-  assert.equal(nextOrder(['R__1_100_a.sql'], 1), '110');
-  assert.throws(() => nextOrder(['R__1_995_a.sql'], 1), /No order number left/);
+  assert.equal(nextOrder([], 2), '010');
+  assert.equal(nextOrder(['R__2_010_a.sql', 'R__2_025_b.sql', 'R__3_090_other_group.sql'], 2), '030');
+  assert.equal(nextOrder(['R__2_100_a.sql'], 2), '110');
+  assert.throws(() => nextOrder(['R__2_995_a.sql'], 2), /No order number left/);
 });
 
 test('each kind: its folder, its group and a starting content', () => {
   assert.equal(plan('migration', 'add invoices', ['V3__x.sql']).fileName, 'V4__add_invoices.sql');
-  const fn = plan('function', 'list invoices', ['R__1_020_x.sql']);
-  assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__1_030_list_invoices.sql']);
+  const fn = plan('function', 'list invoices', ['R__2_020_x.sql']);
+  assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__2_030_list_invoices.sql']);
   assert.match(fn.content, /CREATE OR REPLACE FUNCTION public\.list_invoices\(\)/);
   const shared = plan('seed', 'countries', []);
   assert.deepEqual([shared.folder, shared.fileName], ['seeds/shared', 'R__3_010_countries.sql']);

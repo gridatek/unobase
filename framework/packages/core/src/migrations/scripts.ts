@@ -8,7 +8,7 @@ export interface Script {
   kind: 'versioned' | 'repeatable';
   /** Versioned scripts only: the version as Flyway prints it (`1_1` becomes `1.1`). */
   version: string | null;
-  /** From the file name, underscores replaced by spaces (`R__1_020_hello.sql` becomes `1 020 hello`). */
+  /** From the file name, underscores replaced by spaces (`R__2_020_hello.sql` becomes `2 020 hello`). */
   description: string;
   /** Path relative to its location, as stored in the history table's `script` column. */
   script: string;

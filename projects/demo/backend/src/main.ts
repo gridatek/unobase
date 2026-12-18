@@ -37,7 +37,7 @@ const backend = await createBackend({
     jobs({
       handlers: {
         // A code handler (docs/features/jobs.md): enqueued when a project is created
-        // (db/functions/R__1_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
+        // (db/functions/R__2_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
         announce_project: async (job) => {
           const { id } = job.payload as { id: string };
           const [project] = await job.db((sql) => sql<Pick<Project, 'name'>[]>`SELECT name FROM protected.projects WHERE id = ${id}`);

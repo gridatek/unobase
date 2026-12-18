@@ -1,7 +1,7 @@
 -- Authentication in SQL (docs/auth/authentication.md): whether the current user confirmed their address, and the
 -- emails the backend sends. Their text is the framework's, unless the project defines the hook
 -- protected.auth_email(kind, link[, code]) (docs/auth/authentication.md, "Email texts").
--- Runs after R__1_019_email.sql: the emails call ub_email.send().
+-- Runs after R__2_019_email.sql: the emails call ub_email.send().
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
 -- and functions, e.g. "only verified users may publish". SECURITY DEFINER: request roles can't read ub_auth.users.
