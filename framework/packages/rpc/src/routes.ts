@@ -17,6 +17,8 @@ import type { FunctionRegistry } from './registry.ts';
  * lives"): this route then lets it answer.
  */
 export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, projectRoutes: () => RouteInfo[]): void {
+  /** The functions already said to write on GET or QUERY: each once, not at every request a crawler repeats. */
+  const warned = new Set<string>();
   app.on([...RPC_METHODS], '/rpc/:name', async (c, next) => {
     const name = c.req.param('name');
     // HEAD is answered as GET, without its body.
@@ -75,8 +77,11 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
       // 25006: a write in a read-only transaction.
       if (!reading || (e as { code?: string }).code !== '25006') throw e;
       const others = methods.filter((m) => m !== 'GET' && m !== 'QUERY');
-      // The client only sees the 405: the log says what to fix, in the function's comment.
-      console.warn(`Unobase: public.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
+      // The client only sees the 405: the log says what to fix, in the function's comment, once.
+      if (!warned.has(name)) {
+        warned.add(name);
+        console.warn(`Unobase: public.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
+      }
       return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
     }
 

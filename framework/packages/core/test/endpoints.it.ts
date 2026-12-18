@@ -392,19 +392,21 @@ describe('rpc', () => {
       fetch(`${base}/rpc/sneaky_read`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
     const rows = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.sneaky_writes`)[0]!.n;
     // PostgreSQL doesn't stop a STABLE function from calling one that writes: the transaction does. The backend's log
-    // names the function, for the builder: the client only sees the 405.
+    // names the function, for the builder: the client only sees the 405. Once: a crawler or a retrying client repeats
+    // the request, not the warning.
     const warned: string[] = [];
     const warn = console.warn;
     console.warn = (...args: unknown[]) => void warned.push(args.join(' '));
     try {
       await call('GET');
+      await call('GET');
+      await call('QUERY');
     } finally {
       console.warn = warn;
     }
-    assert.ok(
-      warned.some((w) => /public\.sneaky_read changes data, so it can't answer GET: remove get and query from its @method/.test(w)),
-      warned.join('\n'),
-    );
+    const about = warned.filter((w) => /public\.sneaky_read changes data/.test(w));
+    assert.equal(about.length, 1, warned.join('\n'));
+    assert.match(about[0]!, /public\.sneaky_read changes data, so it can't answer GET: remove get and query from its @method/);
     for (const method of ['GET', 'QUERY']) {
       const refused = await call(method);
       assert.equal(refused.status, 405, method);
