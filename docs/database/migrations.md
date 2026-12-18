@@ -72,7 +72,7 @@ migrate:
 |---|---|---|
 | **Flyway** | The `flyway/flyway` image, in the migrate services above | Its command line: the open-source release of the image's version, with its own Java runtime |
 | **Needs** | Docker | Nothing: `unobase migrate` downloads it the first time (about 360 MB), checks its sha256, and keeps it once for this machine, every project's, in the user's cache folder (Windows: `%LOCALAPPDATA%\unobase\flyway`, macOS: `~/Library/Caches/unobase/flyway`, else `~/.cache/unobase/flyway`) |
-| **Database** | The one of the environment `UB_ENV` names: locally the migrate services above; another, the image run with the same settings as the command line's (`docker run`), the SQL folders mounted read-only | The one of the environment `UB_ENV` names, `local` by default |
+| **Database** | The one of the environment `UB_ENV` names: locally the migrate services above; another, the image run with the same settings as the command line's (`docker run`), the SQL folders mounted read-only; on Linux on the machine's network (a `db.host` of `localhost`: PostgreSQL on the same machine, an SSH tunnel), with Docker Desktop (Windows, macOS) on its own, where the machine is `host.docker.internal` | The one of the environment `UB_ENV` names, `local` by default |
 | **Where** | Any system with Docker (the image is amd64 and arm64) | Windows (x64, and Arm through its x64 emulation), macOS (Intel, Apple), Linux x64 (glibc or musl/Alpine); not Linux on arm64 (Flyway publishes no archive): `docker` there, production too |
 
 - **The same two runs** either way: the same locations, schemas, history tables and placeholders ([below](#flyway-configuration)), passed to the command line as `FLYWAY_*` environment variables (the password is not on the command line).

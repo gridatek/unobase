@@ -271,26 +271,36 @@ export function seedFolders(environment: string): string[] {
 }
 
 /**
+ * `docker run`'s arguments for one Flyway run in its image: the folders read-only, the settings by name (their values
+ * from the environment). On Linux the machine's network, so a db.host of localhost (PostgreSQL on the same VM, an SSH
+ * tunnel) is the machine's; Docker Desktop (Windows, macOS) keeps its own, where the machine is host.docker.internal.
+ */
+export function imageArgs(
+  settings: Record<string, string>,
+  mounts: { framework: string; db: string },
+  platform: string = process.platform,
+): string[] {
+  return [
+    'run',
+    '--rm',
+    ...(platform === 'linux' ? ['--network', 'host'] : []),
+    '-v',
+    `${mounts.framework}:/framework:ro`,
+    '-v',
+    `${mounts.db}:/db:ro`,
+    ...Object.keys(settings).flatMap((name) => ['-e', name]),
+    FLYWAY_IMAGE,
+    'migrate',
+  ];
+}
+
+/**
  * One Flyway run of migrate.runner: docker outside the local environment, in its image: the settings passed by name
  * (`-e NAME`, their values from this process: no password on the command line), none of this shell's FLYWAY_*.
  */
 function runImage(settings: Record<string, string>, mounts: { framework: string; db: string }): void {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('FLYWAY_')));
-  const result = spawnSync(
-    'docker',
-    [
-      'run',
-      '--rm',
-      '-v',
-      `${mounts.framework}:/framework:ro`,
-      '-v',
-      `${mounts.db}:/db:ro`,
-      ...Object.keys(settings).flatMap((name) => ['-e', name]),
-      FLYWAY_IMAGE,
-      'migrate',
-    ],
-    { stdio: 'inherit', env: { ...env, ...settings } },
-  );
+  const result = spawnSync('docker', imageArgs(settings, mounts), { stdio: 'inherit', env: { ...env, ...settings } });
   if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
     throw new CliError('docker is not installed, or not on the PATH (migrate.runner: docker)');
   }

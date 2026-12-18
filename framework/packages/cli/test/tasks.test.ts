@@ -11,7 +11,16 @@ import { checkProjectFile } from '@unobase/core/settings';
 import { type Config, parseProjectText } from '../src/config.ts';
 import type { Project } from '../src/project.ts';
 import { CliError } from '../src/project.ts';
-import { composeCommand, configReport, flywayRuns, FRAMEWORK_COMPOSE, migrate, type MigrateSteps, typesCommand } from '../src/tasks.ts';
+import {
+  composeCommand,
+  configReport,
+  flywayRuns,
+  FRAMEWORK_COMPOSE,
+  imageArgs,
+  migrate,
+  type MigrateSteps,
+  typesCommand,
+} from '../src/tasks.ts';
 
 const ENV = {
   'db.host': 'localhost',
@@ -158,6 +167,17 @@ test("migrate: TLS as db.ssl says, the backend's: verify-full checks the server'
     url('verify-full'),
     'jdbc:postgresql://localhost:10302/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory',
   );
+});
+
+test("docker run's arguments: the folders read-only, the settings by name; on Linux the machine's network (localhost, a tunnel)", () => {
+  const settings = { FLYWAY_URL: 'jdbc:postgresql://localhost:5432/shop', FLYWAY_PASSWORD: 'secret' };
+  const mounts = { framework: '/fw/sql', db: '/p/unobase/db' };
+  const common = ['-v', '/fw/sql:/framework:ro', '-v', '/p/unobase/db:/db:ro', '-e', 'FLYWAY_URL', '-e', 'FLYWAY_PASSWORD', 'flyway/flyway:13.13.0-alpine', 'migrate'];
+  assert.deepEqual(imageArgs(settings, mounts, 'linux'), ['run', '--rm', '--network', 'host', ...common]);
+  // Docker Desktop (Windows, macOS): its own network; the machine is host.docker.internal there.
+  assert.deepEqual(imageArgs(settings, mounts, 'win32'), ['run', '--rm', ...common]);
+  assert.deepEqual(imageArgs(settings, mounts, 'darwin'), ['run', '--rm', ...common]);
+  assert.ok(!imageArgs(settings, mounts, 'linux').includes('secret'), 'no value on the command line');
 });
 
 /** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
