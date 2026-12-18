@@ -27,11 +27,12 @@ projects/
 
 ## Folders
 
-### `migrations/` — table structure (versioned)
+### `migrations/` — the schema (versioned, and repeatable if you choose)
 
 - Flyway **versioned** scripts: `V<version>__<name>.sql`
 - Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints, and each table's **row-level security**: `ENABLE ROW LEVEL SECURITY` and its policies ([below](#policies-in-the-migration-of-their-table)).
 - Each script runs **once**, in order. Once applied, it is never edited — changes go in a new script.
+- One migration per change, not one per kind of SQL: a new table comes with its policies, in the same file.
 - It can also hold **repeatable** files, `R__1_<order>_<name>.sql` ([naming](#naming-rule-for-repeatable-scripts)): re-applied when the file changes, after the versioned ones.
 
 #### Organizing `migrations/`: your choice
@@ -46,7 +47,6 @@ What each kind of file means, to choose:
 | **A change** | A new file | An edit of the same file, which stays the current version |
 | **Order** | Can use anything an earlier `V__` created | A `V__` can't use what it creates on a new database (a policy or a trigger calling its function): the `V__` runs first |
 | **Triggers, policies** | Created or dropped once, explicitly | Recreated each time the file changes, a comment included, which locks the table; renamed, the old one stays unless the file drops it |
-- One migration per change, not one per kind of SQL: a new table comes with its policies, in the same file.
 
 ### `functions/` — business logic (repeatable)
 
