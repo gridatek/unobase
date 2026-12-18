@@ -330,3 +330,75 @@ test("a function's methods (@method): typed from its main operation; GET's argum
   assert.match(out, /  search_it: \{ args: \{ q: string \}; returns: number \};/);
   assert.doesNotMatch(out, /read_tags\.post|search_it\.post/);
 });
+
+test('a PostgreSQL enum: a named type, written once, used by the rows and the functions', () => {
+  const statusRef = { $ref: '#/components/schemas/protected.order_status' };
+  const doc = {
+    paths: {
+      '/rpc/set_status': {
+        post: {
+          operationId: 'set_status',
+          tags: ['functions'],
+          requestBody: { content: { 'application/json': { schema: { properties: { status: statusRef }, required: ['status'] } } } },
+          responses: { '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/protected.orders' } } } } },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        'protected.order_status': { type: 'string', enum: ['pending', 'done'], description: "An order's status." },
+        'protected.orders': { type: 'object', properties: { status: statusRef }, required: ['status'] },
+      },
+    },
+  } as unknown as ApiDocument;
+  const out = generateApiTypes(doc, { name: 'AppFunctions', command: 'x' });
+  assert.match(out, /\/\*\* An order's status\. \*\/\nexport type OrderStatus = 'pending' \| 'done';/);
+  assert.match(out, /export interface Order \{\n  status: OrderStatus;\n\}/);
+  assert.match(out, /  set_status: \{ args: \{ status: OrderStatus \}; returns: Order \};/);
+  assert.doesNotMatch(out, /interface OrderStatus/);
+});
+
+test("enum names: as written (not singular); one taken by a table gets its schema in front; two types that still clash stop the generator", () => {
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+  const fn = (name: string, returns: object) => ({
+    [`/rpc/${name}`]: {
+      post: { operationId: name, tags: ['functions'], responses: { '200': { content: { 'application/json': { schema: returns } } } } },
+    },
+  });
+  const doc = (schemas: Record<string, object>, ...paths: Record<string, object>[]) =>
+    ({ paths: Object.assign({}, ...paths), components: { schemas } }) as unknown as ApiDocument;
+  const out = generateApiTypes(
+    doc(
+      {
+        'protected.role': { type: 'string', enum: ['admin', 'staff'] },
+        'protected.roles': { type: 'object', properties: { role: ref('protected.role') }, required: ['role'] },
+        'protected.analysis': { type: 'string', enum: ['quick', 'deep'] },
+        'protected.nothing': { type: 'string', enum: [] },
+      },
+      fn('my_roles', ref('protected.roles')),
+      fn('analysis_kind', ref('protected.analysis')),
+      fn('nothing', ref('protected.nothing')),
+    ),
+    { name: 'Fns', command: 'x' },
+  );
+  // The table keeps Role; the enum role, the same short name, takes its schema in front.
+  assert.match(out, /export type ProtectedRole = 'admin' \| 'staff';/);
+  assert.match(out, /export interface Role \{\n  role: ProtectedRole;\n\}/);
+  // Not made singular: analysis stays Analysis.
+  assert.match(out, /export type Analysis = 'quick' \| 'deep';/);
+  // No values: nothing can be one.
+  assert.match(out, /export type Nothing = never;/);
+  // Two tables that still clash (the same name in one schema): a clear error, not a file that doesn't compile.
+  assert.throws(
+    () =>
+      generateApiTypes(
+        doc(
+          { 'protected.thing': { type: 'object', properties: {} }, 'protected.things': { type: 'object', properties: {} } },
+          fn('one', ref('protected.thing')),
+          fn('two', ref('protected.things')),
+        ),
+        { name: 'Fns', command: 'x' },
+      ),
+    /protected\.thing and protected\.things have the same TypeScript name, ProtectedThing: rename one/,
+  );
+});

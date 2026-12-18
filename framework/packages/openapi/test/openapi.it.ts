@@ -59,6 +59,13 @@ before(async () => {
     COMMENT ON FUNCTION public.change_it(integer) IS E'@method put, delete';
     CREATE FUNCTION public.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
     COMMENT ON FUNCTION public.search_it(jsonb) IS E'@method query, post';`);
+  // An enum: one named schema, referred to by the arguments and results that use it.
+  await db.owner.unsafe(`
+    CREATE TYPE protected.spec_mood AS ENUM ('happy', 'sad');
+    COMMENT ON TYPE protected.spec_mood IS E'How it feels.\\n@not-null';
+    CREATE FUNCTION public.mood_of(m protected.spec_mood) RETURNS protected.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
+    CREATE TYPE protected.spec_nothing AS ENUM ();
+    CREATE FUNCTION public.nothing_of() RETURNS protected.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::protected.spec_nothing $$;`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -113,7 +120,9 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/rpc/hello',
     '/rpc/hinted',
     '/rpc/list_my_projects',
+    '/rpc/mood_of',
     '/rpc/my_profile',
+    '/rpc/nothing_of',
     '/rpc/numbered',
     '/rpc/numbers',
     '/rpc/read_tags',
@@ -230,6 +239,21 @@ test("methods (@method): an operation for each, the first the function's operati
   assert.ok(search.query.requestBody, 'QUERY takes its arguments from its body');
 });
 
+test('an enum: a named schema, with its values in order and its comment, referred to where it is used', async () => {
+  const doc = await document();
+  assert.deepEqual(doc.components.schemas['protected.spec_mood'], {
+    type: 'string',
+    enum: ['happy', 'sad'],
+    description: 'How it feels.',
+  });
+  const ref = { $ref: '#/components/schemas/protected.spec_mood' };
+  const op = doc.paths['/rpc/mood_of'].post;
+  assert.deepEqual(op.requestBody.content['application/json'].schema.properties.m, ref);
+  assert.deepEqual(op.responses['200'].content['application/json'].schema, { anyOf: [ref, { type: 'null' }] });
+  // Its description without the hint lines, as a table's; no values: an empty enum, nothing matches.
+  assert.deepEqual(doc.components.schemas['protected.spec_nothing'], { type: 'string', enum: [] });
+});
+
 test('arguments: types, defaults and comments from PostgreSQL', async () => {
   const doc = await document();
 
@@ -330,6 +354,7 @@ test('the generated schemas are valid and match what the functions return', asyn
     ['hinted', {}],
     ['tagged', {}],
     ['settings', {}],
+    ['mood_of', { m: 'sad' }],
   ] as const) {
     const check = resultSchema(name);
     const value = await call(name, args);
