@@ -30,7 +30,7 @@ projects/
 ### `migrations/` — the schema (versioned, and repeatable if you choose)
 
 - Flyway **versioned** scripts: `V<version>__<name>.sql`
-- Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints, and each table's **row-level security**: `ENABLE ROW LEVEL SECURITY` and its policies ([below](#policies-in-the-migration-of-their-table)).
+- Contains table DDL: `CREATE TABLE`, `ALTER TABLE`, indexes, constraints, and each table's **row-level security**: `ENABLE ROW LEVEL SECURITY` and its policies ([below](#policies-your-choice-and-the-recommended-way)).
 - Each script runs **once**, in order. Once applied, it is never edited — changes go in a new script.
 - One migration per change, not one per kind of SQL: a new table comes with its policies, in the same file.
 - It can also hold **repeatable** files, `R__1_<order>_<name>.sql` ([naming](#naming-rule-for-repeatable-scripts)): re-applied when the file changes, after the versioned ones.
@@ -76,9 +76,11 @@ DROP FUNCTION IF EXISTS public.hello(text);
 - **Deleting the file doesn't block anything:** Flyway ignores a repeatable file deleted since it ran (`repeatable:missing`), and so does the backend's startup check. Without that, every database that ran it, local, staging and production, would refuse to migrate.
 - Renaming a function, or changing its arguments, is the same: `DROP FUNCTION IF EXISTS` the old one in a migration, the file creates the new one.
 
-### Policies: in the migration of their table
+### Policies: your choice, and the recommended way
 
-Row-level security is written in migrations, with the table it protects. A migration runs in one transaction: the table appears with its policies, or not at all, never without them.
+Policies go in `migrations/`, in a versioned or a repeatable file, as you choose ([organizing `migrations/`](#organizing-migrations-your-choice)). There is no `policies/` folder: one with files in it is refused.
+
+**Recommended: in the versioned migration of their table.** A migration runs in one transaction: the table appears with its policies, or not at all, never without them; each change is written once, in order; and the table is locked only when a policy really changes.
 
 ```sql
 CREATE TABLE protected.projects (
@@ -96,11 +98,18 @@ CREATE POLICY own_projects ON protected.projects
 
 - **Changing a policy** is a new migration: `DROP POLICY`, then `CREATE POLICY` (PostgreSQL has no `CREATE OR REPLACE POLICY`). **Renaming** one is the same: the old name is dropped there, explicitly. A policy left behind would still grant what it granted: permissive policies add up (OR).
 - **Changing a column a policy uses** (its type, or dropping it): PostgreSQL refuses while the policy uses it. The migration drops the policy, changes the column, then creates the policy again, in that order. Never `DROP COLUMN … CASCADE`: it silently removes the policy.
-- **A policy that calls the project's own function** (`protected.is_member(team_id)`): the function must exist when the policy is created, but `functions/` runs after the migrations. Create it in the same migration, before the policy; it can stay in `functions/` as well, whose file then keeps its body current (same arguments). The framework's functions (`ub_auth.user_id()`, `ub_auth.has_role()`) always exist: its SQL runs first.
+
+**Or in a repeatable file** (`R__1_`), for instance one per table, `DROP POLICY IF EXISTS` then `CREATE POLICY`: the file always shows the table's current policies. What it costs:
+
+- **A lock at each change of the file**, a comment or a space included: every policy in it is recreated.
+- **A renamed policy stays**, still granting, unless the file drops the old name too.
+- **It runs after every versioned file:** a migration that changes a column its policies use must drop them first, and they come back only if the file changed in the same release. On a new database the table exists without its policies until the file runs, in the same `unobase migrate`.
+
+**Either way:**
+
+- **A policy that calls a helper function** (`protected.is_member(team_id)`): the function must exist when the policy is created. It is the schema's, not the API's: create it in a migration before the policy (the same `V__`, or the repeatable file that creates the policy). The framework's functions (`ub_auth.user_id()`, `ub_auth.has_role()`) always exist: its SQL runs first.
 - **A lock:** creating or dropping a policy locks its table, reads included, until the migration ends. It is brief, but it waits for the queries running on the table, and the queries that arrive meanwhile wait behind it: change policies when no long query runs.
 - **Seeing a table's current policies:** in the database, `\d protected.projects` in psql or `SELECT * FROM pg_policies`, or in the [admin](../features/admin.md).
-
-Why not a repeatable file per table, re-applied when it changes (`DROP POLICY IF EXISTS` + `CREATE POLICY`): it locks the table at every change of the file (a comment, a space), leaves a renamed policy's old name in place, granting, and runs after every migration, so a migration can't change a column its policies use (PostgreSQL refuses), and a `CASCADE` loses the policy for good when the file didn't change. A `policies/` folder with files in it is refused.
 
 ### `seeds/` — development and test data (repeatable, never in production)
 
@@ -125,7 +134,7 @@ Why not a repeatable file per table, re-applied when it changes (`DROP POLICY IF
 
 > **Only functions in `public` are exposed. No other schema ever is.**
 
-`protected` is the project's own: never exposed, but used by the framework, which calls the project's hooks there. The name says nothing about row-level security: a table there has policies only if the project writes them ([in its migrations](#policies-in-the-migration-of-their-table)).
+`protected` is the project's own: never exposed, but used by the framework, which calls the project's hooks there. The name says nothing about row-level security: a table there has policies only if the project writes them ([in its migrations](#policies-your-choice-and-the-recommended-way)).
 
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|

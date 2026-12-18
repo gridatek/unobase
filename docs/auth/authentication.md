@@ -112,7 +112,7 @@ AS $$
 $$;
 ```
 
-In the migration that creates the table ([database-structure.md](../database/database-structure.md#policies-in-the-migration-of-their-table)):
+In the migration that creates the table ([database-structure.md](../database/database-structure.md#policies-your-choice-and-the-recommended-way)):
 
 ```sql
 ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
