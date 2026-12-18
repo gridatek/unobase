@@ -183,7 +183,7 @@ test("docker run's arguments: the folders read-only, the settings by name; on Li
 });
 
 /** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
-function migrating(runner: string | undefined, written: Config['settings'] = {}) {
+function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = []) {
   const done: string[] = [];
   const project: Project = {
     dir: join('/p', 'shop'),
@@ -206,6 +206,11 @@ function migrating(runner: string | undefined, written: Config['settings'] = {})
         `image migrate ${settings['FLYWAY_DEFAULT_SCHEMA']} ${settings['FLYWAY_URL']} ${settings['FLYWAY_LOCATIONS']} ${slash(mounts.framework)} ${slash(mounts.db)}`,
       ),
     frameworkSql: () => '/fw/sql',
+    orphans: async (settings, _project, environment) => {
+      if (orphans.length > 0) done.push(`orphans ${environment} ${settings['db.host']}:${settings['db.port']}/${settings['db.name']}`);
+      return orphans;
+    },
+    warn: (line) => void done.push(`warn ${line}`),
   };
   return { done, project, run: () => migrate(project, ['migrate-framework', 'migrate', 'postgres'], steps) };
 }
@@ -534,4 +539,17 @@ test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the 
   const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
   assert.match(compose, /^  FLYWAY_IGNORE_MIGRATION_PATTERNS: "\*:future,repeatable:missing"$/m);
   assert.match(testing, /FLYWAY_IGNORE_MIGRATION_PATTERNS: '\*:future,repeatable:missing'/);
+});
+
+test('migrate, then a warning for each function no SQL file creates anymore (its file deleted, never dropped)', async () => {
+  for (const runner of ['download', 'docker']) {
+    const m = migrating(runner, {}, ['protected.old_helper', 'public.hello']);
+    await m.run();
+    const drop = 'drop it in a migration (docs/database/database-structure.md#removing-a-function)';
+    assert.deepEqual(m.done.slice(-3), [
+      'orphans local localhost:10302/shop',
+      `warn protected.old_helper: no SQL file creates this function anymore, still in the database: ${drop}`,
+      `warn public.hello: no SQL file creates this function anymore, still exposed at /rpc: ${drop}`,
+    ], runner);
+  }
 });

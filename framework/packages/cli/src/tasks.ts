@@ -120,6 +120,9 @@ export interface MigrateSteps {
   /** One Flyway run in its image (`docker run`), the framework's SQL and the project's db/ mounted. */
   image: (settings: Record<string, string>, mounts: { framework: string; db: string }) => void;
   frameworkSql: () => string;
+  /** The functions no SQL file creates anymore, in the migrated database (`schema.name`). */
+  orphans: (settings: Record<string, string>, project: Project, environment: string) => Promise<string[]>;
+  warn: (line: string) => void;
 }
 
 const STEPS: MigrateSteps = {
@@ -131,6 +134,8 @@ const STEPS: MigrateSteps = {
     }),
   flyway: runFlyway,
   image: runImage,
+  orphans: orphanFunctions,
+  warn: (line) => console.error(`unobase: warning: ${line}`),
   frameworkSql: () => frameworkSql(),
 };
 
@@ -149,20 +154,57 @@ export async function migrate(project: Project, all = services(project), steps: 
       `migrate.runner is not set for ${environment}: docker or download, how unobase migrate runs Flyway, in ${place} (docs/database/migrations.md)`,
     );
   }
-  if (runner === 'docker') {
-    if (environment === 'local') {
-      for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
-      return;
-    }
+  if (runner === 'docker' && environment === 'local') {
+    for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
+  } else if (runner === 'docker') {
     // The folders as the container sees them, mounted read-only.
     const mounts = { framework: steps.frameworkSql(), db: project.db };
     for (const run of flywayRuns(project, '/framework', '/db')) steps.image(run, mounts);
-    return;
+  } else if (runner === 'download') {
+    const runs = flywayRuns(project, steps.frameworkSql());
+    const executable = await steps.install();
+    for (const run of runs) steps.flyway(executable, run, project.dir);
+  } else {
+    throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
   }
-  if (runner !== 'download') throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
-  const runs = flywayRuns(project, steps.frameworkSql());
-  const executable = await steps.install();
-  for (const run of runs) steps.flyway(executable, run, project.dir);
+  // A function whose file was deleted stays in the database until a migration drops it: exposed, if in public.
+  for (const name of await steps.orphans(settings, project, environment)) {
+    const where = name.startsWith('public.') ? 'still exposed at /rpc' : 'still in the database';
+    steps.warn(
+      `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (docs/database/database-structure.md#removing-a-function)`,
+    );
+  }
+}
+
+/**
+ * The functions no SQL file creates anymore, read with the migration account after Flyway's runs (@unobase/core's
+ * functionsWithoutFile). Loaded only here. A failed check warns: the migration itself succeeded.
+ */
+async function orphanFunctions(settings: Record<string, string>, project: Project, environment: string): Promise<string[]> {
+  const [{ functionsWithoutFile }, { default: postgres }] = await Promise.all([
+    import('@unobase/core/internal'),
+    import('postgres'),
+  ]);
+  const ssl = settings['db.ssl'];
+  const sql = postgres({
+    host: settings['db.host'],
+    port: Number(settings['db.port']),
+    database: settings['db.name'],
+    username: settings['db.migration-user'],
+    password: settings['db.migration-password'],
+    max: 1,
+    onnotice: () => {},
+    ...(ssl === 'disable' ? {} : { ssl: ssl === 'verify-full' ? ('verify-full' as const) : ('require' as const) }),
+  });
+  try {
+    // Names only (text): the backend's value types, which core's Sql carries, don't matter here.
+    return await functionsWithoutFile(sql as unknown as Parameters<typeof functionsWithoutFile>[0], project.db, environment, frameworkSql());
+  } catch (e) {
+    console.error(`unobase: warning: the functions no SQL file creates were not checked: ${(e as Error).message}`);
+    return [];
+  } finally {
+    await sql.end();
+  }
 }
 
 /**

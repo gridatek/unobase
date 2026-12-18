@@ -71,6 +71,7 @@ export {
   DEFAULT_SCHEMA,
   FRAMEWORK_HISTORY_TABLE,
   FRAMEWORK_SQL,
+  functionsWithoutFile,
   verifyDatabase,
 } from './migrations/check.ts';
 export { flywayChecksum } from './migrations/checksum.ts';

@@ -52,7 +52,13 @@ DROP FUNCTION IF EXISTS public.hello(text);
 - **`IF EXISTS`:** a new database never had it (its file is gone, and migrations run before the files).
 - **The argument types, exactly:** `hello(name text DEFAULT 'world')` is `hello(text)`. With other types, the statement names another function, and `IF EXISTS` hides the mistake: nothing is dropped, without an error. Check with `\df public.hello` in psql.
 
-- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`.
+- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`. `unobase migrate` warns about each function in `public` or `protected` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
+
+  ```text
+  unobase: warning: public.hello: no SQL file creates this function anymore, still exposed at /rpc: drop it in a migration (…)
+  ```
+
+  It compares names, not arguments: an old overload left behind (`hello()` after `hello(text)`) isn't caught.
 - **Deleting the file doesn't block anything:** Flyway ignores a repeatable file deleted since it ran (`repeatable:missing`), and so does the backend's startup check. Without that, every database that ran it, local, staging and production, would refuse to migrate.
 - Renaming a function, or changing its arguments, is the same: `DROP FUNCTION IF EXISTS` the old one in a migration, the file creates the new one.
 
