@@ -189,6 +189,8 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
     FLYWAY_USER: get('db.migration-user'),
     FLYWAY_PASSWORD: get('db.migration-password'),
     FLYWAY_CREATE_SCHEMAS: 'true',
+    // A deleted function or seed file (repeatable) doesn't stop a database that ran it (docs/database/database-structure.md).
+    FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing',
     FLYWAY_PLACEHOLDERS_APP_USER: get('db.app-user'),
     FLYWAY_PLACEHOLDERS_APP_PASSWORD: get('db.app-password'),
     REDGATE_DISABLE_TELEMETRY: 'true',

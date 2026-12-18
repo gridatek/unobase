@@ -53,6 +53,8 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
     FLYWAY_USER: 'shop_owner',
     FLYWAY_PASSWORD: 'owner-secret',
     FLYWAY_CREATE_SCHEMAS: 'true',
+    // A deleted function or seed file (repeatable) doesn't stop a database that ran it; a versioned one still does.
+    FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing',
     FLYWAY_PLACEHOLDERS_APP_USER: 'shop_app',
     FLYWAY_PLACEHOLDERS_APP_PASSWORD: 'app-secret',
     REDGATE_DISABLE_TELEMETRY: 'true',
@@ -525,4 +527,11 @@ test('no policies/ folder: policies are in migrations, everywhere Flyway runs (C
   assert.ok(compose.includes('filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/seeds/shared'));
   assert.ok(!compose.includes('policies'), 'compose.yaml');
   assert.ok(!testing.includes("'policies'"), '@unobase/testing');
+});
+
+test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the tests), like the CLI', () => {
+  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
+  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
+  assert.match(compose, /^  FLYWAY_IGNORE_MIGRATION_PATTERNS: "\*:future,repeatable:missing"$/m);
+  assert.match(testing, /FLYWAY_IGNORE_MIGRATION_PATTERNS: '\*:future,repeatable:missing'/);
 });

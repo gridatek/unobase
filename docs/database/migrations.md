@@ -106,6 +106,7 @@ The same settings in every environment:
 | Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `unobase/db/migrations`, `unobase/db/functions`, `unobase/db/seeds/shared`, `unobase/db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `ub_flyway` (created if missing) | `protected` (created if missing) |
 | History table | `ub_flyway.schema_history` | `protected.flyway_schema_history` |
+| Ignored | `*:future,repeatable:missing`: a migration applied by a newer release (a rolling deploy), and a repeatable file deleted since it ran ([removing a function](database-structure.md#removing-a-function)) | The same |
 
 Both runs: placeholders `app_user` and `app_password` only (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks, so SQL files must not contain `${…}`; and the migration account, owner of the tables (`db.migration-user` / `db.migration-password`).
 

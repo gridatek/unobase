@@ -45,8 +45,9 @@ export class DatabaseNotUpToDateError extends Error {
  * read-only, that the database matches the framework's SQL (the one this server comes with) and the project's `db/`
  * folder, each against its own history table.
  *
- * Fails when a migration is pending or failed, when a repeatable script (function, policy, seed) changed since it
- * was applied, when an applied versioned script was edited or is missing, or when a table exists in `public`.
+ * Fails when a migration is pending or failed, when a repeatable script (function, seed) changed since it was
+ * applied, when an applied versioned script was edited or is missing, or when a table exists in `public`. A deleted
+ * repeatable script is not a problem, as for Flyway.
  *
  * @param sql a connection pool using the application's account
  * @param frameworkSql the framework's SQL folder (callbacks, migrations, functions); tests change it
@@ -168,9 +169,9 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
       lastRun.set(row.description, row);
     }
   }
-  const repeatables = new Set<string>();
+  // A repeatable deleted locally is not a problem, as for Flyway (repeatable:missing): its object stays in the database
+  // until a migration drops it (docs/database/database-structure.md).
   for (const script of scripts.filter((s) => s.kind === 'repeatable')) {
-    repeatables.add(script.description);
     const row = lastRun.get(script.description);
     if (!row) {
       problems.push(`${script.script}: pending (not applied yet)`);
@@ -178,11 +179,5 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
       problems.push(`${script.script}: changed since it was applied`);
     }
   }
-  for (const [description, row] of lastRun) {
-    if (!repeatables.has(description)) {
-      problems.push(`${row.script}: applied to the database but not found locally`);
-    }
-  }
-
   return problems;
 }

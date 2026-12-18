@@ -33,6 +33,8 @@ x-flyway-env: &flyway-env
   FLYWAY_USER: ${UB_DB_MIGRATION_USER}
   FLYWAY_PASSWORD: ${UB_DB_MIGRATION_PASSWORD}
   FLYWAY_CREATE_SCHEMAS: "true"
+  # A deleted function or seed file (repeatable) doesn't stop a database that ran it (docs/database/database-structure.md).
+  FLYWAY_IGNORE_MIGRATION_PATTERNS: "*:future,repeatable:missing"
   FLYWAY_PLACEHOLDERS_APP_USER: ${UB_DB_APP_USER}
   FLYWAY_PLACEHOLDERS_APP_PASSWORD: ${UB_DB_APP_PASSWORD}
   REDGATE_DISABLE_TELEMETRY: "true"
