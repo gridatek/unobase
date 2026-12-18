@@ -79,6 +79,18 @@ function read(value: unknown, shape: ValueShape | undefined): unknown {
   }
 }
 
+/**
+ * Temporal, before reading a date: a browser without it (Safari before 27.3) gets an error that says what to do,
+ * not `Temporal is not defined`.
+ */
+function needTemporal(): void {
+  if (typeof Temporal === 'undefined') {
+    throw new Error(
+      "Unobase client: this browser has no Temporal, which the client reads dates as: load a polyfill first, e.g. import 'temporal-polyfill/global' at the top of main.ts (docs/get-started/client.md)",
+    );
+  }
+}
+
 /** A bigint as a number, or an error past 2^53: never a wrong number. */
 function safeNumber(text: string): number {
   const n = Number(text);
@@ -93,6 +105,7 @@ function safeNumber(text: string): number {
  * Infinity has no Temporal value.
  */
 function temporal<T>(text: string, from: (iso: string) => T): T {
+  needTemporal();
   if (text === 'infinity' || text === '-infinity') {
     throw new RangeError(`${text}: no Temporal value is infinite. Use NULL, or cast it to text in SQL`);
   }
@@ -106,6 +119,7 @@ function temporal<T>(text: string, from: (iso: string) => T): T {
 
 /** An interval: PostgreSQL signs each part (`P-1DT-2H`), Temporal the whole (`-P1DT2H`); mixed signs none holds. */
 function duration(text: string): Temporal.Duration {
+  needTemporal();
   const parts = text.match(/-?\d+(?:\.\d+)?[YMWDHS]/g) ?? [];
   const negative = parts.filter((part) => part.startsWith('-')).length;
   if (negative === 0) return Temporal.Duration.from(text);

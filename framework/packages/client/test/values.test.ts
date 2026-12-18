@@ -105,3 +105,23 @@ test("Temporal values sent: their text as PostgreSQL reads it, as core's pool se
   assert.equal(writeValue(Temporal.Duration.from('-PT2H')), 'PT-2H', 'a query string argument too');
   assert.equal(writeValue('x'), 'x');
 });
+
+test('a browser without Temporal: a date fails saying to load a polyfill; bigint and numeric need none', () => {
+  const saved = globalThis.Temporal;
+  delete (globalThis as { Temporal?: unknown }).Temporal;
+  try {
+    for (const shape of ['instant', 'dateTime', 'date', 'time', 'duration'] as const) {
+      assert.throws(
+        () => readJson(JSON.stringify({ at: '2026-12-18' }), { at: shape }),
+        (error: Error) =>
+          !(error instanceof ReferenceError) && /no Temporal/.test(error.message) && /polyfill/.test(error.message) &&
+          /docs\/get-started\/client\.md/.test(error.message),
+        shape,
+      );
+    }
+    assert.deepEqual(readJson('{"n":42,"d":0.1}', { n: 'bigint', d: 'decimal' }), { n: 42, d: '0.1' });
+    assert.equal(writeValue('x'), 'x');
+  } finally {
+    globalThis.Temporal = saved;
+  }
+});

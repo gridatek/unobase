@@ -131,7 +131,7 @@ import 'temporal-polyfill/global';
 import { bootstrapApplication } from '@angular/platform-browser';
 ```
 
-Without one, a result holding a date throws `ReferenceError: Temporal is not defined` there. CI runs the demo's browser tests in WebKit too, and one test without Temporal, with the polyfill.
+Without one, reading a result that holds a date fails there, saying so: `Unobase client: this browser has no Temporal… load a polyfill first`. `bigint` and `numeric` need none. CI runs the demo's browser tests in WebKit too, and one test without Temporal, with the polyfill.
 
 ## Typed custom endpoints
 
