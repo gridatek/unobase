@@ -6,14 +6,31 @@
   "tags": ["scope:website", "type:e2e"],
   "implicitDependencies": ["website"],
   "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "website/e2e"
+      }
+    },
     "e2e": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": ["node website/tools/pages.ts", "playwright test -c website/e2e/playwright.config.ts"],
+        "commands": [
+          "node website/tools/pages.ts",
+          "playwright test -c website/e2e/playwright.config.ts"
+        ],
         "parallel": false,
         "cwd": "{workspaceRoot}"
       },
-      "dependsOn": [{ "projects": ["website"], "target": "build" }]
+      "dependsOn": [
+        {
+          "projects": ["website"],
+          "target": "build"
+        }
+      ]
     }
   }
 }

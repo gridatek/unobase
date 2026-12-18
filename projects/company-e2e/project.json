@@ -6,6 +6,15 @@
   "tags": ["project:company", "type:e2e"],
   "implicitDependencies": ["accounts-frontend", "accounts-backend", "shop-frontend", "shop-backend"],
   "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/company-e2e"
+      }
+    },
     "e2e": {
       "executor": "nx:run-commands",
       "options": {

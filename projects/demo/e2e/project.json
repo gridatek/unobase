@@ -6,6 +6,22 @@
   "tags": ["project:demo", "type:e2e"],
   "implicitDependencies": ["demo-frontend", "demo-backend"],
   "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "dependsOn": [
+        "^typecheck",
+        {
+          "projects": ["client"],
+          "target": "build"
+        }
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/demo/e2e"
+      }
+    },
     "e2e": {
       "executor": "nx:run-commands",
       "options": {
