@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 
-import type { Db } from '@unobase/core';
+import type { Db, Sql } from '@unobase/core';
 import type { Router } from '@unobase/core/internal';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
 import { loadProjectSpec, mergeProjectSpec } from './project.ts';
+import type { ApiDocument } from './types.ts';
 
 /** This package's spec/ folder (docs/database/openapi.md), next to src/ (and dist/ in the npm package). */
 const SPEC_DIR = new URL('../spec/', import.meta.url);
@@ -40,7 +41,7 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, backe
       .sort((x, y) => x.name.localeCompare(y.name))
       .map((fn) => [fn.name, (fn.methods ?? ['POST']).map((m) => m.toLowerCase())]),
   );
-  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(exposed)])) as unknown as [
+  const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(exposed), false])) as unknown as [
     { document: string },
   ];
   const generated = JSON.parse(row.document) as { paths: Record<string, unknown>; schemas: Record<string, unknown> };
@@ -58,4 +59,14 @@ export async function openApiDocument(db: Db, functions: FunctionRegistry, backe
 export function openApiRoutes(app: Router, db: Db, functions: FunctionRegistry, backendSpec: string): void {
   app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, backendSpec)));
   app.get('/docs', (c) => c.html(specFile('swagger-ui.html')));
+}
+
+/**
+ * The project's types for its backend (`unobase db-types`, docs/get-started/backend.md): every table, view, composite
+ * type and enum of its schemas, as the spec describes them (openapi-functions.sql, with no function), not the framework's.
+ */
+export async function databaseTypes(sql: Sql): Promise<ApiDocument> {
+  const [row] = (await sql.unsafe(specFile('openapi-functions.sql'), ['{}', true])) as unknown as [{ document: string }];
+  const generated = JSON.parse(row.document) as { schemas: Record<string, unknown> };
+  return { paths: {}, components: { schemas: generated.schemas } } as ApiDocument;
 }

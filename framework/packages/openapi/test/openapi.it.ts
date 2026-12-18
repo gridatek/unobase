@@ -15,6 +15,8 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { CODE_KEYS } from '@unobase/core/settings';
+import { databaseTypes } from '../src/routes.ts';
+import { generateDbTypes } from '../src/types.ts';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
 
@@ -252,6 +254,21 @@ test('an enum: a named schema, with its values in order and its comment, referre
   assert.deepEqual(op.responses['200'].content['application/json'].schema, { anyOf: [ref, { type: 'null' }] });
   // Its description without the hint lines, as a table's; no values: an empty enum, nothing matches.
   assert.deepEqual(doc.components.schemas['protected.spec_nothing'], { type: 'string', enum: [] });
+});
+
+test("db-types: every table, view, composite type and enum of the project's schemas; none of the framework's", async () => {
+  const source = generateDbTypes(await databaseTypes(db.owner), { command: 'unobase db-types' });
+  // Named as written (a table's name is unique in its schema): the demo's table profiles and its type profile, apart.
+  assert.match(source, /export interface Projects \{\n  id: string;/);
+  // As postgres.js returns them: a timestamp is a Date.
+  assert.match(source, /export interface Projects \{[^}]*\n  created_at: Date;/);
+  assert.match(source, /export interface Profiles \{/);
+  assert.match(source, /export interface Profile \{/);
+  assert.match(source, /export interface Hinted \{/);
+  assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
+  // Not the framework's (ub_ schemas), nor Flyway's history table.
+  assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
+  assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
 });
 
 test('arguments: types, defaults and comments from PostgreSQL', async () => {

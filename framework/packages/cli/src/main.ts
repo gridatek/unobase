@@ -14,7 +14,7 @@ import { command as pmCommand, projectPackageManager, unobaseCommand } from './p
 import { CliError, findProject, typedFolder, workspaceRoot } from './project.ts';
 import { port } from './template.ts';
 
-import { admin, apiTypes, composeAny, dbReset, down, configReport, migrate, migrateWithFlyway, up } from './tasks.ts';
+import { admin, apiTypes, composeAny, dbReset, dbTypes, down, configReport, migrate, migrateWithFlyway, up } from './tasks.ts';
 
 const USAGE = `Usage: unobase <command> [options]
 
@@ -32,6 +32,8 @@ Run a project (in its Unobase folder, the one with unobase.yaml: cd unobase):
                         backend and the admin frontend, at the local admin-backend.url (/admin/)
   api-types [--check]   Write the TypeScript types of the SQL functions and endpoints (unobase.yaml's api-types,
                         or --out <file.ts> --name <Type> [--endpoints <Type> --spec <openapi.yaml>])
+  db-types [--check]    Write your backend's TypeScript types of the project's tables, views and enums
+                        (unobase.yaml's db-types, or --out <file.ts>)
   config [--env <name>] [--format text|json]
                         An environment's settings (default local), from unobase.yaml, and the variables its
                         deployment provides; another environment is checked: what it requires must be there
@@ -129,6 +131,9 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case 'api-types':
       apiTypes(project(), values);
+      return 0;
+    case 'db-types':
+      dbTypes(project(), values);
       return 0;
     case 'backend-config': {
       const file = values.admin ? adminConfig(project(), values.env) : backendConfig(project(), values.env);

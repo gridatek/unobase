@@ -127,6 +127,28 @@ await serve(app, backend);
 - `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
+### Typed queries: `db-types`
+
+Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase db-types` writes their TypeScript types, from the local database, for them:
+
+```yaml
+# unobase.yaml
+db-types:
+  out: ../backend/src/db-types.ts
+```
+
+```ts
+import type { Projects } from './db-types.ts';
+
+const [project] = await db.asUser(user.id, (sql) => sql<Pick<Projects, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+```
+
+- **Every table, view, composite type and enum** of the project's schemas, used by a function or not; not the framework's (`ub_`), nor Flyway's history.
+- **As postgres.js returns them**, not as JSON: a timestamp or a date is a `Date`, `bigint` and `numeric` are text (their precision kept), a column without `NOT NULL` is `| null`, the columns keep their SQL names (`created_at`).
+- **Named as written** (`protected.projects` → `Projects`, the type `profile` → `Profile`), not made singular: a name is unique in its schema, so a table and a type of the same root never clash. An enum is a named union, like in the API types.
+- **The backend's, not the frontend's:** the frontend uses the API's types (`unobase api-types`, [openapi.md](../database/openapi.md#typescript-types-for-the-client)), what the functions take and return. `db-types` is what the database holds.
+- **Kept up to date:** run it again after `unobase migrate`; `unobase db-types --check` fails when the file is out of date (CI does it for the demo). With Nx: `<project>-unobase:db-types` and `db-types-check`.
+
 ## Technology
 
 | Need | Choice | Why |

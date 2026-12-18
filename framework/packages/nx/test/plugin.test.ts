@@ -69,6 +69,13 @@ test("api-types and api-types-check when unobase.yaml has api-types' file and na
   assert.equal(billing.targets['api-types-check'].options.command, 'unobase api-types --check');
 });
 
+test("db-types and db-types-check when unobase.yaml has db-types.out: the backend's types", async () => {
+  write('apps/orders/unobase/unobase.yaml', 'project: orders\ndb-types:\n  out: ../backend/src/db-types.ts\n');
+  const orders = (await projects(['apps/orders/unobase/unobase.yaml']))['apps/orders/unobase'];
+  assert.deepEqual(orders.targets['db-types'].options, { command: 'unobase db-types', cwd: 'apps/orders/unobase' });
+  assert.equal(orders.targets['db-types-check'].options.command, 'unobase db-types --check');
+});
+
 test("frontend-config when unobase.yaml has frontend.config-dir: the frontend's config.json, in the Unobase folder", async () => {
   write('apps/notes/unobase/unobase.yaml', 'project: notes\nfrontend:\n  url: https://notes.example.com\n  config-dir: ../frontend/public\n');
   const notes = (await projects(['apps/notes/unobase/unobase.yaml']))['apps/notes/unobase'];

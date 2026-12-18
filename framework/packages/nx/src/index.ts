@@ -27,6 +27,9 @@ export interface UnobaseNxOptions {
   /** Only when unobase.yaml has its api-types settings: their file and names. */
   apiTypesTargetName?: string;
   apiTypesCheckTargetName?: string;
+  /** Only when unobase.yaml has db-types.out: the backend's types of the tables. */
+  dbTypesTargetName?: string;
+  dbTypesCheckTargetName?: string;
   /** Only when unobase.yaml has frontend.config-dir: where unobase frontend-config writes config.json. */
   frontendConfigTargetName?: string;
   /** Only when unobase.yaml has admin-frontend.config-dir: the admin page hosted on its own. */
@@ -48,6 +51,8 @@ const TARGETS = {
   backendConfig: ['unobase backend-config', "Writes the backend's config.yaml (backend.config-dir), the settings it reads"],
   apiTypes: ['unobase api-types', "The TypeScript types of the SQL functions (unobase.yaml's api-types)"],
   apiTypesCheck: ['unobase api-types --check', 'Fails if the API types are not up to date'],
+  dbTypes: ['unobase db-types', "The backend's TypeScript types of the project's tables, views and enums (unobase.yaml's db-types)"],
+  dbTypesCheck: ['unobase db-types --check', "Fails if the backend's db types are not up to date"],
   frontendConfig: ['unobase frontend-config', "Writes the frontend's config.json in unobase.yaml's frontend.config-dir"],
   adminFrontendConfig: [
     'unobase frontend-config --admin',
@@ -71,6 +76,8 @@ const DEFAULT_NAMES: Record<TargetKey, string> = {
   backendConfig: 'backend-config',
   apiTypes: 'api-types',
   apiTypesCheck: 'api-types-check',
+  dbTypes: 'db-types',
+  dbTypesCheck: 'db-types-check',
   frontendConfig: 'frontend-config',
   adminFrontendConfig: 'admin-frontend-config',
   adminBackendConfig: 'admin-backend-config',
@@ -94,6 +101,8 @@ export function unobaseProject(
   const root = dirname(file).replaceAll('\\', '/');
   const keys: TargetKey[] = ['up', 'down', 'migrate', 'dbReset', 'admin', 'config', 'backendConfig'];
   if (typeof apiTypes?.out === 'string' && typeof apiTypes.name === 'string') keys.push('apiTypes', 'apiTypesCheck');
+  const dbTypes = data['db-types'] as { out?: unknown } | undefined;
+  if (typeof dbTypes?.out === 'string') keys.push('dbTypes', 'dbTypesCheck');
   const frontend = data['frontend'] as { 'config-dir'?: unknown } | undefined;
   if (typeof frontend?.['config-dir'] === 'string') keys.push('frontendConfig');
   const adminFrontend = data['admin-frontend'] as { 'config-dir'?: unknown } | undefined;

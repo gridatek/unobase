@@ -405,6 +405,8 @@ export interface ProjectFile {
   project: string;
   /** `unobase api-types`: where the TypeScript types go, their names, and the backend's spec. */
   apiTypes?: { out?: string; name?: string; endpoints?: string; spec?: string };
+  /** `unobase db-types`: where the backend's types of the project's tables, views and enums go. */
+  dbTypes?: { out?: string };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -475,7 +477,7 @@ export function checkProjectFile(
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
   // The project's keys; the rest are the app's settings, every environment's.
-  const known = ['project', 'api-types', 'environments'];
+  const known = ['project', 'api-types', 'db-types', 'environments'];
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
     if (key === 'ports') {
@@ -499,6 +501,16 @@ export function checkProjectFile(
           fail(`api-types: unknown key "${key}" (out, name, endpoints, spec)`);
         }
         if (typeof value !== 'string') fail(`api-types.${key} must be a string`);
+      }
+    }
+  }
+  const dbTypes = data['db-types'];
+  if (dbTypes !== undefined) {
+    if (!isMap(dbTypes)) fail('db-types must be a map: out');
+    else {
+      for (const [key, value] of Object.entries(dbTypes)) {
+        if (key !== 'out') fail(`db-types: unknown key "${key}" (out)`);
+        if (typeof value !== 'string') fail(`db-types.${key} must be a string`);
       }
     }
   }
@@ -546,6 +558,7 @@ export function checkProjectFile(
     file: basename(path),
     project: project as string,
     ...(apiTypes ? { apiTypes: { ...(apiTypes as ProjectFile['apiTypes']) } } : {}),
+    ...(dbTypes ? { dbTypes: { ...(dbTypes as ProjectFile['dbTypes']) } } : {}),
     settings,
     environments,
     sources,
@@ -800,6 +813,15 @@ export function configSchema(): Record<string, unknown> {
           name: { type: 'string', description: "The SQL functions' type." },
           endpoints: { type: 'string', description: "Your backend's endpoints' type (with spec)." },
           spec: { type: 'string', description: "Your backend's openapi.yaml, from unobase.yaml's folder." },
+        },
+      },
+      'db-types': {
+        description:
+          "unobase db-types: where your backend's TypeScript types of the project's tables, views and enums go (docs/get-started/backend.md).",
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          out: { type: 'string', description: "The file the types go to, from unobase.yaml's folder, e.g. ../backend/src/db-types.ts." },
         },
       },
       environments: {

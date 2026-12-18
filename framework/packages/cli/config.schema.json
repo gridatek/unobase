@@ -571,6 +571,17 @@
         "spec": { "type": "string", "description": "Your backend's openapi.yaml, from unobase.yaml's folder." }
       }
     },
+    "db-types": {
+      "description": "unobase db-types: where your backend's TypeScript types of the project's tables, views and enums go (docs/get-started/backend.md).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "out": {
+          "type": "string",
+          "description": "The file the types go to, from unobase.yaml's folder, e.g. ../backend/src/db-types.ts."
+        }
+      }
+    },
     "environments": {
       "description": "What each environment changes, over the app's settings above, if not in its own file next to this one (unobase-<name>.yaml). Named like its db/seeds/<name>/ folder.",
       "type": ["object", "null"],
