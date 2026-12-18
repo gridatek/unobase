@@ -4,7 +4,7 @@
 
 **Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/signup` or `/auth/login` in Swagger UI: the session cookie is set and the next calls are logged in.
 
-Unobase describes its HTTP API with **OpenAPI 3.1**, and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)).
+Unobase describes its HTTP API with **OpenAPI 3.2** (3.1 with, among others, the `QUERY` method), and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)).
 
 See also: [architecture.md](../contributing/architecture.md) (rule 1: a written specification) · [backend.md](../get-started/backend.md) · [backend.md](../get-started/backend.md) · [client.md](../get-started/client.md)
 
@@ -113,7 +113,7 @@ COMMENT ON FUNCTION public.admin_users(text) IS E'Admins: the users.\n@not-null\
 COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
 ```
 
-- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters. `QUERY` has no operation in OpenAPI 3.1. The generated types take a function from its main operation.
+- **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation.
 - **A promise, not a check.** The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
 - **Removed from the descriptions:** the hint lines don't show in the document.
 - **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase api-types --check` shows the change.

@@ -317,13 +317,16 @@ test("a function's methods (@method): typed from its main operation; GET's argum
         }),
         post: op('read_tags.post', body),
       },
-      // Main method QUERY (not in OpenAPI 3.1): its other one, POST, gives the types.
-      '/rpc/search_it': { post: op('search_it.post', body) },
+      // Main method QUERY (OpenAPI 3.2), its body the arguments; POST its second.
+      '/rpc/search_it': {
+        query: op('search_it', { requestBody: { content: { 'application/json': { schema: { properties: { q: { type: 'string' } }, required: ['q'] } } } } }),
+        post: op('search_it.post', body),
+      },
     },
     components: { schemas: {} },
   } as unknown as ApiDocument;
   const out = generateApiTypes(doc, { name: 'AppFunctions', command: 'x' });
   assert.match(out, /  read_tags: \{ args: \{ n: number; tags\?: string\[\] \}; returns: number \};/);
-  assert.match(out, /  search_it: \{ args: \{ id: number \}; returns: number \};/);
+  assert.match(out, /  search_it: \{ args: \{ q: string \}; returns: number \};/);
   assert.doesNotMatch(out, /read_tags\.post|search_it\.post/);
 });

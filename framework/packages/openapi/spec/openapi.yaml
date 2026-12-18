@@ -1,4 +1,4 @@
-openapi: 3.1.1
+openapi: 3.2.0
 info:
   title: Unobase
   version: 0.1.0
@@ -912,6 +912,25 @@ paths:
           style: form
           explode: true
           schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: "The function's result", content: { application/json: { schema: {} } } }
+        '204': { description: The function returns `void` }
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    query:
+      tags: [rpc]
+      operationId: callFunctionQuery
+      summary: 'Call a reading function (STABLE or IMMUTABLE) whose comment says `@method query`: its arguments in the body, any type'
+      security: []
+      parameters:
+        - { name: function, in: path, required: true, schema: { type: string } }
+      requestBody:
+        description: The named arguments, as for POST.
+        content: { application/json: { schema: { type: object } } }
       responses:
         '200': { description: "The function's result", content: { application/json: { schema: {} } } }
         '204': { description: The function returns `void` }
