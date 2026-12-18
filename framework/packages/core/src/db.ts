@@ -44,7 +44,11 @@ export interface Db {
    * Runs `work` as the given user (`anon` if `userId` is null), with what SQL knows of the request's session
    * ({@link AsUserOptions}; `sqlOptions(c)` gives them for a request).
    */
-  asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
+  asUser<T>(
+    userId: string | null,
+    work: (sql: TransactionSql) => Promise<T>,
+    options?: AsUserOptions,
+  ): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */
   asSystem<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
   /** Closes the pool, waiting for running queries. */
@@ -55,7 +59,9 @@ export interface Db {
 function safeNumber(text: string): number {
   const n = Number(text);
   if (!Number.isSafeInteger(n)) {
-    throw new RangeError(`${text} is past 2^53: a number can't hold it exactly. Cast it to text in SQL`);
+    throw new RangeError(
+      `${text} is past 2^53: a number can't hold it exactly. Cast it to text in SQL`,
+    );
   }
   return n;
 }
@@ -66,12 +72,17 @@ function safeNumber(text: string): number {
  */
 function isoYears(text: string): string {
   if (text === 'infinity' || text === '-infinity') {
-    throw new RangeError(`${text}: no Temporal value is infinite. Use NULL, or cast it to text in SQL`);
+    throw new RangeError(
+      `${text}: no Temporal value is infinite. Use NULL, or cast it to text in SQL`,
+    );
   }
   const match = /^(\d{4,})(.*?)( BC)?$/.exec(text);
   if (!match) return text;
   const year = match[3] ? 1 - Number(match[1]) : Number(match[1]);
-  const written = year >= 0 && year <= 9999 ? String(year).padStart(4, '0') : `${year < 0 ? '-' : '+'}${String(Math.abs(year)).padStart(6, '0')}`;
+  const written =
+    year >= 0 && year <= 9999
+      ? String(year).padStart(4, '0')
+      : `${year < 0 ? '-' : '+'}${String(Math.abs(year)).padStart(6, '0')}`;
   return written + match[2];
 }
 
@@ -80,11 +91,14 @@ function pgYears(text: string): string {
   const match = /^([+-]\d{6}|\d{4})(.*)$/.exec(text);
   if (!match) return text;
   const year = Number(match[1]);
-  return year >= 1 ? String(year).padStart(4, '0') + match[2] : `${String(1 - year).padStart(4, '0')}${match[2]} BC`;
+  return year >= 1
+    ? String(year).padStart(4, '0') + match[2]
+    : `${String(1 - year).padStart(4, '0')}${match[2]} BC`;
 }
 
 /** A Temporal date or time, or a Date, as a parameter: its ISO text, which PostgreSQL reads. */
-const isoText = (value: unknown): string => pgYears(value instanceof Date ? value.toISOString() : String(value));
+const isoText = (value: unknown): string =>
+  pgYears(value instanceof Date ? value.toISOString() : String(value));
 
 /** Parses with Temporal; a value past its range (years beyond ±271821) says so, any other its reason. */
 function temporal<T>(from: (text: string) => T): (text: string) => T {
@@ -95,9 +109,13 @@ function temporal<T>(from: (text: string) => T): (text: string) => T {
     } catch (error) {
       const year = /^[+-]?(\d+)-/.exec(iso);
       if (year && Number(year[1]) > 271_820) {
-        throw new RangeError(`${text}: past Temporal's range. Cast it to text in SQL`);
+        throw new RangeError(
+          `${text}: past Temporal's range. Cast it to text in SQL`,
+        );
       }
-      throw new RangeError(`${text}: Temporal can't read it (${(error as Error).message})`);
+      throw new RangeError(
+        `${text}: Temporal can't read it (${(error as Error).message})`,
+      );
     }
   };
 }
@@ -110,7 +128,8 @@ function duration(text: string): Temporal.Duration {
   const parts = text.match(/-?\d+(?:\.\d+)?[YMWDHS]/g) ?? [];
   const negative = parts.filter((part) => part.startsWith('-')).length;
   if (negative === 0) return Temporal.Duration.from(text);
-  if (negative === parts.length) return Temporal.Duration.from('-' + text.replaceAll('-', ''));
+  if (negative === parts.length)
+    return Temporal.Duration.from('-' + text.replaceAll('-', ''));
   throw new RangeError(
     `interval ${text}: its parts have different signs, which no Temporal.Duration holds. Cast it to text in SQL`,
   );
@@ -118,8 +137,12 @@ function duration(text: string): Temporal.Duration {
 
 /** A Temporal.Duration as a parameter: PostgreSQL reads a negative one with each part signed (`PT-2H`, not `-PT2H`). */
 function intervalText(value: unknown): string {
-  if (!(value instanceof Temporal.Duration) || value.sign >= 0) return String(value);
-  return value.negated().toString().replace(/(\d+(?:\.\d+)?)([YMWDHS])/g, '-$1$2');
+  if (!(value instanceof Temporal.Duration) || value.sign >= 0)
+    return String(value);
+  return value
+    .negated()
+    .toString()
+    .replace(/(\d+(?:\.\d+)?)([YMWDHS])/g, '-$1$2');
 }
 
 /**
@@ -128,19 +151,52 @@ function intervalText(value: unknown): string {
  * own: exact). Temporal values are parameters as they are (their ISO text); a Date still is one.
  */
 export const TYPES = {
-  instant: { to: 1184, from: [1184], serialize: isoText, parse: temporal((text) => Temporal.Instant.from(text)) },
-  dateTime: { to: 1114, from: [1114], serialize: isoText, parse: temporal((text) => Temporal.PlainDateTime.from(text)) },
-  date: { to: 1082, from: [1082], serialize: isoText, parse: temporal((text) => Temporal.PlainDate.from(text)) },
-  time: { to: 1083, from: [1083], serialize: isoText, parse: temporal((text) => Temporal.PlainTime.from(text)) },
-  duration: { to: 1186, from: [1186], serialize: intervalText, parse: duration },
-  bigint: { to: 20, from: [20], serialize: (value: unknown) => String(value), parse: safeNumber },
+  instant: {
+    to: 1184,
+    from: [1184],
+    serialize: isoText,
+    parse: temporal((text) => Temporal.Instant.from(text)),
+  },
+  dateTime: {
+    to: 1114,
+    from: [1114],
+    serialize: isoText,
+    parse: temporal((text) => Temporal.PlainDateTime.from(text)),
+  },
+  date: {
+    to: 1082,
+    from: [1082],
+    serialize: isoText,
+    parse: temporal((text) => Temporal.PlainDate.from(text)),
+  },
+  time: {
+    to: 1083,
+    from: [1083],
+    serialize: isoText,
+    parse: temporal((text) => Temporal.PlainTime.from(text)),
+  },
+  duration: {
+    to: 1186,
+    from: [1186],
+    serialize: intervalText,
+    parse: duration,
+  },
+  bigint: {
+    to: 20,
+    from: [20],
+    serialize: (value: unknown) => String(value),
+    parse: safeNumber,
+  },
 };
 
 /**
  * postgres.js' options for these values: every pool of the project's database (and the tests') takes them. The
  * connection asks for ISO text, whatever the database's or role's DateStyle and IntervalStyle.
  */
-export const TYPE_OPTIONS = { types: TYPES, connection: { DateStyle: 'ISO, MDY', IntervalStyle: 'iso_8601' } };
+export const TYPE_OPTIONS = {
+  types: TYPES,
+  connection: { DateStyle: 'ISO, MDY', IntervalStyle: 'iso_8601' },
+};
 
 /** postgres.js' options for the project's database: the connection, the pool's size, and how many connections. */
 function connection(config: UnobaseConfig['db']) {
@@ -152,7 +208,14 @@ function connection(config: UnobaseConfig['db']) {
     password: config.password,
     max: config.poolMax,
     // db.ssl: verify-full checks the server's certificate against the system's authorities; require only encrypts.
-    ...(config.ssl === 'disable' ? {} : { ssl: config.ssl === 'verify-full' ? ('verify-full' as const) : ('require' as const) }),
+    ...(config.ssl === 'disable'
+      ? {}
+      : {
+          ssl:
+            config.ssl === 'verify-full'
+              ? ('verify-full' as const)
+              : ('require' as const),
+        }),
   };
 }
 
@@ -170,12 +233,17 @@ export function createDb(config: UnobaseConfig['db']): Db {
  * piece). Its own connections, up to db.pool-size, opened when used.
  */
 export function createDriverPool(config: UnobaseConfig['db']): DriverSql {
-  return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });
+  return postgres({
+    ...connection(config),
+    connection: { application_name: 'unobase-auth' },
+  });
 }
 
 /** Wraps an existing pool (for example one created by tests). */
 export function dbFor(sql: Sql): Db {
-  const transaction = <T>(work: (tx: TransactionSql) => Promise<T>): Promise<T> => sql.begin(work) as Promise<T>;
+  const transaction = <T>(
+    work: (tx: TransactionSql) => Promise<T>,
+  ): Promise<T> => sql.begin(work) as Promise<T>;
 
   return {
     sql,
@@ -198,4 +266,23 @@ export function dbFor(sql: Sql): Db {
     asSystem: (work) => transaction(work),
     close: () => sql.end({ timeout: 5 }),
   };
+}
+
+/**
+ * Rows as the JSON API answers them: each row's own column names in camelCase (`created_at` → `createdAt`, postgres.js's
+ * rule), the values as they are. A jsonb value is data: its keys stay as written. For the framework's queries, which
+ * keep plain snake_case SQL (no `AS "createdAt"`).
+ */
+export function camelKeys<T = Record<string, unknown>>(
+  rows: readonly object[],
+): T[] {
+  return rows.map(
+    (row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [
+          postgres.toCamel(key),
+          value,
+        ]),
+      ) as T,
+  );
 }

@@ -41,6 +41,7 @@ export { type CurrentUser, requireRole, requireUser, sqlOptions } from './contex
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
 export {
   type AsUserOptions,
+  camelKeys,
   createDb,
   createDriverPool,
   type Db,

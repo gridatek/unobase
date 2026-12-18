@@ -1,7 +1,15 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
-import { ApiError, type CurrentUser, type Db, type Sql, type TransactionSql, type UnobaseConfig } from '@unobase/core';
 import {
+  ApiError,
+  type CurrentUser,
+  type Db,
+  type Sql,
+  type TransactionSql,
+  type UnobaseConfig,
+} from '@unobase/core';
+import {
+  camelKeys,
   createDriverPool,
   type DriverSql,
   type FoundSession,
@@ -90,7 +98,9 @@ const TWO_FACTOR_LOCK_SECONDS = 15 * 60;
 const FRESH_SESSION_SECONDS = 24 * 60 * 60;
 
 const ROLES = (sql: Sql | TransactionSql, userId: string) =>
-  sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app IS NULL ORDER BY role`;
+  sql<
+    { role: string }[]
+  >`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app IS NULL ORDER BY role`;
 
 /**
  * Email + password authentication on Better Auth (docs/auth/better-auth.md): users, passwords, sessions and password reset
@@ -126,7 +136,9 @@ export class AuthService implements Sessions {
         await db.sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
       },
       sendVerification: async (user) => {
-        await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
+        await db.asSystem((sql) =>
+          this.#sendVerification(sql, user.id, user.email),
+        );
       },
       rolesOf: async (userId, app) => {
         const rows = await db.sql<{ role: string }[]>`
@@ -165,7 +177,9 @@ export class AuthService implements Sessions {
         return;
       }
       // Better Auth stores the code (hashed) and calls back with it: the email is sent from SQL (constructor).
-      await this.#auth.api.sendVerificationOTP({ body: { email: normalized, type: 'sign-in' } });
+      await this.#auth.api.sendVerificationOTP({
+        body: { email: normalized, type: 'sign-in' },
+      });
     });
   }
 
@@ -185,13 +199,21 @@ export class AuthService implements Sessions {
       WHERE u.email = ${normalized} AND NOT u.email_verified`;
     let result;
     try {
-      result = await this.#auth.api.signInEmailOTP({ body: { email: normalized, otp: code.trim() } });
+      result = await this.#auth.api.signInEmailOTP({
+        body: { email: normalized, otp: code.trim() },
+      });
     } catch (e) {
       if (e instanceof APIError && e.body?.code === 'OTP_EXPIRED') {
-        throw ApiError.badRequest('code_expired', 'This code has expired: ask for a new one');
+        throw ApiError.badRequest(
+          'code_expired',
+          'This code has expired: ask for a new one',
+        );
       }
       if (e instanceof APIError && e.body?.code === 'TOO_MANY_ATTEMPTS') {
-        throw ApiError.badRequest('too_many_attempts', 'Too many wrong codes: ask for a new one');
+        throw ApiError.badRequest(
+          'too_many_attempts',
+          'Too many wrong codes: ask for a new one',
+        );
       }
       if (e instanceof APIError && e.status === 'BAD_REQUEST') {
         throw invalidCode();
@@ -204,8 +226,12 @@ export class AuthService implements Sessions {
     const [user] = await this.#db.sql<{ two_factor_enabled: boolean }[]>`
       SELECT two_factor_enabled FROM ub_auth.users WHERE id = ${result.user.id}`;
     if (this.#twoFactor && user?.two_factor_enabled) {
-      await this.#db.sql`DELETE FROM ub_auth.sessions WHERE token = ${result.token}`;
-      return { twoFactorRequired: true, ticket: await this.#newTicket(result.user.id) };
+      await this.#db
+        .sql`DELETE FROM ub_auth.sessions WHERE token = ${result.token}`;
+      return {
+        twoFactorRequired: true,
+        ticket: await this.#newTicket(result.user.id),
+      };
     }
     return { user: await this.#currentUser(result.user), token: result.token };
   }
@@ -221,31 +247,60 @@ export class AuthService implements Sessions {
     password: unknown,
   ): Promise<{ otpauthUrl: string; secret: string }> {
     if (user.twoFactor) {
-      throw new ApiError(409, 'already_enabled', 'Two-factor authentication is already on');
+      throw new ApiError(
+        409,
+        'already_enabled',
+        'Two-factor authentication is already on',
+      );
     }
-    const body = await this.#passwordIfAny(user, token, password, 'set up two-factor authentication');
-    const result = (await twoFactorCall(() => this.#auth.api.enableTwoFactor({ body, headers: bearer(token) }))) as {
+    const body = await this.#passwordIfAny(
+      user,
+      token,
+      password,
+      'set up two-factor authentication',
+    );
+    const result = (await twoFactorCall(() =>
+      this.#auth.api.enableTwoFactor({ body, headers: bearer(token) }),
+    )) as {
       totpURI?: string;
     };
     const otpauthUrl = result.totpURI!;
-    return { otpauthUrl, secret: new URL(otpauthUrl).searchParams.get('secret')! };
+    return {
+      otpauthUrl,
+      secret: new URL(otpauthUrl).searchParams.get('secret')!,
+    };
   }
 
   /**
    * `POST /auth/two-factor/enable { code }`: a code from the new secret turns two-factor on. The 10 recovery codes,
    * shown once; the session counts as having passed a second step; an email tells the user.
    */
-  async twoFactorEnable(user: CurrentUser, token: string, code: unknown): Promise<{ recoveryCodes: string[] }> {
+  async twoFactorEnable(
+    user: CurrentUser,
+    token: string,
+    code: unknown,
+  ): Promise<{ recoveryCodes: string[] }> {
     const [pending] = await this.#db.sql`
       SELECT 1 FROM ub_auth.two_factors WHERE user_id = ${user.id} AND NOT verified`;
     if (!pending) {
       throw user.twoFactor
-        ? new ApiError(409, 'already_enabled', 'Two-factor authentication is already on')
-        : new ApiError(409, 'setup_required', 'Set up two-factor authentication first');
+        ? new ApiError(
+            409,
+            'already_enabled',
+            'Two-factor authentication is already on',
+          )
+        : new ApiError(
+            409,
+            'setup_required',
+            'Set up two-factor authentication first',
+          );
     }
     await this.#secondStep({ code }, user.id, token);
-    const { backupCodes } = await this.#auth.api.viewBackupCodes({ body: { userId: user.id } });
-    await this.#db.sql`SELECT ub_auth.send_two_factor_enabled_email(${user.email}, ${this.#appUrl})`;
+    const { backupCodes } = await this.#auth.api.viewBackupCodes({
+      body: { userId: user.id },
+    });
+    await this.#db
+      .sql`SELECT ub_auth.send_two_factor_enabled_email(${user.email}, ${this.#appUrl})`;
     return { recoveryCodes: backupCodes };
   }
 
@@ -254,7 +309,10 @@ export class AuthService implements Sessions {
    * on a logged-in session (a social login of a user whose role requires two-factor): the same session, now counted as
    * having passed it. A current code, or a recovery code (used up; an email says how many are left).
    */
-  async twoFactorVerify(input: Record<string, unknown>, current: { user: CurrentUser; token: string } | null) {
+  async twoFactorVerify(
+    input: Record<string, unknown>,
+    current: { user: CurrentUser; token: string } | null,
+  ) {
     if (typeof input.ticket === 'string') {
       const [ticket] = await this.#db.sql<{ user_id: string }[]>`
         SELECT value AS user_id FROM ub_auth.verifications
@@ -262,14 +320,26 @@ export class AuthService implements Sessions {
       if (!ticket) {
         throw invalidTicket();
       }
-      const result = await this.#secondStep(input, ticket.user_id, null, input.ticket);
-      return { user: await this.#currentUser(result.user), token: result.token };
+      const result = await this.#secondStep(
+        input,
+        ticket.user_id,
+        null,
+        input.ticket,
+      );
+      return {
+        user: await this.#currentUser(result.user),
+        token: result.token,
+      };
     }
     if (!current) {
       throw ApiError.unauthorized();
     }
     if (!current.user.twoFactor) {
-      throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on: set it up first');
+      throw new ApiError(
+        409,
+        'not_enabled',
+        'Two-factor authentication is not on: set it up first',
+      );
     }
     await this.#secondStep(input, current.user.id, current.token);
     return { user: current.user, token: current.token };
@@ -279,16 +349,36 @@ export class AuthService implements Sessions {
    * `POST /auth/two-factor/disable`: with a current code or a recovery code, and the password when the account has
    * one. An email tells the user.
    */
-  async twoFactorDisable(user: CurrentUser, token: string, input: Record<string, unknown>): Promise<void> {
+  async twoFactorDisable(
+    user: CurrentUser,
+    token: string,
+    input: Record<string, unknown>,
+  ): Promise<void> {
     if (!user.twoFactor) {
-      throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on');
+      throw new ApiError(
+        409,
+        'not_enabled',
+        'Two-factor authentication is not on',
+      );
     }
-    const body = await this.#passwordIfAny(user, token, input.password, 'turn two-factor authentication off');
+    const body = await this.#passwordIfAny(
+      user,
+      token,
+      input.password,
+      'turn two-factor authentication off',
+    );
     await this.#secondStep(input, user.id, token, undefined, { quiet: true });
     await this.#keepToken(token, () =>
-      twoFactorCall(() => this.#auth.api.disableTwoFactor({ body, headers: bearer(token), returnHeaders: true })),
+      twoFactorCall(() =>
+        this.#auth.api.disableTwoFactor({
+          body,
+          headers: bearer(token),
+          returnHeaders: true,
+        }),
+      ),
     );
-    await this.#db.sql`SELECT ub_auth.send_two_factor_disabled_email(${user.email}, ${this.#appUrl})`;
+    await this.#db
+      .sql`SELECT ub_auth.send_two_factor_disabled_email(${user.email}, ${this.#appUrl})`;
   }
 
   /**
@@ -301,9 +391,18 @@ export class AuthService implements Sessions {
     input: Record<string, unknown>,
   ): Promise<{ recoveryCodes: string[] }> {
     if (!user.twoFactor) {
-      throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on');
+      throw new ApiError(
+        409,
+        'not_enabled',
+        'Two-factor authentication is not on',
+      );
     }
-    const body = await this.#passwordIfAny(user, token, input.password, 'make new recovery codes');
+    const body = await this.#passwordIfAny(
+      user,
+      token,
+      input.password,
+      'make new recovery codes',
+    );
     await this.#secondStep({ code: input.code }, user.id, token);
     const { backupCodes } = await twoFactorCall(() =>
       this.#auth.api.generateBackupCodes({ body, headers: bearer(token) }),
@@ -323,11 +422,20 @@ export class AuthService implements Sessions {
     token: string | null,
     ticket?: string,
     { quiet = false }: { quiet?: boolean } = {},
-  ): Promise<{ token: string; user: { id: string; email: string; emailVerified: boolean } }> {
+  ): Promise<{
+    token: string;
+    user: { id: string; email: string; emailVerified: boolean };
+  }> {
     const code = typeof input.code === 'string' ? input.code.trim() : undefined;
-    const recoveryCode = typeof input.recoveryCode === 'string' ? input.recoveryCode.trim() : undefined;
+    const recoveryCode =
+      typeof input.recoveryCode === 'string'
+        ? input.recoveryCode.trim()
+        : undefined;
     if ((code === undefined) === (recoveryCode === undefined)) {
-      throw ApiError.badRequest('invalid_body', 'The request body must have code or recoveryCode');
+      throw ApiError.badRequest(
+        'invalid_body',
+        'The request body must have code or recoveryCode',
+      );
     }
     if (code !== undefined && !/^\d{6}$/.test(code)) {
       throw invalidCode();
@@ -351,12 +459,24 @@ export class AuthService implements Sessions {
           throw invalidCode();
         }
       }
-      let verified: { token: string; user: { id: string; email: string; emailVerified: boolean } };
+      let verified: {
+        token: string;
+        user: { id: string; email: string; emailVerified: boolean };
+      };
       try {
         verified = (await twoFactorCall(() =>
           code !== undefined
-            ? this.#keepToken(token, () => this.#auth.api.verifyTOTP({ body: { code }, headers, returnHeaders: true }))
-            : this.#auth.api.verifyBackupCode({ body: { code: recoveryCode! }, headers }),
+            ? this.#keepToken(token, () =>
+                this.#auth.api.verifyTOTP({
+                  body: { code },
+                  headers,
+                  returnHeaders: true,
+                }),
+              )
+            : this.#auth.api.verifyBackupCode({
+                body: { code: recoveryCode! },
+                headers,
+              }),
         )) as typeof verified;
       } catch (e) {
         if (token && e instanceof ApiError && e.code === 'invalid_code') {
@@ -383,7 +503,9 @@ export class AuthService implements Sessions {
       return verified;
     });
     if (recoveryCode !== undefined && !quiet) {
-      const { backupCodes } = await this.#auth.api.viewBackupCodes({ body: { userId } });
+      const { backupCodes } = await this.#auth.api.viewBackupCodes({
+        body: { userId },
+      });
       await this.#db.sql`
         SELECT ub_auth.send_recovery_code_used_email(${result.user.email}, ${this.#appUrl}, ${backupCodes.length})`;
     }
@@ -411,7 +533,8 @@ export class AuthService implements Sessions {
       if (pair.slice(0, at) === cookie && value !== '') {
         const replaced = value.slice(0, value.lastIndexOf('.'));
         if (replaced !== token) {
-          await this.#db.sql`UPDATE ub_auth.sessions SET token = ${token} WHERE token = ${replaced}`;
+          await this.#db
+            .sql`UPDATE ub_auth.sessions SET token = ${token} WHERE token = ${replaced}`;
         }
       }
     }
@@ -426,7 +549,9 @@ export class AuthService implements Sessions {
       VALUES (${identifier}, ${userId}, now() + make_interval(secs => ${TWO_FACTOR_TICKET_SECONDS})),
              (${'2fa-attempts-' + identifier}, '0', now() + make_interval(secs => ${TWO_FACTOR_TICKET_SECONDS}))`;
     const secret = (await this.#auth.$context).secret;
-    const signature = createHmac('sha256', secret).update(identifier).digest('base64');
+    const signature = createHmac('sha256', secret)
+      .update(identifier)
+      .digest('base64');
     return encodeURIComponent(`${identifier}.${signature}`);
   }
 
@@ -435,7 +560,9 @@ export class AuthService implements Sessions {
     if (!FLOW.test(ticket)) {
       throw invalidTicket();
     }
-    const cookie = (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET);
+    const cookie = (await this.#auth.$context).createAuthCookie(
+      TWO_FACTOR_TICKET,
+    );
     return new Headers({ cookie: `${cookie.name}=${ticket}` });
   }
 
@@ -457,7 +584,10 @@ export class AuthService implements Sessions {
       return {};
     }
     if (typeof password !== 'string' || password === '') {
-      throw ApiError.badRequest('password_required', `Your password is needed to ${what}`);
+      throw ApiError.badRequest(
+        'password_required',
+        `Your password is needed to ${what}`,
+      );
     }
     return { password };
   }
@@ -476,9 +606,16 @@ export class AuthService implements Sessions {
    * confirmed email address (an account someone else may have opened with this address can't get a passkey that would
    * outlive the owner taking it back) and a session less than a day old.
    */
-  async passkeyRegisterOptions(user: CurrentUser, token: string): Promise<PasskeyCeremony> {
+  async passkeyRegisterOptions(
+    user: CurrentUser,
+    token: string,
+  ): Promise<PasskeyCeremony> {
     if (!user.emailVerified) {
-      throw new ApiError(403, 'email_not_verified', 'Confirm your email address before adding a passkey');
+      throw new ApiError(
+        403,
+        'email_not_verified',
+        'Confirm your email address before adding a passkey',
+      );
     }
     const { headers, response } = await passkeyCall(() =>
       this.#auth.api.generatePasskeyRegistrationOptions({
@@ -491,22 +628,36 @@ export class AuthService implements Sessions {
   }
 
   /** `POST /auth/passkeys/register`: the device's answer. Keeps the public key; an email tells the user. */
-  async addPasskey(user: CurrentUser, token: string, input: Record<string, unknown>): Promise<Passkey> {
-    const name = input.name === undefined || input.name === null ? undefined : passkeyName(input.name);
+  async addPasskey(
+    user: CurrentUser,
+    token: string,
+    input: Record<string, unknown>,
+  ): Promise<Passkey> {
+    const name =
+      input.name === undefined || input.name === null
+        ? undefined
+        : passkeyName(input.name);
     const response = deviceResponse(input.response);
     const headers = await this.#flowHeaders(input.flow, bearer(token));
     const added = await passkeyCall(() =>
-      this.#auth.api.verifyPasskeyRegistration({ body: { response, name }, headers }),
+      this.#auth.api.verifyPasskeyRegistration({
+        body: { response, name },
+        headers,
+      }),
     );
     const [passkey] = await this.#passkeys(user.id, added.id);
-    await this.#db.sql`SELECT ub_auth.send_passkey_added_email(${user.email}, ${this.#appUrl}, ${passkey!.name})`;
+    await this.#db
+      .sql`SELECT ub_auth.send_passkey_added_email(${user.email}, ${this.#appUrl}, ${passkey!.name})`;
     return passkey!;
   }
 
   /** `POST /auth/passkeys/login/options`: logging in with a passkey; no email to type, the device offers its own. */
   async passkeyLoginOptions(): Promise<PasskeyCeremony> {
     const { headers, response } = await passkeyCall(() =>
-      this.#auth.api.generatePasskeyAuthenticationOptions({ headers: new Headers(), returnHeaders: true }),
+      this.#auth.api.generatePasskeyAuthenticationOptions({
+        headers: new Headers(),
+        returnHeaders: true,
+      }),
     );
     return { options: response, flow: challengeFlow(headers) };
   }
@@ -516,12 +667,20 @@ export class AuthService implements Sessions {
     const response = deviceResponse(input.response);
     const headers = await this.#flowHeaders(input.flow, new Headers());
     const result = await passkeyCall(() =>
-      this.#auth.api.verifyPasskeyAuthentication({ body: { response: response as never }, headers }),
+      this.#auth.api.verifyPasskeyAuthentication({
+        body: { response: response as never },
+        headers,
+      }),
     );
-    await this.#db.sql`UPDATE ub_auth.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
+    await this.#db
+      .sql`UPDATE ub_auth.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
     // A device and a fingerprint or PIN: two factors (docs/auth/two-factor.md).
-    await this.#db.sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${result.session.token}`;
-    return { user: await this.#currentUser(result.user), token: result.session.token };
+    await this.#db
+      .sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${result.session.token}`;
+    return {
+      user: await this.#currentUser(result.user),
+      token: result.session.token,
+    };
   }
 
   /** `GET /auth/passkeys`: the user's passkeys, oldest first. */
@@ -529,7 +688,11 @@ export class AuthService implements Sessions {
     return this.#passkeys(user.id);
   }
 
-  async renamePasskey(user: CurrentUser, id: string, name: unknown): Promise<Passkey> {
+  async renamePasskey(
+    user: CurrentUser,
+    id: string,
+    name: unknown,
+  ): Promise<Passkey> {
     const valid = passkeyName(name);
     const [row] = UUID.test(id)
       ? await this.#db.sql`
@@ -557,7 +720,11 @@ export class AuthService implements Sessions {
         throw passkeyNotFound();
       }
       if (found.others === 0 && found.accounts === 0 && !this.#emailLogin) {
-        throw new ApiError(409, 'last_login_method', 'This passkey is your only way to log in: add another one first');
+        throw new ApiError(
+          409,
+          'last_login_method',
+          'This passkey is your only way to log in: add another one first',
+        );
       }
       await sql`DELETE FROM ub_auth.passkeys WHERE id = ${id}`;
     });
@@ -565,11 +732,13 @@ export class AuthService implements Sessions {
 
   async #passkeys(userId: string, id?: string): Promise<Passkey[]> {
     const sql = this.#db.sql;
-    return sql<Passkey[]>`
-      SELECT id, coalesce(name, 'Passkey') AS name, created_at AS "createdAt", last_used_at AS "lastUsedAt"
-      FROM ub_auth.passkeys
-      WHERE user_id = ${userId} ${id === undefined ? sql`` : sql`AND id = ${id}`}
-      ORDER BY created_at, id`;
+    return camelKeys<Passkey>(
+      await sql`
+        SELECT id, coalesce(name, 'Passkey') AS name, created_at, last_used_at
+        FROM ub_auth.passkeys
+        WHERE user_id = ${userId} ${id === undefined ? sql`` : sql`AND id = ${id}`}
+        ORDER BY created_at, id`,
+    );
   }
 
   /** The request headers for a ceremony's second step: the flow back as Better Auth's challenge cookie. */
@@ -577,7 +746,9 @@ export class AuthService implements Sessions {
     if (typeof flow !== 'string' || !FLOW.test(flow)) {
       throw invalidFlow();
     }
-    const cookie = (await this.#auth.$context).createAuthCookie(PASSKEY_CHALLENGE);
+    const cookie = (await this.#auth.$context).createAuthCookie(
+      PASSKEY_CHALLENGE,
+    );
     headers.set('cookie', `${cookie.name}=${flow}`);
     return headers;
   }
@@ -591,7 +762,9 @@ export class AuthService implements Sessions {
     if (!token || token.trim() === '' || !(await this.#session(token))) {
       return null;
     }
-    const { token: code } = await this.#auth.api.generateOneTimeToken({ headers: bearer(token) });
+    const { token: code } = await this.#auth.api.generateOneTimeToken({
+      headers: bearer(token),
+    });
     return code;
   }
 
@@ -612,9 +785,20 @@ export class AuthService implements Sessions {
     });
   }
   /** The login server: the apps of other companies the user allowed on the consent page (docs/auth/login-server.md). */
-  async consents(userId: string): Promise<{ clientId: string; name: string; scopes: string[]; allowedAt: string }[]> {
+  async consents(
+    userId: string,
+  ): Promise<
+    { clientId: string; name: string; scopes: string[]; allowedAt: string }[]
+  > {
     const rows = await this.#db.asSystem(
-      (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Temporal.Instant }[]>`
+      (sql) => sql<
+        {
+          client_id: string;
+          name: string | null;
+          scopes: string[] | string;
+          allowed_at: Temporal.Instant;
+        }[]
+      >`
         SELECT c.client_id, c.name, cs.scopes, cs.created_at AS allowed_at
         FROM ub_auth.oauth_consents cs JOIN ub_auth.oauth_clients c ON c.client_id = cs.client_id
         WHERE cs.user_id = ${userId}
@@ -624,7 +808,9 @@ export class AuthService implements Sessions {
       clientId: row.client_id,
       name: row.name ?? row.client_id,
       // Better Auth stores the list as a JSON string in the jsonb column.
-      scopes: (typeof row.scopes === 'string' ? JSON.parse(row.scopes) : row.scopes) as string[],
+      scopes: (typeof row.scopes === 'string'
+        ? JSON.parse(row.scopes)
+        : row.scopes) as string[],
       allowedAt: row.allowed_at.toString(),
     }));
   }
@@ -650,7 +836,8 @@ export class AuthService implements Sessions {
     if (!found) {
       throw ApiError.notFound('This app has no access to your account');
     }
-    if (found.backchannel) await this.#backchannelLogout(found.backchannel, clientId, userId);
+    if (found.backchannel)
+      await this.#backchannelLogout(found.backchannel, clientId, userId);
   }
 
   /**
@@ -658,7 +845,11 @@ export class AuthService implements Sessions {
    * signed with the login server's key, as Better Auth's at the end of a session, posted once (5 seconds at most). A
    * failure is logged, never the user's: their access is taken back here either way.
    */
-  async #backchannelLogout(uri: string, clientId: string, userId: string): Promise<void> {
+  async #backchannelLogout(
+    uri: string,
+    clientId: string,
+    userId: string,
+  ): Promise<void> {
     const iat = Math.floor(Date.now() / 1000);
     try {
       const { token } = await this.#auth.api.signJWT({
@@ -670,22 +861,31 @@ export class AuthService implements Sessions {
             iat,
             exp: iat + 120,
             jti: randomUUID(),
-            events: { 'http://schemas.openid.net/event/backchannel-logout': {} },
+            events: {
+              'http://schemas.openid.net/event/backchannel-logout': {},
+            },
           },
         },
       });
       const response = await fetch(uri, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
         body: new URLSearchParams({ logout_token: token }),
         signal: AbortSignal.timeout(5000),
         redirect: 'manual',
       });
       if (response.status !== 200 && response.status !== 204) {
-        console.warn(`Unobase: back-channel logout to ${clientId} (access taken back) answered ${response.status}`);
+        console.warn(
+          `Unobase: back-channel logout to ${clientId} (access taken back) answered ${response.status}`,
+        );
       }
     } catch (e) {
-      console.warn(`Unobase: back-channel logout to ${clientId} (access taken back) failed: ${(e as Error).message}`);
+      console.warn(
+        `Unobase: back-channel logout to ${clientId} (access taken back) failed: ${(e as Error).message}`,
+      );
     }
   }
 
@@ -695,7 +895,11 @@ export class AuthService implements Sessions {
    * \`ub_auth.rate_limits\`, Better Auth's table, its way (a key per address and path), shared by every instance: ours
    * start with \`unobase:\`, since Better Auth's are \`address|path\` too, and its windows are its own.
    */
-  async countRequest(address: string, path: string, max: number): Promise<void> {
+  async countRequest(
+    address: string,
+    path: string,
+    max: number,
+  ): Promise<void> {
     const now = Date.now();
     const windowStart = now - RATE_WINDOW_MS;
     const key = `${RATE_KEY_PREFIX}${address}|${path}`;
@@ -714,7 +918,11 @@ export class AuthService implements Sessions {
       return row?.allowed ?? true;
     });
     if (!allowed) {
-      throw new ApiError(429, 'too_many_requests', 'Too many attempts from this address: wait a minute');
+      throw new ApiError(
+        429,
+        'too_many_requests',
+        'Too many attempts from this address: wait a minute',
+      );
     }
   }
 
@@ -724,10 +932,19 @@ export class AuthService implements Sessions {
     const valid = validatePassword(password);
     let result;
     try {
-      result = await this.#auth.api.signUpEmail({ body: { email: normalized, password: valid, name: '' } });
+      result = await this.#auth.api.signUpEmail({
+        body: { email: normalized, password: valid, name: '' },
+      });
     } catch (e) {
-      if (e instanceof APIError && String(e.body?.code).startsWith('USER_ALREADY_EXISTS')) {
-        throw new ApiError(409, 'email_taken', 'An account with this email already exists');
+      if (
+        e instanceof APIError &&
+        String(e.body?.code).startsWith('USER_ALREADY_EXISTS')
+      ) {
+        throw new ApiError(
+          409,
+          'email_taken',
+          'An account with this email already exists',
+        );
       }
       throw e;
     }
@@ -738,13 +955,16 @@ export class AuthService implements Sessions {
       roles: [],
       twoFactor: false,
     };
-    await this.#db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
+    await this.#db.asSystem((sql) =>
+      this.#sendVerification(sql, user.id, user.email),
+    );
     return { user, token: this.#requireVerifiedEmail ? null : result.token };
   }
 
   /** With two-factor on for the account, no session yet: a ticket for the code (docs/auth/two-factor.md). */
   async login(email: unknown, password: unknown): Promise<LoginResult> {
-    const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const normalized =
+      typeof email === 'string' ? email.trim().toLowerCase() : '';
     const candidate = typeof password === 'string' ? password : '';
     let headers: Headers;
     let answer: unknown;
@@ -755,19 +975,35 @@ export class AuthService implements Sessions {
       }));
     } catch (e) {
       if (e instanceof APIError && e.body?.code === 'EMAIL_NOT_VERIFIED') {
-        throw new ApiError(403, 'email_not_verified', 'Confirm your email address first: open the link we sent you');
+        throw new ApiError(
+          403,
+          'email_not_verified',
+          'Confirm your email address first: open the link we sent you',
+        );
       }
-      if (e instanceof APIError && (e.status === 'UNAUTHORIZED' || e.status === 'BAD_REQUEST')) {
-        throw new ApiError(401, 'invalid_credentials', 'Invalid email or password');
+      if (
+        e instanceof APIError &&
+        (e.status === 'UNAUTHORIZED' || e.status === 'BAD_REQUEST')
+      ) {
+        throw new ApiError(
+          401,
+          'invalid_credentials',
+          'Invalid email or password',
+        );
       }
       throw e;
     }
     if ((answer as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
       // Better Auth deleted the session and set its two-factor cookie: its value is the ticket.
-      const name = (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET).name;
+      const name = (await this.#auth.$context).createAuthCookie(
+        TWO_FACTOR_TICKET,
+      ).name;
       return { twoFactorRequired: true, ticket: cookieValue(headers, name)! };
     }
-    const result = answer as { token: string; user: { id: string; email: string; emailVerified: boolean } };
+    const result = answer as {
+      token: string;
+      user: { id: string; email: string; emailVerified: boolean };
+    };
     return { user: await this.#currentUser(result.user), token: result.token };
   }
 
@@ -785,8 +1021,13 @@ export class AuthService implements Sessions {
     if (!found) {
       return null;
     }
-    const twoFactor = (found.session as { twoFactor?: boolean | null }).twoFactor === true;
-    return { user: await this.#currentUser(found.user), twoFactor, tokenRoles: null };
+    const twoFactor =
+      (found.session as { twoFactor?: boolean | null }).twoFactor === true;
+    return {
+      user: await this.#currentUser(found.user),
+      twoFactor,
+      tokenRoles: null,
+    };
   }
 
   async logout(token: string | null): Promise<void> {
@@ -797,7 +1038,10 @@ export class AuthService implements Sessions {
     if (!found) {
       return;
     }
-    await this.#auth.api.revokeSession({ body: { token: found.session.token }, headers: bearer(token) });
+    await this.#auth.api.revokeSession({
+      body: { token: found.session.token },
+      headers: bearer(token),
+    });
     this.#loggedOut([found.session.token]);
   }
 
@@ -813,8 +1057,13 @@ export class AuthService implements Sessions {
       if (!link?.valid) {
         throw invalidLink();
       }
-      const { userId, email } = JSON.parse(link.value) as { userId: string; email: string };
-      const [row] = await sql<{ id: string; email: string; two_factor_enabled: boolean }[]>`
+      const { userId, email } = JSON.parse(link.value) as {
+        userId: string;
+        email: string;
+      };
+      const [row] = await sql<
+        { id: string; email: string; two_factor_enabled: boolean }[]
+      >`
         UPDATE ub_auth.users SET email_verified = true, updated_at = now()
         WHERE id = ${userId} AND email = ${email}
         RETURNING id, email, two_factor_enabled`;
@@ -841,10 +1090,18 @@ export class AuthService implements Sessions {
         throw ApiError.unauthorized();
       }
       if (row.email_verified) {
-        throw new ApiError(409, 'already_verified', 'Your email address is already confirmed');
+        throw new ApiError(
+          409,
+          'already_verified',
+          'Your email address is already confirmed',
+        );
       }
       if (!(await this.#sendVerification(sql, row.id, row.email))) {
-        throw new ApiError(429, 'too_many_requests', 'An email was just sent: wait a minute before asking again');
+        throw new ApiError(
+          429,
+          'too_many_requests',
+          'An email was just sent: wait a minute before asking again',
+        );
       }
     });
   }
@@ -856,7 +1113,9 @@ export class AuthService implements Sessions {
   async forgotPassword(email: unknown): Promise<void> {
     const normalized = normalizeEmail(email);
     const send = await this.#db.asSystem(async (sql) => {
-      const [row] = await sql<{ id: string }[]>`SELECT id FROM ub_auth.users WHERE email = ${normalized} FOR UPDATE`;
+      const [row] = await sql<
+        { id: string }[]
+      >`SELECT id FROM ub_auth.users WHERE email = ${normalized} FOR UPDATE`;
       if (!row) {
         return false;
       }
@@ -869,7 +1128,9 @@ export class AuthService implements Sessions {
     });
     if (send) {
       // Better Auth stores the token and calls back with it: the email is sent from SQL (constructor).
-      await this.#auth.api.requestPasswordReset({ body: { email: normalized } });
+      await this.#auth.api.requestPasswordReset({
+        body: { email: normalized },
+      });
     }
   }
 
@@ -891,7 +1152,9 @@ export class AuthService implements Sessions {
     const sessions = await this.#db.sql<{ token: string }[]>`
       SELECT token FROM ub_auth.sessions WHERE user_id = ${link.user_id}`;
     try {
-      await this.#auth.api.resetPassword({ body: { token, newPassword: valid } });
+      await this.#auth.api.resetPassword({
+        body: { token, newPassword: valid },
+      });
     } catch (e) {
       if (e instanceof APIError && e.status === 'BAD_REQUEST') {
         throw invalidLink();
@@ -919,8 +1182,14 @@ export class AuthService implements Sessions {
     }
   }
 
-  async #currentUser(user: { id: string; email: string; emailVerified: boolean }): Promise<CurrentUser> {
-    const [row] = await this.#db.sql<{ roles: string[]; two_factor: boolean }[]>`
+  async #currentUser(user: {
+    id: string;
+    email: string;
+    emailVerified: boolean;
+  }): Promise<CurrentUser> {
+    const [row] = await this.#db.sql<
+      { roles: string[]; two_factor: boolean }[]
+    >`
       SELECT coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM ub_auth.user_roles r WHERE r.user_id = u.id AND r.app IS NULL), '{}')
                AS roles,
              u.two_factor_enabled AS two_factor
@@ -938,7 +1207,11 @@ export class AuthService implements Sessions {
    * Creates a verification link and sends its email (SQL: ub_auth.send_verification_email), in the caller's
    * transaction. False, sending nothing, when one was sent less than a minute ago.
    */
-  async #sendVerification(sql: TransactionSql, userId: string, email: string): Promise<boolean> {
+  async #sendVerification(
+    sql: TransactionSql,
+    userId: string,
+    email: string,
+  ): Promise<boolean> {
     // One link request at a time per user: two at once can't both pass the check below.
     await sql`SELECT 1 FROM ub_auth.users WHERE id = ${userId} FOR UPDATE`;
     await sql`
@@ -985,17 +1258,28 @@ async function twoFactorCall<T>(call: () => Promise<T>): Promise<T> {
       case 'INVALID_BACKUP_CODE':
         throw invalidCode();
       case 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE':
-        throw ApiError.badRequest('too_many_attempts', 'Too many wrong codes: log in again');
+        throw ApiError.badRequest(
+          'too_many_attempts',
+          'Too many wrong codes: log in again',
+        );
       case 'ACCOUNT_TEMPORARILY_LOCKED':
         throw tooManyCodes();
       case 'INVALID_TWO_FACTOR_COOKIE':
         throw invalidTicket();
       case 'TOTP_ALREADY_ENABLED':
-        throw new ApiError(409, 'already_enabled', 'Two-factor authentication is already on');
+        throw new ApiError(
+          409,
+          'already_enabled',
+          'Two-factor authentication is already on',
+        );
       case 'TOTP_NOT_ENABLED':
       case 'BACKUP_CODES_NOT_ENABLED':
       case 'TWO_FACTOR_NOT_ENABLED':
-        throw new ApiError(409, 'not_enabled', 'Two-factor authentication is not on');
+        throw new ApiError(
+          409,
+          'not_enabled',
+          'Two-factor authentication is not on',
+        );
       case 'INVALID_PASSWORD':
         throw ApiError.badRequest('invalid_password', 'Wrong password');
       case 'UNAUTHORIZED':
@@ -1011,7 +1295,8 @@ function cookieValue(headers: Headers, name: string): string | undefined {
   for (const set of headers.getSetCookie()) {
     const pair = set.split(';')[0]!;
     const at = pair.indexOf('=');
-    if (pair.slice(0, at) === name && at < pair.length - 1) return pair.slice(at + 1);
+    if (pair.slice(0, at) === name && at < pair.length - 1)
+      return pair.slice(at + 1);
   }
   return undefined;
 }
@@ -1028,11 +1313,18 @@ function ticketIdentifier(ticket: string): string {
 }
 
 function invalidTicket(): ApiError {
-  return ApiError.badRequest('invalid_ticket', 'This login has expired or was used: log in again');
+  return ApiError.badRequest(
+    'invalid_ticket',
+    'This login has expired or was used: log in again',
+  );
 }
 
 function tooManyCodes(): ApiError {
-  return new ApiError(429, 'too_many_attempts', 'Too many wrong codes: try again in 15 minutes');
+  return new ApiError(
+    429,
+    'too_many_attempts',
+    'Too many wrong codes: try again in 15 minutes',
+  );
 }
 
 /** Better Auth's passkey errors, as ours. */
@@ -1043,15 +1335,26 @@ async function passkeyCall<T>(call: () => Promise<T>): Promise<T> {
     if (!(e instanceof APIError)) throw e;
     switch (e.body?.code) {
       case 'SESSION_NOT_FRESH':
-        throw new ApiError(403, 'session_not_fresh', 'Log in again to add a passkey');
+        throw new ApiError(
+          403,
+          'session_not_fresh',
+          'Log in again to add a passkey',
+        );
       case 'CHALLENGE_NOT_FOUND':
         throw invalidFlow();
       case 'PASSKEY_NOT_FOUND':
       case 'AUTHENTICATION_FAILED':
-        throw new ApiError(401, 'invalid_passkey', 'This passkey cannot log in here');
+        throw new ApiError(
+          401,
+          'invalid_passkey',
+          'This passkey cannot log in here',
+        );
       case 'FAILED_TO_VERIFY_REGISTRATION':
       case 'YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY':
-        throw ApiError.badRequest('invalid_passkey', 'The device did not make a valid passkey');
+        throw ApiError.badRequest(
+          'invalid_passkey',
+          'The device did not make a valid passkey',
+        );
       case 'UNAUTHORIZED':
         throw ApiError.unauthorized();
     }
@@ -1073,8 +1376,15 @@ function challengeFlow(headers: Headers): string {
 
 /** The device's answer, as the browser's toJSON() gives it: an object with the credential's id. */
 function deviceResponse(response: unknown): Record<string, unknown> {
-  if (typeof response !== 'object' || response === null || typeof (response as { id?: unknown }).id !== 'string') {
-    throw ApiError.badRequest('invalid_body', 'response must be the credential from the browser (its toJSON())');
+  if (
+    typeof response !== 'object' ||
+    response === null ||
+    typeof (response as { id?: unknown }).id !== 'string'
+  ) {
+    throw ApiError.badRequest(
+      'invalid_body',
+      'response must be the credential from the browser (its toJSON())',
+    );
   }
   return response as Record<string, unknown>;
 }
@@ -1082,13 +1392,19 @@ function deviceResponse(response: unknown): Record<string, unknown> {
 function passkeyName(name: unknown): string {
   const trimmed = typeof name === 'string' ? name.trim() : '';
   if (trimmed === '' || trimmed.length > PASSKEY_NAME_LENGTH) {
-    throw ApiError.badRequest('invalid_name', `The name must have 1 to ${PASSKEY_NAME_LENGTH} characters`);
+    throw ApiError.badRequest(
+      'invalid_name',
+      `The name must have 1 to ${PASSKEY_NAME_LENGTH} characters`,
+    );
   }
   return trimmed;
 }
 
 function invalidFlow(): ApiError {
-  return ApiError.badRequest('invalid_flow', 'This passkey request has expired or was used: start again');
+  return ApiError.badRequest(
+    'invalid_flow',
+    'This passkey request has expired or was used: start again',
+  );
 }
 
 function passkeyNotFound(): ApiError {
@@ -1096,27 +1412,43 @@ function passkeyNotFound(): ApiError {
 }
 
 function invalidCode(): ApiError {
-  return ApiError.badRequest('invalid_code', 'This code is wrong or has expired');
+  return ApiError.badRequest(
+    'invalid_code',
+    'This code is wrong or has expired',
+  );
 }
 
 function invalidLink(): ApiError {
-  return ApiError.badRequest('invalid_token', 'This link is invalid or has expired');
+  return ApiError.badRequest(
+    'invalid_token',
+    'This link is invalid or has expired',
+  );
 }
 
 function normalizeEmail(email: unknown): string {
-  const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const normalized =
+    typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (!EMAIL.test(normalized)) {
-    throw ApiError.badRequest('invalid_email', 'A valid email address is required');
+    throw ApiError.badRequest(
+      'invalid_email',
+      'A valid email address is required',
+    );
   }
   return normalized;
 }
 
 function validatePassword(password: unknown): string {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-    throw ApiError.badRequest('weak_password', `The password must have at least ${MIN_PASSWORD_LENGTH} characters`);
+    throw ApiError.badRequest(
+      'weak_password',
+      `The password must have at least ${MIN_PASSWORD_LENGTH} characters`,
+    );
   }
   if (password.length > MAX_PASSWORD_LENGTH) {
-    throw ApiError.badRequest('password_too_long', `The password must have at most ${MAX_PASSWORD_LENGTH} characters`);
+    throw ApiError.badRequest(
+      'password_too_long',
+      `The password must have at most ${MAX_PASSWORD_LENGTH} characters`,
+    );
   }
   return password;
 }
