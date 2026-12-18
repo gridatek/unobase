@@ -94,6 +94,10 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
+      # Swagger UI at /docs, opened in a browser (framework/packages/openapi/test/docs.it.ts).
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
       # One package at a time: each starts its own PostgreSQL (and Flyway, Mailpit, RustFS) containers.
       - name: Integration tests
         run: npx nx run-many -t integration-test --parallel=1 --output-style=static

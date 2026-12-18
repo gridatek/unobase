@@ -130,7 +130,7 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `unobase migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
 - **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /auth/login` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
-- **Swagger UI files:** loaded from a CDN, at a pinned version, by a small HTML page. No dependency in the backend, and only in dev mode. (The page needs internet access.)
+- **Swagger UI files:** loaded from a CDN, at a pinned version (5.36.0, which reads OpenAPI 3.2), by a small HTML page. No dependency in the backend, and only in dev mode. (The page needs internet access.)
 
 ## TypeScript types for the client
 
@@ -241,7 +241,7 @@ The Playwright checker (`projects/demo/e2e/tests/contract.ts`) merges the projec
 
 ## Tests of the document
 
-`framework/packages/openapi/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas.
+`framework/packages/openapi/test/openapi.it.ts` tests the document, and checks real results of the demo functions against the generated schemas. `docs.it.ts` opens `/docs` in Chromium: Swagger UI renders the 3.2 document, a `QUERY` operation included, so a change of Swagger UI's version or the spec's can't break the page silently.
 
 ## Implementation order
 
