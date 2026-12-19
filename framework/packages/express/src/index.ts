@@ -27,7 +27,7 @@ const states = new WeakMap<Request, RequestState>();
 export function unobase(backend: Unobase): RequestHandler {
   return (req, res, next) => {
     backend
-      .handle(core.toRequest(req, res), { remoteAddress: req.socket.remoteAddress })
+      .handle(core.toRequest(req, res), { remoteAddress: req.socket.remoteAddress, sent: req.originalUrl })
       .then(async (handled) => {
         if (handled.response) {
           await core.sendResponse(res, handled.response, req.method);
@@ -120,15 +120,26 @@ export function errorFilter(backend: Unobase): { catch(exception: unknown, host:
   };
 }
 
-/** The app's routes, from its router. */
+/**
+ * The app's routes, from its router: one for each path of a list. Express doesn't say where an `express.Router` is
+ * mounted: its routes are said to be unlisted.
+ */
 function routesOf(app: Express): RouteInfo[] {
   const stack = (app as unknown as { router?: { stack?: Layer[] } }).router?.stack ?? [];
   const routes: RouteInfo[] = [];
   for (const layer of stack) {
     const route = layer.route;
-    if (!route || typeof route.path !== 'string') continue;
-    for (const [method, on] of Object.entries(route.methods ?? {})) {
-      if (on && method !== '_all') routes.push({ method: method.toUpperCase(), path: route.path });
+    if (!route) {
+      if (Array.isArray(layer.handle?.stack)) routes.push({ method: 'ALL', path: '*', unlisted: true });
+      continue;
+    }
+    const paths = [route.path].flat(Infinity) as (string | RegExp)[];
+    for (const [name, on] of Object.entries(route.methods ?? {})) {
+      if (!on) continue;
+      const method = name === '_all' ? 'ALL' : name.toUpperCase();
+      for (const path of paths) {
+        routes.push(path instanceof RegExp ? { method, path: String(path), pattern: path } : { method, path });
+      }
     }
   }
   return routes;
@@ -136,6 +147,7 @@ function routesOf(app: Express): RouteInfo[] {
 
 interface Layer {
   route?: { path?: unknown; methods?: Record<string, boolean> };
+  handle?: { stack?: unknown };
 }
 
 /** Who is calling (set by {@link unobase}). */

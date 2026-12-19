@@ -50,7 +50,11 @@ export async function serve(app: Hono, backend: Unobase): Promise<RunningBackend
   });
   app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' } satisfies core.ErrorBody, 404));
   return backend.serve({
-    routes: () => app.routes.map(({ method, path }) => ({ method, path })),
+    // Hono doesn't tell `app.use` from `app.all`: one for many addresses is taken for a middleware.
+    routes: () =>
+      app.routes.map(({ method, path }) =>
+        method === 'ALL' && path.includes('*') ? { method, path, middleware: true } : { method, path },
+      ),
     listen: (port) =>
       new Promise<HttpServer>((resolve, reject) => {
         const server = serveNode({ fetch: app.fetch, port }, () => resolve(server as HttpServer));

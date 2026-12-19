@@ -19,6 +19,30 @@ frameworkTests('Express', startDatabase, (backend) => {
   app.post('/rpc/hello', (_req, res) => {
     res.json('Hello from Express');
   });
+  app.post('/rpc/closed', (_req, res) => {
+    res.json('closed');
+  });
+  app.get('/custom/open/private', (_req, res) => {
+    res.json('private');
+  });
+  app.get(['/custom/open/export', '/custom/open/all'], (_req, res) => {
+    res.json('private');
+  });
+  app.get(/^\/custom\/open\/report-\d+$/, (_req, res) => {
+    res.json('private');
+  });
+  app.all('/custom/open/pages{/*rest}', (_req, res) => {
+    res.json('private');
+  });
+  app.get('/custom/open/:group/:item', (_req, res) => {
+    res.json('private');
+  });
+  app.delete('/custom/:kind/:id', (_req, res) => {
+    res.json('private');
+  });
+  app.get('/custom/open/:name', (req, res) => {
+    res.json({ name: req.params.name });
+  });
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });

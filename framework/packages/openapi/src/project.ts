@@ -197,7 +197,7 @@ function shape(path: string): string {
  * Warnings (dev mode, docs/database/openapi.md): routes of the project that the spec doesn't describe, and operations of the
  * spec without a route. `routes` are the app's routes; the framework's own paths are left out.
  */
-export function compareRoutes(project: ProjectSpec | null, routes: { method: string; path: string }[]): string[] {
+export function compareRoutes(project: ProjectSpec | null, routes: { method: string; path: string; pattern?: RegExp }[]): string[] {
   const described = new Set<string>();
   for (const [path, item] of Object.entries(project?.paths ?? {})) {
     for (const method of Object.keys(item)) {
@@ -206,7 +206,7 @@ export function compareRoutes(project: ProjectSpec | null, routes: { method: str
   }
   const actual = new Map<string, string>();
   for (const route of routes) {
-    if (route.method === 'ALL' || route.path.includes('*')) continue;
+    if (route.method === 'ALL' || route.pattern || route.path.includes('*')) continue;
     if (isReserved(route.path) && !rpcOverrideName(route.path)) continue;
     actual.set(`${route.method.toUpperCase()} ${shape(route.path)}`, `${route.method.toUpperCase()} ${route.path}`);
   }

@@ -23,7 +23,7 @@ In your backend's `main.ts`, after `app.use(unobase(backend))` (here Hono; Expre
 
 ```ts
 app.post('/rpc/create_project', async (c) => {
-  const user = requireUser(c); // 401 without a login
+  const user = requireUser(c);
   const { project_name } = await c.req.json().catch(() => ({}));
   if (typeof project_name !== 'string') throw ApiError.badRequest('invalid_input', 'project_name must be a text');
 
@@ -41,7 +41,7 @@ app.post('/rpc/create_project', async (c) => {
 
 `ApiError` is from `@unobase/core`; `requireUser` and `sqlOptions` from your adapter (`@unobase/hono`); `db` is `backend.db`. The route now answers in place of the SQL function, which can stay while you compare.
 
-- **Start with `requireUser(c)`.** A SQL function needs a login by default; **your route is open to everyone until it says so**. Leave it out only for a function that was `@public`.
+- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `requireUser(c)` gives the user. If the function was `@public`, list the route: `publicRoutes: ['/rpc/create_project']` in `createBackend` ([your routes](backend.md#your-routes-publicroutes)).
 - **Check the arguments.** PostgreSQL did it from their types; in code, nothing does. Write it as here, or with the validation library you like.
 - **Keep the filter:** `ub_auth.user_id()` works inside `db.asUser`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
@@ -97,8 +97,8 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 
 | In the SQL function | In Node |
 |---|---|
-| A login needed (the default) | `const user = requireUser(c)` |
-| `@public` | Nothing; `userOf(c)` is the user, or null for a visitor |
+| A login needed (the default) | The same; `const user = requireUser(c)` gives the user |
+| `@public` | `publicRoutes: ['/rpc/<name>']`; `userOf(c)` is the user, or null for a visitor |
 | `ub_auth.user_id()` | `user.id` in code, `ub_auth.user_id()` in the queries of `db.asUser` |
 | `IF NOT ub_auth.has_role('admin')` | `requireRole(c, 'admin')`, or `user.roles.includes('admin')` |
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
@@ -150,6 +150,6 @@ CREATE POLICY backend_reads ON protected.projects FOR SELECT TO ${app_user} USIN
 
 - **Who may subscribe to a realtime channel**, and what a member shows the others: only `protected.realtime_authorize` and `protected.realtime_presence_state` ([realtime](../features/realtime.md)).
 - **The texts of the login emails:** only `protected.auth_email` ([authentication](../auth/authentication.md#email-texts)).
-- **The checks that come free in SQL:** the login by default, and the arguments' types. In code, each route does them.
+- **The check of the arguments' types**, free in SQL: in code, each route does it.
 
 The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` sends the same calls to the SQL function and to the route.

@@ -667,12 +667,31 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
 });
 
 test("createBackend's options: an unknown one is refused; ignored, a backend without its features would start open", async () => {
-  const known = 'its options: config, settings, env, defaults, features, handleSignals';
+  const known = 'its options: config, settings, env, defaults, features, publicRoutes, handleSignals';
   // `pieces`: the name of `features` before 0.10.
   for (const name of ['feature', 'pieces']) {
     await assert.rejects(createBackend({ settings: REQUIRED, [name]: [] }), (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [`createBackend: unknown option "${name}" (${known})`]);
+      return true;
+    });
+  }
+});
+
+test("createBackend's publicRoutes: paths of the project's own routes, as they write them", async () => {
+  for (const [publicRoutes, problem] of [
+    ['/custom/webhook', "publicRoutes: a list of paths, such as ['/custom/webhook']"],
+    [['custom/webhook'], 'publicRoutes: "custom/webhook": a path starts with /'],
+    [['/custom/*'], 'publicRoutes: "/custom/*": write each route, with :name for a part that varies'],
+    [['/custom/:id{[0-9]+}'], 'publicRoutes: "/custom/:id{[0-9]+}": write each route, with :name for a part that varies'],
+    [['/auth/me'], 'publicRoutes: "/auth/me" is a path of the framework'],
+    [['/storage/files'], 'publicRoutes: "/storage/files" is a path of the framework'],
+    [['/openapi.json'], 'publicRoutes: "/openapi.json" is a path of the framework'],
+    [['/rpc'], 'publicRoutes: "/rpc" is a path of the framework'],
+  ] as const) {
+    await assert.rejects(createBackend({ settings: REQUIRED, publicRoutes: publicRoutes as unknown as string[] }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [problem]);
       return true;
     });
   }

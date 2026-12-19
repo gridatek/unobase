@@ -96,7 +96,7 @@ A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name
 2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
-- **The route decides who may call it:** the framework doesn't require a login there, unlike for a SQL function without `@public`. So it calls `requireUser` first, unless it is for visitors too, and runs its SQL as the caller (`db.asUser`).
+- **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.asUser`).
 - **Dev mode:** a warning when such a route and the spec differ, as for custom endpoints.
 - **In the demo:** `hello` is answered by code (`backend/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
 

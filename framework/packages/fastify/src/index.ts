@@ -25,6 +25,13 @@ const routes = new WeakMap<Unobase, RouteInfo[]>();
  */
 export function unobase(backend: Unobase): FastifyPluginAsync {
   const plugin: FastifyPluginAsync = async (app) => {
+    // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
+    // open it.
+    if (app.printRoutes() !== '(empty tree)') {
+      throw new Error(
+        `Unobase: \`await app.register(unobase(backend))\` must come before the routes, with its \`await\`. Added before it:\n${app.printRoutes()}`,
+      );
+    }
     const list: RouteInfo[] = [];
     routes.set(backend, list);
     app.addHook('onRoute', (route) => {
@@ -35,7 +42,7 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
       }
     });
     app.addHook('onRequest', async (request, reply) => {
-      const handled = await backend.handle(core.toRequest(request.raw, reply.raw), { remoteAddress: request.ip });
+      const handled = await backend.handle(core.toRequest(request.raw, reply.raw), { remoteAddress: request.ip, sent: request.raw.url });
       if (handled.response) {
         reply.hijack();
         void core.sendResponse(reply.raw, handled.response, request.method);
@@ -62,6 +69,8 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
  * workers).
  */
 export async function serve(app: FastifyInstance, backend: Unobase): Promise<RunningBackend> {
+  // The routes its plugins add, before the backend looks at them.
+  await app.ready();
   return backend.serve({
     routes: () => routes.get(backend) ?? [],
     listen: async (port) => {
