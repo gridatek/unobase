@@ -580,3 +580,56 @@ test('names say what they are: a table tickets is TicketRow, a view TicketViewRo
     /protected\.ticket and protected\.ticket_types have the same TypeScript name, TicketTypeRow: rename one/,
   );
 });
+
+test("names (types.names): a table, view, composite type or enum by the name you choose, everywhere it's used; the others follow the rule", () => {
+  const object = (properties: object, kind?: 'view' | 'type') => ({
+    type: 'object',
+    properties,
+    required: Object.keys(properties),
+    ...(kind ? { 'x-kind': kind } : {}),
+  });
+  const schemas = {
+    'protected.ticket': object({ kind: ref('protected.ticket_types'), mood: ref('protected.mood') }, 'type'),
+    'protected.ticket_types': object({ code: { type: 'string' } }),
+    'protected.tickets': object({ id: { type: 'string' } }),
+    'protected.mood': { type: 'string', enum: ['happy'] },
+  };
+  const generate = (names: Record<string, string>, more: object = {}) =>
+    generateTypes(
+      {
+        paths: fn('my_tickets', { properties: {} }, { type: 'array', items: ref('protected.ticket') }),
+        components: { schemas: { ...schemas, ...more } },
+      } as unknown as ApiDocument,
+      { name: 'Fns', command: 'x', names },
+    );
+  // ticket and ticket_types are both TicketTypeRow: the message says both ways out.
+  assert.throws(
+    () => generate({}),
+    /protected\.ticket and protected\.ticket_types have the same TypeScript name, TicketTypeRow: rename one, or name it in unobase\.yaml's types\.names/,
+  );
+  const out = generate({ 'protected.ticket': 'Ticket', 'protected.mood': 'Feeling' });
+  assert.match(out, /export interface Ticket \{\n  kind: TicketTypeRow;\n  mood: Feeling;\n\}/);
+  assert.match(out, /export interface TicketTypeRow \{\n  code: string;\n\}/);
+  assert.match(out, /export interface TicketRow \{\n  id: string;\n\}/);
+  assert.match(out, /export type Feeling = 'happy';/);
+  assert.match(out, /  my_tickets: \{ args: \{\}; returns: Ticket\[\] \};/);
+
+  // Not in the database: a typo, or a table that is gone.
+  assert.throws(
+    () => generate({ 'protected.ticket': 'Ticket', 'protected.tiket': 'X' }),
+    /types\.names: protected\.tiket is no table, view, composite type or enum of the project's schemas/,
+  );
+  // A name that is another's: a row's, the function map's.
+  assert.throws(() => generate({ 'protected.ticket': 'TicketRow' }), /protected\.ticket and protected\.tickets have the same TypeScript name, TicketRow/);
+  assert.throws(() => generate({ 'protected.ticket': 'Fns' }), /types\.names: protected\.ticket can't be Fns, the name of the SQL functions' type/);
+  // The framework's User, when a function uses it, is then UnobaseUser.
+  const user = generateTypes(
+    {
+      paths: { ...fn('me', { properties: {} }, ref('User')), ...fn('mine', { properties: {} }, ref('protected.users')) },
+      components: { schemas: { User: { type: 'object' }, 'protected.users': object({ id: { type: 'string' } }) } },
+    } as unknown as ApiDocument,
+    { name: 'Fns', command: 'x', names: { 'protected.users': 'User' } },
+  );
+  assert.match(user, /import type \{ User as UnobaseUser \}/);
+  assert.match(user, /  mine: \{ args: \{\}; returns: User \};/);
+});

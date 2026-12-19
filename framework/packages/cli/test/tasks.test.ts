@@ -471,6 +471,9 @@ types:
   name: ShopFunctions
   endpoints: ShopEndpoints
   spec: ../backend/openapi.yaml
+  names:
+    protected.product: Product
+    protected.product_types: ProductKindRow
 `),
     'unobase.yaml',
   );
@@ -498,6 +501,11 @@ types:
   assert.equal(flag(fromSettings, '--endpoints'), 'ShopEndpoints');
   assert.equal(flag(fromSettings, '--spec'), join(tmpdir(), 'shop', 'backend', 'openapi.yaml'));
   assert.equal(flag(fromSettings, '--command'), 'unobase types');
+  // types.names: each name chosen.
+  assert.deepEqual(
+    fromSettings.args.filter((_, i) => fromSettings.args[i - 1] === '--rename'),
+    ['protected.product=Product', 'protected.product_types=ProductKindRow'],
+  );
   // Its settings, as a backend's: a config.yaml the command writes (the local ones), never variables.
   assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'types', 'config.yaml'));
   assert.ok(Object.keys(fromSettings.env).every((name) => !name.includes('.')), 'no setting as a variable');
@@ -521,7 +529,18 @@ test('types in unobase.yaml: out a file or a list of files; api-types and db-typ
   const check = (text: string) => () => checkProjectFile(parseProjectText(text), 'unobase.yaml');
   assert.throws(check('project: shop\ntypes:\n  out: []\n  name: X\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n  name: X\n'), /types\.out must be a file or a list of files/);
-  assert.throws(check('project: shop\ntypes:\n  other: x\n'), /types: unknown key "other" \(out, name, endpoints, spec\)/);
+  assert.throws(check('project: shop\ntypes:\n  other: x\n'), /types: unknown key "other" \(out, name, endpoints, spec, names\)/);
+  // names: a SQL name with its schema, and a TypeScript name.
+  assert.deepEqual(check('project: shop\ntypes:\n  names:\n    protected.ticket: Ticket\n')().types, { names: { 'protected.ticket': 'Ticket' } });
+  assert.throws(check('project: shop\ntypes:\n  names: Ticket\n'), /types\.names must be a map: a SQL name with its schema, then its TypeScript name, e\.g\. protected\.ticket: Ticket/);
+  assert.throws(check('project: shop\ntypes:\n  names:\n    ticket: Ticket\n'), /types\.names: "ticket" needs its schema, e\.g\. protected\.ticket/);
+  assert.throws(check('project: shop\ntypes:\n  names:\n    protected:\n      ticket: Ticket\n'), /types\.names: "protected" needs its schema/);
+  for (const name of ['ticket', 'My Ticket', '1Ticket', 'string']) {
+    assert.throws(
+      check('project: shop\ntypes:\n  names:\n    protected.ticket: ' + name + '\n'),
+      /types\.names: protected\.ticket: ".*" is no TypeScript name: a capital letter, then letters and digits, e\.g\. Ticket/,
+    );
+  }
   assert.throws(check('project: shop\napi-types:\n  out: a.ts\n'), /api-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
   assert.throws(check('project: shop\ndb-types:\n  out: a.ts\n'), /db-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
 });

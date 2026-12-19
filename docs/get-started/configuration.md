@@ -120,7 +120,7 @@ auth:
 | Key | What |
 |---|---|
 | `project` | The project's name: Docker Compose's (its containers and volumes). `unobase init` names the local database, accounts and bucket after it (`shop`, `shop_owner`, `shop_app`; dashes become underscores in PostgreSQL's names) |
-| `types` | `unobase types`: `out` (a file, or a list of files), `name`, `endpoints`, `spec` (your backend's `openapi.yaml`) ([types.md](../database/types.md)); the flags win |
+| `types` | `unobase types`: `out` (a file, or a list of files), `name`, `endpoints`, `spec` (your backend's `openapi.yaml`), `names` (your own names for some types) ([types.md](../database/types.md)); the flags win |
 | `frontend`, `db`, `auth`… | The app's settings ([Every setting](#every-setting)), every environment's |
 | `environments.<name>` | What one environment changes, if not in its own file |
 

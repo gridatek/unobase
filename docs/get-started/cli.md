@@ -173,6 +173,7 @@ types:
 |---|---|
 | `types.out`, `types.name` | `types`: the file to write, or a list of files with the same content (a standalone frontend and backend each get a copy), and the name of the function map. Flags `--out` (repeated) and `--name` win |
 | `types.endpoints`, `types.spec` | `types`: the name of the endpoint map, and the spec it comes from, your backend's `openapi.yaml` (flags `--endpoints`, `--spec`) |
+| `types.names` | `types`: your own TypeScript names for some tables, views, composite types and enums (`protected.ticket: Ticket`, [types.md](../database/types.md)) |
 
 Their paths are from the Unobase folder, where the command runs and `unobase.yaml` is (`../frontend/…` for the project's `frontend/`), the flags' too.
 
