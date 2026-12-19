@@ -65,7 +65,10 @@ const server = createServer((req, res) => {
 
 // WebSocket (/realtime/socket): the upgrade request as it came, then both ways.
 server.on('upgrade', (req, socket, head) => {
-  if (!proxy) return socket.destroy();
+  if (!proxy) {
+    socket.destroy();
+    return;
+  }
   const backend = connect(Number(proxy.port), proxy.hostname, () => {
     const headers = Object.entries(req.headers).map(([key, value]) => `${key}: ${value}`);
     backend.write([`${req.method} ${req.url} HTTP/1.1`, ...headers, '', ''].join('\r\n'));
