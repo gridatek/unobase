@@ -32,7 +32,7 @@ after(() => {
 async function thrown(status: number, body: object): Promise<InstanceType<typeof client.UnobaseError>> {
   const answer = async () => Response.json(body, { status });
   const error = await client
-    .createClient({ url: 'http://backend.test', fetch: answer as typeof fetch })
+    .createClient({ backendUrl: 'http://backend.test', fetch: answer as typeof fetch })
     .rpc('add_label', { name: 'red' })
     .then(
       () => assert.fail('no error'),
