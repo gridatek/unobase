@@ -1,0 +1,155 @@
+# Move a SQL function to Node
+
+Any function at `/rpc/<name>` can become TypeScript in your backend, on the same address: the frontend doesn't change, and you move one function at a time. [Where the logic lives](../contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible) says why; this page says how, with the demo's `create_project`.
+
+**Move one when** it calls another service, needs an npm package, or grows past what is pleasant to write, test and debug in SQL. A function that reads or writes a few rows is fine where it is.
+
+## Before: the SQL function
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_project(project_name text)
+RETURNS protected.projects
+LANGUAGE sql
+AS $$
+    INSERT INTO protected.projects (owner_id, name)
+    VALUES (ub_auth.user_id(), trim(project_name))
+    RETURNING *
+$$;
+```
+
+## 1. Write the route
+
+In your backend's `main.ts`, after `app.use(unobase(backend))` (here Hono; Express and Fastify have the [same helpers](backend.md#frameworks)):
+
+```ts
+app.post('/rpc/create_project', async (c) => {
+  const user = requireUser(c); // 401 without a login
+  const { project_name } = await c.req.json().catch(() => ({}));
+  if (typeof project_name !== 'string') throw ApiError.badRequest('invalid_input', 'project_name must be a text');
+
+  const [row] = await db.asUser(
+    user.id,
+    (sql) => sql`
+      INSERT INTO protected.projects (owner_id, name)
+      VALUES (ub_auth.user_id(), ${project_name.trim()})
+      RETURNING to_json(projects) AS project`,
+    sqlOptions(c),
+  );
+  return c.json(row!.project);
+});
+```
+
+`ApiError` is from `@unobase/core`; `requireUser` and `sqlOptions` from your adapter (`@unobase/hono`); `db` is `backend.db`. The route now answers in place of the SQL function, which can stay while you compare.
+
+- **Start with `requireUser(c)`.** A SQL function needs a login by default; **your route is open to everyone until it says so**. Leave it out only for a function that was `@public`.
+- **Check the arguments.** PostgreSQL did it from their types; in code, nothing does. Write it as here, or with the validation library you like.
+- **Keep the filter:** `ub_auth.user_id()` works inside `db.asUser`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
+- **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
+- **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
+
+## 2. Describe it
+
+With the `openapi` feature, add the function to your backend's `openapi.yaml`, so that `client.rpc('create_project', …)` keeps its types:
+
+```yaml
+paths:
+  /rpc/create_project:
+    post:
+      tags: [functions]              # required
+      operationId: create_project    # required: the function's name
+      summary: Creates a project owned by the logged-in user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                project_name: { type: string }
+              required: [project_name]
+              additionalProperties: false
+      responses:
+        '200':
+          description: The project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }   # describe it under components, in this file
+        '400': { $ref: '#/components/responses/FunctionBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+```
+
+The quickest way to get it right: before adding the route, open `/openapi.json` in dev mode and copy what it says of your function. Then run `unobase types` ([types.md](../database/types.md)).
+
+## 3. Compare
+
+The calls are the same, so the tests you have for the function now test the route. Check at least: without a login (401), as another user, with a missing argument, and with a value the table refuses.
+
+## 4. Remove the SQL function
+
+Once the route is deployed, not before, or `/rpc/create_project` would answer 404 in between: delete the function's file, and drop it in a migration ([removing a function](../database/database-structure.md#removing-a-function)):
+
+```sql
+DROP FUNCTION IF EXISTS public.create_project(text);
+```
+
+## What becomes what
+
+| In the SQL function | In Node |
+|---|---|
+| A login needed (the default) | `const user = requireUser(c)` |
+| `@public` | Nothing; `userOf(c)` is the user, or null for a visitor |
+| `ub_auth.user_id()` | `user.id` in code, `ub_auth.user_id()` in the queries of `db.asUser` |
+| `IF NOT ub_auth.has_role('admin')` | `requireRole(c, 'admin')`, or `user.roles.includes('admin')` |
+| `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
+| … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
+| … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
+| An argument's `DEFAULT` | `const { quantity = 1 } = …` |
+| `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
+| One call, one transaction | One `db.asUser(…)`, one transaction: keep what belongs together in the same one |
+| `protected.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
+| `SECURITY DEFINER`, for everyone's rows | `db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |
+
+## Events, jobs and emails
+
+Call the same SQL functions, in the same `db.asUser` as the change. They are sent only if everything succeeded: throwing undoes them with the rest.
+
+```ts
+await db.asUser(user.id, async (sql) => {
+  const [order] = await sql`
+    INSERT INTO protected.orders (user_id, product_id) VALUES (ub_auth.user_id(), ${productId}) RETURNING id`;
+  await sql`SELECT ub_jobs.enqueue('prepare_order', ${sql.json({ id: order!.id })})`;
+  await sql`SELECT ub_realtime.notify_user(ub_auth.user_id(), 'order_placed', ${sql.json({ id: order!.id })})`;
+  await sql`SELECT ub_email.send_to_user(ub_auth.user_id(), 'Your order', 'Thank you!')`;
+});
+```
+
+**Call another service outside the transaction**, before or after it, or from a job: a slow answer would keep a database connection and its locks waiting.
+
+The table's triggers keep running whichever side writes the row.
+
+## Everyone's rows
+
+An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In Node it is `db.asSystem`, after checking the role:
+
+```ts
+app.post('/rpc/count_projects', async (c) => {
+  requireRole(c, 'admin'); // asSystem has no user: this line is the only check
+  const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM protected.projects`);
+  return c.json(row!.projects);
+});
+```
+
+**On a table with a policy, this finds no row, without an error:** the policy applies to the backend's account too (`db.app-user`), and no user is logged in. Let that account read, in a migration; a user's own queries aren't concerned:
+
+```sql
+CREATE POLICY backend_reads ON protected.projects FOR SELECT TO ${app_user} USING (true);
+```
+
+## What has no Node side yet
+
+- **Who may subscribe to a realtime channel**, and what a member shows the others: only `protected.realtime_authorize` and `protected.realtime_presence_state` ([realtime](../features/realtime.md)).
+- **The texts of the login emails:** only `protected.auth_email` ([authentication](../auth/authentication.md#email-texts)).
+- **The checks that come free in SQL:** the login by default, and the arguments' types. In code, each route does them.
+
+The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` sends the same calls to the SQL function and to the route.

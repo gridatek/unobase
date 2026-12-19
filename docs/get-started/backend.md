@@ -125,7 +125,7 @@ COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@
 
 Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
-A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Moving an RPC function to code](../contributing/architecture.md#moving-an-rpc-function-to-code)).
+A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
 
 Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 

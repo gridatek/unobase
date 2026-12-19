@@ -88,6 +88,8 @@ What stays in the database whichever language the logic is in:
 
 ### Moving an RPC function to code
 
+> Step by step, with an example: [sql-to-node.md](../get-started/sql-to-node.md).
+
 A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
 1. Write the route: `app.post('/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
