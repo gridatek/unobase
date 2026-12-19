@@ -307,6 +307,8 @@ WITH RECURSIVE
              END || jsonb_build_object(
                '400', jsonb_build_object('$ref', '#/components/responses/FunctionBadRequest'),
                '403', jsonb_build_object('$ref', '#/components/responses/Forbidden'),
+               '404', jsonb_build_object('$ref', '#/components/responses/FunctionNotFound'),
+               '409', jsonb_build_object('$ref', '#/components/responses/FunctionConflict'),
                '500', jsonb_build_object('$ref', '#/components/responses/InternalError')))) AS operation
     FROM fn
     JOIN pg_type rt ON rt.oid = fn.ret

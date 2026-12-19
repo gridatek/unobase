@@ -132,13 +132,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
       );
     }
     await exists(db, id);
-    try {
-      if (granted) await db.sql`SELECT ub_auth.grant_role(${id}, ${role}, ${app})`;
-      else await db.sql`SELECT ub_auth.revoke_role(${id}, ${role}, ${app})`;
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P0002') throw ApiError.notFound((e as Error).message);
-      throw e;
-    }
+    if (granted) await db.sql`SELECT ub_auth.grant_role(${id}, ${role}, ${app})`;
+    else await db.sql`SELECT ub_auth.revoke_role(${id}, ${role}, ${app})`;
     return c.body(null, 204);
   });
 

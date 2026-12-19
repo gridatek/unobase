@@ -892,12 +892,9 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404':
-          description: '`not_found`: no exposed function with this name'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
     get:
       tags: [rpc]
@@ -918,8 +915,9 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
     query:
       tags: [rpc]
@@ -937,8 +935,9 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
     put:
       tags: [rpc]
@@ -956,8 +955,9 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
     patch:
       tags: [rpc]
@@ -975,8 +975,9 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
     delete:
       tags: [rpc]
@@ -994,8 +995,9 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: '`not_found`: no exposed function with this name', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+        '409': { $ref: '#/components/responses/FunctionConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /realtime/events:
@@ -1397,6 +1399,16 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    FunctionNotFound:
+      description: '`not_found`: no exposed function with this name, or the function found no data (`P0002`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    FunctionConflict:
+      description: '`conflict`: the value is already there (a unique constraint, `23505`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
       description: '`forbidden`: no privilege, or refused by row-level security'
       content:
@@ -1557,6 +1569,7 @@ components:
         - bad_request
         - channel_forbidden
         - code_expired
+        - conflict
         - email_not_verified
         - email_taken
         - empty_file

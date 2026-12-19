@@ -103,7 +103,7 @@ COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@
 - **The client:** `client.rpc('list_my_projects', {}, { method: 'GET' })` ([client.md](client.md)). The spec has an operation per method, `QUERY`'s too (OpenAPI 3.2, [openapi.md](../database/openapi.md)).
 - **Moved to code:** a route on the same method and path replaces the function for that method.
 
-**`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`). SQL errors map to HTTP: `42501` (insufficient privilege, e.g. `RAISE ... USING ERRCODE = '42501'`) → `403`; `RAISE EXCEPTION` → `400`; invalid input / constraint violations → `400`.
+**`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`).
 
 Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
@@ -115,6 +115,19 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`.
+
+### SQL errors
+
+They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` and from your own routes:
+
+| In SQL | SQLSTATE | Response |
+|---|---|---|
+| `RAISE EXCEPTION 'The title is too short'` | `P0001` | 400 `function_error` |
+| `RAISE EXCEPTION 'No ticket %', id USING ERRCODE = 'P0002'`, or `SELECT … INTO STRICT` without a row | `P0002` | 404 `not_found` |
+| `RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
+| A unique constraint: the value is already there | `23505` | 409 `conflict` |
+| Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid) | `23…`, `22…` | 400 `invalid_input` |
+| Anything else: a bug in the SQL, a deadlock, a timeout, a code of your own | | 500 `internal_error`, logged. The message only in dev mode |
 
 ### Custom endpoints
 
