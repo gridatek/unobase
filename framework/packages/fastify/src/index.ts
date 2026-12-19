@@ -62,6 +62,8 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
  * workers).
  */
 export async function serve(app: FastifyInstance, backend: Unobase): Promise<RunningBackend> {
+  // The routes its plugins add, before the backend looks at them.
+  await app.ready();
   return backend.serve({
     routes: () => routes.get(backend) ?? [],
     listen: async (port) => {

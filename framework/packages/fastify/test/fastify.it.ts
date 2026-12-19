@@ -15,6 +15,12 @@ frameworkTests('Fastify', startDatabase, async (backend) => {
   app.post('/rpc/hello', async (_request, reply) =>
     reply.type('application/json').send(JSON.stringify('Hello from Fastify')),
   );
+  app.post('/rpc/closed', async (_request, reply) => reply.type('application/json').send(JSON.stringify('closed')));
+  // In a plugin: Fastify adds its routes when the app is ready.
+  app.register(async (child) => {
+    child.get('/custom/open/private', async (_request, reply) => reply.type('application/json').send(JSON.stringify('private')));
+    child.get('/custom/open/:name', async (request) => ({ name: (request.params as { name: string }).name }));
+  });
   app.get('/custom/boom', async () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });

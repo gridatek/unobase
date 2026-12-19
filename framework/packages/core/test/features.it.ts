@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
-import { type Database, start, startDatabase } from '@unobase/testing';
+import { type Database, start, startDatabase, type StartOptions } from '@unobase/testing';
 
 import { auth } from '../../auth/src/index.ts';
 import type { RunningBackend } from '../../core/src/index.ts';
@@ -95,6 +95,37 @@ test('with auth: the access rule, and only the chosen features', async () => {
   assert.equal(await (await call(withAuth, '/custom/ping', { headers })).json(), 'pong');
   assert.equal((await call(withAuth, '/storage/files', { headers })).status, 404);
   assert.equal((await rpcCall(withAuth, headers)).status, 200);
+});
+
+test('publicRoutes: each must be a route of the project, never one of the framework; said in the log', async () => {
+  const run = (publicRoutes: string[], configure?: StartOptions['configure']) =>
+    start({ env: db.env(), features: [auth(), rpc()], handleSignals: false, publicRoutes, configure });
+  await assert.rejects(run(['/rpc/nothing']), /publicRoutes: "\/rpc\/nothing" is no route of this backend/);
+  // As its route writes it.
+  await assert.rejects(
+    run(['/custom/items/:id'], (app) => void app.get('/custom/items/:item', (c) => c.json(1))),
+    /publicRoutes: "\/custom\/items\/:id" is no route of this backend \(its routes: \/custom\/items\/:item\)/,
+  );
+
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.join(' '));
+  let server: RunningBackend;
+  try {
+    // A pattern that matches the framework's paths too: they keep their own rule.
+    server = await run(['/:area/:name'], (app) => void app.get('/:area/:name', (c) => c.json(c.req.param('name'))));
+  } finally {
+    console.log = log;
+  }
+  try {
+    assert.ok(lines.includes('Unobase: routes without a login: [/:area/:name]'), lines.join('\n'));
+    assert.equal(await (await call(server, '/shop/tea')).json(), 'tea');
+    for (const path of ['/auth/sessions', '/storage/files', '/realtime/events', '/rpc/list_my_projects']) {
+      assert.equal((await call(server, path)).status, 401, path);
+    }
+  } finally {
+    await server.close();
+  }
 });
 
 test('the features each need are checked before starting', async () => {

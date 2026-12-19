@@ -18,7 +18,7 @@ declare module '@unobase/core' {
 export function rpc(): Feature {
   return {
     name: 'rpc',
-    // The routes check it, per function; a project's route on /rpc/<name> decides for itself.
+    // The routes check it, per function; for a project's route on /rpc/<name>, core does (publicRoutes).
     isOpen: (path) => path === '/rpc' || path.startsWith('/rpc/'),
     setup(backend) {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.

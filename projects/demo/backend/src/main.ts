@@ -50,6 +50,8 @@ const backend = await createBackend({
     openapi(),
     admin(),
   ],
+  // This backend's own routes visitors may call; any other needs a login.
+  publicRoutes: ['/rpc/hello'],
 });
 const { db } = backend;
 
@@ -59,8 +61,8 @@ const app = new Hono();
 app.use(unobase(backend));
 
 // An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
-// replaces the SQL function public.hello, with the same request and response (../openapi.yaml). The route
-// decides who may call it: visitors too, as the function's @public does.
+// replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Visitors
+// may call it (publicRoutes, above), as the function's @public said.
 app.post('/rpc/hello', async (c) => {
   const text = await c.req.text();
   let args: unknown = null;

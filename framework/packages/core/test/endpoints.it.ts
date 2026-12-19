@@ -99,8 +99,9 @@ before(async () => {
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
+    publicRoutes: ['/rpc/moved_to_code', '/rpc/only_in_code'],
     configure: (app, { db: database }) => {
-      // RPC functions in code: one replaces a SQL function, one has none. Open like /rpc, the route decides.
+      // RPC functions in code: one replaces a SQL function, one has none.
       app.post('/rpc/moved_to_code', (c) => c.json('from code'));
       app.post('/rpc/broken_in_code', () => {
         throw new Error('connection lost');
@@ -320,7 +321,7 @@ describe('rpc', () => {
     assert.equal((await new Client().post('/rpc/about_public', {})).status, 401);
   });
 
-  test('a project route on /rpc/<name> replaces the SQL function: it decides who may call it', async () => {
+  test('a project route on /rpc/<name> replaces the SQL function; in publicRoutes, visitors may call it', async () => {
     const moved = await new Client().post('/rpc/moved_to_code', {});
     assert.equal(moved.status, 200);
     assert.equal(await moved.json(), 'from code');

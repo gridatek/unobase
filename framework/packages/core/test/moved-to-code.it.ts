@@ -81,9 +81,10 @@ async function call(server: RunningServer, path: string, body: unknown, auth?: s
 }
 
 test('the moved function: the same project, the same errors', async () => {
+  // The date's form, +00:00 included; PostgreSQL drops the last zeros of its microseconds.
   const shape = ({ status, body }: { status: number; body: any }) => ({
     status,
-    body: body.id ? { ...body, id: 'uuid', created_at: body.created_at.replace(/\d/g, '0') } : body,
+    body: body.id ? { ...body, id: 'uuid', created_at: body.created_at.replace(/\d/g, '0').replace(/\.0+/, '') } : body,
   });
   const both = async (args: object, auth?: string) => {
     const [fromSql, fromCode] = [await call(sqlSide, '/rpc/create_project', args, auth), await call(codeSide, '/rpc/create_project', args, auth)];

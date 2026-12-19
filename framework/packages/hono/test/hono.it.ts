@@ -12,6 +12,9 @@ frameworkTests('Hono', startDatabase, (backend) => {
   app.get('/custom/me', (c) => c.json({ email: requireUser(c).email }));
   app.post('/custom/echo', async (c) => c.json({ email: requireUser(c).email, body: await c.req.json() }));
   app.post('/rpc/hello', (c) => c.json('Hello from Hono'));
+  app.post('/rpc/closed', (c) => c.json('closed'));
+  app.get('/custom/open/private', (c) => c.json('private'));
+  app.get('/custom/open/:name', (c) => c.json({ name: c.req.param('name') }));
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });

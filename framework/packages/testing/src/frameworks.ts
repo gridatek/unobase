@@ -6,6 +6,9 @@
  * - `GET /custom/me`: `{ email }` of `requireUser`;
  * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
  * - `POST /rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
+ * - `POST /rpc/closed`: `"closed"`, not in `publicRoutes`;
+ * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
+ * - `GET /custom/open/:name`: `{ name }`, in `publicRoutes`;
  * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`.
  */
 import assert from 'node:assert/strict';
@@ -47,6 +50,7 @@ export function frameworkTests(
     const backend = await createBackend({
       settings: { ...db.env(), 'backend.port': '0', 'storage.local.path': storageDir, 'cors-origins': ORIGIN },
       features: [auth(), rpc(), storage(), realtime()],
+      publicRoutes: ['/rpc/hello', '/custom/open/:name'],
       handleSignals: false,
     });
     try {
@@ -113,6 +117,27 @@ export function frameworkTests(
     const missing = await call('/rpc/no_such_function', { method: 'POST' });
     assert.equal(missing.status, 404);
     assert.match((await json(missing)).message, /Function not found/);
+  });
+
+  test(`${framework}: the project's routes need a login, but those of publicRoutes`, async () => {
+    const visit = async (path: string, method = 'GET') => {
+      const response = await call(path, { method, auth: false });
+      return [response.status, await json(response)];
+    };
+    const refused = [401, { error: 'unauthorized', message: 'Not logged in' }];
+    assert.deepEqual(await visit('/rpc/hello', 'POST'), [200, `Hello from ${framework}`]);
+    assert.deepEqual(await visit('/custom/open/tea'), [200, { name: 'tea' }]);
+    assert.deepEqual(await visit('/rpc/closed', 'POST'), refused);
+    // Two routes match: both must be listed. However the address is written.
+    for (const path of ['/custom/open/private', '/custom/open/PRIVATE', '/custom/open/priv%61te']) {
+      assert.deepEqual(await visit(path), refused, path);
+    }
+    assert.deepEqual(await visit('/custom/open'), refused);
+    assert.deepEqual(await visit('/custom/open/a/b'), refused);
+
+    assert.equal(await json(await call('/rpc/closed', { method: 'POST' })), 'closed');
+    assert.equal(await json(await call('/custom/open/private')), 'private');
+    assert.deepEqual(await json(await call('/custom/open/tea')), { name: 'tea' });
   });
 
   test(`${framework}: a function's methods (@method): QUERY with its JSON body, GET with its query string, 405 otherwise`, async () => {

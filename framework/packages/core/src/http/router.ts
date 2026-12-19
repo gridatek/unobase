@@ -12,6 +12,8 @@ export type Handler = (c: Context, next: Next) => Response | void | Promise<Resp
 export interface RouteInfo {
   method: string;
   path: string;
+  /** Stands for routes an adapter can't list (those inside an `express.Router`). */
+  unlisted?: true;
 }
 
 interface Entry {

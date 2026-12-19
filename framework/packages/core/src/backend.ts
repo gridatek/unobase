@@ -9,6 +9,7 @@ import { createDb, type Db } from './db.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
+import { checkPublicRoutes, checkPublicRoutesExist, isFrameworks, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
@@ -121,6 +122,11 @@ export interface BackendOptions {
   defaults?: Env;
   /** The backend's features, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   features?: readonly Feature[];
+  /**
+   * The project's own routes visitors may call without a login, as their routes write them: `['/custom/webhook',
+   * '/custom/products/:id']`, every method of each. Any other route of the project answers them 401.
+   */
+  publicRoutes?: readonly string[];
   /** Once served, stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
 }
@@ -131,6 +137,7 @@ const OPTIONS: Record<keyof BackendOptions, true> = {
   env: true,
   defaults: true,
   features: true,
+  publicRoutes: true,
   handleSignals: true,
 };
 
@@ -192,6 +199,8 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   checkOptions('createBackend', options, OPTIONS);
   const features = options.features ?? [];
   checkFeatures(features);
+  checkPublicRoutes(options.publicRoutes);
+  const publicRoutes = options.publicRoutes ?? [];
   const env = options.env ?? process.env;
   let file = options.config;
   if (file === undefined && options.settings === undefined) {
@@ -262,7 +271,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
       await feature.setup?.(backend);
       started.push(feature);
     }
-    buildApp(backend, features);
+    buildApp(backend, features, publicRoutes);
   } catch (e) {
     await stopAll();
     throw e;
@@ -283,6 +292,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     projectRoutes = serveOptions.routes;
     let server: HttpServer;
     try {
+      checkPublicRoutesExist(publicRoutes, projectRoutes());
       for (const feature of features) await feature.start?.(backend);
       server = await serveOptions.listen(config.port);
       for (const feature of features) await feature.listening?.(backend, server);
@@ -292,6 +302,8 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     }
     const port = (server.address() as AddressInfo).port;
     log(`listening on port ${port}${features.length > 0 ? `, features: ${features.map((p) => p.name).join(', ')}` : ''}`);
+
+    if (publicRoutes.length > 0) log(`routes without a login: [${publicRoutes.join(', ')}]`);
 
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> =>
@@ -347,7 +359,7 @@ function checkFeatures(features: readonly Feature[]): void {
 const isHealthPath = (path: string) => path === '/actuator/health' || path.startsWith('/actuator/health/');
 
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
-function buildApp(backend: Backend, features: readonly Feature[]): void {
+function buildApp(backend: Backend, features: readonly Feature[], publicRoutes: readonly string[]): void {
   const { app, config, db } = backend;
 
   for (const feature of features) feature.first?.(backend);
@@ -372,12 +384,13 @@ function buildApp(backend: Backend, features: readonly Feature[]): void {
     await next();
   });
 
-  // Access rule: login required, except on open paths. Without a feature giving sessions (auth) nobody can log in: every
-  // request is anonymous, and the routes decide.
+  // Access rule: login required, except on the features' open paths and the project's public routes. Without a feature
+  // giving sessions (auth) nobody can log in: every request is anonymous, and the routes decide.
+  const isPublic = (path: string) => isPublicRoute(path, publicRoutes, () => backend.projectRoutes());
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
       const path = c.req.path;
-      if (!c.get('user') && !isHealthPath(path) && !features.some((feature) => feature.isOpen?.(path))) {
+      if (!c.get('user') && !isHealthPath(path) && !features.some((feature) => feature.isOpen?.(path)) && !isPublic(path)) {
         throw ApiError.unauthorized();
       }
       await next();
@@ -395,6 +408,18 @@ function buildApp(backend: Backend, features: readonly Feature[]): void {
     }
   });
   for (const feature of features) feature.routes?.(backend);
+
+  // No route of the framework answered: the project's. The rule again, for its routes on a feature's open paths (a SQL
+  // function moved to code, /rpc/<name>).
+  if (backend.sessions !== NO_SESSIONS) {
+    app.use(async (c, next) => {
+      const path = c.req.path;
+      if (!c.get('user') && !isPublic(path)) {
+        throw isFrameworks(path) ? ApiError.notFound('Not found') : ApiError.unauthorized();
+      }
+      await next();
+    });
+  }
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

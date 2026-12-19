@@ -98,8 +98,27 @@ COMMENT ON FUNCTION public.list_products() IS E'The products on sale.\n@public';
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
 - **Roles** are the function's to check, with `ub_auth.has_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
-- **A function moved to code** (a route on `/rpc/<name>`) decides for itself, with `requireUser`.
+- **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
+
+#### Your routes: `publicRoutes`
+
+**A route of your backend needs a login too:** without one, the call gets a 401 before your code runs. The routes for visitors (a webhook, a public page's data) are listed in one place:
+
+```ts
+const backend = await createBackend({
+  features: [auth(), rpc()],
+  publicRoutes: ['/rpc/hello', '/custom/stripe-webhook', '/custom/products/:id'],
+});
+```
+
+- **As the route writes it**, `:id` included. A path no route has stops the backend at startup, and the log lists the open ones (`routes without a login: […]`).
+- **Every method of the path is open.** To open only one, give the other its own path, or start it with `requireUser`.
+- **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it.
+- **Only your routes.** The framework's paths (`/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
+- **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
+- **An `express.Router`** hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
+- **Routes added before `unobase(backend)`** are outside all this: open, and without `requireUser`.
 
 ### Methods: `@method`
 

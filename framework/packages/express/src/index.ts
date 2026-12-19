@@ -120,15 +120,22 @@ export function errorFilter(backend: Unobase): { catch(exception: unknown, host:
   };
 }
 
-/** The app's routes, from its router. */
+/**
+ * The app's routes, from its router. Express doesn't say where an `express.Router` is mounted, nor can a route given as
+ * a pattern or a list be named: they are said to be unlisted.
+ */
 function routesOf(app: Express): RouteInfo[] {
   const stack = (app as unknown as { router?: { stack?: Layer[] } }).router?.stack ?? [];
   const routes: RouteInfo[] = [];
   for (const layer of stack) {
     const route = layer.route;
-    if (!route || typeof route.path !== 'string') continue;
+    if (route ? typeof route.path !== 'string' : Array.isArray(layer.handle?.stack)) {
+      routes.push({ method: 'ALL', path: '*', unlisted: true });
+      continue;
+    }
+    if (!route) continue;
     for (const [method, on] of Object.entries(route.methods ?? {})) {
-      if (on && method !== '_all') routes.push({ method: method.toUpperCase(), path: route.path });
+      if (on) routes.push({ method: method === '_all' ? 'ALL' : method.toUpperCase(), path: route.path as string });
     }
   }
   return routes;
@@ -136,6 +143,7 @@ function routesOf(app: Express): RouteInfo[] {
 
 interface Layer {
   route?: { path?: unknown; methods?: Record<string, boolean> };
+  handle?: { stack?: unknown };
 }
 
 /** Who is calling (set by {@link unobase}). */

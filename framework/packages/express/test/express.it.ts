@@ -19,6 +19,15 @@ frameworkTests('Express', startDatabase, (backend) => {
   app.post('/rpc/hello', (_req, res) => {
     res.json('Hello from Express');
   });
+  app.post('/rpc/closed', (_req, res) => {
+    res.json('closed');
+  });
+  app.get('/custom/open/private', (_req, res) => {
+    res.json('private');
+  });
+  app.all('/custom/open/:name', (req, res) => {
+    res.json({ name: req.params.name });
+  });
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });

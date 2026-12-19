@@ -6,7 +6,7 @@
  */
 import 'reflect-metadata';
 
-import { Controller, Get, Header, HttpCode, Module, Post, Req } from '@nestjs/common';
+import { Controller, Get, Header, HttpCode, Module, Param, Post, Req } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Request } from 'express';
 
@@ -28,6 +28,18 @@ class ProjectController {
     return JSON.stringify('Hello from NestJS');
   }
 
+  closed() {
+    return JSON.stringify('closed');
+  }
+
+  private_() {
+    return JSON.stringify('private');
+  }
+
+  open(name: string) {
+    return { name };
+  }
+
   boom() {
     throw new ApiError(409, 'conflict', 'Boom');
   }
@@ -44,9 +56,13 @@ function on(method: keyof ProjectController, ...decorators: MethodDecorator[]): 
 on('me', Get('/custom/me'));
 on('echo', Post('/custom/echo'), HttpCode(200));
 on('hello', Post('/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
+on('closed', Post('/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
+on('private_', Get('/custom/open/private'), Header('Content-Type', 'application/json'));
+on('open', Get('/custom/open/:name'));
 on('boom', Get('/custom/boom'));
 Req()(ProjectController.prototype, 'me', 0);
 Req()(ProjectController.prototype, 'echo', 0);
+Param('name')(ProjectController.prototype, 'open', 0);
 Controller()(ProjectController);
 
 class AppModule {}
