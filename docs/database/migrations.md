@@ -111,6 +111,8 @@ The same settings in every environment:
 
 Both runs: placeholders `app_user` and `app_password` only (env `FLYWAY_PLACEHOLDERS_APP_USER` / `FLYWAY_PLACEHOLDERS_APP_PASSWORD`), used **only** in the callbacks, so SQL files must not contain `${…}`; and the migration account, owner of the tables (`db.migration-user` / `db.migration-password`).
 
+**Not supported yet:** marking migrations as already applied (Flyway's `baseline`, for a database that had its tables before Flyway). `unobase migrate` only runs `flyway migrate`.
+
 ## Bootstrap: shared SQL callbacks
 
 Flyway runs these files automatically around every `migrate` (both runs), even when nothing is pending, so grants are always up to date:
