@@ -51,6 +51,14 @@ before(async () => {
       AS $$ SELECT jsonb_build_object('day', day = make_date(-44, 3, 15), 'far', far = make_date(10000, 1, 1),
         'span', span = interval '-1 hour -30 minutes', 'at', at = '0044-03-15 12:00:00+00 BC'::timestamptz) $$;
     COMMENT ON FUNCTION public.dated(date, date, interval, timestamptz) IS E'@method get, post';
+    CREATE FUNCTION public."it's ""quoted"""("it's" text, "my""name" text DEFAULT 'none') RETURNS text[] LANGUAGE sql
+      AS $$ SELECT ARRAY["it's", "my""name"] $$;
+    CREATE FUNCTION public.typed(tags text[] DEFAULT '{none}', counts integer[] DEFAULT '{}', meta jsonb DEFAULT '{}', day date DEFAULT NULL)
+      RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('tags', tags, 'counts', counts, 'meta', meta, 'day', day) $$;
+    CREATE FUNCTION public.two_arguments(b text, a text) RETURNS text LANGUAGE sql AS $$ SELECT a || b $$;
+    CREATE FUNCTION public.numbers() RETURNS SETOF integer LANGUAGE sql AS $$ SELECT generate_series(1, 3) $$;
+    CREATE FUNCTION public.pairs() RETURNS TABLE (n integer, label text) LANGUAGE sql AS $$ VALUES (1, 'a'), (2, NULL) $$;
+    CREATE FUNCTION public.nothing() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
     CREATE TABLE protected.labels (name text NOT NULL CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
     CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.labels VALUES (name) $$;
@@ -321,12 +329,43 @@ describe('rpc', () => {
     const missing = await user.api.post('/rpc/create_project', {});
     assert.deepEqual(await missing.json(), { error: 'missing_argument', message: 'Missing argument(s): project_name' });
 
+    // Several: in order.
+    const two = await user.api.post('/rpc/two_arguments', {});
+    assert.deepEqual(await two.json(), { error: 'missing_argument', message: 'Missing argument(s): a, b' });
+    const others = await user.api.post('/rpc/two_arguments', { z: 1, cc: 1, a: 'a' });
+    assert.deepEqual(await others.json(), { error: 'unknown_argument', message: 'Unknown argument(s): cc, z' });
+
     const array = await user.api.post('/rpc/hello', [1]);
     assert.equal((await array.json()).error, 'invalid_body');
 
     const invalid = await user.api.post('/rpc/hello', '{not json');
     assert.equal(invalid.status, 400);
     assert.equal((await invalid.json()).error, 'invalid_input');
+  });
+
+  test('names with quotes, for the function and its arguments', async () => {
+    const path = `/rpc/${encodeURIComponent('it\'s "quoted"')}`;
+    const all = await new Client().post(path, { "it's": "it's", 'my"name': '"x"' });
+    assert.equal(all.status, 200);
+    assert.deepEqual(await all.json(), ["it's", '"x"']);
+    assert.deepEqual(await (await new Client().post(path, { "it's": 'x' })).json(), ['x', 'none']);
+  });
+
+  test('arguments by type: arrays, JSON, a date; a default when not given, not when null', async () => {
+    const typed = async (args: object) => (await new Client().post('/rpc/typed', args)).json();
+    const given = { tags: ['a,b', '"c"', "d'"], counts: [1, -2], meta: { a: [1, null, { b: "it's" }] }, day: '2026-12-19' };
+    assert.deepEqual(await typed(given), given);
+    assert.deepEqual(await typed({}), { tags: ['none'], counts: [], meta: {}, day: null });
+    assert.deepEqual(await typed({ tags: [], meta: 'text' }), { tags: [], counts: [], meta: 'text', day: null });
+  });
+
+  test('results by type: a set is an array, of values or rows; void is a 204 without a body', async () => {
+    const call = (name: string) => new Client().post(`/rpc/${name}`, {});
+    assert.deepEqual(await (await call('numbers')).json(), [1, 2, 3]);
+    assert.deepEqual(await (await call('pairs')).json(), [{ n: 1, label: 'a' }, { n: 2, label: null }]);
+    const nothing = await call('nothing');
+    assert.equal(nothing.status, 204);
+    assert.equal(await nothing.text(), '');
   });
 
   test('creating a project requires login (RLS / grants: 403)', async () => {
@@ -643,8 +682,94 @@ describe('access rules', () => {
     assert.deepEqual(await response.json(), { error: 'not_found', message: 'Not found' });
   });
 
-  test('health is open', async () => {
-    assert.equal((await new Client().get('/actuator/health')).status, 200);
+  test('open paths: login, SQL functions, health, public files; every other needs a login', async () => {
+    const open: [method: string, path: string, status: number][] = [
+      ['POST', '/auth/signup', 400],
+      ['POST', '/auth/login', 401],
+      ['POST', '/auth/logout', 204],
+      ['POST', '/rpc/hello', 200],
+      ['GET', '/actuator/health', 200],
+      ['GET', '/actuator/health/db', 404],
+      ['GET', '/storage/public/0b9f5c1e-1111-4222-8333-944455556666', 404],
+    ];
+    for (const [method, path, status] of open) {
+      const response = await new Client().request(method, path, method === 'POST' ? {} : undefined);
+      assert.equal(response.status, status, path);
+      // Its own answer (login's is a 401 too), not the access rule's.
+      if (status >= 400) assert.notEqual((await response.json()).error, 'unauthorized', path);
+    }
+    for (const path of ['/auth/me', '/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
+      const response = await new Client().get(path);
+      assert.equal(response.status, 401, path);
+      assert.equal((await response.json()).error, 'unauthorized', path);
+    }
+  });
+});
+
+describe('cross-origin requests (docs/deploy/README.md)', () => {
+  const APP = 'https://app.example.com';
+  const OTHER = 'https://evil.example.com';
+  let cors: RunningServer;
+
+  before(async () => {
+    cors = await start({
+      env: { ...db.env(), 'storage.local.path': storageDir, 'cors-origins': APP },
+      handleSignals: false,
+    });
+  });
+
+  after(async () => {
+    await cors?.close();
+  });
+
+  const request = (method: string, path: string, headers: Record<string, string>, port = cors.port) =>
+    fetch(`http://localhost:${port}${path}`, { method, headers });
+  const preflight = (origin: string, port?: number) =>
+    request('OPTIONS', '/rpc/hello', { Origin: origin, 'Access-Control-Request-Method': 'POST' }, port);
+
+  test('an allowed origin: the headers on answers and errors', async () => {
+    for (const [method, path, status] of [['POST', '/rpc/hello', 200], ['GET', '/auth/me', 401]] as const) {
+      const response = await request(method, path, { Origin: APP });
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get('access-control-allow-origin'), APP, path);
+      assert.equal(response.headers.get('access-control-allow-credentials'), 'true', path);
+      assert.match(response.headers.get('vary') ?? '', /Origin/, path);
+    }
+  });
+
+  test('another origin, or none: the answer without the headers, but Vary', async () => {
+    for (const headers of [{ Origin: OTHER }, {}] as Record<string, string>[]) {
+      const response = await request('POST', '/rpc/hello', headers);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('access-control-allow-origin'), null);
+      assert.equal(response.headers.get('access-control-allow-credentials'), null);
+      assert.match(response.headers.get('vary') ?? '', /Origin/);
+    }
+  });
+
+  test('preflight: 204 with methods and headers for an allowed origin, 403 otherwise', async () => {
+    const ok = await preflight(APP);
+    assert.equal(ok.status, 204);
+    assert.equal(ok.headers.get('access-control-allow-origin'), APP);
+    assert.equal(ok.headers.get('access-control-allow-methods'), 'GET, QUERY, POST, PUT, PATCH, DELETE');
+    assert.equal(ok.headers.get('access-control-allow-headers'), 'Accept, Authorization, Content-Type, Last-Event-ID');
+    assert.equal(ok.headers.get('access-control-max-age'), '3600');
+
+    const refused = await preflight(OTHER);
+    assert.equal(refused.status, 403);
+    assert.equal(refused.headers.get('access-control-allow-origin'), null);
+    assert.deepEqual(await refused.json(), { error: 'forbidden', message: 'Origin not allowed' });
+  });
+
+  test('no allowed origins (everything on one): no CORS at all', async () => {
+    const response = await request('POST', '/rpc/hello', { Origin: APP }, server.port);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), null);
+    assert.doesNotMatch(response.headers.get('vary') ?? '', /Origin/);
+    // Not a preflight's answer: OPTIONS is a method like another.
+    const options = await preflight(APP, server.port);
+    assert.equal(options.headers.get('access-control-allow-origin'), null);
+    assert.notEqual(((await options.json()) as { message: string }).message, 'Origin not allowed');
   });
 });
 

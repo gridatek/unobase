@@ -110,7 +110,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     });
   });
 
-  // Open (isOpenPath). Shown in pages (<img src>), from the backend's origin: the file can't run scripts there.
+  // Open (the piece's isOpen). Shown in pages (<img src>), from the backend's origin: the file can't run scripts there.
   // By path, like the public store's own addresses (<storage URL>/<path>, client.storage.publicUrl).
   app.get('/storage/public/:path', async (c) => {
     const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub_storage.files WHERE path = $1 AND public`, [

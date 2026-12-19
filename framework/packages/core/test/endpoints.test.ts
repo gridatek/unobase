@@ -4,10 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { isOpenPath } from '@unobase/testing';
-
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
-import { argumentProblem, ident, literal, methodsOf, querySql, type RpcArg, type RpcFunction } from '../../rpc/src/function.ts';
+import { methodsOf, type RpcArg } from '../../rpc/src/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';
 import { LocalFileStore } from '../../storage/src/store.ts';
 
@@ -25,89 +23,7 @@ test('a session has one key, from the bearer token or the signed cookie value', 
   assert.equal(sessionKey('abc.c2lnbmF0dXJl%3D'), hashToken('abc'));
 });
 
-test('open paths', () => {
-  for (const path of [
-    '/auth/signup',
-    '/auth/login',
-    '/auth/logout',
-    '/rpc/hello',
-    '/actuator/health',
-    '/actuator/health/db',
-    // Public files (docs/features/storage.md)
-    '/storage/public/0b9f5c1e-1111-4222-8333-944455556666',
-  ]) {
-    assert.equal(isOpenPath(path), true, path);
-  }
-  for (const path of ['/auth/me', '/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
-    assert.equal(isOpenPath(path), false, path);
-  }
-});
-
 // ---- RPC -----------------------------------------------------------------------------------------
-
-const fn = (overrides: Partial<RpcFunction>): RpcFunction => ({
-  name: 'f',
-  returnsSet: false,
-  returnKind: 'b',
-  returnType: 'text',
-  args: [],
-  ...overrides,
-});
-
-test('quoting', () => {
-  assert.equal(ident('my"name'), '"my""name"');
-  assert.equal(literal("it's"), "'it''s'");
-});
-
-test('the SQL call passes only provided arguments, cast from the JSON body', () => {
-  const create = fn({
-    name: 'create_project',
-    returnKind: 'c',
-    returnType: 'protected.projects',
-    args: [
-      { name: 'project_name', type: 'text', hasDefault: false },
-      { name: 'tags', type: 'text[]', hasDefault: true },
-      { name: 'meta', type: 'jsonb', hasDefault: true },
-    ],
-  });
-  const body = 'CAST(CAST($1 AS text) AS jsonb)';
-  assert.equal(
-    querySql(create, new Set(['project_name', 'tags', 'meta'])),
-    'SELECT CAST(to_jsonb(public."create_project"(' +
-      `"project_name" => CAST((${body} ->> 'project_name') AS text), ` +
-      `"tags" => CAST(ARRAY(SELECT jsonb_array_elements_text(${body} -> 'tags')) AS text[]), ` +
-      `"meta" => CAST((${body} -> 'meta') AS jsonb))) AS text)`,
-  );
-  assert.equal(
-    querySql(create, new Set(['project_name'])),
-    `SELECT CAST(to_jsonb(public."create_project"("project_name" => CAST((${body} ->> 'project_name') AS text))) AS text)`,
-  );
-});
-
-test('the result shape follows the return type', () => {
-  assert.equal(querySql(fn({}), new Set()), 'SELECT CAST(to_jsonb(public."f"()) AS text)');
-  assert.equal(querySql(fn({ returnType: 'void', returnKind: 'p' }), new Set()), 'SELECT public."f"()');
-  assert.equal(
-    querySql(fn({ returnsSet: true, returnKind: 'c' }), new Set()),
-    `SELECT CAST(coalesce(jsonb_agg(to_jsonb(r)), CAST('[]' AS jsonb)) AS text) FROM public."f"() AS r`,
-  );
-});
-
-test('unknown and missing arguments', () => {
-  const hello = fn({ args: [{ name: 'name', type: 'text', hasDefault: true }] });
-  assert.equal(argumentProblem(hello, new Set()), null);
-  assert.deepEqual(argumentProblem(hello, new Set(['z', 'a'])), {
-    code: 'unknown_argument',
-    message: 'Unknown argument(s): a, z',
-  });
-  const two = fn({
-    args: [
-      { name: 'b', type: 'text', hasDefault: false },
-      { name: 'a', type: 'text', hasDefault: false },
-    ],
-  });
-  assert.deepEqual(argumentProblem(two, new Set()), { code: 'missing_argument', message: 'Missing argument(s): a, b' });
-});
 
 test('methods: POST without a hint; @method lists them, the first the main one; GET and QUERY only to read', () => {
   const arg = (name: string, type: string, category: string): RpcArg => ({ name, type, category, hasDefault: false });
