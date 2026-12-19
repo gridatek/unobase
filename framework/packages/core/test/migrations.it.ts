@@ -3,7 +3,7 @@
  * Needs Docker. Run: nx run backend:integration-test.
  */
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -291,15 +291,23 @@ describe('startup check, after other Flyway runs', () => {
     assert.ok((await verify(DEMO_DB)) > 0);
   });
 
-  test("a database Flyway took over (baseline): the baseline's version counts as applied", async () => {
-    const folder = db.copyDb();
-    for (const file of readdirSync(join(folder, 'migrations'))) {
-      if (!file.startsWith('V5__')) rmSync(join(folder, 'migrations', file));
-    }
+  test("a database Flyway took over (baseline): the migrations up to the baseline's version count as applied", async () => {
     await db.owner`DROP TABLE protected.flyway_schema_history`;
-    await db.migrate(folder, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '5' });
-    const rows = await db.owner`SELECT version, type FROM protected.flyway_schema_history WHERE version IS NOT NULL`;
-    assert.deepEqual(rows.map((row) => ({ ...row })), [{ version: '5', type: 'BASELINE' }]);
+    await db.migrate(DEMO_DB, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '5' });
+    const versioned = () => db.owner`SELECT version, type FROM protected.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank`;
+    assert.deepEqual((await versioned()).map((row) => ({ ...row })), [{ version: '5', type: 'BASELINE' }]);
+    // V1 to V5: Flyway ignores them, and so does the check.
+    assert.ok((await verify(DEMO_DB)) > 0);
+
+    // The ones after it: pending until Flyway runs them.
+    const folder = db.copyDb();
+    writeFileSync(join(folder, 'migrations', 'V6__after_baseline.sql'), 'SELECT 1;\n');
+    await assert.rejects(verify(folder), (e: unknown) => {
+      assert.deepEqual((e as DatabaseNotUpToDateError).problems, ['V6__after_baseline.sql: pending migration (not applied yet)']);
+      return true;
+    });
+    await db.migrate(folder);
+    assert.equal((await versioned()).at(-1)!.version, '6');
     assert.ok((await verify(folder)) > 0);
   });
 });

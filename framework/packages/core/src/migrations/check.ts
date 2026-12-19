@@ -126,18 +126,22 @@ export function compareWithHistory(scripts: readonly Script[], applied: readonly
 
   const appliedVersions = new Map<string, AppliedMigration>();
   for (const row of applied) {
-    // SCHEMA is Flyway's own "created the schema" entry; BASELINE marks a version as applied.
+    // SCHEMA is Flyway's own "created the schema" entry; BASELINE marks the versions up to its own as applied.
     if (row.version !== null && row.success && row.type !== 'SCHEMA') {
       appliedVersions.set(versionKey(row.version), row);
     }
   }
 
+  // A database Flyway took over (`flyway baseline`): it never runs the versions up to the baseline's, nor checks them.
+  const baseline = applied.find((row) => row.type === 'BASELINE' && row.success)?.version;
+
   for (const script of versioned) {
+    if (baseline && compareVersions(script.version!, baseline) <= 0) {
+      continue;
+    }
     const row = appliedVersions.get(versionKey(script.version!));
     if (!row) {
       problems.push(`${script.script}: pending migration (not applied yet)`);
-    } else if (row.type === 'BASELINE') {
-      continue;
     } else if (row.checksum !== script.checksum) {
       problems.push(
         `${script.script}: changed after it was applied (checksum ${row.checksum} in the database, ` +
