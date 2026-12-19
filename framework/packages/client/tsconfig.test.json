@@ -1,0 +1,15 @@
+// The tests, typechecked with the client (nx typecheck client). Only declarations are written, outside dist/, which the
+// npm package ships: Node runs the .ts files themselves.
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "test",
+    "outDir": "out-tsc/test",
+    "tsBuildInfoFile": "out-tsc/test/tsconfig.test.tsbuildinfo",
+    "allowImportingTsExtensions": true,
+    "lib": ["es2022", "dom", "dom.iterable", "esnext.temporal"],
+    "types": ["node"]
+  },
+  "include": ["test/**/*.ts"],
+  "references": [{ "path": "./tsconfig.lib.json" }]
+}
