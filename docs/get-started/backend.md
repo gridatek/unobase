@@ -209,6 +209,7 @@ await serve(app, backend);
 ```
 
 - **`backend`** has what every feature made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its feature is.
+- **A misspelled option is refused** when the backend starts (`createBackend: unknown option "feature"`), in `jobs({ … })` and `admin({ … })` too: Node doesn't check types, and a backend that lost its features would be open to everyone.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
 - **The example projects** use every feature: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every feature too, in Hono (`start()` of `@unobase/testing`, `framework/packages/testing`).
 

@@ -10,6 +10,7 @@ import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
 import { verifyDatabase } from './migrations/check.ts';
+import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
 import type { Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
@@ -124,6 +125,15 @@ export interface BackendOptions {
   handleSignals?: boolean;
 }
 
+const OPTIONS: Record<keyof BackendOptions, true> = {
+  config: true,
+  settings: true,
+  env: true,
+  defaults: true,
+  features: true,
+  handleSignals: true,
+};
+
 /** Where a request goes: the framework's response, or the project's app with who is calling. */
 export type Handled =
   | { response: Response }
@@ -179,8 +189,7 @@ export interface RunningBackend extends Backend {
  * it with the project's app.
  */
 export async function createBackend(options: BackendOptions = {}): Promise<Unobase> {
-  // Its name before 0.10. Node doesn't check types: ignored, the backend would start without auth, so without its access rule.
-  if ('pieces' in options) throw new ConfigError(['createBackend: pieces is now features']);
+  checkOptions('createBackend', options, OPTIONS);
   const features = options.features ?? [];
   checkFeatures(features);
   const env = options.env ?? process.env;

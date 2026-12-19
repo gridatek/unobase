@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { type Database, start, startDatabase } from '@unobase/testing';
 
 import { auth } from '../../auth/src/index.ts';
-import { type BackendOptions, createBackend, type RunningBackend } from '../../core/src/index.ts';
+import type { RunningBackend } from '../../core/src/index.ts';
 import { email } from '../../email/src/index.ts';
 import { jobs } from '../../jobs/src/index.ts';
 import { requireUser } from '../../hono/src/index.ts';
@@ -101,9 +101,4 @@ test('the features each need are checked before starting', async () => {
     start({ env: db.env(), features: [rpc(), rpc()], handleSignals: false }),
     /the rpc feature is in the list twice/,
   );
-});
-
-test("the old name of the list (pieces) is refused: ignored, the backend would start without auth's access rule", async () => {
-  const options = { settings: db.env(), pieces: [auth(), rpc()] } as BackendOptions;
-  await assert.rejects(createBackend(options), /createBackend: pieces is now features/);
 });

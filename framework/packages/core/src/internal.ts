@@ -63,6 +63,7 @@ export {
 } from './http/cookie.ts';
 export { sendResponse, toRequest } from './http/node.ts';
 export { type Handler, type Next, type RouteInfo, Router } from './http/router.ts';
+export { checkOptions } from './options.ts';
 export { formatSSE, type SSEMessage, type SSEStream, streamSSE } from './http/sse.ts';
 export {
   type AppliedMigration,
