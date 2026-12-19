@@ -1396,7 +1396,7 @@ components:
       description: |
         `invalid_body` (not a JSON object), `unknown_argument`, `missing_argument`, `invalid_input` (a value
         PostgreSQL rejects: bad data or a constraint), `function_error` (`RAISE EXCEPTION` in the function) or the
-        function's own code (`USING ERRCODE = 'AP001'`: `AP001`)
+        function's own code (`USING ERRCODE = 'SH001'`: `SH001`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1448,7 +1448,7 @@ components:
       properties:
         error:
           type: string
-          description: 'A stable code: one of ErrorCode for the framework''s endpoints, such as `unauthorized` or `function_error`, or a SQL function''s own ERRCODE, such as `AP001`'
+          description: 'A stable code: one of ErrorCode for the framework''s endpoints, such as `unauthorized` or `function_error`, or a SQL function''s own ERRCODE, such as `SH001`'
           pattern: '^([a-z_]+|[0-9A-Z]{5})$'
         message:
           type: string

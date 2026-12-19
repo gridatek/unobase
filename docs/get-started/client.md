@@ -65,7 +65,7 @@ try {
 }
 ```
 
-A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'AP001'`, `e.code === 'AP001'`.
+A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001'`, `e.code === 'SH001'`.
 
 ## Runtime configuration (`config.json`)
 

@@ -55,7 +55,7 @@ before(async () => {
     CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.labels VALUES (name) $$;
     CREATE FUNCTION public.buy() RETURNS void LANGUAGE plpgsql
-      AS $$ BEGIN RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'AP001', DETAIL = 'not sent'; END $$;
+      AS $$ BEGIN RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001', DETAIL = 'not sent'; END $$;
     CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
     CREATE FUNCTION public.book(starts integer, ends integer) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.bookings VALUES (int4range(starts, ends)) $$;
@@ -527,7 +527,7 @@ describe('rpc', () => {
   test("a function's own ERRCODE is the error's code, with its message", async () => {
     const response = await new Client().post('/rpc/buy');
     assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), { error: 'AP001', message: 'Out of stock' });
+    assert.deepEqual(await response.json(), { error: 'SH001', message: 'Out of stock' });
   });
 
   test("PostgreSQL's classes of codes, which are no project's: those of its own list (errcodes.txt)", async () => {

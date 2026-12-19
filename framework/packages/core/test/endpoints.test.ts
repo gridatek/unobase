@@ -123,7 +123,7 @@ test("a project's own ERRCODE is the error's code, with its message; PostgreSQL'
     const { status, body } = errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code }), false);
     return [status, body];
   };
-  for (const code of ['AP001', 'SHOP1', '99001']) {
+  for (const code of ['SH001', 'SHOP1', '99001']) {
     assert.deepEqual(answer(code), [400, { error: code, message: 'from SQL' }], code);
   }
   const errors = console.error;

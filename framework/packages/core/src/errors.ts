@@ -53,7 +53,7 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `23505` (a unique constraint: the value is already there) and `23P01` (an exclusion constraint: an overlapping
  *   booking): 409 `conflict`
  * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`
- * - a code of the project's own (`USING ERRCODE = 'AP001'`, in a class PostgreSQL doesn't use): 400, the code itself
+ * - a code of the project's own (`USING ERRCODE = 'SH001'`, in a class PostgreSQL doesn't use): 400, the code itself
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  *
  * A constraint's error (`23…`) has its name in `constraint`, when PostgreSQL gives one (not for not null). Never the
