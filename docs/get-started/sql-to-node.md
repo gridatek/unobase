@@ -24,8 +24,7 @@ In your backend's `main.ts`, after `app.use(unobase(backend))` (here Hono; Expre
 ```ts
 app.post('/rpc/create_project', async (c) => {
   const user = requireUser(c);
-  const { project_name } = await c.req.json().catch(() => ({}));
-  if (typeof project_name !== 'string') throw ApiError.badRequest('invalid_input', 'project_name must be a text');
+  const { project_name } = await c.req.json();
 
   const [row] = await db.asUser(
     user.id,
@@ -42,14 +41,15 @@ app.post('/rpc/create_project', async (c) => {
 `ApiError` is from `@unobase/core`; `requireUser` and `sqlOptions` from your adapter (`@unobase/hono`); `db` is `backend.db`. The route now answers in place of the SQL function, which can stay while you compare.
 
 - **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `requireUser(c)` gives the user. If the function was `@public`, list the route: `publicRoutes: ['/rpc/create_project']` in `createBackend` ([your routes](backend.md#your-routes-publicroutes)).
-- **Check the arguments.** PostgreSQL did it from their types; in code, nothing does. Write it as here, or with the validation library you like.
+- **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
+- **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
 - **Keep the filter:** `ub_auth.user_id()` works inside `db.asUser`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
 
 ## 2. Describe it
 
-With the `openapi` feature, add the function to your backend's `openapi.yaml`, so that `client.rpc('create_project', …)` keeps its types:
+With the `openapi` feature, add the function to your backend's `openapi.yaml`, so that its arguments are checked ([how](../database/openapi.md#arguments-checked)) and `client.rpc('create_project', …)` keeps its types:
 
 ```yaml
 paths:
@@ -104,7 +104,9 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
-| An argument's `DEFAULT` | `const { quantity = 1 } = …` |
+| The arguments' types | Their description in `openapi.yaml` (step 2): the same 400 for a missing or an unknown one |
+| An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
+| A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | One call, one transaction | One `db.asUser(…)`, one transaction: keep what belongs together in the same one |
 | `protected.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
@@ -150,6 +152,5 @@ CREATE POLICY backend_reads ON protected.projects FOR SELECT TO ${app_user} USIN
 
 - **Who may subscribe to a realtime channel**, and what a member shows the others: only `protected.realtime_authorize` and `protected.realtime_presence_state` ([realtime](../features/realtime.md)).
 - **The texts of the login emails:** only `protected.auth_email` ([authentication](../auth/authentication.md#email-texts)).
-- **The check of the arguments' types**, free in SQL: in code, each route does it.
 
 The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` sends the same calls to the SQL function and to the route.

@@ -22,6 +22,8 @@
     "@better-auth/oauth-provider": "*",
     "@better-auth/passkey": "*",
     "@hono/node-server": "*",
+    "ajv": "*",
+    "ajv-formats": "*",
     "aws4fetch": "*",
     "better-auth": "*",
     "hono": "*",

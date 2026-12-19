@@ -5,6 +5,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { TLSSocket } from 'node:tls';
 
+import { ApiError } from '../errors.ts';
+
+/** The Node request each standard one was made of. */
+const nodeRequests = new WeakMap<Request, IncomingMessage>();
+
 /**
  * The standard `Request` of a Node request. Its body is read only if a route of the framework reads it: otherwise the
  * project's app reads it as usual. Its signal aborts when the client goes away before the response ends.
@@ -27,7 +32,57 @@ export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: 
     init.body = lazyBody(req);
     init.duplex = 'half';
   }
-  return new Request(url, init);
+  const request = new Request(url, init);
+  nodeRequests.set(request, req);
+  return request;
+}
+
+/**
+ * The whole body of a request made by {@link toRequest}, put back for the project's app to read as usual; null for
+ * another request.
+ */
+export function peekNodeBody(request: Request): Promise<Uint8Array> | null {
+  const req = nodeRequests.get(request);
+  if (!req) return null;
+  if (req.readableEnded) {
+    return Promise.reject(new Error('Unobase: the request body is already read: unobase(backend) must come before the body parser'));
+  }
+  const { 'transfer-encoding': encoding, 'content-length': length } = req.headers;
+  if (length === '0' || (req.httpVersionMajor < 2 && !encoding && !length)) return Promise.resolve(new Uint8Array());
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const stopListening = () => {
+      req.off('readable', read);
+      req.off('error', failed);
+      req.off('close', failed);
+    };
+    const failed = () => {
+      stopListening();
+      reject(ApiError.badRequest('invalid_body', 'The request body was not received whole'));
+    };
+    const read = () => {
+      // No read() of an empty stream: at its end, that announces the end, and the next reader waits for it for ever.
+      while (req.readableLength > 0) chunks.push(req.read() as Buffer);
+      if (!req.complete) return;
+      stopListening();
+      const body = Buffer.concat(chunks);
+      if (body.length > 0) req.unshift(body);
+      // Once Node has seen that nobody listens to `readable` any more: else the next reader would wait for ever.
+      setImmediate(() => resolve(body));
+    };
+    if (req.destroyed) {
+      failed();
+      return;
+    }
+    // All there already: listening to `readable` would announce the end of an empty body, for the same reason.
+    if (req.complete) {
+      read();
+      return;
+    }
+    req.on('readable', read);
+    req.on('error', failed);
+    req.on('close', failed);
+  });
 }
 
 /** The Node request's body as a stream that starts reading only when it is read. */

@@ -19,6 +19,8 @@
     "@unobase/express": "*",
     "@better-auth/oauth-provider": "*",
     "@better-auth/passkey": "*",
+    "ajv": "*",
+    "ajv-formats": "*",
     "aws4fetch": "*",
     "better-auth": "*",
     "express": "*",

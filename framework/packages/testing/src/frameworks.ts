@@ -17,13 +17,16 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { request as httpRequest } from 'node:http';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request as httpRequest, type RequestOptions } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 
 import { auth } from '@unobase/auth';
+import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -31,6 +34,31 @@ import { createBackend, type RunningBackend, type Unobase } from '@unobase/core'
 import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
+
+/** The project's openapi.yaml: what `POST /custom/echo` and `GET /custom/open/:group/:item` accept. */
+const SPEC = `
+paths:
+  /custom/echo:
+    post:
+      operationId: echo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { a: { type: array, items: { type: integer } }, text: { type: string } }
+              additionalProperties: false
+      responses: { '200': { description: ok } }
+  /custom/open/last/{item}:
+    get: { operationId: lastItem, responses: { '200': { description: ok } } }
+  /custom/open/{group}/{item}:
+    get:
+      operationId: item
+      parameters:
+        - { name: group, in: path, required: true, schema: { type: string, pattern: '^[a-z]+$' } }
+        - { name: n, in: query, schema: { type: integer } }
+      responses: { '200': { description: ok } }
+`;
 
 export function frameworkTests(
   framework: string,
@@ -52,9 +80,16 @@ export function frameworkTests(
       CREATE FUNCTION public.echo_n(n integer) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
       COMMENT ON FUNCTION public.echo_n(integer) IS E'@method get';`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
+    writeFileSync(join(storageDir, 'openapi.yaml'), SPEC);
     const backend = await createBackend({
-      settings: { ...db.env(), 'backend.port': '0', 'storage.local.path': storageDir, 'cors-origins': ORIGIN },
-      features: [auth(), rpc(), storage(), realtime()],
+      settings: {
+        ...db.env(),
+        'backend.port': '0',
+        'storage.local.path': join(storageDir, 'files'),
+        'cors-origins': ORIGIN,
+        'openapi.file': join(storageDir, 'openapi.yaml'),
+      },
+      features: [auth(), rpc(), storage(), realtime(), openapi()],
       publicRoutes: ['/rpc/hello', '/custom/open/:name'],
       handleSignals: false,
     });
@@ -78,16 +113,31 @@ export function frameworkTests(
     return fetch(`http://localhost:${server.port}${path}`, { ...init, headers });
   };
   const json = async (response: Response) => (await response.json()) as any;
-  /** A visitor's GET of an address, sent as it is written. */
-  const sentAsIs = (path: string) =>
+  /** A request (by default a visitor's GET) whose address is sent as it is written. */
+  const sentAsIs = (path: string, options: RequestOptions = {}, requestBody?: string | Buffer) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
-      const req = httpRequest({ host: 'localhost', port: server.port, path }, async (res) => {
+      const req = httpRequest({ host: 'localhost', port: server.port, path, timeout: 5000, ...options }, async (res) => {
         let body = '';
         for await (const chunk of res) body += String(chunk);
         resolve({ status: res.statusCode!, body });
       });
       req.on('error', reject);
-      req.end();
+      req.on('timeout', () => req.destroy(new Error(`no answer: ${path}`)));
+      req.end(requestBody);
+    });
+
+  /** The status of a request sent in one packet: its body is there before anything reads it. */
+  const inOnePacket = (headers: string[], body: string) =>
+    new Promise<number>((resolve, reject) => {
+      const socket = connect(server.port, 'localhost', () => {
+        const lines = ['POST /custom/echo HTTP/1.1', 'Host: localhost', `Authorization: Bearer ${token}`];
+        socket.write([...lines, 'Content-Type: application/json', 'Connection: close', ...headers, '', body].join('\r\n'));
+      });
+      let answer = '';
+      socket.setTimeout(3000, () => socket.destroy(new Error(`no answer: ${headers.join(', ')} ${JSON.stringify(body)}`)));
+      socket.on('data', (chunk) => (answer += String(chunk)));
+      socket.on('end', () => resolve(Number(answer.split(' ')[1])));
+      socket.on('error', reject);
     });
 
   test(`${framework}: health, and the access rule on the project's routes`, async () => {
@@ -121,6 +171,103 @@ export function frameworkTests(
     });
     assert.equal(echo.status, 200);
     assert.deepEqual((await json(echo)).body, { a: [1, 2] });
+  });
+
+  test(`${framework}: a body is checked against openapi.yaml, then the route reads it whole`, async () => {
+    const echo = (body: string | ReadableStream) =>
+      call('/custom/echo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        duplex: 'half',
+      } as RequestInit);
+    const refused = async (body: string, error: string, message: string) => {
+      const response = await echo(body);
+      assert.deepEqual([response.status, await json(response)], [400, { error, message }], body);
+    };
+    await refused('{"a":["x"]}', 'invalid_input', 'a.0 must be integer');
+    await refused('{"b":1}', 'unknown_argument', 'Unknown argument(s): b');
+    await refused('{"a":', 'invalid_input', 'invalid input syntax for type json');
+    // In several parts, sent one after the other.
+    const text = 'é'.repeat(30_000);
+    const bytes = new TextEncoder().encode(JSON.stringify({ a: [1], text }));
+    const parts = [bytes.slice(0, 5), bytes.slice(5, 20_001), bytes.slice(20_001)];
+    const stream = new ReadableStream({
+      async pull(controller) {
+        const part = parts.shift();
+        if (!part) return controller.close();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        controller.enqueue(part);
+      },
+    });
+    assert.deepEqual((await json(await echo(stream))).body, { a: [1], text });
+    // Many at once: each route gets its own.
+    const numbers = Array.from({ length: 50 }, (_, i) => i);
+    const answers = await Promise.all(numbers.map(async (n) => (await json(await echo(`{"a":[${n}]}`))).body.a[0]));
+    assert.deepEqual(answers, numbers);
+
+    // However the address is written: if the route answers there, its arguments are checked.
+    const post = { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } };
+    for (const path of ['/CUSTOM/Echo', '/custom/echo/', '/custom/%65cho', '/custom/./echo', '/custom/x/../echo', '/custom/echo?a=1', '/custom/echo#x', '/custom/echo#x?y', '/custom\\echo#x']) {
+      const answer = await sentAsIs(path, post, '{"a":["x"]}');
+      assert.ok([400, 404].includes(answer.status), `${path}: ${answer.status} ${answer.body}`);
+    }
+    // Cleaned, it is another route's address: `.` would be a group that nobody checked.
+    for (const path of ['/custom/open/./b', '/custom/open/B2/b', '/custom/open/x/../b']) {
+      assert.doesNotMatch((await sentAsIs(path, { headers: post.headers })).body, /private/, path);
+    }
+    assert.match((await sentAsIs('/custom/open/a/b?n=1', { headers: post.headers })).body, /private/);
+    // Another case, or an encoded letter: `last` for one framework, a group for another.
+    for (const path of ['/custom/open/LAST/b', '/custom/open/l%61st/b', '/CUSTOM/open/l%61st/b']) {
+      const answer = await sentAsIs(path, { headers: post.headers });
+      assert.ok([400, 404].includes(answer.status), `${path}: ${answer.status} ${answer.body}`);
+    }
+    // After a `#`, `n` is seen by some frameworks only (Hono: arguments.it.ts of the openapi feature).
+    if (framework !== 'Hono') {
+      assert.equal((await sentAsIs('/custom/open/a/b?a=1#&n=x', { headers: post.headers })).status, 400);
+    }
+    // A body the framework would read otherwise than the check: as a form, with another charset, compressed.
+    const utf7 = '{"a":[1],"text":"+ACIALAAi-b+ACIAOgAi-c"}';
+    const others: [Record<string, string | string[]>, string | Buffer][] = [
+      // Two headers: Node gives the framework the first one.
+      [{ 'Content-Type': ['application/x-www-form-urlencoded', 'x+json'] }, '{"text":"x&a=1&role=admin&z="}'],
+      [{ 'Content-Type': ['application/json', 'application/x-www-form-urlencoded'] }, '{"a":[1]}'],
+      [{ 'Content-Type': 'application/x-www-form-urlencoded' }, '{"text":"x&a=1&role=admin&z="}'],
+      [{ 'Content-Type': 'application/json; charset=utf-7' }, utf7],
+      [{ 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, gzipSync('{"a":[1]}')],
+      [{ 'Content-Type': 'text/plain' }, '{"a":[1]}'],
+    ];
+    for (const [headers, body] of others) {
+      const answer = await sentAsIs('/custom/echo', { method: 'POST', headers: { ...post.headers, ...headers } }, body);
+      assert.equal(answer.status, 415, `${JSON.stringify(headers)}: ${answer.body}`);
+      assert.equal(JSON.parse(answer.body).error, 'unsupported_type');
+    }
+    for (const type of ['application/json; charset=utf-8', 'application/json;charset="UTF-8"']) {
+      const headers = { ...post.headers, 'Content-Type': type };
+      assert.equal((await sentAsIs('/custom/echo', { method: 'POST', headers }, '{"a":[1]}')).status, 200, type);
+    }
+    // A chunked body with nothing in it: the route still gets its end, and answers.
+    const chunked = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
+    assert.ok((await sentAsIs('/custom/echo', chunked)).status > 0);
+    assert.equal((await sentAsIs('/custom/echo', chunked, '{"a":[1]}')).status, 200);
+    // The same bodies, already there when the check looks at them.
+    const chunks = 'Transfer-Encoding: chunked';
+    // No body for the check, as it is optional. Then Express leaves it out, the others read it as JSON, which it isn't.
+    const empty = { Express: 200, NestJS: 200, Fastify: 400, Hono: 500 }[framework];
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await inOnePacket([chunks], '9\r\n{"a":[1]}\r\n0\r\n\r\n'), 200);
+      assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":[1]}'), 200);
+      assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":"x"}'), 400);
+      assert.equal(await inOnePacket([chunks], '0\r\n\r\n'), empty);
+    }
+    // A client gone before the end of its body, then another.
+    await new Promise<void>((resolve) => {
+      const headers = { ...post.headers, 'Content-Length': 100 };
+      const req = httpRequest({ host: 'localhost', port: server.port, path: '/custom/echo', method: 'POST', headers });
+      req.on('error', () => resolve());
+      req.write('{"a":', () => setTimeout(() => req.destroy(new Error('gone')), 20));
+    });
+    assert.equal((await echo('{"a":[1]}')).status, 200);
   });
 
   test(`${framework}: a project route replaces an SQL function; other functions are the rpc feature's`, async () => {

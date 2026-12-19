@@ -42,7 +42,7 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/realtime` | Events (SSE) and live channels (WebSocket) ([realtime.md](../features/realtime.md)) | `ws` |
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
-| `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase types` ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml` |
+| `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase types`, the check of the project's routes' arguments ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml`, `ajv`, `ajv-formats` |
 | `@unobase/admin` | The admin API, and the admin frontend at `/admin/` ([admin.md](../features/admin.md)) | |
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 

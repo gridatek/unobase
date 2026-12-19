@@ -1,12 +1,14 @@
 import type { Feature } from '@unobase/core';
 import '@unobase/rpc';
 
-import { compareRoutes, loadProjectSpec } from './project.ts';
+import { argumentsCheck } from './arguments.ts';
+import { ambiguousRoutes, compareRoutes, loadProjectSpec, ProjectSpecError } from './project.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
  * The openapi feature (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/openapi.json` and
- * `/docs`, with the SQL functions of the rpc feature.
+ * `/docs`, with the SQL functions of the rpc feature. In both modes, the arguments of the project's routes are checked
+ * against its spec before their code runs.
  */
 export function openapi(): Feature {
   return {
@@ -21,10 +23,28 @@ export function openapi(): Feature {
     routes({ app, config, db, functions }) {
       if (config.devMode) openApiRoutes(app, db, functions!, config.api.spec);
     },
+    last({ app, config }) {
+      const framework = fixedSpec();
+      const project = loadProjectSpec(config.api.spec, framework);
+      if (!project) return;
+      const check = argumentsCheck(config.api.spec, project, framework);
+      app.use(async (c, next) => {
+        await check(c.req);
+        await next();
+      });
+    },
     start({ config, log, projectRoutes }) {
+      const project = loadProjectSpec(config.api.spec, fixedSpec());
+      if (project) {
+        const problems = ambiguousRoutes(project, projectRoutes().filter((route) => route.method !== 'ALL'));
+        if (problems.length > 0) throw new ProjectSpecError(config.api.spec, problems);
+        // A route for every method, or a middleware: Hono doesn't tell which.
+        const all = ambiguousRoutes(project, projectRoutes().filter((route) => route.method === 'ALL'));
+        for (const warning of new Set(all)) log(`warning: openapi.yaml: ${warning}`);
+      }
       // The project's routes and its spec in step: only warnings.
       if (!config.devMode) return;
-      for (const warning of compareRoutes(loadProjectSpec(config.api.spec, fixedSpec()), projectRoutes())) {
+      for (const warning of compareRoutes(project, projectRoutes())) {
         log(`warning: ${warning}`);
       }
     },

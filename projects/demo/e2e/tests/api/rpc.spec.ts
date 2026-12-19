@@ -22,7 +22,7 @@ test('hello moved to code: the backend route answers instead of the SQL function
 
   const notAString = await anon.post('/rpc/hello', { data: { name: 42 } });
   expect(notAString.status()).toBe(400);
-  expect(await notAString.json()).toEqual({ error: 'invalid_input', message: 'name must be a string' });
+  expect(await notAString.json()).toEqual({ error: 'invalid_input', message: 'name must be string' });
   // The other functions still answer from SQL.
   const user = await signup();
   const projects = await user.api.post('/rpc/list_my_projects', { data: {} });
