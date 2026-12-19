@@ -548,7 +548,11 @@ describe('rpc', () => {
     });
     const log = console.error;
     let logged = 0;
-    console.error = () => logged++;
+    // A request's error only: the two backends' background work may log too.
+    console.error = (...args: unknown[]) => {
+      if (args[0] === 'Unobase: request failed') logged++;
+      else log(...args);
+    };
     /** Status, code, message and constraint, and whether the backend logged it. */
     const answer = async (name: string, args: object, port = server.port) => {
       const before = logged;
