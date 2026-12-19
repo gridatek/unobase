@@ -42,6 +42,7 @@ app.post('/rpc/create_project', async (c) => {
 
 - **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `requireUser(c)` gives the user. If the function was `@public`, list the route: `publicRoutes: ['/rpc/create_project']` in `createBackend` ([your routes](backend.md#your-routes-publicroutes)).
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
+- **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
 - **Keep the filter:** `ub_auth.user_id()` works inside `db.asUser`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
