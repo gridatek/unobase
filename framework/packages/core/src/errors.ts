@@ -53,6 +53,7 @@ export function errorBody(c: Context, status: number, code: string, message: str
  * - `23505` (a unique constraint: the value is already there) and `23P01` (an exclusion constraint: an overlapping
  *   booking): 409 `conflict`
  * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`
+ * - a code of the project's own (`USING ERRCODE = 'SH001'`, in a class PostgreSQL doesn't use): 400, the code itself
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  *
  * A constraint's error (`23…`) has its name in `constraint`, when PostgreSQL gives one (not for not null). Never the
@@ -95,6 +96,9 @@ export function errorJson(error: unknown, devMode: boolean): { status: number; b
   if (state?.startsWith('22')) {
     return json(400, 'invalid_input', e.message);
   }
+  if (state !== null && isOwnCode(state)) {
+    return json(400, state, e.message);
+  }
   const status = clientStatus(e);
   if (status !== null) {
     const code = CLIENT_CODES[status] ?? 'http_error';
@@ -119,6 +123,22 @@ function clientStatus(e: Error): number | null {
   const { status, statusCode } = e as { status?: unknown; statusCode?: unknown };
   const value = typeof status === 'number' ? status : statusCode;
   return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value < 500 ? value : null;
+}
+
+/**
+ * The classes of PostgreSQL's SQLSTATEs (their first two characters): its errcodes.txt, which endpoints.it.ts compares.
+ * Their errors are PostgreSQL's, not a message the project wrote for its users.
+ */
+export const POSTGRES_CLASSES: ReadonlySet<string> = new Set(
+  (
+    '00 01 02 03 08 09 0A 0B 0F 0L 0P 0Z 10 20 21 22 23 24 25 26 27 28 2B 2D 2F 34 38 39 3B 3D 3F 40 42 44 53 54 55 57 58 ' +
+    'F0 HV P0 XX'
+  ).split(' '),
+);
+
+/** Whether a SQLSTATE is not PostgreSQL's: a `RAISE` of the project (or of an extension) gave it, with its message. */
+function isOwnCode(state: string): boolean {
+  return /^[0-9A-Z]{5}$/.test(state) && !POSTGRES_CLASSES.has(state.slice(0, 2));
 }
 
 /** The SQLSTATE of an error raised by PostgreSQL (postgres.js PostgresError), or null. */
