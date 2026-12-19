@@ -30,7 +30,7 @@ interface Operation {
   query: Input[];
   /** A function moved to code: an unknown argument of its query string is refused, as SQL does. */
   isFunction: boolean;
-  body: { check: ValidateFunction; required: boolean; otherTypes: string[] } | null;
+  body: { check: ValidateFunction; required: boolean; types: string[] } | null;
 }
 
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'query'];
@@ -150,39 +150,57 @@ function bodyOf(operation: Json, compile: (schema: unknown) => ValidateFunction)
   const json = types.find(isJson);
   const schema = json && (body['content'][json] as Json | null)?.['schema'];
   if (schema === undefined || schema === '') return null;
-  return { check: compile(schema), required: body['required'] === true, otherTypes: types.filter((type) => !isJson(type)) };
+  return { check: compile(schema), required: body['required'] === true, types };
 }
 
 function partOf(part: string): Operation['parts'][number] {
-  if (!part.includes('{')) return decoded(part).toLowerCase();
+  if (!part.includes('{')) return decoded(part);
   const names: string[] = [];
   const source = part.split(/(\{[^}]+\})/).map((piece) => {
     if (!piece.startsWith('{')) return piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     names.push(piece.slice(1, -1));
-    return '(.+)';
+    return '(.*)'; // Fastify's parameters may be empty
   });
   return { pattern: new RegExp(`^${source.join('')}$`, 'is'), names };
 }
 
 const fixedFirst = ({ parts }: Operation): string => parts.map((part) => (typeof part === 'string' ? '0' : '1')).join('');
 
+type Found = { operation: Operation; values: Record<string, string> };
+
 /**
- * The operation of a request. Its address is read as the most tolerant framework does (another case, a last slash), and
- * as it was sent where the framework routes it so.
+ * The operation of a request. The frameworks don't all read an address the same way (another case, a last slash, an
+ * encoded letter): when two readings give two operations, nobody knows which route will run, and the call is refused.
  */
-function find(
-  operations: readonly Operation[],
-  request: RequestReader,
-): { operation: Operation; values: Record<string, string> } | null {
-  const address = (request.sent ?? request.path).split('?')[0]!.replace(/^https?:\/\/[^/]+/i, '');
-  const segments = address.replace(/\/+$/, '').split('/').map(decoded);
-  const methods = request.method === 'HEAD' ? ['HEAD', 'GET'] : [request.method];
-  for (const method of methods) {
+function find(operations: readonly Operation[], request: RequestReader): Found | null {
+  const parts = request.path.split('/');
+  if (request.sent !== undefined) {
+    // `/a/./b`, `/a/b#c`, `/a\\b`: the framework routes the address sent, which isn't the one read here.
+    const sent = request.sent.split('?')[0]!.replace(/^https?:\/\/[^/]+/i, '').split('/');
+    if (sent.length !== parts.length || sent.some((part, i) => decoded(part) !== decoded(parts[i]!))) {
+      throw invalid(`The address must be written as ${request.path}`);
+    }
+  }
+  const trimmed = request.path.replace(/\/+$/, '').split('/').map(decoded);
+  const readings = [
+    match(operations, request.method, trimmed, true),
+    match(operations, request.method, parts.map(decoded), false),
+    match(operations, request.method, parts, false),
+  ].filter((found) => found !== null);
+  if (new Set(readings.map((found) => found.operation)).size > 1) {
+    throw invalid(`The address must be written as openapi.yaml does: ${request.path} could be several of its paths`);
+  }
+  return readings[0] ?? null;
+}
+
+function match(operations: readonly Operation[], asked: string, segments: string[], anyCase: boolean): Found | null {
+  const same = (a: string, b: string) => (anyCase ? a.toLowerCase() === b.toLowerCase() : a === b);
+  for (const method of asked === 'HEAD' ? ['HEAD', 'GET'] : [asked]) {
     for (const operation of operations) {
       if (operation.method !== method || operation.parts.length !== segments.length) continue;
       const values: Record<string, string> = {};
       const matches = operation.parts.every((part, i) => {
-        if (typeof part === 'string') return part === segments[i]!.toLowerCase();
+        if (typeof part === 'string') return same(part, segments[i]!);
         const groups = part.pattern.exec(segments[i]!);
         part.names.forEach((name, n) => (values[name] = groups?.[n + 1] ?? ''));
         return groups !== null;
@@ -207,6 +225,13 @@ function checkQuery(operation: Operation, params: URLSearchParams): void {
     // With a body, the arguments are there: the query string isn't read.
     if (!operation.body) refuseUnknown([...new Set(params.keys())].filter((name) => !known.has(name)));
   }
+  // `page[x]=1`: an extended parser (Express's) makes a `page` of it, which would never be checked.
+  for (const key of params.keys()) {
+    const name = key.replace(/^\[/, '').split(/[[\]]/)[0]!;
+    if (key !== name && operation.query.some((input) => input.name === name)) {
+      throw invalid(`${key} must be written ${name}`);
+    }
+  }
   checkTexts(operation.query, (name) => params.getAll(name));
 }
 
@@ -216,7 +241,9 @@ function checkTexts(inputs: readonly Input[], valuesOf: (name: string) => string
     const values = valuesOf(name);
     if (values.length === 0) continue;
     if (!list && values.length > 1) throw invalid(`${name} must be given once`);
-    if (!check({ value: list ? [...values] : values[0] })) {
+    // `?tags=` is an empty list, as /rpc reads it.
+    const texts = values.length === 1 && values[0] === '' ? [] : [...values];
+    if (!check({ value: list ? texts : values[0] })) {
       const error = check.errors![0]!;
       throw invalid(`${[name, ...pathOf(error).slice(1)].join('.')} ${messageOf(error)}`);
     }
@@ -224,13 +251,23 @@ function checkTexts(inputs: readonly Input[], valuesOf: (name: string) => string
 }
 
 async function checkBody(body: NonNullable<Operation['body']>, request: RequestReader): Promise<void> {
+  const [type = '', ...options] = (request.header('Content-Type') ?? '').split(';').map((part) => part.trim().toLowerCase());
   // Described in another type too (a form): the route reads it.
-  const type = (request.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
-  if (body.otherTypes.includes(type)) return;
+  if (!isJson(type) && body.types.includes(type)) return;
 
   const text = new TextDecoder().decode(await request.peek());
   const empty = text.trim() === '';
   if (empty && !body.required) return;
+  if (!empty) {
+    // The framework reads the body as its headers say: what it would read otherwise than here was never checked.
+    if (!isJson(type)) throw unsupported(`The body must be sent as ${body.types.join(' or ')}`);
+    if (options.some((option) => option.includes('charset') && !/^charset="?utf-?8"?$/.test(option))) {
+      throw unsupported('The body must be sent in UTF-8');
+    }
+    if (!['', 'identity'].includes((request.header('Content-Encoding') ?? '').trim().toLowerCase())) {
+      throw unsupported('The body must be sent without Content-Encoding');
+    }
+  }
   let value: unknown = {};
   if (!empty) {
     try {
@@ -265,6 +302,7 @@ async function checkBody(body: NonNullable<Operation['body']>, request: RequestR
 }
 
 const invalid = (message: string): ApiError => ApiError.badRequest('invalid_input', message);
+const unsupported = (message: string): ApiError => new ApiError(415, 'unsupported_type', message);
 
 /** As `/rpc` says it (`argumentProblem` of the rpc feature). */
 function refuseUnknown(names: string[]): void {

@@ -54,7 +54,9 @@ paths:
     get:
       tags: [functions]
       operationId: from_code
-      parameters: [{ name: n, in: query, required: true, schema: { type: integer } }]
+      parameters:
+        - { name: n, in: query, required: true, schema: { type: integer } }
+        - { name: ids, in: query, schema: { type: array, items: { type: integer } } }
       responses: { '200': { description: ok } }
 components:
   schemas:
@@ -138,11 +140,11 @@ test('a body: as described, it reaches the route whole; else a 400 that says wha
   for (const [body, error, message] of cases) {
     assert.deepEqual(await call('POST /custom/orders', body), refused(error, message), JSON.stringify(body));
   }
-  // The route reads JSON whatever the request says it is: so does the check.
-  assert.deepEqual(
-    await call('POST /custom/orders', { product: 5 }, { 'Content-Type': 'text/plain' }),
-    refused('invalid_input', 'product must be string'),
-  );
+  // A framework may read another type in its own way: only the described ones.
+  assert.deepEqual(await call('POST /custom/orders', order, { 'Content-Type': 'text/plain' }), [
+    415,
+    { error: 'unsupported_type', message: 'The body must be sent as application/json' },
+  ]);
   assert.equal(ran, before);
 });
 
@@ -158,6 +160,10 @@ test('the query string: its texts read as the described types', async () => {
   assert.equal((await call('GET /custom/orders?shop=a&page=2&paid=true&tags=new&tags=paid'))[0], 200);
   // One value of a list; a parameter the spec doesn't have is ignored (a link's utm_source).
   assert.equal((await call('GET /custom/orders?shop=a&tags=new&utm_source=x'))[0], 200);
+  // An empty list, as /rpc reads it.
+  assert.equal((await call('GET /custom/orders?shop=a&tags='))[0], 200);
+  assert.equal((await call('GET /rpc/from_code?n=2&ids='))[0], 200);
+  assert.equal((await call('GET /rpc/from_code?n=2&ids=1&ids='))[0], 400);
   const cases: [string, string, string][] = [
     ['', 'missing_argument', 'Missing argument(s): shop'],
     ['?shop=a&page=x', 'invalid_input', 'page must be integer'],
@@ -165,6 +171,9 @@ test('the query string: its texts read as the described types', async () => {
     ['?shop=a&page=0', 'invalid_input', 'page must be >= 1'],
     ['?shop=a&page=1&page=2', 'invalid_input', 'page must be given once'],
     ['?shop=a&paid=yes', 'invalid_input', 'paid must be boolean'],
+    // What Express's extended parser reads as `page`.
+    ['?shop=a&page[x]=1', 'invalid_input', 'page[x] must be written page'],
+    ['?shop=a&[page]=x', 'invalid_input', '[page] must be written page'],
     ['?shop=a&tags=new&tags=old', 'invalid_input', 'tags.1 must be equal to one of the allowed values: new, paid'],
   ];
   for (const [query, error, message] of cases) {
@@ -179,6 +188,30 @@ test('the parts of the path; another described path that matches is its own', as
   for (const path of ['/custom/orders/12', '/custom/orders/1%2F2']) {
     assert.deepEqual(await call(`GET ${path}`), refused('invalid_input', 'id must match format "uuid"'), path);
   }
+  // Written otherwise, one framework runs `last`, another `{id}`: neither check is sure to be the route's.
+  for (const path of ['/custom/orders/LAST', '/custom/orders/l%61st', '/custom/orders/last/']) {
+    const [status, body] = await call(`GET ${path}`);
+    assert.ok([400, 404].includes(status), `${path}: ${status} ${JSON.stringify(body)}`);
+  }
+});
+
+test('a route not described, whose calls another description would check, stops the startup', async () => {
+  const run = async (...paths: string[]) => {
+    const other = await start({
+      env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
+      handleSignals: false,
+      configure: (app) => {
+        for (const path of paths) app.get(path, (c) => c.json(path));
+      },
+    });
+    await other.close();
+  };
+  await assert.rejects(
+    run('/custom/orders/:id', '/custom/orders/export'),
+    /describe GET \/custom\/orders\/export: its calls would be checked as GET \/custom\/orders\/\{id\}/,
+  );
+  // Another name for the parameter, a route for every address, one of another length: no doubt on whose call it is.
+  await run('/custom/orders/:order', '/custom/orders/last', '/custom/orders/:id/lines', '*');
 });
 
 test('a function moved to code refuses an unknown argument of its query string, as SQL does', async () => {

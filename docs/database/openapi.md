@@ -191,11 +191,15 @@ components:
 | A wrong type, format, minimum, `enum`…, or a body that isn't valid JSON | `invalid_input` |
 | A body that isn't an object | `invalid_body` |
 
+A body sent as another type than the described ones is a 415 `unsupported_type`.
+
 - **What is checked:** the JSON body, the query string and the parts of the path (`{id}`), by their schemas (JSON Schema, `format`s included). The headers, the cookies and the other bodies (a form, a file) are your route's to check.
 - **Your route reads the body as usual,** whole, as it was sent. Nothing is converted, no `default` is filled in: a query parameter is still a text.
+- **A JSON body is sent as JSON:** `Content-Type: application/json`, in UTF-8 and not compressed (no `Content-Encoding`). Your framework would read another one in its own way, which the check can't know.
+- **The address is written as the file writes it.** `/custom/./orders` or `/custom/orders#x` get a 400; so does one that two described paths could answer, `/custom/orders/LAST` next to `/custom/orders/{id}`.
 - **The login comes first:** a visitor gets a 401 and learns nothing of the arguments.
-- **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`.
-- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it.
+- **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`; an empty one is `?tags=`, as the client sends it, and your route reads `''`.
+- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/custom/orders/export` left out next to a described `/custom/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. (The routes of an `express.Router` are hidden from this.)
 - **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
 - **The body's size** isn't limited here: the backend reads a described JSON body whole before your framework's own limit applies. Set a limit in the server in front.
 

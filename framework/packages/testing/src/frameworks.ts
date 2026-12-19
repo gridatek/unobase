@@ -22,6 +22,7 @@ import { request as httpRequest, type RequestOptions } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 
 import { auth } from '@unobase/auth';
 import { openapi } from '@unobase/openapi';
@@ -33,7 +34,7 @@ import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
 
-/** The project's openapi.yaml: what `POST /custom/echo` accepts. */
+/** The project's openapi.yaml: what `POST /custom/echo` and `GET /custom/open/:group/:item` accept. */
 const SPEC = `
 paths:
   /custom/echo:
@@ -46,6 +47,11 @@ paths:
               type: object
               properties: { a: { type: array, items: { type: integer } }, text: { type: string } }
               additionalProperties: false
+      responses: { '200': { description: ok } }
+  /custom/open/{group}/{item}:
+    get:
+      operationId: item
+      parameters: [{ name: group, in: path, required: true, schema: { type: string, pattern: '^[a-z]+$' } }]
       responses: { '200': { description: ok } }
 `;
 
@@ -103,7 +109,7 @@ export function frameworkTests(
   };
   const json = async (response: Response) => (await response.json()) as any;
   /** A request (by default a visitor's GET) whose address is sent as it is written. */
-  const sentAsIs = (path: string, options: RequestOptions = {}, requestBody?: string) =>
+  const sentAsIs = (path: string, options: RequestOptions = {}, requestBody?: string | Buffer) =>
     new Promise<{ status: number; body: string }>((resolve, reject) => {
       const req = httpRequest({ host: 'localhost', port: server.port, path, timeout: 5000, ...options }, async (res) => {
         let body = '';
@@ -183,9 +189,31 @@ export function frameworkTests(
 
     // However the address is written: if the route answers there, its arguments are checked.
     const post = { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } };
-    for (const path of ['/CUSTOM/Echo', '/custom/echo/', '/custom/%65cho', '/custom/./echo', '/custom/x/../echo', '/custom/echo?a=1']) {
+    for (const path of ['/CUSTOM/Echo', '/custom/echo/', '/custom/%65cho', '/custom/./echo', '/custom/x/../echo', '/custom/echo?a=1', '/custom/echo#x', '/custom/echo#x?y', '/custom\\echo#x']) {
       const answer = await sentAsIs(path, post, '{"a":["x"]}');
       assert.ok([400, 404].includes(answer.status), `${path}: ${answer.status} ${answer.body}`);
+    }
+    // Cleaned, it is another route's address: `.` would be a group that nobody checked.
+    for (const path of ['/custom/open/./b', '/custom/open/B2/b', '/custom/open/x/../b']) {
+      assert.doesNotMatch((await sentAsIs(path, { headers: post.headers })).body, /private/, path);
+    }
+    assert.match((await sentAsIs('/custom/open/a/b', { headers: post.headers })).body, /private/);
+    // A body the framework would read otherwise than the check: as a form, with another charset, compressed.
+    const utf7 = '{"a":[1],"text":"+ACIALAAi-b+ACIAOgAi-c"}';
+    const others: [Record<string, string>, string | Buffer][] = [
+      [{ 'Content-Type': 'application/x-www-form-urlencoded' }, '{"text":"x&a=1&role=admin&z="}'],
+      [{ 'Content-Type': 'application/json; charset=utf-7' }, utf7],
+      [{ 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, gzipSync('{"a":[1]}')],
+      [{ 'Content-Type': 'text/plain' }, '{"a":[1]}'],
+    ];
+    for (const [headers, body] of others) {
+      const answer = await sentAsIs('/custom/echo', { method: 'POST', headers: { ...post.headers, ...headers } }, body);
+      assert.equal(answer.status, 415, `${JSON.stringify(headers)}: ${answer.body}`);
+      assert.equal(JSON.parse(answer.body).error, 'unsupported_type');
+    }
+    for (const type of ['application/json; charset=utf-8', 'application/json;charset="UTF-8"']) {
+      const headers = { ...post.headers, 'Content-Type': type };
+      assert.equal((await sentAsIs('/custom/echo', { method: 'POST', headers }, '{"a":[1]}')).status, 200, type);
     }
     // A chunked body with nothing in it: the route still gets its end, and answers.
     const chunked = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };

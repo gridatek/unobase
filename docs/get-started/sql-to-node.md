@@ -105,6 +105,7 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
 | The arguments' types | Their description in `openapi.yaml` (step 2): the same 400 for a missing or an unknown one |
 | An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
+| A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | One call, one transaction | One `db.asUser(…)`, one transaction: keep what belongs together in the same one |
 | `protected.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |

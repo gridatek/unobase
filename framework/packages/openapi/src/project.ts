@@ -194,6 +194,45 @@ function shape(path: string): string {
 }
 
 /**
+ * The routes of the project that the spec doesn't describe, but whose calls another description would check:
+ * `/custom/orders/export` next to a described `/custom/orders/{id}`.
+ */
+export function ambiguousRoutes(
+  project: ProjectSpec,
+  routes: { method: string; path: string; pattern?: RegExp; middleware?: true; unlisted?: true }[],
+): string[] {
+  const operations = Object.entries(project.paths).flatMap(([path, item]) =>
+    METHODS.filter((method) => isObject(item[method])).map((method) => ({ method: method.toUpperCase(), path })),
+  );
+  const problems: string[] = [];
+  for (const route of routes) {
+    // A route for many addresses (`*`, an expression): a description is of one of them.
+    if (route.pattern || route.middleware || route.unlisted || /[*(]/.test(route.path.replace(/:\w+\([^/]*\)/g, ':x'))) continue;
+    for (const { method, path } of operations) {
+      if ((route.method !== 'ALL' && route.method !== method) || !covers(path, route.path)) continue;
+      if (operations.some((other) => other.method === method && shape(other.path) === shape(route.path))) continue;
+      problems.push(`describe ${method} ${route.path}: its calls would be checked as ${method} ${path}`);
+    }
+  }
+  return problems;
+}
+
+/** Whether every address of a route is one of a described path: `/orders/{id}` covers `/orders/export`. */
+function covers(described: string, route: string): boolean {
+  const parts = described.toLowerCase().split('/');
+  const of = route.toLowerCase().split('/');
+  return (
+    parts.length === of.length &&
+    parts.every((part, i) => {
+      if (/^\{[^}]+\}$/.test(part)) return true;
+      if (!part.includes('{')) return part === of[i];
+      const source = part.split(/\{[^}]+\}/).map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      return new RegExp(`^${source.join('.*')}$`).test(of[i]!);
+    })
+  );
+}
+
+/**
  * Warnings (dev mode, docs/database/openapi.md): routes of the project that the spec doesn't describe, and operations of the
  * spec without a route. `routes` are the app's routes; the framework's own paths are left out.
  */

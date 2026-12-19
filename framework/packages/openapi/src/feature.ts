@@ -2,7 +2,7 @@ import type { Feature } from '@unobase/core';
 import '@unobase/rpc';
 
 import { argumentsCheck } from './arguments.ts';
-import { compareRoutes, loadProjectSpec } from './project.ts';
+import { ambiguousRoutes, compareRoutes, loadProjectSpec, ProjectSpecError } from './project.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
@@ -34,9 +34,12 @@ export function openapi(): Feature {
       });
     },
     start({ config, log, projectRoutes }) {
+      const project = loadProjectSpec(config.api.spec, fixedSpec());
+      const problems = project ? ambiguousRoutes(project, projectRoutes()) : [];
+      if (problems.length > 0) throw new ProjectSpecError(config.api.spec, problems);
       // The project's routes and its spec in step: only warnings.
       if (!config.devMode) return;
-      for (const warning of compareRoutes(loadProjectSpec(config.api.spec, fixedSpec()), projectRoutes())) {
+      for (const warning of compareRoutes(project, projectRoutes())) {
         log(`warning: ${warning}`);
       }
     },
