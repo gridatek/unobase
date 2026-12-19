@@ -74,8 +74,8 @@ const RESPONSE_REF = '#/components/responses/';
 const METHODS = ['get', 'query', 'post', 'put', 'patch', 'delete'] as const;
 
 /**
- * Framework schemas the client exports a type for: used by name, imported from @unobase/client. When an enum has the
- * name (a project's own enum `user` gives `User`), the client's is imported as `UnobaseUser`.
+ * Framework schemas the client exports a type for: used by name, imported from @unobase/client. When a project's type
+ * has the name (its enum `user` gives `User`, or types.names chose it), the client's is imported as `UnobaseUser`.
  */
 const CLIENT_TYPES = ['User', 'Session', 'StoredFile'];
 
