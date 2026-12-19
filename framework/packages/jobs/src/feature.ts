@@ -1,4 +1,5 @@
 import type { Backend, Feature } from '@unobase/core';
+import { checkOptions } from '@unobase/core/internal';
 
 import { checkKind, type Job, JobWorker } from './worker.ts';
 
@@ -25,6 +26,7 @@ export interface JobsOptions {
 
 /** The jobs feature (docs/features/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
 export function jobs(options: JobsOptions = {}): Feature {
+  checkOptions('jobs', options, { handlers: true });
   const handlers = Object.entries(options.handlers ?? {});
   // Refused here, where the backend's code lists them, before anything starts.
   for (const [kind] of handlers) checkKind(kind);

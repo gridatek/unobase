@@ -7,10 +7,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
+import { admin, type AdminFeatureOptions } from '../src/feature.ts';
 import { readPage } from '../src/page.ts';
 
 const build = mkdtempSync(join(tmpdir(), 'admin-page-'));
 after(() => rmSync(build, { recursive: true, force: true }));
+
+test('admin() refuses an option it does not know', () => {
+  const options = { pages: false } as AdminFeatureOptions;
+  assert.throws(() => admin(options), /admin: unknown option "pages" \(its options: page\)/);
+});
 
 test('no build, no page', () => {
   assert.equal(readPage(build), null);

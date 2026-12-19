@@ -666,6 +666,18 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
   }
 });
 
+test("createBackend's options: an unknown one is refused; ignored, a backend without its features would start open", async () => {
+  const known = 'its options: config, settings, env, defaults, features, handleSignals';
+  // `pieces`: the name of `features` before 0.10.
+  for (const name of ['feature', 'pieces']) {
+    await assert.rejects(createBackend({ settings: REQUIRED, [name]: [] }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.deepEqual(e.problems, [`createBackend: unknown option "${name}" (${known})`]);
+      return true;
+    });
+  }
+});
+
 test('frontend.url on another origin than backend.url may call the API (CORS): no cors-origins to write', () => {
   const api = { ...REQUIRED, 'backend.url': 'https://api.example.com' };
   assert.deepEqual(loadConfig({ ...api, 'frontend.url': 'https://app.example.com' }).cors.origins, [

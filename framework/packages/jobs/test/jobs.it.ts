@@ -11,7 +11,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { type Database, start, startDatabase } from '@unobase/testing';
 
 import { type Db, dbFor } from '../../core/src/db.ts';
-import { jobs } from '../src/feature.ts';
+import { jobs, type JobsOptions } from '../src/feature.ts';
 import { type Job, JobWorker, type JobWorkerOptions } from '../src/worker.ts';
 
 let database: Database;
@@ -322,6 +322,11 @@ test("the builder's handlers go to the feature: jobs({ handlers }), no backend.j
 
 test('jobs({ handlers }) refuses an invalid kind when the feature is made, before the backend starts', () => {
   assert.throws(() => jobs({ handlers: { 'Send-Email': () => {} } }), /Invalid job kind: Send-Email/);
+});
+
+test('jobs() refuses an option it does not know: ignored, the handlers would never run', () => {
+  const options = { handler: { hello: () => {} } } as JobsOptions;
+  assert.throws(() => jobs(options), /jobs: unknown option "handler" \(its options: handlers\)/);
 });
 
 test("a handler gets the backend too, as jobs({ handlers }) gives it: another feature's part without a closure", async () => {

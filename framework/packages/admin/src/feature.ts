@@ -1,4 +1,5 @@
 import type { Feature } from '@unobase/core';
+import { checkOptions } from '@unobase/core/internal';
 
 import { pageRoutes, readPage } from './page.ts';
 import { adminRoutes } from './routes.ts';
@@ -13,6 +14,7 @@ export interface AdminFeatureOptions {
  * role (in dev mode on the developer's machine, without logging in); and the admin frontend at `/admin/`.
  */
 export function admin(options: AdminFeatureOptions = {}): Feature {
+  checkOptions('admin', options, { page: true });
   return {
     name: 'admin',
     // The page holds no data; the API has its own rule (adminRoutes): open in dev mode on the developer's machine, else the role.
