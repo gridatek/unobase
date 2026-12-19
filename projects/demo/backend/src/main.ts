@@ -19,7 +19,7 @@ import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
 // The project's types, shared with the frontend (shared/types.ts): unobase types.
-import type { Project } from '../../shared/types.ts';
+import type { ProjectRow } from '../../shared/types.ts';
 
 const backend = await createBackend({
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
@@ -40,7 +40,7 @@ const backend = await createBackend({
         // (db/functions/R__2_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
         announce_project: async (job) => {
           const { id } = job.payload as { id: string };
-          const [project] = await job.db((sql) => sql<Pick<Project, 'name'>[]>`SELECT name FROM protected.projects WHERE id = ${id}`);
+          const [project] = await job.db((sql) => sql<Pick<ProjectRow, 'name'>[]>`SELECT name FROM protected.projects WHERE id = ${id}`);
           if (project) console.log(`Demo: project "${project.name}" created`);
         },
       },
@@ -91,7 +91,7 @@ app.get('/custom/projects/:id', async (c) => {
   const user = requireUser(c);
   const [project] = await db.asUser(
     user.id,
-    (sql) => sql<Pick<Project, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects WHERE id::text = ${c.req.param('id')}`,
+    (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects WHERE id::text = ${c.req.param('id')}`,
   );
   if (!project) throw ApiError.notFound('No such project');
   return c.json({ id: project.id, name: project.name });

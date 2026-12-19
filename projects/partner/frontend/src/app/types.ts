@@ -2,10 +2,11 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
-export interface Wish {
+export interface WishRow {
   id: string;
   user_id: string;
   wish: string;
@@ -15,9 +16,9 @@ export interface Wish {
 /** The exposed SQL functions, to type `client.rpc` (createClient<PartnerFunctions>). */
 export interface PartnerFunctions {
   /** Adds a wish to my list. */
-  add_wish: { args: { wish: string }; returns: Wish };
+  add_wish: { args: { wish: string }; returns: WishRow };
   /** My wishes, oldest first. */
-  my_wishes: { args: {}; returns: Wish[] };
+  my_wishes: { args: {}; returns: WishRow[] };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */

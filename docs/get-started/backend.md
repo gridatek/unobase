@@ -80,7 +80,7 @@ backend:
 | The framework's endpoints (`/auth`, `/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
 | Your custom endpoints | As your code writes them | `c.json(rows)` answers your columns' names, as `/rpc` does |
 
-- **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `Project`, serves them all ([types.md](../database/types.md)).
+- **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `ProjectRow`, serves them all ([types.md](../database/types.md)).
 - **Moving a function to the backend keeps the names:** its query's rows have the same ones. One value differs: a `numeric` is a number in `/rpc`'s JSON, a string in a row ([values](../database/types.md#values-in-javascript)).
 
 ### Methods: `@method`
@@ -145,12 +145,12 @@ await serve(app, backend);
 Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
 
 ```ts
-import type { Project } from '../../shared/types.ts';
+import type { ProjectRow } from '../../shared/types.ts';
 
-const [project] = await db.asUser(user.id, (sql) => sql<Pick<Project, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+const [project] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
 ```
 
-- **Every table, view, composite type and enum**, named in the singular, as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
+- **Every table, view, composite type and enum** (a table `projects` gives `ProjectRow`), as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
 - **Kept up to date:** run it again after `unobase migrate`; `unobase types --check` fails when a file is out of date (CI). With Nx: `<project>-unobase:types` and `types-check`.
 
 ## Technology

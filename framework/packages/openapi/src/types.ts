@@ -25,6 +25,8 @@ type Schema = {
   required?: string[];
   additionalProperties?: boolean | Schema;
   description?: string;
+  /** A composite type (CREATE TYPE), not a table or a view (openapi-functions.sql, for unobase types). */
+  'x-composite'?: boolean;
 };
 
 type Content = Record<string, { schema?: Schema }>;
@@ -71,7 +73,7 @@ const METHODS = ['get', 'query', 'post', 'put', 'patch', 'delete'] as const;
 
 /**
  * Framework schemas the client exports a type for: used by name, imported from @unobase/client. When a row type has
- * the name (a project's own `users` table gives `User`), the client's is imported as `UnobaseUser`.
+ * the name (a project's own composite type `user` gives `User`), the client's is imported as `UnobaseUser`.
  */
 const CLIENT_TYPES = ['User', 'Session', 'StoredFile'];
 
@@ -97,13 +99,17 @@ function pascal(words: string): string {
 }
 
 /**
- * The TypeScript names of the database's types: rows (tables, composite types) by rowNames; an enum as written (not made
- * singular: analysis is Analysis), its schema in front when a row has that name already (the enum role, the table roles:
- * ProtectedRole and Role). Two that still share one stop the generator: the file wouldn't compile.
+ * The TypeScript names of the database's types: a table or a view gives its name and Row (tickets: TicketRow), a
+ * composite type its name (ticket: Ticket), by rowNames; an enum its name as written (not made singular: analysis is
+ * Analysis), its schema in front when a composite type has it already. Two that still share one stop the generator: the
+ * file wouldn't compile.
  */
 function typeNames(names: string[], schemas: Record<string, Schema>): Map<string, string> {
   const enums = names.filter((name) => schemas[name]?.enum);
-  const result = rowNames(names.filter((name) => !enums.includes(name)));
+  const composites = names.filter((name) => schemas[name]?.['x-composite']);
+  const tables = names.filter((name) => !enums.includes(name) && !composites.includes(name));
+  const result = rowNames(composites);
+  for (const [name, type] of rowNames(tables)) result.set(name, `${type}Row`);
   const taken = new Set(result.values());
   const short = (name: string) => pascal(name.slice(name.indexOf('.') + 1));
   const counts = new Map<string, number>();
@@ -425,6 +431,7 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
       : ['// (docs/database/types.md). Do not edit.']),
     '//',
     '// The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.',
+    '// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).',
     '// Function results are typed without null: SQL cannot declare a function that never returns null, and most never',
     '// do. Columns without NOT NULL are typed `| null`.',
     '',

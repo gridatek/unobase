@@ -7,8 +7,8 @@ import {
   EXTERNAL_AUTH,
   LoginMethod,
   Passkey,
-  ProfileView,
-  Project,
+  Profile,
+  ProjectRow,
   StoredFile,
   User,
 } from './api';
@@ -99,7 +99,7 @@ export class App implements OnInit {
   /** Admins only: figures about the whole app (the admin_overview SQL function). */
   protected readonly adminOverview = signal<AdminOverview | null>(null);
 
-  protected readonly projects = signal<Project[]>([]);
+  protected readonly projects = signal<ProjectRow[]>([]);
   protected readonly newProject = signal('');
   protected readonly files = signal<StoredFile[]>([]);
 
@@ -480,7 +480,7 @@ export class App implements OnInit {
     });
   }
 
-  protected deleteProject(project: Project): Promise<void> {
+  protected deleteProject(project: ProjectRow): Promise<void> {
     return this.run(async () => {
       await this.client.rpc('delete_project', { project_id: project.id });
       await this.loadProjects();
@@ -592,7 +592,7 @@ export class App implements OnInit {
     this.showAvatar(await this.client.rpc('my_profile'));
   }
 
-  private showAvatar(profile: ProfileView): void {
+  private showAvatar(profile: Profile): void {
     const path = profile.avatar_path;
     this.avatarUrl.set(path ? this.client.storage.publicUrl(path) : null);
   }

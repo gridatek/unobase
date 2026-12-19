@@ -2,6 +2,7 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 

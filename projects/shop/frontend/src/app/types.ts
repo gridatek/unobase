@@ -2,6 +2,7 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
@@ -18,7 +19,7 @@ export interface OrderLine {
   updated_at: Temporal.Instant;
 }
 
-export interface Order {
+export interface OrderRow {
   id: string;
   user_id: string;
   product_id: string;
@@ -29,7 +30,7 @@ export interface Order {
 }
 
 /** A product, with its picture's path. */
-export interface ProductView {
+export interface Product {
   id: string;
   name: string;
   description: string;
@@ -38,7 +39,7 @@ export interface ProductView {
   created_at: Temporal.Instant;
 }
 
-export interface Product {
+export interface ProductRow {
   id: string;
   name: string;
   description: string;
@@ -52,9 +53,9 @@ export interface ShopFunctions {
   /** Admins: the last 200 orders, newest first. */
   all_orders: { args: {}; returns: OrderLine[] };
   /** Admins: adds a product, with a picture (a public file uploaded by the caller) or none. */
-  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: ProductView };
+  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: Product };
   /** The products, newest first. */
-  list_products: { args: {}; returns: ProductView[] };
+  list_products: { args: {}; returns: Product[] };
   /** My orders, newest first. */
   my_orders: { args: {}; returns: OrderLine[] };
   /** Orders a product; a confirmation email follows. */

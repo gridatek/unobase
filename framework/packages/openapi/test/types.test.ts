@@ -73,27 +73,28 @@ test('row interfaces and the function map, as the client expects them', () => {
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed \`| null\`.
 
-export interface OtherStatus {}
+export interface OtherStatusRow {}
 
-export interface Point {
+export interface PointRow {
   x: number | null;
 }
 
-export interface ProtectedStatus {
+export interface ProtectedStatusRow {
   /** Short code. */
   code: string;
 }
 
 /** A thing. */
-export interface Thing {
+export interface ThingRow {
   id: string;
   tags: string[] | null;
   'odd name': boolean;
-  location: Point | null;
-  status: ProtectedStatus;
+  location: PointRow | null;
+  status: ProtectedStatusRow;
 }
 
 /** The exposed SQL functions, to type \`client.rpc\` (createClient<Fns>). */
@@ -102,9 +103,9 @@ export interface Fns {
    * Lists things.
    * Newest first.
    */
-  list_things: { args: { limit?: number; m: 'happy' | 'it\\'s' }; returns: Thing[] };
+  list_things: { args: { limit?: number; m: 'happy' | 'it\\'s' }; returns: ThingRow[] };
   numbers: { args: {}; returns: number[] };
-  other_status: { args: {}; returns: OtherStatus };
+  other_status: { args: {}; returns: OtherStatusRow };
   ping: { args: {}; returns: void };
   /** Any JSON. */
   raw: { args: { data?: unknown }; returns: unknown };
@@ -118,9 +119,9 @@ export const values = { functions: {}, endpoints: {} } as const;
 
 test('names: singular, with the schema only when two would collide', () => {
   const source = generateTypes(document, { name: 'Fns', command: 'x' });
-  // protected.statuses and other.statuses both become "Status": both get their schema.
-  assert.match(source, /export interface ProtectedStatus \{/);
-  assert.match(source, /export interface OtherStatus \{/);
+  // protected.statuses and other.statuses both become "StatusRow": both get their schema.
+  assert.match(source, /export interface ProtectedStatusRow \{/);
+  assert.match(source, /export interface OtherStatusRow \{/);
   // The framework's own schemas (StoredFile) are not repeated.
   assert.doesNotMatch(source, /StoredFile/);
 });
@@ -235,14 +236,14 @@ export interface Note {
   kind?: 'plain' | 'todo';
   meta?: Record<string, number>;
   owner?: User;
-  thing?: Thing;
+  thing?: ThingRow;
 }
 
 export type NoteOrError = Note | { error: string; message: string };
 `),
     source,
   );
-  assert.match(source, /export interface Thing \{/); // a row type used only by the project spec
+  assert.match(source, /export interface ThingRow \{/); // a row type used only by the project spec
   assert.ok(
     source.includes(`export interface Api {
   /** My notes */
@@ -271,26 +272,26 @@ test('an RPC function moved to code is typed with the functions, not the endpoin
 test('a project schema with the TypeScript name of a row type is refused', () => {
   const merged = {
     ...document,
-    components: { schemas: { ...document.components!.schemas, Thing: { type: 'object' } } },
+    components: { schemas: { ...document.components!.schemas, ThingRow: { type: 'object' } } },
   } as unknown as ApiDocument;
-  const spec = { paths: {}, components: { schemas: { Thing: { type: 'object' } }, responses: {} }, tags: [] } as never;
-  // Thing is only a row type when a function uses protected.things: list_things does.
+  const spec = { paths: {}, components: { schemas: { ThingRow: { type: 'object' } }, responses: {} }, tags: [] } as never;
   assert.throws(
     () => generateTypes(merged, { name: 'Fns', command: 'x', endpoints: { name: 'Api', spec } }),
-    /Schema "Thing" of the project spec has the same TypeScript name as the row type protected\.things/,
+    /Schema "ThingRow" of the project spec has the same TypeScript name as the row type protected\.things/,
   );
 });
 
-test("a project's own users table keeps User; the framework's User is imported as UnobaseUser", () => {
+test("a project's own type user keeps User, and the framework's User is imported as UnobaseUser; its table users is UserRow", () => {
   const usersTable = {
     paths: {
-      ...fn('members', { properties: {} }, { type: 'array', items: ref('protected.users') }),
+      ...fn('members', { properties: {} }, { type: 'array', items: ref('protected.user') }),
       ...fn('me', { properties: {} }, ref('User')),
     },
     components: {
       schemas: {
         User: { type: 'object' },
-        'protected.users': { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+        'protected.user': { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], 'x-composite': true },
+        'protected.users': { type: 'object', properties: { email: { type: 'string' } }, required: ['email'] },
       },
     },
   } as unknown as ApiDocument;
@@ -298,6 +299,7 @@ test("a project's own users table keeps User; the framework's User is imported a
 
   assert.match(source, /\nimport type \{ User as UnobaseUser \} from '@unobase\/client';\n/);
   assert.match(source, /\nexport interface User \{\n {2}id: string;\n\}/);
+  assert.match(source, /\nexport interface UserRow \{\n {2}email: string;\n\}/);
   assert.ok(source.includes('  members: { args: {}; returns: User[] };'), source);
   assert.ok(source.includes('  me: { args: {}; returns: UnobaseUser };'), source);
 });
@@ -358,12 +360,12 @@ test('a PostgreSQL enum: a named type, written once, used by the rows and the fu
   } as unknown as ApiDocument;
   const out = generateTypes(doc, { name: 'AppFunctions', command: 'x' });
   assert.match(out, /\/\*\* An order's status\. \*\/\nexport type OrderStatus = 'pending' \| 'done';/);
-  assert.match(out, /export interface Order \{\n  status: OrderStatus;\n\}/);
-  assert.match(out, /  set_status: \{ args: \{ status: OrderStatus \}; returns: Order \};/);
+  assert.match(out, /export interface OrderRow \{\n  status: OrderStatus;\n\}/);
+  assert.match(out, /  set_status: \{ args: \{ status: OrderStatus \}; returns: OrderRow \};/);
   assert.doesNotMatch(out, /interface OrderStatus/);
 });
 
-test("enum names: as written (not singular); one taken by a table gets its schema in front; two types that still clash stop the generator", () => {
+test("enum names: as written (not singular); one taken by a composite type gets its schema in front; two types that still clash stop the generator", () => {
   const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
   const fn = (name: string, returns: object) => ({
     [`/rpc/${name}`]: {
@@ -377,6 +379,8 @@ test("enum names: as written (not singular); one taken by a table gets its schem
       {
         'protected.role': { type: 'string', enum: ['admin', 'staff'] },
         'protected.roles': { type: 'object', properties: { role: ref('protected.role') }, required: ['role'] },
+        'protected.mood': { type: 'string', enum: ['happy', 'sad'] },
+        'protected.moods': { type: 'object', properties: { mood: ref('protected.mood') }, required: ['mood'], 'x-composite': true },
         'protected.analysis': { type: 'string', enum: ['quick', 'deep'] },
         'protected.nothing': { type: 'string', enum: [] },
       },
@@ -386,9 +390,12 @@ test("enum names: as written (not singular); one taken by a table gets its schem
     ),
     { name: 'Fns', command: 'x' },
   );
-  // The table keeps Role; the enum role, the same short name, takes its schema in front.
-  assert.match(out, /export type ProtectedRole = 'admin' \| 'staff';/);
-  assert.match(out, /export interface Role \{\n  role: ProtectedRole;\n\}/);
+  // The enum role and the table roles: Role and RoleRow.
+  assert.match(out, /export type Role = 'admin' \| 'staff';/);
+  assert.match(out, /export interface RoleRow \{\n  role: Role;\n\}/);
+  // A composite type keeps its name; an enum of the same short name takes its schema in front.
+  assert.match(out, /export type ProtectedMood = 'happy' \| 'sad';/);
+  assert.match(out, /export interface Mood \{\n  mood: ProtectedMood;\n\}/);
   // Not made singular: analysis stays Analysis.
   assert.match(out, /export type Analysis = 'quick' \| 'deep';/);
   // No values: nothing can be one.
@@ -404,7 +411,7 @@ test("enum names: as written (not singular); one taken by a table gets its schem
         ),
         { name: 'Fns', command: 'x' },
       ),
-    /protected\.thing and protected\.things have the same TypeScript name, ProtectedThing: rename one/,
+    /protected\.thing and protected\.things have the same TypeScript name, ProtectedThingRow: rename one/,
   );
 });
 
@@ -444,12 +451,12 @@ test('every table, view, type and enum of the document, used by a function or no
   const out = generateTypes(doc, { name: 'Fns', command: 'unobase types' });
   assert.match(out, /^\/\/ Generated by `unobase types` from the project's database/);
   assert.match(out, /export type OrderStatus = 'pending' \| 'done';/);
-  assert.match(out, /\/\*\* An order\. \*\/\nexport interface Order \{\n  id: string;\n  status: OrderStatus;\n  note: string \| null;\n\}/);
+  assert.match(out, /\/\*\* An order\. \*\/\nexport interface OrderRow \{\n  id: string;\n  status: OrderStatus;\n  note: string \| null;\n\}/);
   // Every one, used by a function or not: the backend queries them. As core's pool and the client give them
   // (docs/database/types.md): dates and times Temporal values, bigint a number, numeric a string.
   assert.match(
     out,
-    /export interface AuditLog \{\n  at: Temporal\.Instant;\n  day: Temporal\.PlainDate;\n  big: number;\n  amount: string;\n  n: number;\n  local: Temporal\.PlainDateTime;\n  clock: Temporal\.PlainTime;\n  span: Temporal\.Duration;\n\}/,
+    /export interface AuditLogRow \{\n  at: Temporal\.Instant;\n  day: Temporal\.PlainDate;\n  big: number;\n  amount: string;\n  n: number;\n  local: Temporal\.PlainDateTime;\n  clock: Temporal\.PlainTime;\n  span: Temporal\.Duration;\n\}/,
   );
   assert.match(out, /export interface Fns \{\}/);
 });
@@ -526,5 +533,39 @@ export const values = {
 } as const;
 `),
     out.slice(out.indexOf('export const values')),
+  );
+});
+
+test('a table or a view gives its name and Row, a composite type its name: a table tickets and a type ticket side by side', () => {
+  const object = (field: string, more: object = {}) => ({
+    type: 'object',
+    properties: { [field]: { type: 'string' } },
+    required: [field],
+    ...more,
+  });
+  const generate = (schemas: object) =>
+    generateTypes(
+      {
+        paths: {
+          ...fn('my_tickets', { properties: {} }, { type: 'array', items: ref('protected.ticket') }),
+          ...fn('raw_tickets', { properties: {} }, { type: 'array', items: ref('protected.tickets') }),
+        },
+        components: { schemas },
+      } as unknown as ApiDocument,
+      { name: 'Fns', command: 'x' },
+    );
+  const schemas = {
+    'protected.ticket': object('customer_email', { 'x-composite': true }),
+    'protected.tickets': object('user_id'),
+  };
+  const out = generate(schemas);
+  assert.match(out, /export interface Ticket \{\n  customer_email: string;\n\}/);
+  assert.match(out, /export interface TicketRow \{\n  user_id: string;\n\}/);
+  assert.match(out, /  my_tickets: \{ args: \{\}; returns: Ticket\[\] \};/);
+  assert.match(out, /  raw_tickets: \{ args: \{\}; returns: TicketRow\[\] \};/);
+  // A type ticket_row is the one that clashes: the command says so.
+  assert.throws(
+    () => generate({ ...schemas, 'protected.ticket_row': object('id', { 'x-composite': true }) }),
+    /protected\.ticket_row and protected\.tickets have the same TypeScript name, TicketRow: rename one/,
   );
 });

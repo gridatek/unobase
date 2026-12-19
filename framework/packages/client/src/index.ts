@@ -122,8 +122,8 @@ export interface UploadOptions {
  *
  * ```ts
  * interface Functions {
- *   create_project: { args: { project_name: string }; returns: Project };
- *   list_my_projects: { args: {}; returns: Project[] };
+ *   create_project: { args: { project_name: string }; returns: ProjectRow };
+ *   list_my_projects: { args: {}; returns: ProjectRow[] };
  * }
  * const client = createClient<Functions>();
  * ```

@@ -20,7 +20,7 @@ CREATE TABLE protected.messages (
 
 CREATE INDEX messages_ticket_id_idx ON protected.messages (ticket_id, created_at);
 
-CREATE TYPE protected.ticket_row AS (
+CREATE TYPE protected.ticket AS (
     id             uuid,
     subject        text,
     status         text,
@@ -29,7 +29,7 @@ CREATE TYPE protected.ticket_row AS (
     updated_at     timestamptz
 );
 
-CREATE TYPE protected.message_row AS (
+CREATE TYPE protected.message AS (
     id         uuid,
     ticket_id  uuid,
     from_agent boolean,
