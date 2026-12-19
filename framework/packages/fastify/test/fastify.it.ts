@@ -20,6 +20,7 @@ frameworkTests('Fastify', startDatabase, async (backend) => {
   app.register(async (child) => {
     child.get('/custom/open/private', async (_request, reply) => reply.type('application/json').send(JSON.stringify('private')));
     const closed = async (_request: unknown, reply: FastifyReply) => reply.type('application/json').send(JSON.stringify('private'));
+    for (const name of ['export', 'all', 'report-1']) child.get(`/custom/open/${name}`, closed);
     child.all('/custom/open/pages*', closed);
     child.get('/custom/open/:group/:item', closed);
     child.delete('/custom/:kind/:id', closed);

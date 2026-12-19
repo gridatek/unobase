@@ -25,6 +25,12 @@ frameworkTests('Express', startDatabase, (backend) => {
   app.get('/custom/open/private', (_req, res) => {
     res.json('private');
   });
+  app.get(['/custom/open/export', '/custom/open/all'], (_req, res) => {
+    res.json('private');
+  });
+  app.get(/^\/custom\/open\/report-\d+$/, (_req, res) => {
+    res.json('private');
+  });
   app.all('/custom/open/pages{/*rest}', (_req, res) => {
     res.json('private');
   });

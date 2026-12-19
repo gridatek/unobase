@@ -39,7 +39,7 @@ export function checkPublicRoutes(publicRoutes: unknown): void {
 export function checkPublicRoutesExist(publicRoutes: readonly string[], routes: readonly RouteInfo[]): void {
   // Routes the adapter can't list (an express.Router): the path may be one of them.
   if (routes.some((route) => route.unlisted)) return;
-  const paths = [...new Set(routes.map((route) => route.path).filter((path) => !path.includes('*')))];
+  const paths = [...new Set(routes.filter((route) => !route.pattern).map((route) => route.path).filter((path) => !path.includes('*')))];
   const problems = publicRoutes
     .filter((path) => !paths.includes(path))
     .map((path) => `publicRoutes: "${path}" is no route of this backend (its routes: ${paths.join(', ') || 'none'})`);
@@ -50,13 +50,13 @@ export function checkPublicRoutesExist(publicRoutes: readonly string[], routes: 
 export function checkPublicRoutesOpen(publicRoutes: readonly string[], routes: readonly RouteInfo[]): void {
   const problems: string[] = [];
   for (const listed of routes.filter((route) => publicRoutes.includes(route.path))) {
-    const anyAddress = listed.path.replace(/:\w+/g, 'any-value');
+    const addresses = ['any-value', '12', 'A_b.c~3'].map((value) => listed.path.replace(/:\w+/g, value));
     const other = routes.find(
       (route) =>
         !publicRoutes.includes(route.path) &&
         isRoute(route) &&
         (route.method === 'ALL' || route.method === listed.method) &&
-        mayMatch(route.path, anyAddress),
+        addresses.every((address) => mayMatch(route, address)),
     );
     if (other) {
       problems.push(
@@ -93,7 +93,7 @@ export function isPublicRoute(
       publicRoutes.includes(route.path) ||
       !isRoute(route) ||
       !methods.includes(route.method) ||
-      !mayMatch(route.path, path),
+      !mayMatch(route, path),
   );
 }
 
@@ -110,8 +110,10 @@ function matches(route: string, path: string): boolean {
 }
 
 /** Whether a route could answer the path, as any of the frameworks reads it: more than it does, never less. */
-function mayMatch(route: string, path: string): boolean {
-  const parts = normalParts(route);
+function mayMatch(route: RouteInfo, path: string): boolean {
+  // Without `g` and `y`, with which an expression remembers where it stopped.
+  if (route.pattern) return new RegExp(route.pattern, route.pattern.flags.replace(/[gy]/g, '')).test(path);
+  const parts = normalParts(route.path);
   const segments = normalParts(path);
   for (const [i, part] of parts.entries()) {
     // A pattern of the framework's own (`{…}`, `*`, an optional part): after its plain start, it may match anything.

@@ -10,6 +10,8 @@
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
  * - `GET /custom/open/:name`: `{ name }`, in `publicRoutes`;
  * - `GET /custom/open/:group/:item` and `DELETE /custom/:kind/:id`: `"private"`, not in `publicRoutes`;
+ * - `GET /custom/open/export`, `/custom/open/all` (one route with a list of paths, where the framework has them) and
+ *   `/custom/open/report-1` (a regular expression, likewise): `"private"`, not in `publicRoutes`;
  * - `GET /custom/open/pages` and every address that starts with it: `"private"`, not in `publicRoutes`;
  * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`.
  */
@@ -150,6 +152,10 @@ export function frameworkTests(
     assert.deepEqual(await visit('/custom/open/a/b'), refused);
     // A route for many addresses, by a pattern.
     assert.deepEqual(await visit('/custom/open/pages'), refused);
+    // A route with a list of paths, or a regular expression.
+    for (const name of ['export', 'all', 'report-1']) {
+      assert.deepEqual(await visit(`/custom/open/${name}`), refused, name);
+    }
     // Another method, another route: an encoded slash is part of :id.
     assert.deepEqual(await visit('/custom/open/tea', 'DELETE'), refused);
     assert.deepEqual(await visit('/custom/open/a%2Fb', 'DELETE'), refused);
@@ -164,6 +170,9 @@ export function frameworkTests(
     assert.equal(await json(await call('/custom/open/private')), 'private');
     assert.equal(await json(await call('/custom/open/a/b')), 'private');
     assert.equal(await json(await call('/custom/open/pages')), 'private');
+    for (const name of ['export', 'all', 'report-1']) {
+      assert.equal(await json(await call(`/custom/open/${name}`)), 'private', name);
+    }
     assert.equal(await json(await call('/custom/open/a%2Fb', { method: 'DELETE' })), 'private');
     assert.deepEqual(await json(await call('/custom/open/tea')), { name: 'tea' });
   });

@@ -51,6 +51,24 @@ test("another route of the project that may answer keeps it closed, in each fram
   assert.equal(isPublicRoute({ method: 'HEAD', path: '/shop/tea' }, ['/shop/:name'], routes), false);
 });
 
+test('a route given as a regular expression: tested on the address, as the framework does', () => {
+  const regular = (pattern: RegExp): RouteInfo => ({ method: 'GET', path: String(pattern), pattern });
+  const report = regular(/^\/shop\/report-\d+$/);
+  assert.equal(open('/shop/report-1', ['/shop/:name'], [report]), false);
+  assert.equal(open('/shop/tea', ['/shop/:name'], [report]), true);
+  // A `g` or `y` expression remembers where it stopped: the same answer each time.
+  for (const flags of ['g', 'y', 'gi']) {
+    const pattern = regular(new RegExp('^/shop/report', flags));
+    for (const _ of [1, 2, 3]) assert.equal(open('/shop/report', ['/shop/:name'], [pattern]), false, flags);
+  }
+  // At startup: refused only if it answers every address of the listed one.
+  const listed: RouteInfo = { method: 'GET', path: '/shop/:name' };
+  checkPublicRoutesOpen(['/shop/:name'], [listed, report, regular(/^\/shop\/[a-z-]+$/)]);
+  assert.throws(() => checkPublicRoutesOpen(['/shop/:name'], [listed, regular(/^\/shop/)]), /would stay closed: GET \/\^\\\/shop\/ answers it too/);
+  // It is no path to list, so a typo is still caught next to it.
+  assert.throws(() => checkPublicRoutesExist(['/shop/:nam'], [listed, report]), /is no route of this backend \(its routes: \/shop\/:name\)/);
+});
+
 test('an address not sent as it is checked stays closed: a framework may route the one sent', () => {
   const sent = (target: string) => open('/shop/tea', ['/shop/:name'], [], target);
   assert.ok(sent('/shop/tea'));

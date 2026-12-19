@@ -115,11 +115,12 @@ const backend = await createBackend({
 - **As the route writes it**, `:id` included. A path no route has stops the backend at startup, and the log lists the open ones (`routes without a login: […]`).
 - **Every method of the path is open.** To open only one, give the other its own path, or start it with `requireUser`.
 - **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
+- **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `unobase(backend)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
 - **Only your routes.** The framework's paths (`/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
-- **An `express.Router`** hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
-- **Routes added before `unobase(backend)`** are outside all this: open, and without `requireUser`.
+- **An `express.Router`** (or another app mounted in yours) hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
+- **Routes added before `unobase(backend)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify the order changes nothing: they need a login too.
 
 ### Methods: `@method`
 

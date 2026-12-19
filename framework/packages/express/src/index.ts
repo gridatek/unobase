@@ -121,21 +121,25 @@ export function errorFilter(backend: Unobase): { catch(exception: unknown, host:
 }
 
 /**
- * The app's routes, from its router. Express doesn't say where an `express.Router` is mounted, nor can a route given as
- * a pattern or a list be named: they are said to be unlisted.
+ * The app's routes, from its router: one for each path of a list. Express doesn't say where an `express.Router` is
+ * mounted: its routes are said to be unlisted.
  */
 function routesOf(app: Express): RouteInfo[] {
   const stack = (app as unknown as { router?: { stack?: Layer[] } }).router?.stack ?? [];
   const routes: RouteInfo[] = [];
   for (const layer of stack) {
     const route = layer.route;
-    if (route ? typeof route.path !== 'string' : Array.isArray(layer.handle?.stack)) {
-      routes.push({ method: 'ALL', path: '*', unlisted: true });
+    if (!route) {
+      if (Array.isArray(layer.handle?.stack)) routes.push({ method: 'ALL', path: '*', unlisted: true });
       continue;
     }
-    if (!route) continue;
-    for (const [method, on] of Object.entries(route.methods ?? {})) {
-      if (on) routes.push({ method: method === '_all' ? 'ALL' : method.toUpperCase(), path: route.path as string });
+    const paths = [route.path].flat(Infinity) as (string | RegExp)[];
+    for (const [name, on] of Object.entries(route.methods ?? {})) {
+      if (!on) continue;
+      const method = name === '_all' ? 'ALL' : name.toUpperCase();
+      for (const path of paths) {
+        routes.push(path instanceof RegExp ? { method, path: String(path), pattern: path } : { method, path });
+      }
     }
   }
   return routes;

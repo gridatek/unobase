@@ -161,6 +161,7 @@ test('routes and the spec compared: undescribed routes, operations without a rou
   const spec = loadProjectSpec(project(VALID), fixedSpec());
   const warnings = compareRoutes(spec, [
     { method: 'ALL', path: '*' }, // middleware
+    { method: 'GET', path: '/^\\/report/', pattern: /^\/report/ }, // no path to describe
     { method: 'GET', path: '/auth/me' }, // the framework's
     { method: 'GET', path: '/custom/things/:thingId' }, // described, another parameter name
     { method: 'POST', path: '/custom/things' },

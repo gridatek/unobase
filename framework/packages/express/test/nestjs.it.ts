@@ -36,6 +36,10 @@ class ProjectController {
     return JSON.stringify('private');
   }
 
+  list() {
+    return JSON.stringify('private');
+  }
+
   pages() {
     return JSON.stringify('private');
   }
@@ -70,6 +74,7 @@ on('echo', Post('/custom/echo'), HttpCode(200));
 on('hello', Post('/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('closed', Post('/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('private_', Get('/custom/open/private'), Header('Content-Type', 'application/json'));
+on('list', Get(['/custom/open/export', '/custom/open/all', '/custom/open/report-1']), Header('Content-Type', 'application/json'));
 on('pages', Get('/custom/open/pages{/*rest}'), Header('Content-Type', 'application/json'));
 on('item', Get('/custom/open/:group/:item'), Header('Content-Type', 'application/json'));
 on('remove', Delete('/custom/:kind/:id'), Header('Content-Type', 'application/json'));
