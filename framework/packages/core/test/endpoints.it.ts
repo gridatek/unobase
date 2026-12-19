@@ -50,7 +50,7 @@ before(async () => {
       AS $$ SELECT jsonb_build_object('day', day = make_date(-44, 3, 15), 'far', far = make_date(10000, 1, 1),
         'span', span = interval '-1 hour -30 minutes', 'at', at = '0044-03-15 12:00:00+00 BC'::timestamptz) $$;
     COMMENT ON FUNCTION public.dated(date, date, interval, timestamptz) IS E'@method get, post';
-    CREATE TABLE protected.labels (name text CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
+    CREATE TABLE protected.labels (name text NOT NULL CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
     CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.labels VALUES (name) $$;
     CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
@@ -483,7 +483,7 @@ describe('rpc', () => {
   });
 
   test("a function's errors: 404 for no data found, 409 for a value already taken, 400 for another constraint", async () => {
-    const call = async (name: string, value: string) => {
+    const call = async (name: string, value: string | null) => {
       const response = await new Client().post(`/rpc/${name}`, { name: value });
       return [response.status, response.status === 204 ? null : await response.json()];
     };
@@ -494,7 +494,11 @@ describe('rpc', () => {
     assert.deepEqual(await call('find_label', 'red'), [200, 'red']);
     assert.deepEqual(await call('add_label', 'red'), [
       409,
-      { error: 'conflict', message: 'duplicate key value violates unique constraint "labels_name_key"' },
+      {
+        error: 'conflict',
+        message: 'duplicate key value violates unique constraint "labels_name_key"',
+        constraint: 'labels_name_key',
+      },
     ]);
     // An exclusion constraint: an overlapping booking.
     const book = (starts: number, ends: number) => new Client().post('/rpc/book', { starts, ends });
@@ -505,10 +509,16 @@ describe('rpc', () => {
     assert.deepEqual(await overlap.json(), {
       error: 'conflict',
       message: 'conflicting key value violates exclusion constraint "bookings_overlap"',
+      constraint: 'bookings_overlap',
     });
     const [status, body] = await call('add_label', 'much too long');
     assert.equal(status, 400);
     assert.equal(body.error, 'invalid_input');
+    assert.equal(body.constraint, 'labels_name_length');
+    // Not null: PostgreSQL names the column in the message, no constraint.
+    const [nullStatus, nullBody] = await call('add_label', null);
+    assert.equal(nullStatus, 400);
+    assert.deepEqual(Object.keys(nullBody), ['error', 'message']);
   });
 
   test('a bad value for a typed argument is invalid input', async () => {

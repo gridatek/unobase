@@ -54,7 +54,16 @@ try {
 | `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |
 | `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/custom/...` (typed when the project spec describes it, see below) |
 
-Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. Which SQL error gives which: [backend.md](backend.md#sql-errors).
+Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. Which SQL error gives which: [backend.md](backend.md#sql-errors). When a SQL constraint refused the value, `constraint` is its name:
+
+```ts
+try {
+  await client.rpc('create_project', { project_name: name });
+} catch (e) {
+  if (e instanceof UnobaseError && e.constraint === 'projects_name_key') show('This name is taken');
+  else throw e;
+}
+```
 
 ## Runtime configuration (`config.json`)
 

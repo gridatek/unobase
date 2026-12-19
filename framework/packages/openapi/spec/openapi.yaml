@@ -1452,6 +1452,9 @@ components:
         message:
           type: string
           description: For people; may change
+        constraint:
+          type: string
+          description: The name of the SQL constraint that refused a value (unique, exclusion, foreign key, check), if one did
       required: [error, message]
       additionalProperties: false
 
