@@ -24,7 +24,7 @@ export interface Job {
   /** This attempt, from 1. */
   readonly attempt: number;
   readonly maxAttempts: number;
-  /** Runs SQL as the job's identity, in a transaction: RLS applies as in the request that enqueued it. */
+  /** Runs SQL as the job's identity, in a transaction, as in the request that enqueued it. */
   db<T>(work: (sql: TransactionSql) => Promise<T>): Promise<T>;
 }
 

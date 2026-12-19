@@ -3,17 +3,9 @@
 -- Exposed at POST /rpc/add_wish
 CREATE OR REPLACE FUNCTION public.add_wish(wish text)
 RETURNS protected.wishes
-LANGUAGE plpgsql
+LANGUAGE sql
 AS $$
-DECLARE
-    added protected.wishes;
-BEGIN
-    IF ub_auth.user_id() IS NULL THEN
-        RAISE EXCEPTION 'You must be logged in' USING ERRCODE = '42501';
-    END IF;
-    INSERT INTO protected.wishes (user_id, wish) VALUES (ub_auth.user_id(), add_wish.wish) RETURNING * INTO added;
-    RETURN added;
-END;
+    INSERT INTO protected.wishes (user_id, wish) VALUES (ub_auth.user_id(), add_wish.wish) RETURNING *
 $$;
 
 COMMENT ON FUNCTION public.add_wish(text) IS 'Adds a wish to my list.';

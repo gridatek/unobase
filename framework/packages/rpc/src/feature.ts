@@ -1,4 +1,5 @@
 import type { Feature } from '@unobase/core';
+import { NO_SESSIONS } from '@unobase/core/internal';
 
 import { FunctionRegistry } from './registry.ts';
 import { rpcRoutes } from './routes.ts';
@@ -12,18 +13,20 @@ declare module '@unobase/core' {
 
 /**
  * The rpc feature (docs/contributing/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
- * `public.<name>` as the user. Open without a session: the function decides who may call it.
+ * `public.<name>` as the user, who must be logged in, except with `@public` in its comment.
  */
 export function rpc(): Feature {
   return {
     name: 'rpc',
+    // The routes check it, per function; a project's route on /rpc/<name> decides for itself.
     isOpen: (path) => path === '/rpc' || path.startsWith('/rpc/'),
     setup(backend) {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
     },
-    routes({ app, db, functions, projectRoutes }) {
-      rpcRoutes(app, functions!, db, projectRoutes);
+    routes({ app, db, functions, projectRoutes, sessions }) {
+      // Without the auth feature nobody can log in: as for the access rule, each function decides.
+      rpcRoutes(app, functions!, db, { projectRoutes, loginRequired: sessions !== NO_SESSIONS });
     },
   };
 }

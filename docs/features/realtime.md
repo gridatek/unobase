@@ -36,7 +36,7 @@ Every event and live message belongs to a **channel**, a string:
 - **`user`**: the logged-in user's own channel. Always allowed. Stored as `user:<user id>`; a client simply subscribes to `user`.
 - **Project channels**, named by the project, for example `project:42` or `room:general`.
 
-**Who may subscribe** is decided by a SQL function the project writes, run as the user (same role and `app.user_id` as an RPC call, so RLS applies):
+**Who may subscribe** is decided by a SQL function the project writes, run as the user (same role and `app.user_id` as an RPC call):
 
 ```sql
 -- unobase/db/functions/R__…_realtime_authorize.sql
@@ -44,7 +44,8 @@ CREATE OR REPLACE FUNCTION protected.realtime_authorize(channel text) RETURNS bo
 LANGUAGE sql STABLE AS $$
     SELECT CASE
         WHEN channel LIKE 'project:%' THEN EXISTS (
-            SELECT 1 FROM protected.projects WHERE id = CAST(split_part(channel, ':', 2) AS uuid))  -- RLS: mine only
+            SELECT 1 FROM protected.projects
+            WHERE id = CAST(split_part(channel, ':', 2) AS uuid) AND owner_id = ub_auth.user_id())
         ELSE false
     END
 $$;
@@ -65,7 +66,7 @@ PERFORM ub_realtime.publish('project:' || NEW.id, 'project_renamed', jsonb_build
 - `ub_realtime.publish(channel, event, payload)` inserts a row into `ub_realtime.events` and calls `pg_notify` to wake the backends. `ub_realtime.notify_user(user_id, event, payload)` is `publish('user:' || user_id, …)`.
 - **Same transaction as the change** (the "outbox" pattern): the change and its event are saved together or not at all, and a rolled-back change notifies nobody.
 - Both functions are `SECURITY DEFINER`, so triggers fired by `anon` / `authenticated` can publish; nothing else can write the table.
-- **Payload: small and safe for every subscriber of the channel.** Usually an id: the client re-reads through its own `rpc` call, where RLS applies. (Payloads over a few KB are refused.)
+- **Payload: small and safe for every subscriber of the channel.** Usually an id: the client re-reads through its own `rpc` call, which answers only its own rows. (Payloads over a few KB are refused.)
 
 ### Delivery
 

@@ -114,7 +114,8 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 ```
 
 - **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation.
-- **A promise, not a check.** The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
+- **`@public`** on a function: visitors may call it, without a login ([backend.md](../get-started/backend.md#who-may-call-public)). Its operations' `security` allows no session; the others' don't, and answer a 401.
+- **A promise, not a check** (`@not-null`, `@schema`; the backend applies `@method` and `@public`). The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
 - **Removed from the descriptions:** the hint lines don't show in the document.
 - **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase types --check` shows the change.
 - **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/db/functions`), so changing it needs no new migration.

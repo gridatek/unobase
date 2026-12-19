@@ -132,7 +132,8 @@ describe('roles', () => {
     const refused = await call('POST', '/rpc/admin_overview', user.token, {});
     assert.equal(refused.status, 403);
     assert.equal((await refused.json()).message, 'Only admins can see the overview');
-    assert.equal((await call('POST', '/rpc/admin_overview', undefined, {})).status, 403);
+    // A visitor isn't told it is for admins: like every function without @public, it needs a login.
+    assert.equal((await call('POST', '/rpc/admin_overview', undefined, {})).status, 401);
 
     const admin = await login('admin@demo.localhost');
     const me = await (await call('GET', '/auth/me', admin)).json();

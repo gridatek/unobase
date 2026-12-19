@@ -1,0 +1,106 @@
+/**
+ * The examples' functions filter their rows themselves (docs/auth/authentication.md, "Whose rows"): with every policy
+ * switched off, a user still reads and changes only their own. The policies stay, as a second lock. Needs Docker.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { type Database, DEMO_DB, start, startDatabase } from '@unobase/testing';
+
+import { auth } from '../../auth/src/index.ts';
+import { dbFor } from '../../core/src/db.ts';
+import { rpc } from '../../rpc/src/index.ts';
+
+const HELPDESK_DB = join(DEMO_DB, '../../../helpdesk/unobase/db');
+
+interface User {
+  id: string;
+  rpc(name: string, args?: object): Promise<{ status: number; body: any }>;
+  mayListen(channel: string): Promise<boolean>;
+}
+
+/** The example's backend on its own database, with row-level security off on each of its tables. */
+async function withoutPolicies(folder: string, run: (signup: () => Promise<User>, db: Database) => Promise<void>): Promise<void> {
+  const db = await startDatabase(folder);
+  try {
+    const tables = await db.owner`
+      SELECT oid::regclass::text AS name FROM pg_class WHERE relnamespace = 'protected'::regnamespace AND relrowsecurity`;
+    assert.ok(tables.length > 0, 'the example has policies');
+    for (const { name } of tables) await db.owner.unsafe(`ALTER TABLE ${name} DISABLE ROW LEVEL SECURITY`);
+
+    const server = await start({ env: db.env(), features: [auth(), rpc()], handleSignals: false });
+    try {
+      const post = async (path: string, body: object, token?: string) => {
+        const response = await fetch(`http://localhost:${server.port}${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(body),
+        });
+        return { status: response.status, body: (await response.json()) as any };
+      };
+      await run(async () => {
+        const { status, body } = await post('/auth/signup', {
+          email: `rows-${randomUUID()}@example.com`,
+          password: 'correct-horse-battery',
+        });
+        assert.equal(status, 201);
+        const id = body.user.id as string;
+        return {
+          id,
+          rpc: (name, args = {}) => post(`/rpc/${name}`, args, body.token),
+          mayListen: async (channel) => {
+            const [row] = await dbFor(db.app).asUser(id, (sql) => sql`SELECT protected.realtime_authorize(${channel}) AS ok`);
+            return row!.ok;
+          },
+        };
+      }, db);
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await db.stop();
+  }
+}
+
+test("the demo, without its policies: only my projects and my profile, also by another user's id", async () => {
+  await withoutPolicies(DEMO_DB, async (signup) => {
+    const [alice, bob] = [await signup(), await signup()];
+    const { body: project } = await alice.rpc('create_project', { project_name: "Alice's" });
+    assert.equal(project.owner_id, alice.id);
+    await alice.rpc('set_avatar', { file_id: null });
+
+    assert.deepEqual(await bob.rpc('list_my_projects'), { status: 200, body: [] });
+    assert.deepEqual(await bob.rpc('delete_project', { project_id: project.id }), { status: 200, body: false });
+    assert.equal((await bob.rpc('my_profile')).body.user_id, bob.id);
+    assert.equal(await bob.mayListen(`project:${project.id}`), false);
+
+    assert.equal(await alice.mayListen(`project:${project.id}`), true);
+    assert.equal((await alice.rpc('list_my_projects')).body.length, 1);
+    assert.equal((await alice.rpc('my_profile')).body.user_id, alice.id);
+    assert.deepEqual(await alice.rpc('delete_project', { project_id: project.id }), { status: 200, body: true });
+  });
+});
+
+test('the helpdesk, without its policies: a ticket is its customer’s and the agents’, nobody else’s', async () => {
+  await withoutPolicies(HELPDESK_DB, async (signup, db) => {
+    const [alice, bob, agent] = [await signup(), await signup(), await signup()];
+    await db.owner`SELECT ub_auth.grant_role(${agent.id}, 'agent')`;
+    const { body: ticket } = await alice.rpc('open_ticket', { subject: 'Broken', body: 'It is broken' });
+    const ticket_id = ticket.id;
+
+    assert.deepEqual((await bob.rpc('my_tickets')).body, []);
+    assert.equal((await bob.rpc('ticket_messages', { ticket_id })).status, 404);
+    assert.equal((await bob.rpc('reply', { ticket_id, body: 'Me too' })).status, 404);
+    assert.equal((await bob.rpc('close_ticket', { ticket_id })).status, 404);
+    assert.equal(await bob.mayListen(`ticket:${ticket_id}`), false);
+
+    for (const user of [alice, agent]) {
+      assert.equal(await user.mayListen(`ticket:${ticket_id}`), true);
+      assert.equal((await user.rpc('reply', { ticket_id, body: 'Here' })).status, 200);
+      assert.equal((await user.rpc('ticket_messages', { ticket_id })).status, 200);
+    }
+    assert.equal((await alice.rpc('close_ticket', { ticket_id })).body.status, 'closed');
+  });
+});

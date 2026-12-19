@@ -19,6 +19,8 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 import { stringify } from 'yaml';
 
 let db: Database;
+/** A logged-in user's: the functions need a login. */
+let token: string;
 let dev: RunningServer;
 let prod: RunningServer;
 
@@ -54,7 +56,7 @@ before(async () => {
   // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
   await db.owner.unsafe(`
     CREATE FUNCTION public.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
-    COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post';
+    COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public';
     CREATE FUNCTION public.change_it(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
     COMMENT ON FUNCTION public.change_it(integer) IS E'@method put, delete';
     CREATE FUNCTION public.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
@@ -76,6 +78,12 @@ before(async () => {
     COMMENT ON VIEW protected.spec_totals IS E'Totals.\\n@not-null at';`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
+  const signup = await fetch(url(dev, '/auth/signup'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
+  });
+  token = ((await signup.json()) as { token: string }).token;
 });
 
 after(async () => {
@@ -208,7 +216,7 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
     (
       await fetch(url(dev, `/rpc/${name}`), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(args),
       })
     ).json();
@@ -246,6 +254,19 @@ test("methods (@method): an operation for each, the first the function's operati
   assert.deepEqual(Object.keys(search).sort(), ['post', 'query']);
   assert.equal(search.query.operationId, 'search_it');
   assert.ok(search.query.requestBody, 'QUERY takes its arguments from its body');
+});
+
+test('a function needs a login, with @public none: its security, and the hint not in its description', async () => {
+  const doc = await document();
+  const login = [{ session: [] }, { bearer: [] }];
+  for (const name of ['create_project', 'tagged']) assert.deepEqual(doc.paths[`/rpc/${name}`].post.security, login, name);
+  const { get, post } = doc.paths['/rpc/read_tags'];
+  assert.deepEqual([get.security, post.security], [[{}, ...login], [{}, ...login]]);
+  assert.equal(get.description, 'Reads tags.');
+  // Both: a token may be refused.
+  for (const operation of [get, doc.paths['/rpc/create_project'].post]) {
+    assert.deepEqual(operation.responses['401'], { $ref: '#/components/responses/Unauthorized' });
+  }
 });
 
 test('an enum: a named schema, with its values in order and its comment, referred to where it is used', async () => {
@@ -363,12 +384,6 @@ test('the generated schemas are valid and match what the functions return', asyn
     ajv.getSchema(`openapi#/paths/~1rpc~1${name}/post/responses/200/content/application~1json/schema`)!;
 
   // A real user and real results, checked against the document.
-  const signup = await fetch(url(dev, '/auth/signup'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
-  });
-  const { token } = (await signup.json()) as { token: string };
   const call = async (name: string, args: object) => {
     const response = await fetch(url(dev, `/rpc/${name}`), {
       method: 'POST',

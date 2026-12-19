@@ -61,6 +61,10 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   const hello = await rpcCall(rpcOnly);
   assert.equal(hello.status, 200);
   assert.equal(await hello.json(), 'Hello, features!');
+  // Nobody can log in, so no function asks for it: each decides.
+  const projects = await call(rpcOnly, '/rpc/list_my_projects', { method: 'POST' });
+  assert.equal(projects.status, 200);
+  assert.deepEqual(await projects.json(), []);
   // No access rule: a project route is reached anonymously, and requireUser still refuses.
   assert.equal(await (await call(rpcOnly, '/custom/ping')).json(), 'pong');
   assert.equal((await call(rpcOnly, '/custom/me')).status, 401);
@@ -78,6 +82,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
 
 test('with auth: the access rule, and only the chosen features', async () => {
   assert.equal((await call(withAuth, '/custom/ping')).status, 401);
+  assert.equal((await call(withAuth, '/rpc/list_my_projects', { method: 'POST' })).status, 401);
   assert.equal((await rpcCall(withAuth)).status, 200);
   const signup = await call(withAuth, '/auth/signup', {
     method: 'POST',

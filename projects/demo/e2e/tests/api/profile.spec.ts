@@ -87,7 +87,7 @@ test('the picture must be a public file of mine; null removes it; login required
   expect(bobs.user_id).not.toBe((await removed.json()).user_id);
 
   const anon = await anonymousClient();
-  expect((await anon.post('/rpc/set_avatar', { data: { file_id: mine.id } })).status()).toBe(403);
-  expect((await anon.post('/rpc/my_profile', { data: {} })).status()).toBe(403);
+  expect((await anon.post('/rpc/set_avatar', { data: { file_id: mine.id } })).status()).toBe(401);
+  expect((await anon.post('/rpc/my_profile', { data: {} })).status()).toBe(401);
   await anon.dispose();
 });

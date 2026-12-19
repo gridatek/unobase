@@ -24,7 +24,7 @@ CREATE OR REPLACE TRIGGER projects_jobs
     AFTER INSERT ON protected.projects
     FOR EACH ROW EXECUTE FUNCTION protected.projects_jobs();
 
--- Runs as the owner (RLS applies): another user's project would be invisible here.
+-- Runs as the owner: it finds only their project.
 CREATE OR REPLACE FUNCTION protected.job_summarize_project(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
@@ -32,7 +32,8 @@ AS $$
 DECLARE
     project protected.projects;
 BEGIN
-    SELECT * INTO project FROM protected.projects WHERE id = CAST(payload ->> 'id' AS uuid);
+    SELECT * INTO project FROM protected.projects
+    WHERE id = CAST(payload ->> 'id' AS uuid) AND owner_id = ub_auth.user_id();
     IF NOT FOUND THEN
         RETURN; -- deleted meanwhile
     END IF;

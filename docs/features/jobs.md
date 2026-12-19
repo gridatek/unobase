@@ -71,7 +71,7 @@ features: [
     handlers: {
       announce_order: async (job) => {
         const { id } = job.payload as { id: string };
-        const [order] = await job.db((sql) => sql`SELECT total FROM protected.orders WHERE id = ${id}`); // as the job's user, RLS applies
+        const [order] = await job.db((sql) => sql`SELECT total FROM protected.orders WHERE id = ${id} AND user_id = ub_auth.user_id()`); // run as the job's user
         await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order) });
       },
     },

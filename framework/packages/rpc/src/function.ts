@@ -13,6 +13,8 @@ export interface RpcFunction {
   args: RpcArg[];
   /** The HTTP methods it answers (`@method` in its comment), the main one first. Not given: POST. */
   methods?: readonly RpcMethod[];
+  /** Visitors may call it, without a login (`@public` in its comment). Not given: it needs one. */
+  public?: boolean;
 }
 
 export interface RpcArg {
@@ -70,6 +72,21 @@ export function methodsOf(fn: { comment: string | null; volatility: string; args
     methods.push(method);
   }
   return { methods, problems };
+}
+
+/**
+ * Whether visitors may call a function: the `@public` hint of its comment, alone on a line. A line that starts with it
+ * but isn't it (`@public soon`, or spaces before) opens nothing: `problem` says so.
+ */
+export function publicOf(comment: string | null): { public: boolean; problem?: string } {
+  const lines = (comment ?? '').split(/\r?\n/);
+  if (lines.some((line) => /^@public[ \t]*$/.test(line))) return { public: true };
+  const almost = lines.find((line) => /^[ \t]*@public(?![\w-])/.test(line));
+  if (almost === undefined) return { public: false };
+  return {
+    public: false,
+    problem: `"${almost}" is not the hint: write @public alone, at the start of its line; the function still needs a login`,
+  };
 }
 
 /** Whether a query string can carry the argument: a simple type, or an array of one. */

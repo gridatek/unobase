@@ -149,6 +149,8 @@ describe('tokens', () => {
   test('no token: anonymous, as in default mode', async () => {
     assert.equal((await call('/auth/me')).status, 401);
     assert.equal(await (await call('/rpc/hello', { body: { name: 'anon' } })).json(), 'Hello, anon!');
+    // Without @public in its comment, a function needs a login.
+    assert.equal((await call('/rpc/list_my_projects', { body: {} })).status, 401);
   });
 });
 

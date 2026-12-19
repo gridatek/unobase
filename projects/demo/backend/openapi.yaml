@@ -40,7 +40,7 @@ paths:
       tags: [custom]
       operationId: projectStats
       summary: How many projects I have
-      description: 'Runs as the logged-in user, so RLS applies: only my projects are counted.'
+      description: 'Runs as the logged-in user: only my projects are counted.'
       responses:
         '200':
           description: The counts

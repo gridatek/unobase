@@ -75,7 +75,8 @@ export function plan(kind: FileKind, name: string, existing: string[], env = 'sh
         folder: 'functions',
         fileName: `R__2_${nextOrder(existing, 2)}_${id}.sql`,
         content: `-- Exposed at POST /rpc/${id}: functions in the public schema are the API (docs/contributing/architecture.md).
--- Runs with the caller's rights, so RLS applies; ub_auth.user_id() is the logged-in user (null when anonymous).
+-- ub_auth.user_id() is the logged-in user: to read or change their own rows only, WHERE owner_id = ub_auth.user_id().
+-- It needs a login: for visitors too, add @public to the comment below, on a line of its own (E'…\\n@public').
 CREATE OR REPLACE FUNCTION public.${id}()
 RETURNS text
 LANGUAGE sql

@@ -22,6 +22,8 @@ let db: Database;
 let server: RunningServer;
 let base: string;
 let storageDir: string;
+/** A logged-in user, for the functions that need one: all but those with @public in their comment. */
+let member: Client;
 
 before(async () => {
   db = await startDatabase();
@@ -35,7 +37,7 @@ before(async () => {
   await db.owner.unsafe(`
     CREATE FUNCTION public.method_get(n integer, tags text[] DEFAULT '{}') RETURNS jsonb STABLE LANGUAGE sql
       AS $$ SELECT jsonb_build_object('n', n, 'tags', tags) $$;
-    COMMENT ON FUNCTION public.method_get(integer, text[]) IS E'Reads.\\n@method get';
+    COMMENT ON FUNCTION public.method_get(integer, text[]) IS E'Reads.\\n@method get\\n@public';
     CREATE FUNCTION public.method_query(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
     COMMENT ON FUNCTION public.method_query(jsonb) IS E'@method query, post';
     CREATE FUNCTION public.method_delete(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
@@ -56,6 +58,13 @@ before(async () => {
     CREATE FUNCTION public.typed(tags text[] DEFAULT '{none}', counts integer[] DEFAULT '{}', meta jsonb DEFAULT '{}', day date DEFAULT NULL)
       RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('tags', tags, 'counts', counts, 'meta', meta, 'day', day) $$;
     CREATE FUNCTION public.two_arguments(b text, a text) RETURNS text LANGUAGE sql AS $$ SELECT a || b $$;
+    CREATE TABLE protected.calls (n integer);
+    CREATE FUNCTION public.for_users() RETURNS text LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.calls VALUES (1); SELECT 'users only' $$;
+    CREATE FUNCTION public.for_everyone() RETURNS text LANGUAGE sql AS $$ SELECT 'everyone' $$;
+    COMMENT ON FUNCTION public.for_everyone() IS E'For visitors too.\\n@public';
+    CREATE FUNCTION public.about_public() RETURNS text LANGUAGE sql AS $$ SELECT 'users only' $$;
+    COMMENT ON FUNCTION public.about_public() IS E'Not @public: the hint is a line of its own.\\n@publicly\\n@public soon';
     CREATE FUNCTION public.numbers() RETURNS SETOF integer LANGUAGE sql AS $$ SELECT generate_series(1, 3) $$;
     CREATE FUNCTION public.pairs() RETURNS TABLE (n integer, label text) LANGUAGE sql AS $$ VALUES (1, 'a'), (2, NULL) $$;
     CREATE FUNCTION public.nothing() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
@@ -106,6 +115,7 @@ before(async () => {
     },
   });
   base = `http://localhost:${server.port}`;
+  member = (await signup()).api;
 });
 
 after(async () => {
@@ -286,7 +296,31 @@ describe('auth', () => {
 });
 
 describe('rpc', () => {
-  test('a project route on /rpc/<name> replaces the SQL function, open like every function', async () => {
+  test('a function needs a login: 401 without one, before its arguments are read or any of its SQL runs', async () => {
+    const calls = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.calls`)[0]!.n;
+    const refused = await new Client().post('/rpc/for_users', {});
+    assert.equal(refused.status, 401);
+    assert.deepEqual(await refused.json(), { error: 'unauthorized', message: 'Not logged in' });
+    assert.equal((await new Client().post('/rpc/for_users', '{not json')).status, 401);
+    // Whatever the method: a visitor isn't told which ones it answers.
+    assert.equal((await new Client().get('/rpc/for_users')).status, 401);
+    // A stale session cookie, which browsers keep sending: nobody is logged in.
+    const stale = new Client();
+    stale.cookie = 'unobase_session=not-a-real-token.signature';
+    assert.equal((await stale.post('/rpc/for_users', {})).status, 401);
+    assert.equal(await calls(), 0);
+
+    assert.equal(await (await member.post('/rpc/for_users', {})).json(), 'users only');
+    assert.equal(await calls(), 1);
+  });
+
+  test('@public in its comment, on a line of its own: visitors may call the function', async () => {
+    assert.equal(await (await new Client().post('/rpc/for_everyone', {})).json(), 'everyone');
+    assert.equal(await (await member.post('/rpc/for_everyone', {})).json(), 'everyone');
+    assert.equal((await new Client().post('/rpc/about_public', {})).status, 401);
+  });
+
+  test('a project route on /rpc/<name> replaces the SQL function: it decides who may call it', async () => {
     const moved = await new Client().post('/rpc/moved_to_code', {});
     assert.equal(moved.status, 200);
     assert.equal(await moved.json(), 'from code');
@@ -345,14 +379,14 @@ describe('rpc', () => {
 
   test('names with quotes, for the function and its arguments', async () => {
     const path = `/rpc/${encodeURIComponent('it\'s "quoted"')}`;
-    const all = await new Client().post(path, { "it's": "it's", 'my"name': '"x"' });
+    const all = await member.post(path, { "it's": "it's", 'my"name': '"x"' });
     assert.equal(all.status, 200);
     assert.deepEqual(await all.json(), ["it's", '"x"']);
-    assert.deepEqual(await (await new Client().post(path, { "it's": 'x' })).json(), ['x', 'none']);
+    assert.deepEqual(await (await member.post(path, { "it's": 'x' })).json(), ['x', 'none']);
   });
 
   test('arguments by type: arrays, JSON, a date; a default when not given, not when null', async () => {
-    const typed = async (args: object) => (await new Client().post('/rpc/typed', args)).json();
+    const typed = async (args: object) => (await member.post('/rpc/typed', args)).json();
     const given = { tags: ['a,b', '"c"', "d'"], counts: [1, -2], meta: { a: [1, null, { b: "it's" }] }, day: '2026-12-19' };
     assert.deepEqual(await typed(given), given);
     assert.deepEqual(await typed({}), { tags: ['none'], counts: [], meta: {}, day: null });
@@ -360,18 +394,12 @@ describe('rpc', () => {
   });
 
   test('results by type: a set is an array, of values or rows; void is a 204 without a body', async () => {
-    const call = (name: string) => new Client().post(`/rpc/${name}`, {});
+    const call = (name: string) => member.post(`/rpc/${name}`, {});
     assert.deepEqual(await (await call('numbers')).json(), [1, 2, 3]);
     assert.deepEqual(await (await call('pairs')).json(), [{ n: 1, label: 'a' }, { n: 2, label: null }]);
     const nothing = await call('nothing');
     assert.equal(nothing.status, 204);
     assert.equal(await nothing.text(), '');
-  });
-
-  test('creating a project requires login (RLS / grants: 403)', async () => {
-    const response = await new Client().post('/rpc/create_project', { project_name: 'x' });
-    assert.equal(response.status, 403);
-    assert.equal((await response.json()).error, 'forbidden');
   });
 
   test('a function returning no row returns null, not an object of nulls', async () => {
@@ -426,7 +454,8 @@ describe('rpc', () => {
     const call = (method: string, path: string, body?: unknown) =>
       fetch(`${base}${path}`, {
         method,
-        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     // GET: the query string, an array as a repeated parameter; HEAD as GET, without the body.
     const got = await call('GET', '/rpc/method_get?n=2&tags=a&tags=b');
@@ -465,7 +494,11 @@ describe('rpc', () => {
 
   test('GET and QUERY run read-only: a STABLE function that still writes (through a VOLATILE one) is refused', async () => {
     const call = (method: string) =>
-      fetch(`${base}/rpc/sneaky_read`, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
+      fetch(`${base}/rpc/sneaky_read`, {
+        method,
+        headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
+        body: method === 'GET' ? undefined : '{}',
+      });
     const rows = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.sneaky_writes`)[0]!.n;
     // PostgreSQL doesn't stop a STABLE function from calling one that writes: the transaction does. The backend's log
     // names the function, for the builder: the client only sees the 405. Once: a crawler or a retrying client repeats
@@ -519,15 +552,16 @@ describe('rpc', () => {
       at: Temporal.Instant.from('-000043-03-15T12:00:00Z'),
     };
     const all = { day: true, far: true, span: true, at: true };
-    const post = await fetch(`${base}/rpc/dated`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: writeJson(args) });
+    const headers = { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' };
+    const post = await fetch(`${base}/rpc/dated`, { method: 'POST', headers, body: writeJson(args) });
     assert.deepEqual(await post.json(), all);
     const query = new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(writeValue(v))]));
-    assert.deepEqual(await (await fetch(`${base}/rpc/dated?${query}`)).json(), all);
+    assert.deepEqual(await (await fetch(`${base}/rpc/dated?${query}`, { headers })).json(), all);
     // As JSON.stringify writes them (Temporal's ISO text), PostgreSQL refuses the BC year and the negative interval.
     for (const [name, value] of [['day', args.day], ['span', args.span]] as const) {
       const raw = await fetch(`${base}/rpc/dated`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ ...JSON.parse(writeJson(args)), [name]: value }),
       });
       assert.equal(raw.status, 400, `${name}: ${String(value)}`);
@@ -536,7 +570,7 @@ describe('rpc', () => {
 
   test("a function's errors: 404 for no data found, 409 for a value already taken, 400 for another constraint", async () => {
     const call = async (name: string, value: string | null) => {
-      const response = await new Client().post(`/rpc/${name}`, { name: value });
+      const response = await member.post(`/rpc/${name}`, { name: value });
       return [response.status, response.status === 204 ? null : await response.json()];
     };
     assert.deepEqual(await call('find_label', 'red'), [404, { error: 'not_found', message: 'No label red' }]);
@@ -553,7 +587,7 @@ describe('rpc', () => {
       },
     ]);
     // An exclusion constraint: an overlapping booking.
-    const book = (starts: number, ends: number) => new Client().post('/rpc/book', { starts, ends });
+    const book = (starts: number, ends: number) => member.post('/rpc/book', { starts, ends });
     assert.equal((await book(9, 11)).status, 204);
     assert.equal((await book(11, 12)).status, 204);
     const overlap = await book(10, 12);
@@ -597,7 +631,7 @@ describe('rpc', () => {
       const before = logged;
       const response = await fetch(`http://localhost:${port}/rpc/${name}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
       });
       return { status: response.status, ...((await response.json()) as object), logged: logged > before };
@@ -645,7 +679,7 @@ describe('rpc', () => {
   });
 
   test("a function's own ERRCODE is the error's code, with its message", async () => {
-    const response = await new Client().post('/rpc/buy');
+    const response = await member.post('/rpc/buy');
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: 'SH001', message: 'Out of stock' });
   });
@@ -682,7 +716,7 @@ describe('access rules', () => {
     assert.deepEqual(await response.json(), { error: 'not_found', message: 'Not found' });
   });
 
-  test('open paths: login, SQL functions, health, public files; every other needs a login', async () => {
+  test('open paths: login, @public SQL functions, health, public files; every other needs a login', async () => {
     const open: [method: string, path: string, status: number][] = [
       ['POST', '/auth/signup', 400],
       ['POST', '/auth/login', 401],

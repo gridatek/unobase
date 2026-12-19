@@ -37,4 +37,5 @@ export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'docs/get-started/cli.md': () => import('../../../../docs/get-started/cli.md'),
   'docs/get-started/client.md': () => import('../../../../docs/get-started/client.md'),
   'docs/get-started/configuration.md': () => import('../../../../docs/get-started/configuration.md'),
+  'docs/get-started/supabase.md': () => import('../../../../docs/get-started/supabase.md'),
 };

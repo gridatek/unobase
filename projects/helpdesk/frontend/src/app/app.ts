@@ -114,7 +114,7 @@ export class App implements OnInit, OnDestroy {
       this.ticket.set(ticket);
       const channel = `ticket:${ticket.id}`;
       await this.loadMessages();
-      // Stored: a new message, the ticket closed. Re-read through rpc, where RLS applies.
+      // Stored: a new message, the ticket closed. Re-read through rpc, which answers only what I may see.
       const stopMessage = this.client.realtime.on(channel, 'message', () => void this.run(() => this.loadMessages()));
       const stopClosed = this.client.realtime.on(channel, 'closed', () => void this.run(() => this.reloadTicket()));
       this.stopTicketEvents = () => {

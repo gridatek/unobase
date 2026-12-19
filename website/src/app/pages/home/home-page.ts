@@ -89,7 +89,7 @@ export class HomePage {
   protected readonly features: Feature[] = [
     {
       title: 'SQL functions as an API',
-      text: 'A function in your database is callable at POST /rpc/<name>, as the logged-in user, with row-level security deciding what they see.',
+      text: 'A function in your database is callable at POST /rpc/<name>, as the logged-in user. It needs a login, unless it says it is public.',
       icon: 'database',
     },
     {

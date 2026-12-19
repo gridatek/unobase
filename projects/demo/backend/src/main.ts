@@ -37,10 +37,11 @@ const backend = await createBackend({
     jobs({
       handlers: {
         // A code handler (docs/features/jobs.md): enqueued when a project is created
-        // (db/functions/R__2_080_project_jobs.sql), run as its owner, so RLS applies. A real project would send an email.
+        // (db/functions/R__2_080_project_jobs.sql), run as its owner. A real project would send an email.
         announce_project: async (job) => {
           const { id } = job.payload as { id: string };
-          const [project] = await job.db((sql) => sql<Pick<ProjectRow, 'name'>[]>`SELECT name FROM protected.projects WHERE id = ${id}`);
+          const [project] = await job.db((sql) => sql<Pick<ProjectRow, 'name'>[]>`
+            SELECT name FROM protected.projects WHERE id = ${id} AND owner_id = ub_auth.user_id()`);
           if (project) console.log(`Demo: project "${project.name}" created`);
         },
       },
@@ -58,8 +59,8 @@ const app = new Hono();
 app.use(unobase(backend));
 
 // An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
-// replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Open like every
-// /rpc function: the route decides who may call it.
+// replaces the SQL function public.hello, with the same request and response (../openapi.yaml). The route
+// decides who may call it: visitors too, as the function's @public does.
 app.post('/rpc/hello', async (c) => {
   const text = await c.req.text();
   let args: unknown = null;
@@ -79,19 +80,24 @@ app.post('/rpc/hello', async (c) => {
   return c.json(`Hello, ${name}!`);
 });
 
-// Requires a logged-in user, and runs as that user, so RLS applies: the count only includes the user's projects.
+// Requires a logged-in user, and runs as that user: their own projects only.
 app.get('/custom/project-stats', async (c) => {
   const user = requireUser(c);
-  const [row] = await db.asUser(user.id, (sql) => sql`SELECT count(*) AS count FROM protected.projects`);
+  const [row] = await db.asUser(
+    user.id,
+    (sql) => sql`SELECT count(*) AS count FROM protected.projects WHERE owner_id = ub_auth.user_id()`,
+  );
   return c.json({ projectCount: Number(row!.count) });
 });
 
-// A path parameter. Another user's project is invisible (RLS): the same 404 as a project that doesn't exist.
+// A path parameter. Another user's project: the same 404 as a project that doesn't exist.
 app.get('/custom/projects/:id', async (c) => {
   const user = requireUser(c);
   const [project] = await db.asUser(
     user.id,
-    (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects WHERE id::text = ${c.req.param('id')}`,
+    (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`
+      SELECT id, name FROM protected.projects
+      WHERE id::text = ${c.req.param('id')} AND owner_id = ub_auth.user_id()`,
   );
   if (!project) throw ApiError.notFound('No such project');
   return c.json({ id: project.id, name: project.name });

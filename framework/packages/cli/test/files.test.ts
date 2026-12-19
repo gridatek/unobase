@@ -33,6 +33,9 @@ test('each kind: its folder, its group and a starting content', () => {
   const fn = plan('function', 'list invoices', ['R__2_020_x.sql']);
   assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__2_030_list_invoices.sql']);
   assert.match(fn.content, /CREATE OR REPLACE FUNCTION public\.list_invoices\(\)/);
+  // It needs a login, and the file says how to open it; not opened by that.
+  assert.match(fn.content, /needs a login.*@public/);
+  assert.doesNotMatch(fn.content, /COMMENT ON .*@public/);
   const shared = plan('seed', 'countries', []);
   assert.deepEqual([shared.folder, shared.fileName], ['seeds/shared', 'R__3_010_countries.sql']);
   const local = plan('seed', 'demo users', [], 'local');

@@ -6,7 +6,7 @@
 --
 -- SECURITY DEFINER: request roles (anon, authenticated) can publish through these functions, but can't read or
 -- write ub_realtime.events themselves. The payload goes to every subscriber of the channel: keep it small (an id is
--- usually enough; the client re-reads through its own rpc call, where RLS applies).
+-- usually enough; the client re-reads through its own rpc call).
 
 CREATE OR REPLACE FUNCTION ub_realtime.publish(channel text, event text, payload jsonb DEFAULT '{}')
 RETURNS void
