@@ -10,5 +10,5 @@
     "moduleResolution": "bundler",
     "types": ["node"]
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../tools/**/*.ts"]
 }

@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   typescript:
-    name: TypeScript (client build + typecheck)
+    name: TypeScript (builds + typecheck)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -28,8 +28,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      # Every project: no list, which would forget the next one (framework/packages/cli/test/typecheck.test.ts).
       - name: Build and typecheck
-        run: npx nx run-many -t build typecheck -p client admin-frontend website website-e2e demo-e2e demo-frontend company-e2e accounts-frontend shop-frontend helpdesk-frontend partner-frontend
+        run: npx nx run-many -t build typecheck --output-style=static
         env:
           NX_DAEMON: 'false'
 
@@ -66,7 +67,7 @@ jobs:
           retention-days: 7
 
   backend:
-    name: Node backend (typecheck + tests, PostgreSQL + Flyway via Docker)
+    name: Node backend (tests, PostgreSQL + Flyway via Docker)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -86,11 +87,9 @@ jobs:
       - name: Released framework migrations are unchanged (docs/database/migrations.md)
         run: node tools/check-framework-migrations.ts
 
-      - name: The release scripts' tests (tools/)
-        run: node --test "tools/*.test.ts"
-
-      - name: Typecheck, unit tests
-        run: npx nx run-many -t typecheck test -p core auth rpc storage realtime jobs email openapi admin testing admin-backend hono express fastify demo-backend partner-admin-backend cli nx-plugin --output-style=static
+      # Every project; the TypeScript job typechecks them.
+      - name: Unit tests
+        run: npx nx run-many -t test --output-style=static
         env:
           NX_DAEMON: 'false'
 
