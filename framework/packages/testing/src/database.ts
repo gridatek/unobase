@@ -33,8 +33,8 @@ export interface Database {
   owner: Sql;
   /** The application account. */
   app: Sql;
-  /** Runs the migrate step: `flyway migrate` for the framework's SQL, then for `db`; rejects with Flyway's output. */
-  migrate(db?: string): Promise<string>;
+  /** Runs the migrate step: `flyway migrate` for the framework's SQL, then for `db`, with more of Flyway's settings (`FLYWAY_…`) if given; rejects with Flyway's output. */
+  migrate(db?: string, settings?: Record<string, string>): Promise<string>;
   /** A pool for any account. */
   pool(user: string, password: string, max?: number, database?: string): Sql;
   /** Environment variables for `start()` / `loadConfig()`, pointing at this database. */
@@ -66,7 +66,7 @@ export async function startDatabase(): Promise<Database> {
     });
 
   /** One Flyway run, as a Compose migrate service: the framework's run, or the project's. */
-  const flyway = async (db: string, step: 'framework' | 'project'): Promise<string> => {
+  const flyway = async (db: string, step: 'framework' | 'project', settings: Record<string, string>): Promise<string> => {
     const project = ['migrations', 'functions', 'seeds/shared', `seeds/${ENVIRONMENT}`].map(
       (f) => `/db/${f}`,
     );
@@ -88,6 +88,7 @@ export async function startDatabase(): Promise<Database> {
       FLYWAY_PLACEHOLDERS_APP_PASSWORD: APP_PASSWORD,
       REDGATE_DISABLE_TELEMETRY: 'true',
       ...(step === 'framework' ? { FLYWAY_TABLE: 'schema_history' } : {}),
+      ...settings,
     };
     const args = ['run', '--rm', '--network', network.getName()];
     args.push('--mount', `type=bind,src=${FRAMEWORK_SQL},dst=/framework,readonly`);
@@ -105,8 +106,8 @@ export async function startDatabase(): Promise<Database> {
     }
   };
 
-  const migrate = async (db = DEMO_DB): Promise<string> =>
-    (await flyway(db, 'framework')) + (await flyway(db, 'project'));
+  const migrate = async (db = DEMO_DB, settings: Record<string, string> = {}): Promise<string> =>
+    (await flyway(db, 'framework', settings)) + (await flyway(db, 'project', settings));
 
   await migrate();
   const owner = pool(container.getUsername(), container.getPassword());

@@ -20,15 +20,6 @@ export function allPieces(): Piece[] {
   return [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()];
 }
 
-/** Paths open without a session with every piece. */
-export function isOpenPath(path: string): boolean {
-  return (
-    path === '/actuator/health' ||
-    path.startsWith('/actuator/health/') ||
-    allPieces().some((piece) => piece.isOpen?.(path))
-  );
-}
-
 export interface RunningServer extends RunningBackend {
   store: FileStore;
   realtime: RealtimeHub;

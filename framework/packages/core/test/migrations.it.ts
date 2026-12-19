@@ -3,7 +3,7 @@
  * Needs Docker. Run: nx run backend:integration-test.
  */
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -97,6 +97,31 @@ describe('startup check', () => {
     await assertNotUpToDate(folder, /V999__pending_change\.sql: pending migration/);
   });
 
+  test('a pending migration below the latest applied one (out of order) is reported too', async () => {
+    const folder = db.copyDb();
+    writeFileSync(join(folder, 'migrations', 'V1_1__late.sql'), 'SELECT 1;\n');
+    await assertNotUpToDate(folder, /V1_1__late\.sql: pending migration/);
+  });
+
+  test('a pending function is reported', async () => {
+    const folder = db.copyDb();
+    writeFileSync(join(folder, 'functions', 'R__2_999_new.sql'), 'SELECT 1;\n');
+    await assertNotUpToDate(folder, /R__2_999_new\.sql: pending \(not applied yet\)/);
+  });
+
+  test('every problem is listed, each with its script', async () => {
+    const folder = db.copyDb();
+    writeFileSync(join(folder, 'migrations', 'V999__pending_change.sql'), 'SELECT 1;\n');
+    appendFileSync(join(folder, 'functions', 'R__2_020_hello.sql'), '-- edited\n');
+    await assert.rejects(verifyDatabase(db.app, folder, ENVIRONMENT), (e: unknown) => {
+      assert.deepEqual((e as DatabaseNotUpToDateError).problems, [
+        'V999__pending_change.sql: pending migration (not applied yet)',
+        'R__2_020_hello.sql: changed since it was applied',
+      ]);
+      return true;
+    });
+  });
+
   test('a changed function is reported', async () => {
     const folder = db.copyDb();
     appendFileSync(join(folder, 'functions', 'R__2_020_hello.sql'), '-- edited\n');
@@ -106,7 +131,24 @@ describe('startup check', () => {
   test('an edited applied migration is reported', async () => {
     const folder = db.copyDb();
     appendFileSync(join(folder, 'migrations', 'V1__create_projects.sql'), '-- edited\n');
-    await assertNotUpToDate(folder, /V1__create_projects\.sql: changed after it was applied/);
+    await assertNotUpToDate(
+      folder,
+      /V1__create_projects\.sql: changed after it was applied \(checksum -?\d+ in the database, -?\d+ locally\)\. .* add a new one instead/,
+    );
+  });
+
+  test('a renamed applied migration is reported', async () => {
+    const folder = db.copyDb();
+    renameSync(join(folder, 'migrations', 'V1__create_projects.sql'), join(folder, 'migrations', 'V1__create_tasks.sql'));
+    await assertNotUpToDate(folder, /V1__create_tasks\.sql: description changed after it was applied \(was 'create projects'\)/);
+  });
+
+  test('versions are numbers, as for Flyway: 1.0 is 1, and two files of one version are reported', async () => {
+    const folder = db.copyDb();
+    renameSync(join(folder, 'migrations', 'V1__create_projects.sql'), join(folder, 'migrations', 'V1_0__create_projects.sql'));
+    assert.ok((await verifyDatabase(db.app, folder, ENVIRONMENT)) > 0);
+    writeFileSync(join(folder, 'migrations', 'V1__other.sql'), 'SELECT 1;\n');
+    await assertNotUpToDate(folder, /V1__other\.sql: more than one migration with version 1 \(also V1_0__create_projects\.sql\)/);
   });
 
   test("a pending migration of the framework's SQL (a newer server) is reported", async () => {
@@ -215,5 +257,49 @@ describe('the public schema rule', () => {
     } finally {
       await db.owner.unsafe(`DROP TABLE public.${table}`);
     }
+  });
+});
+
+/** What only a Flyway run writes in its history. Last: these change the database's. */
+describe('startup check, after other Flyway runs', () => {
+  const verify = (folder: string) => verifyDatabase(db.app, folder, ENVIRONMENT);
+
+  test('a function edited and migrated again: its last run counts', async () => {
+    const folder = db.copyDb();
+    appendFileSync(join(folder, 'functions', 'R__2_020_hello.sql'), '-- edited\n');
+    await db.migrate(folder);
+    assert.ok((await verify(folder)) > 0);
+    await assertNotUpToDate(DEMO_DB, /R__2_020_hello\.sql: changed since it was applied/);
+    await db.migrate();
+    assert.ok((await verify(DEMO_DB)) > 0);
+  });
+
+  test('a migration that failed is still pending: Flyway keeps no row of it, in a transaction or not', async () => {
+    for (const sql of ['SELECT no_such_column;', 'VACUUM protected.no_such_table;']) {
+      const folder = db.copyDb();
+      writeFileSync(join(folder, 'migrations', 'V999__fails.sql'), sql);
+      await assert.rejects(db.migrate(folder), /V999__fails\.sql/);
+      await assertNotUpToDate(folder, /V999__fails\.sql: pending migration/);
+      assert.ok((await verify(DEMO_DB)) > 0, sql);
+    }
+  });
+
+  test('a migration a newer release applied is ignored', async () => {
+    const newer = db.copyDb();
+    writeFileSync(join(newer, 'migrations', 'V999__newer_release.sql'), 'SELECT 1;\n');
+    await db.migrate(newer);
+    assert.ok((await verify(DEMO_DB)) > 0);
+  });
+
+  test("a database Flyway took over (baseline): the baseline's version counts as applied", async () => {
+    const folder = db.copyDb();
+    for (const file of readdirSync(join(folder, 'migrations'))) {
+      if (!file.startsWith('V5__')) rmSync(join(folder, 'migrations', file));
+    }
+    await db.owner`DROP TABLE protected.flyway_schema_history`;
+    await db.migrate(folder, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '5' });
+    const rows = await db.owner`SELECT version, type FROM protected.flyway_schema_history WHERE version IS NOT NULL`;
+    assert.deepEqual(rows.map((row) => ({ ...row })), [{ version: '5', type: 'BASELINE' }]);
+    assert.ok((await verify(folder)) > 0);
   });
 });
