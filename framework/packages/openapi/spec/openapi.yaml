@@ -1405,7 +1405,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     FunctionConflict:
-      description: '`conflict`: the value is already there (a unique constraint, `23505`)'
+      description: '`conflict`: the value is already there (a unique constraint, `23505`), or overlaps another (an exclusion constraint, `23P01`)'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

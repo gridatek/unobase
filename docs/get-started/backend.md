@@ -126,6 +126,7 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` a
 | `RAISE EXCEPTION 'No ticket %', id USING ERRCODE = 'P0002'`, or `SELECT … INTO STRICT` without a row | `P0002` | 404 `not_found` |
 | `RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
 | A unique constraint: the value is already there | `23505` | 409 `conflict` |
+| An exclusion constraint: the value overlaps another (two bookings of the same slot) | `23P01` | 409 `conflict` |
 | Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid) | `23…`, `22…` | 400 `invalid_input` |
 | Anything else: a bug in the SQL, a deadlock, a timeout, a code of your own | | 500 `internal_error`, logged. The message only in dev mode |
 

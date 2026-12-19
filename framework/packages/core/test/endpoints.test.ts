@@ -82,6 +82,7 @@ test('PostgreSQL errors, by SQLSTATE: the client errors with their message, the 
     assert.deepEqual(answer('P0001'), [400, 'function_error', 'from SQL']); // RAISE EXCEPTION
     assert.deepEqual(answer('P0002'), [404, 'not_found', 'from SQL']); // no data found
     assert.deepEqual(answer('23505'), [409, 'conflict', 'from SQL']); // a unique constraint
+    assert.deepEqual(answer('23P01'), [409, 'conflict', 'from SQL']); // an exclusion constraint
     // The other constraints (not null, foreign key, check), and bad data.
     for (const code of ['23502', '23503', '23514', '22P02', '22023']) {
       assert.deepEqual(answer(code), [400, 'invalid_input', 'from SQL'], code);

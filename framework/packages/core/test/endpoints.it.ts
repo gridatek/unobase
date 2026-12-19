@@ -53,6 +53,9 @@ before(async () => {
     CREATE TABLE protected.labels (name text CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
     CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.labels VALUES (name) $$;
+    CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
+    CREATE FUNCTION public.book(starts integer, ends integer) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.bookings VALUES (int4range(starts, ends)) $$;
     CREATE FUNCTION public.find_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM protected.labels l WHERE l.name = find_label.name) THEN
@@ -493,6 +496,16 @@ describe('rpc', () => {
       409,
       { error: 'conflict', message: 'duplicate key value violates unique constraint "labels_name_key"' },
     ]);
+    // An exclusion constraint: an overlapping booking.
+    const book = (starts: number, ends: number) => new Client().post('/rpc/book', { starts, ends });
+    assert.equal((await book(9, 11)).status, 204);
+    assert.equal((await book(11, 12)).status, 204);
+    const overlap = await book(10, 12);
+    assert.equal(overlap.status, 409);
+    assert.deepEqual(await overlap.json(), {
+      error: 'conflict',
+      message: 'conflicting key value violates exclusion constraint "bookings_overlap"',
+    });
     const [status, body] = await call('add_label', 'much too long');
     assert.equal(status, 400);
     assert.equal(body.error, 'invalid_input');
