@@ -9,8 +9,8 @@ export type { LoginMethod, Passkey, StoredFile, User } from '@unobase/client';
 export type {
   DemoEndpoints,
   DemoFunctions,
-  ProfileView,
-  Project,
+  ProfileTypeRow,
+  ProjectRow,
   ProjectStats,
   ProjectSummary,
 } from '../../../shared/types';

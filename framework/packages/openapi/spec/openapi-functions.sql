@@ -209,6 +209,10 @@ WITH RECURSIVE
                SELECT jsonb_agg(a.attname ORDER BY a.attnum)
                FROM pg_attribute a
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
+             -- unobase types ($2) only: a view or a composite type (CREATE TYPE), not a table, for its TypeScript name.
+             'x-kind', CASE WHEN CAST($2 AS boolean) THEN (
+               SELECT CASE WHEN k.relkind = 'c' THEN 'type' WHEN k.relkind IN ('v', 'm') THEN 'view' END
+               FROM pg_class k WHERE k.oid = t.typrelid) END,
              'additionalProperties', false)) AS schema
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid

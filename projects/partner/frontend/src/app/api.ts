@@ -5,7 +5,7 @@ import { type PartnerFunctions, values } from './types';
 
 export type { User } from '@unobase/client';
 // The project's types, from its database: unobase types (docs/database/types.md).
-export type { PartnerFunctions, Wish } from './types';
+export type { PartnerFunctions, WishRow } from './types';
 
 /** The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). */
 export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {

@@ -2,11 +2,13 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
+// TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
 /** A message of a ticket. */
-export interface MessageRow {
+export interface MessageTypeRow {
   id: string;
   ticket_id: string;
   from_agent: boolean;
@@ -15,7 +17,7 @@ export interface MessageRow {
   created_at: Temporal.Instant;
 }
 
-export interface Message {
+export interface MessageRow {
   id: string;
   ticket_id: string;
   user_id: string;
@@ -25,7 +27,7 @@ export interface Message {
 }
 
 /** A ticket. */
-export interface TicketRow {
+export interface TicketTypeRow {
   id: string;
   subject: string;
   status: string;
@@ -34,7 +36,7 @@ export interface TicketRow {
   updated_at: Temporal.Instant;
 }
 
-export interface Ticket {
+export interface TicketRow {
   id: string;
   user_id: string;
   subject: string;
@@ -46,17 +48,17 @@ export interface Ticket {
 /** The exposed SQL functions, to type `client.rpc` (createClient<HelpdeskFunctions>). */
 export interface HelpdeskFunctions {
   /** Agents: the last 200 tickets, open ones first. */
-  all_tickets: { args: {}; returns: TicketRow[] };
+  all_tickets: { args: {}; returns: TicketTypeRow[] };
   /** Closes a ticket (its customer, or an agent). */
-  close_ticket: { args: { ticket_id: string }; returns: TicketRow };
+  close_ticket: { args: { ticket_id: string }; returns: TicketTypeRow };
   /** My tickets, the last updated first. */
-  my_tickets: { args: {}; returns: TicketRow[] };
+  my_tickets: { args: {}; returns: TicketTypeRow[] };
   /** Opens a ticket with its first message; the agents see it at once. */
-  open_ticket: { args: { body: string; subject: string }; returns: TicketRow };
+  open_ticket: { args: { body: string; subject: string }; returns: TicketTypeRow };
   /** Writes on a ticket: its open pages show the message at once. */
-  reply: { args: { body: string; ticket_id: string }; returns: MessageRow };
+  reply: { args: { body: string; ticket_id: string }; returns: MessageTypeRow };
   /** The messages of a ticket, oldest first. */
-  ticket_messages: { args: { ticket_id: string }; returns: MessageRow[] };
+  ticket_messages: { args: { ticket_id: string }; returns: MessageTypeRow[] };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */

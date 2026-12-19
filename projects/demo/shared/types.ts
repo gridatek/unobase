@@ -2,10 +2,12 @@
 // and the backend's spec (openapi.yaml), docs/database/types.md. Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
+// TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
-export interface ProfileView {
+export interface ProfileTypeRow {
   user_id: string | null;
   /** The profile picture: a public file. Null: none. */
   avatar_file_id: string | null;
@@ -15,7 +17,7 @@ export interface ProfileView {
 }
 
 /** A user's profile. */
-export interface Profile {
+export interface ProfileRow {
   user_id: string;
   /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
   avatar_file_id: string | null;
@@ -23,7 +25,7 @@ export interface Profile {
 }
 
 /** A project, owned by one user. */
-export interface Project {
+export interface ProjectRow {
   id: string;
   /** The user who created the project. */
   owner_id: string;
@@ -50,7 +52,7 @@ export interface DemoFunctions {
   /** Admins only: how many users and projects the app has. */
   admin_overview: { args: {}; returns: unknown };
   /** Creates a project owned by the logged-in user. */
-  create_project: { args: { project_name: string }; returns: Project };
+  create_project: { args: { project_name: string }; returns: ProjectRow };
   /**
    * Deletes one of my projects.
    * Returns false if there is no such project, or it belongs to someone else.
@@ -59,11 +61,11 @@ export interface DemoFunctions {
   /** Says hello. Callable without logging in. */
   hello: { args: { name?: string }; returns: string };
   /** The projects of the logged-in user, oldest first. */
-  list_my_projects: { args: {}; returns: Project[] };
+  list_my_projects: { args: {}; returns: ProjectRow[] };
   /** The logged-in user's profile (no picture until they set one). */
-  my_profile: { args: {}; returns: ProfileView };
+  my_profile: { args: {}; returns: ProfileTypeRow };
   /** Sets my profile picture: a public file I uploaded (file_id), or none (null). */
-  set_avatar: { args: { file_id: string }; returns: ProfileView };
+  set_avatar: { args: { file_id: string }; returns: ProfileTypeRow };
 }
 
 /** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */

@@ -5,7 +5,7 @@ import { type ShopFunctions, values } from './types';
 
 export type { User } from '@unobase/client';
 // The project's types, from its database: unobase types (docs/database/types.md).
-export type { OrderLine, ProductView, ShopFunctions } from './types';
+export type { OrderLineTypeRow, ProductTypeRow, ShopFunctions } from './types';
 
 /** The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). */
 export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {

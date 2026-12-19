@@ -21,7 +21,7 @@ types:
 ```ts
 // projects/demo/shared/types.ts (generated)
 /** A project, owned by one user. */
-export interface Project {
+export interface ProjectRow {
   id: string;
   /** The user who created the project. */
   owner_id: string;
@@ -34,8 +34,8 @@ export interface Project {
 
 export interface DemoFunctions {
   /** Creates a project owned by the logged-in user. */
-  create_project: { args: { project_name: string }; returns: Project };
-  list_my_projects: { args: {}; returns: Project[] };
+  create_project: { args: { project_name: string }; returns: ProjectRow };
+  list_my_projects: { args: {}; returns: ProjectRow[] };
   // …
 }
 
@@ -58,15 +58,23 @@ const [project] = await client.rpc('list_my_projects', {});
 project.created_at; // Temporal.Instant
 
 // The backend: its own queries, typed with the same rows.
-import type { Project } from '../../shared/types.ts';
-const [row] = await db.asUser(user.id, (sql) => sql<Pick<Project, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+import type { ProjectRow } from '../../shared/types.ts';
+const [row] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
 ```
 
 - **Every table, view, composite type and enum** of the project's schemas, used by a function or not; not the framework's (`ub_`), nor Flyway's history. A partitioned table gives one type, its partitions none.
-- **Names:** singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); the same name in two schemas gets each its schema in front (`PrivateStatus`, `OtherStatus`). **Two that still give the same name stop the command**, naming both: rename one (see [Upgrading](#upgrading-from-api-types-and-db-types)). A table `profiles` and a type `profile` (what a function returns) are both `Profile`: the demo calls its type `profile_view` (`ProfileView`), the shop `product_view`.
-- **Enums:** a named type, written once: `CREATE TYPE protected.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`. Named as written (not made singular: `analysis` is `Analysis`), with its schema in front when a table has that name already; no values: `never`.
+- **Names say what they are:** the singular name, and what gives the row:
+
+  | SQL | TypeScript |
+  |---|---|
+  | table `tickets` | `TicketRow` |
+  | view `tickets` | `TicketViewRow` |
+  | composite type `ticket`, what a function answers | `TicketTypeRow` |
+
+  So name a view or a type as its things, with no `_view` or `_type`: `CREATE TYPE protected.ticket`. Singular is by simple English rules (`statuses` → `Status`). The same name in two schemas gets each its schema in front (`PrivateStatusRow`, `OtherStatusRow`). Two that still give the same name stop the command, naming both: a table `ticket_types` and a type `ticket` are both `TicketTypeRow`, rename one.
+- **Enums:** a named type, written once: `CREATE TYPE protected.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`. Named as written (not made singular: `analysis` is `Analysis`); the same name in two schemas gets each its schema in front; no values: `never`.
 - **`NULL`:** a column without `NOT NULL` is `| null`. A view's columns are all `| null` (PostgreSQL marks none `NOT NULL`), and so are a composite type's: say which never are with the `@not-null` hint ([openapi.md](openapi.md#hints)), e.g. `COMMENT ON VIEW protected.totals IS E'Totals.\n@not-null day, amount';`. Function results are typed without `null`: SQL can't declare a function that never returns null, and most never do (the OpenAPI document keeps it).
-- **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`, imported when a function uses them; a project's own `users` table keeps `User`, and the client's is imported as `UnobaseUser`.
+- **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`, imported when a function uses them; a project's own `users` table is `UserRow`, so they don't clash.
 - **The values map** (`values`): per function and endpoint, where its result holds a date, a `bigint` or a `numeric`. A typed client is given it (`createClient<DemoFunctions>({ values })`; without it, it doesn't compile): the types promise what only the map delivers. An untyped client's results are what JSON gives (ISO strings, numbers). The framework's own results (files, passkeys, consents) are read so without it. Realtime messages are not: their payload is your JSON, with no schema.
 - **How:** `framework/packages/openapi/src/cli/types.ts` connects to the local database (after `unobase up`), builds the document with the framework's code (the same as `/openapi.json`, with every type and the formats that tell their values apart), and writes the file. No backend has to be running. A small generator of our own (`framework/packages/openapi/src/types.ts`): the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 - **A monorepo's shared folder** (the demo's `projects/demo/shared/`): a `package.json` with `"type": "module"`; the frontend's `tsconfig.app.json` includes it (`"include": ["src/**/*.ts", "../shared/**/*.ts"]`, `rootDir` the project's folder). The frontends' TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
@@ -74,14 +82,7 @@ const [row] = await db.asUser(user.id, (sql) => sql<Pick<Project, 'id' | 'name'>
 ## Upgrading from `api-types` and `db-types`
 
 - **The setting:** `api-types:` and `db-types:` in `unobase.yaml` become one `types:` (`out`, `name`, `endpoints`, `spec`); with Nx, the targets `api-types`, `db-types` become `types`, `types-check`. The old commands and keys fail, naming the new ones.
-- **The names are singular:** the backend's `Projects` is `Project`. A table and a composite type of the same root now clash (`protected.profiles` and `protected.profile`: `protected.profile and protected.profiles have the same TypeScript name, Profile: rename one`). Rename the type in a new migration, and in the functions that use it (its `R__` files):
-
-  ```sql
-  -- V6__profile_view.sql
-  ALTER TYPE protected.profile RENAME TO profile_view;
-  ```
-
-  Then `unobase migrate` and `unobase types`: the type is `ProfileView`.
+- **The names:** a table's is singular, with `Row`: the backend's `Projects` is `ProjectRow`, and so is the frontend's `Project` when the function returns the table. A view gives `…ViewRow`, a composite type `…TypeRow`: `profile` is `ProfileTypeRow`, next to a table `profiles`, `ProfileRow`.
 - **The client:** a typed client is given `values`; its date fields (`createdAt`, `allowedAt`, `lastUsedAt`) are `Temporal.Instant`, not strings; add `esnext.temporal` to `lib`, and a polyfill for browsers without Temporal.
 
 ## Values in JavaScript

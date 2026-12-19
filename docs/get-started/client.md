@@ -100,12 +100,12 @@ Pass a map of the project's exposed SQL functions, and `rpc` checks names, argum
 ```ts
 interface DemoFunctions {
   hello: { args: { name?: string }; returns: string };
-  create_project: { args: { project_name: string }; returns: Project };
-  list_my_projects: { args: {}; returns: Project[] };
+  create_project: { args: { project_name: string }; returns: ProjectRow };
+  list_my_projects: { args: {}; returns: ProjectRow[] };
 }
 
 const client = createClient<DemoFunctions>({ values }); // values: see below
-const projects = await client.rpc('list_my_projects'); // Project[]
+const projects = await client.rpc('list_my_projects'); // ProjectRow[]
 client.rpc('create_project'); // ✗ compile error: project_name is required
 ```
 
