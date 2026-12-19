@@ -47,7 +47,10 @@ export function errorBody(c: Context, status: number, code: string, message: str
  *
  * - `42501` (insufficient privilege, raised by RLS or a function): 403 `forbidden`
  * - `P0001` (`RAISE EXCEPTION`): 400 `function_error`
- * - `22…` (bad data) and `23…` (constraint violation): 400 `invalid_input`
+ * - `P0002` (no data found: raised with this code, or `INTO STRICT` without a row): 404 `not_found`
+ * - `23505` (a unique constraint: the value is already there) and `23P01` (an exclusion constraint: an overlapping
+ *   booking): 409 `conflict`
+ * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
  */
 export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) => Response {
@@ -74,6 +77,12 @@ export function errorJson(error: unknown, devMode: boolean): { status: number; b
   }
   if (state === 'P0001') {
     return json(400, 'function_error', e.message);
+  }
+  if (state === 'P0002') {
+    return json(404, 'not_found', e.message);
+  }
+  if (state === '23505' || state === '23P01') {
+    return json(409, 'conflict', e.message);
   }
   if (state !== null && (state.startsWith('22') || state.startsWith('23'))) {
     return json(400, 'invalid_input', e.message);

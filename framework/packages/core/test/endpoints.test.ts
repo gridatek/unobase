@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import { isOpenPath } from '@unobase/testing';
 
+import { errorJson } from '../src/errors.ts';
 import { TestApp } from './router-app.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
 import { argumentProblem, ident, literal, methodsOf, querySql, type RpcArg, type RpcFunction } from '../../rpc/src/function.ts';
@@ -64,6 +65,32 @@ test('unexpected errors show their cause only in dev mode', async () => {
       status: 500,
       body: { error: 'internal_error', message: 'connection lost' },
     });
+  } finally {
+    console.error = errors;
+  }
+});
+
+test('PostgreSQL errors, by SQLSTATE: the client errors with their message, the others a 500 without it', () => {
+  const answer = (code: string) => {
+    const { status, body } = errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code }), false);
+    return [status, body.error, body.message];
+  };
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(answer('42501'), [403, 'forbidden', 'from SQL']);
+    assert.deepEqual(answer('P0001'), [400, 'function_error', 'from SQL']); // RAISE EXCEPTION
+    assert.deepEqual(answer('P0002'), [404, 'not_found', 'from SQL']); // no data found
+    assert.deepEqual(answer('23505'), [409, 'conflict', 'from SQL']); // a unique constraint
+    assert.deepEqual(answer('23P01'), [409, 'conflict', 'from SQL']); // an exclusion constraint
+    // The other constraints (not null, foreign key, check), and bad data.
+    for (const code of ['23502', '23503', '23514', '22P02', '22023']) {
+      assert.deepEqual(answer(code), [400, 'invalid_input', 'from SQL'], code);
+    }
+    // The SQL's own bugs (too many rows, a failed ASSERT, no such table), a deadlock, a timeout.
+    for (const code of ['P0003', 'P0004', '42P01', '40P01', '57014']) {
+      assert.deepEqual(answer(code), [500, 'internal_error', 'Internal error'], code);
+    }
   } finally {
     console.error = errors;
   }

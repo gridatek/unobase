@@ -49,7 +49,26 @@ before(async () => {
     CREATE FUNCTION public.dated(day date, far date, span interval, at timestamptz) RETURNS jsonb STABLE LANGUAGE sql
       AS $$ SELECT jsonb_build_object('day', day = make_date(-44, 3, 15), 'far', far = make_date(10000, 1, 1),
         'span', span = interval '-1 hour -30 minutes', 'at', at = '0044-03-15 12:00:00+00 BC'::timestamptz) $$;
-    COMMENT ON FUNCTION public.dated(date, date, interval, timestamptz) IS E'@method get, post';`);
+    COMMENT ON FUNCTION public.dated(date, date, interval, timestamptz) IS E'@method get, post';
+    CREATE TABLE protected.labels (name text CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
+    CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.labels VALUES (name) $$;
+    CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
+    CREATE FUNCTION public.book(starts integer, ends integer) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.bookings VALUES (int4range(starts, ends)) $$;
+    CREATE FUNCTION public.find_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM protected.labels l WHERE l.name = find_label.name) THEN
+          RAISE EXCEPTION 'No label %', find_label.name USING ERRCODE = 'P0002';
+        END IF;
+        RETURN find_label.name;
+      END $$;
+    CREATE FUNCTION public.strict_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
+      DECLARE found_name text;
+      BEGIN
+        SELECT l.name INTO STRICT found_name FROM protected.labels l WHERE l.name = strict_label.name;
+        RETURN found_name;
+      END $$;`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
     handleSignals: false,
@@ -461,6 +480,35 @@ describe('rpc', () => {
       });
       assert.equal(raw.status, 400, `${name}: ${String(value)}`);
     }
+  });
+
+  test("a function's errors: 404 for no data found, 409 for a value already taken, 400 for another constraint", async () => {
+    const call = async (name: string, value: string) => {
+      const response = await new Client().post(`/rpc/${name}`, { name: value });
+      return [response.status, response.status === 204 ? null : await response.json()];
+    };
+    assert.deepEqual(await call('find_label', 'red'), [404, { error: 'not_found', message: 'No label red' }]);
+    // SELECT … INTO STRICT without a row raises the same P0002.
+    assert.deepEqual(await call('strict_label', 'red'), [404, { error: 'not_found', message: 'query returned no rows' }]);
+    assert.deepEqual(await call('add_label', 'red'), [204, null]);
+    assert.deepEqual(await call('find_label', 'red'), [200, 'red']);
+    assert.deepEqual(await call('add_label', 'red'), [
+      409,
+      { error: 'conflict', message: 'duplicate key value violates unique constraint "labels_name_key"' },
+    ]);
+    // An exclusion constraint: an overlapping booking.
+    const book = (starts: number, ends: number) => new Client().post('/rpc/book', { starts, ends });
+    assert.equal((await book(9, 11)).status, 204);
+    assert.equal((await book(11, 12)).status, 204);
+    const overlap = await book(10, 12);
+    assert.equal(overlap.status, 409);
+    assert.deepEqual(await overlap.json(), {
+      error: 'conflict',
+      message: 'conflicting key value violates exclusion constraint "bookings_overlap"',
+    });
+    const [status, body] = await call('add_label', 'much too long');
+    assert.equal(status, 400);
+    assert.equal(body.error, 'invalid_input');
   });
 
   test('a bad value for a typed argument is invalid input', async () => {

@@ -317,6 +317,9 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   });
   assert.deepEqual(remove.responses['400'], { $ref: '#/components/responses/FunctionBadRequest' });
   assert.deepEqual(remove.responses['403'], { $ref: '#/components/responses/Forbidden' });
+  assert.deepEqual(remove.responses['404'], { $ref: '#/components/responses/FunctionNotFound' });
+  assert.deepEqual(remove.responses['409'], { $ref: '#/components/responses/FunctionConflict' });
+  assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
 });
 
 test('results: a value, a row, a set of rows; rows are shared schemas', async () => {

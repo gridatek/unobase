@@ -63,7 +63,7 @@ becomes:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/protected.projects' }
-      '400': { $ref: '#/components/responses/FunctionError' }
+      '400': { $ref: '#/components/responses/FunctionBadRequest' }
       '403': { $ref: '#/components/responses/Forbidden' }
 ```
 
@@ -72,7 +72,7 @@ becomes:
 - **Results:** a scalar, a row (`RETURNS protected.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
 - **How the backend gets the files:** the openapi piece reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
-- **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403) and `InternalError` (500).
+- **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403), `FunctionNotFound` (404), `FunctionConflict` (409) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema
 
