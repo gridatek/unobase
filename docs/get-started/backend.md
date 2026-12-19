@@ -114,7 +114,8 @@ const backend = await createBackend({
 
 - **As the route writes it**, `:id` included. A path no route has stops the backend at startup, and the log lists the open ones (`routes without a login: […]`).
 - **Every method of the path is open.** To open only one, give the other its own path, or start it with `requireUser`.
-- **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it.
+- **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
+- **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
 - **Only your routes.** The framework's paths (`/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **An `express.Router`** hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
@@ -148,7 +149,7 @@ A function can move to code at any time: a route on the same `/rpc/<name>` path 
 
 Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
-- **Access rules:** signup, login, logout, the email-link endpoints, `/rpc/*` and health are open; everything else, including the project's own routes, needs a session (401 otherwise).
+- **Access rules:** signup, login, logout, the email-link endpoints, public files, health, the `@public` functions and your `publicRoutes` are open ([who may call](#who-may-call-public)); everything else needs a login (401 otherwise).
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`.

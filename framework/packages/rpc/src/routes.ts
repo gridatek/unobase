@@ -30,7 +30,7 @@ export function rpcRoutes(
     const name = c.req.param('name');
     // HEAD is answered as GET, without its body.
     const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
-    if (projectRoutes().some((r) => r.method === method && r.path === `/rpc/${name}`)) {
+    if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/rpc/${name}`)) {
       await next();
       return undefined;
     }

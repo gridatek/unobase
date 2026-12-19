@@ -27,7 +27,7 @@ const states = new WeakMap<Request, RequestState>();
 export function unobase(backend: Unobase): RequestHandler {
   return (req, res, next) => {
     backend
-      .handle(core.toRequest(req, res), { remoteAddress: req.socket.remoteAddress })
+      .handle(core.toRequest(req, res), { remoteAddress: req.socket.remoteAddress, sent: req.originalUrl })
       .then(async (handled) => {
         if (handled.response) {
           await core.sendResponse(res, handled.response, req.method);

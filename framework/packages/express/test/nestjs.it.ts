@@ -6,7 +6,7 @@
  */
 import 'reflect-metadata';
 
-import { Controller, Get, Header, HttpCode, Module, Param, Post, Req } from '@nestjs/common';
+import { Controller, Delete, Get, Header, HttpCode, Module, Param, Post, Req } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Request } from 'express';
 
@@ -36,6 +36,18 @@ class ProjectController {
     return JSON.stringify('private');
   }
 
+  pages() {
+    return JSON.stringify('private');
+  }
+
+  item() {
+    return JSON.stringify('private');
+  }
+
+  remove() {
+    return JSON.stringify('private');
+  }
+
   open(name: string) {
     return { name };
   }
@@ -58,6 +70,9 @@ on('echo', Post('/custom/echo'), HttpCode(200));
 on('hello', Post('/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('closed', Post('/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('private_', Get('/custom/open/private'), Header('Content-Type', 'application/json'));
+on('pages', Get('/custom/open/pages{/*rest}'), Header('Content-Type', 'application/json'));
+on('item', Get('/custom/open/:group/:item'), Header('Content-Type', 'application/json'));
+on('remove', Delete('/custom/:kind/:id'), Header('Content-Type', 'application/json'));
 on('open', Get('/custom/open/:name'));
 on('boom', Get('/custom/boom'));
 Req()(ProjectController.prototype, 'me', 0);

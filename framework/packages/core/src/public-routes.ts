@@ -46,16 +46,58 @@ export function checkPublicRoutesExist(publicRoutes: readonly string[], routes: 
   if (problems.length > 0) throw new ConfigError(problems);
 }
 
-/**
- * Whether visitors may call the path: a route of the list matches it, and so does no other route of the project (which
- * of the two answers is the framework's choice, so both must be listed).
- */
-export function isPublicRoute(path: string, publicRoutes: readonly string[], routes: () => readonly RouteInfo[]): boolean {
-  if (isFrameworks(path) || !publicRoutes.some((route) => matches(route, path))) return false;
-  return routes().every((route) => publicRoutes.includes(route.path) || isMiddleware(route) || !mayMatch(route.path, path));
+/** Refuses a listed path another route always answers too: it would never be open, and the log would say it is. */
+export function checkPublicRoutesOpen(publicRoutes: readonly string[], routes: readonly RouteInfo[]): void {
+  const problems: string[] = [];
+  for (const listed of routes.filter((route) => publicRoutes.includes(route.path))) {
+    const anyAddress = listed.path.replace(/:\w+/g, 'any-value');
+    const other = routes.find(
+      (route) =>
+        !publicRoutes.includes(route.path) &&
+        isRoute(route) &&
+        (route.method === 'ALL' || route.method === listed.method) &&
+        mayMatch(route.path, anyAddress),
+    );
+    if (other) {
+      problems.push(
+        `publicRoutes: "${listed.path}" would stay closed: ${other.method} ${other.path} answers it too, and needs a login. Give that route a path of its own`,
+      );
+    }
+  }
+  if (problems.length > 0) throw new ConfigError(problems);
 }
 
-const isMiddleware = (route: RouteInfo): boolean => route.method === 'ALL' && route.path.includes('*');
+/** A request: its method, its path (as `URL` cleans it), and the address as it was sent, when the adapter knows it. */
+export interface Asked {
+  method: string;
+  path: string;
+  sent?: string;
+}
+
+/**
+ * Whether visitors may make the request: a route of the list matches its path, and no other route of the project may
+ * answer it (which of the two does is the framework's choice, so both must be listed).
+ */
+export function isPublicRoute(
+  { method, path, sent }: Asked,
+  publicRoutes: readonly string[],
+  routes: () => readonly RouteInfo[],
+): boolean {
+  if (isFrameworks(path) || !publicRoutes.some((route) => matches(route, path))) return false;
+  // `/shop/./tea`: checked here as /shop/tea, but Express and Fastify route the address sent.
+  if (sent !== undefined && sent.split('?')[0] !== path) return false;
+  // HEAD is answered by the GET route.
+  const methods = method === 'HEAD' ? ['ALL', 'HEAD', 'GET'] : ['ALL', method];
+  return routes().every(
+    (route) =>
+      publicRoutes.includes(route.path) ||
+      !isRoute(route) ||
+      !methods.includes(route.method) ||
+      !mayMatch(route.path, path),
+  );
+}
+
+const isRoute = (route: RouteInfo): boolean => !route.middleware && !route.unlisted;
 
 /** The path, written as the route is (no other case, encoding or last slash). */
 function matches(route: string, path: string): boolean {
@@ -69,22 +111,29 @@ function matches(route: string, path: string): boolean {
 
 /** Whether a route could answer the path, as any of the frameworks reads it: more than it does, never less. */
 function mayMatch(route: string, path: string): boolean {
-  const parts = normal(route).split('/');
-  const segments = normal(path).split('/');
+  const parts = normalParts(route);
+  const segments = normalParts(path);
   for (const [i, part] of parts.entries()) {
-    // A pattern of the framework's own (`{…}`, `*`, an optional part): it may match anything from here.
-    if (!isPlain(part) && !isParameter(part)) return true;
+    // A pattern of the framework's own (`{…}`, `*`, an optional part): after its plain start, it may match anything.
+    if (!isPlain(part) && !isParameter(part)) return (segments[i] ?? '').startsWith(plainStart(part));
     if (segments[i] === undefined || (part !== segments[i] && !isParameter(part))) return false;
   }
   return parts.length === segments.length;
 }
 
-function normal(path: string): string {
-  let decoded = path;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    // not an encoding: as it is
-  }
-  return decoded.toLowerCase().replace(/\/+$/, '');
+/** What every address of a pattern starts with: `page` for `pages?`, as the `?` makes the `s` optional. */
+const plainStart = (part: string): string => /^[\w.~%-]*?(?=[\w.~%-]?[?*]|[^\w.~%-])/.exec(part)?.[0] ?? '';
+
+/** The parts of a path, each decoded after the split: an encoded slash (`a%2Fb`) is inside one part. */
+function normalParts(path: string): string[] {
+  return path
+    .replace(/\/+$/, '')
+    .split('/')
+    .map((part) => {
+      try {
+        return decodeURIComponent(part).toLowerCase();
+      } catch {
+        return part.toLowerCase(); // not an encoding: as it is
+      }
+    });
 }

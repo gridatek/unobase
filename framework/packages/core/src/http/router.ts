@@ -14,6 +14,8 @@ export interface RouteInfo {
   path: string;
   /** Stands for routes an adapter can't list (those inside an `express.Router`). */
   unlisted?: true;
+  /** Runs before the routes it matches, and isn't one. */
+  middleware?: true;
 }
 
 interface Entry {

@@ -35,7 +35,7 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
       }
     });
     app.addHook('onRequest', async (request, reply) => {
-      const handled = await backend.handle(core.toRequest(request.raw, reply.raw), { remoteAddress: request.ip });
+      const handled = await backend.handle(core.toRequest(request.raw, reply.raw), { remoteAddress: request.ip, sent: request.raw.url });
       if (handled.response) {
         reply.hijack();
         void core.sendResponse(reply.raw, handled.response, request.method);

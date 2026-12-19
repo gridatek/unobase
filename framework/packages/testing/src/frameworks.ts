@@ -9,11 +9,14 @@
  * - `POST /rpc/closed`: `"closed"`, not in `publicRoutes`;
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
  * - `GET /custom/open/:name`: `{ name }`, in `publicRoutes`;
+ * - `GET /custom/open/:group/:item` and `DELETE /custom/:kind/:id`: `"private"`, not in `publicRoutes`;
+ * - `GET /custom/open/pages` and every address that starts with it: `"private"`, not in `publicRoutes`;
  * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -73,6 +76,17 @@ export function frameworkTests(
     return fetch(`http://localhost:${server.port}${path}`, { ...init, headers });
   };
   const json = async (response: Response) => (await response.json()) as any;
+  /** A visitor's GET of an address, sent as it is written. */
+  const sentAsIs = (path: string) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = httpRequest({ host: 'localhost', port: server.port, path }, async (res) => {
+        let body = '';
+        for await (const chunk of res) body += String(chunk);
+        resolve({ status: res.statusCode!, body });
+      });
+      req.on('error', reject);
+      req.end();
+    });
 
   test(`${framework}: health, and the access rule on the project's routes`, async () => {
     assert.deepEqual(await json(await call('/actuator/health')), { status: 'UP' });
@@ -134,9 +148,23 @@ export function frameworkTests(
     }
     assert.deepEqual(await visit('/custom/open'), refused);
     assert.deepEqual(await visit('/custom/open/a/b'), refused);
+    // A route for many addresses, by a pattern.
+    assert.deepEqual(await visit('/custom/open/pages'), refused);
+    // Another method, another route: an encoded slash is part of :id.
+    assert.deepEqual(await visit('/custom/open/tea', 'DELETE'), refused);
+    assert.deepEqual(await visit('/custom/open/a%2Fb', 'DELETE'), refused);
+    // An address fetch would clean before sending it: some frameworks route it as it is sent.
+    for (const path of ['/custom/open/./tea', '/custom/open/%2e/tea', '/custom/open/x/../tea', '/custom/open/./tea?a=1']) {
+      const answer = await sentAsIs(path);
+      assert.ok([200, 401].includes(answer.status), path);
+      assert.doesNotMatch(answer.body, /private/, path);
+    }
 
     assert.equal(await json(await call('/rpc/closed', { method: 'POST' })), 'closed');
     assert.equal(await json(await call('/custom/open/private')), 'private');
+    assert.equal(await json(await call('/custom/open/a/b')), 'private');
+    assert.equal(await json(await call('/custom/open/pages')), 'private');
+    assert.equal(await json(await call('/custom/open/a%2Fb', { method: 'DELETE' })), 'private');
     assert.deepEqual(await json(await call('/custom/open/tea')), { name: 'tea' });
   });
 

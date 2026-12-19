@@ -33,12 +33,15 @@ export class RequestReader {
   /** The path, as sent (not decoded): `/rpc/hello`. */
   readonly path: string;
   readonly method: string;
+  /** The address as it was sent, before `URL` cleaned it (`/a/./b`), when the adapter gives it. */
+  readonly sent: string | undefined;
   /** The route's parameters (`:id`), set by the router. */
   params: Record<string, string> = {};
   #bytes: Promise<Uint8Array> | undefined;
 
-  constructor(raw: Request) {
+  constructor(raw: Request, sent?: string) {
     this.raw = raw;
+    this.sent = sent;
     this.url = new URL(raw.url);
     this.path = this.url.pathname;
     this.method = raw.method.toUpperCase();
@@ -127,8 +130,8 @@ export class Context implements RequestState {
   /** The response, once a route answered: middleware may change its headers after `next()`. */
   res: Response | undefined;
 
-  constructor(request: Request, remoteAddress?: string) {
-    this.req = new RequestReader(request);
+  constructor(request: Request, remoteAddress?: string, sent?: string) {
+    this.req = new RequestReader(request, sent);
     this.remoteAddress = remoteAddress;
   }
 

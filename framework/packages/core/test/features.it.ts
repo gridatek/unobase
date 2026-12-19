@@ -107,6 +107,15 @@ test('publicRoutes: each must be a route of the project, never one of the framew
     /publicRoutes: "\/custom\/items\/:id" is no route of this backend \(its routes: \/custom\/items\/:item\)/,
   );
 
+  // A route for every address, not listed, would answer in its place: visitors would get a 401, and the log would lie.
+  await assert.rejects(
+    run(['/custom/items/:id'], (app) => {
+      app.get('/custom/items/:id', (c) => c.json(1));
+      app.get('*', (c) => c.json('page'));
+    }),
+    /publicRoutes: "\/custom\/items\/:id" would stay closed: GET \/\* answers it too, and needs a login/,
+  );
+
   const lines: string[] = [];
   const log = console.log;
   console.log = (...args: unknown[]) => void lines.push(args.join(' '));
@@ -123,6 +132,50 @@ test('publicRoutes: each must be a route of the project, never one of the framew
     for (const path of ['/auth/sessions', '/storage/files', '/realtime/events', '/rpc/list_my_projects']) {
       assert.equal((await call(server, path)).status, 401, path);
     }
+  } finally {
+    await server.close();
+  }
+});
+
+test('publicRoutes without auth: nobody can log in, so no route closes another', async () => {
+  const { 'auth.secret': _secret, ...env } = db.env();
+  const server = await start({
+    env: { ...env, 'backend.port': '0' },
+    features: [rpc()],
+    handleSignals: false,
+    publicRoutes: ['/custom/items'],
+    configure: (app) => {
+      app.get('/custom/items', (c) => c.json('items'));
+      app.get('*', (c) => c.json('page'));
+    },
+  });
+  try {
+    assert.equal(await (await call(server, '/custom/items')).json(), 'items');
+    assert.equal(await (await call(server, '/custom/other')).json(), 'page');
+  } finally {
+    await server.close();
+  }
+});
+
+test('publicRoutes by method: a GET route for every address leaves a POST open; app.all replaces a SQL function', async () => {
+  const server = await start({
+    env: db.env(),
+    features: [auth(), rpc()],
+    handleSignals: false,
+    publicRoutes: ['/custom/webhook', '/rpc/hello'],
+    configure: (app) => {
+      app.post('/custom/webhook', (c) => c.json('received'));
+      app.all('/rpc/hello', (c) => c.json('from code'));
+      app.get('/pages/*', (c) => c.json('page'));
+      app.get('/custom/*', (c) => c.json('page'));
+    },
+  });
+  try {
+    const post = { method: 'POST' };
+    assert.equal(await (await call(server, '/custom/webhook', post)).json(), 'received');
+    assert.equal((await call(server, '/custom/webhook')).status, 401);
+    assert.equal((await call(server, '/custom/webhook', { method: 'HEAD' })).status, 401);
+    assert.equal(await (await call(server, '/rpc/hello', post)).json(), 'from code');
   } finally {
     await server.close();
   }

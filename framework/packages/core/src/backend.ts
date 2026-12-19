@@ -9,7 +9,7 @@ import { createDb, type Db } from './db.ts';
 import { ApiError, createErrorHandler } from './errors.ts';
 import { Context, type RequestState } from './http/context.ts';
 import { type RouteInfo, Router } from './http/router.ts';
-import { checkPublicRoutes, checkPublicRoutesExist, isFrameworks, isPublicRoute } from './public-routes.ts';
+import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isFrameworks, isPublicRoute } from './public-routes.ts';
 import { verifyDatabase } from './migrations/check.ts';
 import { checkOptions } from './options.ts';
 import { codeSettingsProblems, fileSettings, runtimeVariables } from './settings.ts';
@@ -156,6 +156,8 @@ export type Handled =
 export interface RequestInfo {
   /** The caller's IP address. */
   remoteAddress?: string;
+  /** The address as it was sent (`/a/./b?c`), when the framework routes it so; the request's `URL` is cleaned. */
+  sent?: string;
 }
 
 /** How an adapter serves the backend with its framework's app. */
@@ -281,7 +283,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   let served = false;
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
-    const c = new Context(request, info.remoteAddress);
+    const c = new Context(request, info.remoteAddress, info.sent);
     const response = await backend.app.dispatch(c, onError);
     return response ? { response } : { response: null, state: c.state, headers: c.headers };
   };
@@ -293,6 +295,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     let server: HttpServer;
     try {
       checkPublicRoutesExist(publicRoutes, projectRoutes());
+      if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, projectRoutes());
       for (const feature of features) await feature.start?.(backend);
       server = await serveOptions.listen(config.port);
       for (const feature of features) await feature.listening?.(backend, server);
@@ -386,11 +389,11 @@ function buildApp(backend: Backend, features: readonly Feature[], publicRoutes: 
 
   // Access rule: login required, except on the features' open paths and the project's public routes. Without a feature
   // giving sessions (auth) nobody can log in: every request is anonymous, and the routes decide.
-  const isPublic = (path: string) => isPublicRoute(path, publicRoutes, () => backend.projectRoutes());
+  const isPublic = (c: Context) => isPublicRoute(c.req, publicRoutes, () => backend.projectRoutes());
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
       const path = c.req.path;
-      if (!c.get('user') && !isHealthPath(path) && !features.some((feature) => feature.isOpen?.(path)) && !isPublic(path)) {
+      if (!c.get('user') && !isHealthPath(path) && !features.some((feature) => feature.isOpen?.(path)) && !isPublic(c)) {
         throw ApiError.unauthorized();
       }
       await next();
@@ -413,9 +416,8 @@ function buildApp(backend: Backend, features: readonly Feature[], publicRoutes: 
   // function moved to code, /rpc/<name>).
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
-      const path = c.req.path;
-      if (!c.get('user') && !isPublic(path)) {
-        throw isFrameworks(path) ? ApiError.notFound('Not found') : ApiError.unauthorized();
+      if (!c.get('user') && !isPublic(c)) {
+        throw isFrameworks(c.req.path) ? ApiError.notFound('Not found') : ApiError.unauthorized();
       }
       await next();
     });

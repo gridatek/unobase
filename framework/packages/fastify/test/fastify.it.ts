@@ -1,5 +1,5 @@
 /** The framework scenario (@unobase/testing, src/frameworks.ts) in a Fastify app. Needs Docker. */
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply } from 'fastify';
 
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
@@ -19,6 +19,10 @@ frameworkTests('Fastify', startDatabase, async (backend) => {
   // In a plugin: Fastify adds its routes when the app is ready.
   app.register(async (child) => {
     child.get('/custom/open/private', async (_request, reply) => reply.type('application/json').send(JSON.stringify('private')));
+    const closed = async (_request: unknown, reply: FastifyReply) => reply.type('application/json').send(JSON.stringify('private'));
+    child.all('/custom/open/pages*', closed);
+    child.get('/custom/open/:group/:item', closed);
+    child.delete('/custom/:kind/:id', closed);
     child.get('/custom/open/:name', async (request) => ({ name: (request.params as { name: string }).name }));
   });
   app.get('/custom/boom', async () => {

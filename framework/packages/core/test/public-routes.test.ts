@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkPublicRoutesExist, isPublicRoute } from '../src/public-routes.ts';
+import type { RouteInfo } from '../src/http/router.ts';
+import { checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from '../src/public-routes.ts';
 
 const get = (...paths: string[]) => paths.map((path) => ({ method: 'GET', path }));
-const open = (path: string, publicRoutes: string[], others: { method: string; path: string }[] = []) =>
-  isPublicRoute(path, publicRoutes, () => [...get(...publicRoutes), ...others]);
+const open = (path: string, publicRoutes: string[], others: RouteInfo[] = [], sent = path) =>
+  isPublicRoute({ method: 'GET', path, sent }, publicRoutes, () => [...get(...publicRoutes), ...others]);
 
 test('a listed route is open, as it is written; :name stands for one part', () => {
   assert.equal(open('/rpc/hello', ['/rpc/hello']), true);
@@ -30,10 +31,33 @@ test("another route of the project that may answer keeps it closed, in each fram
   assert.ok(closedBy('/shop/*', '/shop/tea'));
   assert.ok(closedBy('/shop{/:id}', '/shop/tea') || closedBy('/:area{/:id}', '/shop/tea'));
   assert.ok(closedBy('/shop/export', '/shop/export', 'ALL'));
+  assert.ok(closedBy('/shop/{*rest}', '/shop/tea', 'ALL'));
+  for (const route of ['/shop/te*', '/shop/tea{/*rest}', '/shop/teas?', '/shop/:id.json', '/shop/(tea|pot)']) {
+    assert.ok(closedBy(route, '/shop/tea'), route);
+  }
+  for (const route of ['/shop/pot*', '/shop/pot{/*rest}', '/shop/pots?', '/shop/pot-:id']) {
+    assert.ok(!closedBy(route, '/shop/tea'), route);
+  }
+  assert.ok(closedBy('/:area/:name', '/shop/a%2Fb'));
+  assert.ok(closedBy('/shop/a%2Fb', '/shop/a%2fb'));
   // Not another route, nor a middleware.
   assert.ok(!closedBy('/shop/export', '/shop/tea'));
   assert.ok(!closedBy('/shop/export/all', '/shop/export'));
-  assert.ok(!closedBy('/*', '/shop/tea', 'ALL'));
+  assert.equal(open('/shop/tea', ['/shop/:name'], [{ method: 'ALL', path: '/*', middleware: true }]), true);
+  // Nor one of another method; HEAD is answered by GET's.
+  assert.ok(!closedBy('/shop/export', '/shop/export', 'DELETE'));
+  const routes = () => [{ method: 'POST', path: '/shop/:name' }, ...get('/*')];
+  assert.equal(isPublicRoute({ method: 'POST', path: '/shop/tea' }, ['/shop/:name'], routes), true);
+  assert.equal(isPublicRoute({ method: 'HEAD', path: '/shop/tea' }, ['/shop/:name'], routes), false);
+});
+
+test('an address not sent as it is checked stays closed: a framework may route the one sent', () => {
+  const sent = (target: string) => open('/shop/tea', ['/shop/:name'], [], target);
+  assert.ok(sent('/shop/tea'));
+  assert.ok(sent('/shop/tea?a=/./'));
+  for (const target of ['/shop/./tea', '/shop/%2E/tea', '/a/../shop/tea', '//host/shop/tea', '/shop\\tea', 'http://host/shop/tea']) {
+    assert.ok(!sent(target), target);
+  }
 });
 
 test('the framework keeps its own paths, whatever the pattern', () => {
@@ -48,4 +72,19 @@ test('a path no route has is refused; not when the adapter has routes it can’t
     problems: ['publicRoutes: "/rpc/helo" is no route of this backend (its routes: /rpc/hello)'],
   });
   checkPublicRoutesExist(['/nested/hello'], [{ method: 'ALL', path: '*', unlisted: true }]);
+});
+
+test('a route that would always keep a listed one closed is refused', () => {
+  const conflict = (listed: RouteInfo, ...others: RouteInfo[]) => () => checkPublicRoutesOpen([listed.path], [listed, ...others]);
+  assert.throws(conflict({ method: 'GET', path: '/a/:id' }, { method: 'GET', path: '/*' }), {
+    problems: ['publicRoutes: "/a/:id" would stay closed: GET /* answers it too, and needs a login. Give that route a path of its own'],
+  });
+  assert.throws(conflict({ method: 'GET', path: '/a/b' }, { method: 'ALL', path: '/a/:id' }), /: ALL \/a\/:id answers it too/);
+  conflict({ method: 'GET', path: '/a/:id' }, { method: 'GET', path: '/a/export' })();
+  conflict({ method: 'POST', path: '/a/:id' }, { method: 'GET', path: '/*' })();
+  conflict({ method: 'GET', path: '/a/:id' }, { method: 'ALL', path: '/*', middleware: true })();
+  // Next to an express.Router too.
+  const router: RouteInfo = { method: 'ALL', path: '*', unlisted: true };
+  conflict({ method: 'GET', path: '/a/:id' }, router)();
+  assert.throws(conflict({ method: 'GET', path: '/a/:id' }, router, { method: 'GET', path: '/{*all}' }), /GET \/\{\*all\} answers it too/);
 });

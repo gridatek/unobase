@@ -25,7 +25,16 @@ frameworkTests('Express', startDatabase, (backend) => {
   app.get('/custom/open/private', (_req, res) => {
     res.json('private');
   });
-  app.all('/custom/open/:name', (req, res) => {
+  app.all('/custom/open/pages{/*rest}', (_req, res) => {
+    res.json('private');
+  });
+  app.get('/custom/open/:group/:item', (_req, res) => {
+    res.json('private');
+  });
+  app.delete('/custom/:kind/:id', (_req, res) => {
+    res.json('private');
+  });
+  app.get('/custom/open/:name', (req, res) => {
     res.json({ name: req.params.name });
   });
   app.get('/custom/boom', () => {
