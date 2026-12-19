@@ -34,6 +34,8 @@ export class ApiError extends Error {
 export interface ErrorBody {
   error: string;
   message: string;
+  /** The constraint that refused a value (SQLSTATE `23…`), when PostgreSQL names one. */
+  constraint?: string;
 }
 
 /** The error body for a status and code. */
@@ -52,6 +54,9 @@ export function errorBody(c: Context, status: number, code: string, message: str
  *   booking): 409 `conflict`
  * - `22…` (bad data) and the other `23…` (constraint violation): 400 `invalid_input`
  * - anything else: 500 `internal_error`, logged. The message is the real error in dev mode, `Internal error` otherwise.
+ *
+ * A constraint's error (`23…`) has its name in `constraint`, when PostgreSQL gives one (not for not null). Never the
+ * DETAIL: it may hold the whole row.
  */
 export function createErrorHandler(devMode: boolean): (e: unknown, c: Context) => Response {
   return (e, c) => {
@@ -81,10 +86,13 @@ export function errorJson(error: unknown, devMode: boolean): { status: number; b
   if (state === 'P0002') {
     return json(404, 'not_found', e.message);
   }
-  if (state === '23505' || state === '23P01') {
-    return json(409, 'conflict', e.message);
+  if (state?.startsWith('23')) {
+    const taken = state === '23505' || state === '23P01';
+    const { status, body } = taken ? json(409, 'conflict', e.message) : json(400, 'invalid_input', e.message);
+    const name = (e as { constraint_name?: unknown }).constraint_name;
+    return { status, body: typeof name === 'string' && name ? { ...body, constraint: name } : body };
   }
-  if (state !== null && (state.startsWith('22') || state.startsWith('23'))) {
+  if (state?.startsWith('22')) {
     return json(400, 'invalid_input', e.message);
   }
   const status = clientStatus(e);

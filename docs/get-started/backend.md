@@ -130,6 +130,8 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` a
 | Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid) | `23…`, `22…` | 400 `invalid_input` |
 | Anything else: a bug in the SQL, a deadlock, a timeout, a code of your own | | 500 `internal_error`, logged. The message only in dev mode |
 
+A constraint's error also has its name, `{"error": "conflict", "message": …, "constraint": "projects_name_key"}`, so a frontend can say which value is taken without reading the message ([client.md](client.md)). Name the constraints it checks: `name text CONSTRAINT projects_name_key UNIQUE`. Not null has none: PostgreSQL only names the column, in the message. Its `DETAIL` is never sent: it may hold the whole row.
+
 ### Custom endpoints
 
 The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the `config.yaml` that `unobase backend-config` writes from the project's `unobase.yaml` ([Its settings](#its-settings-configyaml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):

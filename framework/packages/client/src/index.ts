@@ -254,12 +254,16 @@ const FRAMEWORK_VALUES: Values = {
   },
 };
 
-/** An error answered by the backend: `{"error": code, "message": ...}` with an HTTP status. */
+/**
+ * An error answered by the backend: `{"error": code, "message": ...}` with an HTTP status. `constraint`: the name of the
+ * SQL constraint that refused a value (a unique one: the value is taken), if one did.
+ */
 export class UnobaseError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly constraint?: string,
   ) {
     super(message);
     this.name = 'UnobaseError';
@@ -1777,19 +1781,22 @@ function onConsentPage(): boolean {
 async function toError(response: Response): Promise<UnobaseError> {
   let code = 'http_error';
   let message = `Request failed (${response.status})`;
+  let constraint: string | undefined;
   try {
     const body = (await response.json()) as {
       error?: string;
       code?: string;
       message?: string;
+      constraint?: string;
     };
     // Unobase answers { error, message }; Better Auth's endpoints (login providers) { code, message }.
     code = body.error || body.code?.toLowerCase() || code;
     message = body.message || message;
+    constraint = body.constraint;
   } catch {
     // not JSON
   }
-  return new UnobaseError(response.status, code, message);
+  return new UnobaseError(response.status, code, message, constraint);
 }
 
 /** The access token, how to refresh it, and the ID token for the login server's logout. */

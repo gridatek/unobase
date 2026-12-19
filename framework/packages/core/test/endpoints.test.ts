@@ -96,6 +96,28 @@ test('PostgreSQL errors, by SQLSTATE: the client errors with their message, the 
   }
 });
 
+test("a constraint's error names the constraint; no other error does", () => {
+  const body = (code: string, constraint_name?: string) =>
+    errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code, constraint_name }), false).body;
+  for (const code of ['23505', '23P01']) {
+    assert.deepEqual(body(code, 'labels_name_key'), { error: 'conflict', message: 'from SQL', constraint: 'labels_name_key' });
+  }
+  for (const code of ['23503', '23514']) {
+    assert.deepEqual(body(code, 'labels_check'), { error: 'invalid_input', message: 'from SQL', constraint: 'labels_check' });
+  }
+  // Not null: PostgreSQL names the column, not a constraint.
+  assert.deepEqual(body('23502'), { error: 'invalid_input', message: 'from SQL' });
+  // Only a constraint's error.
+  assert.deepEqual(body('P0001', 'x'), { error: 'function_error', message: 'from SQL' });
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(body('XX000', 'x'), { error: 'internal_error', message: 'Internal error' });
+  } finally {
+    console.error = errors;
+  }
+});
+
 // ---- RPC -----------------------------------------------------------------------------------------
 
 const fn = (overrides: Partial<RpcFunction>): RpcFunction => ({
