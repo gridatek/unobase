@@ -13,8 +13,7 @@
     },
     "test": {
       "executor": "nx:run-commands",
-      "cache": true,
-      "inputs": ["default"],
+      "cache": false,
       "options": { "command": "node --test \"test/**/*.test.ts\"", "cwd": "framework/packages/cli" }
     }
   }

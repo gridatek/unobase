@@ -2,7 +2,8 @@
  * Every TypeScript project of the repository is typechecked. Nx's inferred `typecheck` (`@nx/js/typescript`, nx.json)
  * can't build a tsconfig with `noEmit: true`, or one referring to such a tsconfig: it turns the target into an `echo`
  * that passes and checks nothing. Such a project defines its own, `tsc -p tsconfig.json`, in its project.json. And every
- * .ts file is in one of them: a new folder without a tsconfig, or one left out of it, would never be checked.
+ * .ts file is in one of them: a new folder without a tsconfig, or one left out of it, would never be checked. CI runs
+ * them all.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -10,6 +11,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import ts from 'typescript';
+import { parse } from 'yaml';
 
 const REPO = resolve(import.meta.dirname, '../../../..');
 const ROOTS = ['framework', 'projects', 'tools', 'website'];
@@ -67,6 +69,19 @@ test('every .ts file is in a tsconfig.json, or in a config it references: the on
   );
   const unchecked = ROOTS.flatMap((root) => files(resolve(REPO, root), /(?<!\.d)\.ts$/)).filter((file) => !checked.has(file));
   assert.deepEqual(unchecked.map(inRepo), []);
+});
+
+test('CI builds, typechecks and tests every project: run-many without a list, which would forget the next one', () => {
+  const ci = parse(readFileSync(join(REPO, '.github/workflows/ci.yml'), 'utf8')) as {
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  };
+  const everyProject = Object.values(ci.jobs)
+    .flatMap((job) => job.steps)
+    .flatMap((step) => (step.run ?? '').split('\n'))
+    .filter((line) => line.includes('nx run-many') && !/ (-p|--projects|--exclude)[ =]/.test(line))
+    .flatMap((line) => / -t((?: [a-z][a-z-]*)+)/.exec(line)?.[1]?.trim().split(' ') ?? []);
+  const missing = ['build', 'typecheck', 'test', 'integration-test'].filter((target) => !everyProject.includes(target));
+  assert.deepEqual(missing, []);
 });
 
 test("each project's declarations in a folder of its own: a shared outDir has one frontend's types.d.ts read for another's", () => {
