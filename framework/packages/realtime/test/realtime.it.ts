@@ -264,6 +264,47 @@ test('project channels: allowed by protected.realtime_authorize, refused otherwi
   );
 });
 
+test('channels: the user one by default, each once', async () => {
+  const alice = await User.signup();
+  const project = await alice.rpc('create_project', { project_name: 'Channels' });
+  for (const [channels, expected] of [
+    [undefined, ['user']],
+    ['', ['user']],
+    [`user, project:${project.id},user`, ['user', `project:${project.id}`]],
+  ] as const) {
+    const { ready } = track(await alice.ready({ channels }));
+    assert.deepEqual(ready.data, { channels: expected }, String(channels));
+  }
+});
+
+test('channel names: the same rule as ub_realtime.publish, at most 20 in a stream', async () => {
+  const alice = await User.signup();
+  /** 403: a valid name, not hers to read. */
+  const answer = async (channels: string) => {
+    const refused = (await alice.stream({ channels })) as Response;
+    return `${refused.status} ${((await refused.json()) as { error: string }).error}`;
+  };
+  const valid = ['room:general.v2', 'a_b-C:1:2', 'x'.repeat(200)];
+  const invalid = ['bad channel', 'a:', ':a', 'a::b', 'a.b', 'é', 'x'.repeat(201)];
+  for (const name of [...valid, ...invalid]) {
+    const ok = valid.includes(name);
+    const where = name.slice(0, 40);
+    assert.equal(await answer(name), ok ? '403 channel_forbidden' : '400 invalid_channel', where);
+    const published = database.owner`SELECT ub_realtime.publish(${name}, 'e')`.then(
+      () => true,
+      (e: { code?: string }) => {
+        assert.equal(e.code, '22023', where);
+        return false;
+      },
+    );
+    assert.equal(await published, ok, `${where}, in SQL`);
+  }
+  assert.equal(await answer('a,,b'), '400 invalid_channel');
+  const several = (count: number) => Array.from({ length: count }, (_, i) => `c${i}`).join(',');
+  assert.equal(await answer(several(20)), '403 channel_forbidden');
+  assert.equal(await answer(several(21)), '400 invalid_channel');
+});
+
 test('not logged in: 401', async () => {
   const response = await fetch(`http://localhost:${server.port}/realtime/events`);
   assert.equal(response.status, 401);

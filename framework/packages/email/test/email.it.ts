@@ -51,9 +51,9 @@ const smtp = (port: number): UnobaseConfig['email'] => ({
 });
 
 /** A worker that sends emails, like the backend's (server.ts). */
-async function startWorker(email = smtp(mailpit.getMappedPort(1025))): Promise<JobWorker> {
+async function startWorker(email = smtp(mailpit.getMappedPort(1025)), log?: (line: string) => unknown): Promise<JobWorker> {
   const worker = new JobWorker(db, { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
-  worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email)));
+  worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email, log)));
   workers.push(worker);
   await worker.start();
   return worker;
@@ -155,6 +155,47 @@ test('invalid addresses, subjects and bodies are refused', async () => {
   );
 });
 
+test('without an SMTP server, emails are written to the log', async () => {
+  const lines: string[] = [];
+  await startWorker({ from: FROM, smtp: { ...smtp(1).smtp, host: '' } }, (line) => lines.push(line));
+  const to = address();
+  await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Logged', 'Hi there', '<p>Hi there</p>')`);
+  const mine = () => lines.filter((line) => line.includes(to));
+  const end = Date.now() + 10_000;
+  while (mine().length === 0) {
+    if (Date.now() > end) throw new Error('Timed out waiting for the email in the log');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.deepEqual(mine(), [`Unobase: email to ${to}: Logged\nHi there`]);
+});
+
+test('a send_email job enqueued by hand: its payload is checked, and the job keeps what is wrong', async () => {
+  await startWorker();
+  const needs = 'A send_email job needs "to", "subject" and "text" strings: enqueue it with ub_email.send()';
+  for (const [payload, error] of [
+    [{ to: 'a@b.c', subject: 's' }, needs],
+    [{ to: 'a@b.c', subject: 's', text: 1 }, needs],
+    [{}, needs],
+    [{ to: 'a@b.c', subject: 's', text: 't', html: 1 }, 'A send_email job\'s "html" must be a string'],
+  ] as const) {
+    const [{ id }] = await db.asSystem(
+      (sql) => sql<{ id: string }[]>`SELECT ub_jobs.enqueue('send_email', ${sql.json(payload)}) AS id`,
+    );
+    assert.equal(await failure(id), error);
+  }
+});
+
+/** The error of the job's first failed attempt, waiting for it. */
+async function failure(id: string): Promise<string> {
+  const end = Date.now() + 10_000;
+  for (;;) {
+    const [job] = await database.owner`SELECT last_error FROM ub_jobs.jobs WHERE id = ${id}`;
+    if (job?.last_error) return job.last_error;
+    if (Date.now() > end) throw new Error('Timed out waiting for a failed attempt');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 test('when the mail server fails, the job fails and is retried', async () => {
   // Nothing listens on this port.
   await startWorker(smtp(1));
@@ -165,7 +206,7 @@ test('when the mail server fails, the job fails and is retried', async () => {
     const [job] = await database.owner`
       SELECT status, attempts, last_error FROM ub_jobs.jobs WHERE payload ->> 'to' = ${to}`;
     if (job && job.attempts >= 1 && job.status === 'pending') {
-      assert.ok(job.last_error, 'the SMTP error is kept');
+      assert.match(job.last_error, /ECONNREFUSED/, 'the SMTP error is kept');
       break;
     }
     if (Date.now() > end) throw new Error('Timed out waiting for a failed attempt');

@@ -3,7 +3,7 @@
  * provider (auth.providers.oidc.*), on a real server and PostgreSQL migrated by Flyway. Needs Docker.
  */
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 
@@ -156,6 +156,48 @@ describe('login providers', () => {
       twoFactor: false,
       providers: [{ id: 'oidc', name: 'Test SSO' }],
     });
+  });
+
+  test('the buttons of every provider that is on, in a fixed order, the OpenID Connect one last, by its name; none', async () => {
+    const buttons = async (settings: Record<string, string>) => {
+      const other = await start({ env: { ...db.env(), ...settings }, handleSignals: false });
+      try {
+        const response = await fetch(`http://localhost:${other.port}/auth/providers`);
+        return ((await response.json()) as { providers: unknown }).providers;
+      } finally {
+        await other.close();
+      }
+    };
+    const app = (name: string) => ({
+      [`auth.providers.${name}.client-id`]: 'id',
+      [`auth.providers.${name}.client-secret`]: 'secret',
+    });
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    assert.deepEqual(
+      await buttons({
+        ...app('oidc'),
+        'auth.providers.oidc.issuer': provider.issuer,
+        'auth.providers.oidc.name': 'Acme SSO',
+        ...app('facebook'),
+        ...app('github'),
+        'auth.providers.apple.client-id': 'com.example.web',
+        'auth.providers.apple.team-id': 'TEAM123',
+        'auth.providers.apple.key-id': 'KEY123',
+        'auth.providers.apple.private-key': privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        ...app('microsoft'),
+        'auth.providers.microsoft.tenant': 'common',
+        ...app('google'),
+      }),
+      [
+        { id: 'google', name: 'Google' },
+        { id: 'microsoft', name: 'Microsoft' },
+        { id: 'apple', name: 'Apple' },
+        { id: 'github', name: 'GitHub' },
+        { id: 'facebook', name: 'Facebook' },
+        { id: 'oidc', name: 'Acme SSO' },
+      ],
+    );
+    assert.deepEqual(await buttons({}), []);
   });
 
   test('a new user: created verified, logged in with the session cookie, back on the frontend', async () => {

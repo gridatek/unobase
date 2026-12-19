@@ -6,6 +6,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
@@ -461,6 +463,50 @@ describe('the login server', () => {
     const other = await browse(authorizeUrl(verifier, { resource: 'https://billing.example.com/api' }), user.token);
     const otherLocation = new URL(other.headers.get('location') ?? `${base}/`);
     assert.equal(otherLocation.searchParams.get('code'), null);
+  });
+
+  test('http:// redirect URIs: to this machine only, in the local environment only, dev mode or not', async () => {
+    const audience = 'https://redirects.example.com/api';
+    const uris = ['http://localhost:10108/', 'http://127.0.0.1:10108/', 'http://shop.example.com/', 'https://shop.example.com/'];
+    for (const [i, uri] of uris.entries()) {
+      await db.owner`SELECT ub_auth.register_client(${`redirects-${i}`}, 'Redirects', ${[uri]}, ${[uri]}, ${audience})`;
+    }
+    const user = await signup();
+    /** The registered addresses the login server sends a code to. */
+    const accepted = async (at: string) => {
+      const list: string[] = [];
+      for (const [i, uri] of uris.entries()) {
+        const url = authorizeUrl('v'.repeat(43), { client_id: `redirects-${i}`, redirect_uri: uri, resource: audience });
+        const response = await browse(url.replace(base, at), user.token);
+        assert.equal(response.status, 302, uri);
+        const location = new URL(response.headers.get('location')!);
+        if (location.searchParams.has('code')) {
+          assert.equal(`${location.origin}/`, uri);
+          list.push(uri);
+        } else {
+          // Refused on the login server's own page: nothing goes to the address.
+          assert.equal(location.origin, LOGIN_APP);
+          assert.equal(location.searchParams.get('error'), 'invalid_request');
+        }
+      }
+      return list;
+    };
+    assert.deepEqual(await accepted(base), ['http://localhost:10108/', 'http://127.0.0.1:10108/', 'https://shop.example.com/']);
+
+    // Debugging another environment in dev mode doesn't loosen OAuth there. A project's own has its seeds folder.
+    const folder = db.copyDb();
+    mkdirSync(join(folder, 'seeds', 'qa-eu'));
+    for (const environment of ['staging', 'production', 'qa-eu']) {
+      const other = await start({
+        env: { ...db.env(), UB_ENV: environment, UB_DEV_MODE: 'true', 'db.location': folder, 'auth.login-server': 'true' },
+        handleSignals: false,
+      });
+      try {
+        assert.deepEqual(await accepted(`http://localhost:${other.port}`), ['https://shop.example.com/'], environment);
+      } finally {
+        await other.close();
+      }
+    }
   });
 
   test('logging out: the login server session ends and the refresh tokens stop working', async () => {
