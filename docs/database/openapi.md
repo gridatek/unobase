@@ -199,7 +199,7 @@ A body sent as another type than the described ones is a 415 `unsupported_type`.
 - **The address is written as the file writes it.** `/custom/./orders` or `/custom/orders#x` get a 400; so does one that two described paths could answer, `/custom/orders/LAST` next to `/custom/orders/{id}`.
 - **The login comes first:** a visitor gets a 401 and learns nothing of the arguments.
 - **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`; an empty one is `?tags=`, as the client sends it, and your route reads `''`.
-- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/custom/orders/export` left out next to a described `/custom/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. (The routes of an `express.Router` are hidden from this.)
+- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/custom/orders/export` left out next to a described `/custom/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. For a route of every method (`app.all`) it is only a warning, as Hono doesn't tell it from a middleware. (The routes of an `express.Router` are hidden from this.)
 - **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
 - **The body's size** isn't limited here: the backend reads a described JSON body whole before your framework's own limit applies. Set a limit in the server in front.
 

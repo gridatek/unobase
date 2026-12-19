@@ -40,7 +40,8 @@ const ID = 'unobase';
 const NOT_AN_OBJECT = 'The request body must be a JSON object of named arguments';
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isJson = (type: string): boolean => /^application\/(json|.+\+json)$/.test(type);
+/** One type only: two `Content-Type` headers are read here as one, joined by a comma, and Node gives the first. */
+const isJson = (type: string): boolean => /^application\/([\w.!#$&^-]+\+)?json$/.test(type);
 
 /** The check of every described operation, or a {@link ProjectSpecError} for a schema that can't be one. */
 export function argumentsCheck(
@@ -177,12 +178,14 @@ function find(operations: readonly Operation[], request: RequestReader): Found |
   if (request.sent !== undefined) {
     // `/a/./b`, `/a/b#c`, `/a\\b`: the framework routes the address sent, which isn't the one read here.
     const sent = request.sent.split('?')[0]!.replace(/^https?:\/\/[^/]+/i, '').split('/');
-    if (sent.length !== parts.length || sent.some((part, i) => decoded(part) !== decoded(parts[i]!))) {
-      throw invalid(`The address must be written as ${request.path}`);
+    // A `#` after the `?` too: it ends the query string here, not for every framework.
+    if (request.sent.includes('#') || sent.length !== parts.length || sent.some((part, i) => decoded(part) !== decoded(parts[i]!))) {
+      throw invalid(`The address must be written as ${request.path}${request.url.search}`);
     }
   }
-  const trimmed = request.path.replace(/\/+$/, '').split('/').map(decoded);
+  const trimmed = request.path.replace(/\/+$/, '').split('/');
   const readings = [
+    match(operations, request.method, trimmed.map(decoded), true),
     match(operations, request.method, trimmed, true),
     match(operations, request.method, parts.map(decoded), false),
     match(operations, request.method, parts, false),

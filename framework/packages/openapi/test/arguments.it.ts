@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -179,6 +180,16 @@ test('the query string: its texts read as the described types', async () => {
   for (const [query, error, message] of cases) {
     assert.deepEqual(await call(`GET /custom/orders${query}`), refused(error, message), query);
   }
+  // After a `#`, which fetch would not send: refused, or not seen by the route either.
+  const body = await new Promise<string>((resolve, reject) => {
+    const options = { port: server.port, path: '/custom/orders?shop=a#&page=x', headers: { Authorization: `Bearer ${token}` } };
+    get(options, async (res) => {
+      let text = '';
+      for await (const chunk of res) text += String(chunk);
+      resolve(text);
+    }).on('error', reject);
+  });
+  assert.doesNotMatch(body, /"page"/);
 });
 
 test('the parts of the path; another described path that matches is its own', async () => {
@@ -189,7 +200,7 @@ test('the parts of the path; another described path that matches is its own', as
     assert.deepEqual(await call(`GET ${path}`), refused('invalid_input', 'id must match format "uuid"'), path);
   }
   // Written otherwise, one framework runs `last`, another `{id}`: neither check is sure to be the route's.
-  for (const path of ['/custom/orders/LAST', '/custom/orders/l%61st', '/custom/orders/last/']) {
+  for (const path of ['/custom/orders/LAST', '/custom/orders/l%61st', '/custom/orders/last/', '/CUSTOM/orders/l%61st']) {
     const [status, body] = await call(`GET ${path}`);
     assert.ok([400, 404].includes(status), `${path}: ${status} ${JSON.stringify(body)}`);
   }
@@ -197,21 +208,29 @@ test('the parts of the path; another described path that matches is its own', as
 
 test('a route not described, whose calls another description would check, stops the startup', async () => {
   const run = async (...paths: string[]) => {
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (line: string) => void lines.push(line);
     const other = await start({
       env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
       handleSignals: false,
       configure: (app) => {
         for (const path of paths) app.get(path, (c) => c.json(path));
+        // Hono doesn't tell a middleware from a route for every method: only a warning.
+        app.use('/custom/orders/stats', async (_c, next) => next());
       },
-    });
+    }).finally(() => (console.log = log));
     await other.close();
+    return lines.filter((line) => line.includes('describe '));
   };
   await assert.rejects(
     run('/custom/orders/:id', '/custom/orders/export'),
     /describe GET \/custom\/orders\/export: its calls would be checked as GET \/custom\/orders\/\{id\}/,
   );
   // Another name for the parameter, a route for every address, one of another length: no doubt on whose call it is.
-  await run('/custom/orders/:order', '/custom/orders/last', '/custom/orders/:id/lines', '*');
+  assert.deepEqual(await run('/custom/orders/:order', '/custom/orders/last', '/custom/orders/:id/lines', '*'), [
+    'Unobase: warning: openapi.yaml: describe GET /custom/orders/stats: its calls would be checked as GET /custom/orders/{id}',
+  ]);
 });
 
 test('a function moved to code refuses an unknown argument of its query string, as SQL does', async () => {

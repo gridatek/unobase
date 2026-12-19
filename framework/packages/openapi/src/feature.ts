@@ -35,8 +35,13 @@ export function openapi(): Feature {
     },
     start({ config, log, projectRoutes }) {
       const project = loadProjectSpec(config.api.spec, fixedSpec());
-      const problems = project ? ambiguousRoutes(project, projectRoutes()) : [];
-      if (problems.length > 0) throw new ProjectSpecError(config.api.spec, problems);
+      if (project) {
+        const problems = ambiguousRoutes(project, projectRoutes().filter((route) => route.method !== 'ALL'));
+        if (problems.length > 0) throw new ProjectSpecError(config.api.spec, problems);
+        // A route for every method, or a middleware: Hono doesn't tell which.
+        const all = ambiguousRoutes(project, projectRoutes().filter((route) => route.method === 'ALL'));
+        for (const warning of new Set(all)) log(`warning: openapi.yaml: ${warning}`);
+      }
       // The project's routes and its spec in step: only warnings.
       if (!config.devMode) return;
       for (const warning of compareRoutes(project, projectRoutes())) {

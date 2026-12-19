@@ -48,10 +48,14 @@ paths:
               properties: { a: { type: array, items: { type: integer } }, text: { type: string } }
               additionalProperties: false
       responses: { '200': { description: ok } }
+  /custom/open/last/{item}:
+    get: { operationId: lastItem, responses: { '200': { description: ok } } }
   /custom/open/{group}/{item}:
     get:
       operationId: item
-      parameters: [{ name: group, in: path, required: true, schema: { type: string, pattern: '^[a-z]+$' } }]
+      parameters:
+        - { name: group, in: path, required: true, schema: { type: string, pattern: '^[a-z]+$' } }
+        - { name: n, in: query, schema: { type: integer } }
       responses: { '200': { description: ok } }
 `;
 
@@ -197,10 +201,22 @@ export function frameworkTests(
     for (const path of ['/custom/open/./b', '/custom/open/B2/b', '/custom/open/x/../b']) {
       assert.doesNotMatch((await sentAsIs(path, { headers: post.headers })).body, /private/, path);
     }
-    assert.match((await sentAsIs('/custom/open/a/b', { headers: post.headers })).body, /private/);
+    assert.match((await sentAsIs('/custom/open/a/b?n=1', { headers: post.headers })).body, /private/);
+    // Another case, or an encoded letter: `last` for one framework, a group for another.
+    for (const path of ['/custom/open/LAST/b', '/custom/open/l%61st/b', '/CUSTOM/open/l%61st/b']) {
+      const answer = await sentAsIs(path, { headers: post.headers });
+      assert.ok([400, 404].includes(answer.status), `${path}: ${answer.status} ${answer.body}`);
+    }
+    // After a `#`, `n` is seen by some frameworks only (Hono: arguments.it.ts of the openapi feature).
+    if (framework !== 'Hono') {
+      assert.equal((await sentAsIs('/custom/open/a/b?a=1#&n=x', { headers: post.headers })).status, 400);
+    }
     // A body the framework would read otherwise than the check: as a form, with another charset, compressed.
     const utf7 = '{"a":[1],"text":"+ACIALAAi-b+ACIAOgAi-c"}';
-    const others: [Record<string, string>, string | Buffer][] = [
+    const others: [Record<string, string | string[]>, string | Buffer][] = [
+      // Two headers: Node gives the framework the first one.
+      [{ 'Content-Type': ['application/x-www-form-urlencoded', 'x+json'] }, '{"text":"x&a=1&role=admin&z="}'],
+      [{ 'Content-Type': ['application/json', 'application/x-www-form-urlencoded'] }, '{"a":[1]}'],
       [{ 'Content-Type': 'application/x-www-form-urlencoded' }, '{"text":"x&a=1&role=admin&z="}'],
       [{ 'Content-Type': 'application/json; charset=utf-7' }, utf7],
       [{ 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }, gzipSync('{"a":[1]}')],
