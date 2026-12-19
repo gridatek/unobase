@@ -1,5 +1,5 @@
--- Who may subscribe to which realtime channel (docs/features/realtime.md, "Channels"). Run by the backend as the user, so RLS
--- applies. The `user` channel (the user's own events) is handled by the backend and always allowed; anything this
+-- Who may subscribe to which realtime channel (docs/features/realtime.md, "Channels"). Run by the backend as the
+-- user. The `user` channel (the user's own events) is handled by the backend and always allowed; anything this
 -- function doesn't accept is refused.
 --   ticket:<id>  a ticket's events (a new message, closed) and its live channel (typing, who is there): the ticket's
 --                customer and the agents, as for the ticket itself.

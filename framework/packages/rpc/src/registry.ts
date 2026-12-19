@@ -1,5 +1,5 @@
 import type { Db } from '@unobase/core';
-import { isPublic, methodsOf, type RpcArg, type RpcFunction } from './function.ts';
+import { methodsOf, publicOf, type RpcArg, type RpcFunction } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
@@ -170,6 +170,9 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
   }
   // The methods it answers (@method in its comment): what it can't answer is said, and left out.
   const { methods, problems } = methodsOf({ comment: row.comment, volatility: row.volatility, args });
+  // Whether visitors may call it (@public).
+  const open = publicOf(row.comment);
+  if (open.problem) problems.push(open.problem);
   for (const problem of problems) console.warn(`Unobase: public.${row.name}: ${problem}`);
   if (methods.length === 0) return { problem: 'none of its @method methods can be answered' };
   return {
@@ -180,7 +183,7 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
       returnType: row.return_type,
       args,
       methods,
-      public: isPublic(row.comment),
+      public: open.public,
     },
   };
 }

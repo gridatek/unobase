@@ -1,6 +1,6 @@
 -- Flyway callback: runs after every migrate (even when nothing was pending), with the owner account.
 -- See docs/database/migrations.md.
---   1. Grants rights on schemas and tables (RLS still filters rows).
+--   1. Grants rights on schemas and tables (the tables' policies, if any, still filter rows).
 --   2. History tables (the framework's and the project's): read-only for the application (startup check), nothing for
 --      request roles.
 --   3. Fails if a table exists in public: public holds only exposed functions.

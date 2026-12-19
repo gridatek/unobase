@@ -21,7 +21,7 @@ Both build an app on PostgreSQL, with users, files, realtime and functions alrea
 
 ## How users' rows are protected
 
-With Supabase's generated API, the browser writes the query, so **the table must defend itself**: a policy for each kind of access, on every table the API exposes. Without one, whoever may reach the table reads all of it. Supabase has made this safer: a table made in its dashboard has row-level security on, and since 2026 a new table is no longer exposed until you grant it (the default for new projects; announced for existing ones).
+With Supabase's generated API, the browser writes the query, so **the table must defend itself**: a policy for each kind of access, on every table the API exposes. Without one, whoever may reach the table reads all of it. Supabase has made this safer: a table made in its dashboard has row-level security on, and it is changing its default so that a new table is no longer exposed until you grant it (announced from May 2026 for new projects, and from October 2026 for existing ones).
 
 With Unobase, the browser can't write a query. It calls a function, and **the function says whose rows it answers**:
 
@@ -46,19 +46,19 @@ You can work this way with Supabase too: its tables in a schema the API doesn't 
 - **Supabase:** Edge Functions, on Deno. They accept npm packages and Node's built-in modules, though Deno's Node compatibility isn't complete.
 - **Unobase:** your backend is a normal Node process. A SQL function can [move to TypeScript](../contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible) behind the same address, without a change in the frontend.
 
-Both use Docker on your machine for local development.
+Both use Docker on your machine for local development; Supabase has an experimental way without it.
 
 ## Authentication
 
 Both have email and password, social login, passwordless login, passkeys (in beta at Supabase), two-factor, and can be the login server of other apps (OAuth 2.1 / OpenID Connect).
 
-- **In Unobase:** [roles per app](../auth/login-server.md#roles-per-app) on a login server, your users in an existing [Keycloak](../auth/external-auth.md), and recovery codes for two-factor, which Supabase doesn't have.
-- **At Supabase, not in Unobase:** SAML single sign-on, codes by SMS.
+- **In Unobase:** [roles per app](../auth/login-server.md#roles-per-app) on a login server, and your users in an existing [Keycloak](../auth/external-auth.md).
+- **At Supabase, not in Unobase:** SAML single sign-on (on its paid plans), codes by SMS.
 - **Organizations** (teams whose members share data) aren't in Unobase: you write the tables yourself.
 
 ## What it costs
 
-- **Supabase hosted:** a free plan, whose projects pause after a week without activity; Pro from $25 a month, with $10 of compute included; restoring to any minute (point-in-time recovery) from $100 a month more per project.
+- **Supabase hosted:** a free plan, whose projects pause after about a week of low activity; Pro from $25 a month, with $10 of compute included; restoring to any minute (point-in-time recovery) from about $100 a month more per project.
 - **Supabase self-hosted:** free, on a server large enough for its services, which you update.
 - **Unobase:** free. You pay a small Node server and a PostgreSQL, hosted or yours. Backups and updates are your database host's, or yours ([deploying](../deploy/README.md)).
 
@@ -93,8 +93,8 @@ Supabase's hosted database can't be used as Unobase's: it already has roles name
 
 ## Sources
 
-- Tables and the API: [tables no longer exposed automatically](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically), [securing your API](https://supabase.com/docs/guides/api/securing-your-api), [database functions](https://supabase.com/docs/guides/database/functions)
+- Tables and the API: [tables no longer exposed automatically](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically), [securing your API](https://supabase.com/docs/guides/api/securing-your-api), [database functions](https://supabase.com/docs/guides/database/functions), [tables made in the dashboard](https://supabase.com/docs/guides/database/tables)
 - Running it yourself: [self-hosting with Docker](https://supabase.com/docs/guides/self-hosting/docker)
-- Edge Functions: [dependencies](https://supabase.com/docs/guides/functions/dependencies), [Deno's Node compatibility](https://docs.deno.com/runtime/reference/node_apis/)
-- Authentication: [overview](https://supabase.com/auth), [passkeys](https://supabase.com/changelog/46458-passkeys-for-supabase-auth-beta), [two-factor](https://supabase.com/docs/guides/auth/auth-mfa/totp), [OAuth server](https://supabase.com/docs/guides/auth/oauth-server)
+- Edge Functions: [dependencies](https://supabase.com/docs/guides/functions/dependencies), [Deno's Node compatibility](https://docs.deno.com/runtime/reference/node_apis/), [local development](https://supabase.com/docs/guides/local-development)
+- Authentication: [overview](https://supabase.com/auth), [passkeys](https://supabase.com/changelog/46458-passkeys-for-supabase-auth-beta), [two-factor](https://supabase.com/docs/guides/auth/auth-mfa/totp), [OAuth server](https://supabase.com/docs/guides/auth/oauth-server), [SAML](https://supabase.com/docs/guides/auth/enterprise-sso/auth-sso-saml), [SMS](https://supabase.com/docs/guides/auth/phone-login)
 - Prices: [pricing](https://supabase.com/pricing), [point-in-time recovery](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), [paused projects](https://supabase.com/docs/guides/platform/free-project-pausing)

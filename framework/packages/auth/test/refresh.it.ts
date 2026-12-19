@@ -65,6 +65,32 @@ test('the log says which functions visitors may call, without a login', async ()
   assert.match(lines.join('\n'), /^Unobase: exposing \d+ function\(s\) at \/rpc: \[.*\]; without a login: \[hello\]$/m);
 });
 
+test('a @public that is not alone on its line: the function stays closed, with a warning', async () => {
+  await db.owner.unsafe(`
+    CREATE FUNCTION public.soon_public() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION public.soon_public() IS E'For visitors.\\n@public soon';
+    CREATE FUNCTION public.indented_public() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION public.indented_public() IS E'For visitors.\\n  @public';
+    CREATE FUNCTION public.about_public() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION public.about_public() IS 'Not @public: a word in a sentence.';`);
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(' '));
+  try {
+    const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
+    for (const name of ['soon_public', 'indented_public', 'about_public']) {
+      assert.equal((await registry.find(name))?.public, false, name);
+    }
+  } finally {
+    console.warn = warn;
+    await db.owner`DROP FUNCTION public.soon_public(), public.indented_public(), public.about_public()`;
+  }
+  assert.deepEqual(warnings.sort(), [
+    'Unobase: public.indented_public: "  @public" is not the hint: write @public alone, at the start of its line; the function still needs a login',
+    'Unobase: public.soon_public: "@public soon" is not the hint: write @public alone, at the start of its line; the function still needs a login',
+  ]);
+});
+
 test('dev mode off (no check interval): the list is read once; refresh() reloads it', async () => {
   const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
   const first = await registry.all();

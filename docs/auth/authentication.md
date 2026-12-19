@@ -62,7 +62,7 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
    SET LOCAL ROLE authenticated;   -- or: anon, if not logged in
    ```
 
-   Needed because the account that **owns** the tables bypasses RLS entirely. `anon` and `authenticated` have limited rights, so RLS always applies.
+   Needed because the account that **owns** the tables bypasses row-level security entirely. `anon` and `authenticated` have limited rights, so the tables' policies always apply.
 
 ### A refused token
 
