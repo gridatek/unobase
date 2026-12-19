@@ -2,7 +2,7 @@
   "name": "@unobase/auth",
   "version": "0.9.1",
   "private": true,
-  "description": "Unobase auth piece: accounts and sessions (Better Auth), external mode, the login server.",
+  "description": "Unobase auth feature: accounts and sessions (Better Auth), external mode, the login server.",
   "license": "MIT",
   "type": "module",
   "engines": {

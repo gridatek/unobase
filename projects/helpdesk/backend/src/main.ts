@@ -1,6 +1,6 @@
 /**
- * The helpdesk backend: Fastify, with the Unobase pieces it uses, plus the project's own routes
- * (docs/get-started/backend.md). Pieces: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<piece>: add or remove one
+ * The helpdesk backend: Fastify, with the Unobase features it uses, plus the project's own routes
+ * (docs/get-started/backend.md). Features: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<feature>: add or remove one
  * here and in package.json. Run: npx nx dev helpdesk-backend (unobase up, then this backend in dev mode)
  */
 import { resolve } from 'node:path';
@@ -25,7 +25,7 @@ const backend = await createBackend({
     'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
-  pieces: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
+  features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 
 // The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
@@ -34,6 +34,6 @@ const backend = await createBackend({
 const app = Fastify();
 await app.register(unobase(backend));
 
-// Job handlers (docs/features/jobs.md), given to the piece above: jobs({ handlers: { kind: async (job) => { … } } }).
+// Job handlers (docs/features/jobs.md), given to the feature above: jobs({ handlers: { kind: async (job) => { … } } }).
 
 await serve(app, backend);

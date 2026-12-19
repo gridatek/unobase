@@ -74,7 +74,7 @@ export function adminConfig(project: Project, name = 'local', env: NodeJS.Proces
         (name === 'local'
           ? '  admin-backend:\n    url: http://localhost:10108\n    port: 10108\n'
           : '  admin-backend:\n    url: https://admin.example.com\n    port: ${PORT:3001}\n') +
-        'Without it, the admin is in the backend (its admin piece), or nowhere (docs/features/admin.md).',
+        'Without it, the admin is in the backend (its admin feature), or nowhere (docs/features/admin.md).',
     );
   }
   variables['backend.url'] = variables['admin-backend.url']!;

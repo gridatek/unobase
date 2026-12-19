@@ -1,6 +1,6 @@
 # @unobase/jobs
 
-Background jobs and schedules of `ub_jobs`, run in SQL or by the project's handlers. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
+Background jobs and schedules of `ub_jobs`, run in SQL or by the project's handlers. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -9,7 +9,7 @@ import { jobs } from '@unobase/jobs';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [
+  features: [
     jobs({
       // The project's code handlers, by job kind; SQL handlers are protected.job_<kind>() functions.
       handlers: {

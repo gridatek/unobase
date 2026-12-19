@@ -1,6 +1,6 @@
 /**
  * @unobase/core's public API (docs/get-started/backend.md, "Versions"): what a builder's backend uses, the names a
- * version promises. The pieces' and the adapters' plumbing (router, cookies, SSE, tokens, migrations…) is
+ * version promises. The features' and the adapters' plumbing (router, cookies, SSE, tokens, migrations…) is
  * @unobase/core/internal: the framework's own packages, released together, no promise between versions.
  */
 import assert from 'node:assert/strict';

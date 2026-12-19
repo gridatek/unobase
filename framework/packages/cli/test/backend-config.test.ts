@@ -143,7 +143,7 @@ test('backend-config --admin: the admin backend\'s config.yaml (option 3, a back
   assert.equal(own.backend.port, '${PORT:3000}');
 });
 
-test('backend-config --admin: without admin-backend, refused: the admin is in the backend (its admin piece), or nowhere', () => {
+test('backend-config --admin: without admin-backend, refused: the admin is in the backend (its admin feature), or nowhere', () => {
   const folder = project('wiki');
   const refused = unobase(folder, ['backend-config', '--admin', '--env', 'production']);
   assert.equal(refused.status, 1);

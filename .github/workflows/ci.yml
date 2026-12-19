@@ -431,7 +431,7 @@ jobs:
           # unobase init makes no folder: it writes in the one it runs in.
           mkdir -p projects/ci-app/unobase
           (cd projects/ci-app/unobase && npx unobase init)
-          # Hono with every piece, as docs/get-started/backend.md shows it; the @unobase packages from the repository's workspaces.
+          # Hono with every feature, as docs/get-started/backend.md shows it; the @unobase packages from the repository's workspaces.
           cp tools/builder-backend.ts projects/ci-app/backend/src/main.ts
           echo '{ "name": "ci-app-backend", "private": true, "type": "module" }' > projects/ci-app/backend/package.json
           # Nx: @unobase/nx (registered in nx.json) makes its unobase/ an Nx project, its targets the commands.
@@ -480,7 +480,7 @@ jobs:
           curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           curl -fsS -X POST $base/rpc/bye_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
 
-      - name: The same backend with only the rpc piece, on the same database
+      - name: The same backend with only the rpc feature, on the same database
         run: |
           set -euo pipefail
           # Its own port: backend.port a ${NAME} of the project's, the first backend's by default; the rest is the
@@ -492,9 +492,9 @@ jobs:
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
-          grep -q 'pieces: rpc' "$RUNNER_TEMP/backend-rpc.log"
-          # The SQL functions, anonymous: no auth piece, so no login (every request is anonymous) and a token is refused;
-          # no storage piece.
+          grep -q 'features: rpc' "$RUNNER_TEMP/backend-rpc.log"
+          # The SQL functions, anonymous: no auth feature, so no login (every request is anonymous) and a token is refused;
+          # no storage feature.
           curl -fsS -X POST http://localhost:$port/rpc/hello_notes -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/auth/login)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/storage/files)" = 404
@@ -570,7 +570,7 @@ jobs:
           mkdir -p my-app/backend/src && cd my-app
           npm init -y > /dev/null
           npm pkg set type=module
-          # The packages of a Hono backend with every piece (docs/get-started/backend.md, "Install"), and their libraries (their
+          # The packages of a Hono backend with every feature (docs/get-started/backend.md, "Install"), and their libraries (their
           # peer dependencies) at the versions we test: the least each package accepts.
           packages="core auth rpc storage realtime jobs email openapi admin hono"
           libraries=$(node -e '

@@ -1,6 +1,6 @@
 # @unobase/email
 
-Sends the emails enqueued by `ub_email.send()` in SQL, as jobs (SMTP, or the log). A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs. Needs the jobs piece.
+Sends the emails enqueued by `ub_email.send()` in SQL, as jobs (SMTP, or the log). A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs. Needs the jobs feature.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -10,7 +10,7 @@ import { jobs } from '@unobase/jobs';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [jobs(), email()],
+  features: [jobs(), email()],
 });
 const app = new Hono();
 app.use(unobase(backend));

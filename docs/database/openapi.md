@@ -27,7 +27,7 @@ The API comes from places that are not route code, so the document comes from th
 - Written by hand. It is the **written specification** planned by rule 1 in [architecture.md](../contributing/architecture.md#the-specification): paths, request and response JSON, status codes and error codes (`{"error": code, "message": message}`).
 - The backend reads it from the framework folder (the npm package has a copy in its `spec/`).
 - **Its error codes**, machine-readable: `ErrorCode` (components.schemas) lists every code the framework's endpoints answer; a project's own endpoints may add theirs. The live channels' protocol (`GET /realtime/socket`, which OpenAPI doesn't describe) is there as JSON Schemas: `LiveClientMessage`, `LiveServerMessage` and `LiveErrorCode`.
-- **Checked against the code:** `framework/packages/openapi/test/contract.test.ts` fails when a piece serves a route the spec doesn't have, sends an error code `ErrorCode` doesn't list (or the list has one nothing sends), or the socket gets a message or a code its schemas don't have.
+- **Checked against the code:** `framework/packages/openapi/test/contract.test.ts` fails when a feature serves a route the spec doesn't have, sends an error code `ErrorCode` doesn't list (or the list has one nothing sends), or the socket gets a message or a code its schemas don't have.
 - **Contract tests:** the Playwright API tests check every response against it, so the spec and the backend can't drift apart without CI failing. How (`projects/demo/e2e/tests/contract.ts`):
   - The test clients (`anonymousClient()`, `signup()` in `helpers.ts`) check each response, so every API test is also a contract test, with no extra code in the tests.
   - The status code must be documented for that path and method, a JSON body must match its schema (objects allow no extra fields), and a response documented without a body must be empty.
@@ -71,7 +71,7 @@ becomes:
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
 - **Results:** a scalar, a row (`RETURNS protected.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
-- **How the backend gets the files:** the openapi piece reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
+- **How the backend gets the files:** the openapi feature reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403), `FunctionNotFound` (404), `FunctionConflict` (409) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema

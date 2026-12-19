@@ -2,7 +2,7 @@
   "name": "@unobase/rpc",
   "version": "0.9.1",
   "private": true,
-  "description": "Unobase rpc piece: POST /rpc/<name> calls the exposed SQL functions as the user.",
+  "description": "Unobase rpc feature: POST /rpc/<name> calls the exposed SQL functions as the user.",
   "license": "MIT",
   "type": "module",
   "engines": {

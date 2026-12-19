@@ -1,5 +1,5 @@
 /**
- * The HTTP contract, as 1.0 will promise it (spec/openapi.yaml): every route the framework's pieces serve is a path of
+ * The HTTP contract, as 1.0 will promise it (spec/openapi.yaml): every route the framework's features serve is a path of
  * the spec, every error code they send is in its list (ErrorCode), and the live channels' protocol (WebSocket) is
  * written down too: the messages each side sends, and its error codes (LiveErrorCode). Read from the sources, so a new
  * route, code or message without its line in the spec fails here.
@@ -54,7 +54,7 @@ const LIVE = SOURCES.find((s) => s.file.endsWith(LIVE_FILE))!.text;
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
 
-test('every route the pieces serve is a path of the spec', () => {
+test('every route the features serve is a path of the spec', () => {
   const routes = SOURCES.flatMap(({ text }) => all(text, /\.(?:get|post|put|patch|delete)\(\s*['`](\/[^'`]+)['`]/g))
     // The admin page (its files, open to all), not the API.
     .filter((route) => route !== '/admin' && route !== '/admin/*')
@@ -76,7 +76,7 @@ test("a rate-limited route (limit(c, …), auth.rate-limit.*) lists its 429 too_
   assert.deepEqual(sorted(missing), []);
 });
 
-test("the HTTP error codes: what the pieces send is ErrorCode's list, no more, no less", () => {
+test("the HTTP error codes: what the features send is ErrorCode's list, no more, no less", () => {
   // live.ts's codes are the socket's (LiveErrorCode, below).
   const http = SOURCES.filter(({ file }) => !file.endsWith(LIVE_FILE));
   const sent = http.flatMap(({ file, text }) => [
@@ -85,7 +85,7 @@ test("the HTTP error codes: what the pieces send is ErrorCode's list, no more, n
     ...all(text, /\bjson\(\s*\d+,\s*'([a-z_]+)'/g),
     ...all(text, /\berrorBody\(\s*\w+,\s*\d+,\s*'([a-z_]+)'/g),
     ...all(text, /\berror:\s*'([a-z_]+)'/g),
-    // The rpc piece's argument problems, and core's codes of a framework's own client errors (CLIENT_CODES).
+    // The rpc feature's argument problems, and core's codes of a framework's own client errors (CLIENT_CODES).
     ...all(text, /\bcode:\s*'([a-z_]+)'/g),
     ...(file.endsWith(join('core', 'src', 'errors.ts')) ? all(text, /^\s+\d{3}: '([a-z_]+)'/gm) : []),
     ...(file.endsWith(join('core', 'src', 'errors.ts')) ? all(text, /\?\? '([a-z_]+)'/g) : []),
@@ -127,7 +127,7 @@ test("every JSON property of the spec is camelCase (a standard's form fields, su
   assert.deepEqual(found, []);
 });
 
-test("OpenAPI 3.2, so QUERY is an operation: /rpc/{function} describes every method the rpc piece answers", async () => {
+test("OpenAPI 3.2, so QUERY is an operation: /rpc/{function} describes every method the rpc feature answers", async () => {
   const { RPC_METHODS } = await import('../../rpc/src/function.ts');
   const document = spec as unknown as { openapi: string; paths: Record<string, Record<string, unknown>> };
   assert.equal(document.openapi, '3.2.0');

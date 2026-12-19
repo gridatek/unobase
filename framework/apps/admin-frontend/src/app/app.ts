@@ -11,7 +11,7 @@ type Access = 'checking' | 'admin' | 'login' | 'forbidden' | 'unreachable';
 
 /**
  * The framework's admin app (docs/features/admin.md): the state of one project's database, through the admin backend (or the
- * project's backend with the admin piece), for a user with the admin role.
+ * project's backend with the admin feature), for a user with the admin role.
  */
 @Component({
   selector: 'app-root',

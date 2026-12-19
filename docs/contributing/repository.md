@@ -11,10 +11,10 @@ A framework to **build apps faster** and **share code between projects**: one ba
 ```text
 framework/
   ├── packages/                  The libraries, each an npm package (we update them through new versions)
-  │   ├── core/                  The backend library: @unobase/core (settings, database, createBackend() with the pieces),
+  │   ├── core/                  The backend library: @unobase/core (settings, database, createBackend() with the features),
   │   │                          and the framework's SQL (sql/: auth, storage, realtime, jobs, email), applied first
   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
-  │   │                          The backend's pieces, each a package: @unobase/auth, … (openapi/spec: the OpenAPI
+  │   │                          The backend's features, each a package: @unobase/auth, … (openapi/spec: the OpenAPI
   │   │                          document of the framework's endpoints)
   │   ├── hono/ express/ fastify/
   │   │                          The adapters: the backend in the project's framework, @unobase/hono, …
@@ -24,14 +24,14 @@ framework/
   │   └── testing/               The framework's test helpers (@unobase/testing, never published)
   └── apps/                      The working apps the framework provides, optional for each project
       ├── admin-frontend/        The admin app (docs/features/admin.md)
-      └── admin-backend/         Its own backend: the admin piece on a project's database (Hono)
+      └── admin-backend/         Its own backend: the admin feature on a project's database (Hono)
 projects/demo/                   Example project built with Unobase (a folder; each part is an Nx project)
   ├── unobase/                    Unobase's folder (like Supabase's supabase/), one Nx project:
   │   ├── db/                    the project's SQL: migrations (with their policies), functions, seeds
   │   ├── keycloak/              the demo's Keycloak realm (unobase compose --profile keycloak)
   │   ├── unobase.yaml           the app's settings, every environment's
   │   └── unobase-local.yaml     what differs on this machine (ports, local accounts)
-  ├── backend/                   The backend app (Hono), with @unobase/core and the pieces, its own OpenAPI spec
+  ├── backend/                   The backend app (Hono), with @unobase/core and the features, its own OpenAPI spec
   │                              (openapi.yaml: its custom endpoints) and config.yaml (written by backend-config)
   ├── frontend/                  Angular app
   └── e2e/                       Playwright API, client + browser tests

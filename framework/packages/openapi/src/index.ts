@@ -1,5 +1,5 @@
 /** @unobase/openapi: `/openapi.json`, `/docs` and the TypeScript types of the API (docs/database/openapi.md). */
-export { openapi } from './piece.ts';
+export { openapi } from './feature.ts';
 export {
   compareRoutes,
   loadProjectSpec,

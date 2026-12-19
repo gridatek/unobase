@@ -1,20 +1,20 @@
-import type { Piece } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 
 import { FunctionRegistry } from './registry.ts';
 import { rpcRoutes } from './routes.ts';
 
 declare module '@unobase/core' {
   interface Backend {
-    /** The exposed SQL functions (the rpc piece). */
+    /** The exposed SQL functions (the rpc feature). */
     functions?: FunctionRegistry;
   }
 }
 
 /**
- * The rpc piece (docs/contributing/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
+ * The rpc feature (docs/contributing/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
  * `public.<name>` as the user. Open without a session: the function decides who may call it.
  */
-export function rpc(): Piece {
+export function rpc(): Feature {
   return {
     name: 'rpc',
     isOpen: (path) => path === '/rpc' || path.startsWith('/rpc/'),

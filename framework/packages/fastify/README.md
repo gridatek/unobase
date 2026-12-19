@@ -10,7 +10,7 @@ import { rpc } from '@unobase/rpc';
 import Fastify from 'fastify';
 
 const backend = await createBackend({
-  pieces: [auth(), rpc()],
+  features: [auth(), rpc()],
 });
 const app = Fastify();
 await app.register(unobase(backend)); // first: an onRequest hook, before Fastify reads the body

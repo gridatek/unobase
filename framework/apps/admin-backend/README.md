@@ -1,6 +1,6 @@
 # @unobase/admin-backend
 
-The admin of a [Unobase](https://github.com/gridatek/unobase) project: the state the framework keeps in its database (users and their roles, background jobs, emails, schedules, files), at a glance, with the actions to fix what isn't fine. The admin backend, in Hono, with the auth and admin pieces, and the admin frontend at `/admin/`. The framework's app, the same for every project: run it, don't copy it.
+The admin of a [Unobase](https://github.com/gridatek/unobase) project: the state the framework keeps in its database (users and their roles, background jobs, emails, schedules, files), at a glance, with the actions to fix what isn't fine. The admin backend, in Hono, with the auth and admin features, and the admin frontend at `/admin/`. The framework's app, the same for every project: run it, don't copy it.
 
 In a project with its `unobase/` folder (`npx unobase init`), with its database up:
 

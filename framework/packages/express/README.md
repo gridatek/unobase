@@ -10,7 +10,7 @@ import { rpc } from '@unobase/rpc';
 import express from 'express';
 
 const backend = await createBackend({
-  pieces: [auth(), rpc()],
+  features: [auth(), rpc()],
 });
 const app = express();
 app.use(unobase(backend)); // first: before express.json(), the framework's routes read their own bodies

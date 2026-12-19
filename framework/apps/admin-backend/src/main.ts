@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * The admin backend (docs/features/admin.md): the auth and admin pieces on a project's database, apart from the project's
- * backend, in Hono; it serves the admin frontend at /admin/ (the admin piece's). The framework's app, the same for every
+ * The admin backend (docs/features/admin.md): the auth and admin features on a project's database, apart from the project's
+ * backend, in Hono; it serves the admin frontend at /admin/ (the admin feature's). The framework's app, the same for every
  * project: run it, don't copy it. A normal backend of the framework, in any mode: the admin API for
  * the project's users with the admin role, and in dev mode for this machine without logging in.
  *
@@ -29,11 +29,11 @@ if (!file) {
 
 const backend = await createBackend({
   config: file,
-  pieces: [auth(), admin()],
+  features: [auth(), admin()],
 });
 
 const app = new Hono();
-// Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin piece.
+// Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin feature.
 app.get('/', (c) => c.redirect('/admin/'));
 app.use(unobase(backend));
 

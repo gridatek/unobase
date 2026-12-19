@@ -46,7 +46,7 @@ export function frameworkTests(
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     const backend = await createBackend({
       settings: { ...db.env(), 'backend.port': '0', 'storage.local.path': storageDir, 'cors-origins': ORIGIN },
-      pieces: [auth(), rpc(), storage(), realtime()],
+      features: [auth(), rpc(), storage(), realtime()],
       handleSignals: false,
     });
     try {
@@ -103,7 +103,7 @@ export function frameworkTests(
     assert.deepEqual((await json(echo)).body, { a: [1, 2] });
   });
 
-  test(`${framework}: a project route replaces an SQL function; other functions are the rpc piece's`, async () => {
+  test(`${framework}: a project route replaces an SQL function; other functions are the rpc feature's`, async () => {
     const hello = await call('/rpc/hello', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -1,7 +1,7 @@
 /**
  * @unobase/express: a Unobase backend in an Express app (docs/get-started/backend.md, "Frameworks").
  *
- *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
+ *   const backend = await createBackend({ defaults, features: [auth(), rpc()] });
  *   const app = express();
  *   app.use(unobase(backend));
  *   app.get('/custom/hello', (req, res) => { res.json({ hello: requireUser(req).email }); });
@@ -55,7 +55,7 @@ export interface NestExpressApp {
 
 /**
  * Serves the app on `backend.port`, after the project's routes: unknown paths and errors answer the framework's JSON
- * (`{error, message}`), then the pieces start (WebSockets on the server, workers). An Express app, or a NestJS app on
+ * (`{error, message}`), then the features start (WebSockets on the server, workers). An Express app, or a NestJS app on
  * Express: its errors go through {@link errorFilter}.
  */
 export async function serve(app: Express | NestExpressApp, backend: Unobase): Promise<RunningBackend> {
@@ -86,7 +86,7 @@ function isNest(app: Express | NestExpressApp): app is NestExpressApp {
   return typeof (app as Partial<NestExpressApp>).getHttpAdapter === 'function';
 }
 
-/** A NestJS app: its routes are registered (`init`) before the pieces start, so the backend knows them. */
+/** A NestJS app: its routes are registered (`init`) before the features start, so the backend knows them. */
 async function serveNest(app: NestExpressApp, backend: Unobase): Promise<RunningBackend> {
   app.useGlobalFilters(errorFilter(backend) as never);
   await app.init();

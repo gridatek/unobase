@@ -10,7 +10,7 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [auth(), rpc()],
+  features: [auth(), rpc()],
 });
 const app = new Hono();
 app.use(unobase(backend)); // first

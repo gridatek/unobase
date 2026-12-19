@@ -291,7 +291,7 @@ export function devModeWarning(config: Pick<UnobaseConfig, 'devMode' | 'environm
  * @param settings by key, with `UB_ENV` and `UB_DEV_MODE` (the environment's, the only variables read). An empty
  *   value counts as unset.
  * @param defaults used when `settings` doesn't have a key.
- * @param options.auth the backend has the auth piece (default true): without it, auth.secret is optional.
+ * @param options.auth the backend has the auth feature (default true): without it, auth.secret is optional.
  */
 export function loadConfig(
   settings: Env,
@@ -429,7 +429,7 @@ export function loadConfig(
     problems.push(`auth.mode must be one of ${AUTH_MODES.join(', ')}, got: ${authMode}`);
   }
   const external = authMode === 'external';
-  // Default mode's settings, required when the backend has the auth piece; else switches, off when not written.
+  // Default mode's settings, required when the backend has the auth feature; else switches, off when not written.
   const accounts = !external && options.auth !== false;
   const authBool = (name: string) => (accounts ? bool(name) : flag(name));
 

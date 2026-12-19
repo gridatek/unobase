@@ -1,6 +1,6 @@
 # @unobase/cli
 
-The `unobase` command: a [Unobase](https://github.com/gridatek/unobase) project's `unobase/` folder (its settings and its SQL), its database and services, its migrations. Your backend and frontend are yours, in your stack: the backend uses `@unobase/core` and the pieces it needs ([docs/get-started/backend.md](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md)).
+The `unobase` command: a [Unobase](https://github.com/gridatek/unobase) project's `unobase/` folder (its settings and its SQL), its database and services, its migrations. Your backend and frontend are yours, in your stack: the backend uses `@unobase/core` and the features it needs ([docs/get-started/backend.md](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md)).
 
 ```bash
 npm install -D @unobase/cli        # in your repository

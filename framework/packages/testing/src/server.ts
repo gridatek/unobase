@@ -1,6 +1,6 @@
 /**
- * The backend for the integration tests: every piece (or the ones given), served in a Hono app by `@unobase/hono`, as
- * a project's backend is (docs/get-started/backend.md); its parts typed as present (each piece adds them to `Backend`, optional).
+ * The backend for the integration tests: every feature (or the ones given), served in a Hono app by `@unobase/hono`, as
+ * a project's backend is (docs/get-started/backend.md); its parts typed as present (each feature adds them to `Backend`, optional).
  */
 import { Hono } from 'hono';
 
@@ -13,10 +13,10 @@ import { openapi } from '@unobase/openapi';
 import { type LiveHub, realtime, type RealtimeHub } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { type FileStore, storage } from '@unobase/storage';
-import { type BackendOptions, createBackend, type Piece, type RunningBackend } from '@unobase/core';
+import { type BackendOptions, createBackend, type Feature, type RunningBackend } from '@unobase/core';
 
-/** Every piece, in their order. */
-export function allPieces(): Piece[] {
+/** Every feature, in their order. */
+export function allFeatures(): Feature[] {
   return [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()];
 }
 
@@ -33,11 +33,11 @@ export interface StartOptions extends BackendOptions {
   configure?: (app: Hono, backend: RunningServer) => void | Promise<void>;
 }
 
-/** Starts the backend with every piece (or `pieces`), in a Hono app. */
+/** Starts the backend with every feature (or `features`), in a Hono app. */
 export async function start(options: StartOptions = {}): Promise<RunningServer> {
   const { configure, ...rest } = options;
   // No file: the settings in code, `env` (the test database's, with each test's).
-  const backend = await createBackend({ pieces: allPieces(), ...rest, settings: rest.settings ?? rest.env ?? {} });
+  const backend = await createBackend({ features: allFeatures(), ...rest, settings: rest.settings ?? rest.env ?? {} });
   try {
     const app = new Hono();
     app.use(unobase(backend));

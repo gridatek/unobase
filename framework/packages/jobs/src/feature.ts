@@ -1,16 +1,16 @@
-import type { Backend, Piece } from '@unobase/core';
+import type { Backend, Feature } from '@unobase/core';
 
 import { checkKind, type Job, JobWorker } from './worker.ts';
 
 declare module '@unobase/core' {
   interface Backend {
-    /** Background jobs run by this instance (the jobs piece). The project's handlers: `jobs({ handlers })`. */
+    /** Background jobs run by this instance (the jobs feature). The project's handlers: `jobs({ handlers })`. */
     jobs?: JobWorker;
   }
 }
 
 /**
- * A code handler given to `jobs({ handlers })`: the job, and the backend, for another piece's part (`backend.store`,
+ * A code handler given to `jobs({ handlers })`: the job, and the backend, for another feature's part (`backend.store`,
  * `backend.realtime`…) without a closure on the variable being declared.
  */
 export type BackendJobHandler = (job: Job, backend: Backend) => Promise<void> | void;
@@ -23,8 +23,8 @@ export interface JobsOptions {
   handlers?: Readonly<Record<string, BackendJobHandler>>;
 }
 
-/** The jobs piece (docs/features/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
-export function jobs(options: JobsOptions = {}): Piece {
+/** The jobs feature (docs/features/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
+export function jobs(options: JobsOptions = {}): Feature {
   const handlers = Object.entries(options.handlers ?? {});
   // Refused here, where the backend's code lists them, before anything starts.
   for (const [kind] of handlers) checkKind(kind);

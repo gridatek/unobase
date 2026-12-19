@@ -167,7 +167,7 @@ export function createDb(config: UnobaseConfig['db']): Db {
 
 /**
  * A pool with postgres.js' own types (Date, bigint as text), for a library that expects them: Better Auth (the auth
- * piece). Its own connections, up to db.pool-size, opened when used.
+ * feature). Its own connections, up to db.pool-size, opened when used.
  */
 export function createDriverPool(config: UnobaseConfig['db']): DriverSql {
   return postgres({ ...connection(config), connection: { application_name: 'unobase-auth' } });

@@ -24,7 +24,7 @@
 --   @schema {…}       on a json/jsonb column (of a table or a composite type): the JSON Schema of its values. On a
 --                     function: of its json/jsonb result.
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
---   @method get, …    on a function: the methods it answers (the rpc piece reads it; $1 gives them).
+--   @method get, …    on a function: the methods it answers (the rpc feature reads it; $1 gives them).
 -- A @schema that isn't JSON becomes {} with a description saying so.
 WITH RECURSIVE
   fn AS (

@@ -1,14 +1,14 @@
 /**
  * A builder's backend, as docs/get-started/backend.md shows it, for CI (the new-project and standalone-project jobs): Hono, with
- * the pieces named on the command line (every one by default), and a route of its own. CI copies it to
+ * the features named on the command line (every one by default), and a route of its own. CI copies it to
  * <project>/backend/src/main.ts, next to the project's unobase/, and runs it there, after npx unobase backend-config
  * (in unobase/) writes its config.yaml:
  *
- *   node src/main.ts [piece,piece…]
+ *   node src/main.ts [feature,feature…]
  */
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { createBackend, type Piece } from '@unobase/core';
+import { createBackend, type Feature } from '@unobase/core';
 import { email } from '@unobase/email';
 import { requireUser, serve, unobase } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
@@ -18,11 +18,11 @@ import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
 import { Hono } from 'hono';
 
-const PIECES: Record<string, () => Piece> = { auth, rpc, storage, realtime, jobs, email, openapi, admin };
-const names = process.argv[2]?.split(',') ?? Object.keys(PIECES);
+const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, jobs, email, openapi, admin };
+const names = process.argv[2]?.split(',') ?? Object.keys(FEATURES);
 
 const backend = await createBackend({
-  pieces: names.map((name) => PIECES[name]!()),
+  features: names.map((name) => FEATURES[name]!()),
 });
 const app = new Hono();
 app.use(unobase(backend));

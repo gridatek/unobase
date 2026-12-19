@@ -82,7 +82,7 @@ npx unobase migrate</pre>
           <span class="text-primary font-mono text-[13px] font-medium">03</span>
           <h3 class="m-0 text-lg font-semibold">Call it</h3>
           <p class="text-muted-foreground m-0 text-[15px]">
-            Your backend mounts the pieces it needs; your frontend calls them with the typed client.
+            Your backend mounts the features it needs; your frontend calls them with the typed client.
           </p>
           <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
 app.use(unobase(backend))
@@ -139,7 +139,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
         <app-code-panel title="backend/src/main.ts">
           <pre><span class="kw">const</span> backend = <span class="kw">await</span> createBackend(&#123;
   config: <span class="str">'../unobase/unobase.yaml'</span>,
-  pieces: [auth(), rpc(), storage(), jobs()],
+  features: [auth(), rpc(), storage(), jobs()],
 &#125;);
 <span class="kw">const</span> app = <span class="kw">new</span> Hono();
 app.use(unobase(backend));      <span class="cm">// /auth, /rpc, the user</span>

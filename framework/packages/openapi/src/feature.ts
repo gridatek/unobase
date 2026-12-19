@@ -1,14 +1,14 @@
-import type { Piece } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 import '@unobase/rpc';
 
 import { compareRoutes, loadProjectSpec } from './project.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
- * The openapi piece (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/openapi.json` and
- * `/docs`, with the SQL functions of the rpc piece.
+ * The openapi feature (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/openapi.json` and
+ * `/docs`, with the SQL functions of the rpc feature.
  */
-export function openapi(): Piece {
+export function openapi(): Feature {
   return {
     name: 'openapi',
     needs: ['rpc'],

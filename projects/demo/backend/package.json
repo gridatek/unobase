@@ -2,7 +2,7 @@
   "name": "demo-backend",
   "version": "0.0.0",
   "private": true,
-  "description": "The demo backend on Node: Hono with every Unobase piece, plus the project's own routes.",
+  "description": "The demo backend on Node: Hono with every Unobase feature, plus the project's own routes.",
   "license": "MIT",
   "type": "module",
   "engines": {

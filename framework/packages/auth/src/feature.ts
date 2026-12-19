@@ -1,4 +1,4 @@
-import { ApiError, type Backend, type Piece } from '@unobase/core';
+import { ApiError, type Backend, type Feature } from '@unobase/core';
 import { openCors, readToken, requireUser } from '@unobase/core/internal';
 
 import { clientAddress } from './address.ts';
@@ -9,9 +9,9 @@ import { AuthService } from './service.ts';
 
 declare module '@unobase/core' {
   interface Backend {
-    /** Default mode's accounts and sessions (the auth piece); null in external mode. */
+    /** Default mode's accounts and sessions (the auth feature); null in external mode. */
     auth?: AuthService | null;
-    /** External mode (docs/auth/external-auth.md, the auth piece): the login server's tokens. Null in default mode. */
+    /** External mode (docs/auth/external-auth.md, the auth feature): the login server's tokens. Null in default mode. */
     external?: ExternalAuth | null;
   }
 }
@@ -82,10 +82,10 @@ export function isAuthOpenPath(path: string): boolean {
 }
 
 /**
- * The auth piece (docs/auth/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
+ * The auth feature (docs/auth/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
  * mode), and this app as a login server. It gives `backend.sessions`, which every request reads.
  */
-export function auth(): Piece {
+export function auth(): Feature {
   return {
     name: 'auth',
     isOpen: isAuthOpenPath,
@@ -148,7 +148,7 @@ export function auth(): Piece {
       });
     },
 
-    routes: authPieceRoutes,
+    routes: authFeatureRoutes,
 
     async start({ auth, external, config, log }) {
       // External mode (docs/auth/external-auth.md): no start without the login server's keys.
@@ -170,7 +170,7 @@ export function auth(): Piece {
   };
 }
 
-function authPieceRoutes(backend: Backend): void {
+function authFeatureRoutes(backend: Backend): void {
   const { app, config, external } = backend;
   const auth = backend.auth ?? null;
   if (external) {

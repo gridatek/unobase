@@ -1,5 +1,5 @@
 /**
- * The demo backend on Node: Hono with every Unobase piece (auth, rpc, storage, realtime, jobs, email, openapi,
+ * The demo backend on Node: Hono with every Unobase feature (auth, rpc, storage, realtime, jobs, email, openapi,
  * admin) through @unobase/hono, plus the project's own routes. See docs/get-started/backend.md.
  *
  * Run: nx run demo-backend:serve (after unobase up)
@@ -29,7 +29,7 @@ const backend = await createBackend({
     'openapi.file': resolve(import.meta.dirname, '../openapi.yaml'),
   },
 
-  pieces: [
+  features: [
     auth(),
     rpc(),
     storage(),
