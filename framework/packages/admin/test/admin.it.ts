@@ -139,7 +139,7 @@ test('dev mode, through a proxy on this machine: a login, as from anywhere else'
   }
 });
 
-test('dev mode, without logging in: from this machine by its loopback addresses, not by its network address', async () => {
+test('dev mode, without logging in: from this machine by its loopback addresses, not by its network address', async (t) => {
   const path = '/admin/api/schedules';
   for (const host of ['127.0.0.1', '[::1]']) {
     assert.equal((await checkedFetch(`http://${host}:${dev.port}${path}`)).status, 200, host);
@@ -148,7 +148,12 @@ test('dev mode, without logging in: from this machine by its loopback addresses,
   const network = Object.values(networkInterfaces())
     .flatMap((addresses) => addresses ?? [])
     .find((address) => address.family === 'IPv4' && !address.internal);
-  assert.ok(network, 'this machine has a network address');
+  if (!network) {
+    // Offline. Not in CI: the check must not disappear there.
+    assert.ok(!process.env.CI, 'no network address in CI');
+    t.skip('this machine has no network address');
+    return;
+  }
   assert.equal((await checkedFetch(`http://${network.address}:${dev.port}${path}`)).status, 401);
 });
 
