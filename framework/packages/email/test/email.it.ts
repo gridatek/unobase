@@ -51,7 +51,7 @@ const smtp = (port: number): UnobaseConfig['email'] => ({
 });
 
 /** A worker that sends emails, like the backend's (server.ts). */
-async function startWorker(email = smtp(mailpit.getMappedPort(1025)), log?: (line: string) => void): Promise<JobWorker> {
+async function startWorker(email = smtp(mailpit.getMappedPort(1025)), log?: (line: string) => unknown): Promise<JobWorker> {
   const worker = new JobWorker(db, { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
   worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email, log)));
   workers.push(worker);
@@ -157,16 +157,16 @@ test('invalid addresses, subjects and bodies are refused', async () => {
 
 test('without an SMTP server, emails are written to the log', async () => {
   const lines: string[] = [];
-  const written = new Promise<void>((resolve) => {
-    void startWorker({ from: FROM, smtp: { ...smtp(1).smtp, host: '' } }, (line) => {
-      lines.push(line);
-      if (line.includes('Logged')) resolve();
-    });
-  });
+  await startWorker({ from: FROM, smtp: { ...smtp(1).smtp, host: '' } }, (line) => lines.push(line));
   const to = address();
   await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Logged', 'Hi there', '<p>Hi there</p>')`);
-  await written;
-  assert.deepEqual(lines.filter((line) => line.includes(to)), [`Unobase: email to ${to}: Logged\nHi there`]);
+  const mine = () => lines.filter((line) => line.includes(to));
+  const end = Date.now() + 10_000;
+  while (mine().length === 0) {
+    if (Date.now() > end) throw new Error('Timed out waiting for the email in the log');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.deepEqual(mine(), [`Unobase: email to ${to}: Logged\nHi there`]);
 });
 
 test('a send_email job enqueued by hand: its payload is checked, and the job keeps what is wrong', async () => {

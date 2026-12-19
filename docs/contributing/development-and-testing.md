@@ -91,11 +91,11 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 ## Test levels
 
-**What goes through the database or HTTP is tested for real,** in an integration test (`*.it.ts`) or an E2E test, with no unit test of the same thing next to it: a fake hides mistakes. A unit test (`*.test.ts`, no Docker) is for what only reads or writes files or text.
+**What goes through the database or HTTP is tested for real,** in an integration test (`*.it.ts`) or an E2E test, with no unit test of the same thing next to it: a fake hides mistakes. A unit test (`*.test.ts`, no Docker) is for what only handles files, text or values.
 
 | Level | What it tests | Runs against |
 |---|---|---|
-| **Unit** | Files and text: the settings, what `unobase init` writes, the generated types, the repository's own rules | Nothing |
+| **Unit** | Files, text and values: the settings, what `unobase init` writes, the generated types, the repository's own rules | Nothing |
 | **Database** | SQL functions and RLS policies (e.g. "user A cannot read user B's projects") | PostgreSQL |
 | **API** | Real HTTP calls to `backend` (signup, login, `/rpc/...`, storage) | `backend` + PostgreSQL |
 | **E2E** | A real browser clicking through the real app | `frontend` + `backend` + PostgreSQL |
