@@ -2,6 +2,8 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
+// its row, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 

@@ -2,6 +2,8 @@
 // and the backend's spec (openapi.yaml), docs/database/types.md. Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
+// its row, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
@@ -14,12 +16,30 @@ export interface ProfileView {
   updatedAt: Temporal.Instant | null;
 }
 
+/** A row of protected.profile_view, as SQL gives it. */
+export interface ProfileViewRow {
+  user_id: string | null;
+  /** The profile picture: a public file. Null: none. */
+  avatar_file_id: string | null;
+  /** The picture's path in the storage: shown with client.storage.publicUrl(path). Null: none. */
+  avatar_path: string | null;
+  updated_at: Temporal.Instant | null;
+}
+
 /** A user's profile. */
 export interface Profile {
   userId: string;
   /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
   avatarFileId: string | null;
   updatedAt: Temporal.Instant;
+}
+
+/** A row of protected.profiles, as SQL gives it. */
+export interface ProfileRow {
+  user_id: string;
+  /** The profile picture: a public file, shown with client.storage.publicUrl(id). Null: none. */
+  avatar_file_id: string | null;
+  updated_at: Temporal.Instant;
 }
 
 /** A project, owned by one user. */
@@ -30,6 +50,18 @@ export interface Project {
   /** From 1 to 200 characters. */
   name: string;
   createdAt: Temporal.Instant;
+  /** Filled in the background shortly after the project is created (a job). Null until then. */
+  summary: string | null;
+}
+
+/** A row of protected.projects, as SQL gives it. */
+export interface ProjectRow {
+  id: string;
+  /** The user who created the project. */
+  owner_id: string;
+  /** From 1 to 200 characters. */
+  name: string;
+  created_at: Temporal.Instant;
   /** Filled in the background shortly after the project is created (a job). Null until then. */
   summary: string | null;
 }

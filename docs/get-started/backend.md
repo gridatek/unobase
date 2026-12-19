@@ -138,15 +138,16 @@ await serve(app, backend);
 
 ### Typed queries: `types`
 
-Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
+Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase types` writes the TypeScript types of their rows, in the file the frontend uses too ([types.md](../database/types.md)):
 
 ```ts
-import type { Project } from '../../shared/types.ts';
+import type { ProjectRow } from '../../shared/types.ts';
 
-const [project] = await db.asUser(user.id, (sql) => sql<Pick<Project, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+const [project] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
 ```
 
-- **Every table, view, composite type and enum**, named in the singular, as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
+- **Every table, view, composite type and enum**, named in the singular, as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`.
+- **`ProjectRow`, not `Project`:** a row keeps SQL's names (`created_at`); `Project` is the JSON the API answers (`createdAt`).
 - **Kept up to date:** run it again after `unobase migrate`; `unobase types --check` fails when a file is out of date (CI). With Nx: `<project>-unobase:types` and `types-check`.
 
 ## Technology

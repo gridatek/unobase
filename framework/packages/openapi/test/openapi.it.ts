@@ -15,6 +15,8 @@ import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { CODE_KEYS } from '@unobase/core/settings';
+import { loadConfig } from '../../core/src/config.ts';
+import { createDb } from '../../core/src/db.ts';
 import { jsonName } from '../../rpc/src/function.ts';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
@@ -88,6 +90,10 @@ before(async () => {
     RETURNS TABLE (row_id integer, nested_one protected.spec_names) LANGUAGE sql
     AS $$ SELECT some_arg, ROW(now(), 2, 3, 4, 5, 6, '{"keep_me": 1}')::protected.spec_names $$`);
   await db.owner`COMMENT ON FUNCTION public.spec_names(integer, integer) IS E'Names.\\n@not-null row_id'`;
+  // A table with columns of that type: its JSON and its row differ (unobase types).
+  await db.owner.unsafe(
+    `CREATE TABLE protected.spec_holders (main_name protected.spec_names, all_names protected.spec_names[], "keptAsIs" integer)`,
+  );
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
 });
@@ -491,6 +497,17 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     assert.match(source, /export interface Project \{\n  id: string;/);
     // As core's pool and the client give them (docs/database/types.md): a timestamptz is a Temporal.Instant.
     assert.match(source, /export interface Project \{[^}]*\n  createdAt: Temporal\.Instant;/);
+    // Its row, for the backend's own queries: the columns by their SQL names.
+    assert.match(source, /export interface ProjectRow \{[^}]*\n  owner_id: string;[^}]*\n  created_at: Temporal\.Instant;/);
+    // A composite column is JSON in the API, PostgreSQL's text in a row (as core's pool gives it: the next test).
+    assert.match(
+      source,
+      /export interface SpecHolder \{\n  mainName: SpecName \| null;\n  allNames: SpecName\[\] \| null;\n  keptAsIs: number \| null;\n\}/,
+    );
+    assert.match(
+      source,
+      /export interface SpecHolderRow \{\n  main_name: string \| null;\n  all_names: string\[\] \| null;\n  keptAsIs: number \| null;\n\}/,
+    );
     assert.match(source, /export interface Profile \{/);
     assert.match(source, /export interface ProfileView \{/);
     assert.match(source, /export interface Hinted \{/);
@@ -511,4 +528,21 @@ test("unobase types: the same file in each --out (folders made); every table, vi
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("a row's composite columns, as core's pool gives them: text, as the Row types say", async () => {
+  await db.owner`INSERT INTO protected.spec_holders
+    SELECT v, ARRAY[v], 1 FROM (SELECT ROW(NULL, 2, 3, 4, 5, 6, NULL)::protected.spec_names AS v) s`;
+  await db.owner`GRANT SELECT ON protected.spec_holders TO PUBLIC`;
+  const pool = createDb(loadConfig(db.env()).db);
+  try {
+    const [holder] = await pool.sql`SELECT * FROM protected.spec_holders`;
+    assert.deepEqual({ ...holder }, { main_name: '(,2,3,4,5,6,)', all_names: ['(,2,3,4,5,6,)'], keptAsIs: 1 });
+  } finally {
+    await pool.close();
+  }
+});
+
+test("x-columns (a column's SQL name) is for unobase types: not in the public document", async () => {
+  assert.doesNotMatch(JSON.stringify(await document()), /x-columns/);
 });

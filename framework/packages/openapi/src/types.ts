@@ -25,6 +25,8 @@ type Schema = {
   required?: string[];
   additionalProperties?: boolean | Schema;
   description?: string;
+  /** A row schema's columns whose JSON name differs: JSON name → SQL name (openapi-functions.sql, for unobase types). */
+  'x-columns'?: Record<string, string>;
 };
 
 type Content = Record<string, { schema?: Schema }>;
@@ -113,12 +115,19 @@ function typeNames(names: string[], schemas: Record<string, Schema>): Map<string
     result.set(name, taken.has(own) || counts.get(own)! > 1 ? pascal(name.slice(0, name.indexOf('.'))) + own : own);
   }
   const byName = new Map<string, string>();
-  for (const [schema, type] of result) {
+  const take = (type: string, what: string) => {
     const other = byName.get(type);
-    if (other) throw new Error(`${other} and ${schema} have the same TypeScript name, ${type}: rename one`);
-    byName.set(type, schema);
-  }
+    if (other) throw new Error(`${other} and ${what} have the same TypeScript name, ${type}: rename one`);
+    byName.set(type, what);
+  };
+  for (const [schema, type] of result) take(type, schema);
+  for (const [schema, type] of result) if (!schemas[schema]?.enum) take(rowType(type), `a row of ${schema}`);
   return result;
+}
+
+/** The type of a table's rows, next to the one of its JSON: Project, ProjectRow. */
+function rowType(name: string): string {
+  return `${name}Row`;
 }
 
 /** TypeScript names for the row schemas: the singular type name, with the schema in front if two collide. */
@@ -414,6 +423,8 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
     if (taken) {
       throw new Error(`Schema "${name}" of the project spec has the same TypeScript name as the row type ${taken[0]}`);
     }
+    const row = rows.find((r) => !schemas[r]!.enum && rowType(names.get(r)!) === name);
+    if (row) throw new Error(`Schema "${name}" of the project spec has the same TypeScript name as a row of ${row}`);
     names.set(name, name);
   }
   const types = new Types(names, schemas);
@@ -425,6 +436,8 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
       : ['// (docs/database/types.md). Do not edit.']),
     '//',
     '// The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.',
+    '// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow',
+    "// its row, as SQL gives it to the backend's own queries (the columns' names).",
     '// Function results are typed without null: SQL cannot declare a function that never returns null, and most never',
     '// do. Columns without NOT NULL are typed `| null`.',
     '',
@@ -542,11 +555,14 @@ function queryArguments(op: Operation): Operation['requestBody'] {
 }
 
 /**
- * The database's types, in order: an interface per row type (table, view, composite type),
- * its columns in table order; a named union per enum (none: never).
+ * The database's types, in order: two interfaces per row type (table, view, composite type), its columns in table
+ * order: its JSON, as the API answers it (Project: camelCase), and its row, as SQL gives it (ProjectRow: the columns'
+ * names); a named union per enum (none: never).
  */
 function rowSource(rows: string[], schemas: Record<string, Schema>, names: Map<string, string>, types: Types): string[] {
   const out: string[] = [];
+  // In a row, a column of a composite type is the text PostgreSQL writes, `(1,a)`: core's pool doesn't parse it.
+  const sqlTypes = new Types(new Map([...names].map(([name, type]) => [name, schemas[name]?.enum ? type : 'string'])), schemas);
   for (const row of rows) {
     const schema = schemas[row]!;
     // A PostgreSQL enum: a named union of its values, for the rows and functions that use it, and the project's code.
@@ -555,15 +571,23 @@ function rowSource(rows: string[], schemas: Record<string, Schema>, names: Map<s
       out.push(...comment(schema.description, ''), `export type ${names.get(row)} = ${values};`, '');
       continue;
     }
-    out.push(...comment(schema.description, ''), `export interface ${names.get(row)} {`);
     const properties = schema.properties ?? {};
     // Column order: `required` lists every column, in table order.
     const order = [...(schema.required ?? []), ...Object.keys(properties).filter((p) => !schema.required?.includes(p))];
-    for (const property of order) {
-      const column = properties[property]!;
-      out.push(...comment(column.description, '  '), `  ${key(property)}: ${types.of(column)};`);
-    }
-    out.push('}', '');
+    const body = (nameOf: (property: string) => string, of: Types) =>
+      order.flatMap((property) => {
+        const column = properties[property]!;
+        return [...comment(column.description, '  '), `  ${key(nameOf(property))}: ${of.of(column)};`];
+      });
+    const name = names.get(row)!;
+    out.push(...comment(schema.description, ''), `export interface ${name} {`, ...body((p) => p, types), '}', '');
+    out.push(
+      ...comment(`A row of ${row}, as SQL gives it.`, ''),
+      `export interface ${rowType(name)} {`,
+      ...body((p) => schema['x-columns']?.[p] ?? p, sqlTypes),
+      '}',
+      '',
+    );
   }
   return out;
 }

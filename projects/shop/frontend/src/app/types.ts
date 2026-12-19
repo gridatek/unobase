@@ -2,6 +2,8 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
+// its row, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
@@ -18,6 +20,19 @@ export interface OrderLine {
   updatedAt: Temporal.Instant;
 }
 
+/** A row of protected.order_line, as SQL gives it. */
+export interface OrderLineRow {
+  id: string;
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  total_cents: number;
+  status: string;
+  buyer_email: string | null;
+  created_at: Temporal.Instant;
+  updated_at: Temporal.Instant;
+}
+
 export interface Order {
   id: string;
   userId: string;
@@ -26,6 +41,17 @@ export interface Order {
   status: string;
   createdAt: Temporal.Instant;
   updatedAt: Temporal.Instant;
+}
+
+/** A row of protected.orders, as SQL gives it. */
+export interface OrderRow {
+  id: string;
+  user_id: string;
+  product_id: string;
+  quantity: number;
+  status: string;
+  created_at: Temporal.Instant;
+  updated_at: Temporal.Instant;
 }
 
 /** A product, with its picture's path. */
@@ -38,6 +64,16 @@ export interface ProductView {
   createdAt: Temporal.Instant;
 }
 
+/** A row of protected.product_view, as SQL gives it. */
+export interface ProductViewRow {
+  id: string;
+  name: string;
+  description: string;
+  price_cents: number;
+  image_path: string | null;
+  created_at: Temporal.Instant;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -45,6 +81,16 @@ export interface Product {
   priceCents: number;
   imageFileId: string | null;
   createdAt: Temporal.Instant;
+}
+
+/** A row of protected.products, as SQL gives it. */
+export interface ProductRow {
+  id: string;
+  name: string;
+  description: string;
+  price_cents: number;
+  image_file_id: string | null;
+  created_at: Temporal.Instant;
 }
 
 /** The exposed SQL functions, to type `client.rpc` (createClient<ShopFunctions>). */

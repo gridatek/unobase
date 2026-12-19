@@ -214,6 +214,14 @@ WITH RECURSIVE
                SELECT jsonb_agg(CASE WHEN CAST(a.attname AS text) ~ '^[a-z_][a-z0-9_]*$' THEN lower(left(replace(initcap(CAST(a.attname AS text)), '_', ''), 1)) || substr(replace(initcap(CAST(a.attname AS text)), '_', ''), 2) ELSE CAST(a.attname AS text) END ORDER BY a.attnum)
                FROM pg_attribute a
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped),
+             -- unobase types ($2) only: the SQL names of the columns whose JSON name differs, for the row types.
+             'x-columns', CASE WHEN CAST($2 AS boolean) THEN (
+               SELECT jsonb_object_agg(j.name, a.attname)
+               FROM pg_attribute a
+               CROSS JOIN LATERAL (SELECT replace(initcap(CAST(a.attname AS text)), '_', '') AS words) w
+               CROSS JOIN LATERAL (SELECT lower(left(w.words, 1)) || substr(w.words, 2) AS name) j
+               WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
+                 AND CAST(a.attname AS text) ~ '^[a-z_][a-z0-9_]*$' AND j.name <> CAST(a.attname AS text)) END,
              'additionalProperties', false)) AS schema
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid

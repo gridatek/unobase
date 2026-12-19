@@ -2,17 +2,29 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
+// its row, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
 /** A message of a ticket. */
-export interface MessageRow {
+export interface MessageView {
   id: string;
   ticketId: string;
   fromAgent: boolean;
   mine: boolean;
   body: string;
   createdAt: Temporal.Instant;
+}
+
+/** A row of protected.message_view, as SQL gives it. */
+export interface MessageViewRow {
+  id: string;
+  ticket_id: string;
+  from_agent: boolean;
+  mine: boolean;
+  body: string;
+  created_at: Temporal.Instant;
 }
 
 export interface Message {
@@ -24,14 +36,34 @@ export interface Message {
   createdAt: Temporal.Instant;
 }
 
+/** A row of protected.messages, as SQL gives it. */
+export interface MessageRow {
+  id: string;
+  ticket_id: string;
+  user_id: string;
+  from_agent: boolean;
+  body: string;
+  created_at: Temporal.Instant;
+}
+
 /** A ticket. */
-export interface TicketRow {
+export interface TicketView {
   id: string;
   subject: string;
   status: string;
   customerEmail: string | null;
   createdAt: Temporal.Instant;
   updatedAt: Temporal.Instant;
+}
+
+/** A row of protected.ticket_view, as SQL gives it. */
+export interface TicketViewRow {
+  id: string;
+  subject: string;
+  status: string;
+  customer_email: string | null;
+  created_at: Temporal.Instant;
+  updated_at: Temporal.Instant;
 }
 
 export interface Ticket {
@@ -43,20 +75,30 @@ export interface Ticket {
   updatedAt: Temporal.Instant;
 }
 
+/** A row of protected.tickets, as SQL gives it. */
+export interface TicketRow {
+  id: string;
+  user_id: string;
+  subject: string;
+  status: string;
+  created_at: Temporal.Instant;
+  updated_at: Temporal.Instant;
+}
+
 /** The exposed SQL functions, to type `client.rpc` (createClient<HelpdeskFunctions>). */
 export interface HelpdeskFunctions {
   /** Agents: the last 200 tickets, open ones first. */
-  all_tickets: { args: {}; returns: TicketRow[] };
+  all_tickets: { args: {}; returns: TicketView[] };
   /** Closes a ticket (its customer, or an agent). */
-  close_ticket: { args: { ticketId: string }; returns: TicketRow };
+  close_ticket: { args: { ticketId: string }; returns: TicketView };
   /** My tickets, the last updated first. */
-  my_tickets: { args: {}; returns: TicketRow[] };
+  my_tickets: { args: {}; returns: TicketView[] };
   /** Opens a ticket with its first message; the agents see it at once. */
-  open_ticket: { args: { body: string; subject: string }; returns: TicketRow };
+  open_ticket: { args: { body: string; subject: string }; returns: TicketView };
   /** Writes on a ticket: its open pages show the message at once. */
-  reply: { args: { body: string; ticketId: string }; returns: MessageRow };
+  reply: { args: { body: string; ticketId: string }; returns: MessageView };
   /** The messages of a ticket, oldest first. */
-  ticket_messages: { args: { ticketId: string }; returns: MessageRow[] };
+  ticket_messages: { args: { ticketId: string }; returns: MessageView[] };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */

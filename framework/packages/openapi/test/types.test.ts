@@ -73,16 +73,32 @@ test('row interfaces and the function map, as the client expects them', () => {
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
+// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
+// its row, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed \`| null\`.
 
 export interface OtherStatus {}
 
+/** A row of other.statuses, as SQL gives it. */
+export interface OtherStatusRow {}
+
 export interface Point {
   x: number | null;
 }
 
+/** A row of protected.points, as SQL gives it. */
+export interface PointRow {
+  x: number | null;
+}
+
 export interface ProtectedStatus {
+  /** Short code. */
+  code: string;
+}
+
+/** A row of protected.statuses, as SQL gives it. */
+export interface ProtectedStatusRow {
   /** Short code. */
   code: string;
 }
@@ -94,6 +110,15 @@ export interface Thing {
   'odd name': boolean;
   location: Point | null;
   status: ProtectedStatus;
+}
+
+/** A row of protected.things, as SQL gives it. */
+export interface ThingRow {
+  id: string;
+  tags: string[] | null;
+  'odd name': boolean;
+  location: string | null;
+  status: string;
 }
 
 /** The exposed SQL functions, to type \`client.rpc\` (createClient<Fns>). */
@@ -526,5 +551,87 @@ export const values = {
 } as const;
 `),
     out.slice(out.indexOf('export const values')),
+  );
+});
+
+test('two types per table, view and composite type: its JSON (Project) and its SQL row (ProjectRow), the columns by their SQL names', () => {
+  const doc = {
+    paths: fn('list_projects', { properties: {} }, { type: 'array', items: ref('protected.projects') }),
+    components: {
+      schemas: {
+        'protected.projects': {
+          type: 'object',
+          description: 'A project.',
+          properties: {
+            ownerId: { type: 'string', format: 'uuid', description: 'Who made it.' },
+            createdAt: { type: 'string', format: 'date-time' },
+            keptAsIs: { type: 'integer' },
+            mood: ref('protected.mood'),
+            moods: nullable({ type: 'array', items: ref('protected.mood') }),
+            mainPlace: nullable(ref('protected.place')),
+            allPlaces: { type: 'array', items: ref('protected.place') },
+          },
+          required: ['ownerId', 'createdAt', 'keptAsIs', 'mood', 'moods', 'mainPlace', 'allPlaces'],
+          'x-columns': { ownerId: 'owner_id', createdAt: 'created_at', mainPlace: 'main_place', allPlaces: 'all_places' },
+        },
+        'protected.place': {
+          type: 'object',
+          properties: { zipCode: { type: 'string' } },
+          required: ['zipCode'],
+          'x-columns': { zipCode: 'zip_code' },
+        },
+        'protected.mood': { type: 'string', enum: ['happy', 'sad'] },
+      },
+    },
+  } as unknown as ApiDocument;
+  const out = generateTypes(doc, { name: 'Fns', command: 'x' });
+  assert.ok(
+    out.includes(`/** A project. */
+export interface Project {
+  /** Who made it. */
+  ownerId: string;
+  createdAt: Temporal.Instant;
+  keptAsIs: number;
+  mood: Mood;
+  moods: Mood[] | null;
+  mainPlace: Place | null;
+  allPlaces: Place[];
+}
+
+/** A row of protected.projects, as SQL gives it. */
+export interface ProjectRow {
+  /** Who made it. */
+  owner_id: string;
+  created_at: Temporal.Instant;
+  keptAsIs: number;
+  mood: Mood;
+  moods: Mood[] | null;
+  main_place: string | null;
+  all_places: string[];
+}
+`),
+    out,
+  );
+  // An enum has no row; the functions and the values map speak JSON.
+  assert.doesNotMatch(out, /MoodRow/);
+  assert.match(out, /list_projects: \{ args: \{\}; returns: Project\[\] \};/);
+  assert.match(out, /list_projects: \[\{ createdAt: 'instant' \}\]/);
+});
+
+test("a name another type's row has: the generator stops, naming both", () => {
+  const object = { type: 'object', properties: {}, required: [] };
+  const generate = (schemas: object, spec?: object) =>
+    generateTypes({ paths: {}, components: { schemas: { ...schemas, ...spec } } } as unknown as ApiDocument, {
+      name: 'Fns',
+      command: 'x',
+      ...(spec ? { endpoints: { name: 'Endpoints', spec: { paths: {}, components: { schemas: spec } } as never } } : {}),
+    });
+  const clash = /protected\.ticket_row and a row of protected\.tickets have the same TypeScript name, TicketRow: rename one/;
+  assert.throws(() => generate({ 'protected.tickets': object, 'protected.ticket_row': object }), clash);
+  // An enum, and a schema of the project's spec.
+  assert.throws(() => generate({ 'protected.tickets': object, 'protected.ticket_row': { type: 'string', enum: ['a'] } }), clash);
+  assert.throws(
+    () => generate({ 'protected.tickets': object }, { TicketRow: object }),
+    /Schema "TicketRow" of the project spec has the same TypeScript name as a row of protected\.tickets/,
   );
 });
