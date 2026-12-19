@@ -138,7 +138,7 @@ export const SETTINGS: readonly Setting[] = [
     "How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it.",
     { values: ['docker', 'download'] },
   ),
-  // The admin page (docs/features/admin.md): served at /admin/ by the backend with the admin piece, or hosted on its own.
+  // The admin page (docs/features/admin.md): served at /admin/ by the backend with the admin feature, or hosted on its own.
   s(
     'admin-frontend.url',
     'string',
@@ -155,7 +155,7 @@ export const SETTINGS: readonly Setting[] = [
     "External mode: the admin page's own client at the login server, apart from the app's; its config.json's authClientId.",
   ),
   // The admin apart from the backend: the framework's (unobase admin) or a backend of the builder's. Unset: the admin
-  // is in the backend (its admin piece), or nowhere.
+  // is in the backend (its admin feature), or nowhere.
   s(
     'admin-backend.url',
     'string',
@@ -195,7 +195,7 @@ export const SETTINGS: readonly Setting[] = [
       values: ['disable', 'require', 'verify-full'],
     },
   ),
-  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth piece, Better Auth's (docs/database/types.md). Up to twice this many in all.", { ...ALWAYS, minimum: 1, maximum: 1000 }),
+  s('db.pool-size', 'integer', "Connections of each of the backend's pools, opened when needed: its own and, with the auth feature, Better Auth's (docs/database/types.md). Up to twice this many in all.", { ...ALWAYS, minimum: 1, maximum: 1000 }),
 
   s('auth.mode', 'string', 'default: the app has its accounts. external: a login server has them (auth.external).', {
     ...ALWAYS,

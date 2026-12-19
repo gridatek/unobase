@@ -54,7 +54,7 @@ $$;
 npx unobase migrate
 ```
 
-**3. Your backend**, next to `unobase/`, with the pieces you need:
+**3. Your backend**, next to `unobase/`, with the features you need:
 
 ```bash
 cd ..                     # back in your repository: the backend is next to unobase/
@@ -70,7 +70,7 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [auth(), rpc()],
+  features: [auth(), rpc()],
 });
 const app = new Hono();
 app.use(unobase(backend)); // /auth, /rpc… and the request's user
@@ -106,7 +106,7 @@ await client.auth.signup('me@example.com', 'a-long-password');
 const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
 ```
 
-The [backend guide](docs/get-started/backend.md) has the same in Express, Fastify and NestJS, and every piece: storage, realtime, jobs, email, OpenAPI, admin.
+The [backend guide](docs/get-started/backend.md) has the same in Express, Fastify and NestJS, and every feature: storage, realtime, jobs, email, OpenAPI, admin.
 
 ## In a monorepo
 

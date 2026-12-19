@@ -1,6 +1,6 @@
 # @unobase/rpc
 
-`POST /rpc/<name>` calls the PostgreSQL function `public.<name>` as the user, with row-level security. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
+`POST /rpc/<name>` calls the PostgreSQL function `public.<name>` as the user, with row-level security. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -9,7 +9,7 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [rpc()],
+  features: [rpc()],
 });
 const app = new Hono();
 app.use(unobase(backend));

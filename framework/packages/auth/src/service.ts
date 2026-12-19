@@ -141,7 +141,7 @@ export class AuthService implements Sessions {
     });
   }
 
-  /** Closes Better Auth's pool (the piece's stop). */
+  /** Closes Better Auth's pool (the feature's stop). */
   async close(): Promise<void> {
     await this.#driver.end();
   }

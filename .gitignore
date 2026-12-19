@@ -1,7 +1,7 @@
 # Compiled output
 dist
 dist-packages
-# The admin frontend's build, served by the admin piece (nx build admin-frontend; in the published package)
+# The admin frontend's build, served by the admin feature (nx build admin-frontend; in the published package)
 framework/packages/admin/app
 *.tsbuildinfo
 tmp

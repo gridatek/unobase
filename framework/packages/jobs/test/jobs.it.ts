@@ -11,7 +11,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { type Database, start, startDatabase } from '@unobase/testing';
 
 import { type Db, dbFor } from '../../core/src/db.ts';
-import { jobs } from '../src/piece.ts';
+import { jobs } from '../src/feature.ts';
 import { type Job, JobWorker, type JobWorkerOptions } from '../src/worker.ts';
 
 let database: Database;
@@ -303,15 +303,15 @@ test('jobs.concurrency=0: this instance runs nothing', async () => {
   assert.equal((await job(id)).status, 'pending');
 });
 
-test("the builder's handlers go to the piece: jobs({ handlers }), no backend.jobs to reach", async () => {
+test("the builder's handlers go to the feature: jobs({ handlers }), no backend.jobs to reach", async () => {
   const got: Job[] = [];
   const server = await start({
     env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
-    pieces: [jobs({ handlers: { piece_handler: (j) => void got.push(j) } })],
+    features: [jobs({ handlers: { feature_handler: (j) => void got.push(j) } })],
     handleSignals: false,
   });
   try {
-    const id = await enqueue('piece_handler', { n: 1 });
+    const id = await enqueue('feature_handler', { n: 1 });
     await waitFor('the handler', async () => got.length === 1);
     assert.deepEqual([got[0]!.id, got[0]!.payload], [id, { n: 1 }]);
     await waitFor('the job done', async () => (await job(id)).status === 'done');
@@ -320,15 +320,15 @@ test("the builder's handlers go to the piece: jobs({ handlers }), no backend.job
   }
 });
 
-test('jobs({ handlers }) refuses an invalid kind when the piece is made, before the backend starts', () => {
+test('jobs({ handlers }) refuses an invalid kind when the feature is made, before the backend starts', () => {
   assert.throws(() => jobs({ handlers: { 'Send-Email': () => {} } }), /Invalid job kind: Send-Email/);
 });
 
-test("a handler gets the backend too, as jobs({ handlers }) gives it: another piece's part without a closure", async () => {
+test("a handler gets the backend too, as jobs({ handlers }) gives it: another feature's part without a closure", async () => {
   const got: { kind: string; same: boolean; port: number }[] = [];
   const server = await start({
     env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
-    pieces: [
+    features: [
       jobs({
         handlers: {
           with_backend: (j, backend) => {

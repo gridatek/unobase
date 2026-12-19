@@ -15,25 +15,25 @@ import type { Sessions } from './sessions.ts';
 import { hasBearer, readToken } from './tokens.ts';
 
 /**
- * A running backend's shared parts, given to every piece and to the project's `configure`. Each piece's package adds
- * what it creates (`jobs`, `store`, `functions`…) to this interface, optional: present when the piece is used.
+ * A running backend's shared parts, given to every feature and to the project's `configure`. Each feature's package adds
+ * what it creates (`jobs`, `store`, `functions`…) to this interface, optional: present when the feature is used.
  */
 export interface Backend {
   config: UnobaseConfig;
   db: Db;
   /**
-   * The framework's routes and middleware: the pieces add theirs. On standard requests, so that any framework runs them
+   * The framework's routes and middleware: the features add theirs. On standard requests, so that any framework runs them
    * (the adapters: `@unobase/hono`, `@unobase/express`, `@unobase/fastify`); the project's routes are in its app.
    */
   app: Router;
   /** The routes of the project's app (its framework's), known once it is served: e.g. one replacing an SQL function. */
   projectRoutes(): RouteInfo[];
   /**
-   * Finds a token's session: the auth piece's. Without it there is none: every request is anonymous, and the access
+   * Finds a token's session: the auth feature's. Without it there is none: every request is anonymous, and the access
    * rule (login required except on open paths) is off.
    */
   sessions: Sessions;
-  /** Sessions that end: the auth piece reports them; pieces that keep connections open (realtime) close theirs. */
+  /** Sessions that end: the auth feature reports them; features that keep connections open (realtime) close theirs. */
   sessionEvents: SessionEvents;
   /** Writes a line to the log, after `Unobase: `. */
   log(message: string): void;
@@ -41,18 +41,18 @@ export interface Backend {
 
 /**
  * A part of the backend in its own package (docs/contributing/architecture.md, "The backend"): `auth()`, `rpc()`, `storage()`…
- * Every hook is optional; they run in the list's order (`stop` in reverse), each phase for every piece before the next.
+ * Every hook is optional; they run in the list's order (`stop` in reverse), each phase for every feature before the next.
  */
-export interface Piece {
+export interface Feature {
   /** Its name, e.g. `auth`: in logs and errors. */
   readonly name: string;
-  /** The pieces it needs, earlier in the list (e.g. email needs jobs). */
+  /** The features it needs, earlier in the list (e.g. email needs jobs). */
   readonly needs?: readonly string[];
   /** Paths open without a session. The access rule: every other path requires a logged-in user (401). */
   isOpen?(path: string): boolean;
   /** Paths where a refused Bearer token makes the request anonymous instead of a 401 (e.g. logging in again). */
   allowsRefusedToken?(path: string): boolean;
-  /** Creates the piece's parts and puts them on `backend`, before any route. May refuse to start (throw). */
+  /** Creates the feature's parts and puts them on `backend`, before any route. May refuse to start (throw). */
   setup?(backend: Backend): void | Promise<void>;
   /** Middleware before CORS. */
   first?(backend: Backend): void;
@@ -60,7 +60,7 @@ export interface Piece {
   before?(backend: Backend): void;
   /** Middleware after the session and the access rule: `c.user` is known. */
   guard?(backend: Backend): void;
-  /** The piece's routes. */
+  /** The feature's routes. */
   routes?(backend: Backend): void;
   /**
    * Once the project's routes are known, before listening: starting listeners, reading keys. May refuse to start
@@ -69,7 +69,7 @@ export interface Piece {
   start?(backend: Backend): void | Promise<void>;
   /** Once the HTTP server listens: WebSockets on it, workers. */
   listening?(backend: Backend, server: HttpServer): void | Promise<void>;
-  /** Stops what the piece started. */
+  /** Stops what the feature started. */
   stop?(backend: Backend): void | Promise<void>;
 }
 
@@ -97,7 +97,7 @@ export class SessionEvents {
   }
 }
 
-/** No auth piece: no session for any token. */
+/** No auth feature: no session for any token. */
 const NO_SESSIONS: Sessions = { session: async () => null };
 
 export interface BackendOptions {
@@ -118,8 +118,8 @@ export interface BackendOptions {
   env?: Env;
   /** Used when the file doesn't set it: the backend's own files (`openapi.file`). */
   defaults?: Env;
-  /** The backend's pieces, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
-  pieces?: readonly Piece[];
+  /** The backend's features, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
+  features?: readonly Feature[];
   /** Once served, stop cleanly on SIGINT and SIGTERM. Default true. */
   handleSignals?: boolean;
 }
@@ -150,37 +150,39 @@ export interface ServeOptions {
 }
 
 /**
- * A backend not yet served: the pieces are set up and its routes ready. An adapter answers requests with
+ * A backend not yet served: the features are set up and its routes ready. An adapter answers requests with
  * {@link Unobase.handle} and serves it with {@link Unobase.serve}: `serve(app, backend)` of `@unobase/hono`,
  * `@unobase/express` or `@unobase/fastify` (docs/get-started/backend.md).
  */
 export interface Unobase extends Backend {
   /**
-   * Runs the framework's middleware and routes: CORS, who is calling, the access rule, the pieces' routes. Errors are
+   * Runs the framework's middleware and routes: CORS, who is calling, the access rule, the features' routes. Errors are
    * answered here. Null response: the request is the project's.
    */
   handle(request: Request, info?: RequestInfo): Promise<Handled>;
-  /** Starts the pieces and the HTTP server, then what runs once it listens (WebSockets, workers). */
+  /** Starts the features and the HTTP server, then what runs once it listens (WebSockets, workers). */
   serve(options: ServeOptions): Promise<RunningBackend>;
-  /** Stops the pieces and closes the database pool, if it is not served (served: `RunningBackend.close`). */
+  /** Stops the features and closes the database pool, if it is not served (served: `RunningBackend.close`). */
   close(): Promise<void>;
 }
 
 export interface RunningBackend extends Backend {
   /** The port actually listened on (useful with `backend.port=0`). */
   port: number;
-  /** Stops accepting requests and the pieces, then closes the database pool. */
+  /** Stops accepting requests and the features, then closes the database pool. */
   close(): Promise<void>;
 }
 
 /**
- * Creates a Unobase backend with its pieces: reads the configuration, checks the database is up to date (it never
- * migrates, see docs/database/migrations.md), sets the pieces up. Rejects if the check or a piece fails. Then an adapter serves
+ * Creates a Unobase backend with its features: reads the configuration, checks the database is up to date (it never
+ * migrates, see docs/database/migrations.md), sets the features up. Rejects if the check or a feature fails. Then an adapter serves
  * it with the project's app.
  */
 export async function createBackend(options: BackendOptions = {}): Promise<Unobase> {
-  const pieces = options.pieces ?? [];
-  checkPieces(pieces);
+  // Its name before 0.10. Node doesn't check types: ignored, the backend would start without auth, so without its access rule.
+  if ('pieces' in options) throw new ConfigError(['createBackend: pieces is now features']);
+  const features = options.features ?? [];
+  checkFeatures(features);
   const env = options.env ?? process.env;
   let file = options.config;
   if (file === undefined && options.settings === undefined) {
@@ -204,7 +206,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
       ...(file !== undefined ? fileSettings(resolve(file), env) : {}),
       ...options.settings,
     },
-    { auth: pieces.some((piece) => piece.name === 'auth') },
+    { auth: features.some((feature) => feature.name === 'auth') },
   );
   const db = createDb(config.db);
   log(`dev mode = ${config.devMode ? 'on' : 'off'}, environment = ${config.environment}`);
@@ -237,21 +239,21 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     sessionEvents: new SessionEvents(),
     log,
   };
-  const started: Piece[] = [];
-  const stopPieces = async () => {
-    for (const piece of [...started].reverse()) await piece.stop?.(backend);
+  const started: Feature[] = [];
+  const stopFeatures = async () => {
+    for (const feature of [...started].reverse()) await feature.stop?.(backend);
   };
   const stopAll = async () => {
-    await stopPieces().catch(() => {});
+    await stopFeatures().catch(() => {});
     await db.close();
   };
 
   try {
-    for (const piece of pieces) {
-      await piece.setup?.(backend);
-      started.push(piece);
+    for (const feature of features) {
+      await feature.setup?.(backend);
+      started.push(feature);
     }
-    buildApp(backend, pieces);
+    buildApp(backend, features);
   } catch (e) {
     await stopAll();
     throw e;
@@ -272,21 +274,21 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     projectRoutes = serveOptions.routes;
     let server: HttpServer;
     try {
-      for (const piece of pieces) await piece.start?.(backend);
+      for (const feature of features) await feature.start?.(backend);
       server = await serveOptions.listen(config.port);
-      for (const piece of pieces) await piece.listening?.(backend, server);
+      for (const feature of features) await feature.listening?.(backend, server);
     } catch (e) {
       await stopAll();
       throw e;
     }
     const port = (server.address() as AddressInfo).port;
-    log(`listening on port ${port}${pieces.length > 0 ? `, pieces: ${pieces.map((p) => p.name).join(', ')}` : ''}`);
+    log(`listening on port ${port}${features.length > 0 ? `, features: ${features.map((p) => p.name).join(', ')}` : ''}`);
 
     let closing: Promise<void> | undefined;
     const close = (): Promise<void> =>
       (closing ??= (async () => {
         // Running jobs finish first (or are left to their lease); open streams would keep the server from closing.
-        await stopPieces();
+        await stopFeatures();
         await new Promise<void>((resolve) => server.close(() => resolve()));
         await db.close();
       })());
@@ -318,41 +320,41 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   return unobase;
 }
 
-/** Unique names, and what each piece needs comes before it. */
-function checkPieces(pieces: readonly Piece[]): void {
+/** Unique names, and what each feature needs comes before it. */
+function checkFeatures(features: readonly Feature[]): void {
   const seen = new Set<string>();
-  for (const piece of pieces) {
-    if (seen.has(piece.name)) throw new Error(`Unobase: the ${piece.name} piece is in the list twice`);
-    for (const needed of piece.needs ?? []) {
+  for (const feature of features) {
+    if (seen.has(feature.name)) throw new Error(`Unobase: the ${feature.name} feature is in the list twice`);
+    for (const needed of feature.needs ?? []) {
       if (!seen.has(needed)) {
-        throw new Error(`Unobase: the ${piece.name} piece needs the ${needed} piece, before it in the list`);
+        throw new Error(`Unobase: the ${feature.name} feature needs the ${needed} feature, before it in the list`);
       }
     }
-    seen.add(piece.name);
+    seen.add(feature.name);
   }
 }
 
 /** Paths of the backend itself open without a session: health, as deployment tools call it. */
 const isHealthPath = (path: string) => path === '/actuator/health' || path.startsWith('/actuator/health/');
 
-/** Errors, CORS, who is calling, the access rule, health; then the pieces' routes. */
-function buildApp(backend: Backend, pieces: readonly Piece[]): void {
+/** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
+function buildApp(backend: Backend, features: readonly Feature[]): void {
   const { app, config, db } = backend;
 
-  for (const piece of pieces) piece.first?.(backend);
+  for (const feature of features) feature.first?.(backend);
   // Frontends on another origin (docs/deploy/README.md): before the login check, which preflight requests can't pass.
   if (config.cors.origins.length > 0) {
     app.use(cors(config.cors.origins));
   }
-  for (const piece of pieces) piece.before?.(backend);
+  for (const feature of features) feature.before?.(backend);
 
   // Who is calling: the user of the session token (header or cookie) or access token (external mode), or null.
   app.use(async (c, next) => {
     const session = await backend.sessions.session(readToken(c, config.auth.cookieName));
     // A Bearer token the backend refuses (expired, invalid, of a session that ended: docs/auth/authentication.md) is a 401,
-    // not an anonymous call, so the client knows it was logged out. Not where a piece allows it (logging in again,
+    // not an anonymous call, so the client knows it was logged out. Not where a feature allows it (logging in again,
     // public files); nor for a stale cookie, which browsers keep sending: that one stays anonymous.
-    if (!session && hasBearer(c) && !pieces.some((piece) => piece.allowsRefusedToken?.(c.req.path))) {
+    if (!session && hasBearer(c) && !features.some((feature) => feature.allowsRefusedToken?.(c.req.path))) {
       throw ApiError.refusedToken();
     }
     c.set('user', session?.user ?? null);
@@ -361,18 +363,18 @@ function buildApp(backend: Backend, pieces: readonly Piece[]): void {
     await next();
   });
 
-  // Access rule: login required, except on open paths. Without a piece giving sessions (auth) nobody can log in: every
+  // Access rule: login required, except on open paths. Without a feature giving sessions (auth) nobody can log in: every
   // request is anonymous, and the routes decide.
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
       const path = c.req.path;
-      if (!c.get('user') && !isHealthPath(path) && !pieces.some((piece) => piece.isOpen?.(path))) {
+      if (!c.get('user') && !isHealthPath(path) && !features.some((feature) => feature.isOpen?.(path))) {
         throw ApiError.unauthorized();
       }
       await next();
     });
   }
-  for (const piece of pieces) piece.guard?.(backend);
+  for (const feature of features) feature.guard?.(backend);
 
   // Spring Boot Actuator's path and body, which deployment tools know.
   app.get('/actuator/health', async (c) => {
@@ -383,7 +385,7 @@ function buildApp(backend: Backend, pieces: readonly Piece[]): void {
       return c.json({ status: 'DOWN' }, 503);
     }
   });
-  for (const piece of pieces) piece.routes?.(backend);
+  for (const feature of features) feature.routes?.(backend);
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

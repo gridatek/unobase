@@ -1,7 +1,7 @@
 /**
  * @unobase/fastify: a Unobase backend in a Fastify app (docs/get-started/backend.md, "Frameworks").
  *
- *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
+ *   const backend = await createBackend({ defaults, features: [auth(), rpc()] });
  *   const app = Fastify();
  *   await app.register(unobase(backend));
  *   app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
@@ -58,7 +58,7 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
 }
 
 /**
- * Serves the app on `backend.port`, after the project's routes, then the pieces start (WebSockets on the server,
+ * Serves the app on `backend.port`, after the project's routes, then the features start (WebSockets on the server,
  * workers).
  */
 export async function serve(app: FastifyInstance, backend: Unobase): Promise<RunningBackend> {

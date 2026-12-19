@@ -13,7 +13,7 @@ See also: [development-and-testing.md](../contributing/development-and-testing.m
 
 ## Starting a project
 
-**`unobase init` fills your project's Unobase folder**, `unobase/`, which you make first in your repository (`mkdir unobase`, then `cd unobase`), as `supabase init` makes `supabase/`. Your backend and your frontend are yours, in your stack: the backend uses `@unobase/core` and the pieces it needs, through the adapter of its framework ([backend.md](backend.md)); the frontend calls the API with the [client](client.md). The CLI generates neither.
+**`unobase init` fills your project's Unobase folder**, `unobase/`, which you make first in your repository (`mkdir unobase`, then `cd unobase`), as `supabase init` makes `supabase/`. Your backend and your frontend are yours, in your stack: the backend uses `@unobase/core` and the features it needs, through the adapter of its framework ([backend.md](backend.md)); the frontend calls the API with the [client](client.md). The CLI generates neither.
 
 ```bash
 npm install -D @unobase/cli                 # in your repository
@@ -25,7 +25,7 @@ npx unobase up                              # PostgreSQL, storage and Mailpit in
 
 Before starting your frontend, `npx unobase frontend-config` writes its `config.json`, in the folder `frontend.config-dir` names (uncomment it in `unobase.yaml`: `../frontend/public`) ([client.md](client.md#runtime-configuration-configjson)).
 
-Then your backend, next to `unobase/` (e.g. `backend/src/main.ts`): `createBackend({ pieces: [...] })` ([backend.md](backend.md#your-backend)). Before starting it, `npx unobase backend-config` writes its `config.yaml`, `backend/config.yaml`, where `createBackend` looks (`--env <name>` for a deployment): the backend reads only it, never `unobase.yaml`. Then run it with `UB_DEV_MODE=true` on your machine (`node --watch src/main.ts`).
+Then your backend, next to `unobase/` (e.g. `backend/src/main.ts`): `createBackend({ features: [...] })` ([backend.md](backend.md#your-backend)). Before starting it, `npx unobase backend-config` writes its `config.yaml`, `backend/config.yaml`, where `createBackend` looks (`--env <name>` for a deployment): the backend reads only it, never `unobase.yaml`. Then run it with `UB_DEV_MODE=true` on your machine (`node --watch src/main.ts`).
 
 What `unobase/` gets:
 
@@ -179,14 +179,14 @@ Their paths are from the Unobase folder, where the command runs and `unobase.yam
 
 ## Publishing
 
-Every package of Unobase is **released together, with one version**: the client (`@unobase/client`), the backend packages (`@unobase/core`, the pieces and the framework adapters), the admin (`@unobase/admin-backend`), `@unobase/cli` and `@unobase/nx` (each depends on `^` that version of the others). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
+Every package of Unobase is **released together, with one version**: the client (`@unobase/client`), the backend packages (`@unobase/core`, the features and the framework adapters), the admin (`@unobase/admin-backend`), `@unobase/cli` and `@unobase/nx` (each depends on `^` that version of the others). The libraries they use are peer dependencies, whose versions the backend chooses ([backend.md](backend.md#versions)). In this repository their `package.json` files point at the TypeScript sources, which Node runs here but not from `node_modules`; `tools/stage-packages.ts` builds what is published, in `dist-packages/`, each package after the ones it depends on (their types come from their `dist/`):
 
 | Package | Contents |
 |---|---|
 | `@unobase/client` | Its own `package.json`, as it is: the compiled JavaScript and types (`tsconfig.lib.json`), and its sources ([client.md](client.md)) |
 | `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (its `sql/` folder, as in this repository: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
 | `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` | The compiled JavaScript and types |
-| `@unobase/admin` | The same, and the admin frontend's build (`nx build admin-frontend`, in `app/`), which the piece serves at `/admin/` |
+| `@unobase/admin` | The same, and the admin frontend's build (`nx build admin-frontend`, in `app/`), which the feature serves at `/admin/` |
 | `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |

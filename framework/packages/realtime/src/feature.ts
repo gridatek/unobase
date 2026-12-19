@@ -1,4 +1,4 @@
-import type { Piece } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 
 import { RealtimeHub } from './hub.ts';
 import { LiveHub } from './live.ts';
@@ -6,20 +6,20 @@ import { realtimeRoutes } from './routes.ts';
 
 declare module '@unobase/core' {
   interface Backend {
-    /** Realtime events of this instance (the realtime piece). */
+    /** Realtime events of this instance (the realtime feature). */
     realtime?: RealtimeHub;
-    /** Live channels over WebSocket of this instance (the realtime piece). */
+    /** Live channels over WebSocket of this instance (the realtime feature). */
     live?: LiveHub;
   }
 }
 
-/** The realtime piece (docs/features/realtime.md): events over SSE, and live channels over WebSocket. */
-export function realtime(): Piece {
+/** The realtime feature (docs/features/realtime.md): events over SSE, and live channels over WebSocket. */
+export function realtime(): Feature {
   return {
     name: 'realtime',
     setup(backend) {
       const { config, db, sessionEvents } = backend;
-      // The auth piece may set the sessions after this one: always the backend's current ones.
+      // The auth feature may set the sessions after this one: always the backend's current ones.
       const sessions = { session: (token: string | null) => backend.sessions.session(token) };
       const hub = new RealtimeHub(db, { retentionHours: config.realtime.retentionHours });
       const live = new LiveHub(db, sessions, config.auth.cookieName);

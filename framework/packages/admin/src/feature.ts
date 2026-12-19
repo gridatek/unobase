@@ -1,18 +1,18 @@
-import type { Piece } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 
 import { pageRoutes, readPage } from './page.ts';
 import { adminRoutes } from './routes.ts';
 
-export interface AdminPieceOptions {
+export interface AdminFeatureOptions {
   /** Serve the admin frontend at `/admin/` (its build, in the package). Default: true. */
   page?: boolean;
 }
 
 /**
- * The admin piece (docs/features/admin.md): the admin API at `/admin/api/`, in every mode, for a logged-in user with the `admin`
+ * The admin feature (docs/features/admin.md): the admin API at `/admin/api/`, in every mode, for a logged-in user with the `admin`
  * role (in dev mode on the developer's machine, without logging in); and the admin frontend at `/admin/`.
  */
-export function admin(options: AdminPieceOptions = {}): Piece {
+export function admin(options: AdminFeatureOptions = {}): Feature {
   return {
     name: 'admin',
     // The page holds no data; the API has its own rule (adminRoutes): open in dev mode on the developer's machine, else the role.

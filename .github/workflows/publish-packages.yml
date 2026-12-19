@@ -1,7 +1,7 @@
 name: Publish the packages
 
 # Publishes every package of Unobase to npm, released together with one version (docs/get-started/cli.md, "Publishing"): the
-# client, the backend (@unobase/core, the pieces, the adapters), the admin (@unobase/admin-backend) and the CLI.
+# client, the backend (@unobase/core, the features, the adapters), the admin (@unobase/admin-backend) and the CLI.
 # Trigger: push a tag v<version> matching that version (every package.json has it: tools/stage-packages.ts checks):
 #   git tag v0.3.0 && git push origin v0.3.0
 # Or by hand (Actions > Publish the packages > Run workflow), on main's versions: a version already on npm is skipped,

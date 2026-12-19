@@ -1,8 +1,8 @@
 # @unobase/core
 
-What every [Unobase](https://github.com/gridatek/unobase) backend needs: settings, the database (run as the user, so row-level security applies), errors, the user of a request, CORS, and `createBackend()` with the pieces the backend uses, each a package of its own: `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`. The framework's SQL comes with it (`sql/`).
+What every [Unobase](https://github.com/gridatek/unobase) backend needs: settings, the database (run as the user, so row-level security applies), errors, the user of a request, CORS, and `createBackend()` with the features the backend uses, each a package of its own: `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`. The framework's SQL comes with it (`sql/`).
 
-The pieces' routes run on the web's standard `Request` and `Response`, so that the backend's own app can be in any of the supported frameworks, through its adapter: `@unobase/hono`, `@unobase/express` or `@unobase/fastify`.
+The features' routes run on the web's standard `Request` and `Response`, so that the backend's own app can be in any of the supported frameworks, through its adapter: `@unobase/hono`, `@unobase/express` or `@unobase/fastify`.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -12,7 +12,7 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [auth(), rpc()],
+  features: [auth(), rpc()],
 });
 const app = new Hono();
 app.use(unobase(backend));

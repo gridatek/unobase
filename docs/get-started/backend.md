@@ -1,6 +1,6 @@
 # Backend
 
-> Status: built. Code: `framework/packages/core` and the pieces (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), published with the `unobase` command ([cli.md](cli.md#publishing)); a project's backend is the builder's, in their stack, using them ([Your backend](#your-backend)); the demo's is `projects/demo/backend`. Deployment: the [guides](../deploy/README.md).
+> Status: built. Code: `framework/packages/core` and the features (`framework/packages/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email`, `openapi`, `admin`), each an npm package (`@unobase/core`, `@unobase/auth`…), published with the `unobase` command ([cli.md](cli.md#publishing)); a project's backend is the builder's, in their stack, using them ([Your backend](#your-backend)); the demo's is `projects/demo/backend`. Deployment: the [guides](../deploy/README.md).
 
 See also: [architecture.md](../contributing/architecture.md) · [database-structure.md](../database/database-structure.md) · [migrations.md](../database/migrations.md)
 
@@ -10,14 +10,14 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
 
 **The backend is yours, in your stack:** the framework gives packages, never generated code. Write it in your repository, next to the project's `unobase/` ([`unobase init`](cli.md#starting-a-project)):
 
-1. **Install** `@unobase/core`, the [pieces](#pieces) you need, and your framework's [adapter](#frameworks) with the framework:
+1. **Install** `@unobase/core`, the [features](#features) you need, and your framework's [adapter](#frameworks) with the framework:
 
    ```bash
    npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
    ```
 
    Their libraries (`postgres`, `better-auth`…) are peer dependencies, whose versions are yours ([Versions](#versions)).
-2. **Write `src/main.ts`:** the backend, from its `config.yaml` with its pieces, then your framework's app, the adapter first:
+2. **Write `src/main.ts`:** the backend, from its `config.yaml` with its features, then your framework's app, the adapter first:
 
    ```ts
    import { auth } from '@unobase/auth';
@@ -27,7 +27,7 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    import { Hono } from 'hono';
 
    const backend = await createBackend({
-     pieces: [auth(), rpc()],
+     features: [auth(), rpc()],
    });
    const app = new Hono();
    app.use(unobase(backend)); // the framework's routes (/auth, /rpc…), the user, the access rule
@@ -141,7 +141,7 @@ The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backen
 
 ```ts
 const backend = await createBackend({
-  pieces: [auth(), rpc() /* … */],
+  features: [auth(), rpc() /* … */],
 });
 const { db } = backend;
 const app = new Hono();
@@ -176,7 +176,7 @@ const [project] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 
 
 | Need | Choice | Why |
 |---|---|---|
-| HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the pieces need none of them | The pieces' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the pieces' dependencies. Hono is the default (very small, web-standard itself). |
+| HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the features need none of them | The features' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the features' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
 | Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](../auth/better-auth.md)) |
@@ -187,9 +187,9 @@ const [project] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 
 
 Because TypeScript runs directly, only syntax that can simply be removed is allowed: no `enum`, no `namespace`, no constructor parameter properties. The compiler setting `erasableSyntaxOnly` enforces this. Imports name the `.ts` file (`./config.ts`).
 
-## Pieces
+## Features
 
-The backend is made of **pieces**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](../contributing/architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the pieces it uses, and installs only their packages:
+The backend is made of **features**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](../contributing/architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the features it uses, and installs only their packages:
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -200,7 +200,7 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [auth(), rpc(), jobs({ handlers: { announce: async (job) => console.log(job.payload) } })],
+  features: [auth(), rpc(), jobs({ handlers: { announce: async (job) => console.log(job.payload) } })],
 });
 const app = new Hono();
 app.use(unobase(backend));
@@ -208,13 +208,13 @@ app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
 await serve(app, backend);
 ```
 
-- **`backend`** has what every piece made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its piece is.
+- **`backend`** has what every feature made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its feature is.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
-- **The example projects** use every piece: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every piece too, in Hono (`start()` of `@unobase/testing`, `framework/packages/testing`).
+- **The example projects** use every feature: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every feature too, in Hono (`start()` of `@unobase/testing`, `framework/packages/testing`).
 
 ## Frameworks
 
-Your backend is an app of its framework: **Hono, Express, Fastify or NestJS**. The pieces don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
+Your backend is an app of its framework: **Hono, Express, Fastify or NestJS**. The features don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
 
 | | Hono | Express | Fastify |
 |---|---|---|---|
@@ -248,11 +248,11 @@ app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email
 await serve(app, backend);
 ```
 
-- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the pieces' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
+- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
-- **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the pieces, listens on `backend.port`, then attaches what needs the HTTP server (realtime's WebSockets).
+- **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the features, listens on `backend.port`, then attaches what needs the HTTP server (realtime's WebSockets).
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
-- **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every piece and with `rpc` only.
+- **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 
 ### NestJS
 
@@ -311,7 +311,7 @@ registerHooks({
 
 ## Versions
 
-**What a version promises your backend:** `@unobase/core`'s names (`createBackend`, `ApiError`, `ConfigError`, and the types `Backend`, `BackendOptions`, `Piece`, `Db`, `UnobaseConfig`…), the pieces' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the pieces are written with): released with them, it changes in any version. Your backend never imports it.
+**What a version promises your backend:** `@unobase/core`'s names (`createBackend`, `ApiError`, `ConfigError`, and the types `Backend`, `BackendOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
@@ -326,14 +326,14 @@ registerHooks({
 The framework's packages, and a small app in each project.
 
 ```text
-framework/packages/core/         @unobase/core: settings, database, request user, createBackend() with the pieces, the HTTP layer
-framework/packages/<piece>/      @unobase/<piece>: auth, rpc, storage, realtime, jobs, email, openapi, admin
+framework/packages/core/         @unobase/core: settings, database, request user, createBackend() with the features, the HTTP layer
+framework/packages/<feature>/      @unobase/<feature>: auth, rpc, storage, realtime, jobs, email, openapi, admin
 framework/packages/<framework>/  @unobase/<framework>: the adapters, hono, express, fastify
 projects/demo/backend/           the demo app: the backend in a Hono app, plus custom routes
 ```
 
 - **npm workspaces**, like the client: the demo uses the local framework code.
-- **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every piece). `demo-backend` (the app): `serve` and `dev` (Node `--watch`, reloads on changes to the app or the framework; `backend-config` first), `typecheck`.
+- **Nx targets:** each package (`core`, `auth`…, `hono`…): `typecheck`, and where it has tests, `test` (unit tests, no Docker) and `integration-test` (real PostgreSQL, Flyway, Mailpit and RustFS, needs Docker). The tests share `@unobase/testing` (`framework/packages/testing`, never published): `startDatabase()` (the database) and `start()` (the backend with every feature). `demo-backend` (the app): `serve` and `dev` (Node `--watch`, reloads on changes to the app or the framework; `backend-config` first), `typecheck`.
 - **No image:** the backend runs with Node on the machine (`nx serve`, `nx dev`); a deployment builds its own ([deployment.md](../deploy/README.md)).
 
 ## Database conventions

@@ -2,7 +2,7 @@
   "name": "@unobase/openapi",
   "version": "0.9.1",
   "private": true,
-  "description": "Unobase openapi piece: /openapi.json, /docs, and the TypeScript types of the API.",
+  "description": "Unobase openapi feature: /openapi.json, /docs, and the TypeScript types of the API.",
   "license": "MIT",
   "type": "module",
   "engines": {

@@ -2,7 +2,7 @@
   "name": "partner-admin-backend",
   "version": "0.0.0",
   "private": true,
-  "description": "The partner's admin backend: Express with the auth and admin pieces, apart from its backend.",
+  "description": "The partner's admin backend: Express with the auth and admin features, apart from its backend.",
   "type": "module",
   "engines": {
     "node": ">=26"

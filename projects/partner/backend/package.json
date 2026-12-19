@@ -2,7 +2,7 @@
   "name": "partner-backend",
   "version": "0.0.0",
   "private": true,
-  "description": "The partner backend: Express with the Unobase pieces it uses, plus the project's own routes.",
+  "description": "The partner backend: Express with the Unobase features it uses, plus the project's own routes.",
   "type": "module",
   "engines": {
     "node": ">=26"

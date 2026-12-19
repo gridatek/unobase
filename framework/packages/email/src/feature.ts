@@ -1,17 +1,17 @@
-import type { Piece } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 import '@unobase/jobs';
 
 import { createMailer, type Mailer, SEND_EMAIL, sendEmailHandler } from './mailer.ts';
 
 declare module '@unobase/core' {
   interface Backend {
-    /** Sends the `send_email` jobs (the email piece). */
+    /** Sends the `send_email` jobs (the email feature). */
     mailer?: Mailer;
   }
 }
 
-/** The email piece (docs/features/email.md): sends the emails enqueued by `ub_email.send()` in SQL, as jobs. */
-export function email(): Piece {
+/** The email feature (docs/features/email.md): sends the emails enqueued by `ub_email.send()` in SQL, as jobs. */
+export function email(): Feature {
   return {
     name: 'email',
     needs: ['jobs'],

@@ -1,21 +1,21 @@
-import type { Piece } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 
 import { storageRoutes } from './routes.ts';
 import { createFileStore, createPublicFileStore, type FileStore } from './store.ts';
 
 declare module '@unobase/core' {
   interface Backend {
-    /** Where the files are (the storage piece): local disk or S3. */
+    /** Where the files are (the storage feature): local disk or S3. */
     store?: FileStore;
-    /** Where the public files are (the storage piece). */
+    /** Where the public files are (the storage feature). */
     publicStore?: FileStore;
   }
 }
 
 const isPublicFile = (path: string) => path.startsWith('/storage/public/');
 
-/** The storage piece (docs/features/storage.md): `/storage`, files on local disk or S3, with their rights in SQL. */
-export function storage(): Piece {
+/** The storage feature (docs/features/storage.md): `/storage`, files on local disk or S3, with their rights in SQL. */
+export function storage(): Feature {
   return {
     name: 'storage',
     // Public files, when local storage has no web address of its own: open, even with a refused token.

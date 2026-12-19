@@ -2,7 +2,7 @@
 // (docs/features/admin.md): an example project's, by the configuration it runs with, the demo's by default:
 //   npx nx serve admin-frontend               # the demo's admin backend (unobase admin), which it starts too
 //   npx nx serve admin-frontend -c shop       # the shop's: demo, shop, helpdesk, partner, accounts
-// Its address: the project's local admin-backend.url, else its backend.url (the admin piece in its backend). In dev
+// Its address: the project's local admin-backend.url, else its backend.url (the admin feature in its backend). In dev
 // mode, from this machine, no login is needed.
 import { resolve } from 'node:path';
 

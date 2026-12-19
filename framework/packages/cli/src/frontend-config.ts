@@ -23,7 +23,7 @@ const FIELDS = {
  * Writes the environment's config.json; returns its path. Only the `${…}` of what it writes are read from `env`: the
  * backend's secrets aren't needed here. `admin` (`--admin`): the admin page's, when it is hosted on its own
  * (docs/features/admin.md), in admin-frontend.config-dir: its API the admin backend's (admin-backend.url), else the
- * backend's (its admin piece); its own client at the login server, admin-frontend.auth-client-id.
+ * backend's (its admin feature); its own client at the login server, admin-frontend.auth-client-id.
  */
 export function frontendConfig(
   project: Project,

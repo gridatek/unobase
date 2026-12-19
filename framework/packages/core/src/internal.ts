@@ -1,7 +1,7 @@
 /**
- * @unobase/core/internal: what the framework's own packages use (the pieces, the adapters, the CLI, the tests): the
+ * @unobase/core/internal: what the framework's own packages use (the features, the adapters, the CLI, the tests): the
  * settings, the database, the request's user, CORS, the startup check of migrations, and the small HTTP layer the
- * pieces' routes are written on, so that an adapter runs them in any framework. Released with them, one version: no
+ * features' routes are written on, so that an adapter runs them in any framework. Released with them, one version: no
  * promise between versions. A builder's backend uses @unobase/core (index.ts), never this.
  */
 export {
@@ -9,7 +9,7 @@ export {
   type BackendOptions,
   createBackend,
   type Handled,
-  type Piece,
+  type Feature,
   type RequestInfo,
   type RunningBackend,
   type ServeOptions,

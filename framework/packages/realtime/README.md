@@ -1,6 +1,6 @@
 # @unobase/realtime
 
-Events over SSE and live channels over WebSocket, published from SQL. A piece of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the pieces it needs.
+Events over SSE and live channels over WebSocket, published from SQL. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';
@@ -9,7 +9,7 @@ import { realtime } from '@unobase/realtime';
 import { Hono } from 'hono';
 
 const backend = await createBackend({
-  pieces: [realtime()],
+  features: [realtime()],
 });
 const app = new Hono();
 app.use(unobase(backend));

@@ -56,7 +56,7 @@ async function startAdminBackend(port: number, devMode: boolean, settings: Recor
       () => false,
     );
     if (up) {
-      assert.match(output, /pieces: auth, admin/);
+      assert.match(output, /features: auth, admin/);
       return;
     }
     if (server.exitCode !== null) break;
@@ -177,13 +177,13 @@ test('under /admin/: a page of the app is index.html; a missing file or API path
   assert.equal(await raw('/admin/..%2fpackage.json'), '404 not_found');
 });
 
-test('only the auth and admin pieces: no other route of the framework', async () => {
+test('only the auth and admin features: no other route of the framework', async () => {
   for (const [method, path] of [
     ['POST', '/rpc/hello'],
     ['GET', '/storage/files'],
     ['GET', '/realtime/events'],
   ] as const) {
-    // No piece answers it: the access rule asks for a login (401), then the backend has no route (404).
+    // No feature answers it: the access rule asks for a login (401), then the backend has no route (404).
     assert.ok([401, 404].includes((await at(DEV, path, { method })).status), path);
   }
 });

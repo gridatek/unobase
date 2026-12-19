@@ -180,7 +180,7 @@ async function main(argv: string[]): Promise<number> {
         console.log(`  cd ${basename(created.unobase)}`);
       }
       console.log(`  ${unobaseCommand(pm)} up        # the database and the services, then the migrations`);
-      console.log('  then your backend, with @unobase/core and the pieces it needs (docs/get-started/backend.md)');
+      console.log('  then your backend, with @unobase/core and the features it needs (docs/get-started/backend.md)');
       if (nxWithoutPlugin(here)) {
         console.log(
           `  ${pmCommand(pm, 'execute-local', ['nx'])} add @unobase/nx   # Nx: this folder an Nx project, its targets the commands`,

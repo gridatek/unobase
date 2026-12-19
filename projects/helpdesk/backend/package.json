@@ -2,7 +2,7 @@
   "name": "helpdesk-backend",
   "version": "0.0.0",
   "private": true,
-  "description": "The helpdesk backend: Fastify with the Unobase pieces it uses, plus the project's own routes.",
+  "description": "The helpdesk backend: Fastify with the Unobase features it uses, plus the project's own routes.",
   "type": "module",
   "engines": {
     "node": ">=26"

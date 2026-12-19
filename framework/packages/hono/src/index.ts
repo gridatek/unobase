@@ -1,7 +1,7 @@
 /**
  * @unobase/hono: a Unobase backend in a Hono app (docs/get-started/backend.md, "Frameworks"), served on Node.
  *
- *   const backend = await createBackend({ defaults, pieces: [auth(), rpc()] });
+ *   const backend = await createBackend({ defaults, features: [auth(), rpc()] });
  *   const app = new Hono();
  *   app.use(unobase(backend));
  *   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
@@ -41,7 +41,7 @@ export function unobase(backend: Unobase): MiddlewareHandler {
 
 /**
  * Serves the app on `backend.port`: errors and unknown paths answer the framework's JSON (`{error, message}`), then
- * the pieces start (WebSockets on the server, workers). After the project's routes.
+ * the features start (WebSockets on the server, workers). After the project's routes.
  */
 export async function serve(app: Hono, backend: Unobase): Promise<RunningBackend> {
   app.onError((e, c) => {
