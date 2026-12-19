@@ -54,6 +54,13 @@ before(async () => {
     CREATE TABLE protected.labels (name text NOT NULL CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
     CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.labels VALUES (name) $$;
+    CREATE TABLE protected.label_uses (label text CONSTRAINT label_uses_label_fkey REFERENCES protected.labels (name));
+    CREATE FUNCTION public.use_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO protected.label_uses VALUES (name) $$;
+    CREATE FUNCTION public.fail(code text, named text DEFAULT '') RETURNS void LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'from SQL' USING ERRCODE = code, CONSTRAINT = named; END $$;
+    CREATE FUNCTION public.hang_up() RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+      AS $$ BEGIN PERFORM pg_terminate_backend(pg_backend_pid()); PERFORM pg_sleep(5); END $$;
     CREATE FUNCTION public.buy() RETURNS void LANGUAGE plpgsql
       AS $$ BEGIN RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001', DETAIL = 'not sent'; END $$;
     CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
@@ -78,6 +85,9 @@ before(async () => {
     configure: (app, { db: database }) => {
       // RPC functions in code: one replaces a SQL function, one has none. Open like /rpc, the route decides.
       app.post('/rpc/moved_to_code', (c) => c.json('from code'));
+      app.post('/rpc/broken_in_code', () => {
+        throw new Error('connection lost');
+      });
       app.post('/rpc/only_in_code', async (c) => c.json({ user: userOf(c)?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
@@ -518,10 +528,77 @@ describe('rpc', () => {
     assert.equal(status, 400);
     assert.equal(body.error, 'invalid_input');
     assert.equal(body.constraint, 'labels_name_length');
+    const unknown = await call('use_label', 'blue');
+    assert.deepEqual([unknown[0], unknown[1].error, unknown[1].constraint], [400, 'invalid_input', 'label_uses_label_fkey']);
     // Not null: PostgreSQL names the column in the message, no constraint.
     const [nullStatus, nullBody] = await call('add_label', null);
     assert.equal(nullStatus, 400);
     assert.deepEqual(Object.keys(nullBody), ['error', 'message']);
+  });
+
+  test("errors by SQLSTATE: a client's with their message; PostgreSQL's own a 500, logged, the message only in dev mode", async () => {
+    const dev = await start({
+      env: { ...db.env(), 'storage.local.path': storageDir, UB_DEV_MODE: 'true' },
+      handleSignals: false,
+      configure: (app) => {
+        app.post('/rpc/broken_in_code', () => {
+          throw new Error('connection lost');
+        });
+      },
+    });
+    const log = console.error;
+    let logged = 0;
+    console.error = () => logged++;
+    /** Status, code, message and constraint, and whether the backend logged it. */
+    const answer = async (name: string, args: object, port = server.port) => {
+      const before = logged;
+      const response = await fetch(`http://localhost:${port}/rpc/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(args),
+      });
+      return { status: response.status, ...((await response.json()) as object), logged: logged > before };
+    };
+    try {
+      const client: Record<string, [status: number, error: string]> = {
+        42501: [403, 'forbidden'],
+        P0001: [400, 'function_error'],
+        P0002: [404, 'not_found'],
+        23505: [409, 'conflict'],
+        '23P01': [409, 'conflict'],
+        23503: [400, 'invalid_input'],
+        23514: [400, 'invalid_input'],
+        '22P02': [400, 'invalid_input'],
+        22023: [400, 'invalid_input'],
+        // The project's own.
+        SH001: [400, 'SH001'],
+        SHOP1: [400, 'SHOP1'],
+        99001: [400, '99001'],
+      };
+      for (const [code, [status, error]] of Object.entries(client)) {
+        const expected = { status, error, message: 'from SQL', logged: false };
+        assert.deepEqual(await answer('fail', { code }), expected, code);
+        // The constraint's name, of a constraint's error only.
+        const named = code.startsWith('23') ? { ...expected, constraint: 'labels_check' } : expected;
+        assert.deepEqual(await answer('fail', { code, named: 'labels_check' }), named, code);
+      }
+      // The SQL's bugs, a deadlock, a timeout, no more connections…; the last, a code PostgreSQL doesn't have today.
+      for (const code of ['P0003', 'P0004', '42P01', '40P01', '57014', '53300', '08006', '0A000', 'HV000', 'F0000', 'XX000', '42ZZZ']) {
+        const hidden = { status: 500, error: 'internal_error', message: 'Internal error', logged: true };
+        assert.deepEqual(await answer('fail', { code }), hidden, code);
+        assert.deepEqual(await answer('fail', { code }, dev.port), { ...hidden, message: 'from SQL' }, `${code}, dev mode`);
+      }
+      // An error of the backend's code.
+      const broken = { status: 500, error: 'internal_error', message: 'Internal error', logged: true };
+      assert.deepEqual(await answer('broken_in_code', {}), broken);
+      assert.deepEqual(await answer('broken_in_code', {}, dev.port), { ...broken, message: 'connection lost' });
+      // The connection really lost, in the middle of a call; the next one works.
+      assert.deepEqual(await answer('hang_up', {}), broken);
+      assert.equal(await (await new Client().post('/rpc/hello')).json(), 'Hello, world!');
+    } finally {
+      console.error = log;
+      await dev.close();
+    }
   });
 
   test("a function's own ERRCODE is the error's code, with its message", async () => {

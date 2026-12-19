@@ -102,6 +102,14 @@ test('errors are thrown as UnobaseError with status and code', async () => {
   expect(forbidden).toBeInstanceOf(UnobaseError);
   expect((forbidden as UnobaseError).status).toBe(403);
   expect((forbidden as UnobaseError).code).toBe('forbidden');
+  expect((forbidden as UnobaseError).constraint).toBeUndefined();
+});
+
+test("a value a SQL constraint refuses: the error has the constraint's name", async () => {
+  const client = await loggedIn();
+  const refused = await client.rpc('create_project', { project_name: ' ' }).catch((e: unknown) => e);
+  expect(refused).toBeInstanceOf(UnobaseError);
+  expect(refused).toMatchObject({ status: 400, code: 'invalid_input', constraint: 'projects_name_check' });
 });
 
 test("rpc with another method (@method): GET's arguments in the query string, QUERY's in its body; 405 otherwise", async () => {

@@ -78,9 +78,9 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 | Job | What it does |
 |---|---|
-| **TypeScript** | Builds the client (`framework/packages/client`), the frontends and the admin, and typechecks them and the tests |
+| **TypeScript** | Builds and typechecks every project, its tests too |
 | **Website** | The built unobase.dev, in Playwright: desktop, phones and tablet |
-| **Backend** | Typechecks the backend packages (`framework/packages/core`, the pieces and the framework adapters), runs their unit tests, then their integration tests, one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the startup check (for tests) computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some pieces, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
+| **Backend** | Runs every project's unit tests, then the integration tests of the backend packages (`framework/packages/core`, the pieces and the framework adapters), one package at a time: a real PostgreSQL (Testcontainers) migrated by the real `flyway/flyway` image with the demo's `unobase/db/` folder, checking that the startup check (for tests) computes the same checksums as Flyway and accepts and refuses the same databases; then the endpoints (auth, RPC, storage, access rules) on a real server, a backend with only some pieces, the same scenario in Hono, Express and Fastify, and the S3 store against a real RustFS |
 | **E2E** (×2) | Starts the services (`unobase up`), the backend and the built frontend on the runner, then runs the Playwright **API** tests (black-box HTTP, language-neutral; every response is checked against `framework/packages/openapi/spec/openapi.yaml`, see [openapi.md](../database/openapi.md)), **client** tests (the TypeScript client in Node) and **browser** tests — with **local** storage and with **S3** storage (RustFS). The S3 runs also list the bucket through the S3 API to check files really landed there. |
 | **E2E (external mode)** | The demo in external mode, Keycloak as its login server, and a second frontend: login, single sign-on, logout |
 | **E2E (company apps)** | `projects/accounts` (the login server), `projects/shop`, `projects/helpdesk` and `projects/partner` (external mode), each with its own services, their backends and frontends on the runner; then `projects/company-e2e`: the user's journey across them ([limits.md](limits.md)) |
@@ -91,8 +91,11 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 ## Test levels
 
+**What goes through the database or HTTP is tested for real,** in an integration test (`*.it.ts`) or an E2E test, with no unit test of the same thing next to it: a fake hides mistakes. A unit test (`*.test.ts`, no Docker) is for what only reads or writes files or text. Some older unit tests don't follow this yet.
+
 | Level | What it tests | Runs against |
 |---|---|---|
+| **Unit** | Files and text: the settings, what `unobase init` writes, the generated types, the repository's own rules | Nothing |
 | **Database** | SQL functions and RLS policies (e.g. "user A cannot read user B's projects") | PostgreSQL |
 | **API** | Real HTTP calls to `backend` (signup, login, `/rpc/...`, storage) | `backend` + PostgreSQL |
 | **E2E** | A real browser clicking through the real app | `frontend` + `backend` + PostgreSQL |
