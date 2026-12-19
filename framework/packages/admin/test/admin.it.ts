@@ -3,8 +3,9 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
@@ -128,9 +129,48 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
 
 test('dev mode, through a proxy on this machine: a login, as from anywhere else', async () => {
   // The proxy (Caddy, nginx) reaches the backend from this machine; the browser is wherever the header says.
-  for (const headers of [{ 'X-Forwarded-For': '203.0.113.9' }, { Forwarded: 'for=203.0.113.9' }]) {
+  for (const headers of [
+    { 'X-Forwarded-For': '203.0.113.9' },
+    { Forwarded: 'for=203.0.113.9' },
+    { 'X-Real-IP': '203.0.113.9' },
+  ] as Record<string, string>[]) {
     const response = await checkedFetch(url(dev, '/admin/api/overview'), { headers });
     assert.equal(response.status, 401, JSON.stringify(headers));
+  }
+});
+
+test('dev mode, without logging in: from this machine by its loopback addresses, not by its network address', async (t) => {
+  const path = '/admin/api/schedules';
+  for (const host of ['127.0.0.1', '[::1]']) {
+    assert.equal((await checkedFetch(`http://${host}:${dev.port}${path}`)).status, 200, host);
+  }
+  // As another machine's request: the backend sees a network address.
+  const network = Object.values(networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .find((address) => address.family === 'IPv4' && !address.internal);
+  if (!network) {
+    // Offline. Not in CI: the check must not disappear there.
+    assert.ok(!process.env.CI, 'no network address in CI');
+    t.skip('this machine has no network address');
+    return;
+  }
+  assert.equal((await checkedFetch(`http://${network.address}:${dev.port}${path}`)).status, 401);
+});
+
+test('dev mode outside the local environment (debugging in production): a login, from this machine too', async () => {
+  // An environment of the project's own has its seeds folder.
+  const folder = db.copyDb();
+  mkdirSync(join(folder, 'seeds', 'qa-eu'));
+  for (const environment of ['staging', 'production', 'qa-eu']) {
+    const server = await start({
+      env: { ...db.env(), UB_DEV_MODE: 'true', UB_ENV: environment, 'db.location': folder, 'jobs.concurrency': '0' },
+      handleSignals: false,
+    });
+    try {
+      assert.equal((await checkedFetch(url(server, '/admin/api/schedules'))).status, 401, environment);
+    } finally {
+      await server.close();
+    }
   }
 });
 

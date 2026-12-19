@@ -7,6 +7,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -40,9 +41,9 @@ function configFile(values: Record<string, string>): string {
 }
 
 /** Starts the admin backend on this port, as unobase admin does: its config.yaml, the test database's. */
-async function startAdminBackend(port: number, devMode: boolean): Promise<void> {
+async function startAdminBackend(port: number, devMode: boolean, settings: Record<string, string> = {}): Promise<void> {
   let output = '';
-  const file = configFile({ ...db.env(), 'backend.port': String(port), 'jobs.concurrency': '0' });
+  const file = configFile({ ...db.env(), 'backend.port': String(port), 'jobs.concurrency': '0', ...settings });
   const server = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts'), file], {
     env: { ...process.env, UB_DEV_MODE: String(devMode) },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -67,7 +68,7 @@ async function startAdminBackend(port: number, devMode: boolean): Promise<void> 
 before(async () => {
   db = await startDatabase();
   await startAdminBackend(DEV, true);
-  await startAdminBackend(PROD, false);
+  await startAdminBackend(PROD, false, { 'admin-frontend.auth-client-id': 'shop-admin' });
 });
 
 after(async () => {
@@ -115,11 +116,65 @@ test('the admin frontend at /admin/, open to all: its build (nx build admin-fron
     assert.deepEqual(await (await at(port, '/admin/config.json')).json(), {
       backendUrl: '',
       storageUrl: '',
-      authClientId: '',
+      // The page's own client at the login server, when the settings name one.
+      authClientId: port === PROD ? 'shop-admin' : '',
     });
     const root = await at(port, '/', { redirect: 'manual' });
     assert.equal(root.headers.get('Location'), '/admin/');
   }
+});
+
+test("the page's files: their types, and how long a browser keeps them", async () => {
+  const index = await at(DEV, '/admin/');
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get('Content-Type')!, /^text\/html/);
+  assert.equal(index.headers.get('Cache-Control'), 'no-cache');
+  const html = await index.text();
+  // Named by their content: kept for good.
+  for (const [name, type] of [
+    [/src="(main-\w+\.js)"/.exec(html)?.[1], 'text/javascript; charset=utf-8'],
+    [/href="(styles-\w+\.css)"/.exec(html)?.[1], 'text/css; charset=utf-8'],
+  ]) {
+    assert.ok(name, `a ${type} file in index.html`);
+    const file = await at(DEV, `/admin/${name}`);
+    assert.equal(file.status, 200, name);
+    assert.equal(file.headers.get('Content-Type'), type);
+    assert.equal(file.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+  }
+  // Not those: config.json is written per deployment.
+  for (const [name, type] of [['config.json', 'application/json'], ['favicon.ico', 'image/x-icon']]) {
+    const file = await at(DEV, `/admin/${name}`);
+    assert.equal(file.headers.get('Content-Type'), type);
+    assert.equal(file.headers.get('Cache-Control'), 'no-cache', name);
+  }
+});
+
+test('under /admin/: a page of the app is index.html; a missing file or API path, 404; nothing outside the build', async () => {
+  for (const path of ['/admin/users', '/admin/jobs', '/admin/emails/']) {
+    assert.match(await (await at(DEV, path)).text(), /<base href="\/admin\/"/, path);
+  }
+  const redirect = await at(DEV, '/admin', { redirect: 'manual' });
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('Location'), '/admin/');
+  for (const path of ['/admin/missing.js', '/admin/api/nothing']) {
+    const missing = await at(DEV, path);
+    assert.equal(missing.status, 404, path);
+    assert.deepEqual(await missing.json(), { error: 'not_found', message: 'Not found' });
+  }
+  // As written: fetch would resolve the ".." itself. The package's own package.json is next to the build.
+  const raw = (path: string) =>
+    new Promise<string>((resolve, reject) => {
+      request({ host: '127.0.0.1', port: DEV, path }, (response) => {
+        let body = '';
+        response.on('data', (chunk) => (body += chunk));
+        response.on('end', () => resolve(`${response.statusCode} ${JSON.parse(body).error}`));
+      })
+        .on('error', reject)
+        .end();
+    });
+  assert.equal(await raw('/admin/../package.json'), '401 unauthorized');
+  assert.equal(await raw('/admin/%2e%2e/package.json'), '401 unauthorized');
+  assert.equal(await raw('/admin/..%2fpackage.json'), '404 not_found');
 });
 
 test('only the auth and admin pieces: no other route of the framework', async () => {
