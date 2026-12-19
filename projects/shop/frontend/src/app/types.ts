@@ -2,12 +2,13 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
-// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).
+// The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
+// TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
 /** An order, with its product. */
-export interface OrderLine {
+export interface OrderLineTypeRow {
   id: string;
   product_id: string;
   product_name: string;
@@ -30,7 +31,7 @@ export interface OrderRow {
 }
 
 /** A product, with its picture's path. */
-export interface Product {
+export interface ProductTypeRow {
   id: string;
   name: string;
   description: string;
@@ -51,17 +52,17 @@ export interface ProductRow {
 /** The exposed SQL functions, to type `client.rpc` (createClient<ShopFunctions>). */
 export interface ShopFunctions {
   /** Admins: the last 200 orders, newest first. */
-  all_orders: { args: {}; returns: OrderLine[] };
+  all_orders: { args: {}; returns: OrderLineTypeRow[] };
   /** Admins: adds a product, with a picture (a public file uploaded by the caller) or none. */
-  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: Product };
+  create_product: { args: { description?: string; image_file_id?: string; price_cents: number; product_name: string }; returns: ProductTypeRow };
   /** The products, newest first. */
-  list_products: { args: {}; returns: Product[] };
+  list_products: { args: {}; returns: ProductTypeRow[] };
   /** My orders, newest first. */
-  my_orders: { args: {}; returns: OrderLine[] };
+  my_orders: { args: {}; returns: OrderLineTypeRow[] };
   /** Orders a product; a confirmation email follows. */
-  place_order: { args: { product_id: string; quantity?: number }; returns: OrderLine };
+  place_order: { args: { product_id: string; quantity?: number }; returns: OrderLineTypeRow };
   /** Admins: placed, shipped, delivered or cancelled; the buyer is told at once and by email. */
-  set_order_status: { args: { order_id: string; status: string }; returns: OrderLine };
+  set_order_status: { args: { order_id: string; status: string }; returns: OrderLineTypeRow };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */

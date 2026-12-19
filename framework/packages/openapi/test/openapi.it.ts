@@ -455,10 +455,10 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     assert.match(source, /export interface ProjectRow \{\n  id: string;/);
     // As core's pool and the client give them (docs/database/types.md): a timestamptz is a Temporal.Instant.
     assert.match(source, /export interface ProjectRow \{[^}]*\n  created_at: Temporal\.Instant;/);
-    // A composite type's name: the demo's profile (with the picture's path) next to its table profiles.
-    assert.match(source, /export interface Profile \{[^}]*\n  avatar_path: string \| null;/);
+    // A composite type, TypeRow: the demo's profile (with the picture's path) next to its table profiles.
+    assert.match(source, /export interface ProfileTypeRow \{[^}]*\n  avatar_path: string \| null;/);
     assert.match(source, /export interface ProfileRow \{\n  user_id: string;/);
-    assert.match(source, /export interface Hinted \{/);
+    assert.match(source, /export interface HintedTypeRow \{/);
     assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
     // Not the framework's (ub_ schemas), nor Flyway's history table.
     assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
@@ -469,8 +469,8 @@ test("unobase types: the same file in each --out (folders made); every table, vi
       /export interface SpecEventRow \{\n  at: Temporal\.PlainDate;\n  amount: string;\n  big: number \| null;\n  local: Temporal\.PlainDateTime \| null;\n  clock: Temporal\.PlainTime \| null;\n  span: Temporal\.Duration \| null;\n\}/,
     );
     assert.doesNotMatch(source, /SpecEvent2026/);
-    // A view, named as a table: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
-    assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotalRow \{\n  at: Temporal\.PlainDate;\n  amount: string \| null;\n\}/);
+    // A view, ViewRow: no column is NOT NULL in PostgreSQL; @not-null on the view says which are.
+    assert.match(source, /\/\*\* Totals\. \*\/\nexport interface SpecTotalViewRow \{\n  at: Temporal\.PlainDate;\n  amount: string \| null;\n\}/);
     // The values map: the client reads list_my_projects' dates as Temporal values.
     assert.match(source, /export const values = \{\n  functions: \{\n[^]*\n    list_my_projects: \[\{ created_at: 'instant' \}\],\n/);
   } finally {
@@ -478,6 +478,6 @@ test("unobase types: the same file in each --out (folders made); every table, vi
   }
 });
 
-test('x-composite (a composite type, not a table) is for unobase types: not in the public document', async () => {
-  assert.doesNotMatch(JSON.stringify(await document()), /x-composite/);
+test('x-kind (a view or a composite type, not a table) is for unobase types: not in the public document', async () => {
+  assert.doesNotMatch(JSON.stringify(await document()), /x-kind/);
 });

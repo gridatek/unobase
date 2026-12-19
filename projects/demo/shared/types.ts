@@ -2,11 +2,12 @@
 // and the backend's spec (openapi.yaml), docs/database/types.md. Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
-// A table or a view gives its name and Row (projects: ProjectRow), a composite type its name (ticket: Ticket).
+// The names: a table gives its own and Row (tickets: TicketRow), a view ViewRow (TicketViewRow), a composite type
+// TypeRow (TicketTypeRow).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
-export interface Profile {
+export interface ProfileTypeRow {
   user_id: string | null;
   /** The profile picture: a public file. Null: none. */
   avatar_file_id: string | null;
@@ -62,9 +63,9 @@ export interface DemoFunctions {
   /** The projects of the logged-in user, oldest first. */
   list_my_projects: { args: {}; returns: ProjectRow[] };
   /** The logged-in user's profile (no picture until they set one). */
-  my_profile: { args: {}; returns: Profile };
+  my_profile: { args: {}; returns: ProfileTypeRow };
   /** Sets my profile picture: a public file I uploaded (file_id), or none (null). */
-  set_avatar: { args: { file_id: string }; returns: Profile };
+  set_avatar: { args: { file_id: string }; returns: ProfileTypeRow };
 }
 
 /** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */

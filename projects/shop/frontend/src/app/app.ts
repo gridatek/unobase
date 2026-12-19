@@ -1,7 +1,7 @@
 import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { UnobaseError } from '@unobase/client';
 
-import { Api, OrderLine, Product, User } from './api';
+import { Api, OrderLineTypeRow, ProductTypeRow, User } from './api';
 
 const STATUSES = ['placed', 'shipped', 'delivered', 'cancelled'];
 
@@ -24,10 +24,10 @@ export class App implements OnInit, OnDestroy {
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
 
-  protected readonly products = signal<Product[]>([]);
-  protected readonly orders = signal<OrderLine[]>([]);
+  protected readonly products = signal<ProductTypeRow[]>([]);
+  protected readonly orders = signal<OrderLineTypeRow[]>([]);
   /** Admins: every order. */
-  protected readonly allOrders = signal<OrderLine[]>([]);
+  protected readonly allOrders = signal<OrderLineTypeRow[]>([]);
 
   /** Admins: the new product's form. */
   protected readonly productName = signal('');
@@ -90,7 +90,7 @@ export class App implements OnInit, OnDestroy {
     await this.run(() => this.client.auth.logout());
   }
 
-  protected async order(product: Product): Promise<void> {
+  protected async order(product: ProductTypeRow): Promise<void> {
     await this.run(async () => {
       await this.client.rpc('place_order', { product_id: product.id, quantity: 1 });
       this.notice.set(`Ordered: ${product.name}. A confirmation email is on its way.`);
@@ -114,7 +114,7 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  protected async setStatus(order: OrderLine, status: string): Promise<void> {
+  protected async setStatus(order: OrderLineTypeRow, status: string): Promise<void> {
     await this.run(async () => {
       await this.client.rpc('set_order_status', { order_id: order.id, status });
       await this.loadOrders();
