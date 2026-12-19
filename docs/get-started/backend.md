@@ -353,7 +353,8 @@ When the code gives it the project's `db/` folder (`db.location`, as the framewo
 | A `V` script not in the history (even below the latest applied version) | Pending migration |
 | A `V` script whose checksum or description differs from the applied one | Edited migration |
 | An `R` script never applied, or whose last successful run has another checksum | Pending change |
-| An applied script (`V` or `R`) with no local file | Not found locally. Applied `V` versions above every local one are ignored ("future" migrations of a newer release). |
+| An applied `V` script with no local file | Not found locally. Applied versions above every local one are ignored ("future" migrations of a newer release), and so is a deleted `R` script. |
+| A baseline (`flyway baseline`: a database Flyway took over) | The `V` scripts up to its version count as applied |
 | A row with `success = false` | Failed migration |
 | Two `V` scripts with the same version (`1.0` equals `1`) | Duplicate |
 | No history table | Never migrated |
