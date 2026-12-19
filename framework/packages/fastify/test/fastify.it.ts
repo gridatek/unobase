@@ -1,13 +1,21 @@
 /** The framework scenario (@unobase/testing, src/frameworks.ts) in a Fastify app. Needs Docker. */
-import Fastify, { type FastifyReply } from 'fastify';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
+import type { Unobase } from '../../core/src/index.ts';
 import { requireUser, serve, unobase } from '../src/index.ts';
 
 frameworkTests('Fastify', startDatabase, async (backend) => {
   const app = Fastify();
+  // A plugin without routes may come first.
+  app.register(async (child) => {
+    child.decorate('something', true);
+  });
   await app.register(unobase(backend));
   app.get('/custom/me', async (request) => ({ email: requireUser(request).email }));
   app.post('/custom/echo', async (request) => ({ email: requireUser(request).email, body: request.body }));
@@ -30,4 +38,25 @@ frameworkTests('Fastify', startDatabase, async (backend) => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
   return serve(app, backend);
+});
+
+test('Fastify: routes added before the plugin, which it would not know, are refused', async () => {
+  // Refused when it is registered, before it needs the backend.
+  const plugin = unobase({} as Unobase);
+  const route = async () => 'private';
+  const orders: Record<string, (app: FastifyInstance) => unknown> = {
+    'a route first': (app) => app.get('/custom/open/export', route).register(plugin),
+    'a plugin with routes first': (app) =>
+      app.register(async (child) => void child.get('/custom/open/export', route)).register(plugin),
+    'the plugin first, without await': (app) => app.register(plugin).get('/custom/open/export', route),
+  };
+  for (const [order, build] of Object.entries(orders)) {
+    const app = Fastify();
+    build(app);
+    await assert.rejects(
+      async () => app.ready(),
+      /Unobase: `await app\.register\(unobase\(backend\)\)` must come before the routes, with its `await`/,
+      order,
+    );
+  }
 });

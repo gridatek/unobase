@@ -120,7 +120,7 @@ const backend = await createBackend({
 - **Only your routes.** The framework's paths (`/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **An `express.Router`** (or another app mounted in yours) hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
-- **Routes added before `unobase(backend)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify the order changes nothing: they need a login too.
+- **Routes added before `unobase(backend)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify they stop the backend at startup: `await app.register(unobase(backend))` comes first, with its `await`, and only plugins without routes may come before.
 
 ### Methods: `@method`
 

@@ -25,6 +25,13 @@ const routes = new WeakMap<Unobase, RouteInfo[]>();
  */
 export function unobase(backend: Unobase): FastifyPluginAsync {
   const plugin: FastifyPluginAsync = async (app) => {
+    // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
+    // open it.
+    if (app.printRoutes() !== '(empty tree)') {
+      throw new Error(
+        `Unobase: \`await app.register(unobase(backend))\` must come before the routes, with its \`await\`. Added before it:\n${app.printRoutes()}`,
+      );
+    }
     const list: RouteInfo[] = [];
     routes.set(backend, list);
     app.addHook('onRoute', (route) => {
