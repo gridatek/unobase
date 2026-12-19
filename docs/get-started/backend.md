@@ -128,7 +128,10 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` a
 | A unique constraint: the value is already there | `23505` | 409 `conflict` |
 | An exclusion constraint: the value overlaps another (two bookings of the same slot) | `23P01` | 409 `conflict` |
 | Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid) | `23…`, `22…` | 400 `invalid_input` |
-| Anything else: a bug in the SQL, a deadlock, a timeout, a code of your own | | 500 `internal_error`, logged. The message only in dev mode |
+| `RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'AP001'` | your own | 400 `AP001`, the code itself |
+| Anything else: a bug in the SQL, a deadlock, a timeout | | 500 `internal_error`, logged. The message only in dev mode |
+
+**Your own codes** let a frontend tell your errors apart without reading the message. A code is five digits or capital letters, and its first two must not be a class of PostgreSQL's: `AP001` works, `P0010` and `53001` stay a 500. PostgreSQL's classes are in [its documentation](https://www.postgresql.org/docs/current/errcodes-appendix.html).
 
 A constraint's error also has its name, `{"error": "conflict", "message": …, "constraint": "projects_name_key"}`, so a frontend can say which value is taken without reading the message ([client.md](client.md)). Name the constraints it checks: `name text CONSTRAINT projects_name_key UNIQUE`. Not null has none: PostgreSQL only names the column, in the message. Its `DETAIL` is never sent: it may hold the whole row.
 

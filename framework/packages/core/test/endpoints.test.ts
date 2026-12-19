@@ -118,6 +118,28 @@ test("a constraint's error names the constraint; no other error does", () => {
   }
 });
 
+test("a project's own ERRCODE is the error's code, with its message; PostgreSQL's codes, known or not, stay hidden", () => {
+  const answer = (code: string) => {
+    const { status, body } = errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code }), false);
+    return [status, body];
+  };
+  for (const code of ['AP001', 'SHOP1', '99001']) {
+    assert.deepEqual(answer(code), [400, { error: code, message: 'from SQL' }], code);
+  }
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    // The last one: a code PostgreSQL doesn't have today, in a class of its own.
+    for (const code of ['XX000', '08006', '0A000', 'HV000', 'F0000', '53300', '42ZZZ']) {
+      assert.deepEqual(answer(code), [500, { error: 'internal_error', message: 'Internal error' }], code);
+    }
+    // Not a SQLSTATE: the driver's own codes.
+    assert.deepEqual(answer('CONNECTION_CLOSED'), [500, { error: 'internal_error', message: 'Internal error' }]);
+  } finally {
+    console.error = errors;
+  }
+});
+
 // ---- RPC -----------------------------------------------------------------------------------------
 
 const fn = (overrides: Partial<RpcFunction>): RpcFunction => ({
