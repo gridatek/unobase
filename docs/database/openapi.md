@@ -174,7 +174,30 @@ components:
   - Paths must not be the framework's: nothing under `/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
   - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`protected.projects`).
   - Every `$ref` must point to a component that exists (the project's or the framework's).
-- **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the contract tests catch real differences.
+- **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the [check of the arguments](#arguments-checked) and the contract tests catch real differences.
+
+### Arguments, checked
+
+**The backend checks every call to a described route against the file, before your code runs**, in both modes: what you wrote for the types also protects the route, as PostgreSQL's types do for a SQL function. A wrong call gets a 400:
+
+```json
+{ "error": "invalid_input", "message": "quantity must be integer" }
+```
+
+| The call | The 400's `error` |
+|---|---|
+| A required one is absent | `missing_argument` |
+| One the description doesn't have, with `additionalProperties: false` | `unknown_argument` |
+| A wrong type, format, minimum, `enum`…, or a body that isn't valid JSON | `invalid_input` |
+| A body that isn't an object | `invalid_body` |
+
+- **What is checked:** the JSON body, the query string and the parts of the path (`{id}`), by their schemas (JSON Schema, `format`s included). The headers, the cookies and the other bodies (a form, a file) are your route's to check.
+- **Your route reads the body as usual,** whole, as it was sent. Nothing is converted, no `default` is filled in: a query parameter is still a text.
+- **The login comes first:** a visitor gets a 401 and learns nothing of the arguments.
+- **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`.
+- **A route the file doesn't describe isn't checked:** the dev mode's warning below names it.
+- **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
+- **The body's size** isn't limited here: the backend reads a described JSON body whole before your framework's own limit applies. Set a limit in the server in front.
 
 ### Typed calls in the client
 

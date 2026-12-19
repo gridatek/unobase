@@ -64,6 +64,8 @@ export interface Feature {
   guard?(backend: Backend): void;
   /** The feature's routes. */
   routes?(backend: Backend): void;
+  /** Middleware after every route of the framework and the access rule: what is left is for the project's routes. */
+  last?(backend: Backend): void;
   /**
    * Once the project's routes are known, before listening: starting listeners, reading keys. May refuse to start
    * (throw).
@@ -422,6 +424,7 @@ function buildApp(backend: Backend, features: readonly Feature[], publicRoutes: 
       await next();
     });
   }
+  for (const feature of features) feature.last?.(backend);
 }
 
 /** A readable error when PostgreSQL can't be reached or refuses the login, or null for any other error. */

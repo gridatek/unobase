@@ -196,7 +196,7 @@ await serve(app, backend);
 
 - `db.asUser(id, …)` runs as that user, as a SQL function does: `ub_auth.user_id()` is theirs, and the tables' policies apply; `db.asSystem(…)` runs without a user, as an explicit opt-in.
 - `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
-- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
+- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ### Typed queries: `types`
 
@@ -355,7 +355,7 @@ registerHooks({
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
-- **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml` (openapi), the framework (the adapters). It is installed once, at the backend's version.
+- **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml`, `ajv` and `ajv-formats` (openapi), the framework (the adapters). It is installed once, at the backend's version.
 - **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
 - **Between the @unobase packages:** `^` their version, so that one can be updated without the others.
 - **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.

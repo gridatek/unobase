@@ -64,20 +64,8 @@ app.use(unobase(backend));
 // replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Visitors
 // may call it (publicRoutes, above), as the function's @public said.
 app.post('/rpc/hello', async (c) => {
-  const text = await c.req.text();
-  let args: unknown = null;
-  try {
-    args = text.trim() === '' ? {} : JSON.parse(text);
-  } catch {
-    // invalid JSON: refused below
-  }
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) {
-    throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object of named arguments');
-  }
-  const unknown = Object.keys(args).filter((key) => key !== 'name');
-  if (unknown.length > 0) throw ApiError.badRequest('unknown_argument', `Unknown argument(s): ${unknown.join(', ')}`);
-  const { name = 'world' } = args as { name?: unknown };
-  if (typeof name !== 'string') throw ApiError.badRequest('invalid_input', 'name must be a string');
+  // Checked against ../openapi.yaml before it gets here. Every argument has a default: the body may be empty.
+  const { name = 'world' } = JSON.parse((await c.req.text()).trim() || '{}') as { name?: string };
   c.header('X-Demo-Implementation', 'node');
   return c.json(`Hello, ${name}!`);
 });

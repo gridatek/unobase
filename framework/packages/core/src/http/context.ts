@@ -1,4 +1,6 @@
 import type { CurrentUser } from '../context.ts';
+import { ApiError } from '../errors.ts';
+import { peekNodeBody } from './node.ts';
 
 /**
  * What the backend knows of a request's caller, once the session is read: the user (or null), and what SQL needs to know
@@ -38,6 +40,7 @@ export class RequestReader {
   /** The route's parameters (`:id`), set by the router. */
   params: Record<string, string> = {};
   #bytes: Promise<Uint8Array> | undefined;
+  #peeked: Promise<Uint8Array> | undefined;
 
   constructor(raw: Request, sent?: string) {
     this.raw = raw;
@@ -69,6 +72,20 @@ export class RequestReader {
   bytes(maxSize?: number): Promise<Uint8Array> {
     this.#bytes ??= readBody(this.raw, maxSize);
     return this.#bytes;
+  }
+
+  /** The body, left whole for the project's app, which reads it as usual. */
+  peek(): Promise<Uint8Array> {
+    this.#peeked ??=
+      peekNodeBody(this.raw) ??
+      this.raw
+        .clone()
+        .arrayBuffer()
+        .then(
+          (buffer) => new Uint8Array(buffer),
+          () => Promise.reject(ApiError.badRequest('invalid_body', 'The request body was not received whole')),
+        );
+    return this.#peeked;
   }
 
   async text(): Promise<string> {

@@ -26,7 +26,8 @@ const routes = new WeakMap<Unobase, RouteInfo[]>();
 export function unobase(backend: Unobase): FastifyPluginAsync {
   const plugin: FastifyPluginAsync = async (app) => {
     // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
-    // open it.
+    // open it. The text for no route is the one of find-my-way, the router of Fastify: if a version changes it, every
+    // backend refuses to start, and the tests say so.
     if (app.printRoutes() !== '(empty tree)') {
       throw new Error(
         `Unobase: \`await app.register(unobase(backend))\` must come before the routes, with its \`await\`. Added before it:\n${app.printRoutes()}`,

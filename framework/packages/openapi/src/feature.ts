@@ -1,12 +1,14 @@
 import type { Feature } from '@unobase/core';
 import '@unobase/rpc';
 
+import { argumentsCheck } from './arguments.ts';
 import { compareRoutes, loadProjectSpec } from './project.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
  * The openapi feature (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/openapi.json` and
- * `/docs`, with the SQL functions of the rpc feature.
+ * `/docs`, with the SQL functions of the rpc feature. In both modes, the arguments of the project's routes are checked
+ * against its spec before their code runs.
  */
 export function openapi(): Feature {
   return {
@@ -20,6 +22,16 @@ export function openapi(): Feature {
     },
     routes({ app, config, db, functions }) {
       if (config.devMode) openApiRoutes(app, db, functions!, config.api.spec);
+    },
+    last({ app, config }) {
+      const framework = fixedSpec();
+      const project = loadProjectSpec(config.api.spec, framework);
+      if (!project) return;
+      const check = argumentsCheck(config.api.spec, project, framework);
+      app.use(async (c, next) => {
+        await check(c.req);
+        await next();
+      });
     },
     start({ config, log, projectRoutes }) {
       // The project's routes and its spec in step: only warnings.
