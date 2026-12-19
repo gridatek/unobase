@@ -70,6 +70,19 @@ backend:
 | `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
 | `/actuator/health` | Health check (`{"status":"UP"}`, the path and body deployment tools know from Spring Boot) |
 
+### Names: your SQL's names are your API's
+
+**The names in your SQL are the names in your API.** `/rpc` renames nothing; the framework's own endpoints answer in camelCase.
+
+| | Names | Example |
+|---|---|---|
+| `/rpc`, your SQL functions | As your SQL writes them: the arguments, the columns | `{"project_name": "Website"}` → `{"id": …, "owner_id": …, "created_at": …}` |
+| The framework's endpoints (`/auth`, `/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
+| Your custom endpoints | As your code writes them | `c.json(rows)` answers your columns' names, as `/rpc` does |
+
+- **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `Project`, serves them all ([types.md](../database/types.md)).
+- **Moving a function to the backend keeps the names:** its query's rows have the same ones. One value differs: a `numeric` is a number in `/rpc`'s JSON, a string in a row ([values](../database/types.md#values-in-javascript)).
+
 ### Methods: `@method`
 
 A function answers `POST`. The `@method` hint in its comment, on a line of its own, lists the methods it answers instead, the first its main one:
