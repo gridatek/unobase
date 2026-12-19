@@ -14,6 +14,7 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 
 import { writeJson, writeValue } from '../../client/src/values.ts';
 import { requireUser, userOf } from '../../hono/src/index.ts';
+import * as errors from '../src/errors.ts';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -53,6 +54,8 @@ before(async () => {
     CREATE TABLE protected.labels (name text NOT NULL CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
     CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.labels VALUES (name) $$;
+    CREATE FUNCTION public.buy() RETURNS void LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'AP001', DETAIL = 'not sent'; END $$;
     CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
     CREATE FUNCTION public.book(starts integer, ends integer) RETURNS void LANGUAGE sql SECURITY DEFINER
       AS $$ INSERT INTO protected.bookings VALUES (int4range(starts, ends)) $$;
@@ -519,6 +522,20 @@ describe('rpc', () => {
     const [nullStatus, nullBody] = await call('add_label', null);
     assert.equal(nullStatus, 400);
     assert.deepEqual(Object.keys(nullBody), ['error', 'message']);
+  });
+
+  test("a function's own ERRCODE is the error's code, with its message", async () => {
+    const response = await new Client().post('/rpc/buy');
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'AP001', message: 'Out of stock' });
+  });
+
+  test("PostgreSQL's classes of codes, which are no project's: those of its own list (errcodes.txt)", async () => {
+    const [{ text }] = await db.owner`
+      SELECT pg_read_file(setting || '/errcodes.txt') AS text FROM pg_config WHERE name = 'SHAREDIR'`;
+    const codes = (text as string).match(/^[0-9A-Z]{5}(?=\s)/gm) ?? [];
+    assert.ok(codes.length > 200, `${codes.length} codes read`);
+    assert.deepEqual([...errors.POSTGRES_CLASSES].sort(), [...new Set(codes.map((code) => code.slice(0, 2)))].sort());
   });
 
   test('a bad value for a typed argument is invalid input', async () => {
