@@ -61,7 +61,7 @@ export function peekNodeBody(request: Request): Promise<Uint8Array> | null {
       reject(ApiError.badRequest('invalid_body', 'The request body was not received whole'));
     };
     const read = () => {
-      // No read() at the end of the stream, which would announce it: the next reader waits for its `end` event.
+      // No read() of an empty stream: at its end, that announces the end, and the next reader waits for it for ever.
       while (req.readableLength > 0) chunks.push(req.read() as Buffer);
       if (!req.complete) return;
       stopListening();
@@ -72,6 +72,11 @@ export function peekNodeBody(request: Request): Promise<Uint8Array> | null {
     };
     if (req.destroyed) {
       failed();
+      return;
+    }
+    // All there already: listening to `readable` would announce the end of an empty body, for the same reason.
+    if (req.complete) {
+      read();
       return;
     }
     req.on('readable', read);

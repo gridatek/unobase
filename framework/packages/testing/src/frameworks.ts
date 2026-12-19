@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type RequestOptions } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -123,6 +124,20 @@ export function frameworkTests(
       req.on('error', reject);
       req.on('timeout', () => req.destroy(new Error(`no answer: ${path}`)));
       req.end(requestBody);
+    });
+
+  /** The status of a request sent in one packet: its body is there before anything reads it. */
+  const inOnePacket = (headers: string[], body: string) =>
+    new Promise<number>((resolve, reject) => {
+      const socket = connect(server.port, 'localhost', () => {
+        const lines = ['POST /custom/echo HTTP/1.1', 'Host: localhost', `Authorization: Bearer ${token}`];
+        socket.write([...lines, 'Content-Type: application/json', 'Connection: close', ...headers, '', body].join('\r\n'));
+      });
+      let answer = '';
+      socket.setTimeout(3000, () => socket.destroy(new Error(`no answer: ${headers.join(', ')} ${JSON.stringify(body)}`)));
+      socket.on('data', (chunk) => (answer += String(chunk)));
+      socket.on('end', () => resolve(Number(answer.split(' ')[1])));
+      socket.on('error', reject);
     });
 
   test(`${framework}: health, and the access rule on the project's routes`, async () => {
@@ -235,6 +250,16 @@ export function frameworkTests(
     const chunked = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
     assert.ok((await sentAsIs('/custom/echo', chunked)).status > 0);
     assert.equal((await sentAsIs('/custom/echo', chunked, '{"a":[1]}')).status, 200);
+    // The same bodies, already there when the check looks at them.
+    const chunks = 'Transfer-Encoding: chunked';
+    // No body for the check, as it is optional. Then Express leaves it out, the others read it as JSON, which it isn't.
+    const empty = { Express: 200, NestJS: 200, Fastify: 400, Hono: 500 }[framework];
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await inOnePacket([chunks], '9\r\n{"a":[1]}\r\n0\r\n\r\n'), 200);
+      assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":[1]}'), 200);
+      assert.equal(await inOnePacket(['Content-Length: 9'], '{"a":"x"}'), 400);
+      assert.equal(await inOnePacket([chunks], '0\r\n\r\n'), empty);
+    }
     // A client gone before the end of its body, then another.
     await new Promise<void>((resolve) => {
       const headers = { ...post.headers, 'Content-Length': 100 };
