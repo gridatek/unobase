@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { connect } from 'node:net';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
 import { type Database, start, startDatabase } from '@unobase/testing';
@@ -153,6 +154,37 @@ test('a failed attempt is retried, with its error kept', async () => {
   await waitFor('the retry', async () => (await job(id)).status === 'done');
   assert.equal(calls, 2);
   assert.equal((await job(id)).attempts, 2);
+});
+
+test("a failed job's error is never empty, whatever its handler throws", async () => {
+  // A connection refused on both addresses of a host: an AggregateError, its own message empty.
+  const refused = () =>
+    new Promise<void>((_, reject) => {
+      connect({
+        host: 'both.example.com',
+        port: 1,
+        autoSelectFamily: true,
+        lookup: (_host, _options, done) =>
+          done(null, [
+            { address: '127.0.0.1', family: 4 },
+            { address: '::1', family: 6 },
+          ]),
+      }).on('error', reject);
+    });
+  const handlers: Record<string, [() => Promise<void>, RegExp]> = {
+    fails_refused: [refused, /^connect E\w+ 127\.0\.0\.1:1.*; connect E\w+ ::1:1/],
+    fails_code: [() => Promise.reject(Object.assign(new Error(''), { code: 'ESOCKET' })), /^ESOCKET$/],
+    fails_name: [() => Promise.reject(new TypeError('')), /^TypeError$/],
+    fails_text: [() => Promise.reject('plain'), /^plain$/],
+  };
+  const w = worker();
+  for (const [kind, [run]] of Object.entries(handlers)) w.handle(kind, run);
+  await w.start();
+  for (const [kind, [, expected]] of Object.entries(handlers)) {
+    const id = await enqueue(kind);
+    await waitFor(`${kind} to fail`, async () => (await job(id)).attempts === 1 && (await job(id)).status === 'pending');
+    assert.match((await job(id)).last_error ?? '', expected, kind);
+  }
 });
 
 test("a failed SQL handler's changes are rolled back", async () => {

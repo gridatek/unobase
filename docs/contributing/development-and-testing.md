@@ -91,7 +91,7 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 
 ## Test levels
 
-**What goes through the database or HTTP is tested for real,** in an integration test (`*.it.ts`) or an E2E test, with no unit test of the same thing next to it: a fake hides mistakes. A unit test (`*.test.ts`, no Docker) is for what only reads or writes files or text. Some older unit tests don't follow this yet.
+**What goes through the database or HTTP is tested for real,** in an integration test (`*.it.ts`) or an E2E test, with no unit test of the same thing next to it: a fake hides mistakes. A unit test (`*.test.ts`, no Docker) is for what only reads or writes files or text.
 
 | Level | What it tests | Runs against |
 |---|---|---|
