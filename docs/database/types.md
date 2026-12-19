@@ -72,7 +72,7 @@ const [row] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'cre
 row.created_at; // Temporal.Instant
 ```
 
-**Two types per table, view and composite type,** because the API and SQL name the columns differently ([backend.md](../get-started/backend.md#endpoints)):
+**Two types per table and view,** because the API and SQL name the columns differently ([backend.md](../get-started/backend.md#endpoints)):
 
 | | What it is | Columns | Used by |
 |---|---|---|---|
@@ -81,8 +81,18 @@ row.created_at; // Temporal.Instant
 
 The values are the same in both, except a column of a composite type: an object in the JSON, in a row the text PostgreSQL writes (`(1,a)`), so a `string`.
 
+**A composite type is what a function answers,** when that isn't the table as it is: name it as one of them, in the singular, with no suffix. It has no rows, so it gives one type, its JSON:
+
+```sql
+CREATE TABLE protected.tickets (…);                              -- stored: TicketRow
+CREATE TYPE protected.ticket AS (…, customer_email text);        -- answered: Ticket
+CREATE FUNCTION public.my_tickets() RETURNS SETOF protected.ticket …
+```
+
+`Ticket` is then the type's JSON, and the table `tickets` gives only `TicketRow` (if functions return the table and not the type, `Ticket` is the table's). If they return both, the command stops: rename one.
+
 - **Every table, view, composite type and enum** of the project's schemas, used by a function or not; not the framework's (`ub_`), nor Flyway's history. A partitioned table gives one type, its partitions none.
-- **Names:** singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); the same name in two schemas gets each its schema in front (`PrivateStatus`, `OtherStatus`). **Two that still give the same name stop the command**, naming both: rename one (see [Upgrading](#upgrading-from-api-types-and-db-types)). A table `profiles` and a type `profile` (what a function returns) are both `Profile`: the demo calls its type `profile_view` (`ProfileView`), the shop `product_view`. So are a table `tickets`, whose rows are `TicketRow`, and a type `ticket_row`: the helpdesk calls its type `ticket_view`.
+- **Names:** singular (`protected.projects` → `Project`, `statuses` → `Status`, simple English rules); the same name in two schemas gets each its schema in front (`PrivateStatus`, `OtherStatus`). **Two that still give the same name stop the command**, naming both: rename one. A table `tickets` and a type `ticket` don't ([above](#generated-unobase-types)); a type `ticket_row` does, `TicketRow` being the rows of `tickets`.
 - **Enums:** a named type, written once: `CREATE TYPE protected.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`. Named as written (not made singular: `analysis` is `Analysis`), with its schema in front when a table has that name already; no values: `never`.
 - **`NULL`:** a column without `NOT NULL` is `| null`. A view's columns are all `| null` (PostgreSQL marks none `NOT NULL`), and so are a composite type's: say which never are with the `@not-null` hint ([openapi.md](openapi.md#hints)), e.g. `COMMENT ON VIEW protected.totals IS E'Totals.\n@not-null day, amount';`. Function results are typed without `null`: SQL can't declare a function that never returns null, and most never do (the OpenAPI document keeps it).
 - **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`, imported when a function uses them; a project's own `users` table keeps `User`, and the client's is imported as `UnobaseUser`.
@@ -93,14 +103,7 @@ The values are the same in both, except a column of a composite type: an object 
 ## Upgrading from `api-types` and `db-types`
 
 - **The setting:** `api-types:` and `db-types:` in `unobase.yaml` become one `types:` (`out`, `name`, `endpoints`, `spec`); with Nx, the targets `api-types`, `db-types` become `types`, `types-check`. The old commands and keys fail, naming the new ones.
-- **The names are singular:** the backend's `Projects` is `ProjectRow` (its queries' rows; `Project` is the JSON). A table and a composite type of the same root now clash (`protected.profiles` and `protected.profile`: `protected.profile and protected.profiles have the same TypeScript name, Profile: rename one`). Rename the type in a new migration, and in the functions that use it (its `R__` files):
-
-  ```sql
-  -- V6__profile_view.sql
-  ALTER TYPE protected.profile RENAME TO profile_view;
-  ```
-
-  Then `unobase migrate` and `unobase types`: the type is `ProfileView`.
+- **The names are singular:** the backend's `Projects` is `ProjectRow` (its queries' rows; `Project` is the JSON). A table `profiles` and a composite type `profile` keep their names: `Profile` is the type's JSON, `ProfileRow` the table's row.
 - **The client:** a typed client is given `values`; its date fields (`createdAt`, `allowedAt`, `lastUsedAt`) are `Temporal.Instant`, not strings; add `esnext.temporal` to `lib`, and a polyfill for browsers without Temporal.
 
 ## Values in JavaScript

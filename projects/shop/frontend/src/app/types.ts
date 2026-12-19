@@ -2,8 +2,8 @@
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
-// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
-// its row, as SQL gives it to the backend's own queries (the columns' names).
+// Project is JSON, as the API answers it (camelCase): of a composite type, or of a table or view. ProjectRow is a
+// row of a table or view, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed `| null`.
 
@@ -18,19 +18,6 @@ export interface OrderLine {
   buyerEmail: string | null;
   createdAt: Temporal.Instant;
   updatedAt: Temporal.Instant;
-}
-
-/** A row of protected.order_line, as SQL gives it. */
-export interface OrderLineRow {
-  id: string;
-  product_id: string;
-  product_name: string;
-  quantity: number;
-  total_cents: number;
-  status: string;
-  buyer_email: string | null;
-  created_at: Temporal.Instant;
-  updated_at: Temporal.Instant;
 }
 
 export interface Order {
@@ -55,31 +42,12 @@ export interface OrderRow {
 }
 
 /** A product, with its picture's path. */
-export interface ProductView {
-  id: string;
-  name: string;
-  description: string;
-  priceCents: number;
-  imagePath: string | null;
-  createdAt: Temporal.Instant;
-}
-
-/** A row of protected.product_view, as SQL gives it. */
-export interface ProductViewRow {
-  id: string;
-  name: string;
-  description: string;
-  price_cents: number;
-  image_path: string | null;
-  created_at: Temporal.Instant;
-}
-
 export interface Product {
   id: string;
   name: string;
   description: string;
   priceCents: number;
-  imageFileId: string | null;
+  imagePath: string | null;
   createdAt: Temporal.Instant;
 }
 
@@ -98,9 +66,9 @@ export interface ShopFunctions {
   /** Admins: the last 200 orders, newest first. */
   all_orders: { args: {}; returns: OrderLine[] };
   /** Admins: adds a product, with a picture (a public file uploaded by the caller) or none. */
-  create_product: { args: { description?: string; imageFileId?: string; priceCents: number; productName: string }; returns: ProductView };
+  create_product: { args: { description?: string; imageFileId?: string; priceCents: number; productName: string }; returns: Product };
   /** The products, newest first. */
-  list_products: { args: {}; returns: ProductView[] };
+  list_products: { args: {}; returns: Product[] };
   /** My orders, newest first. */
   my_orders: { args: {}; returns: OrderLine[] };
   /** Orders a product; a confirmation email follows. */

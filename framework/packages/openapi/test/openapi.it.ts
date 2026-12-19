@@ -493,7 +493,7 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     const source = readFileSync(out, 'utf8');
     assert.equal(readFileSync(backend, 'utf8'), source, 'the same file in each');
     assert.match(source, /export interface Functions \{/);
-    // Singular names: the demo's table profiles is Profile, its type profile_view ProfileView.
+    // Singular names: projects is Project.
     assert.match(source, /export interface Project \{\n  id: string;/);
     // As core's pool and the client give them (docs/database/types.md): a timestamptz is a Temporal.Instant.
     assert.match(source, /export interface Project \{[^}]*\n  createdAt: Temporal\.Instant;/);
@@ -508,8 +508,11 @@ test("unobase types: the same file in each --out (folders made); every table, vi
       source,
       /export interface SpecHolderRow \{\n  main_name: string \| null;\n  all_names: string\[\] \| null;\n  keptAsIs: number \| null;\n\}/,
     );
-    assert.match(source, /export interface Profile \{/);
-    assert.match(source, /export interface ProfileView \{/);
+    // The demo's table profiles and its type profile, what its functions return: Profile is the type's JSON (with the
+    // picture's path, which the table hasn't), ProfileRow the table's row. A composite type has no row.
+    assert.match(source, /export interface Profile \{[^}]*\n  avatarPath: string \| null;/);
+    assert.match(source, /export interface ProfileRow \{\n  user_id: string;[^}]*\n\}/);
+    assert.doesNotMatch(source, /avatar_path|HintedRow|SpecNameRow/);
     assert.match(source, /export interface Hinted \{/);
     assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
     // Not the framework's (ub_ schemas), nor Flyway's history table.
@@ -543,6 +546,6 @@ test("a row's composite columns, as core's pool gives them: text, as the Row typ
   }
 });
 
-test("x-columns (a column's SQL name) is for unobase types: not in the public document", async () => {
-  assert.doesNotMatch(JSON.stringify(await document()), /x-columns/);
+test("x-columns and x-composite are for unobase types: not in the public document", async () => {
+  assert.doesNotMatch(JSON.stringify(await document()), /x-columns|x-composite/);
 });

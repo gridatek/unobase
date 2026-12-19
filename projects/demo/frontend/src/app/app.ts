@@ -7,7 +7,7 @@ import {
   EXTERNAL_AUTH,
   LoginMethod,
   Passkey,
-  ProfileView,
+  Profile,
   Project,
   StoredFile,
   User,
@@ -592,7 +592,7 @@ export class App implements OnInit {
     this.showAvatar(await this.client.rpc('my_profile'));
   }
 
-  private showAvatar(profile: ProfileView): void {
+  private showAvatar(profile: Profile): void {
     const path = profile.avatarPath;
     this.avatarUrl.set(path ? this.client.storage.publicUrl(path) : null);
   }

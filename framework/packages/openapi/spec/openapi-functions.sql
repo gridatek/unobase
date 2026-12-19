@@ -222,6 +222,9 @@ WITH RECURSIVE
                CROSS JOIN LATERAL (SELECT lower(left(w.words, 1)) || substr(w.words, 2) AS name) j
                WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped
                  AND CAST(a.attname AS text) ~ '^[a-z_][a-z0-9_]*$' AND j.name <> CAST(a.attname AS text)) END,
+             -- And whether it is a composite type (CREATE TYPE): not a table or a view, so it has no rows.
+             'x-composite', CASE WHEN CAST($2 AS boolean) AND EXISTS (
+               SELECT 1 FROM pg_class k WHERE k.oid = t.typrelid AND k.relkind = 'c') THEN true END,
              'additionalProperties', false)) AS schema
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid

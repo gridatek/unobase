@@ -7,12 +7,12 @@ DROP FUNCTION IF EXISTS public.set_avatar(uuid);
 
 -- Exposed at POST /rpc/my_profile
 CREATE FUNCTION public.my_profile()
-RETURNS protected.profile_view
+RETURNS protected.profile
 LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-    profile protected.profile_view;
+    profile protected.profile;
 BEGIN
     IF ub_auth.user_id() IS NULL THEN
         RAISE EXCEPTION 'You must be logged in to see your profile' USING ERRCODE = '42501';
@@ -33,7 +33,7 @@ COMMENT ON FUNCTION public.my_profile() IS 'The logged-in user''s profile (no pi
 
 -- Exposed at POST /rpc/set_avatar — body: {"fileId": "<a public file of mine>"}, or null to remove the picture.
 CREATE FUNCTION public.set_avatar(file_id uuid)
-RETURNS protected.profile_view
+RETURNS protected.profile
 LANGUAGE plpgsql
 AS $$
 DECLARE

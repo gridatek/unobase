@@ -9,7 +9,7 @@ export type { LoginMethod, Passkey, StoredFile, User } from '@unobase/client';
 export type {
   DemoEndpoints,
   DemoFunctions,
-  ProfileView,
+  Profile,
   Project,
   ProjectStats,
   ProjectSummary,

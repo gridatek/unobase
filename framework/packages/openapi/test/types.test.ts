@@ -73,8 +73,8 @@ test('row interfaces and the function map, as the client expects them', () => {
 // (docs/database/types.md). Do not edit.
 //
 // The same in the frontend and the backend: dates and times are Temporal values, bigint a number, numeric a string.
-// A table, view or composite type has two types: Project is its JSON, as the API answers it (camelCase); ProjectRow
-// its row, as SQL gives it to the backend's own queries (the columns' names).
+// Project is JSON, as the API answers it (camelCase): of a composite type, or of a table or view. ProjectRow is a
+// row of a table or view, as SQL gives it to the backend's own queries (the columns' names).
 // Function results are typed without null: SQL cannot declare a function that never returns null, and most never
 // do. Columns without NOT NULL are typed \`| null\`.
 
@@ -554,7 +554,7 @@ export const values = {
   );
 });
 
-test('two types per table, view and composite type: its JSON (Project) and its SQL row (ProjectRow), the columns by their SQL names', () => {
+test('two types per table and view: its JSON (Project) and its SQL row (ProjectRow), the columns by their SQL names; a composite type: its JSON', () => {
   const doc = {
     paths: fn('list_projects', { properties: {} }, { type: 'array', items: ref('protected.projects') }),
     components: {
@@ -579,6 +579,7 @@ test('two types per table, view and composite type: its JSON (Project) and its S
           properties: { zipCode: { type: 'string' } },
           required: ['zipCode'],
           'x-columns': { zipCode: 'zip_code' },
+          'x-composite': true,
         },
         'protected.mood': { type: 'string', enum: ['happy', 'sad'] },
       },
@@ -612,8 +613,9 @@ export interface ProjectRow {
 `),
     out,
   );
-  // An enum has no row; the functions and the values map speak JSON.
-  assert.doesNotMatch(out, /MoodRow/);
+  // A composite type is no table: no row. Neither is an enum. The functions and the values map speak JSON.
+  assert.match(out, /export interface Place \{\n  zipCode: string;\n\}/);
+  assert.doesNotMatch(out, /MoodRow|PlaceRow/);
   assert.match(out, /list_projects: \{ args: \{\}; returns: Project\[\] \};/);
   assert.match(out, /list_projects: \[\{ createdAt: 'instant' \}\]/);
 });
@@ -627,11 +629,49 @@ test("a name another type's row has: the generator stops, naming both", () => {
       ...(spec ? { endpoints: { name: 'Endpoints', spec: { paths: {}, components: { schemas: spec } } as never } } : {}),
     });
   const clash = /protected\.ticket_row and a row of protected\.tickets have the same TypeScript name, TicketRow: rename one/;
-  assert.throws(() => generate({ 'protected.tickets': object, 'protected.ticket_row': object }), clash);
+  assert.throws(() => generate({ 'protected.tickets': object, 'protected.ticket_row': { ...object, 'x-composite': true } }), clash);
   // An enum, and a schema of the project's spec.
   assert.throws(() => generate({ 'protected.tickets': object, 'protected.ticket_row': { type: 'string', enum: ['a'] } }), clash);
   assert.throws(
     () => generate({ 'protected.tickets': object }, { TicketRow: object }),
     /Schema "TicketRow" of the project spec has the same TypeScript name as a row of protected\.tickets/,
   );
+});
+
+test("a table tickets and a composite type ticket: Ticket is the type's JSON, TicketRow the table's row; both returned by functions stop the generator", () => {
+  const object = (field: string, more: object = {}) => ({
+    type: 'object',
+    properties: { [field]: { type: 'string' } },
+    required: [field],
+    ...more,
+  });
+  const table = object('stored');
+  const type = object('answered', { 'x-composite': true });
+  const schemas = { 'protected.ticket': type, 'protected.tickets': table };
+  const generate = (components: object, ...returned: string[]) =>
+    generateTypes(
+      {
+        paths: Object.assign({}, ...returned.map((name, i) => fn('f' + i, { properties: {} }, ref(name)))),
+        components: { schemas: components },
+      } as unknown as ApiDocument,
+      { name: 'Fns', command: 'x' },
+    );
+  const interfaces = (out: string) =>
+    [...out.matchAll(/export interface (\w+) \{\n  (\w+): string;\n\}/g)].map(([, name, field]) => name + ': ' + field);
+
+  // The type's, whether a function returns it or not.
+  assert.deepEqual(interfaces(generate(schemas, 'protected.ticket')), ['Ticket: answered', 'TicketRow: stored']);
+  assert.deepEqual(interfaces(generate(schemas)), ['Ticket: answered', 'TicketRow: stored']);
+  // Only the table returned: the name is its JSON's, what the functions answer.
+  const out = generate(schemas, 'protected.tickets');
+  assert.deepEqual(interfaces(out), ['Ticket: stored', 'TicketRow: stored']);
+  assert.match(out, /f0: \{ args: \{\}; returns: Ticket \};/);
+  // Both returned: one name can't be two.
+  assert.throws(
+    () => generate(schemas, 'protected.ticket', 'protected.tickets'),
+    /protected\.ticket and protected\.tickets have the same TypeScript name, Ticket: rename one/,
+  );
+  // A returned type that holds the table's row returns both.
+  const holder = { ...type, properties: { answered: ref('protected.tickets') } };
+  assert.throws(() => generate({ ...schemas, 'protected.ticket': holder }, 'protected.ticket'), /the same TypeScript name, Ticket: rename one/);
 });
