@@ -33,9 +33,6 @@ AS $$
 DECLARE
     opened protected.tickets;
 BEGIN
-    IF ub_auth.user_id() IS NULL THEN
-        RAISE EXCEPTION 'You must be logged in to open a ticket' USING ERRCODE = '42501';
-    END IF;
     INSERT INTO protected.tickets (user_id, subject) VALUES (ub_auth.user_id(), open_ticket.subject)
     RETURNING * INTO opened;
     INSERT INTO protected.messages (ticket_id, user_id, body) VALUES (opened.id, ub_auth.user_id(), open_ticket.body);
@@ -85,8 +82,11 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    -- RLS: the customer's own tickets, or any for an agent.
-    IF NOT EXISTS (SELECT 1 FROM protected.tickets t WHERE t.id = ticket_messages.ticket_id) THEN
+    -- The customer's own tickets, or any for an agent.
+    IF NOT EXISTS (
+        SELECT 1 FROM protected.tickets t
+        WHERE t.id = ticket_messages.ticket_id AND (t.user_id = ub_auth.user_id() OR ub_auth.has_role('agent'))
+    ) THEN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
     RETURN QUERY
@@ -107,7 +107,8 @@ DECLARE
     ticket protected.tickets;
     written protected.messages;
 BEGIN
-    SELECT * INTO ticket FROM protected.tickets t WHERE t.id = reply.ticket_id;
+    SELECT * INTO ticket FROM protected.tickets t
+    WHERE t.id = reply.ticket_id AND (t.user_id = ub_auth.user_id() OR ub_auth.has_role('agent'));
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';
     END IF;
@@ -135,7 +136,7 @@ DECLARE
     closed protected.tickets;
 BEGIN
     UPDATE protected.tickets t SET status = 'closed', updated_at = now()
-    WHERE t.id = close_ticket.ticket_id
+    WHERE t.id = close_ticket.ticket_id AND (t.user_id = ub_auth.user_id() OR ub_auth.has_role('agent'))
     RETURNING * INTO closed;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No ticket %', ticket_id USING ERRCODE = 'P0002';

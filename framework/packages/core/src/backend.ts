@@ -99,7 +99,7 @@ export class SessionEvents {
 }
 
 /** No auth feature: no session for any token. */
-const NO_SESSIONS: Sessions = { session: async () => null };
+export const NO_SESSIONS: Sessions = { session: async () => null };
 
 export interface BackendOptions {
   /**

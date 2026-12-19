@@ -1,0 +1,100 @@
+# Unobase and Supabase
+
+Both build an app on PostgreSQL, with users, files, realtime and functions already there. The difference is who holds the backend: **Supabase is a platform** your frontend talks to; **Unobase is a set of packages** inside a backend of yours.
+
+> What this page says of Supabase was checked on its own site in December 2026 ([sources](#sources)). It changes fast: check there before you decide.
+
+## In short
+
+| | Supabase | Unobase |
+|---|---|---|
+| **What it is** | A platform: hosted, or its services in Docker on your server | npm packages in your Node app (Hono, Express, Fastify, NestJS) |
+| **Maturity** | Used in production by many, with support plans | 0.x: things still change between versions, no support plans |
+| **What the browser reaches** | Tables and functions, through a generated API; or only what you expose | Only your SQL functions and your endpoints, never a table |
+| **What protects a user's rows** | Row-level security policies on each exposed table | The function's own `WHERE`; a simple policy as a second lock |
+| **A function without a login** | Callable by `anon` unless you revoke it | Refused (401) unless it says `@public` |
+| **Code besides SQL** | Edge Functions (Deno) | Your backend (Node): any npm package, a debugger, long-running work |
+| **To run it yourself** | About ten services; 4 GB of memory at least, 8 GB recommended | Your backend and a PostgreSQL |
+| **Price** | Free plan; Pro from $25 a month | Free: you pay your server and your database |
+| **Dashboard** | Studio: tables, SQL editor, logs, policies | A small [admin app](../features/admin.md): users and roles, jobs, emails, files |
+| **Clients** | JavaScript, Flutter, Swift, Kotlin, Python… | TypeScript; any other language over HTTP |
+
+## How users' rows are protected
+
+With Supabase's generated API, the browser writes the query, so **the table must defend itself**: a policy for each kind of access, on every table the API exposes. Without one, whoever may reach the table reads all of it. Supabase has made this safer: a table made in its dashboard has row-level security on, and since 2026 a new table is no longer exposed until you grant it (the default for new projects; announced for existing ones).
+
+With Unobase, the browser can't write a query. It calls a function, and **the function says whose rows it answers**:
+
+```sql
+CREATE OR REPLACE FUNCTION public.list_my_projects()
+RETURNS SETOF protected.projects
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT * FROM protected.projects WHERE owner_id = ub_auth.user_id()
+$$;
+```
+
+- **A login first:** without one, the call is refused before any SQL runs ([`@public`](backend.md#who-may-call-public) opens a function).
+- **No complex policies:** the rules are in the functions, as ordinary SQL. One simple policy per table stays recommended, as a second lock.
+- **It doesn't make mistakes impossible.** A function that forgets its `WHERE`, on a table without a policy, answers everyone's rows, and nothing warns you. That is why we recommend the second lock ([whose rows](../auth/authentication.md#whose-rows)).
+
+You can work this way with Supabase too: its tables in a schema the API doesn't expose, and only functions in `public`. Unobase makes it the only way.
+
+## Your own code
+
+- **Supabase:** Edge Functions, on Deno. They accept npm packages and Node's built-in modules, though Deno's Node compatibility isn't complete.
+- **Unobase:** your backend is a normal Node process. A SQL function can [move to TypeScript](../contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible) behind the same address, without a change in the frontend.
+
+Both use Docker on your machine for local development.
+
+## Authentication
+
+Both have email and password, social login, passwordless login, passkeys (in beta at Supabase), two-factor, and can be the login server of other apps (OAuth 2.1 / OpenID Connect).
+
+- **In Unobase:** [roles per app](../auth/login-server.md#roles-per-app) on a login server, your users in an existing [Keycloak](../auth/external-auth.md), and recovery codes for two-factor, which Supabase doesn't have.
+- **At Supabase, not in Unobase:** SAML single sign-on, codes by SMS.
+- **Organizations** (teams whose members share data) aren't in Unobase: you write the tables yourself.
+
+## What it costs
+
+- **Supabase hosted:** a free plan, whose projects pause after a week without activity; Pro from $25 a month, with $10 of compute included; restoring to any minute (point-in-time recovery) from $100 a month more per project.
+- **Supabase self-hosted:** free, on a server large enough for its services, which you update.
+- **Unobase:** free. You pay a small Node server and a PostgreSQL, hosted or yours. Backups and updates are your database host's, or yours ([deploying](../deploy/README.md)).
+
+## Choose Supabase when
+
+- You want nothing to run: no server, no backend, with backups on the paid plans.
+- You want to edit tables in a dashboard, or query them from the browser without writing a function.
+- Your app is in Flutter, Swift or Kotlin and you want a ready client.
+- You need SAML or SMS today, or a company behind the product.
+
+## Choose Unobase when
+
+- You have, or want, your own backend in Node, and the usual parts (login, files, jobs, email, realtime) in it.
+- You want the browser to reach only what you wrote, with a login by default.
+- You want one small server and any PostgreSQL, and no platform.
+
+## Coming from Supabase
+
+There is no migration tool. The ideas carry over, the names change:
+
+| Supabase | Unobase |
+|---|---|
+| `supabase init`, `supabase start` | `unobase init`, `unobase up` ([CLI](cli.md)) |
+| `auth.uid()` | `ub_auth.user_id()` |
+| `auth.users` | `ub_auth.users` |
+| `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
+| `supabase.rpc('name', args)` | `client.rpc('name', args)` |
+| An Edge Function | A route in your backend |
+| Tables in `public` | Tables in `protected`; `public` is only for the functions you expose |
+
+Supabase's hosted database can't be used as Unobase's: it already has roles named `anon` and `authenticated`, with their own rights ([hosted PostgreSQL](../deploy/hosted-postgres.md)).
+
+## Sources
+
+- Tables and the API: [tables no longer exposed automatically](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically), [securing your API](https://supabase.com/docs/guides/api/securing-your-api), [database functions](https://supabase.com/docs/guides/database/functions)
+- Running it yourself: [self-hosting with Docker](https://supabase.com/docs/guides/self-hosting/docker)
+- Edge Functions: [dependencies](https://supabase.com/docs/guides/functions/dependencies), [Deno's Node compatibility](https://docs.deno.com/runtime/reference/node_apis/)
+- Authentication: [overview](https://supabase.com/auth), [passkeys](https://supabase.com/changelog/46458-passkeys-for-supabase-auth-beta), [two-factor](https://supabase.com/docs/guides/auth/auth-mfa/totp), [OAuth server](https://supabase.com/docs/guides/auth/oauth-server)
+- Prices: [pricing](https://supabase.com/pricing), [point-in-time recovery](https://supabase.com/docs/guides/platform/manage-your-usage/point-in-time-recovery), [paused projects](https://supabase.com/docs/guides/platform/free-project-pausing)

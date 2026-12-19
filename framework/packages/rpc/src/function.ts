@@ -13,6 +13,8 @@ export interface RpcFunction {
   args: RpcArg[];
   /** The HTTP methods it answers (`@method` in its comment), the main one first. Not given: POST. */
   methods?: readonly RpcMethod[];
+  /** Visitors may call it, without a login (`@public` in its comment). Not given: it needs one. */
+  public?: boolean;
 }
 
 export interface RpcArg {
@@ -70,6 +72,11 @@ export function methodsOf(fn: { comment: string | null; volatility: string; args
     methods.push(method);
   }
   return { methods, problems };
+}
+
+/** Whether visitors may call a function: the `@public` hint of its comment, alone on a line. */
+export function isPublic(comment: string | null): boolean {
+  return /(?:^|\n)@public[ \t]*(?:\r?\n|$)/.test(comment ?? '');
 }
 
 /** Whether a query string can carry the argument: a simple type, or an array of one. */

@@ -1,6 +1,6 @@
 # @unobase/rpc
 
-`POST /rpc/<name>` calls the PostgreSQL function `public.<name>` as the user, with row-level security. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+`POST /rpc/<name>` calls the PostgreSQL function `public.<name>` as the logged-in user; without a login it answers 401, unless the function's comment says `@public`. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { createBackend } from '@unobase/core';

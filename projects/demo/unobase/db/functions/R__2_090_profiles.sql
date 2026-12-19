@@ -14,13 +14,10 @@ AS $$
 DECLARE
     profile protected.profile;
 BEGIN
-    IF ub_auth.user_id() IS NULL THEN
-        RAISE EXCEPTION 'You must be logged in to see your profile' USING ERRCODE = '42501';
-    END IF;
-    -- RLS: only the current user's row.
     SELECT p.user_id, p.avatar_file_id, ub_storage.public_path(p.avatar_file_id), p.updated_at
     INTO profile
-    FROM protected.profiles p;
+    FROM protected.profiles p
+    WHERE p.user_id = ub_auth.user_id();
     IF NOT FOUND THEN
         -- Not saved yet: a profile without a picture.
         profile := ROW(ub_auth.user_id(), NULL, NULL, now());
@@ -39,9 +36,6 @@ AS $$
 DECLARE
     saved protected.profiles;
 BEGIN
-    IF ub_auth.user_id() IS NULL THEN
-        RAISE EXCEPTION 'You must be logged in to set a profile picture' USING ERRCODE = '42501';
-    END IF;
     IF file_id IS NOT NULL AND NOT ub_storage.is_my_public_file(file_id) THEN
         RAISE EXCEPTION 'The profile picture must be a public file you uploaded';
     END IF;

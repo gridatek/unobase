@@ -26,9 +26,6 @@ DECLARE
     placed protected.orders;
     line protected.order_line;
 BEGIN
-    IF ub_auth.user_id() IS NULL THEN
-        RAISE EXCEPTION 'You must be logged in to order' USING ERRCODE = '42501';
-    END IF;
     INSERT INTO protected.orders (user_id, product_id, quantity)
     VALUES (ub_auth.user_id(), place_order.product_id, place_order.quantity)
     RETURNING * INTO placed;

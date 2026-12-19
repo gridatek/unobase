@@ -83,6 +83,23 @@ backend:
 - **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `ProjectRow`, serves them all ([types.md](../database/types.md)).
 - **Moving a function to the backend keeps the names:** its query's rows have the same ones. One value differs: a `numeric` is a number in `/rpc`'s JSON, a string in a row ([values](../database/types.md#values-in-javascript)).
 
+### Who may call: `@public`
+
+**A function needs a login.** Without one, the call gets a 401 `unauthorized`, before its arguments are read or any of its SQL runs, so a function needn't check it: `ub_auth.user_id()` is the logged-in user.
+
+A function for visitors too says so in its comment, `@public` on a line of its own:
+
+```sql
+COMMENT ON FUNCTION public.list_products() IS E'The products on sale.\n@public';
+```
+
+- **In a `@public` function**, `ub_auth.user_id()` is null for a visitor, and its SQL runs as `anon`.
+- **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
+- **Anything else on that line** (`@public soon`) isn't the hint: the function keeps needing a login.
+- **Roles** are the function's to check, with `ub_auth.has_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
+- **A function moved to code** (a route on `/rpc/<name>`) decides for itself, with `requireUser`.
+- **Without the `auth` feature** nobody can log in, so no function asks for it.
+
 ### Methods: `@method`
 
 A function answers `POST`. The `@method` hint in its comment, on a line of its own, lists the methods it answers instead, the first its main one:
@@ -148,14 +165,14 @@ const app = new Hono();
 app.use(unobase(backend));
 app.get('/custom/project-stats', async (c) => {
   const user = requireUser(c); // 401 without a session; requireRole(c, 'admin') also checks an app role
-  const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM protected.projects`); // RLS applies
+  const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM protected.projects WHERE owner_id = ub_auth.user_id()`);
   if (!stats) throw ApiError.notFound('No such project'); // the usual {"error", "message"} answer
   return c.json(stats);
 });
 await serve(app, backend);
 ```
 
-- `db.asUser(id, …)` runs as that user (RLS applies); `db.asSystem(…)` runs without a user, as an explicit opt-in.
+- `db.asUser(id, …)` runs as that user, as a SQL function does: `ub_auth.user_id()` is theirs, and the tables' policies apply; `db.asSystem(…)` runs without a user, as an explicit opt-in.
 - `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): it is merged into `/openapi.json`, checked at startup, and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 

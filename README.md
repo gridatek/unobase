@@ -4,13 +4,13 @@
 
 **Build apps faster on PostgreSQL.** Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email already there. Your backend stays yours: Unobase is a set of packages inside your own Node app (Hono, Express, Fastify or NestJS), not a platform you deploy to.
 
-If you know Supabase: the same idea of a project folder (`unobase init` makes `unobase/`, like `supabase init`), with the backend as a library in your code.
+If you know Supabase: the same idea of a project folder (`unobase init` makes `unobase/`, like `supabase init`), with the backend as a library in your code ([what differs](docs/get-started/supabase.md)).
 
 > **Status: 0.x, not 1.0 yet.** The features below are built and tested end to end, and the packages are on npm (`@unobase/*`), but things can still change between versions.
 
 ## What you get
 
-- **SQL functions as an API:** a function in your database is callable at `POST /rpc/<name>`, as the logged-in user, with PostgreSQL's row-level security deciding what they see.
+- **SQL functions as an API:** a function in your database is callable at `POST /rpc/<name>`, as the logged-in user. It needs a login unless its comment says `@public`.
 - **Authentication:** email and password, email verification and password reset, social login (Google, GitHub, Microsoft, Apple…), passwordless codes and passkeys, two-factor, roles; or an external login server (Keycloak, or another Unobase app).
 - **Storage:** private and public files, on local disk or any S3-compatible storage.
 - **Realtime:** events sent from SQL to the user's browser, and live channels.
@@ -49,6 +49,8 @@ AS $$
     SELECT 'Hello ' || name
 $$;
 ```
+
+It is for logged-in users; a function for visitors too says [`@public`](docs/get-started/backend.md#who-may-call-public) in its comment.
 
 ```bash
 npx unobase migrate

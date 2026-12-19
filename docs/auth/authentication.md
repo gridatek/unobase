@@ -34,7 +34,7 @@ protected.projects.owner_id  →  ub_auth.users.id
 
 ## Passing the user to PostgreSQL
 
-SQL functions are **exposed automatically** (like Supabase): the developer only writes SQL functions and RLS policies. On every call, the framework tells PostgreSQL who the user is, so RLS can filter rows per user. The developer writes no code for this.
+SQL functions are **exposed automatically**, to logged-in users: without a login, a call is refused with a 401 before any SQL runs, unless the function says [`@public`](../get-started/backend.md#who-may-call-public). On every call, the framework tells PostgreSQL who the user is, and the function reads it with `ub_auth.user_id()` to keep to that user's rows ([below](#whose-rows)). The developer writes no code for this.
 
 ### Why it is needed
 
@@ -66,10 +66,10 @@ SQL functions are **exposed automatically** (like Supabase): the developer only 
 
 ### A refused token
 
-A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/auth/*` and public files (`/storage/public/*`). It does **not** run as `anon`: otherwise a logged-out user would get the function's own error ("You must be logged in…") or a visitor's answer, and the app couldn't tell.
+A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/auth/*` and public files (`/storage/public/*`). It does **not** run as `anon`: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
 
 - **`/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/auth/me` answers 401 anyway.
-- **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). Cookie mode logs in again on the login page.
+- **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). A function that needs a login answers it 401, as to any visitor.
 - **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.auth.onLoggedOut`.
 
 ### A user's email address
@@ -87,32 +87,51 @@ It also answers outside a request (the backend's own account, a [job](../feature
 
 ```text
 POST /rpc/list_my_projects
-  1. Check the session                       ← framework
+  1. Check the session: 401 without one      ← framework (but for @public)
   2. Take a connection from the pool         ← framework
   3. BEGIN                                   ← framework
   4. SET LOCAL ROLE authenticated            ← framework
   5. set_config('app.user_id', ..., true)    ← framework
   6. Run public.list_my_projects()           ← developer's SQL
-     → RLS keeps only the user's rows        ← developer's policy
+     WHERE owner_id = ub_auth.user_id()
+     → the table's policy checks it again    ← developer's policy, the second lock
   7. COMMIT — role and user id wiped         ← framework
   8. Return JSON, connection back to pool    ← framework
 ```
 
 Settings are **transaction-only** on purpose: connections are reused, and a setting that outlived the transaction could leak one user's identity into another user's request.
 
-### Example — what the developer writes
+### Whose rows
+
+**A function says whose rows it reads and changes.** It is ordinary SQL, in the function, where a reader sees it:
 
 ```sql
 -- unobase/db/functions/R__2_010_list_my_projects.sql
 CREATE OR REPLACE FUNCTION public.list_my_projects()
 RETURNS SETOF protected.projects
 LANGUAGE sql
+STABLE
 AS $$
-  SELECT * FROM protected.projects;   -- no "WHERE owner = ..." needed
+  SELECT * FROM protected.projects WHERE owner_id = ub_auth.user_id()
+$$;
+
+-- unobase/db/functions/R__2_020_delete_project.sql: the id comes from the browser, so the owner is checked with it
+CREATE OR REPLACE FUNCTION public.delete_project(project_id uuid)
+RETURNS boolean
+LANGUAGE sql
+AS $$
+  WITH deleted AS (
+    DELETE FROM protected.projects WHERE id = project_id AND owner_id = ub_auth.user_id() RETURNING 1
+  )
+  SELECT count(*) > 0 FROM deleted
 $$;
 ```
 
-In the migration that creates the table ([database-structure.md](../database/database-structure.md#policies-your-choice-and-the-recommended-way)):
+- **Every id that comes from the browser** is checked with the owner, in reads, updates and deletes. Forgetting it is the mistake to look for in a review: the function works, for everyone's rows.
+- **Never a `user_id` argument** for the caller: the browser would choose it. `ub_auth.user_id()` comes from the session.
+- **The same in code:** a custom endpoint's query has its `WHERE owner_id = ub_auth.user_id()` too.
+
+**A second lock, recommended: one simple policy** on each table that holds users' data, in the migration that creates it ([database-structure.md](../database/database-structure.md#policies-your-choice-and-the-recommended-way)). If a function forgets its `WHERE`, the policy still hides the others' rows:
 
 ```sql
 ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
@@ -120,6 +139,10 @@ ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
 CREATE POLICY own_projects ON protected.projects
   USING (owner_id = ub_auth.user_id());
 ```
+
+- **Optional, and nothing warns about a table without one.** The browser never queries a table, only your functions do, so what protects the rows is the function; but then nothing catches a forgotten `WHERE`.
+- **Keep it that simple.** Who may do what (a status, a role, a team's rules) reads better in the function than in policies, which run on every query and are hard to test. A policy that needs a join is a sign that the rule belongs to the function.
+- **Not a lock in a `SECURITY DEFINER` function:** it runs as the tables' owner, which policies don't stop. There, the `WHERE` and the role check are all there is.
 
 ### Database accounts
 
@@ -132,9 +155,9 @@ CREATE POLICY own_projects ON protected.projects
 
 ### Rules
 
-- **Functions run with the caller's rights** (`SECURITY INVOKER`, the PostgreSQL default), so RLS also applies inside them. `SECURITY DEFINER` (run with the owner's rights) is a rare, deliberate exception.
+- **Functions run with the caller's rights** (`SECURITY INVOKER`, the PostgreSQL default), so the policies also apply inside them. `SECURITY DEFINER` (run with the owner's rights) is a rare, deliberate exception.
 - **Custom endpoints** use the same mechanism through a framework helper: database work runs **as the current user** by default. Running **as system** (e.g. a webhook with no user) is an explicit opt-in, never the default.
-- **Testing:** database tests set the same role and user id to check policies (e.g. "user A cannot see user B's projects") — no mocks.
+- **Testing:** database tests call the functions as two users (e.g. "user A cannot see user B's projects") — no mocks. The demo's and the helpdesk's are tested with every policy switched off (`framework/packages/core/test/own-rows.it.ts`), so a policy can't hide a function that forgot its `WHERE`.
 
 ## Endpoints and sessions
 
@@ -152,7 +175,7 @@ CREATE POLICY own_projects ON protected.projects
 - **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429 too_many_requests` ([login-server.md](login-server.md#limits-per-address)).
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
 - Session tokens are random (Better Auth's), stored in `ub_auth.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
-- Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), `/rpc/**` and health are open (PostgreSQL decides `anon` vs `authenticated`); **everything else — including custom endpoints — requires login**.
+- Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
 

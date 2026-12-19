@@ -70,7 +70,7 @@ Only `backend` holds database credentials.
 
 ## Where the logic lives: SQL to start, code always possible
 
-**The backend is mandatory; SQL is a starting point.** Business logic starts as PostgreSQL functions mainly **for cost**: the backend stays a thin, generic layer, so a project without users yet costs little more than its PostgreSQL database plus the smallest backend instance (a small Node server, [backend.md](../get-started/backend.md)). It is also fast to write: one function is an endpoint, typed, protected by RLS. But it's a choice for the start, not a lock-in: when the project grows, and can afford it, the logic can move to code. A project may move logic to TypeScript in its backend **one piece at a time**, and in the long run use less and less from the database beyond storing data.
+**The backend is mandatory; SQL is a starting point.** Business logic starts as PostgreSQL functions mainly **for cost**: the backend stays a thin, generic layer, so a project without users yet costs little more than its PostgreSQL database plus the smallest backend instance (a small Node server, [backend.md](../get-started/backend.md)). It is also fast to write: one function is an endpoint, typed, for logged-in users only unless it says otherwise. But it's a choice for the start, not a lock-in: when the project grows, and can afford it, the logic can move to code. A project may move logic to TypeScript in its backend **one piece at a time**, and in the long run use less and less from the database beyond storing data.
 
 The rule: **any piece of SQL logic can move to backend code without the frontend noticing.**
 
@@ -83,7 +83,7 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 
 What stays in the database whichever language the logic is in:
 
-- **The data, and its protection:** the backend runs SQL as the user (`db.asUser()`), so RLS keeps every user to their own rows, in code as in SQL.
+- **The data, and its second lock:** the backend runs SQL as the user (`db.asUser()`), so a query filters on `ub_auth.user_id()` in code as in SQL, and the tables' policies apply to both.
 - **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
 
 ### Moving an RPC function to code
@@ -94,7 +94,7 @@ A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name
 2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
-- **Open like every `/rpc` function:** the framework doesn't require a login; the route decides (`requireUser`), and runs its SQL as the caller (`db.asUser`) so RLS still applies.
+- **The route decides who may call it:** the framework doesn't require a login there, unlike for a SQL function without `@public`. So it calls `requireUser` first, unless it is for visitors too, and runs its SQL as the caller (`db.asUser`).
 - **Dev mode:** a warning when such a route and the spec differ, as for custom endpoints.
 - **In the demo:** `hello` is answered by code (`backend/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
 

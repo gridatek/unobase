@@ -8,6 +8,8 @@ import type { FunctionRegistry } from './registry.ts';
  * `POST /rpc/<name>`: calls the exposed SQL function `public.<name>`; with `@method` in its comment, the methods it
  * lists (docs/get-started/backend.md, "Endpoints"): another one is a 405 naming them.
  *
+ * The caller must be logged in (401), unless the comment says `@public`; not when nobody can be (`loginRequired` false).
+ *
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`; for GET, the query string
  * (`?n=2&tags=a&tags=b`). The call runs as the current user
  * (`authenticated`) or `anon`, so RLS applies. PostgreSQL parses the body and writes the result as JSON, so both
@@ -16,7 +18,12 @@ import type { FunctionRegistry } from './registry.ts';
  * A project route on `/rpc/<name>`, for a method, replaces the function of that name for it (docs/contributing/architecture.md, "Where the logic
  * lives"): this route then lets it answer.
  */
-export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, projectRoutes: () => RouteInfo[]): void {
+export function rpcRoutes(
+  app: Router,
+  registry: FunctionRegistry,
+  db: Db,
+  { projectRoutes, loginRequired }: { projectRoutes: () => RouteInfo[]; loginRequired: boolean },
+): void {
   /** The functions already said to write on GET or QUERY: each once, not at every request a crawler repeats. */
   const warned = new Set<string>();
   app.on([...RPC_METHODS], '/rpc/:name', async (c, next) => {
@@ -30,6 +37,9 @@ export function rpcRoutes(app: Router, registry: FunctionRegistry, db: Db, proje
     const fn = await registry.find(name);
     if (!fn) {
       throw ApiError.notFound(`Function not found: ${name}`);
+    }
+    if (loginRequired && !fn.public && !c.get('user')) {
+      throw ApiError.unauthorized();
     }
     const methods = fn.methods ?? ['POST'];
     const allow = (list: readonly string[]) => list.flatMap((m) => (m === 'GET' ? ['GET', 'HEAD'] : [m])).join(', ');

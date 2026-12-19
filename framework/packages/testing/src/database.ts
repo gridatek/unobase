@@ -39,12 +39,13 @@ export interface Database {
   pool(user: string, password: string, max?: number, database?: string): Sql;
   /** Environment variables for `start()` / `loadConfig()`, pointing at this database. */
   env(): Record<string, string>;
-  /** A copy of the demo's db/ folder, removed by `stop()`. */
+  /** A copy of the project's db/ folder, removed by `stop()`. */
   copyDb(): string;
   stop(): Promise<void>;
 }
 
-export async function startDatabase(): Promise<Database> {
+/** The demo's database, or that of the project whose `db/` folder is given. */
+export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
   const network = await new Network().start();
   const container = await new PostgreSqlContainer('postgres:19')
     .withNetwork(network)
@@ -106,7 +107,7 @@ export async function startDatabase(): Promise<Database> {
     }
   };
 
-  const migrate = async (db = DEMO_DB, settings: Record<string, string> = {}): Promise<string> =>
+  const migrate = async (db = projectDb, settings: Record<string, string> = {}): Promise<string> =>
     (await flyway(db, 'framework', settings)) + (await flyway(db, 'project', settings));
 
   await migrate();
@@ -128,7 +129,7 @@ export async function startDatabase(): Promise<Database> {
       'db.name': container.getDatabase(),
       'db.app-user': APP_USER,
       'db.app-password': APP_PASSWORD,
-      'db.location': DEMO_DB,
+      'db.location': projectDb,
       'frontend.url': 'http://localhost:10100',
       'backend.url': 'http://localhost:10100',
       'auth.secret': 'unobase-integration-tests-secret-0123456789',
@@ -136,7 +137,7 @@ export async function startDatabase(): Promise<Database> {
     copyDb: () => {
       const dir = mkdtempSync(join(tmpdir(), 'unobase-db-'));
       temp.push(dir);
-      cpSync(DEMO_DB, dir, { recursive: true });
+      cpSync(projectDb, dir, { recursive: true });
       return dir;
     },
     stop: async () => {

@@ -10,6 +10,7 @@ export {
   createBackend,
   type Handled,
   type Feature,
+  NO_SESSIONS,
   type RequestInfo,
   type RunningBackend,
   type ServeOptions,

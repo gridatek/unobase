@@ -53,6 +53,18 @@ test('new and changed functions are exposed after migrating', async () => {
   );
 });
 
+test('the log says which functions visitors may call, without a login', async () => {
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.join(' '));
+  try {
+    await new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null }).all();
+  } finally {
+    console.log = log;
+  }
+  assert.match(lines.join('\n'), /^Unobase: exposing \d+ function\(s\) at \/rpc: \[.*\]; without a login: \[hello\]$/m);
+});
+
 test('dev mode off (no check interval): the list is read once; refresh() reloads it', async () => {
   const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
   const first = await registry.all();

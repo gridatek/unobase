@@ -1,5 +1,5 @@
 import type { Db } from '@unobase/core';
-import { methodsOf, type RpcArg, type RpcFunction } from './function.ts';
+import { isPublic, methodsOf, type RpcArg, type RpcFunction } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
@@ -135,7 +135,10 @@ export class FunctionRegistry {
       }
       result.set(row.name, candidate.fn!);
     }
-    console.log(`Unobase: exposing ${result.size} function(s) at /rpc: [${[...result.keys()].sort().join(', ')}]`);
+    const names = (functions: RpcFunction[]) => `[${functions.map((fn) => fn.name).sort().join(', ')}]`;
+    const all = [...result.values()];
+    const open = names(all.filter((fn) => fn.public));
+    console.log(`Unobase: exposing ${result.size} function(s) at /rpc: ${names(all)}; without a login: ${open}`);
     return result;
   }
 }
@@ -177,6 +180,7 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
       returnType: row.return_type,
       args,
       methods,
+      public: isPublic(row.comment),
     },
   };
 }

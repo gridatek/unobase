@@ -98,11 +98,11 @@ test('errors are thrown as UnobaseError with status and code', async () => {
   expect(error).toBeInstanceOf(UnobaseError);
   expect((error as UnobaseError).status).toBe(401);
 
-  const forbidden = await client.rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
-  expect(forbidden).toBeInstanceOf(UnobaseError);
-  expect((forbidden as UnobaseError).status).toBe(403);
-  expect((forbidden as UnobaseError).code).toBe('forbidden');
-  expect((forbidden as UnobaseError).constraint).toBeUndefined();
+  const refused = await client.rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
+  expect(refused).toBeInstanceOf(UnobaseError);
+  expect((refused as UnobaseError).status).toBe(401);
+  expect((refused as UnobaseError).code).toBe('unauthorized');
+  expect((refused as UnobaseError).constraint).toBeUndefined();
 });
 
 test("a value a SQL constraint refuses: the error has the constraint's name", async () => {

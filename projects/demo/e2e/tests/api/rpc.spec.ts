@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { anonymousClient, signup } from '../helpers';
 
-test('public functions are callable without logging in, with SQL defaults', async () => {
+test('a @public function is callable without logging in, with SQL defaults', async () => {
   const anon = await anonymousClient();
   const withDefault = await anon.post('/rpc/hello', { data: {} });
   expect(withDefault.status()).toBe(200);
@@ -24,7 +24,10 @@ test('hello moved to code: the backend route answers instead of the SQL function
   expect(notAString.status()).toBe(400);
   expect(await notAString.json()).toEqual({ error: 'invalid_input', message: 'name must be a string' });
   // The other functions still answer from SQL.
-  expect((await anon.post('/rpc/list_my_projects', { data: {} })).headers()['x-demo-implementation']).toBeUndefined();
+  const user = await signup();
+  const projects = await user.api.post('/rpc/list_my_projects', { data: {} });
+  expect(projects.status()).toBe(200);
+  expect(projects.headers()['x-demo-implementation']).toBeUndefined();
   await anon.dispose();
 });
 
@@ -41,10 +44,13 @@ test('unknown and missing arguments are rejected', async () => {
   expect((await user.api.post('/rpc/create_project', { data: {} })).status()).toBe(400);
 });
 
-test('creating a project requires login', async () => {
+test('the other functions need a login', async () => {
   const anon = await anonymousClient();
-  const response = await anon.post('/rpc/create_project', { data: { project_name: 'x' } });
-  expect(response.status()).toBe(403);
+  for (const name of ['create_project', 'list_my_projects', 'delete_project']) {
+    const response = await anon.post(`/rpc/${name}`, { data: {} });
+    expect(response.status(), name).toBe(401);
+    expect((await response.json()).error, name).toBe('unauthorized');
+  }
   await anon.dispose();
 });
 
