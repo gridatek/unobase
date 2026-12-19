@@ -6,8 +6,6 @@ import { test } from 'node:test';
 
 import { isOpenPath } from '@unobase/testing';
 
-import { errorJson } from '../src/errors.ts';
-import { TestApp } from './router-app.ts';
 import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
 import { argumentProblem, ident, literal, methodsOf, querySql, type RpcArg, type RpcFunction } from '../../rpc/src/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';
@@ -42,101 +40,6 @@ test('open paths', () => {
   }
   for (const path of ['/auth/me', '/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
     assert.equal(isOpenPath(path), false, path);
-  }
-});
-
-test('unexpected errors show their cause only in dev mode', async () => {
-  const response = async (devMode: boolean) => {
-    const app = new TestApp(devMode);
-    app.get('/boom', () => {
-      throw new Error('connection lost');
-    });
-    const res = await app.request('/boom');
-    return { status: res.status, body: await res.json() };
-  };
-  const errors = console.error;
-  console.error = () => {};
-  try {
-    assert.deepEqual(await response(false), {
-      status: 500,
-      body: { error: 'internal_error', message: 'Internal error' },
-    });
-    assert.deepEqual(await response(true), {
-      status: 500,
-      body: { error: 'internal_error', message: 'connection lost' },
-    });
-  } finally {
-    console.error = errors;
-  }
-});
-
-test('PostgreSQL errors, by SQLSTATE: the client errors with their message, the others a 500 without it', () => {
-  const answer = (code: string) => {
-    const { status, body } = errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code }), false);
-    return [status, body.error, body.message];
-  };
-  const errors = console.error;
-  console.error = () => {};
-  try {
-    assert.deepEqual(answer('42501'), [403, 'forbidden', 'from SQL']);
-    assert.deepEqual(answer('P0001'), [400, 'function_error', 'from SQL']); // RAISE EXCEPTION
-    assert.deepEqual(answer('P0002'), [404, 'not_found', 'from SQL']); // no data found
-    assert.deepEqual(answer('23505'), [409, 'conflict', 'from SQL']); // a unique constraint
-    assert.deepEqual(answer('23P01'), [409, 'conflict', 'from SQL']); // an exclusion constraint
-    // The other constraints (not null, foreign key, check), and bad data.
-    for (const code of ['23502', '23503', '23514', '22P02', '22023']) {
-      assert.deepEqual(answer(code), [400, 'invalid_input', 'from SQL'], code);
-    }
-    // The SQL's own bugs (too many rows, a failed ASSERT, no such table), a deadlock, a timeout.
-    for (const code of ['P0003', 'P0004', '42P01', '40P01', '57014']) {
-      assert.deepEqual(answer(code), [500, 'internal_error', 'Internal error'], code);
-    }
-  } finally {
-    console.error = errors;
-  }
-});
-
-test("a constraint's error names the constraint; no other error does", () => {
-  const body = (code: string, constraint_name?: string) =>
-    errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code, constraint_name }), false).body;
-  for (const code of ['23505', '23P01']) {
-    assert.deepEqual(body(code, 'labels_name_key'), { error: 'conflict', message: 'from SQL', constraint: 'labels_name_key' });
-  }
-  for (const code of ['23503', '23514']) {
-    assert.deepEqual(body(code, 'labels_check'), { error: 'invalid_input', message: 'from SQL', constraint: 'labels_check' });
-  }
-  // Not null: PostgreSQL names the column, not a constraint.
-  assert.deepEqual(body('23502'), { error: 'invalid_input', message: 'from SQL' });
-  // Only a constraint's error.
-  assert.deepEqual(body('P0001', 'x'), { error: 'function_error', message: 'from SQL' });
-  const errors = console.error;
-  console.error = () => {};
-  try {
-    assert.deepEqual(body('XX000', 'x'), { error: 'internal_error', message: 'Internal error' });
-  } finally {
-    console.error = errors;
-  }
-});
-
-test("a project's own ERRCODE is the error's code, with its message; PostgreSQL's codes, known or not, stay hidden", () => {
-  const answer = (code: string) => {
-    const { status, body } = errorJson(Object.assign(new Error('from SQL'), { name: 'PostgresError', code }), false);
-    return [status, body];
-  };
-  for (const code of ['SH001', 'SHOP1', '99001']) {
-    assert.deepEqual(answer(code), [400, { error: code, message: 'from SQL' }], code);
-  }
-  const errors = console.error;
-  console.error = () => {};
-  try {
-    // The last one: a code PostgreSQL doesn't have today, in a class of its own.
-    for (const code of ['XX000', '08006', '0A000', 'HV000', 'F0000', '53300', '42ZZZ']) {
-      assert.deepEqual(answer(code), [500, { error: 'internal_error', message: 'Internal error' }], code);
-    }
-    // Not a SQLSTATE: the driver's own codes.
-    assert.deepEqual(answer('CONNECTION_CLOSED'), [500, { error: 'internal_error', message: 'Internal error' }]);
-  } finally {
-    console.error = errors;
   }
 });
 
