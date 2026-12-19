@@ -444,7 +444,7 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     writeFileSync(config, stringify(settings));
     const result = spawnSync(
       process.execPath,
-      [script, '--config', config, '--out', out, '--out', backend, '--name', 'Functions', '--spec', DEMO_SPEC],
+      [script, '--config', config, '--out', out, '--out', backend, '--name', 'Functions', '--spec', DEMO_SPEC, '--rename', 'protected.hinted=HintedThing'],
       { encoding: 'utf8' },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -458,7 +458,9 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     // A composite type, TypeRow: the demo's profile (with the picture's path) next to its table profiles.
     assert.match(source, /export interface ProfileTypeRow \{[^}]*\n  avatar_path: string \| null;/);
     assert.match(source, /export interface ProfileRow \{\n  user_id: string;/);
-    assert.match(source, /export interface HintedTypeRow \{/);
+    // By the name chosen (--rename: unobase.yaml's types.names), where it's used too.
+    assert.match(source, /export interface HintedThing \{/);
+    assert.match(source, /\n  hinted: \{ args: \{\}; returns: HintedThing \};/);
     assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
     // Not the framework's (ub_ schemas), nor Flyway's history table.
     assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);

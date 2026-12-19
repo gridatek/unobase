@@ -4,11 +4,12 @@
  * the client reads results with, and with --endpoints its own endpoints, from its spec (the backend's openapi.yaml):
  *
  *   node framework/packages/openapi/src/cli/types.ts --config <config.yaml> --out <file.ts> [--out <file.ts>…]
- *     --name <FunctionMapName> [--endpoints <EndpointMapName> --spec <openapi.yaml>] [--command "<how to rerun>"]
+ *     --name <FunctionMapName> [--endpoints <EndpointMapName> --spec <openapi.yaml>] [--rename <schema.name>=<TypeName>…]
+ *     [--command "<how to rerun>"]
  *
  * Each --out gets the same file (a standalone frontend and backend each have one; a monorepo, one they share). The
  * database comes from --config, a config.yaml as a backend reads it (unobase types writes one from the local
- * environment), its ${…} from the variables. No backend has to be running.
+ * environment), its ${…} from the variables. No backend has to be running. --rename: unobase.yaml's types.names.
  * With --check, writes nothing and fails if a file is not up to date (CI).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,13 +31,14 @@ const { values } = parseArgs({
     spec: { type: 'string' },
     name: { type: 'string' },
     endpoints: { type: 'string' },
+    rename: { type: 'string', multiple: true, default: [] },
     command: { type: 'string' },
     check: { type: 'boolean', default: false },
   },
 });
 if (!values.config || !values.out?.length || !values.name) {
   console.error(
-    'Usage: types.ts --config <config.yaml> --out <file.ts> [--out <file.ts>…] --name <FunctionMapName> [--endpoints <EndpointMapName> --spec <openapi.yaml>] [--command "<how to rerun>"] [--check]',
+    'Usage: types.ts --config <config.yaml> --out <file.ts> [--out <file.ts>…] --name <FunctionMapName> [--endpoints <EndpointMapName> --spec <openapi.yaml>] [--rename <schema.name>=<TypeName>…] [--command "<how to rerun>"] [--check]',
   );
   process.exit(2);
 }
@@ -63,6 +65,7 @@ try {
   source = generateTypes(document, {
     name: values.name,
     command: values.command ?? 'types.ts',
+    names: Object.fromEntries(values.rename.map((r) => [r.slice(0, r.lastIndexOf('=')), r.slice(r.lastIndexOf('=') + 1)])),
     ...(spec ? { endpoints: { name: values.endpoints!, spec } } : {}),
   });
 } finally {

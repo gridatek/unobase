@@ -404,6 +404,10 @@ export const environmentFile = (name: string): string => `unobase-${name}.yaml`;
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/;
 const PROJECT_NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
 
+/** types.names: a SQL name with its schema, and the TypeScript name chosen for it. */
+const SQL_NAME = /^[^.]+\..+$/;
+const TYPE_NAME = /^[A-Z][A-Za-z0-9]*$/;
+
 export interface ProjectFile {
   /** The file's name: unobase.yaml or unobase.yml. */
   file: string;
@@ -411,9 +415,10 @@ export interface ProjectFile {
   project: string;
   /**
    * `unobase types` (docs/database/types.md): the files the project's types go to (the same in each: a standalone
-   * frontend's and backend's, or one a monorepo shares), the function map's name, the endpoint map's and its spec.
+   * frontend's and backend's, or one a monorepo shares), the function map's name, the endpoint map's and its spec, and
+   * the TypeScript names chosen for some tables, views and types (`names`, by SQL name: `protected.ticket`).
    */
-  types?: { out?: string[]; name?: string; endpoints?: string; spec?: string };
+  types?: { out?: string[]; name?: string; endpoints?: string; spec?: string; names?: Record<string, string> };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
   settings: Record<string, unknown>;
   /** What each environment changes, as written, by name: its own file, or its `environments.<name>` block. */
@@ -505,12 +510,24 @@ export function checkProjectFile(
   const types = data['types'];
   let typesFile: ProjectFile['types'];
   if (types !== undefined) {
-    if (!isMap(types)) fail('types must be a map: out, name, endpoints, spec');
+    if (!isMap(types)) fail('types must be a map: out, name, endpoints, spec, names');
     else {
       typesFile = {};
       for (const [key, value] of Object.entries(types)) {
-        if (!['out', 'name', 'endpoints', 'spec'].includes(key)) {
-          fail(`types: unknown key "${key}" (out, name, endpoints, spec)`);
+        if (!['out', 'name', 'endpoints', 'spec', 'names'].includes(key)) {
+          fail(`types: unknown key "${key}" (out, name, endpoints, spec, names)`);
+        } else if (key === 'names') {
+          if (!isMap(value)) {
+            fail('types.names must be a map: a SQL name with its schema, then its TypeScript name, e.g. protected.ticket: Ticket');
+            continue;
+          }
+          for (const [sql, name] of Object.entries(value)) {
+            if (!SQL_NAME.test(sql)) fail(`types.names: "${sql}" needs its schema, e.g. protected.ticket`);
+            else if (typeof name !== 'string' || !TYPE_NAME.test(name)) {
+              fail(`types.names: ${sql}: "${String(name)}" is no TypeScript name: a capital letter, then letters and digits, e.g. Ticket`);
+            }
+          }
+          typesFile.names = value as Record<string, string>;
         } else if (key === 'out') {
           const files = typeof value === 'string' ? [value] : value;
           if (!Array.isArray(files) || files.length === 0 || !files.every((file) => typeof file === 'string')) {
@@ -823,6 +840,13 @@ export function configSchema(): Record<string, unknown> {
           name: { type: 'string', description: "The SQL functions' type, e.g. ShopFunctions." },
           endpoints: { type: 'string', description: "Your backend's endpoints' type (with spec)." },
           spec: { type: 'string', description: "Your backend's openapi.yaml, from unobase.yaml's folder." },
+          names: {
+            description:
+              'TypeScript names of your choice for some tables, views, composite types and enums, e.g. protected.ticket: Ticket. The others follow the rule (docs/database/types.md).',
+            type: 'object',
+            propertyNames: { pattern: SQL_NAME.source },
+            additionalProperties: { type: 'string', pattern: TYPE_NAME.source },
+          },
         },
       },
       environments: {

@@ -63,6 +63,8 @@ export interface TypesOptions {
   name: string;
   /** How to regenerate the file, written in its header. */
   command: string;
+  /** The names chosen for some tables, views, composite types and enums, by SQL name (unobase.yaml's types.names). */
+  names?: Record<string, string>;
   /** The project's spec and the name of its endpoint map, for example `DemoEndpoints`. */
   endpoints?: { name: string; spec: ProjectSpec };
 }
@@ -101,9 +103,10 @@ function pascal(words: string): string {
 /**
  * The TypeScript names of the database's types. Each says what it is: a table tickets gives TicketRow, a view
  * TicketViewRow, a composite type ticket TicketTypeRow (by rowNames); an enum its name as written (not made singular:
- * analysis is Analysis). Two that still share one stop the generator: the file wouldn't compile.
+ * analysis is Analysis). Then the names chosen (`options.names`), which change no other. Two that still share one stop
+ * the generator: the file wouldn't compile.
  */
-function typeNames(names: string[], schemas: Record<string, Schema>): Map<string, string> {
+function typeNames(names: string[], schemas: Record<string, Schema>, options: TypesOptions): Map<string, string> {
   const enums = names.filter((name) => schemas[name]?.enum);
   const rows = names.filter((name) => !enums.includes(name));
   const result = new Map<string, string>();
@@ -119,10 +122,22 @@ function typeNames(names: string[], schemas: Record<string, Schema>): Map<string
     const own = short(name);
     result.set(name, taken.has(own) || counts.get(own)! > 1 ? pascal(name.slice(0, name.indexOf('.'))) + own : own);
   }
+  for (const [name, type] of Object.entries(options.names ?? {})) {
+    if (!result.has(name)) {
+      throw new Error(`types.names: ${name} is no table, view, composite type or enum of the project's schemas`);
+    }
+    if (type === options.name) throw new Error(`types.names: ${name} can't be ${type}, the name of the SQL functions' type`);
+    if (type === options.endpoints?.name) throw new Error(`types.names: ${name} can't be ${type}, the name of the endpoints' type`);
+    result.set(name, type);
+  }
   const byName = new Map<string, string>();
   for (const [schema, type] of result) {
     const other = byName.get(type);
-    if (other) throw new Error(`${other} and ${schema} have the same TypeScript name, ${type}: rename one`);
+    if (other) {
+      throw new Error(
+        `${other} and ${schema} have the same TypeScript name, ${type}: rename one, or name it in unobase.yaml's types.names`,
+      );
+    }
     byName.set(type, schema);
   }
   return result;
@@ -407,7 +422,7 @@ export function generateTypes(document: ApiDocument, options: TypesOptions): str
   // Every row type, used by a function or not: the backend queries them.
   const rows = Object.keys(schemas).filter((name) => name.includes('.')).sort();
   const clientTypes = [...used].filter((name) => CLIENT_TYPES.includes(name)).sort();
-  const names = typeNames(rows, schemas);
+  const names = typeNames(rows, schemas, options);
   const imports = clientTypes.map((name) => {
     if (![...names.values()].includes(name)) {
       names.set(name, name);

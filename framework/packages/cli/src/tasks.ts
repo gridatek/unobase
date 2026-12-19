@@ -501,6 +501,8 @@ export function typesCommand(project: Project, options: TypesOptions): { args: s
   if (endpoints) args.push('--endpoints', endpoints);
   // Your backend's spec, for its endpoints' types.
   if (spec) args.push('--spec', resolve(project.unobase, spec));
+  // The names chosen for some tables and types (types.names).
+  for (const [sql, type] of Object.entries(settings.names ?? {})) args.push('--rename', `${sql}=${type}`);
   if (options.check) args.push('--check');
   return {
     args,

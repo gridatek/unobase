@@ -14,6 +14,8 @@ types:
   name: DemoFunctions               # the SQL functions' map
   endpoints: DemoEndpoints          # your backend's endpoints' map (with spec)
   spec: ../backend/openapi.yaml
+  # names:                         # optional: your own names for some types
+  #   protected.ticket: Ticket
 ```
 
 **After changing a table or a SQL function:** `unobase migrate`, then `unobase types` (with Nx: `nx run <project>-unobase:types`), and commit the file with the SQL change. `unobase types --check` fails when a file is out of date: CI runs it (`types-check`), so a SQL change without updated types can't be merged.
@@ -71,7 +73,16 @@ const [row] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'nam
   | view `tickets` | `TicketViewRow` |
   | composite type `ticket`, what a function answers | `TicketTypeRow` |
 
-  So name a view or a type as its things, with no `_view` or `_type`: `CREATE TYPE protected.ticket`. Singular is by simple English rules (`statuses` → `Status`). The same name in two schemas gets each its schema in front (`PrivateStatusRow`, `OtherStatusRow`). Two that still give the same name stop the command, naming both: a table `ticket_types` and a type `ticket` are both `TicketTypeRow`, rename one.
+  So name a view or a type as its things, with no `_view` or `_type`: `CREATE TYPE protected.ticket`. Singular is by simple English rules (`statuses` → `Status`). The same name in two schemas gets each its schema in front (`PrivateStatusRow`, `OtherStatusRow`). Two that still give the same name stop the command, naming both: a table `ticket_types` and a type `ticket` are both `TicketTypeRow`.
+- **Your own names: `types.names`.** For a clash, or a name you don't like, without renaming anything in the database. The others don't change:
+
+  ```yaml
+  types:
+    names:
+      protected.ticket: Ticket
+  ```
+
+  By SQL name with its schema: a table, a view, a composite type or an enum. One that isn't in the database, or a name already taken, stops the command. For a shorter name in one app only, TypeScript is enough: `export type { TicketTypeRow as Ticket } from './types'`.
 - **Enums:** a named type, written once: `CREATE TYPE protected.order_status AS ENUM ('pending', 'done')` → `export type OrderStatus = 'pending' | 'done';`. Named as written (not made singular: `analysis` is `Analysis`); the same name in two schemas gets each its schema in front; no values: `never`.
 - **`NULL`:** a column without `NOT NULL` is `| null`. A view's columns are all `| null` (PostgreSQL marks none `NOT NULL`), and so are a composite type's: say which never are with the `@not-null` hint ([openapi.md](openapi.md#hints)), e.g. `COMMENT ON VIEW protected.totals IS E'Totals.\n@not-null day, amount';`. Function results are typed without `null`: SQL can't declare a function that never returns null, and most never do (the OpenAPI document keeps it).
 - **The framework's own types** (`User`, `StoredFile`) come from `@unobase/client`, imported when a function uses them; a project's own `users` table is `UserRow`, so they don't clash.
