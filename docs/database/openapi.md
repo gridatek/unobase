@@ -139,7 +139,7 @@ The project's types are generated from this document, built with every table and
 
 ## Custom endpoints: the project's own spec
 
-> An RPC function moved to code is described here too, at `/rpc/<name>`: see [architecture.md](../contributing/architecture.md#moving-an-rpc-function-to-code).
+> An RPC function moved to code is described here too, at `/rpc/<name>`: see [sql-to-node.md](../get-started/sql-to-node.md#2-describe-it).
 
 A project's own routes (like `/custom/project-stats` in the demo) are described in a file of the project, **written by hand, API first**: the file says what the endpoints do, and the code follows it, like the framework's own `framework/packages/openapi/spec/openapi.yaml`. One description for the document, the client types and the contract tests.
 
