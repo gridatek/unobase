@@ -1,3 +1,5 @@
+import { BODY_SIZE_KB, isBodySizeKb } from '@unobase/core/settings';
+
 /**
  * An exposed SQL function (from the `public` schema), as read from the PostgreSQL catalog.
  */
@@ -15,6 +17,8 @@ export interface RpcFunction {
   methods?: readonly RpcMethod[];
   /** Visitors may call it, without a login (`@public` in its comment). Not given: it needs one. */
   public?: boolean;
+  /** The largest body it takes (`@max-body-size-kb` in its comment). Not given: `backend.max-body-size-kb`. */
+  maxBodySizeKb?: number;
 }
 
 export interface RpcArg {
@@ -86,6 +90,26 @@ export function publicOf(comment: string | null): { public: boolean; problem?: s
   return {
     public: false,
     problem: `"${almost}" is not the hint: write @public alone, at the start of its line; the function still needs a login`,
+  };
+}
+
+/**
+ * A function's own limit for its body: the `@max-body-size-kb 10240` hint of its comment, alone on a line, once.
+ * Anything else changes nothing: `problem` says so.
+ */
+export function bodySizeOf(comment: string | null): { maxBodySizeKb?: number; problem?: string } {
+  const lines = (comment ?? '').split(/\r?\n/).filter((line) => /^[ \t]*@max-body/.test(line));
+  if (lines.length === 0) return {};
+  const size = Number(/^@max-body-size-kb[ \t]+(\d+)[ \t]*$/.exec(lines[0]!)?.[1]);
+  if (lines.length > 1) {
+    return { problem: `@max-body-size-kb is written ${lines.length} times: keep one; until then, the function keeps backend.max-body-size-kb` };
+  }
+  if (isBodySizeKb(size)) return { maxBodySizeKb: size };
+  const { minimum, maximum } = BODY_SIZE_KB;
+  return {
+    problem:
+      `"${lines[0]}" is not the hint: write @max-body-size-kb and a number of KB ` +
+      `(${minimum} to ${maximum}), alone on one line; the function keeps backend.max-body-size-kb`,
   };
 }
 

@@ -56,9 +56,9 @@ before(async () => {
   // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
   await db.owner.unsafe(`
     CREATE FUNCTION public.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
-    COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public';
+    COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public\\n@max-body-size-kb 3';
     CREATE FUNCTION public.change_it(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
-    COMMENT ON FUNCTION public.change_it(integer) IS E'@method put, delete';
+    COMMENT ON FUNCTION public.change_it(integer) IS E'Changes it.\\n@method put, delete\\n@max-body-size-kb 2048';
     CREATE FUNCTION public.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
     COMMENT ON FUNCTION public.search_it(jsonb) IS E'@method query, post';`);
   // An enum: one named schema, referred to by the arguments and results that use it.
@@ -342,6 +342,11 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual(remove.responses['409'], { $ref: '#/components/responses/FunctionConflict' });
   assert.deepEqual(remove.responses['413'], { $ref: '#/components/responses/PayloadTooLarge' });
   assert.ok(doc.components.responses.PayloadTooLarge);
+  // Its own limit (@max-body-size-kb), as openapi.yaml writes it; not in its description.
+  const change = doc.paths['/rpc/change_it'].put;
+  assert.deepEqual([change['x-max-body-size-kb'], change.description], [2048, 'Changes it.']);
+  const { get, post } = doc.paths['/rpc/read_tags'];
+  assert.deepEqual([post['x-max-body-size-kb'], 'x-max-body-size-kb' in get, 'x-max-body-size-kb' in remove], [3, false, false]);
   assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
 });
 

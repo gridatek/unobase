@@ -8,7 +8,8 @@ import 'reflect-metadata';
 
 import { Controller, Delete, Get, Header, HttpCode, Module, Param, Post, Req } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { Request } from 'express';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { json, type Request } from 'express';
 
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
@@ -22,6 +23,10 @@ class ProjectController {
 
   echo(req: Request) {
     return { email: requireUser(req).email, body: req.body as unknown };
+  }
+
+  import_(req: Request) {
+    return { length: (req.body as { text: string }).text.length };
   }
 
   hello() {
@@ -71,6 +76,7 @@ function on(method: keyof ProjectController, ...decorators: MethodDecorator[]): 
 
 on('me', Get('/custom/me'));
 on('echo', Post('/custom/echo'), HttpCode(200));
+on('import_', Post('/custom/import'), HttpCode(200));
 on('hello', Post('/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('closed', Post('/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('private_', Get('/custom/open/private'), Header('Content-Type', 'application/json'));
@@ -82,6 +88,7 @@ on('open', Get('/custom/open/:name'));
 on('boom', Get('/custom/boom'));
 Req()(ProjectController.prototype, 'me', 0);
 Req()(ProjectController.prototype, 'echo', 0);
+Req()(ProjectController.prototype, 'import_', 0);
 Param('name')(ProjectController.prototype, 'open', 0);
 Controller()(ProjectController);
 
@@ -89,7 +96,10 @@ class AppModule {}
 Module({ controllers: [ProjectController] })(AppModule);
 
 frameworkTests('NestJS', startDatabase, async (backend) => {
-  const app = await NestFactory.create(AppModule, { logger: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
   app.use(unobase(backend));
+  app.use('/custom/import', json({ limit: 200 * 1024 }));
+  // Nest adds its own parser only when there is none: the other routes' is asked for.
+  app.useBodyParser('json');
   return serve(app, backend);
 });

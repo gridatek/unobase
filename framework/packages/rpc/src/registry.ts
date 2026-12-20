@@ -1,5 +1,5 @@
 import type { Db } from '@unobase/core';
-import { methodsOf, publicOf, type RpcArg, type RpcFunction } from './function.ts';
+import { bodySizeOf, methodsOf, publicOf, type RpcArg, type RpcFunction } from './function.ts';
 
 const QUERY = `
   SELECT p.proname                                   AS name,
@@ -173,6 +173,13 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
   // Whether visitors may call it (@public).
   const open = publicOf(row.comment);
   if (open.problem) problems.push(open.problem);
+  // Its own limit for its body (@max-body-size-kb).
+  const size = bodySizeOf(row.comment);
+  if (size.problem) problems.push(size.problem);
+  const noBody = methods.length > 0 && methods.every((method) => method === 'GET');
+  if (size.maxBodySizeKb !== undefined && noBody) {
+    problems.push('@max-body-size-kb limits nothing: the function only answers GET, which has no body');
+  }
   for (const problem of problems) console.warn(`Unobase: public.${row.name}: ${problem}`);
   if (methods.length === 0) return { problem: 'none of its @method methods can be answered' };
   return {
@@ -184,6 +191,7 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
       args,
       methods,
       public: open.public,
+      ...(size.maxBodySizeKb !== undefined && !noBody && { maxBodySizeKb: size.maxBodySizeKb }),
     },
   };
 }

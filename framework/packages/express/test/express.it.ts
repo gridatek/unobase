@@ -9,12 +9,16 @@ import { requireUser, serve, unobase } from '../src/index.ts';
 frameworkTests('Express', startDatabase, (backend) => {
   const app = express();
   app.use(unobase(backend));
+  app.use('/custom/import', express.json({ limit: 200 * 1024 }));
   app.use(express.json());
   app.get('/custom/me', (req, res) => {
     res.json({ email: requireUser(req).email });
   });
   app.post('/custom/echo', (req, res) => {
     res.json({ email: requireUser(req).email, body: req.body });
+  });
+  app.post('/custom/import', (req, res) => {
+    res.json({ length: (req.body as { text: string }).text.length });
   });
   app.post('/rpc/hello', (_req, res) => {
     res.json('Hello from Express');

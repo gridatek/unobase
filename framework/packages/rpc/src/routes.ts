@@ -52,7 +52,8 @@ export function rpcRoutes(
     // GET and QUERY only read: PostgreSQL doesn't stop a STABLE function from calling one that writes, a read-only
     // transaction does. A link on another site can't make the user's browser change data (the cookie is SameSite=Lax).
     const reading = method === 'GET' || method === 'QUERY';
-    const json = method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : await bodyArguments(c.req.text());
+    const maxBytes = fn.maxBodySizeKb === undefined ? undefined : fn.maxBodySizeKb * 1024;
+    const json = method === 'GET' ? queryArguments(fn, new URL(c.req.url).searchParams) : await bodyArguments(c.req.text(maxBytes));
 
     const call = db.asUser(
       c.get('user')?.id ?? null,

@@ -115,7 +115,8 @@ COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "obje
 
 - **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation.
 - **`@public`** on a function: visitors may call it, without a login ([backend.md](../get-started/backend.md#who-may-call-public)). Its operations' `security` allows no session; the others' don't, and answer a 401.
-- **A promise, not a check** (`@not-null`, `@schema`; the backend applies `@method` and `@public`). The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
+- **`@max-body-size-kb 10240`** on a function: the largest body it takes, instead of `backend.max-body-size-kb` ([backend.md](../get-started/backend.md#a-limit-of-its-own-max-body-size-kb)). Its operations with a body say `x-max-body-size-kb`.
+- **A promise, not a check** (`@not-null`, `@schema`; the backend applies `@method`, `@public` and `@max-body-size-kb`). The document and the types trust the hint; nothing checks what the function returns. A field named in `@not-null` that comes back null is a bug in the function.
 - **Removed from the descriptions:** the hint lines don't show in the document.
 - **A `@schema` that isn't JSON** (it must fit on its line) becomes `{}` with a description saying so: the document still builds, and `unobase types --check` shows the change.
 - **Where:** `COMMENT ON` is plain SQL. For a type created in a migration, put the comment in a repeatable file next to the functions that answer it (the examples do: `projects/shop/db/functions`), so changing it needs no new migration.
@@ -201,7 +202,15 @@ A body sent as another type than the described ones is a 415 `unsupported_type`.
 - **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`; an empty one is `?tags=`, as the client sends it, and your route reads `''`.
 - **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/custom/orders/export` left out next to a described `/custom/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. For a route of every method (`app.all`) it is only a warning, as Hono doesn't tell it from a middleware. (The routes of an `express.Router` are hidden from this.)
 - **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
-- **The body's size:** a JSON body over `backend.max-body-size-kb` gets a 413 `payload_too_large`, as at `/rpc`. Your framework's own limit comes after ([backend.md](../get-started/backend.md#frameworks)).
+- **The body's size:** a JSON body over `backend.max-body-size-kb` gets a 413 `payload_too_large`, as at `/rpc`. A route can have its own limit, larger or smaller, next to its `operationId`; a wrong one stops the startup. Your framework's own limit comes after, and a larger one must be raised there too ([backend.md](../get-started/backend.md#frameworks)).
+
+```yaml
+paths:
+  /custom/import-orders:
+    post:
+      operationId: importOrders
+      x-max-body-size-kb: 10240   # 10 MB
+```
 
 ### Typed calls in the client
 
