@@ -40,6 +40,14 @@
             { "type": "string", "pattern": "\\$\\{" }
           ]
         },
+        "max-body-size-kb": {
+          "description": "The largest request body accepted, in KB, on every route that takes one: 1024 is 1 MB. Files have their own limit, storage.max-file-size-mb. Required.",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 102400 },
+            { "type": "string", "pattern": "^[0-9]+$" },
+            { "type": "string", "pattern": "\\$\\{" }
+          ]
+        },
         "client-address-header": {
           "description": "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",
           "type": ["string", "number", "boolean"]

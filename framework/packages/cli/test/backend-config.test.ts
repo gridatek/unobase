@@ -46,7 +46,7 @@ test('init writes the backend section: its URL and its config folder, in unobase
   }
   // The project's folder, every environment's (another one sets its own), not this machine's. A value: the backend
   // reads only the config.yaml backend-config writes there.
-  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}config-dir: \.\.\/backend +#/m);
+  assert.match(readFileSync(join(folder, 'unobase.yaml'), 'utf8'), /^backend:\n {2}url: .*\n {2}port: \$\{PORT:3000\} .*\n {2}max-body-size-kb: 1024 .*\n {2}config-dir: \.\.\/backend +#/m);
   assert.doesNotMatch(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'), /config-dir/);
 });
 
@@ -131,7 +131,7 @@ test('backend-config --admin: the admin backend\'s config.yaml (option 3, a back
   assert.equal(written.status, 0, written.stderr);
   assert.match(written.stdout, /Wrote \.\.\/admin-backend\/config\.yaml/);
   const config = parse(readFileSync(join(dir, 'billing', 'admin-backend', 'config.yaml'), 'utf8'));
-  assert.deepEqual(config.backend, { url: 'https://admin.billing.example.com', port: '${PORT:3001}' });
+  assert.deepEqual(config.backend, { url: 'https://admin.billing.example.com', port: '${PORT:3001}', 'max-body-size-kb': 1024 });
   assert.equal(config['admin-backend'], undefined);
   // The project's settings otherwise: its database, its auth.
   assert.equal(config.auth.secret, '${BILLING_AUTH_SECRET}');

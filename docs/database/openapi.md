@@ -72,7 +72,7 @@ becomes:
 - **Results:** a scalar, a row (`RETURNS protected.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
 - **How the backend gets the files:** the openapi feature reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
-- **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403), `FunctionNotFound` (404), `FunctionConflict` (409) and `InternalError` (500).
+- **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403), `FunctionNotFound` (404), `FunctionConflict` (409), `PayloadTooLarge` (413) and `InternalError` (500).
 
 ### PostgreSQL to JSON Schema
 
@@ -201,7 +201,7 @@ A body sent as another type than the described ones is a 415 `unsupported_type`.
 - **In the query string,** one the file doesn't describe is ignored (a link's `utm_source`), but refused for a function moved to code (`/rpc/<name>`), as in SQL. A list is a repeated parameter: `?tags=a&tags=b`; an empty one is `?tags=`, as the client sends it, and your route reads `''`.
 - **A route the file doesn't describe isn't checked:** the dev mode's warning below names it. One exception stops the startup, in both modes: a `/custom/orders/export` left out next to a described `/custom/orders/{id}`, as its calls would be checked as an `{id}`. Describe it. For a route of every method (`app.all`) it is only a warning, as Hono doesn't tell it from a middleware. (The routes of an `express.Router` are hidden from this.)
 - **After a change of the file, restart the backend:** it reads the schemas when it starts, and refuses to start if one is invalid.
-- **The body's size** isn't limited here: the backend reads a described JSON body whole before your framework's own limit applies. Set a limit in the server in front.
+- **The body's size:** a JSON body over `backend.max-body-size-kb` gets a 413 `payload_too_large`, as at `/rpc`. Your framework's own limit comes after ([backend.md](../get-started/backend.md#frameworks)).
 
 ### Typed calls in the client
 

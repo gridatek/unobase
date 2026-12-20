@@ -152,6 +152,7 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 
 - **Access rules:** signup, login, logout, the email-link endpoints, public files, health, the `@public` functions and your `publicRoutes` are open ([who may call](#who-may-call-public)); everything else needs a login (401 otherwise).
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
+- **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework, and for the JSON body of your own routes that `openapi.yaml` describes ([your framework's limit](#frameworks) applies after it). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
 - An unknown path answers 404 `{"error": "not_found"}`.
 
@@ -271,7 +272,8 @@ import express from 'express';
 
 const app = express();
 app.use(unobase(backend));
-app.use(express.json()); // after it: the framework's routes read their own bodies
+// After it: the framework's routes read their own bodies. Express's own limit is 100 KB: here, the setting's.
+app.use(express.json({ limit: backend.config.maxBodySizeKb * 1024 }));
 app.get('/custom/hello', (req, res) => {
   res.json({ hello: requireUser(req).email });
 });
@@ -290,6 +292,7 @@ await serve(app, backend);
 
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
+- **The size of a body:** your framework has its own limit for your routes, which `backend.max-body-size-kb` doesn't raise: 100 KB in Express and NestJS, 1 MB in Fastify, none in Hono. Give it the setting: `express.json({ limit: backend.config.maxBodySizeKb * 1024 })`, `Fastify({ bodyLimit: backend.config.maxBodySizeKb * 1024 })`, or in NestJS `app.useBodyParser('json', { limit: backend.config.maxBodySizeKb * 1024 })` on a `NestExpressApplication`, after `app.use(unobase(backend))`. It is the only limit of a route `openapi.yaml` doesn't describe.
 - **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the features, listens on `backend.port`, then attaches what needs the HTTP server (realtime's WebSockets).
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.

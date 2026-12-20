@@ -177,7 +177,10 @@ function authFeatureRoutes(backend: Backend): void {
     app.get('/auth/config', (c) => c.json(external.frontendConfig));
     app.get('/auth/me', (c) => c.json(requireUser(c)));
     app.post(BACKCHANNEL_LOGOUT, async (c) => {
-      const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+      const form = await c.req.parseBody().catch((e: unknown): Record<string, unknown> => {
+        if (e instanceof ApiError) throw e;
+        return {};
+      });
       await external.backchannelLogout(form['logout_token']);
       c.header('Cache-Control', 'no-store');
       return c.body(null, 200);
@@ -218,7 +221,10 @@ function authFeatureRoutes(backend: Backend): void {
     headers.delete(CLIENT_ADDRESS_HEADER);
     const address = clientAddress(c, config.clientAddressHeader);
     if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
-    const response = await auth.betterAuth.handler(new Request(c.req.raw, { headers }));
+    // Read here, within the limit: Better Auth has none.
+    const { url, method, signal } = c.req.raw;
+    const body = method === 'POST' ? ((await c.req.bytes()) as Uint8Array<ArrayBuffer>) : null;
+    const response = await auth.betterAuth.handler(new Request(url, { method, headers, body, signal }));
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
     // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.
     if (LOGIN_SERVER_PAGES.has(c.req.path) && response.headers.get('content-type')?.includes('application/json')) {

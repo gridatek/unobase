@@ -313,6 +313,11 @@ describe('the login server', () => {
       });
       assert.equal(response.status, 400, logoutToken.slice(0, 20));
     }
+    // Over backend.max-body-size-kb: here, and at the login server's own endpoint.
+    for (const url of [`http://localhost:${app.port}/auth/backchannel-logout`, `${base}/auth/oauth2/token`]) {
+      const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ logout_token: 'x'.repeat(1024 * 1024) }) });
+      assert.deepEqual([response.status, ((await response.json()) as { error: string }).error], [413, 'payload_too_large'], url);
+    }
     assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
   });
 

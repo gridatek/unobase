@@ -33,7 +33,7 @@ const backend = await createBackend({
 const app = express();
 app.use(unobase(backend));
 // After it: the framework's routes read their own bodies.
-app.use(express.json());
+app.use(express.json({ limit: backend.config.maxBodySizeKb * 1024 }));
 
 // Job handlers (docs/features/jobs.md), given to the feature above: jobs({ handlers: { kind: async (job) => { … } } }).
 

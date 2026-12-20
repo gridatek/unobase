@@ -20,10 +20,10 @@ export type BodyInit = ConstructorParameters<typeof Response>[0];
 /** What response headers can be given as. */
 export type HeadersInit = ConstructorParameters<typeof Headers>[0];
 
-/** The request's body is larger than allowed (see {@link Context.req}'s `bytes`). */
-export class BodyTooLargeError extends Error {
-  constructor() {
-    super('The request body is too large');
+/** The request's body is larger than allowed: `backend.max-body-size-kb`, or a route's own limit. */
+export class BodyTooLargeError extends ApiError {
+  constructor(maxBytes: number) {
+    super(413, 'payload_too_large', `The request body is too large (at most ${Math.floor(maxBytes / 1024)} KB)`);
     this.name = 'BodyTooLargeError';
   }
 }
@@ -39,11 +39,14 @@ export class RequestReader {
   readonly sent: string | undefined;
   /** The route's parameters (`:id`), set by the router. */
   params: Record<string, string> = {};
+  /** The largest body read, in bytes (`backend.max-body-size-kb`). */
+  readonly maxBytes: number;
   #bytes: Promise<Uint8Array> | undefined;
   #peeked: Promise<Uint8Array> | undefined;
 
-  constructor(raw: Request, sent?: string) {
+  constructor(raw: Request, maxBytes: number, sent?: string) {
     this.raw = raw;
+    this.maxBytes = maxBytes;
     this.sent = sent;
     this.url = new URL(raw.url);
     this.path = this.url.pathname;
@@ -66,26 +69,34 @@ export class RequestReader {
   }
 
   /**
-   * The body, read once (later reads use it again). With `maxSize`: a {@link BodyTooLargeError} past that many bytes,
-   * without reading further.
+   * The body, read once (later reads use it again). Past `maxBytes` (the request's limit, or the route's own): a
+   * {@link BodyTooLargeError}, before reading it when its `Content-Length` says so.
    */
-  bytes(maxSize?: number): Promise<Uint8Array> {
-    this.#bytes ??= readBody(this.raw, maxSize);
+  bytes(maxBytes = this.maxBytes): Promise<Uint8Array> {
+    this.#bytes ??= this.#announces(maxBytes) ?? readBody(this.raw.body, maxBytes);
     return this.#bytes;
   }
 
-  /** The body, left whole for the project's app, which reads it as usual. */
+  /** The body, left whole for the project's app, which reads it as usual. The same limit as {@link bytes}. */
   peek(): Promise<Uint8Array> {
-    this.#peeked ??=
-      peekNodeBody(this.raw) ??
-      this.raw
-        .clone()
-        .arrayBuffer()
-        .then(
-          (buffer) => new Uint8Array(buffer),
-          () => Promise.reject(ApiError.badRequest('invalid_body', 'The request body was not received whole')),
-        );
+    this.#peeked ??= this.#announces(this.maxBytes) ?? peekNodeBody(this.raw, this.maxBytes) ?? this.#peekCopy();
     return this.#peeked;
+  }
+
+  async #peekCopy(): Promise<Uint8Array> {
+    const copy = this.raw.clone();
+    try {
+      return await readBody(copy.body, this.maxBytes);
+    } catch (e) {
+      // Nobody reads the request itself: it would keep what is still read of its copy.
+      void this.raw.body?.cancel().catch(() => {});
+      throw e instanceof BodyTooLargeError ? e : ApiError.badRequest('invalid_body', 'The request body was not received whole');
+    }
+  }
+
+  /** A refusal when `Content-Length` is over the limit, else null. */
+  #announces(maxBytes: number): Promise<never> | null {
+    return Number(this.header('Content-Length')) > maxBytes ? Promise.reject(new BodyTooLargeError(maxBytes)) : null;
   }
 
   async text(): Promise<string> {
@@ -109,18 +120,18 @@ export class RequestReader {
   }
 }
 
-async function readBody(request: Request, maxSize: number | undefined): Promise<Uint8Array> {
-  if (!request.body) return new Uint8Array();
-  const reader = request.body.getReader();
+async function readBody(stream: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<Uint8Array> {
+  if (!stream) return new Uint8Array();
+  const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (maxSize !== undefined && size > maxSize) {
-      await reader.cancel().catch(() => {});
-      throw new BodyTooLargeError();
+    if (size > maxBytes) {
+      void drop(reader);
+      throw new BodyTooLargeError(maxBytes);
     }
     chunks.push(value);
   }
@@ -131,6 +142,18 @@ async function readBody(request: Request, maxSize: number | undefined): Promise<
     offset += chunk.byteLength;
   }
   return body;
+}
+
+/**
+ * Reads the rest without keeping it, as Node does for a body nobody reads: cancelling would close the connection before
+ * the client gets its answer.
+ */
+async function drop(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+  try {
+    while (!(await reader.read()).done);
+  } catch {
+    // The client is gone.
+  }
 }
 
 /**
@@ -147,8 +170,8 @@ export class Context implements RequestState {
   /** The response, once a route answered: middleware may change its headers after `next()`. */
   res: Response | undefined;
 
-  constructor(request: Request, remoteAddress?: string, sent?: string) {
-    this.req = new RequestReader(request, sent);
+  constructor(request: Request, maxBodyBytes: number, remoteAddress?: string, sent?: string) {
+    this.req = new RequestReader(request, maxBodyBytes, sent);
     this.remoteAddress = remoteAddress;
   }
 

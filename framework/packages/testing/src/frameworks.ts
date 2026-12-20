@@ -18,7 +18,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { request as httpRequest, type RequestOptions } from 'node:http';
+import { Agent, request as httpRequest, type RequestOptions } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,6 +85,8 @@ export function frameworkTests(
       settings: {
         ...db.env(),
         'backend.port': '0',
+        'backend.max-body-size-kb': '80',
+        'storage.max-file-size-mb': '1',
         'storage.local.path': join(storageDir, 'files'),
         'cors-origins': ORIGIN,
         'openapi.file': join(storageDir, 'openapi.yaml'),
@@ -138,6 +140,41 @@ export function frameworkTests(
       socket.on('data', (chunk) => (answer += String(chunk)));
       socket.on('end', () => resolve(Number(answer.split(' ')[1])));
       socket.on('error', reject);
+    });
+
+  /** The answer to a request whose body is announced but never sent whole, or goes on until the answer. */
+  const neverWhole = (path: string, headers: string[], login = true) =>
+    new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const endless = !headers.some((header) => header.startsWith('Content-Length'));
+      const chunk = Buffer.from(`4000\r\n${'x'.repeat(0x4000)}\r\n`);
+      const socket = connect(server.port, 'localhost', () => {
+        const lines = [`POST ${path} HTTP/1.1`, 'Host: localhost', ...(login ? [`Authorization: Bearer ${token}`] : [])];
+        socket.write([...lines, ...headers, ...(endless ? ['Transfer-Encoding: chunked'] : []), '', ''].join('\r\n'));
+        if (endless) more();
+        else socket.write('{"text":"x');
+      });
+      const more = () => {
+        while (!socket.destroyed && socket.write(chunk));
+      };
+      const timeout = setTimeout(() => socket.destroy(new Error(`no answer: ${path} ${headers.join(', ')}: ${answer}`)), 5000);
+      let answer = '';
+      if (endless) socket.on('drain', more);
+      socket.on('data', (data) => {
+        answer += String(data);
+        const body = /\{.*\}/s.exec(answer)?.[0];
+        if (!body) return;
+        clearTimeout(timeout);
+        resolve({ status: Number(answer.split(' ')[1]), body: JSON.parse(body) });
+        socket.destroy();
+      });
+      socket.on('error', (e) => {
+        clearTimeout(timeout);
+        reject(new Error(`${path} ${headers.join(', ')}: ${e.message}`));
+      });
+      socket.on('close', () => {
+        clearTimeout(timeout);
+        reject(new Error(`closed without an answer: ${path} ${headers.join(', ')}`));
+      });
     });
 
   test(`${framework}: health, and the access rule on the project's routes`, async () => {
@@ -268,6 +305,58 @@ export function frameworkTests(
       req.write('{"a":', () => setTimeout(() => req.destroy(new Error('gone')), 20));
     });
     assert.equal((await echo('{"a":[1]}')).status, 200);
+  });
+
+  test(`${framework}: a body over backend.max-body-size-kb is refused: SQL functions, described routes, logins`, async () => {
+    const max = 80 * 1024;
+    const tooLarge = { error: 'payload_too_large', message: 'The request body is too large (at most 80 KB)' };
+    const jsonType = { 'Content-Type': 'application/json' };
+    const send = async (path: string, field: string, size: number, { chunked = false, login = true } = {}) => {
+      const around = JSON.stringify({ [field]: '' });
+      const text = JSON.stringify({ [field]: 'x'.repeat(size - around.length) });
+      assert.equal(text.length, size);
+      const body = chunked ? new Blob([text]).stream() : text;
+      const response = await call(path, { method: 'POST', auth: login, headers: jsonType, body, duplex: 'half' } as RequestInit);
+      return { status: response.status, body: await json(response) };
+    };
+    for (const chunked of [false, true]) {
+      // The same in SQL (echo_filter) and in Node (echo).
+      const [node, sql] = [await send('/custom/echo', 'text', max, { chunked }), await send('/rpc/echo_filter', 'filter', max, { chunked })];
+      assert.deepEqual([node.status, node.body.body.text.length], [200, max - 11], `chunked: ${chunked}`);
+      assert.deepEqual([sql.status, sql.body.filter.length], [200, max - 13], `chunked: ${chunked}`);
+      for (const [path, field] of [['/custom/echo', 'text'], ['/rpc/echo_filter', 'filter']] as const) {
+        assert.deepEqual(await send(path, field, max + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
+        // A visitor: the login first.
+        assert.equal((await send(path, field, max + 1, { chunked, login: false })).status, 401, path);
+      }
+      // Open to everyone: the framework's own, and the login library's.
+      for (const path of ['/auth/login', '/auth/signup', '/auth/sign-in/social']) {
+        assert.deepEqual(await send(path, 'email', max + 1, { chunked, login: false }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
+      }
+    }
+    // Answered without waiting for the end of the body.
+    for (const path of ['/custom/echo', '/rpc/echo_filter', '/auth/login', '/auth/sign-in/social']) {
+      for (const headers of [['Content-Type: application/json'], ['Content-Type: application/json', 'Content-Length: 1000000000']]) {
+        assert.deepEqual(await neverWhole(path, headers), { status: 413, body: tooLarge }, `${path} ${headers.join(', ')}`);
+      }
+    }
+    const form = 'Content-Type: multipart/form-data; boundary=x';
+    const file = { status: 413, body: { error: 'payload_too_large', message: 'The file is too large (at most 1 MB)' } };
+    assert.deepEqual(await neverWhole('/storage/files', [form]), file);
+    assert.deepEqual(await neverWhole('/storage/files', [form, 'Content-Length: 1000000000']), file);
+    // The connection can be used again.
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const post = { method: 'POST', agent, headers: { ...jsonType, Authorization: `Bearer ${token}` } };
+    try {
+      for (const path of ['/custom/echo', '/rpc/echo_filter', '/auth/login']) {
+        const chunkedPost = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
+        assert.equal((await sentAsIs(path, post, 'x'.repeat(1_000_000))).status, 413, path);
+        assert.equal((await sentAsIs(path, chunkedPost, 'x'.repeat(1_000_000))).status, 413, path);
+        assert.equal((await sentAsIs('/custom/echo', post, '{"a":[1]}')).status, 200, path);
+      }
+    } finally {
+      agent.destroy();
+    }
   });
 
   test(`${framework}: a project route replaces an SQL function; other functions are the rpc feature's`, async () => {

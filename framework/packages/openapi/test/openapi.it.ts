@@ -340,6 +340,8 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual(remove.responses['403'], { $ref: '#/components/responses/Forbidden' });
   assert.deepEqual(remove.responses['404'], { $ref: '#/components/responses/FunctionNotFound' });
   assert.deepEqual(remove.responses['409'], { $ref: '#/components/responses/FunctionConflict' });
+  assert.deepEqual(remove.responses['413'], { $ref: '#/components/responses/PayloadTooLarge' });
+  assert.ok(doc.components.responses.PayloadTooLarge);
   assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
 });
 

@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { TLSSocket } from 'node:tls';
 
 import { ApiError } from '../errors.ts';
+import { BodyTooLargeError } from './context.ts';
 
 /** The Node request each standard one was made of. */
 const nodeRequests = new WeakMap<Request, IncomingMessage>();
@@ -39,9 +40,9 @@ export function toRequest(req: IncomingMessage & { originalUrl?: string }, res: 
 
 /**
  * The whole body of a request made by {@link toRequest}, put back for the project's app to read as usual; null for
- * another request.
+ * another request. Over `maxBytes`, a {@link BodyTooLargeError}.
  */
-export function peekNodeBody(request: Request): Promise<Uint8Array> | null {
+export function peekNodeBody(request: Request, maxBytes: number): Promise<Uint8Array> | null {
   const req = nodeRequests.get(request);
   if (!req) return null;
   if (req.readableEnded) {
@@ -51,6 +52,7 @@ export function peekNodeBody(request: Request): Promise<Uint8Array> | null {
   if (length === '0' || (req.httpVersionMajor < 2 && !encoding && !length)) return Promise.resolve(new Uint8Array());
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
+    let size = 0;
     const stopListening = () => {
       req.off('readable', read);
       req.off('error', failed);
@@ -62,7 +64,18 @@ export function peekNodeBody(request: Request): Promise<Uint8Array> | null {
     };
     const read = () => {
       // No read() of an empty stream: at its end, that announces the end, and the next reader waits for it for ever.
-      while (req.readableLength > 0) chunks.push(req.read() as Buffer);
+      while (req.readableLength > 0) {
+        const chunk = req.read() as Buffer;
+        size += chunk.length;
+        chunks.push(chunk);
+      }
+      if (size > maxBytes) {
+        stopListening();
+        reject(new BodyTooLargeError(maxBytes));
+        // The rest is read and not kept, for the client to get its answer. Later, for the same reason as below.
+        setImmediate(() => req.resume());
+        return;
+      }
       if (!req.complete) return;
       stopListening();
       const body = Buffer.concat(chunks);
