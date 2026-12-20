@@ -83,12 +83,12 @@ const is = (key: string, value: string): Condition => ({
 const written = (key: string): Condition => ({ when: `${key} is written`, test: (read) => read(key) !== '' });
 
 const ALWAYS = { required: true } as const;
-/** A limit a minute per address (auth.rate-limit): written when the limits are on. */
 /** The sizes a body limit can have, in KB: `backend.max-body-size-kb`, and a function's or a route's own. */
 export const BODY_SIZE_KB = { minimum: 1, maximum: 102_400 };
 export const isBodySizeKb = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= BODY_SIZE_KB.minimum && (value as number) <= BODY_SIZE_KB.maximum;
 
+/** A limit a minute per address (auth.rate-limit): written when the limits are on. */
 const RATE = { minimum: 1, maximum: 100_000, required: on('auth.rate-limit.enabled') };
 const DEFAULT_MODE = { required: is('auth.mode', 'default') };
 const EXTERNAL_MODE = { required: is('auth.mode', 'external') };

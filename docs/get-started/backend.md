@@ -144,14 +144,14 @@ COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@
 
 ### A limit of its own: `@max-body-size-kb`
 
-`backend.max-body-size-kb` limits every body. One function that needs more, an import for example, says so in its comment, on a line of its own, and the others (the logins, open to everyone) keep the setting's:
+`backend.max-body-size-kb` is the general limit. One function that needs more, an import for example, says so in its comment, on a line of its own, and the others (the logins, open to everyone) keep the setting's:
 
 ```sql
 COMMENT ON FUNCTION public.import_orders(jsonb) IS E'Imports orders.\n@max-body-size-kb 10240';
 ```
 
 - **A number of KB,** from 1 to 102400 (100 MB), larger or smaller than the setting.
-- **Anything else on that line** (`10mb`, spaces before it, the hint twice) isn't the hint: the function keeps the setting's limit, and the backend warns at startup.
+- **Anything else on that line** (`10mb`, spaces before it) isn't the hint, nor is the hint written twice: the function keeps the setting's limit, and the backend warns at startup. It warns too on a function that only answers `GET`, which has no body.
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
 - **A route of yours** has the same in `openapi.yaml`, functions moved to code included ([openapi.md](../database/openapi.md#arguments-checked)).
 
@@ -306,7 +306,7 @@ await serve(app, backend);
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **The size of a body:** your framework has its own limit for your routes, which `backend.max-body-size-kb` doesn't raise: 100 KB in Express and NestJS, 1 MB in Fastify, none in Hono. Give it the setting: `express.json({ limit: backend.config.maxBodySizeKb * 1024 })`, `Fastify({ bodyLimit: backend.config.maxBodySizeKb * 1024 })`, or in NestJS `app.useBodyParser('json', { limit: backend.config.maxBodySizeKb * 1024 })` on a `NestExpressApplication`, after `app.use(unobase(backend))`. It is the only limit of a route `openapi.yaml` doesn't describe, and of a form, described or not: in Express, give it to `express.urlencoded` too. In Hono, which has none, add its `bodyLimit` middleware to those routes.
-- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no parser of its own once there is one, and your other routes would get no body.
+- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the features, listens on `backend.port`, then attaches what needs the HTTP server (realtime's WebSockets).
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.

@@ -101,11 +101,14 @@ export function bodySizeOf(comment: string | null): { maxBodySizeKb?: number; pr
   const lines = (comment ?? '').split(/\r?\n/).filter((line) => /^[ \t]*@max-body/.test(line));
   if (lines.length === 0) return {};
   const size = Number(/^@max-body-size-kb[ \t]+(\d+)[ \t]*$/.exec(lines[0]!)?.[1]);
-  if (isBodySizeKb(size) && lines.length === 1) return { maxBodySizeKb: size };
+  if (lines.length > 1) {
+    return { problem: `@max-body-size-kb is written ${lines.length} times: keep one; until then, the function keeps backend.max-body-size-kb` };
+  }
+  if (isBodySizeKb(size)) return { maxBodySizeKb: size };
   const { minimum, maximum } = BODY_SIZE_KB;
   return {
     problem:
-      `"${isBodySizeKb(size) ? lines[1] : lines[0]}" is not the hint: write @max-body-size-kb and a number of KB ` +
+      `"${lines[0]}" is not the hint: write @max-body-size-kb and a number of KB ` +
       `(${minimum} to ${maximum}), alone on one line; the function keeps backend.max-body-size-kb`,
   };
 }
