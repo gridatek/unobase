@@ -225,6 +225,8 @@ test('users: search, and give and take away a role', async () => {
   });
   assert.equal(missing.status, 404);
   assert.equal((await call('/admin/api/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
+  // Over backend.max-body-size-kb.
+  assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
 });
 
 test('jobs and emails: listed apart, an email without its body; a failed job runs again', async () => {

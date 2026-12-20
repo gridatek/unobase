@@ -123,6 +123,12 @@ export const SETTINGS: readonly Setting[] = [
     { ...ALWAYS, ...PORT },
   ),
   s(
+    'backend.max-body-size-kb',
+    'integer',
+    "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb.",
+    { ...ALWAYS, minimum: 1, maximum: 102400 },
+  ),
+  s(
     'backend.client-address-header',
     'string',
     "Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's.",

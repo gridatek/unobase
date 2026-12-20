@@ -92,6 +92,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/login:
@@ -131,6 +132,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/logout:
@@ -244,6 +246,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Email login is off }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/email-login/verify:
@@ -279,6 +282,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Email login is off }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/two-factor/setup:
@@ -325,6 +329,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /auth/two-factor/enable:
     post:
@@ -358,6 +363,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429':
           description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes'
           content:
@@ -404,6 +410,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429':
           description: '`too_many_attempts`: 10 wrong codes in a row, 15 minutes; `too_many_requests`: past `auth.rate-limit.login` a minute from this address'
           content:
@@ -444,6 +451,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429':
           description: '`too_many_attempts`'
           content:
@@ -488,6 +496,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429':
           description: '`too_many_attempts`'
           content:
@@ -545,6 +554,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Passkeys are off }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /auth/passkeys/login/options:
     post:
@@ -595,6 +605,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Passkeys are off }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/passkeys:
@@ -646,6 +657,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
     delete:
       tags: [auth]
       operationId: removePasskey
@@ -726,6 +738,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Not in external mode }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /auth/providers/{provider}/login:
     get:
@@ -786,6 +799,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /auth/resend-verification:
     post:
@@ -833,6 +847,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/reset-password:
@@ -860,6 +875,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /rpc/{function}:
     post:
@@ -895,6 +911,7 @@ paths:
         '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/FunctionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
     get:
       tags: [rpc]
@@ -938,6 +955,7 @@ paths:
         '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/FunctionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
     put:
       tags: [rpc]
@@ -958,6 +976,7 @@ paths:
         '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/FunctionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
     patch:
       tags: [rpc]
@@ -978,6 +997,7 @@ paths:
         '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/FunctionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
     delete:
       tags: [rpc]
@@ -998,6 +1018,7 @@ paths:
         '404': { $ref: '#/components/responses/FunctionNotFound' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '409': { $ref: '#/components/responses/FunctionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /realtime/events:
@@ -1290,6 +1311,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /admin/api/jobs:
     get:
@@ -1417,6 +1439,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     AdminForbidden:
       description: '`forbidden`: logged in, without the admin role'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: '`payload_too_large`: the request body is over `backend.max-body-size-kb`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

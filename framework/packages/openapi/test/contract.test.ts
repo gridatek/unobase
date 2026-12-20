@@ -76,6 +76,16 @@ test("a rate-limited route (limit(c, …), auth.rate-limit.*) lists its 429 too_
   assert.deepEqual(sorted(missing), []);
 });
 
+test('an operation with a request body lists its 413 payload_too_large', () => {
+  type Operation = { requestBody?: unknown; responses?: Record<string, unknown> };
+  const missing = Object.entries(spec.paths).flatMap(([path, item]) =>
+    Object.entries(item as Record<string, Operation>)
+      .filter(([, operation]) => operation.requestBody && !operation.responses?.['413'])
+      .map(([method]) => `${method} ${path}`),
+  );
+  assert.deepEqual(missing, []);
+});
+
 test("the HTTP error codes: what the features send is ErrorCode's list, no more, no less", () => {
   // live.ts's codes are the socket's (LiveErrorCode, below).
   const http = SOURCES.filter(({ file }) => !file.endsWith(LIVE_FILE));

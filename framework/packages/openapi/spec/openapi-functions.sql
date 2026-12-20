@@ -314,6 +314,7 @@ WITH RECURSIVE
                '403', jsonb_build_object('$ref', '#/components/responses/Forbidden'),
                '404', jsonb_build_object('$ref', '#/components/responses/FunctionNotFound'),
                '409', jsonb_build_object('$ref', '#/components/responses/FunctionConflict'),
+               '413', jsonb_build_object('$ref', '#/components/responses/PayloadTooLarge'),
                '500', jsonb_build_object('$ref', '#/components/responses/InternalError')))) AS operation
     FROM fn
     JOIN pg_type rt ON rt.oid = fn.ret
@@ -334,7 +335,7 @@ SELECT CAST(jsonb_build_object(
               SELECT jsonb_object_agg(
                        m.method,
                        CASE WHEN m.method = 'get'
-                            THEN (o.operation - 'requestBody') || jsonb_build_object('parameters', o.query_parameters)
+                            THEN (o.operation - 'requestBody') #- CAST('{responses,413}' AS text[]) || jsonb_build_object('parameters', o.query_parameters)
                             ELSE o.operation END
                        || jsonb_build_object('operationId', CASE WHEN m.pos = 1 THEN o.name ELSE o.name || '.' || m.method END)
                      ) AS operations

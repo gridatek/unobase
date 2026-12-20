@@ -209,7 +209,9 @@ async function exists(db: Db, id: string): Promise<void> {
 }
 
 async function json(c: Context): Promise<Record<string, unknown>> {
-  const value: unknown = await c.req.json().catch(() => undefined);
+  const value: unknown = await c.req.json().catch((e: unknown) => {
+    if (e instanceof ApiError) throw e;
+  });
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw ApiError.badRequest('invalid_body', 'The request body must be a JSON object');
   }

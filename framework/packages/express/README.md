@@ -14,7 +14,7 @@ const backend = await createBackend({
 });
 const app = express();
 app.use(unobase(backend)); // first: before express.json(), the framework's routes read their own bodies
-app.use(express.json());
+app.use(express.json({ limit: backend.config.maxBodySizeKb * 1024 }));
 app.get('/custom/hello', (req, res) => {
   res.json({ hello: requireUser(req).email });
 });

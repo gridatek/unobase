@@ -98,6 +98,8 @@ export interface UnobaseConfig {
   environment: Environment;
   /** `backend.port`: HTTP port. */
   port: number;
+  /** `backend.max-body-size-kb`: the largest body of the framework's routes and of the described ones, from 1 to 102400 KB. */
+  maxBodySizeKb: number;
   /**
    * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
    * `/reset-password`, docs/auth/authentication.md). Required.
@@ -587,6 +589,7 @@ export function loadConfig(
     devMode,
     environment,
     port: int('backend.port'),
+    maxBodySizeKb: range('backend.max-body-size-kb', undefined, 1, 102400, 'a number of KB'),
     appUrl,
     backendUrl,
     clientAddressHeader,

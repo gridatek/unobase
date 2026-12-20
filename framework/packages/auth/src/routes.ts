@@ -239,7 +239,8 @@ async function body(c: Context, fields: string): Promise<Record<string, unknown>
   let value: unknown;
   try {
     value = await c.req.json();
-  } catch {
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
     value = undefined;
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {

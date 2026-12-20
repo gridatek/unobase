@@ -202,6 +202,7 @@ frontend:
 backend:
   url: ${url}
   port: \${PORT:3000}                # the platform's PORT, if it gives one
+  max-body-size-kb: 1024             # the largest request body, 1 MB; files: storage.max-file-size-mb
   config-dir: ../backend             # where unobase backend-config writes the config.yaml the backend reads (production: its own)
 db:
   host: db.example.com

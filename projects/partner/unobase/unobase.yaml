@@ -13,6 +13,7 @@ frontend:
 backend:
   url: https://partner.company.com
   port: ${PORT:3000}
+  max-body-size-kb: 1024
   config-dir: ../backend # where unobase backend-config writes the config.yaml the backend reads
 # The admin apart from the backend (docs/features/admin.md): a backend of the project's own, with the admin feature
 # (../admin-backend); unobase backend-config --admin writes its config.yaml there.

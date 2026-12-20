@@ -355,6 +355,7 @@ environments:
     backend:
       url: https://shop.com
       port: 3000
+      max-body-size-kb: 1024
     db:
       host: db.shop.com
       port: 5432
@@ -418,6 +419,7 @@ environments:
       '  auth.rate-limit.token      20',
       '  auth.rate-limit.userinfo   60',
       '  auth.secret                ${SHOP_AUTH_SECRET}',
+      '  backend.max-body-size-kb   1024',
       '  backend.port               3000',
       '  backend.url                https://shop.com',
       '  db.app-password            ${SHOP_DB_PASSWORD}',
@@ -447,7 +449,7 @@ environments:
   assert.deepEqual(json.variables[0], { name: 'SHOP_DB_PASSWORD' });
   assert.throws(
     () => configReport(project, 'staging'),
-    /environments\.staging in unobase\/unobase\.yaml: backend.url, backend\.port, db\.host, .* required, written or as \$\{NAME\}/,
+    /environments\.staging in unobase\/unobase\.yaml: backend.url, backend\.port, backend\.max-body-size-kb, db\.host, .* required, written or as \$\{NAME\}/,
   );
   // local: checked like any other, nothing made up for it.
   assert.throws(

@@ -285,7 +285,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
   let served = false;
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
-    const c = new Context(request, info.remoteAddress, info.sent);
+    const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
     const response = await backend.app.dispatch(c, onError);
     return response ? { response } : { response: null, state: c.state, headers: c.headers };
   };
