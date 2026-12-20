@@ -180,7 +180,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
 | `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
-| `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB, on every route that takes one: 1024 is 1 MB. Files have their own limit, storage.max-file-size-mb. From 1 to 102400. |
+| `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
 | `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
 | `backend.config-dir` |  | Where unobase backend-config writes the backend's config.yaml, from unobase.yaml's folder, e.g. ../backend. |
 | `migrate.runner` |  | How unobase migrate runs Flyway, at the database of the environment UB_ENV names: download (its command line, downloaded once for this machine, no Docker) or docker (its image: Linux on arm64, which has no download). unobase migrate needs it. One of: `docker`, `download`. |

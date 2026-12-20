@@ -125,7 +125,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'backend.max-body-size-kb',
     'integer',
-    'The largest request body accepted, in KB, on every route that takes one: 1024 is 1 MB. Files have their own limit, storage.max-file-size-mb.',
+    "The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb.",
     { ...ALWAYS, minimum: 1, maximum: 102400 },
   ),
   s(

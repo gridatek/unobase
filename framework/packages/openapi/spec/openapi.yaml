@@ -329,8 +329,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /auth/two-factor/enable:
     post:
       tags: [auth]
@@ -554,8 +554,8 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Passkeys are off }
-
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /auth/passkeys/login/options:
     post:
       tags: [auth]
@@ -738,8 +738,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { description: Not in external mode }
-
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /auth/providers/{provider}/login:
     get:
       tags: [auth]
@@ -799,8 +799,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /auth/resend-verification:
     post:
       tags: [auth]
@@ -875,8 +875,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /rpc/{function}:
     post:
       tags: [rpc]
@@ -1311,8 +1311,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /admin/api/jobs:
     get:
       tags: [admin]

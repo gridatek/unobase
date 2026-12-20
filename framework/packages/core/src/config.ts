@@ -98,7 +98,7 @@ export interface UnobaseConfig {
   environment: Environment;
   /** `backend.port`: HTTP port. */
   port: number;
-  /** `backend.max-body-size-kb`: the largest request body accepted, from 1 to 102400 KB; files have their own limit. */
+  /** `backend.max-body-size-kb`: the largest body of the framework's routes and of the described ones, from 1 to 102400 KB. */
   maxBodySizeKb: number;
   /**
    * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
