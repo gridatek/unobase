@@ -5,6 +5,7 @@
  *
  * - `GET /custom/me`: `{ email }` of `requireUser`;
  * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
+ * - `POST /custom/import`: `{ length }` of the body's `text`, whose framework's limit is raised to 200 KB;
  * - `POST /rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
  * - `POST /rpc/closed`: `"closed"`, not in `publicRoutes`;
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
@@ -35,7 +36,7 @@ import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
 
-/** The project's openapi.yaml: what `POST /custom/echo` and `GET /custom/open/:group/:item` accept. */
+/** The project's openapi.yaml: what `POST /custom/echo` and `GET /custom/open/:group/:item` accept; two limits of their own. */
 const SPEC = `
 paths:
   /custom/echo:
@@ -48,6 +49,19 @@ paths:
               type: object
               properties: { a: { type: array, items: { type: integer } }, text: { type: string } }
               additionalProperties: false
+      responses: { '200': { description: ok } }
+  /custom/import:
+    post:
+      operationId: import
+      x-max-body-size-kb: 200
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } }
+      responses: { '200': { description: ok } }
+  /rpc/closed:
+    post:
+      tags: [functions]
+      operationId: closed
+      x-max-body-size-kb: 1
+      requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } }
       responses: { '200': { description: ok } }
   /custom/open/last/{item}:
     get: { operationId: lastItem, responses: { '200': { description: ok } } }
@@ -78,7 +92,11 @@ export function frameworkTests(
         AS $$ SELECT jsonb_build_object('filter', filter, 'n', n) $$;
       COMMENT ON FUNCTION public.echo_filter(jsonb, integer) IS E'@method query, post';
       CREATE FUNCTION public.echo_n(n integer) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
-      COMMENT ON FUNCTION public.echo_n(integer) IS E'@method get';`);
+      COMMENT ON FUNCTION public.echo_n(integer) IS E'@method get';
+      CREATE FUNCTION public.import_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
+      COMMENT ON FUNCTION public.import_filter(text) IS E'Imports.\\n@max-body-size-kb 200';
+      CREATE FUNCTION public.small_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
+      COMMENT ON FUNCTION public.small_filter(text) IS '@max-body-size-kb 1';`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     writeFileSync(join(storageDir, 'openapi.yaml'), SPEC);
     const backend = await createBackend({
@@ -141,6 +159,17 @@ export function frameworkTests(
       socket.on('end', () => resolve(Number(answer.split(' ')[1])));
       socket.on('error', reject);
     });
+
+  const jsonType = { 'Content-Type': 'application/json' };
+  /** Posts `{"<field>": "xxx…"}`, of exactly this size. */
+  const send = async (path: string, field: string, size: number, { chunked = false, login = true } = {}) => {
+    const around = JSON.stringify({ [field]: '' });
+    const text = JSON.stringify({ [field]: 'x'.repeat(size - around.length) });
+    assert.equal(text.length, size);
+    const body = chunked ? new Blob([text]).stream() : text;
+    const response = await call(path, { method: 'POST', auth: login, headers: jsonType, body, duplex: 'half' } as RequestInit);
+    return { status: response.status, body: await json(response) };
+  };
 
   /** The answer to a request whose body is announced but never sent whole, or goes on until the answer. */
   const neverWhole = (path: string, headers: string[], login = true) =>
@@ -310,15 +339,6 @@ export function frameworkTests(
   test(`${framework}: a body over backend.max-body-size-kb is refused: SQL functions, described routes, logins`, async () => {
     const max = 80 * 1024;
     const tooLarge = { error: 'payload_too_large', message: 'The request body is too large (at most 80 KB)' };
-    const jsonType = { 'Content-Type': 'application/json' };
-    const send = async (path: string, field: string, size: number, { chunked = false, login = true } = {}) => {
-      const around = JSON.stringify({ [field]: '' });
-      const text = JSON.stringify({ [field]: 'x'.repeat(size - around.length) });
-      assert.equal(text.length, size);
-      const body = chunked ? new Blob([text]).stream() : text;
-      const response = await call(path, { method: 'POST', auth: login, headers: jsonType, body, duplex: 'half' } as RequestInit);
-      return { status: response.status, body: await json(response) };
-    };
     for (const chunked of [false, true]) {
       // The same in SQL (echo_filter) and in Node (echo).
       const [node, sql] = [await send('/custom/echo', 'text', max, { chunked }), await send('/rpc/echo_filter', 'filter', max, { chunked })];
@@ -356,6 +376,26 @@ export function frameworkTests(
       }
     } finally {
       agent.destroy();
+    }
+  });
+
+  test(`${framework}: a limit of its own, larger or smaller: @max-body-size-kb in SQL, x-max-body-size-kb in openapi.yaml`, async () => {
+    const routes = [
+      ['/custom/import', 'text', 200],
+      ['/rpc/import_filter', 'filter', 200],
+      ['/rpc/closed', 'text', 1],
+      ['/rpc/small_filter', 'filter', 1],
+    ] as const;
+    for (const [path, field, kb] of routes) {
+      const tooLarge = { error: 'payload_too_large', message: `The request body is too large (at most ${kb} KB)` };
+      for (const chunked of [false, true]) {
+        const { status, body } = await send(path, field, kb * 1024, { chunked });
+        assert.equal(status, 200, `${path}, chunked: ${chunked}: ${JSON.stringify(body)}`);
+        if (path !== '/rpc/closed') assert.deepEqual(body, { length: kb * 1024 - field.length - 7 }, path);
+        assert.deepEqual(await send(path, field, kb * 1024 + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
+      }
+      assert.equal((await send(path, field, kb * 1024 + 1, { login: false })).status, 401, path);
+      assert.deepEqual(await neverWhole(path, ['Content-Type: application/json']), { status: 413, body: tooLarge }, path);
     }
   });
 

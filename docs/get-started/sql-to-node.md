@@ -108,6 +108,7 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 | An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
+| `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
 | One call, one transaction | One `db.asUser(…)`, one transaction: keep what belongs together in the same one |
 | `protected.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
 | `SECURITY DEFINER`, for everyone's rows | `db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |

@@ -44,13 +44,17 @@ export async function openApiDocument(
 ): Promise<Document> {
   const document = fixedSpec();
   const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
-  // Each exposed function with its methods (@method), the main one first, and whether it is @public.
+  // Each exposed function with its methods (@method), the main one first, and whether it is @public, its @max-body-size-kb.
   const exposed = Object.fromEntries(
     [...(await functions.all()).values()]
       .sort((x, y) => x.name.localeCompare(y.name))
       .map((fn) => [
         fn.name,
-        { methods: (fn.methods ?? ['POST']).map((m) => m.toLowerCase()), public: fn.public ?? false },
+        {
+          methods: (fn.methods ?? ['POST']).map((m) => m.toLowerCase()),
+          public: fn.public ?? false,
+          maxBodySizeKb: fn.maxBodySizeKb,
+        },
       ]),
   );
   const [row] = (await db.sql.unsafe(specFile('openapi-functions.sql'), [JSON.stringify(exposed), options.allTypes ?? false])) as unknown as [

@@ -19,6 +19,7 @@ frameworkTests('Fastify', startDatabase, async (backend) => {
   await app.register(unobase(backend));
   app.get('/custom/me', async (request) => ({ email: requireUser(request).email }));
   app.post('/custom/echo', async (request) => ({ email: requireUser(request).email, body: request.body }));
+  app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));
   // A string is sent as text by Fastify: the JSON of the string, like the SQL function's answer.
   app.post('/rpc/hello', async (_request, reply) =>
     reply.type('application/json').send(JSON.stringify('Hello from Fastify')),

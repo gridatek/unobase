@@ -78,15 +78,15 @@ export class RequestReader {
   }
 
   /** The body, left whole for the project's app, which reads it as usual. The same limit as {@link bytes}. */
-  peek(): Promise<Uint8Array> {
-    this.#peeked ??= this.#announces(this.maxBytes) ?? peekNodeBody(this.raw, this.maxBytes) ?? this.#peekCopy();
+  peek(maxBytes = this.maxBytes): Promise<Uint8Array> {
+    this.#peeked ??= this.#announces(maxBytes) ?? peekNodeBody(this.raw, maxBytes) ?? this.#peekCopy(maxBytes);
     return this.#peeked;
   }
 
-  async #peekCopy(): Promise<Uint8Array> {
+  async #peekCopy(maxBytes: number): Promise<Uint8Array> {
     const copy = this.raw.clone();
     try {
-      return await readBody(copy.body, this.maxBytes);
+      return await readBody(copy.body, maxBytes);
     } catch (e) {
       // Nobody reads the request itself: it would keep what is still read of its copy.
       void this.raw.body?.cancel().catch(() => {});
@@ -99,8 +99,8 @@ export class RequestReader {
     return Number(this.header('Content-Length')) > maxBytes ? Promise.reject(new BodyTooLargeError(maxBytes)) : null;
   }
 
-  async text(): Promise<string> {
-    return new TextDecoder().decode(await this.bytes());
+  async text(maxBytes = this.maxBytes): Promise<string> {
+    return new TextDecoder().decode(await this.bytes(maxBytes));
   }
 
   /** The body as JSON: a `SyntaxError` if it isn't. */

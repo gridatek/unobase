@@ -91,6 +91,47 @@ test('a @public that is not alone on its line: the function stays closed, with a
   ]);
 });
 
+test("a @max-body-size-kb that isn't one size: the function keeps the setting's limit, with a warning", async () => {
+  const comments: Record<string, string> = {
+    size_ok: 'Imports.\n@max-body-size-kb 10240',
+    size_word: 'Not @max-body-size-kb 5: in a sentence.',
+    size_unit: '@max-body-size-kb 10mb',
+    size_none: '@max-body-size-kb',
+    size_zero: '@max-body-size-kb 0',
+    size_over: '@max-body-size-kb 102401',
+    size_indented: ' @max-body-size-kb 5',
+    size_name: '@max-body-size 5',
+    size_twice: '@max-body-size-kb 5\n@max-body-size-kb 6',
+  };
+  for (const [name, comment] of Object.entries(comments)) {
+    await db.owner.unsafe(`CREATE FUNCTION public.${name}() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+      COMMENT ON FUNCTION public.${name}() IS '${comment}'`);
+  }
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(' '));
+  try {
+    const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
+    for (const name of Object.keys(comments)) {
+      assert.equal((await registry.find(name))?.maxBodySizeKb, name === 'size_ok' ? 10240 : undefined, name);
+    }
+  } finally {
+    console.warn = warn;
+    for (const name of Object.keys(comments)) await db.owner.unsafe(`DROP FUNCTION public.${name}()`);
+  }
+  const not = (name: string, line: string) =>
+    `Unobase: public.${name}: "${line}" is not the hint: write @max-body-size-kb and a number of KB (1 to 102400), alone on one line; the function keeps backend.max-body-size-kb`;
+  assert.deepEqual(warnings.sort(), [
+    not('size_indented', ' @max-body-size-kb 5'),
+    not('size_name', '@max-body-size 5'),
+    not('size_none', '@max-body-size-kb'),
+    not('size_over', '@max-body-size-kb 102401'),
+    not('size_twice', '@max-body-size-kb 6'),
+    not('size_unit', '@max-body-size-kb 10mb'),
+    not('size_zero', '@max-body-size-kb 0'),
+  ]);
+});
+
 test('dev mode off (no check interval): the list is read once; refresh() reloads it', async () => {
   const registry = new FunctionRegistry(dbFor(db.app), { checkIntervalMs: null });
   const first = await registry.all();

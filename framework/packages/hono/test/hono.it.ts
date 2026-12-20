@@ -11,6 +11,7 @@ frameworkTests('Hono', startDatabase, (backend) => {
   app.use(unobase(backend));
   app.get('/custom/me', (c) => c.json({ email: requireUser(c).email }));
   app.post('/custom/echo', async (c) => c.json({ email: requireUser(c).email, body: await c.req.json() }));
+  app.post('/custom/import', async (c) => c.json({ length: (await c.req.json<{ text: string }>()).text.length }));
   app.post('/rpc/hello', (c) => c.json('Hello from Hono'));
   app.post('/rpc/closed', (c) => c.json('closed'));
   app.get('/custom/open/private', (c) => c.json('private'));

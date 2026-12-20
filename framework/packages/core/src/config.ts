@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { isOrigin } from './cors.ts';
-import { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
+import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
 export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
@@ -589,7 +589,7 @@ export function loadConfig(
     devMode,
     environment,
     port: int('backend.port'),
-    maxBodySizeKb: range('backend.max-body-size-kb', undefined, 1, 102400, 'a number of KB'),
+    maxBodySizeKb: range('backend.max-body-size-kb', undefined, BODY_SIZE_KB.minimum, BODY_SIZE_KB.maximum, 'a number of KB'),
     appUrl,
     backendUrl,
     clientAddressHeader,

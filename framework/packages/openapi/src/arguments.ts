@@ -1,5 +1,6 @@
 import { ApiError } from '@unobase/core';
 import type { RequestReader } from '@unobase/core/internal';
+import { BODY_SIZE_KB, isBodySizeKb } from '@unobase/core/settings';
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
@@ -31,12 +32,16 @@ interface Operation {
   /** A function moved to code: an unknown argument of its query string is refused, as SQL does. */
   isFunction: boolean;
   body: { check: ValidateFunction; required: boolean; types: string[] } | null;
+  /** The largest body it takes, in bytes (`x-max-body-size-kb`). Undefined: `backend.max-body-size-kb`. */
+  maxBytes: number | undefined;
 }
 
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'query'];
 /** Formats of the types' generator (docs/database/types.md) that JSON Schema doesn't have: not checked. */
 const OWN_FORMATS = ['local-date-time', 'decimal'];
 const ID = 'unobase';
+/** An operation's own limit for its body, as `@max-body-size-kb` in a SQL function's comment. */
+const BODY_SIZE = 'x-max-body-size-kb';
 const NOT_AN_OBJECT = 'The request body must be a JSON object of named arguments';
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -53,7 +58,7 @@ export function argumentsCheck(
     schemas: { ...framework.components?.['schemas'], ...project.components.schemas },
     responses: { ...framework.components?.['responses'], ...project.components.responses },
   };
-  const body = schemas({ components });
+  const json = schemas({ components });
   // Texts (the query string, the path) read as the types described: `2` for an integer.
   const text = schemas({ components }, true);
   const problems: string[] = [];
@@ -85,13 +90,17 @@ export function argumentsCheck(
               `${where}: the schema of "${String(parameter['name'])}"`,
             ),
           }));
+      const body = bodyOf(operation, (schema) => compile(json, schema, `${where}: the schema of its body`));
+      problems.push(...bodySizeProblems(operation, body !== null).map((problem) => `${where}: ${problem}`));
+      const size = operation[BODY_SIZE];
       operations.push({
         method: method.toUpperCase(),
         parts: path.split('/').map(partOf),
         path: inputs('path'),
         query: inputs('query'),
         isFunction: rpcOverrideName(path) !== null,
-        body: bodyOf(operation, (schema) => compile(body, schema, `${where}: the schema of its body`)),
+        body,
+        maxBytes: isBodySizeKb(size) ? size * 1024 : undefined,
       });
     }
   }
@@ -104,7 +113,7 @@ export function argumentsCheck(
     if (!found) return;
     checkTexts(found.operation.path, (name) => (found.values[name] === undefined ? [] : [found.values[name]]));
     checkQuery(found.operation, request.url.searchParams);
-    if (found.operation.body) await checkBody(found.operation.body, request);
+    if (found.operation.body) await checkBody(found.operation.body, request, found.operation.maxBytes);
   };
 }
 
@@ -152,6 +161,21 @@ function bodyOf(operation: Json, compile: (schema: unknown) => ValidateFunction)
   const schema = json && (body['content'][json] as Json | null)?.['schema'];
   if (schema === undefined || schema === '') return null;
   return { check: compile(schema), required: body['required'] === true, types };
+}
+
+/** A limit the backend would not apply: the project would think it has one. */
+function bodySizeProblems(operation: Json, jsonBody: boolean): string[] {
+  const like = (value: unknown) => (isObject(value) ? Object.keys(value).filter((key) => key.startsWith('x-max-body')) : []);
+  const size = operation[BODY_SIZE];
+  const { minimum, maximum } = BODY_SIZE_KB;
+  return [
+    ...like(operation).filter((key) => key !== BODY_SIZE).map((key) => `${key} is unknown: write ${BODY_SIZE}, next to operationId`),
+    ...like(operation['requestBody']).map((key) => `${key} is in requestBody: write it next to operationId`),
+    ...(size !== undefined && !isBodySizeKb(size)
+      ? [`${BODY_SIZE} must be a number of KB (${minimum} to ${maximum}), got: ${JSON.stringify(size)}`]
+      : []),
+    ...(size !== undefined && !jsonBody ? [`${BODY_SIZE} is for a JSON body: another one has only your framework's limit`] : []),
+  ];
 }
 
 function partOf(part: string): Operation['parts'][number] {
@@ -253,12 +277,12 @@ function checkTexts(inputs: readonly Input[], valuesOf: (name: string) => string
   }
 }
 
-async function checkBody(body: NonNullable<Operation['body']>, request: RequestReader): Promise<void> {
+async function checkBody(body: NonNullable<Operation['body']>, request: RequestReader, maxBytes?: number): Promise<void> {
   const [type = '', ...options] = (request.header('Content-Type') ?? '').split(';').map((part) => part.trim().toLowerCase());
   // Described in another type too (a form): the route reads it.
   if (!isJson(type) && body.types.includes(type)) return;
 
-  const text = new TextDecoder().decode(await request.peek());
+  const text = new TextDecoder().decode(await request.peek(maxBytes));
   const empty = text.trim() === '';
   if (empty && !body.required) return;
   if (!empty) {

@@ -1,8 +1,9 @@
 -- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /openapi.json in dev mode.
 -- Every backend runs this same query, so they all serve the same document.
 --
--- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first, and
--- whether visitors may call it without a login ({"read_tags": {"methods": ["get", "post"], "public": false}}): the
+-- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
+-- whether visitors may call it without a login, and its own limit for its body, if any
+-- ({"read_tags": {"methods": ["get", "post"], "public": false, "maxBodySizeKb": 2048}}): the
 -- backend's function registry decides; this query only describes them. Each method
 -- is an operation (GET with its arguments in the query string), the main one with the function's name as operationId,
 -- the others <name>.<method>, which no function's name can be; QUERY too (OpenAPI 3.2), with its arguments in the body.
@@ -27,6 +28,7 @@
 --   @schema col {…}   on a function: of its RETURNS TABLE column col.
 --   @method get, …    on a function: the methods it answers (the rpc feature reads it; $1 gives them).
 --   @public           on a function: visitors may call it, without a login (the same: $1 says so).
+--   @max-body-size-kb on a function: the largest body it takes (the same: $1 says so).
 -- A @schema that isn't JSON becomes {} with a description saying so.
 WITH RECURSIVE
   fn AS (
@@ -150,7 +152,7 @@ WITH RECURSIVE
   -- The hints of a comment (see above): its text without them, the fields never null ({*}: all), a @schema.
   hints AS (
     SELECT c.comment,
-           nullif(btrim(regexp_replace(c.comment, '(^|\n)@(not-null|schema|method|public)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
+           nullif(btrim(regexp_replace(c.comment, '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'),
                   '') AS description,
            CASE
              WHEN nn IS NULL THEN CAST(ARRAY[] AS text[])
@@ -228,7 +230,7 @@ WITH RECURSIVE
              'type', 'string',
              'enum', coalesce((SELECT jsonb_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid),
                               CAST('[]' AS jsonb)),
-             'description', nullif(btrim(regexp_replace(obj_description(t.oid, 'pg_type'), '(^|\n)@(not-null|schema|method|public)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
+             'description', nullif(btrim(regexp_replace(obj_description(t.oid, 'pg_type'), '(^|\n)@(not-null|schema|method|public|max-body-size-kb)([ \t][^\n]*)?(?=\n|$)', '', 'g'), E' \t\n'), '')))
     FROM needed nd
     JOIN pg_type t ON t.oid = nd.type_oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -281,6 +283,7 @@ WITH RECURSIVE
              'security', CASE WHEN CAST(CAST(CAST($1 AS text) AS jsonb) -> fn.name ->> 'public' AS boolean)
                               THEN CAST('[{}, {"session": []}, {"bearer": []}]' AS jsonb)
                               ELSE CAST('[{"session": []}, {"bearer": []}]' AS jsonb) END,
+             'x-max-body-size-kb', CAST(CAST($1 AS text) AS jsonb) -> fn.name -> 'maxBodySizeKb',
              'requestBody', jsonb_build_object(
                'required', EXISTS (SELECT 1 FROM args WHERE args.oid = fn.oid AND args.required),
                'content', jsonb_build_object('application/json', jsonb_build_object('schema', jsonb_strip_nulls(jsonb_build_object(
@@ -335,7 +338,7 @@ SELECT CAST(jsonb_build_object(
               SELECT jsonb_object_agg(
                        m.method,
                        CASE WHEN m.method = 'get'
-                            THEN (o.operation - 'requestBody') #- CAST('{responses,413}' AS text[]) || jsonb_build_object('parameters', o.query_parameters)
+                            THEN (o.operation - 'requestBody' - 'x-max-body-size-kb') #- CAST('{responses,413}' AS text[]) || jsonb_build_object('parameters', o.query_parameters)
                             ELSE o.operation END
                        || jsonb_build_object('operationId', CASE WHEN m.pos = 1 THEN o.name ELSE o.name || '.' || m.method END)
                      ) AS operations
