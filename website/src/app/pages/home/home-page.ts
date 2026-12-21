@@ -4,9 +4,13 @@ import { ScLink } from '@semantic-components/ui';
 import {
   SiActivityIcon,
   SiArrowDownIcon,
+  SiArrowRightIcon,
+  SiBookOpenIcon,
   SiBracesIcon,
+  SiCalendarClockIcon,
   SiDatabaseIcon,
   SiFolderOpenIcon,
+  SiLayersIcon,
   SiLayoutDashboardIcon,
   SiListOrderedIcon,
   SiMailCheckIcon,
@@ -24,7 +28,20 @@ import { SITE, Seo } from '../../seo/seo';
 interface Feature {
   title: string;
   text: string;
-  icon: 'database' | 'shield' | 'folder' | 'activity' | 'mail' | 'list' | 'braces' | 'dashboard' | 'terminal';
+  icon:
+    | 'database'
+    | 'braces'
+    | 'book'
+    | 'shield'
+    | 'folder'
+    | 'activity'
+    | 'clock'
+    | 'mail'
+    | 'terminal'
+    | 'list'
+    | 'layers'
+    | 'dashboard';
+  link: { label: string; href: string; fragment?: string };
 }
 
 /** The packages' version, as the home page says it: 0.8 on npm, never a stale one (it is read at build time). */
@@ -42,9 +59,13 @@ export function onNpm(packages: string): string {
     Logo,
     SiActivityIcon,
     SiArrowDownIcon,
+    SiArrowRightIcon,
+    SiBookOpenIcon,
     SiBracesIcon,
+    SiCalendarClockIcon,
     SiDatabaseIcon,
     SiFolderOpenIcon,
+    SiLayersIcon,
     SiLayoutDashboardIcon,
     SiListOrderedIcon,
     SiMailCheckIcon,
@@ -90,44 +111,75 @@ export class HomePage {
   protected readonly features: Feature[] = [
     {
       title: 'SQL functions as an API',
-      text: 'A function in your database is callable at POST /rpc/<name>, as the logged-in user. It needs a login, unless it says it is public.',
+      text: 'Define create_order in PostgreSQL. With authentication enabled, POST /rpc/create_order runs as the signed-in user.',
       icon: 'database',
+      link: { label: 'Expose a function', href: docs('get-started/backend'), fragment: 'endpoints' },
+    },
+    {
+      title: 'TypeScript client',
+      text: 'Generate types from your database. When a function’s arguments or return type change, TypeScript shows you which calls need updating.',
+      icon: 'braces',
+      link: { label: 'Use the client', href: docs('get-started/client'), fragment: 'typed-functions' },
+    },
+    {
+      title: 'OpenAPI',
+      text: 'Unobase generates an OpenAPI spec from your SQL functions. In dev mode, try them in Swagger UI with your own session.',
+      icon: 'book',
+      link: { label: 'Explore the API', href: docs('database/openapi') },
     },
     {
       title: 'Authentication',
-      text: 'Email and password, social login, passkeys, codes by email, two-factor and roles; or an external login server.',
+      text: 'Let users sign in with passwords, email codes, passkeys or social accounts. Require a second factor for sensitive roles.',
       icon: 'shield',
+      link: { label: 'Set up sign-in', href: docs('auth/authentication') },
     },
-    { title: 'Storage', text: 'Private and public files, on local disk or any S3-compatible storage.', icon: 'folder' },
+    {
+      title: 'File storage',
+      text: 'Keep invoices private and serve product photos publicly. Store files on local disk or in an S3-compatible bucket.',
+      icon: 'folder',
+      link: { label: 'Configure storage', href: docs('features/storage') },
+    },
     {
       title: 'Realtime',
-      text: 'Events sent from SQL to the browser, and live channels with presence.',
+      text: 'Notify a customer when an order ships. Send events from SQL, or use live channels for chat, shared cursors and presence.',
       icon: 'activity',
+      link: { label: 'Send live updates', href: docs('features/realtime') },
     },
     {
-      title: 'Background jobs and email',
-      text: 'Enqueued from SQL in the same transaction, retried, scheduled; emails over SMTP.',
+      title: 'Background jobs',
+      text: 'Queue work in PostgreSQL and run it in SQL or Node.js. Retry failed jobs automatically or schedule a nightly report.',
+      icon: 'clock',
+      link: { label: 'Queue a job', href: docs('features/jobs') },
+    },
+    {
+      title: 'Email',
+      text: 'Queue a receipt in the same transaction as the order. If the order rolls back, the email never goes out.',
       icon: 'mail',
+      link: { label: 'Send email from SQL', href: docs('features/email') },
+    },
+    {
+      title: 'Local development',
+      text: 'Run npx unobase up to start PostgreSQL, storage and Mailpit in Docker. Inspect outgoing emails in your browser.',
+      icon: 'terminal',
+      link: { label: 'Start a project', href: docs('get-started/cli'), fragment: 'starting-a-project' },
     },
     {
       title: 'Migrations',
-      text: 'Your SQL files, numbered for you, applied with Flyway after the framework’s own.',
+      text: 'Keep schema changes in Git. Flyway applies numbered migrations once and updates functions when their SQL files change.',
       icon: 'list',
+      link: { label: 'Run migrations', href: docs('database/migrations') },
     },
     {
-      title: 'Typed client and OpenAPI',
-      text: '@unobase/client for your frontend, TypeScript types generated from your database, Swagger UI in dev mode.',
-      icon: 'braces',
+      title: 'Multiple environments',
+      text: 'Share settings in unobase.yaml. Give staging its own database and sample data. Production skips all seed files.',
+      icon: 'layers',
+      link: { label: 'Configure environments', href: docs('get-started/configuration'), fragment: 'environments' },
     },
     {
-      title: 'An admin app',
-      text: 'Users and roles, jobs, emails and files of a project: npx unobase admin.',
+      title: 'Admin dashboard',
+      text: 'Find a user, grant a role or check a delivery error. Retry a failed job or email directly from the dashboard.',
       icon: 'dashboard',
-    },
-    {
-      title: 'One command locally',
-      text: 'unobase up starts PostgreSQL, storage and a mail catcher in Docker, then migrates.',
-      icon: 'terminal',
+      link: { label: 'Set up the admin app', href: docs('features/admin'), fragment: 'running-it' },
     },
   ];
 
