@@ -97,11 +97,11 @@ client.rpc('hello', &#123; name &#125;)</pre>
     <div class="flex max-w-2xl flex-col gap-2">
       <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Everything an app needs, already there</h2>
       <p class="text-muted-foreground m-0 text-[17px]">
-        Built and tested end to end, each a package you add when you need it.
+        Choose the packages you need. We test them together, end to end.
       </p>
     </div>
     <ul
-      class="bg-border m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-px overflow-hidden rounded-xl border p-0"
+      class="bg-border m-0 grid list-none grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-px overflow-hidden rounded-xl border p-0"
     >
       @for (feature of features; track feature.title) {
       <li class="bg-background flex flex-col gap-2 p-6">
@@ -114,9 +114,20 @@ client.rpc('hello', &#123; name &#125;)</pre>
         <svg siListOrderedIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('braces') {
         <svg siBracesIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('dashboard') {
         <svg siLayoutDashboardIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('terminal') {
-        <svg siSquareTerminalIcon class="text-primary size-5.5" aria-hidden="true"></svg> } }
+        <svg siSquareTerminalIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('layers') {
+        <svg siLayersIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('clock') {
+        <svg siCalendarClockIcon class="text-primary size-5.5" aria-hidden="true"></svg> } @case ('book') {
+        <svg siBookOpenIcon class="text-primary size-5.5" aria-hidden="true"></svg> } }
         <h3 class="m-0 text-[17px] font-semibold">{{ feature.title }}</h3>
         <p class="text-muted-foreground m-0 text-[15px]">{{ feature.text }}</p>
+        <a
+          class="mt-auto inline-flex items-center gap-1.5 self-start pt-2 text-sm font-medium underline-offset-4 hover:underline"
+          [routerLink]="feature.link.href"
+          [fragment]="feature.link.fragment"
+        >
+          {{ feature.link.label }}
+          <svg siArrowRightIcon class="size-3.5" aria-hidden="true"></svg>
+        </a>
       </li>
       }
     </ul>
@@ -149,19 +160,7 @@ app.get(<span class="str">'/custom/report'</span>, report); <span class="cm">// 
     </div>
   </section>
 
-  <section
-    class="mx-auto grid max-w-7xl grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 px-4 sm:px-6 py-22"
-  >
-    <div class="flex flex-col gap-3 rounded-xl border p-7 md:col-span-2 lg:col-span-1">
-      <h3 class="m-0 text-[22px] font-semibold tracking-tight">Multiple environments by design</h3>
-      <p class="text-muted-foreground m-0 text-[15px]">
-        Share settings in <code class="font-mono">unobase.yaml</code> and override only what changes for local
-        development, staging or production. Run the same migrations everywhere. Production skips seed data.
-      </p>
-      <a scLink class="self-start" routerLink="/docs/get-started/configuration" fragment="environments">
-        Configure environments
-      </a>
-    </div>
+  <section class="mx-auto grid max-w-7xl grid-cols-1 gap-5 px-4 py-22 sm:px-6 md:grid-cols-2">
     <div class="flex flex-col gap-3 rounded-xl border p-7">
       <h3 class="m-0 text-[22px] font-semibold tracking-tight">Fits your monorepo</h3>
       <p class="text-muted-foreground m-0 text-[15px]">

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, test } from './pages';
+import { expect, PAGES, test } from './pages';
 
 /** The version builders get from npm: every @unobase package has it (one version, one release), the CLI's here. */
 const { version } = JSON.parse(
@@ -53,9 +53,31 @@ test('the homepage, README and link previews introduce the same framework', asyn
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await page.title());
 });
 
+test('the twelve homepage features link to their guides and fill every row', async ({ page }) => {
+  await page.goto('/');
+  const features = page.locator('main ul').filter({ hasText: 'SQL functions as an API' }).getByRole('listitem');
+  const guides = await features.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  expect(guides).toHaveLength(12);
+  expect(new Set(guides).size).toBe(12);
+  for (const guide of guides) expect(PAGES).toContain(guide?.split('#')[0]);
+  for (const [width, columns] of [[1440, 4], [1024, 3], [820, 2], [390, 1]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await features.evaluateAll((items) => {
+      const counts = new Map<number, number>();
+      for (const item of items) {
+        const top = item.getBoundingClientRect().top;
+        counts.set(top, (counts.get(top) ?? 0) + 1);
+      }
+      return [...counts.values()];
+    });
+    expect(rows, `features per row at ${width}px`).toEqual(Array(12 / columns).fill(columns));
+  }
+});
+
 test('the homepage links to the staging configuration example', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Configure environments' }).click();
+  const card = page.getByRole('listitem').filter({ hasText: 'Multiple environments' });
+  await card.getByRole('link', { name: 'Configure environments' }).click();
   await expect(page).toHaveURL(/\/docs\/get-started\/configuration#environments$/);
   await expect(page.locator('#environments')).toBeInViewport();
   await expect(page.getByText('npx unobase config --env staging', { exact: true })).toBeVisible();
