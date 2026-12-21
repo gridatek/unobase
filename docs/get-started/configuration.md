@@ -132,11 +132,29 @@ auth:
 
 ### Environments
 
-- **Every environment starts from `unobase.yaml`**, `local` too, with its own file's changes on top. Nothing else is added: a setting written nowhere is unset, so a forgotten one is an error, never a value from somewhere else.
-- **`local`**, this machine: its ports ([Ports](#ports)), the made-up accounts of its services (the database's two, RustFS's keys), Mailpit as the mail server, a local `auth.secret`, in `unobase-local.yaml`. Docker Compose runs the services with them, the backend connects with them.
-- **The others** (`staging`, `production`, [the project's own](#dev-mode-and-environment)): `unobase.yaml`'s settings, their `${NAME}` from the deployment, and their own file only if they need one.
-- **The backend runs with the one `UB_ENV` names**, `local` when unset.
-- **Environments and seeds go together:** each environment but `local` and `production` (where seeds never run) has its `db/seeds/<name>/` folder; an environment's file needs its folder, and a seeds folder (but `shared/` and `local/`) runs with `unobase.yaml`'s settings. `unobase new seed <name> --env qa` makes the folder.
+**One project can serve local development, staging and production.** Keep shared settings in `unobase.yaml` and override only what changes in `unobase-<name>.yaml`. For example, give staging its own database host and public URL while keeping the same authentication rules and upload limits.
+
+```yaml
+# unobase/unobase-staging.yaml
+db:
+  host: staging-db.example.com
+frontend:
+  url: https://staging.example.com
+backend:
+  url: https://staging.example.com
+```
+
+The CLI defaults to `local`, which uses `unobase-local.yaml` for local ports, Docker services and Mailpit. From the `unobase/` folder, check the merged settings and see which environment variables the deployment needs.
+
+```bash
+npx unobase config --env staging
+```
+
+Generate the backend configuration with `npx unobase backend-config --env staging`. Set `UB_ENV=staging` when running migrations and starting the backend. Each deployment supplies its own secrets. The CLI uses the database you configure for each environment.
+
+All environments use the same migrations. Put sample data for staging in `db/seeds/staging/`. Local development and staging each run the shared seeds followed by their own. **Production skips all seed files.**
+
+For a [custom environment](#dev-mode-and-environment) like `qa`, create its required `db/seeds/qa/` folder with `npx unobase new seed sample_orders --env qa`. Add `unobase-qa.yaml` only if you need to override shared settings.
 
 ### Variables: `${NAME}`
 

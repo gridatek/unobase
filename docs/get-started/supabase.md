@@ -13,6 +13,7 @@ Both build an app on PostgreSQL, with users, files, realtime and functions alrea
 | **What the browser reaches** | Tables and functions, through a generated API; or only what you expose | Only your SQL functions and your endpoints, never a table |
 | **What protects a user's rows** | Row-level security policies on each exposed table | The function's own `WHERE`; a simple policy as a second lock |
 | **A function without a login** | Callable by `anon` unless you revoke it | Refused (401) unless it says `@public` |
+| **Environments** | Separate [hosted projects](https://supabase.com/docs/guides/deployment/managing-environments) for staging and production, or a [persistent staging branch](https://supabase.com/docs/guides/deployment/branching) | [Named environments](configuration.md#environments) in one project share migrations and override settings by name. Production skips seed files. |
 | **Code besides SQL** | Edge Functions (Deno) | Your backend (Node): any npm package, a debugger, long-running work |
 | **To run it yourself** | About ten services; 4 GB of memory at least, 8 GB recommended | Your backend and a PostgreSQL |
 | **Price** | Free plan; Pro from $25 a month | Free: you pay your server and your database |

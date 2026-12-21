@@ -138,7 +138,6 @@ client.rpc('hello', &#123; name &#125;)</pre>
       <div class="min-w-0 flex-[1_1_480px]">
         <app-code-panel title="backend/src/main.ts">
           <pre><span class="kw">const</span> backend = <span class="kw">await</span> createBackend(&#123;
-  config: <span class="str">'../unobase/unobase.yaml'</span>,
   features: [auth(), rpc(), storage(), jobs()],
 &#125;);
 <span class="kw">const</span> app = <span class="kw">new</span> Hono();
@@ -151,8 +150,18 @@ app.get(<span class="str">'/custom/report'</span>, report); <span class="cm">// 
   </section>
 
   <section
-    class="mx-auto grid max-w-7xl grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-5 px-4 sm:px-6 py-22"
+    class="mx-auto grid max-w-7xl grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 px-4 sm:px-6 py-22"
   >
+    <div class="flex flex-col gap-3 rounded-xl border p-7 md:col-span-2 lg:col-span-1">
+      <h3 class="m-0 text-[22px] font-semibold tracking-tight">Multiple environments by design</h3>
+      <p class="text-muted-foreground m-0 text-[15px]">
+        Share settings in <code class="font-mono">unobase.yaml</code> and override only what changes for local
+        development, staging or production. Run the same migrations everywhere. Production skips seed data.
+      </p>
+      <a scLink class="self-start" routerLink="/docs/get-started/configuration" fragment="environments">
+        Configure environments
+      </a>
+    </div>
     <div class="flex flex-col gap-3 rounded-xl border p-7">
       <h3 class="m-0 text-[22px] font-semibold tracking-tight">Fits your monorepo</h3>
       <p class="text-muted-foreground m-0 text-[15px]">
