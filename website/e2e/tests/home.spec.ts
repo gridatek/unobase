@@ -36,3 +36,19 @@ test('every `npx unobase init` on the home page runs in the Unobase folder, made
     expect(lines.indexOf('npx unobase init'), block).toBeGreaterThan(lines.indexOf('cd unobase'));
   }
 });
+
+test('the homepage, README and link previews introduce the same framework', async ({ page }) => {
+  await page.goto('/');
+  const headline = await page.locator('main h1').innerText();
+  const summary = await page.locator('main h1 + p').innerText();
+  const readme = readFileSync(join(process.cwd(), 'README.md'), 'utf8');
+  const tagline = 'The PostgreSQL-first backend framework for Node.js';
+  expect(headline).toBe(tagline + '.');
+  expect(readme).toContain(headline);
+  expect(readme).toContain(summary);
+  await expect(page).toHaveTitle('Unobase — ' + tagline);
+  for (const tag of ['name="description"', 'property="og:description"', 'name="twitter:description"']) {
+    await expect(page.locator(`meta[${tag}]`)).toHaveAttribute('content', summary);
+  }
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await page.title());
+});

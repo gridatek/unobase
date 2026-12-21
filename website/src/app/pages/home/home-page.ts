@@ -55,6 +55,7 @@ export function onNpm(packages: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HomePage {
+  protected readonly site = SITE;
   protected readonly links = LINKS;
   protected readonly onNpm = onNpm(version);
 

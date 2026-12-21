@@ -1,15 +1,15 @@
 # Unobase docs
 
-For a first project, start with the [README](../README.md): what Unobase is, and a quick start.
+Unobase is the PostgreSQL-first backend framework for Node.js. Follow the [quick start](../README.md) to write a SQL function and call it from TypeScript.
 
 ## Get started
 
-- [Unobase and Supabase](get-started/supabase.md) — what is the same, what differs (who runs the backend, how users' rows are protected, what it costs), and when to choose which
 - [CLI](get-started/cli.md) — a project's `unobase/` folder (`npx unobase init` in it, made first), the commands run in it, its services (up, migrate, admin, types), SQL files with the next number, the Nx plugin (`@unobase/nx`) and Turborepo's tasks
 - [Configuration](get-started/configuration.md) — `unobase.yaml`, environments, secrets, ports
 - [Backend](get-started/backend.md) — yours, in your stack: the packages in Hono / Express / Fastify / NestJS, TypeScript run by Node, postgres.js; auto-exposed SQL functions + custom endpoints
 - [Move a SQL function to Node](get-started/sql-to-node.md) — step by step, with an example: the route, its description, dropping the SQL function, and what each SQL feature becomes in code
 - [TypeScript client](get-started/client.md) — `@unobase/client`: auth, typed SQL functions, storage
+- [Unobase and Supabase](get-started/supabase.md) — what is the same, what differs (who runs the backend, how users' rows are protected, what it costs), and when to choose which
 
 ## Database
 

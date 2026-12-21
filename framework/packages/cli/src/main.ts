@@ -19,7 +19,7 @@ import { admin, composeAny, dbReset, down, configReport, migrate, types, up } fr
 
 const USAGE = `Usage: unobase <command> [options]
 
-Start (in your repository, as supabase init: mkdir unobase, cd unobase, then):
+Start in an empty unobase/ folder in your repository (mkdir unobase, then cd unobase):
   init [--name <name>] [--base-port <port>]
                         In this folder, empty: unobase.yaml (the configuration), unobase-local.yaml (this machine's,
                         with free ports, or --base-port <port>, e.g. 10700) and db/ (the SQL). The backend and the

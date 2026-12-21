@@ -1,13 +1,16 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { Meta } from '@angular/platform-browser';
 
+const tagline = 'The PostgreSQL-first backend framework for Node.js';
+
 /** The site, for search engines and link previews. */
 export const SITE = {
   url: 'https://unobase.dev',
   name: 'Unobase',
-  title: 'Unobase: build apps faster on PostgreSQL',
+  headline: tagline + '.',
+  title: `Unobase — ${tagline}`,
   description:
-    'Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email.',
+    'Write SQL functions, get a typed API, and add authentication, storage, realtime and background jobs. Run everything inside your own application.',
 };
 
 export interface PageSeo {

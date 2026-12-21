@@ -2,9 +2,9 @@
 
 <h1 align="center">Unobase</h1>
 
-**Build apps faster on PostgreSQL.** Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime, background jobs and email already there. Your backend stays yours: Unobase is a set of packages inside your own Node app (Hono, Express, Fastify or NestJS), not a platform you deploy to.
+**The PostgreSQL-first backend framework for Node.js.**
 
-If you know Supabase: the same idea of a project folder (`unobase init` makes `unobase/`, like `supabase init`), with the backend as a library in your code ([what differs](docs/get-started/supabase.md)).
+Write SQL functions, get a typed API, and add authentication, storage, realtime and background jobs. Run everything inside your own application.
 
 > **Status: 0.x, not 1.0 yet.** The features below are built and tested end to end, and the packages are on npm (`@unobase/*`), but things can still change between versions.
 
@@ -136,6 +136,7 @@ Your backend is a Node app and your database is PostgreSQL, so they run wherever
 - [Authentication](docs/auth/authentication.md), [Storage](docs/features/storage.md), [Realtime](docs/features/realtime.md), [Background jobs](docs/features/jobs.md), [Email](docs/features/email.md), [OpenAPI](docs/database/openapi.md), [Admin](docs/features/admin.md)
 - [TypeScript client](docs/get-started/client.md)
 - [Migrations](docs/database/migrations.md) and [database structure](docs/database/database-structure.md)
+- [How Unobase compares with Supabase](docs/get-started/supabase.md)
 - [Every doc](docs/README.md), by section
 
 ## Contributing

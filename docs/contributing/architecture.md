@@ -8,7 +8,7 @@ See also: [backend.md](../get-started/backend.md) · [database-structure.md](../
 
 > **Name:** Unobase ("uno": one base), domain **unobase.dev**, repository `gridatek/unobase`. npm packages use the `@unobase` scope (`@unobase/client`, `@unobase/core`…).
 
-Unobase is **not a hosted platform like Supabase**. It is a framework that helps developers **build apps faster** and **share code between projects**. Each project is a normal, self-contained app that uses the framework's shared libraries.
+Unobase is the PostgreSQL-first backend framework for Node.js. PostgreSQL functions define a typed API. Each application runs the Unobase packages it needs alongside its own routes. Projects can share SQL and TypeScript libraries while keeping their own databases and deployment schedules.
 
 ## Goals
 
@@ -161,7 +161,7 @@ Each project in `projects/` has the same layout:
 ```text
 projects/
 └── <project>/
-    ├── unobase/       (Unobase's folder, like Supabase's supabase/)
+    ├── unobase/       (Unobase configuration and SQL)
     │   ├── unobase.yaml        (the project, the app's settings)
     │   ├── unobase-local.yaml  (what differs on this machine)
     │   ├── db/            (SQL: migrations with their policies, functions, seeds)
