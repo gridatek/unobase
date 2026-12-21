@@ -42,7 +42,7 @@ For daily development: apps reload instantly on code changes and can be debugged
 
 ## Docker
 
-**The services are the framework's,** like Supabase's: one `compose.yaml` in `@unobase/cli` (`framework/packages/cli/compose/`), updated with it and never copied into a project. PostgreSQL, the two migrate services, RustFS and Mailpit: never the project's apps. The `unobase` command runs it for each project, with:
+**Unobase defines the local services** in one `compose.yaml` in `@unobase/cli` (`framework/packages/cli/compose/`), updated with it and never copied into a project. PostgreSQL, the two migrate services, RustFS and Mailpit: never the project's apps. The `unobase` command runs it for each project, with:
 
 - **the project's name** (`--project-name`): its own containers and volumes, so every project can run at once;
 - **its `unobase/` folder** (`--project-directory`): the project's own paths are from there;

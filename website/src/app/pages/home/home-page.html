@@ -1,15 +1,16 @@
 <main>
   <section class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-4 sm:px-6 pt-22 pb-18">
-    <div class="flex min-w-0 flex-[1_1_440px] flex-col gap-6">
+    <div class="@container flex min-w-0 flex-[1_1_440px] flex-col gap-6">
       <span class="text-muted-foreground self-start rounded-full border px-3 py-1 text-[13px]">
         {{ onNpm }}
       </span>
-      <h1 class="m-0 text-5xl leading-[1.05] font-bold tracking-tight md:text-[56px]">
-        Build apps faster on PostgreSQL.
+      <h1
+        class="m-0 max-w-[10.25em] text-[clamp(1.75rem,9.9cqw,3.5rem)] leading-[1.06] font-bold tracking-tight text-balance"
+      >
+        {{ site.headline }}
       </h1>
       <p class="text-muted-foreground m-0 max-w-[520px] text-lg md:text-[19px]">
-        Write your business logic as SQL functions and Unobase serves them as an API, with users, files, realtime,
-        background jobs and email already there. Your backend stays yours.
+        {{ site.description }}
       </p>
       <div class="flex flex-wrap gap-3">
         <a scLink variant="button" size="lg" class="h-11 px-5 text-base" [routerLink]="links.getStarted">
@@ -51,7 +52,7 @@ $$;</pre>
           From an empty folder to an API in three steps
         </h2>
         <p class="text-muted-foreground m-0 text-[17px]">
-          Like a Supabase project folder, with the backend as a library in your own code.
+          Keep your SQL and migrations in your repository. Call your functions from TypeScript.
         </p>
       </div>
       <ol class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5 p-0">
@@ -82,7 +83,7 @@ npx unobase migrate</pre>
           <span class="text-primary font-mono text-[13px] font-medium">03</span>
           <h3 class="m-0 text-lg font-semibold">Call it</h3>
           <p class="text-muted-foreground m-0 text-[15px]">
-            Your backend mounts the features it needs; your frontend calls them with the typed client.
+            Add Unobase to your Node.js backend and call the API with the typed client.
           </p>
           <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
 app.use(unobase(backend))
@@ -124,10 +125,9 @@ client.rpc('hello', &#123; name &#125;)</pre>
   <section class="bg-muted/40 border-y">
     <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-14 px-4 sm:px-6 py-22">
       <div class="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
-        <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Your backend stays yours</h2>
+        <h2 class="m-0 text-4xl leading-tight font-semibold tracking-tight">Use your own Node.js framework</h2>
         <p class="text-muted-foreground m-0 text-[17px]">
-          Unobase is a set of packages inside your own Node app, not a platform you deploy to. Add your own routes next
-          to the API, in the framework you already use.
+          Add custom routes alongside your SQL API. Use your framework’s middleware and deploy everything as one application.
         </p>
         <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
           @for (framework of frameworks; track framework) {
