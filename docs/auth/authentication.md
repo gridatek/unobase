@@ -188,7 +188,7 @@ Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email
 
 ### Email texts
 
-Pass [authentication email templates](../features/email.md#authentication-email-templates) to `email({ templates })` on your jobs worker. Each callback receives the recipient and the complete frontend link. You can customize just one message and keep the defaults for the rest.
+Set [authentication email templates](../features/email.md#authentication-email-templates) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup.
 
 Projects that render in SQL can define `protected.auth_email(kind, link)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
 

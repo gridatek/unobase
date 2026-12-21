@@ -6,46 +6,59 @@ See also: [jobs.md](jobs.md) · [authentication.md](../auth/authentication.md) �
 
 ## Authentication email templates
 
-Pass `templates` to `email()` in the process that runs your jobs. The same feature works in Hono, Express, Fastify, NestJS and a standalone worker. For example, to brand the verification email and translate the sign-in code, configure these two callbacks.
+Edit `email.templates` in `unobase/unobase.yaml`. Keep `jobs()` and `email()` in the worker’s features. The settings work across Hono, Express, Fastify, NestJS and standalone workers.
 
-```ts
-import { email, type AuthEmailTemplates } from '@unobase/email';
-import { jobs } from '@unobase/jobs';
+To add HTML while keeping the built-in subject and plain text, set just `html-file`. The [demo](https://github.com/gridatek/unobase/tree/main/projects/demo/unobase/emails) uses this approach.
 
-const templates = {
-  verification: ({ link }) => ({
-    subject: 'Welcome to Acme',
-    text: `Confirm your address within 24 hours at ${link}`,
-    html: `<a href="${link.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">Confirm your address</a>`,
-  }),
-  emailLogin: ({ code, link }) => ({
-    subject: 'Votre code de connexion Acme',
-    text: `Votre code est ${code}. Vous pouvez aussi ouvrir ce lien dans les 15 minutes.\n\n${link}`,
-  }),
-} satisfies AuthEmailTemplates;
-
-const features = [jobs(), email({ templates })];
+```yaml
+# unobase/unobase.yaml
+email:
+  templates:
+    verification:
+      html-file: emails/verification.html
 ```
 
-Add these features alongside your other features. If the same process handles signups, include `auth()` there too. To preview, sign up locally and open [Mailpit](http://localhost:10105).
+```html
+<!-- unobase/emails/verification.html -->
+<h1>Welcome to Acme</h1>
+<p>Confirm that {{ to }} is your email address within 24 hours.</p>
+<a href="{{ link }}">Confirm my email</a>
+```
 
-Every callback receives `to` (the recipient) and `link` (the complete frontend URL). Keep the link intact, including its query string. The login code is a string so it keeps leading zeros.
+For short messages, write HTML directly in YAML. This example replaces all three parts of the login email.
 
-| Template | Destination of `link` | Additional input |
+```yaml
+email:
+  templates:
+    email-login:
+      subject: Sign in to Acme
+      text: |
+        Your code is {{ code }}. It expires in 15 minutes.
+        You can also sign in at {{ link }}
+      html: |
+        <p>Your code is <strong>{{ code }}</strong>. It expires in 15 minutes.</p>
+        <a href="{{ link }}">Sign in to Acme</a>
+```
+
+Each field is optional. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient and `{{ link }}` for the full frontend URL. Unobase escapes substituted values in HTML. Use quoted attributes for links.
+
+| Key under `email.templates` | Destination of `{{ link }}` | Extra variable |
 | --- | --- | --- |
 | `verification` | `/verify-email` | — |
-| `passwordReset` | `/reset-password` | — |
-| `emailLogin` | `/email-login` | `code: string` |
-| `passkeyAdded` | `frontend.url` | `passkeyName: string` |
-| `twoFactorEnabled` | `frontend.url` | — |
-| `twoFactorDisabled` | `frontend.url` | — |
-| `recoveryCodeUsed` | `frontend.url` | `codesLeft: number` |
+| `password-reset` | `/reset-password` | — |
+| `email-login` | `/email-login` | `{{ code }}` including leading zeros |
+| `passkey-added` | `frontend.url` | `{{ passkeyName }}` |
+| `two-factor-enabled` | `frontend.url` | — |
+| `two-factor-disabled` | `frontend.url` | — |
+| `recovery-code-used` | `frontend.url` | `{{ codesLeft }}` |
 
-Return a single-line `subject` (1–998 characters), a nonempty plain `text` body and optional `html`. An async callback can use your existing renderer or translation library. Escape dynamic values for their HTML context, especially user-supplied passkey names. Keep tokens and login codes out of subjects and logs.
+### Apply and preview changes
 
-**Upgrading an existing project?** Run `unobase migrate` to update the framework’s repeatable SQL functions. Previously queued messages keep their original content. If your [SQL hook](../auth/authentication.md#email-texts) returns a subject, its message takes precedence. Otherwise the worker uses the matching template, falling back to the built-in message for omitted templates.
+1. Save any external `.html` file inside the Unobase folder. Paths are relative to `unobase.yaml`. Use the variables above in files. The CLI rejects environment references in external HTML.
+2. Run `npx unobase backend-config` in that folder after editing YAML or HTML. Use `--env production` for a production deployment. The CLI embeds the HTML in `config.yaml`, so the worker needs only that file. When upgrading an existing database, run `npx unobase migrate` to refresh the framework SQL functions.
+3. Restart the email workers with the generated configuration. Sign up locally and open [Mailpit](http://localhost:10105) to inspect both versions and try the link.
 
-Configure every email worker alike. Rendering runs on each delivery attempt, so keep callbacks free of side effects. A thrown error or invalid result fails the attempt and follows the usual [job retries](jobs.md). The admin jobs list shows the subject queued by SQL. Check Mailpit for the final rendered message.
+An existing [SQL hook](../auth/authentication.md#email-texts) that returns a subject supplies the entire message. Otherwise the worker fills in the configured fields at delivery time. Older jobs without template data keep their queued content. The admin jobs list shows the subject queued by SQL.
 
 ## Sending from SQL
 

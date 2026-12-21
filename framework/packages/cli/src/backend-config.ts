@@ -4,14 +4,15 @@
  * folder. One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend
  * fills them in at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { stringify } from 'yaml';
 
 import {
   environmentPlace,
   environmentSettings,
+  readEmailTemplates,
   resolvePlaceholders,
   SETTINGS,
 } from '@unobase/core/settings';
@@ -119,8 +120,41 @@ function settings(project: Project, name: string): Record<string, string> {
   }
 }
 
+/** Bundle HTML so a deployment only needs config.yaml. Never expand environment variables from a designer's file. */
+function embedEmailHtml(folder: string, settings: Record<string, string>): void {
+  for (const [key, file] of Object.entries(settings)) {
+    if (!key.startsWith('email.templates.') || !key.endsWith('.html-file')) continue;
+    const html = key.replace(/-file$/, '');
+    if (settings[html]) throw new CliError(`${key} and ${html} cannot both be set`);
+    if (isAbsolute(file) || !file.endsWith('.html')) {
+      throw new CliError(`${key}: expected a relative .html path in the Unobase folder`);
+    }
+    try {
+      const root = realpathSync(folder);
+      const path = realpathSync(resolve(root, file));
+      const local = relative(root, path);
+      if (isAbsolute(local) || local.startsWith('..' + sep) || !path.endsWith('.html') || !statSync(path).isFile()) {
+        throw new CliError(`${key}: expected an .html file inside the Unobase folder`);
+      }
+      const content = readFileSync(path, 'utf8');
+      if (!content.trim() || content.includes('${')) {
+        throw new CliError(`${key}: ${file} must contain HTML without environment references. Use {{ link }} for links.`);
+      }
+      settings[html] = content;
+      delete settings[key];
+    } catch (error) {
+      if (error instanceof CliError) throw error;
+      throw new CliError(`${key}: cannot read ${file} (${(error as Error).message})`);
+    }
+  }
+}
+
 /** Writes these settings as a config.yaml, under this header. */
 function write(project: Project, variables: Record<string, string>, out: string, header: string[]): string {
+  embedEmailHtml(project.unobase, variables);
+  const problems: string[] = [];
+  readEmailTemplates((key) => variables[key] ?? '', problems);
+  if (problems.length) throw new CliError(problems.join('\n  '));
   // In the catalog's order (the docs'), nested as in unobase.yaml; this machine's services and the CLI's keys left out.
   const tree: Record<string, unknown> = {};
   for (const setting of SETTINGS) {

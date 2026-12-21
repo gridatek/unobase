@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { loadConfig } from '@unobase/core/internal';
+import { TEST_SETTINGS } from '@unobase/testing/settings';
 import type { Job } from '@unobase/jobs';
 
-import { type AuthEmailTemplates, createMailer, email, type EmailMessage, sendEmailHandler } from '../src/index.ts';
+import { createMailer, type EmailMessage, sendEmailHandler } from '../src/index.ts';
 
 test('the startup log says where emails go: the SMTP server and its security, or the log', () => {
   const smtp = { host: 'smtp.example.com', port: 587, username: '', password: '', security: 'starttls' as const };
@@ -14,67 +16,54 @@ test('the startup log says where emails go: the SMTP server and its security, or
 });
 
 const message = { to: 'ana@example.com', subject: 'Confirm', text: 'Default text' };
-const verification = { ...message, auth: { kind: 'verification', link: 'https://example.com/verify' } };
+const link = 'https://example.com/verify?a=1&b=2';
 
-async function deliver(payload: unknown, templates: AuthEmailTemplates, runAs: Job['runAs'] = 'system') {
+async function deliver(auth: unknown, settings: Record<string, string>, runAs: Job['runAs'] = 'system') {
   const sent: EmailMessage[] = [];
-  const handler = sendEmailHandler(
-    {
-      description: 'test',
-      async send(mail) {
-        sent.push(mail);
-      },
+  const mailer = {
+    description: 'test',
+    async send(mail: EmailMessage) {
+      sent.push(mail);
     },
-    templates,
-  );
-  await handler({ payload, runAs } as Job);
-  return sent;
+  };
+  const handler = sendEmailHandler(mailer, loadConfig({ ...TEST_SETTINGS, ...settings }).email.templates);
+  await handler({ payload: { ...message, auth }, runAs } as Job);
+  return sent[0];
 }
 
-test('templates leave the recipient fixed and only supply message content', async () => {
-  const result = await deliver(verification, {
-    verification: ({ link }) => ({ to: 'wrong@example.com', subject: 'Welcome', text: link }),
+test('an HTML-only override keeps the original text and subject and escapes dynamic values exactly once', async () => {
+  const result = await deliver(
+    { kind: 'passkey_added', link, passkeyName: '<Phone "A"> & {{to}}' },
+    {
+      'email.templates.passkey-added.html': '<a href="{{ link }}">{{passkeyName}}</a>',
+    },
+  );
+  assert.deepEqual(result, {
+    ...message,
+    html: '<a href="https://example.com/verify?a=1&amp;b=2">&lt;Phone &quot;A&quot;&gt; &amp; {{to}}</a>',
   });
-  assert.deepEqual(result, [{ ...message, subject: 'Welcome', text: verification.auth.link }]);
 });
 
 test('unconfigured kinds, older jobs and request jobs keep their original content', async () => {
-  const templates = {
-    verification: () => {
-      throw new Error('unexpected render');
-    },
-  };
-  assert.deepEqual(await deliver(verification, {}), [message]);
-  assert.deepEqual(await deliver(message, templates), [message]);
-  assert.deepEqual(await deliver(verification, templates, 'user'), [message]);
-  assert.deepEqual(await deliver(verification, templates, 'anon'), [message]);
+  const settings = { 'email.templates.verification.subject': 'Hello' };
+  const auth = { kind: 'verification', link };
+  assert.deepEqual(await deliver(auth, settings), { ...message, subject: 'Hello' });
+  assert.deepEqual(await deliver({ kind: 'password_reset', link }, settings), message);
+  assert.deepEqual(await deliver(undefined, settings), message);
+  assert.deepEqual(await deliver(auth, settings, 'user'), message);
+  assert.deepEqual(await deliver(auth, settings, 'anon'), message);
 });
 
-test('an invalid template or renderer error fails the job without putting secrets in its error', async () => {
-  for (const result of [
-    { subject: 'Header\nBcc: other', text: 'Hello' },
-    { subject: ' ', text: 'Hello' },
-    { subject: 'a'.repeat(999), text: 'Hello' },
-    { subject: 'Welcome', text: '' },
-    { subject: 'Welcome', text: 'Hello', html: 42 },
+test('bad headers and unsupported or malformed placeholders fail at startup', () => {
+  for (const [field, value] of [
+    ['subject', 'Hello\nBcc: other'],
+    ['subject', 'a'.repeat(999)],
+    ['subject', '  '],
+    ['text', 'Use {{code}}'],
+    ['html', '<a href="{{ lnik }}">Verify</a>'],
+    ['html', '{{link}'],
   ]) {
-    await assert.rejects(deliver(verification, { verification: () => result } as AuthEmailTemplates), /verification/);
+    const key = 'email.templates.verification.' + field;
+    assert.throws(() => loadConfig({ ...TEST_SETTINGS, [key]: value }), new RegExp(key));
   }
-  await assert.rejects(
-    deliver(verification, {
-      verification: async ({ link }) => {
-        throw new Error(link);
-      },
-    }),
-    { message: 'Failed to render the verification email template' },
-  );
-});
-
-test('misspelled and non-function templates fail at startup', () => {
-  // @ts-expect-error Node can run a backend without type checking.
-  assert.throws(() => email({ templates: { verifycation: () => message } }), /unknown option "verifycation"/);
-  // @ts-expect-error Templates must be keyed by message type.
-  assert.throws(() => email({ templates: () => message }), /email.templates/);
-  // @ts-expect-error A template must be a function.
-  assert.throws(() => email({ templates: { verification: 'Hi' } }), /verification/);
 });

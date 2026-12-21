@@ -8,17 +8,7 @@ import { email } from '@unobase/email';
 import { jobs } from '@unobase/jobs';
 
 const unobase = await createUnobase({
-  features: [
-    jobs(),
-    email({
-      templates: {
-        verification: ({ link }) => ({
-          subject: 'Welcome to Acme',
-          text: `Confirm your address within 24 hours at ${link}`,
-        }),
-      },
-    }),
-  ],
+  features: [jobs(), email()],
 });
 await unobase.start();
 for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -26,6 +16,17 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 ```
 
-Use `email()` for the defaults. [Authentication email templates](https://github.com/gridatek/unobase/blob/main/docs/features/email.md#authentication-email-templates) can return a subject, plain text and optional HTML, synchronously or asynchronously. Run `unobase migrate` when upgrading an existing database.
+Set [authentication email templates](https://github.com/gridatek/unobase/blob/main/docs/features/email.md#authentication-email-templates) in `unobase.yaml`. Each field is optional. This adds HTML to the verification email while keeping the default subject and plain text.
+
+```yaml
+email:
+  templates:
+    verification:
+      html: |
+        <p>Welcome to Acme!</p>
+        <a href="{{ link }}">Confirm your address</a>
+```
+
+For a separate HTML file, use `html-file: emails/verification.html` in place of `html`. Run `npx unobase backend-config` after edits and restart the worker. Run `npx unobase migrate` when upgrading an existing database.
 
 You can also pass these features to the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [email](https://github.com/gridatek/unobase/blob/main/docs/features/email.md).

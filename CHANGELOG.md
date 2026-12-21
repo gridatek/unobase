@@ -45,4 +45,4 @@ See the [framework examples](docs/get-started/backend.md#frameworks) and [SQL mi
 
 ### Authentication email templates
 
-Customize any of the seven built-in auth messages with [`email({ templates })`](docs/features/email.md#authentication-email-templates). Run `unobase migrate` to refresh the repeatable SQL functions and configure every email worker. Existing `protected.auth_email` results take precedence.
+Set [`email.templates`](docs/features/email.md#authentication-email-templates) in `unobase.yaml` to customize any of the seven built-in authentication emails. Supply a subject, plain text, inline HTML or an HTML file. Run `unobase migrate` to refresh the SQL functions and `unobase backend-config` to embed the templates. Existing `protected.auth_email` results take precedence.

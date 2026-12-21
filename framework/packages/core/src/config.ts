@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
 import { isOrigin } from './cors.ts';
 import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
@@ -211,6 +212,7 @@ export interface UnobaseConfig {
     retentionDays: number;
   };
   email: {
+    templates?: EmailTemplates;
     /** `email.from`: the sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server. */
     from: string;
     /** `email.smtp.*` (docs/features/email.md). No host: emails are written to the log instead of being sent. */
@@ -583,6 +585,7 @@ export function loadConfig(
   if (smtpHost && smtpSecurity === 'none' && optional('email.smtp.username') && !LOOPBACK.includes(smtpHost)) {
     problems.push(`email.smtp.security none sends email.smtp.password unencrypted to ${smtpHost}: starttls or tls`);
   }
+  const templates = readEmailTemplates(optional, problems);
   const emailFrom = smtpHost ? get('email.from') : optional('email.from');
 
   const config: UnobaseConfig = {
@@ -636,6 +639,7 @@ export function loadConfig(
     },
     email: {
       from: emailFrom,
+      ...(Object.keys(templates).length > 0 && { templates }),
       smtp: {
         host: smtpHost,
         port: smtpHost ? int('email.smtp.port') : 0, // no server: not used

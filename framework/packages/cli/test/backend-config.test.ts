@@ -12,6 +12,8 @@ import { after, test } from 'node:test';
 
 import { parse, parseDocument } from 'yaml';
 
+import { fileSettings } from '@unobase/core/settings';
+
 import { adminConfig } from '../src/backend-config.ts';
 import { loadProject } from '../src/project.ts';
 
@@ -87,6 +89,49 @@ test("local: config.yaml in backend.config-dir, the environment's settings, as u
   assert.equal(config.storage.local.path, '../unobase/data/storage');
   assert.equal(config.services, undefined);
   assert.equal(config.project, undefined);
+});
+
+test('backend-config embeds HTML from the Unobase folder and keeps multiline text and environment overrides', () => {
+  const folder = project('letters');
+  const file = join(folder, 'unobase.yaml');
+  const html = '<h1>Acme</h1>\n<a href="{{ link }}">Verify</a>\n';
+  mkdirSync(join(folder, 'emails'));
+  writeFileSync(join(folder, 'emails', 'verify.html'), html);
+  set(file, ['email', 'templates', 'verification'], {
+    subject: 'Welcome',
+    text: 'Hello {{ to }}\n\n{{ link }}',
+    'html-file': 'emails/verify.html',
+  });
+  set(join(folder, 'unobase-local.yaml'), ['email', 'templates', 'verification', 'subject'], 'Preview');
+  set(file, ['email', 'templates', 'email-login', 'html'], '<p>Your code</p>\n<b>{{ code }}</b>');
+  const written = unobase(folder, ['backend-config']);
+  assert.equal(written.status, 0, written.stderr);
+  const out = join(folder, '..', 'backend', 'config.yaml');
+  const config = parse(readFileSync(out, 'utf8'));
+  assert.deepEqual(config.email.templates.verification, { subject: 'Preview', text: 'Hello {{ to }}\n\n{{ link }}', html });
+  assert.equal(config.email.templates['email-login'].html, '<p>Your code</p>\n<b>{{ code }}</b>');
+  assert.equal(fileSettings(out, {})['email.templates.verification.html'], html);
+});
+
+test('backend-config refuses missing, conflicting or out-of-project HTML before writing config.yaml', () => {
+  const folder = project('invalidmail');
+  const file = join(folder, 'unobase.yaml');
+  writeFileSync(join(folder, '..', 'outside.html'), 'outside');
+  writeFileSync(join(folder, 'verify.html'), '<p>${SOME_SECRET}</p>');
+  for (const [template, problem] of [
+    [{ 'html-file': 'verify.html' }, /environment references/],
+    [{ html: '<a href="{{lnik}}">Verify</a>' }, /unknown variable "lnik"/],
+    [{ 'html-file': 'missing.html' }, /missing.html/],
+    [{ 'html-file': '../outside.html' }, /Unobase folder/],
+    [{ 'html-file': 'unobase.yaml' }, /\.html/],
+    [{ 'html-file': 'verify.html', html: '<b>Hi</b>' }, /html-file.*html/],
+  ] as const) {
+    set(file, ['email', 'templates', 'verification'], template);
+    const result = unobase(folder, ['backend-config']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /email.templates.verification/);
+    assert.match(result.stderr, problem);
+  }
 });
 
 test("another environment: its ${…} kept for the backend to fill in; the UB_ENV it starts with said", () => {

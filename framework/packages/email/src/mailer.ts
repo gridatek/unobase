@@ -1,9 +1,10 @@
 import nodemailer from 'nodemailer';
 
 import type { UnobaseConfig } from '@unobase/core';
+import type { EmailTemplates } from '@unobase/core/internal';
 import type { JobHandler } from '@unobase/jobs';
 
-import { type AuthEmailTemplates, renderAuthEmail } from './templates.ts';
+import { renderAuthEmail } from './templates.ts';
 
 /** The job kind of an email (docs/features/email.md): enqueued by `ub_email.send()` in SQL, sent by the backend. */
 export const SEND_EMAIL = 'send_email';
@@ -56,12 +57,12 @@ export function createMailer(email: UnobaseConfig['email'], log: (line: string) 
 }
 
 /** The `send_email` job handler: reads the payload `ub_email.send()` wrote, and sends it. */
-export function sendEmailHandler(mailer: Mailer, templates?: AuthEmailTemplates): JobHandler {
+export function sendEmailHandler(mailer: Mailer, templates?: EmailTemplates): JobHandler {
   return async (job) => {
     const message = emailMessage(job.payload);
     if (templates && job.runAs === 'system') {
       const { auth } = job.payload as { auth?: unknown };
-      await mailer.send(await renderAuthEmail(message, auth, templates));
+      await mailer.send(renderAuthEmail(message, auth, templates));
     } else {
       await mailer.send(message);
     }

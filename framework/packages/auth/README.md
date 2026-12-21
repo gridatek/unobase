@@ -16,6 +16,6 @@ await unobase.start();
 const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
-Customize verification, password reset and other account emails with [templates on the email worker](https://github.com/gridatek/unobase/blob/main/docs/features/email.md#authentication-email-templates).
+Customize verification, password reset and other account emails with [templates in `unobase.yaml`](https://github.com/gridatek/unobase/blob/main/docs/features/email.md#authentication-email-templates).
 
 On shutdown, call `server.close(() => void unobase.close())`, then `void unobase.stop()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [authentication](https://github.com/gridatek/unobase/blob/main/docs/auth/authentication.md).

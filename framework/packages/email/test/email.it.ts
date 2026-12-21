@@ -122,26 +122,23 @@ test('auth templates render in the worker, including SQL-only notifications and 
       'email.smtp.host': mailpit.getHost(),
       'email.smtp.port': String(mailpit.getMappedPort(1025)),
       'email.smtp.security': 'none',
+      'email.templates.verification.subject': 'Welcome',
+      'email.templates.verification.text': '{{to}}',
+      'email.templates.verification.html': '<a href="{{ link }}">Verify</a>',
+      'email.templates.password-reset.subject': 'Reset',
+      'email.templates.password-reset.text': '{{ link }}',
+      'email.templates.email-login.subject': 'Sign in',
+      'email.templates.email-login.text': '{{ code }} or {{ link }}',
+      'email.templates.passkey-added.subject': 'New passkey',
+      'email.templates.passkey-added.text': '{{ passkeyName }}',
+      'email.templates.two-factor-enabled.subject': 'Enabled',
+      'email.templates.two-factor-enabled.text': '{{ link }}',
+      'email.templates.two-factor-disabled.subject': 'Disabled',
+      'email.templates.two-factor-disabled.text': '{{ link }}',
+      'email.templates.recovery-code-used.subject': 'Recovery',
+      'email.templates.recovery-code-used.text': '{{ codesLeft }} left',
     },
-    features: [
-      auth(),
-      jobs(),
-      email({
-        templates: {
-          verification: async ({ to, link }) => ({
-            subject: 'Welcome',
-            text: to,
-            html: `<a href="${link}">Verify</a>`,
-          }),
-          passwordReset: ({ link }) => ({ subject: 'Reset', text: link }),
-          emailLogin: ({ link, code }) => ({ subject: 'Sign in', text: `${code} or ${link}` }),
-          passkeyAdded: ({ passkeyName }) => ({ subject: 'New passkey', text: passkeyName }),
-          twoFactorEnabled: ({ link }) => ({ subject: 'Enabled', text: link }),
-          twoFactorDisabled: ({ link }) => ({ subject: 'Disabled', text: link }),
-          recoveryCodeUsed: ({ codesLeft }) => ({ subject: 'Recovery', text: `${codesLeft} left` }),
-        },
-      }),
-    ],
+    features: [auth(), jobs(), email()],
   });
   t.after(() => server.close());
   const post = (path: string, body: object) =>

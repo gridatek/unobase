@@ -148,7 +148,7 @@ CREATE POLICY backend_reads ON protected.projects FOR SELECT TO ${app_user} USIN
 
 ## Authentication emails
 
-Move one email at a time to [TypeScript templates](../features/email.md#authentication-email-templates). When the worker has the template, have `protected.auth_email` return no row for that kind.
+Move one email at a time to [templates in `unobase.yaml`](../features/email.md#authentication-email-templates). When the worker has the template, have `protected.auth_email` return no row for that kind.
 
 ## What has no Node side yet
 

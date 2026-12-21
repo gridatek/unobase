@@ -232,6 +232,11 @@ auth:
   # require-verified-email: true  # no session before the email address is confirmed
 # email:                        # without smtp, emails are only written to the log
 #   from: ${p.name} <no-reply@example.com>
+#   templates:
+#     verification:
+#       subject: Welcome to ${p.name}
+#       text: "Confirm your address at {{ link }}"
+#       html-file: emails/verification.html   # or use html: | for inline HTML
 #   smtp:
 #     host: smtp.example.com
 #     port: 587
