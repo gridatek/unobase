@@ -1,5 +1,9 @@
 # @unobase/fastify
 
+To use native startup, call `await app.register(unobasePlugin, { features: [auth(), rpc()] })` first. Use `request.unobase.db.run(sql => …)` for a transaction as the signed-in user and `roleHook('admin')` as a preHandler. Fastify starts and stops the runtime with `app.listen()` and `app.close()`. The application runtime is available as `app.unobase`.
+
+## Managed startup
+
 A [Unobase](https://github.com/gridatek/unobase) backend in a [Fastify](https://fastify.dev) 5 app: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a plugin, and the request's user for the project's own routes.
 
 ```ts

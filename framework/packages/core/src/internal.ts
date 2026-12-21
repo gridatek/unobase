@@ -8,6 +8,7 @@ export {
   type Backend,
   type BackendOptions,
   createBackend,
+  createUnobase,
   type Handled,
   type Feature,
   NO_SESSIONS,
@@ -38,6 +39,8 @@ export {
   type TwoFactor,
   type UnobaseConfig,
 } from './config.ts';
+export { requestContext, installRuntime } from './request.ts';
+export { type RequestDb, type UnobaseRequest } from './request.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
 export {

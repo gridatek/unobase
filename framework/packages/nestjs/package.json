@@ -1,0 +1,27 @@
+{
+  "name": "@unobase/nestjs",
+  "version": "0.11.0",
+  "private": true,
+  "description": "Unobase for NestJS on Express. A dynamic module, access decorators and a request-scoped database.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/express": "*"
+  },
+  "peerDependencies": {
+    "@nestjs/common": ">=12.6.3",
+    "@nestjs/core": ">=12.6.3",
+    "@nestjs/platform-express": ">=12.6.3",
+    "express": ">=5.3.0",
+    "reflect-metadata": ">=0.2.2",
+    "rxjs": ">=7.8.2"
+  }
+}

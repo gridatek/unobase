@@ -10,11 +10,18 @@
 import type { Server as HttpServer } from 'node:http';
 
 import * as core from '@unobase/core/internal';
-import type { AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
+import type { BackendOptions, UnobaseRequest, AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
 import type { RequestState, RouteInfo } from '@unobase/core/internal';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 
-const states = new WeakMap<FastifyRequest, RequestState>();
+declare module 'fastify' {
+  interface FastifyInstance {
+    unobase: Unobase;
+  }
+  interface FastifyRequest {
+    unobase: UnobaseRequest;
+  }
+}
 const routes = new WeakMap<Unobase, RouteInfo[]>();
 
 /**
@@ -24,6 +31,10 @@ const routes = new WeakMap<Unobase, RouteInfo[]>();
  * unknown paths answer the framework's JSON (`{error, message}`).
  */
 export function unobase(backend: Unobase): FastifyPluginAsync {
+  return pluginFor(backend, false);
+}
+
+function pluginFor(backend: Unobase, native: boolean): FastifyPluginAsync {
   const plugin: FastifyPluginAsync = async (app) => {
     // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
     // open it. The text for no route is the one of find-my-way, the router of Fastify: if a version changes it, every
@@ -35,6 +46,8 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
     }
     const list: RouteInfo[] = [];
     routes.set(backend, list);
+    app.decorate('unobase', backend);
+    app.decorateRequest('unobase');
     app.addHook('onRoute', (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       for (const method of methods) {
@@ -49,9 +62,16 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
         void core.sendResponse(reply.raw, handled.response, request.method);
         return;
       }
-      states.set(request, handled.state);
+      request.unobase = core.requestContext(backend.db, handled.state);
       for (const [name, value] of handled.headers) reply.header(name, value);
     });
+    if (native) {
+      app.addHook('onReady', async () => backend.start({ server: app.server, routes: () => list }));
+      // Stop streams before Fastify waits for open sockets.
+      app.addHook('preClose', async () => backend.close());
+      app.addHook('onClose', async () => backend.close());
+      return;
+    }
     app.setErrorHandler((error, _request, reply) => {
       const { status, body } = core.errorJson(error, backend.config.devMode);
       return reply.status(status).send(body);
@@ -85,9 +105,27 @@ export async function serve(app: FastifyInstance, backend: Unobase): Promise<Run
   });
 }
 
+/** Native Fastify registration. Fastify owns listen, shutdown and application errors. */
+export const unobasePlugin: FastifyPluginAsync<BackendOptions | { backend: Unobase }> = async (app, options) => {
+  const backend = 'backend' in options ? options.backend : await core.createUnobase(options);
+  try {
+    await pluginFor(backend, true)(app, {});
+  } catch (error) {
+    await backend.close();
+    throw error;
+  }
+};
+Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
+
+export function roleHook(role: string) {
+  return async (request: FastifyRequest) => {
+    requireRole(request, role);
+  };
+}
+
 /** Who is calling (set by {@link unobase}). */
 export function stateOf(request: FastifyRequest): RequestState {
-  const state = states.get(request);
+  const state = request.unobase;
   if (!state) throw new Error('Unobase: app.register(unobase(backend)) must come before the routes');
   return state;
 }

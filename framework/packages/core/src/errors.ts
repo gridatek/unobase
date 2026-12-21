@@ -12,6 +12,11 @@ export class ApiError extends Error {
     this.code = code;
   }
 
+  /** Native HTTP error handlers (including Fastify). */
+  get statusCode(): number {
+    return this.status;
+  }
+
   static badRequest(code: string, message: string): ApiError {
     return new ApiError(400, code, message);
   }

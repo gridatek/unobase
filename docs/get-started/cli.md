@@ -187,7 +187,7 @@ Every package of Unobase is **released together, with one version**: the client 
 | `@unobase/core` | The compiled JavaScript and types (`tsconfig.build.json`), and the framework's SQL (its `sql/` folder, as in this repository: a project's migrate step reads it from `node_modules/@unobase/core/sql`) |
 | `@unobase/auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` | The compiled JavaScript and types |
 | `@unobase/admin` | The same, and the admin frontend's build (`nx build admin-frontend`, in `app/`), which the feature serves at `/admin/` |
-| `@unobase/hono`, `express`, `fastify` | The compiled JavaScript and types; their framework is a peer dependency |
+| `@unobase/hono`, `express`, `fastify`, `nestjs` | The compiled JavaScript and types; their framework is a peer dependency |
 | `@unobase/openapi` | The same, and the framework's spec (its `spec/` folder, as in this repository) |
 | `@unobase/admin-backend` | The admin backend (`framework/apps/admin-backend`), compiled: the `unobase-admin-backend` command, which `unobase admin` runs. An app: its libraries are dependencies, at the versions tested here |
 | `@unobase/cli` | The compiled JavaScript (the `unobase` command) and the services of every project (its `compose/compose.yaml`); it depends on `core` (the SQL) and `openapi` (`types`) |

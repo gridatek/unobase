@@ -10,6 +10,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test';
 
 import { type Database, start, startDatabase } from '@unobase/testing';
 
+import { createUnobase } from '@unobase/core';
 import { type Db, dbFor } from '../../core/src/db.ts';
 import { jobs, type JobsOptions } from '../src/feature.ts';
 import { type Job, JobWorker, type JobWorkerOptions } from '../src/worker.ts';
@@ -350,5 +351,20 @@ test("a handler gets the backend too, as jobs({ handlers }) gives it: another fe
     assert.deepEqual(got, [{ kind: 'with_backend', same: true, port: 0 }]);
   } finally {
     await server.close();
+  }
+});
+
+test('a standalone worker processes jobs without opening an HTTP server', async () => {
+  let handled = false;
+  const worker = await createUnobase({
+    settings: database.env(),
+    features: [jobs({ handlers: { standalone: () => { handled = true; } } })],
+  });
+  try {
+    await worker.start();
+    await enqueue('standalone');
+    await waitFor('the standalone worker', async () => handled);
+  } finally {
+    await worker.close();
   }
 });

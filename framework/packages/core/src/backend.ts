@@ -71,7 +71,9 @@ export interface Feature {
    * (throw).
    */
   start?(backend: Backend): void | Promise<void>;
-  /** Once the HTTP server listens: WebSockets on it, workers. */
+  /** Background work that also runs without an HTTP server. */
+  ready?(backend: Backend): void | Promise<void>;
+  /** Attach to the HTTP server. With native startup it may not yet be listening. */
   listening?(backend: Backend, server: HttpServer): void | Promise<void>;
   /** Stops what the feature started. */
   stop?(backend: Backend): void | Promise<void>;
@@ -129,7 +131,7 @@ export interface BackendOptions {
    * '/custom/products/:id']`, every method of each. Any other route of the project answers them 401.
    */
   publicRoutes?: readonly string[];
-  /** Once served, stop cleanly on SIGINT and SIGTERM. Default true. */
+  /** With serve(), stop cleanly on SIGINT and SIGTERM. Native frameworks manage their own signals. */
   handleSignals?: boolean;
 }
 
@@ -181,9 +183,11 @@ export interface Unobase extends Backend {
    * answered here. Null response: the request is the project's.
    */
   handle(request: Request, info?: RequestInfo): Promise<Handled>;
+  /** Validate routes and start features without listening or taking ownership of the application's server. */
+  start(options?: { server?: HttpServer; routes?: () => RouteInfo[] }): Promise<void>;
   /** Starts the features and the HTTP server, then what runs once it listens (WebSockets, workers). */
   serve(options: ServeOptions): Promise<RunningBackend>;
-  /** Stops the features and closes the database pool, if it is not served (served: `RunningBackend.close`). */
+  /** Stops features and closes the pool once. An application-owned server stays open. */
   close(): Promise<void>;
 }
 
@@ -200,7 +204,16 @@ export interface RunningBackend extends Backend {
  * it with the project's app.
  */
 export async function createBackend(options: BackendOptions = {}): Promise<Unobase> {
-  checkOptions('createBackend', options, OPTIONS);
+  return createRuntime('createBackend', options);
+}
+
+/** For native adapters and standalone workers. Call start before handling requests. */
+export function createUnobase(options: BackendOptions = {}): Promise<Unobase> {
+  return createRuntime('createUnobase', options);
+}
+
+async function createRuntime(factory: 'createBackend' | 'createUnobase', options: BackendOptions): Promise<Unobase> {
+  checkOptions(factory, options, OPTIONS);
   const features = options.features ?? [];
   checkFeatures(features);
   checkPublicRoutes(options.publicRoutes);
@@ -211,7 +224,7 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     file = defaultConfigFile();
     if (!existsSync(file)) {
       throw new ConfigError([
-        `createBackend: no config.yaml at ${file}, one folder above the backend's main script: npx unobase backend-config writes it (or config names another)`,
+        `${factory}: no config.yaml at ${file}, one folder above the backend's main script: npx unobase backend-config writes it (or config names another)`,
       ]);
     }
   }
@@ -262,13 +275,28 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     log,
   };
   const started: Feature[] = [];
-  const stopFeatures = async () => {
-    for (const feature of [...started].reverse()) await feature.stop?.(backend);
-  };
-  const stopAll = async () => {
-    await stopFeatures().catch(() => {});
+  let starting: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  let ownedServer: HttpServer | undefined;
+  let removeSignals: (() => void) | undefined;
+  const shutdown = async (): Promise<void> => {
+    removeSignals?.();
+    const errors: unknown[] = [];
+    // Stop streams and workers before waiting for connections. One broken hook must not leak the pool.
+    for (const feature of [...started].reverse()) {
+      try {
+        await feature.stop?.(backend);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    const server = ownedServer;
+    if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();
+    if (errors.length) throw new AggregateError(errors, 'Unobase: shutdown failed');
   };
+  // A concurrent close waits for the hook in progress before tearing down resources.
+  const close = (): Promise<void> => (closing ??= starting ? starting.then(shutdown, shutdown) : shutdown());
 
   try {
     for (const feature of features) {
@@ -277,47 +305,63 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
     }
     buildApp(backend, features, publicRoutes);
   } catch (e) {
-    await stopAll();
+    await close().catch(() => {});
     throw e;
   }
 
   const onError = createErrorHandler(config.devMode);
-  let served = false;
+  // createBackend also supports custom adapters that use handle() directly, before serve().
+  let ready = factory === 'createBackend';
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
+    if (!ready || closing) {
+      return { response: Response.json({ error: 'unavailable', message: 'Backend is not running' }, { status: 503 }) };
+    }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
     const response = await backend.app.dispatch(c, onError);
     return response ? { response } : { response: null, state: c.state, headers: c.headers };
   };
 
-  const serve = async (serveOptions: ServeOptions): Promise<RunningBackend> => {
-    if (served) throw new Error('Unobase: the backend is already served');
-    served = true;
-    projectRoutes = serveOptions.routes;
-    let server: HttpServer;
-    try {
+  // Both entry points validate the same final route list. Only serve owns the socket and process signals.
+  const startRuntime = async (
+    routes: () => RouteInfo[],
+    attach: () => Promise<HttpServer | undefined>,
+  ): Promise<void> => {
+    if (closing) throw new Error('Unobase: the backend is closed');
+    if (starting) throw new Error('Unobase: the backend is already served');
+    ready = false;
+    projectRoutes = routes;
+    starting = (async () => {
       checkPublicRoutesExist(publicRoutes, projectRoutes());
       if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, projectRoutes());
       for (const feature of features) await feature.start?.(backend);
-      server = await serveOptions.listen(config.port);
-      for (const feature of features) await feature.listening?.(backend, server);
+      const server = await attach();
+      const needsServer = features.find((feature) => feature.listening);
+      if (!server && needsServer) throw new Error('Unobase: ' + needsServer.name + ' needs an HTTP server at startup');
+      for (const feature of features) {
+        if (server) await feature.listening?.(backend, server);
+        await feature.ready?.(backend);
+      }
+    })();
+    try {
+      await starting;
+      if (closing) throw new Error('Unobase: closed during startup');
+      ready = true;
     } catch (e) {
-      await stopAll();
+      await close().catch(() => {});
       throw e;
     }
-    const port = (server.address() as AddressInfo).port;
+  };
+
+  const serve = async (serveOptions: ServeOptions): Promise<RunningBackend> => {
+    await startRuntime(serveOptions.routes, async () => {
+      ownedServer = await serveOptions.listen(config.port);
+      return ownedServer;
+    });
+    const port = (ownedServer!.address() as AddressInfo).port;
     log(`listening on port ${port}${features.length > 0 ? `, features: ${features.map((p) => p.name).join(', ')}` : ''}`);
 
     if (publicRoutes.length > 0) log(`routes without a login: [${publicRoutes.join(', ')}]`);
-
-    let closing: Promise<void> | undefined;
-    const close = (): Promise<void> =>
-      (closing ??= (async () => {
-        // Running jobs finish first (or are left to their lease); open streams would keep the server from closing.
-        await stopFeatures();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        await db.close();
-      })());
 
     if (options.handleSignals ?? true) {
       const stop = (signal: string) => {
@@ -332,17 +376,18 @@ export async function createBackend(options: BackendOptions = {}): Promise<Unoba
       };
       process.once('SIGINT', stop);
       process.once('SIGTERM', stop);
+      removeSignals = () => {
+        process.off('SIGINT', stop);
+        process.off('SIGTERM', stop);
+      };
     }
     return Object.assign(unobase, { port, close });
   };
 
-  const unobase: Unobase = Object.assign(backend, {
-    handle,
-    serve,
-    close: async () => {
-      if (!served) await stopAll();
-    },
-  });
+  const start: Unobase['start'] = async ({ server, routes = () => [] } = {}) => {
+    await startRuntime(routes, async () => server);
+  };
+  const unobase: Unobase = Object.assign(backend, { handle, start, serve, close });
   return unobase;
 }
 

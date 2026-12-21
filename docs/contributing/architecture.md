@@ -44,12 +44,14 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase types`, the check of the project's routes' arguments ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml`, `ajv`, `ajv-formats` |
 | `@unobase/admin` | The admin API, and the admin frontend at `/admin/` ([admin.md](../features/admin.md)) | |
-| `@unobase/hono`, `@unobase/express`, `@unobase/fastify` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
+| `@unobase/hono`, `@unobase/express`, `@unobase/fastify`, `@unobase/nestjs` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 
 - **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
 - **A feature** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Feature`): its open paths, its setup, middleware, routes, start and stop. `createBackend({ features: [auth(), rpc()] })` of `core` runs them in order. What a feature creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some features still has all of it: unused tables cost nothing.
+
+Native startup uses the same route checks as `serve()`. The application owns the server, and the adapter supplies the final routes and HTTP server to `start()`. A worker can run without HTTP. Features attach WebSockets in `listening`, start background work in `ready` and release resources in reverse order during `close()`. The [native startup guide](../get-started/backend.md#native-startup) shows each integration.
 
 **An adapter per framework.** The builder's backend is an app of their framework, with the features they choose ([backend.md](../get-started/backend.md#your-backend)):
 
@@ -113,7 +115,7 @@ unobase/                           (Nx workspace)
 │   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, createBackend() with the features, see backend.md)
 │   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
 │   │   │                           (the backend's features: @unobase/auth, … — see above)
-│   │   ├── hono/ express/ fastify/
+│   │   ├── hono/ express/ fastify/ nestjs/
 │   │   │                           (the adapters: the backend in the project's framework — see backend.md)
 │   │   ├── client/                 (TypeScript client: @unobase/client — see client.md)
 │   │   ├── cli/                    (the unobase command: @unobase/cli — see cli.md)
@@ -182,4 +184,4 @@ projects/
 ## Later
 
 - **Admin accounts apart from the app's users** ([admin.md](../features/admin.md#next-steps)), if the `admin` role proves too little.
-- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express and Fastify (NestJS on Express).
+- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express, Fastify and NestJS on Express.

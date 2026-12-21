@@ -7,6 +7,7 @@ declare module '@unobase/core' {
   interface Backend {
     /** Sends the `send_email` jobs (the email feature). */
     mailer?: Mailer;
+    email?: Mailer;
   }
 }
 
@@ -23,7 +24,7 @@ export function email(): Feature {
         log(`warning: no email.smtp.host in ${config.environment}: emails are only written to the log`);
       }
       backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer));
-      backend.mailer = mailer;
+      backend.email = backend.mailer = mailer;
     },
   };
 }

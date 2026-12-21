@@ -9,11 +9,13 @@ export {
   type Backend,
   type BackendOptions,
   createBackend,
+  createUnobase,
   type Feature,
   type RunningBackend,
   type Unobase,
 } from './backend.ts';
 export { ConfigError, type Environment, type UnobaseConfig } from './config.ts';
+export { type RequestDb, type UnobaseRequest } from './request.ts';
 export { type CurrentUser } from './context.ts';
 export { type AsUserOptions, type Db, type Sql, type TransactionSql } from './db.ts';
 export { ApiError, type ErrorBody } from './errors.ts';

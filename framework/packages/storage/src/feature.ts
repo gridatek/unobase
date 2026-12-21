@@ -7,6 +7,7 @@ declare module '@unobase/core' {
   interface Backend {
     /** Where the files are (the storage feature): local disk or S3. */
     store?: FileStore;
+    storage?: FileStore;
     /** Where the public files are (the storage feature). */
     publicStore?: FileStore;
   }
@@ -23,7 +24,7 @@ export function storage(): Feature {
     allowsRefusedToken: isPublicFile,
     setup(backend) {
       const { storage: settings } = backend.config;
-      backend.store = createFileStore(settings);
+      backend.storage = backend.store = createFileStore(settings);
       backend.publicStore = createPublicFileStore(settings);
       backend.log(`storage = ${backend.store.description}, public files: ${backend.publicStore.description}`);
     },

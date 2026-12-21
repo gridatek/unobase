@@ -25,6 +25,7 @@
     "framework/packages/hono",
     "framework/packages/express",
     "framework/packages/fastify",
+    "framework/packages/nestjs",
     "framework/packages/cli",
     "framework/packages/nx",
     "framework/apps/admin-backend",

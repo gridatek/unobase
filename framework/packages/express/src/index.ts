@@ -13,11 +13,29 @@
 import type { Server as HttpServer } from 'node:http';
 
 import * as core from '@unobase/core/internal';
-import type { AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
+import type { BackendOptions, UnobaseRequest, AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
 import type { RequestState, RouteInfo } from '@unobase/core/internal';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 
-const states = new WeakMap<Request, RequestState>();
+declare global {
+  namespace Express {
+    interface Request {
+      unobase: UnobaseRequest;
+    }
+  }
+}
+
+/** Install before body parsers and routers. The application owns its HTTP server. */
+export function install(app: Express, options: BackendOptions | Unobase = {}) {
+  return core.installRuntime(options, (backend) => app.use(unobase(backend)), () => routesOf(app));
+}
+
+export function roleMiddleware(role: string): RequestHandler {
+  return (req, _res, next) => {
+    requireRole(req, role);
+    next();
+  };
+}
 
 /**
  * The middleware, first in the app (before body parsers such as `express.json()`: the framework's routes read their
@@ -33,7 +51,7 @@ export function unobase(backend: Unobase): RequestHandler {
           await core.sendResponse(res, handled.response, req.method);
           return;
         }
-        states.set(req, handled.state);
+        req.unobase = core.requestContext(backend.db, handled.state);
         for (const [name, value] of handled.headers) res.append(name, value);
         next();
       })
@@ -152,7 +170,7 @@ interface Layer {
 
 /** Who is calling (set by {@link unobase}). */
 export function stateOf(req: Request): RequestState {
-  const state = states.get(req);
+  const state = req.unobase;
   if (!state) throw new Error('Unobase: app.use(unobase(backend)) must come before the routes');
   return state;
 }

@@ -111,6 +111,8 @@ const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
 
 The [backend guide](docs/get-started/backend.md) has the same in Express, Fastify and NestJS, and every feature: storage, realtime, jobs, email, OpenAPI, admin.
 
+Already have a server? [Use native startup](docs/get-started/backend.md#native-startup) with Hono or Express, register the Fastify plugin, or [inject the request database in NestJS](docs/get-started/backend.md#nestjs). Your app controls listening and shutdown.
+
 ## In a monorepo
 
 npm, pnpm, Yarn and Bun all work. In a monorepo, each project gets its own `unobase/` folder and its own ports.

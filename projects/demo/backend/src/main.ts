@@ -4,10 +4,12 @@
  *
  * Run: nx run demo-backend:serve (after unobase up)
  */
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
-import { ApiError, createBackend } from '@unobase/core';
-import { requireUser, serve, unobase } from '@unobase/hono';
+import { ApiError } from '@unobase/core';
+import { getRequestListener } from '@hono/node-server';
+import { errorHandler, install } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -21,7 +23,8 @@ import { Hono } from 'hono';
 // The project's types, shared with the frontend (shared/types.ts): unobase types.
 import type { ProjectRow } from '../../shared/types.ts';
 
-const backend = await createBackend({
+const app = new Hono();
+const runtime = await install(app, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   defaults: {
@@ -53,12 +56,9 @@ const backend = await createBackend({
   // This backend's own routes visitors may call; any other needs a login.
   publicRoutes: ['/rpc/hello'],
 });
-const { db } = backend;
 
-// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
-// ../openapi.yaml (docs/database/openapi.md, "Custom endpoints").
-const app = new Hono();
-app.use(unobase(backend));
+app.onError(errorHandler(runtime.backend));
+app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
 
 // An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
 // replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Visitors
@@ -72,9 +72,7 @@ app.post('/rpc/hello', async (c) => {
 
 // Requires a logged-in user, and runs as that user: their own projects only.
 app.get('/custom/project-stats', async (c) => {
-  const user = requireUser(c);
-  const [row] = await db.asUser(
-    user.id,
+  const [row] = await c.var.unobase.db.run(
     (sql) => sql`SELECT count(*) AS count FROM protected.projects WHERE owner_id = ub_auth.user_id()`,
   );
   return c.json({ projectCount: Number(row!.count) });
@@ -82,9 +80,7 @@ app.get('/custom/project-stats', async (c) => {
 
 // A path parameter. Another user's project: the same 404 as a project that doesn't exist.
 app.get('/custom/projects/:id', async (c) => {
-  const user = requireUser(c);
-  const [project] = await db.asUser(
-    user.id,
+  const [project] = await c.var.unobase.db.run(
     (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`
       SELECT id, name FROM protected.projects
       WHERE id::text = ${c.req.param('id')} AND owner_id = ub_auth.user_id()`,
@@ -93,4 +89,14 @@ app.get('/custom/projects/:id', async (c) => {
   return c.json({ id: project.id, name: project.name });
 });
 
-await serve(app, backend);
+const server = createServer(getRequestListener(app.fetch));
+await runtime.start(server);
+server.listen(runtime.backend.config.port, () => {
+  runtime.backend.log('listening on port ' + runtime.backend.config.port);
+});
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    server.close();
+    void runtime.close();
+  });
+}

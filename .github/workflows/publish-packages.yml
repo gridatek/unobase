@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 40
     env:
       # In order: each package after the ones it depends on (exactly this version of them).
-      PACKAGES: client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx
+      PACKAGES: client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs admin-backend cli nx
     steps:
       - uses: actions/checkout@v7
 
@@ -83,7 +83,7 @@ jobs:
           echo "Publishing ${version}, npm tag ${tag}"
 
       - name: Typecheck and unit tests
-        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx-plugin --skip-nx-cache
+        run: npx nx run-many -t typecheck test -p client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs admin-backend cli nx-plugin --skip-nx-cache
         env:
           NX_DAEMON: 'false'
 
@@ -96,12 +96,15 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/dist-packages/unobase-*.tgz
           node --input-type=module -e "
-            import { ApiError, createBackend } from '@unobase/core';
+            import { ApiError, createBackend, createUnobase } from '@unobase/core';
             import * as hono from '@unobase/hono';
             import * as express from '@unobase/express';
             import * as fastify from '@unobase/fastify';
+            import * as nestjs from '@unobase/nestjs';
+            if (typeof nestjs.UnobaseModule.forRoot !== 'function') process.exit(1);
             import { createClient, UnobaseError } from '@unobase/client';
-            if (typeof createBackend !== 'function' || typeof ApiError !== 'function') process.exit(1);
+            if (typeof hono.install !== 'function' || typeof express.install !== 'function' || typeof fastify.unobasePlugin !== 'function') process.exit(1);
+            if (typeof createUnobase !== 'function' || typeof createBackend !== 'function' || typeof ApiError !== 'function') process.exit(1);
             // A request's user comes from the adapter (requireUser), on its framework's request.
             for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function' || typeof adapter.requireUser !== 'function') process.exit(1);
             const client = createClient({ backendUrl: 'http://localhost:1' });

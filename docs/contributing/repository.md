@@ -16,7 +16,7 @@ framework/
   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
   │   │                          The backend's features, each a package: @unobase/auth, … (openapi/spec: the OpenAPI
   │   │                          document of the framework's endpoints)
-  │   ├── hono/ express/ fastify/
+  │   ├── hono/ express/ fastify/ nestjs/
   │   │                          The adapters: the backend in the project's framework, @unobase/hono, …
   │   ├── client/                TypeScript client (@unobase/client), browser + Node
   │   ├── cli/                   The unobase command (@unobase/cli): start, run and grow a project's unobase/ folder

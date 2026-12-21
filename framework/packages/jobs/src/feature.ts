@@ -36,7 +36,7 @@ export function jobs(options: JobsOptions = {}): Feature {
       backend.jobs = new JobWorker(backend.db, backend.config.jobs);
       for (const [kind, handler] of handlers) backend.jobs.handle(kind, (job) => handler(job, backend));
     },
-    async listening({ jobs }) {
+    async ready({ jobs }) {
       await jobs!.start();
     },
     async stop({ jobs }) {

@@ -1,5 +1,9 @@
 # @unobase/express
 
+To keep your Express server, call `const ub = await install(app, options)` before body parsers and routers. Use `req.unobase.db.run(sql => …)` for a transaction as the signed-in user and `roleMiddleware('admin')` to guard a route. Call `await ub.start(server)` after routes and before listening. The server argument is optional without realtime. Call `await ub.close()` on shutdown. For Nest modules, decorators and injectable services, use [@unobase/nestjs](https://github.com/gridatek/unobase/tree/main/framework/packages/nestjs).
+
+## Managed startup
+
 A [Unobase](https://github.com/gridatek/unobase) backend in an [Express](https://expressjs.com) 5 app: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
 
 ```ts

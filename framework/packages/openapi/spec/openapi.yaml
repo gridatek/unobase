@@ -1638,6 +1638,7 @@ components:
         - too_many_requests
         - two_factor_required
         - unauthorized
+        - unavailable
         - unknown_argument
         - unsupported_type
         - weak_password

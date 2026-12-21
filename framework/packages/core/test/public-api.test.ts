@@ -14,7 +14,7 @@ import ts from 'typescript';
 const REPO = resolve(import.meta.dirname, '../../../..');
 
 test("@unobase/core: the builder's names only", async () => {
-  assert.deepEqual(Object.keys(await import('../src/index.ts')).sort(), ['ApiError', 'ConfigError', 'createBackend']);
+  assert.deepEqual(Object.keys(await import('../src/index.ts')).sort(), ['ApiError', 'ConfigError', 'createBackend', 'createUnobase']);
 });
 
 test('@unobase/core/internal: everything the public entry has, and the plumbing', async () => {

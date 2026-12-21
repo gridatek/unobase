@@ -3,10 +3,11 @@
  * (docs/get-started/backend.md). Features: auth, rpc, storage, realtime, jobs, email, openapi, admin. Each is an npm package, @unobase/<feature>: add or remove one
  * here and in package.json. Run: npx nx dev shop-backend (unobase up, then this backend in dev mode)
  */
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
-import { createBackend } from '@unobase/core';
-import { serve, unobase } from '@unobase/hono';
+import { getRequestListener } from '@hono/node-server';
+import { install } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -17,7 +18,8 @@ import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
 import { Hono } from 'hono';
 
-const backend = await createBackend({
+const app = new Hono();
+const runtime = await install(app, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   defaults: {
@@ -28,12 +30,12 @@ const backend = await createBackend({
   features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 
-// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
-// ../openapi.yaml (docs/database/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/hono:
-//   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-const app = new Hono();
-app.use(unobase(backend));
-
-// Job handlers (docs/features/jobs.md), given to the feature above: jobs({ handlers: { kind: async (job) => { … } } }).
-
-await serve(app, backend);
+const server = createServer(getRequestListener(app.fetch));
+await runtime.start(server);
+server.listen(runtime.backend.config.port);
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    server.close();
+    void runtime.close();
+  });
+}

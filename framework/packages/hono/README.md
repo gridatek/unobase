@@ -1,5 +1,9 @@
 # @unobase/hono
 
+To keep your own Hono server, call `const ub = await install(app, options)` before routes. Use `c.var.unobase.db.run(sql => …)` for a transaction as the signed-in user and `roleMiddleware('admin')` to guard routes. Call `await ub.start(server)` after routes and before listening. The server argument is optional without realtime. Call `await ub.close()` on shutdown.
+
+## Managed startup
+
 A [Unobase](https://github.com/gridatek/unobase) backend in a [Hono](https://hono.dev) app, served on Node: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
 
 ```ts

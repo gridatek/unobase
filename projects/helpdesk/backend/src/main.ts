@@ -5,8 +5,7 @@
  */
 import { resolve } from 'node:path';
 
-import { createBackend } from '@unobase/core';
-import { serve, unobase } from '@unobase/fastify';
+import { unobasePlugin } from '@unobase/fastify';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -17,7 +16,8 @@ import { openapi } from '@unobase/openapi';
 import { admin } from '@unobase/admin';
 import Fastify from 'fastify';
 
-const backend = await createBackend({
+const app = Fastify();
+await app.register(unobasePlugin, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   defaults: {
@@ -28,12 +28,5 @@ const backend = await createBackend({
   features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
 
-// The framework's routes (/auth, /rpc…) answer through unobase(backend), first; then this backend's own, described in
-// ../openapi.yaml (docs/database/openapi.md, "Custom endpoints"). E.g., with requireUser from @unobase/fastify:
-//   app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
-const app = Fastify();
-await app.register(unobase(backend));
-
-// Job handlers (docs/features/jobs.md), given to the feature above: jobs({ handlers: { kind: async (job) => { … } } }).
-
-await serve(app, backend);
+await app.listen({ port: app.unobase.config.port, host: '0.0.0.0' });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void app.close());
