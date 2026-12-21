@@ -11,6 +11,7 @@ Write SQL functions, get a typed API, and add authentication, storage, realtime 
 ## What you get
 
 - **SQL functions as an API:** a function in your database is callable at `POST /rpc/<name>`, as the logged-in user. It needs a login unless its comment says `@public`.
+- **[Multiple environments by design](docs/get-started/configuration.md#environments)** — Share settings in `unobase.yaml` and override only what changes for local development, staging or production. Run the same migrations everywhere. Production skips all seed files.
 - **Authentication:** email and password, email verification and password reset, social login (Google, GitHub, Microsoft, Apple…), passwordless codes and passkeys, two-factor, roles; or an external login server (Keycloak, or another Unobase app).
 - **Storage:** private and public files, on local disk or any S3-compatible storage.
 - **Realtime:** events sent from SQL to the user's browser, and live channels.

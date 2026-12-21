@@ -52,3 +52,11 @@ test('the homepage, README and link previews introduce the same framework', asyn
   }
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await page.title());
 });
+
+test('the homepage links to the staging configuration example', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Configure environments' }).click();
+  await expect(page).toHaveURL(/\/docs\/get-started\/configuration#environments$/);
+  await expect(page.locator('#environments')).toBeInViewport();
+  await expect(page.getByText('npx unobase config --env staging', { exact: true })).toBeVisible();
+});
