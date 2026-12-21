@@ -146,9 +146,12 @@ app.post('/rpc/count_projects', async (c) => {
 CREATE POLICY backend_reads ON protected.projects FOR SELECT TO ${app_user} USING (true);
 ```
 
+## Authentication emails
+
+Move one email at a time to [TypeScript templates](../features/email.md#authentication-email-templates). When the worker has the template, have `protected.auth_email` return no row for that kind.
+
 ## What has no Node side yet
 
 - **Who may subscribe to a realtime channel**, and what a member shows the others: only `protected.realtime_authorize` and `protected.realtime_presence_state` ([realtime](../features/realtime.md)).
-- **The texts of the login emails:** only `protected.auth_email` ([authentication](../auth/authentication.md#email-texts)).
 
 The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` sends the same calls to the SQL function and to the route.

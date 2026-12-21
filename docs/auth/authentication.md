@@ -9,7 +9,7 @@ See also: [architecture.md](../contributing/architecture.md) · [backend.md](../
 - **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login, with the [Better Auth](better-auth.md) library inside it. No external auth service.
 - **This page: email and password**, the base every other way to log in builds on ([social-login.md](social-login.md), [passwordless.md](passwordless.md), [two-factor.md](two-factor.md)).
 - **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
-- **The framework owns the auth tables:** they are framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and changes the emails' text through a hook ([Email texts](#email-texts)).
+- **The framework owns the auth tables:** they are framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and can customize the emails ([Email texts](#email-texts)).
 
 ## Auth tables
 
@@ -184,11 +184,15 @@ Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email
 - **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
 - **Tokens:** random, single use, in `ub_auth.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
-- **The emails' text** is the framework's (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`, `ub_auth.send_email_login_email`, `ub_auth.send_passkey_added_email`, and for [two-factor](two-factor.md) `ub_auth.send_two_factor_enabled_email`, `ub_auth.send_two_factor_disabled_email` and `ub_auth.send_recovery_code_used_email`, in `framework/packages/core/sql/functions/R__2_025_auth_emails.sql`), unless the project gives its own: see [Email texts](#email-texts).
+- [Customize the built-in emails](#email-texts) with your own wording, HTML or translations.
 
 ### Email texts
 
-To change the wording, add HTML or translate, the project defines the hook `protected.auth_email(kind, link)` in its `unobase/db/functions/`. It returns one row, `(subject, body, html)`, for each kind it handles (`verification`, `password_reset`, `email_login` for [email login](passwordless.md#email-link-or-code), `passkey_added` when a [passkey](passwordless.md#passkeys) is added, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used` for [two-factor](two-factor.md); their link is `frontend.url`); `html` may be null (plain text only). For a kind with no row, or without the hook, the framework's text is sent. To put the email login's code in the text, the hook takes a third argument: `protected.auth_email(kind text, link text, code text)` (null for the other kinds).
+Pass [authentication email templates](../features/email.md#authentication-email-templates) to `email({ templates })` on your jobs worker. Each callback receives the recipient and the complete frontend link. You can customize just one message and keep the defaults for the rest.
+
+Projects that render in SQL can define `protected.auth_email(kind, link)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
+
+The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used`. To include the login code, define `protected.auth_email(kind text, link text, code text)`. The third argument is null for all other kinds.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql

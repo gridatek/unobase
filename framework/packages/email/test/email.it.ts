@@ -9,7 +9,10 @@ import { after, afterEach, before, test } from 'node:test';
 
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 
-import { type Database, startDatabase } from '@unobase/testing';
+import { auth } from '@unobase/auth';
+import { email } from '@unobase/email';
+import { jobs } from '@unobase/jobs';
+import { type Database, start, startDatabase } from '@unobase/testing';
 
 import type { UnobaseConfig } from '../../core/src/config.ts';
 import { type Db, dbFor } from '../../core/src/db.ts';
@@ -51,7 +54,10 @@ const smtp = (port: number): UnobaseConfig['email'] => ({
 });
 
 /** A worker that sends emails, like the backend's (server.ts). */
-async function startWorker(email = smtp(mailpit.getMappedPort(1025)), log?: (line: string) => unknown): Promise<JobWorker> {
+async function startWorker(
+  email = smtp(mailpit.getMappedPort(1025)),
+  log?: (line: string) => unknown,
+): Promise<JobWorker> {
   const worker = new JobWorker(db, { concurrency: 2, retentionDays: 7, pollMs: 100, scheduleMs: 100 });
   worker.handle(SEND_EMAIL, sendEmailHandler(createMailer(email, log)));
   workers.push(worker);
@@ -106,6 +112,83 @@ test('ub_email.send: text and HTML, from email.from, sent after the transaction 
   assert.deepEqual(mail!.From, { Name: 'Unobase Test', Address: 'no-reply@example.com' });
   assert.equal(mail!.Text.trim(), 'Hi there');
   assert.equal(mail!.HTML.trim(), '<p>Hi <b>there</b></p>');
+});
+
+test('auth templates render in the worker, including SQL-only notifications and the SQL hook fallback', async (t) => {
+  const server = await start({
+    env: {
+      ...database.env(),
+      'email.from': FROM,
+      'email.smtp.host': mailpit.getHost(),
+      'email.smtp.port': String(mailpit.getMappedPort(1025)),
+      'email.smtp.security': 'none',
+    },
+    features: [
+      auth(),
+      jobs(),
+      email({
+        templates: {
+          verification: async ({ to, link }) => ({
+            subject: 'Welcome',
+            text: to,
+            html: `<a href="${link}">Verify</a>`,
+          }),
+          passwordReset: ({ link }) => ({ subject: 'Reset', text: link }),
+          emailLogin: ({ link, code }) => ({ subject: 'Sign in', text: `${code} or ${link}` }),
+          passkeyAdded: ({ passkeyName }) => ({ subject: 'New passkey', text: passkeyName }),
+          twoFactorEnabled: ({ link }) => ({ subject: 'Enabled', text: link }),
+          twoFactorDisabled: ({ link }) => ({ subject: 'Disabled', text: link }),
+          recoveryCodeUsed: ({ codesLeft }) => ({ subject: 'Recovery', text: `${codesLeft} left` }),
+        },
+      }),
+    ],
+  });
+  t.after(() => server.close());
+  const post = (path: string, body: object) =>
+    fetch(`http://localhost:${server.port}/auth/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const signup = await post('signup', { email: address(), password: 'correct-horse-battery' });
+  assert.equal(signup.status, 201);
+  const { user } = (await signup.json()) as { user: { id: string; email: string } };
+  const link = 'https://example.com/account';
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+    await sql`SELECT ub_auth.send_email_login_email(${user.email}, ${link}, '001234')`;
+    await sql`SELECT ub_auth.send_passkey_added_email(${user.email}, ${link}, 'My phone')`;
+    await sql`SELECT ub_auth.send_two_factor_enabled_email(${user.email}, ${link})`;
+    await sql`SELECT ub_auth.send_two_factor_disabled_email(${user.email}, ${link})`;
+    await sql`SELECT ub_auth.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
+    await sql`SELECT ub_email.send(${user.email}, 'Export', 'Ready')`;
+  });
+  const messages = await inbox(user.email, 8);
+  assert.deepEqual(Object.fromEntries(messages.map((m) => [m.Subject, m.Text.trim()])), {
+    Welcome: user.email,
+    Reset: link,
+    'Sign in': `001234 or ${link}`,
+    'New passkey': 'My phone',
+    Enabled: link,
+    Disabled: link,
+    Recovery: '0 left',
+    Export: 'Ready',
+  });
+  const html = messages.find((m) => m.Subject === 'Welcome')!.HTML.trim();
+  const match = /^<a href="http:\/\/localhost:10100\/verify-email\?token=([^"]+)">Verify<\/a>$/.exec(html);
+  assert.ok(match);
+  assert.equal((await post('verify-email', { token: match[1] })).status, 200);
+
+  await database.owner`
+    CREATE FUNCTION protected.auth_email(kind text, link text) RETURNS TABLE(subject text, body text, html text)
+    LANGUAGE sql AS $$ SELECT 'SQL verification', link, NULL::text WHERE kind = 'verification' $$`;
+  t.after(() => database.owner.unsafe('DROP FUNCTION protected.auth_email(text, text)'));
+  const other = address();
+  await db.asSystem(async (sql) => {
+    await sql`SELECT ub_auth.send_verification_email(${user.id}, ${other}, ${link})`;
+    await sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${other}, ${link})`;
+  });
+  assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
 });
 
 test('nothing is sent when the transaction rolls back', async () => {

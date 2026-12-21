@@ -1,7 +1,6 @@
 -- Authentication in SQL (docs/auth/authentication.md): whether the current user confirmed their address, and the
--- emails the backend sends. Their text is the framework's, unless the project defines the hook
--- protected.auth_email(kind, link[, code]) (docs/auth/authentication.md, "Email texts").
--- Runs after R__2_019_email.sql: the emails call ub_email.send().
+-- emails the backend sends. A project can supply templates on the email worker or render in protected.auth_email.
+-- Runs after R__2_019_email.sql.
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
 -- and functions, e.g. "only verified users may publish". SECURITY DEFINER: request roles can't read ub_auth.users.
@@ -17,11 +16,11 @@ $$;
 
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
--- the project's text when its hook returns a row with a subject for that kind, else the given default. The hook is
+-- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
 -- protected.auth_email(kind text, link text, code text) (code: the email login's code, else null), or
 -- protected.auth_email(kind text, link text) when the project's texts need no code. It returns (subject text, body text, html text); html may be null.
 CREATE OR REPLACE FUNCTION ub_auth.send_auth_email(
-    kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL)
+    kind text, recipient text, link text, subject text, body text, code text, details jsonb)
 RETURNS bigint
 LANGUAGE plpgsql
 AS $$
@@ -40,8 +39,17 @@ BEGIN
     IF custom_subject IS NOT NULL THEN
         RETURN ub_email.send(recipient, custom_subject, custom_body, custom_html);
     END IF;
-    RETURN ub_email.send(recipient, subject, body);
+    RETURN ub_email.enqueue(recipient, subject, body, NULL,
+        jsonb_build_object('kind', kind, 'link', link, 'code', code) || details);
 END
+$$;
+
+CREATE OR REPLACE FUNCTION ub_auth.send_auth_email(
+    kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub_auth.send_auth_email(kind, recipient, link, subject, body, code, '{}'::jsonb)
 $$;
 
 -- Sent by the backend after signup, and on POST /auth/resend-verification: the link opens the frontend's
@@ -104,7 +112,8 @@ AS $$
         link,
         'A passkey was added to your account',
         format(E'Hello,\n\nA passkey ("%s") was just added to your account: it can now log in without a password.\n\n'
-               'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link))
+               'If it wasn''t you, log in, remove it and change your password:\n\n%s', passkey_name, link),
+        NULL, jsonb_build_object('passkeyName', passkey_name))
 $$;
 
 -- Sent by the backend when the user turns two-factor authentication on (docs/auth/two-factor.md).
@@ -148,7 +157,8 @@ AS $$
         'A recovery code was used',
         format(E'Hello,\n\nA recovery code was just used for your account. You have %s left; you can make new ones in '
                'your account''s settings.\n\nIf it wasn''t you, log in and change your password:\n\n%s',
-               codes_left, link))
+               codes_left, link),
+        NULL, jsonb_build_object('codesLeft', codes_left))
 $$;
 
 -- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From

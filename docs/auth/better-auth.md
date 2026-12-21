@@ -13,7 +13,7 @@ The backend's authentication runs on **[Better Auth](https://better-auth.com)**,
 **What stays Unobase's:**
 - The database: Better Auth's tables live in `ub_auth`, created by **our** framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), with UUID ids; project tables reference `ub_auth.users (id)`.
 - The request flow: the session gives the user, the backend sets `authenticated` and `app.user_id`, which the functions and the policies read ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub_auth.user_id()`, `email_verified()`, roles and `has_role()` are Unobase's.
-- Emails: Better Auth's email callbacks go through `ub_email.send` and the `protected.auth_email` hook ([authentication.md](authentication.md#email-texts)).
+- Better Auth queues emails through SQL. The worker supports [custom templates](../features/email.md#authentication-email-templates).
 - The API the client sees (see [Endpoints](#endpoints)).
 
 **Rejected:** our own implementation on libraries (much more work and security risk); Better Auth as a separate service (a sidecar: only useful for a backend not in Node); Supabase's auth server (its own schema and sessions, a Go service).
@@ -59,7 +59,7 @@ The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours a
 
 ## Emails
 
-Better Auth's callbacks (`sendVerificationEmail`, `sendResetPassword`, the OTP and magic-link plugins' senders) call SQL: `ub_auth.send_auth_email(kind, recipient, link, …)`, so the email is a `send_email` job ([email.md](../features/email.md)), and the project's `protected.auth_email` hook changes its text. The links point at the frontend's pages (`frontend.url`).
+Better Auth’s callbacks call `ub_auth.send_auth_email` to enqueue a `send_email` job. Links point to the frontend pages under `frontend.url`. [Custom templates](../features/email.md#authentication-email-templates) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
 
 ## Plugins
 

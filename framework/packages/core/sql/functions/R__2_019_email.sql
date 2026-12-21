@@ -2,8 +2,8 @@
 -- transaction as the change (nothing is sent if it rolls back), sent by the backend over SMTP, and retried if the
 -- mail server fails. The backend's own code sends the same way (the verification and password reset emails).
 
--- To an address. Returns the job's id.
-CREATE OR REPLACE FUNCTION ub_email.send(recipient text, subject text, body text, html text DEFAULT NULL)
+-- Shared validation for complete messages and auth emails with optional worker template data.
+CREATE OR REPLACE FUNCTION ub_email.enqueue(recipient text, subject text, body text, html text, auth jsonb)
 RETURNS bigint
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -20,8 +20,16 @@ BEGIN
         RAISE EXCEPTION 'An email needs a text body (html is optional)' USING ERRCODE = '22023';
     END IF;
     RETURN ub_jobs.enqueue('send_email', jsonb_strip_nulls(jsonb_build_object(
-        'to', recipient, 'subject', subject, 'text', body, 'html', html)));
+        'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth)));
 END
+$$;
+
+-- To an address. Returns the job's id.
+CREATE OR REPLACE FUNCTION ub_email.send(recipient text, subject text, body text, html text DEFAULT NULL)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub_email.enqueue(recipient, subject, body, html, NULL)
 $$;
 
 COMMENT ON FUNCTION ub_email.send(text, text, text, text) IS
