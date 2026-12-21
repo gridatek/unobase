@@ -51,7 +51,7 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 | `email.from` | The sender, e.g. `My App <no-reply@example.com>`. Required with an SMTP server | `Unobase <no-reply@localhost>` without one |
 
 - The backend logs which one it uses at startup (`Unobase: email = smtp (smtp.example.com:587, starttls)`), and warns outside `local` when emails only go to the log.
-- With Hono or Express, access the mailer through `ub.backend.email`.
+- With Hono or Express, access the mailer through `unobase.email`.
 
 ### Local: Mailpit
 

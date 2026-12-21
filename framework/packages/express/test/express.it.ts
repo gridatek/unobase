@@ -5,11 +5,11 @@ import express from 'express';
 import { frameworkTests, listenHttp, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { install } from '../src/index.ts';
+import { mountUnobase } from '../src/index.ts';
 
 frameworkTests('Express', startDatabase, async (options) => {
   const app = express();
-  const runtime = await install(app, options);
+  const runtime = await mountUnobase(app, options);
   app.use('/custom/import', express.json({ limit: 200 * 1024 }));
   app.use(express.json());
   app.get('/custom/me', (req, res) => {

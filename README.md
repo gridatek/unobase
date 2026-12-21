@@ -70,17 +70,17 @@ npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono @hono/no
 // backend/src/main.ts
 import { serve } from '@hono/node-server';
 import { auth } from '@unobase/auth';
-import { errorHandler, install } from '@unobase/hono';
+import { unobaseErrorHandler, mountUnobase } from '@unobase/hono';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const ub = await install(app, { features: [auth(), rpc()] });
-app.onError(errorHandler(ub.backend));
+const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
+app.onError(unobaseErrorHandler(unobase));
 app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
-await ub.start();
-const server = serve({ fetch: app.fetch, port: ub.backend.config.port });
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
 ```bash

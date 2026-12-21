@@ -4,17 +4,17 @@
 
 ```ts
 import { serve } from '@hono/node-server';
-import { install } from '@unobase/hono';
+import { mountUnobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { storage } from '@unobase/storage';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const ub = await install(app, {
+const unobase = await mountUnobase(app, {
   features: [auth(), storage()],
 });
-await ub.start();
-const server = serve({ fetch: app.fetch, port: ub.backend.config.port });
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
-On shutdown, call `server.close()` and `await ub.close()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [storage](https://github.com/gridatek/unobase/blob/main/docs/features/storage.md).
+On shutdown, call `server.close()` and `await unobase.close()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [storage](https://github.com/gridatek/unobase/blob/main/docs/features/storage.md).

@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { install } from '@unobase/express';
+import { mountUnobase } from '@unobase/express';
 import express from 'express';
 
 const app = express();
@@ -15,20 +15,20 @@ const app = express();
 app.get('/', (_req, res) => {
   res.redirect('/admin/');
 });
-const runtime = await install(app, {
+const unobase = await mountUnobase(app, {
   // Its settings, read by itself: admin-backend/config.yaml, which unobase backend-config --admin writes there
   // (admin-backend.config-dir), one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   features: [auth(), admin()],
 });
 
 const server = createServer(app);
-await runtime.start(server);
-server.listen(runtime.backend.config.port, () => {
-  runtime.backend.log('listening on port ' + runtime.backend.config.port);
+await unobase.start(server);
+server.listen(unobase.config.port, () => {
+  unobase.log('listening on port ' + unobase.config.port);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     server.close();
-    void runtime.close();
+    void unobase.close();
   });
 }

@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 
 import { ApiError } from '@unobase/core';
 import { getRequestListener } from '@hono/node-server';
-import { errorHandler, install } from '@unobase/hono';
+import { unobaseErrorHandler, mountUnobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -24,7 +24,7 @@ import { Hono } from 'hono';
 import type { ProjectRow } from '../../shared/types.ts';
 
 const app = new Hono();
-const runtime = await install(app, {
+const unobase = await mountUnobase(app, {
   // Its settings, read by itself (docs/get-started/backend.md): backend/config.yaml, which unobase backend-config writes
   // from unobase/unobase.yaml, one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   defaults: {
@@ -57,7 +57,7 @@ const runtime = await install(app, {
   publicRoutes: ['/rpc/hello'],
 });
 
-app.onError(errorHandler(runtime.backend));
+app.onError(unobaseErrorHandler(unobase));
 app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
 
 // An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
@@ -72,7 +72,7 @@ app.post('/rpc/hello', async (c) => {
 
 // Requires a logged-in user, and runs as that user: their own projects only.
 app.get('/custom/project-stats', async (c) => {
-  const [row] = await c.var.unobase.db.run(
+  const [row] = await c.var.unobase.db.transaction(
     (sql) => sql`SELECT count(*) AS count FROM protected.projects WHERE owner_id = ub_auth.user_id()`,
   );
   return c.json({ projectCount: Number(row!.count) });
@@ -80,7 +80,7 @@ app.get('/custom/project-stats', async (c) => {
 
 // A path parameter. Another user's project: the same 404 as a project that doesn't exist.
 app.get('/custom/projects/:id', async (c) => {
-  const [project] = await c.var.unobase.db.run(
+  const [project] = await c.var.unobase.db.transaction(
     (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`
       SELECT id, name FROM protected.projects
       WHERE id::text = ${c.req.param('id')} AND owner_id = ub_auth.user_id()`,
@@ -90,13 +90,13 @@ app.get('/custom/projects/:id', async (c) => {
 });
 
 const server = createServer(getRequestListener(app.fetch));
-await runtime.start(server);
-server.listen(runtime.backend.config.port, () => {
-  runtime.backend.log('listening on port ' + runtime.backend.config.port);
+await unobase.start(server);
+server.listen(unobase.config.port, () => {
+  unobase.log('listening on port ' + unobase.config.port);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     server.close();
-    void runtime.close();
+    void unobase.close();
   });
 }

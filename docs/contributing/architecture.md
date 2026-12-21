@@ -47,7 +47,7 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify`, `@unobase/nestjs` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 
 - **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
-- **A feature** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Feature`): its open paths, its setup, middleware, routes, start and stop. `createUnobase({ features: [auth(), rpc()] })` of `core` runs them in order. What a feature creates (`backend.jobs`, `backend.storage`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
+- **A feature** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Feature`): its open paths, its setup, middleware, routes, start and stop. `createUnobase({ features: [auth(), rpc()] })` of `core` runs them in order. What a feature creates (`backend.jobs`, `backend.storage`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `FeatureContext` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some features still has all of it: unused tables cost nothing.
 
@@ -85,7 +85,7 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 
 What stays in the database whichever language the logic is in:
 
-- **The data, and its second lock:** the backend runs SQL as the user (`db.run()`), so a query filters on `ub_auth.user_id()` in code as in SQL, and the tables' policies apply to both.
+- **The data, and its second lock:** the backend runs SQL as the user (`db.transaction()`), so a query filters on `ub_auth.user_id()` in code as in SQL, and the tables' policies apply to both.
 - **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
 
 ### Moving an RPC function to code
@@ -98,7 +98,7 @@ A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name
 2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
-- **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.run`).
+- **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.transaction`).
 - **Dev mode:** a warning when such a route and the spec differ, as for custom endpoints.
 - **In the demo:** `hello` is answered by code (`backend/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
 

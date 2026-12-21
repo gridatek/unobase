@@ -19,9 +19,9 @@ test("@unobase/core: the builder's names only", async () => {
 
 test('each HTTP adapter exposes a single integration API', () => {
   const adapters = {
-    hono: ['errorHandler', 'install', 'roleMiddleware'],
-    express: ['install', 'roleMiddleware'],
-    fastify: ['roleHook', 'unobasePlugin'],
+    hono: ['mountUnobase', 'roleGuard', 'unobaseErrorHandler'],
+    express: ['mountUnobase', 'roleGuard'],
+    fastify: ['roleGuard', 'unobasePlugin'],
     nestjs: ['CurrentUser', 'Roles', 'UNOBASE', 'UnobaseDb', 'UnobaseModule'],
   };
   for (const [name, expected] of Object.entries(adapters)) {

@@ -4,7 +4,7 @@ import { storageRoutes } from './routes.ts';
 import { createFileStore, createPublicFileStore, type FileStore } from './store.ts';
 
 declare module '@unobase/core' {
-  interface Backend {
+  interface FeatureContext {
     /** Where the files are (the storage feature): local disk or S3. */
     storage?: FileStore;
     /** Where the public files are (the storage feature). */

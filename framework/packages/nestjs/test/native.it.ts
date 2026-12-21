@@ -14,11 +14,11 @@ import express from 'express';
 import Fastify from 'fastify';
 import { Hono } from 'hono';
 
-import { type BackendOptions, type CurrentUser as User, type RequestDb } from '@unobase/core';
+import { type RequestDb, type UnobaseOptions } from '@unobase/core';
 import { auth } from '@unobase/auth';
 import * as hono from '@unobase/hono';
 import * as connect from '@unobase/express';
-import { roleHook, unobasePlugin } from '@unobase/fastify';
+import { roleGuard, unobasePlugin } from '@unobase/fastify';
 import { rpc } from '@unobase/rpc';
 import { realtime } from '@unobase/realtime';
 import { type Database, startDatabase } from '@unobase/testing';
@@ -33,7 +33,7 @@ after(async () => {
 });
 
 async function identity(db: RequestDb) {
-  const [row] = await db.run(
+  const [row] = await db.transaction(
     (sql) => sql`
     SELECT ub_auth.user_id() AS id, ub_auth.has_role('admin') AS admin,
            ub_auth.two_factor() AS verified, current_user AS caller`,
@@ -63,24 +63,24 @@ async function listen(
   };
 }
 
-async function startHono(options: BackendOptions) {
+async function startHono(options: UnobaseOptions) {
   const app = new Hono();
-  const runtime = await hono.install(app, options);
+  const runtime = await hono.mountUnobase(app, options);
   const orders = new Hono();
   orders.get('/me', async (c) => c.json(await identity(c.var.unobase.db)));
-  orders.get('/admin', hono.roleMiddleware('admin'), (c) => c.json(c.var.unobase.requireUser().id));
+  orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(c.var.unobase.requireUser().id));
   app.route('/orders', orders);
   app.post('/rpc/hello', async (c) => c.json(await c.req.json()));
   return listen(createServer(getRequestListener(app.fetch)), runtime);
 }
 
-async function startExpress(options: BackendOptions) {
+async function startExpress(options: UnobaseOptions) {
   const app = express();
-  const runtime = await connect.install(app, options);
+  const runtime = await connect.mountUnobase(app, options);
   app.use(express.json());
   const orders = express.Router();
   orders.get('/me', async (req, res) => res.json(await identity(req.unobase.db)));
-  orders.get('/admin', connect.roleMiddleware('admin'), (req, res) => res.json(req.unobase.requireUser().id));
+  orders.get('/admin', connect.roleGuard('admin'), (req, res) => res.json(req.unobase.requireUser().id));
   app.use('/orders', orders);
   app.post('/rpc/hello', (req, res) => res.json(req.body));
   app.use(((error, _req, res, _next) =>
@@ -88,13 +88,13 @@ async function startExpress(options: BackendOptions) {
   return listen(createServer(app), runtime);
 }
 
-async function startFastify(options: BackendOptions) {
+async function startFastify(options: UnobaseOptions) {
   const app = Fastify();
   await app.register(unobasePlugin, options);
   app.register(
     async (orders) => {
       orders.get('/me', (req) => identity(req.unobase.db));
-      orders.get('/admin', { preHandler: roleHook('admin') }, async (req) => req.unobase.requireUser().id);
+      orders.get('/admin', { preHandler: roleGuard('admin') }, async (req) => req.unobase.requireUser().id);
     },
     { prefix: '/orders' },
   );
@@ -122,7 +122,7 @@ class OrdersController {
   me() {
     return this.orders.me();
   }
-  admin(user: User) {
+  admin(user: CurrentUser) {
     return user.id;
   }
   echo(body: unknown) {
@@ -143,7 +143,7 @@ Controller()(OrdersController);
 class OrdersModule {}
 Module({ controllers: [OrdersController], providers: [OrdersService] })(OrdersModule);
 
-async function startNest(options: BackendOptions) {
+async function startNest(options: UnobaseOptions) {
   class AppModule {}
   Module({ imports: [UnobaseModule.forRoot(options), OrdersModule] })(AppModule);
   const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
@@ -151,7 +151,7 @@ async function startNest(options: BackendOptions) {
   return { server: app.getHttpServer() as Server, close: () => app.close() };
 }
 
-const apps: Record<string, (options: BackendOptions) => Promise<App>> = {
+const apps: Record<string, (options: UnobaseOptions) => Promise<App>> = {
   Hono: startHono,
   Express: startExpress,
   Fastify: startFastify,
@@ -235,7 +235,7 @@ test('NestJS leaves signup bodies to Unobase and injects the authenticated user 
       body: JSON.stringify({ email: randomUUID() + '@example.com', password: 'correct-horse-battery' }),
     });
     assert.equal(signup.status, 201);
-    const { token, user } = (await signup.json()) as { token: string; user: User };
+    const { token, user } = (await signup.json()) as { token: string; user: CurrentUser };
     const response = await fetch(base + '/orders/me', { headers: { Authorization: 'Bearer ' + token } });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { id: user.id, admin: false, verified: false, caller: 'authenticated' });

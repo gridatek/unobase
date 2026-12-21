@@ -6,7 +6,7 @@ Background jobs and schedules of `ub_jobs`, run in SQL or by the project's handl
 import { createUnobase } from '@unobase/core';
 import { jobs } from '@unobase/jobs';
 
-const ub = await createUnobase({
+const unobase = await createUnobase({
   features: [
     jobs({
       // The project's code handlers, by job kind; SQL handlers are protected.job_<kind>() functions.
@@ -19,9 +19,9 @@ const ub = await createUnobase({
     }),
   ],
 });
-await ub.start();
+await unobase.start();
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => void ub.close());
+  process.once(signal, () => void unobase.close());
 }
 ```
 

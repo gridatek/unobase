@@ -63,7 +63,7 @@ $$;
 
 **Code**: in the backend, for what SQL can't do (email, HTTP calls, files). A code handler wins over a SQL one of the same name.
 
-Given to the feature, by kind, in the backend's `install` (the demo's: `projects/demo/backend/src/main.ts`):
+Given to the feature, by kind, in the backend's `mountUnobase` (the demo's: `projects/demo/backend/src/main.ts`):
 
 ```ts
 features: [

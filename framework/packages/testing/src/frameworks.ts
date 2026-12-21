@@ -31,7 +31,7 @@ import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
-import type { BackendOptions } from '@unobase/core';
+import type { UnobaseOptions } from '@unobase/core';
 import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
 
@@ -78,7 +78,7 @@ paths:
 export function frameworkTests(
   framework: string,
   startDatabase: () => Promise<Database>,
-  serveApp: (options: BackendOptions) => Promise<TestServer>,
+  serveApp: (options: UnobaseOptions) => Promise<TestServer>,
 ): void {
   let db: Database;
   let server: TestServer;

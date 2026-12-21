@@ -12,7 +12,7 @@ import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import type { Feature } from '@unobase/core';
 import { email } from '@unobase/email';
-import { install } from '@unobase/hono';
+import { mountUnobase } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
@@ -24,18 +24,18 @@ const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, 
 const names = process.argv[2]?.split(',') ?? Object.keys(FEATURES);
 
 const app = new Hono();
-const runtime = await install(app, {
+const unobase = await mountUnobase(app, {
   features: names.map((name) => FEATURES[name]!()),
 });
 app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 const server = createServer(getRequestListener(app.fetch));
-await runtime.start(server);
-server.listen(runtime.backend.config.port, () => {
-  runtime.backend.log('listening on port ' + runtime.backend.config.port);
+await unobase.start(server);
+server.listen(unobase.config.port, () => {
+  unobase.log('listening on port ' + unobase.config.port);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     server.close();
-    void runtime.close();
+    void unobase.close();
   });
 }

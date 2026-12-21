@@ -1,4 +1,4 @@
-import { ApiError, type Backend, type Feature } from '@unobase/core';
+import { ApiError, type FeatureContext, type Feature } from '@unobase/core';
 import { openCors, readToken, requireUser } from '@unobase/core/internal';
 
 import { clientAddress } from './address.ts';
@@ -8,7 +8,7 @@ import { authRoutes } from './routes.ts';
 import { AuthService } from './service.ts';
 
 declare module '@unobase/core' {
-  interface Backend {
+  interface FeatureContext {
     /** Default mode's accounts and sessions (the auth feature); null in external mode. */
     auth?: AuthService | null;
     /** External mode (docs/auth/external-auth.md, the auth feature): the login server's tokens. Null in default mode. */
@@ -170,7 +170,7 @@ export function auth(): Feature {
   };
 }
 
-function authFeatureRoutes(backend: Backend): void {
+function authFeatureRoutes(backend: FeatureContext): void {
   const { app, config, external } = backend;
   const auth = backend.auth ?? null;
   if (external) {

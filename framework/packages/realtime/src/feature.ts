@@ -5,7 +5,7 @@ import { LiveHub } from './live.ts';
 import { realtimeRoutes } from './routes.ts';
 
 declare module '@unobase/core' {
-  interface Backend {
+  interface FeatureContext {
     /** Realtime events of this instance (the realtime feature). */
     realtime?: RealtimeHub;
     /** Live channels over WebSocket of this instance (the realtime feature). */

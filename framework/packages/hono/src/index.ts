@@ -1,5 +1,5 @@
 /** Native Hono integration. Install before application routes. */
-import type { BackendOptions, UnobaseRequest, Unobase } from '@unobase/core';
+import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, ErrorHandler, Hono, MiddlewareHandler } from 'hono';
@@ -7,8 +7,8 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 declare module 'hono' {
   interface ContextVariableMap {
-    /** Who is calling, set by {@link install}. */
-    unobase: UnobaseRequest;
+    /** Who is calling, set by {@link mountUnobase}. */
+    unobase: UnobaseRequestContext;
   }
 }
 
@@ -28,7 +28,7 @@ function middleware(backend: Unobase): MiddlewareHandler {
 }
 
 /** Optional for applications that want the same JSON errors as Unobase routes. */
-export function errorHandler(backend: Unobase): ErrorHandler {
+export function unobaseErrorHandler(backend: Unobase): ErrorHandler {
   return (error, c) => {
     const { status, body } = core.errorJson(error, backend.config.devMode);
     return c.json(body, status as ContentfulStatusCode);
@@ -43,12 +43,12 @@ function routesOf(app: Hono): core.RouteInfo[] {
 }
 
 /** Install before the project's routes, then await runtime.start(server) before listening. */
-export function install(app: Hono, options: BackendOptions = {}) {
-  return core.installRuntime(options, (backend) => app.use(middleware(backend)), () => routesOf(app));
+export function mountUnobase(app: Hono, options: UnobaseOptions = {}) {
+  return core.mountRuntime(options, (backend) => app.use(middleware(backend)), () => routesOf(app));
 }
 
 /** Role check for a Hono route or sub-app. */
-export function roleMiddleware(role: string): MiddlewareHandler {
+export function roleGuard(role: string): MiddlewareHandler {
   return async (c, next) => {
     try {
       c.var.unobase.requireRole(role);

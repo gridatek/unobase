@@ -1,22 +1,22 @@
 /** Native Express integration. Install before application routes. */
-import type { BackendOptions, UnobaseRequest, Unobase } from '@unobase/core';
+import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import type { Express, RequestHandler } from 'express';
 
 declare global {
   namespace Express {
     interface Request {
-      unobase: UnobaseRequest;
+      unobase: UnobaseRequestContext;
     }
   }
 }
 
 /** Install before body parsers and routers. The application owns its HTTP server. */
-export function install(app: Express, options: BackendOptions = {}) {
-  return core.installRuntime(options, (backend) => app.use(middleware(backend)), () => routesOf(app));
+export function mountUnobase(app: Express, options: UnobaseOptions = {}) {
+  return core.mountRuntime(options, (backend) => app.use(middleware(backend)), () => routesOf(app));
 }
 
-export function roleMiddleware(role: string): RequestHandler {
+export function roleGuard(role: string): RequestHandler {
   return (req, _res, next) => {
     req.unobase.requireRole(role);
     next();

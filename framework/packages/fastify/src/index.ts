@@ -1,5 +1,5 @@
 /** Native Fastify integration. Install before application routes. */
-import type { BackendOptions, UnobaseRequest, Unobase } from '@unobase/core';
+import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import type { RouteInfo } from '@unobase/core/internal';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
@@ -9,12 +9,12 @@ declare module 'fastify' {
     unobase: Unobase;
   }
   interface FastifyRequest {
-    unobase: UnobaseRequest;
+    unobase: UnobaseRequestContext;
   }
 }
 
 /** Register once at the root. Fastify owns listen, shutdown and application errors. */
-export const unobasePlugin: FastifyPluginAsync<BackendOptions> = async (app, options) => {
+export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, options) => {
   // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
   // open it. The text for no route is the one of find-my-way, the router of Fastify: if a version changes it, every
   // backend refuses to start, and the tests say so.
@@ -23,9 +23,9 @@ export const unobasePlugin: FastifyPluginAsync<BackendOptions> = async (app, opt
       `Unobase: \`await app.register(unobasePlugin, options)\` must come before the routes, with its \`await\`. Added before it:\n${app.printRoutes()}`,
     );
   }
-  const backend = await core.createUnobase(options);
+  const list: RouteInfo[] = [];
+  const backend = await core.createRuntime(options, () => list);
   try {
-    const list: RouteInfo[] = [];
     app.decorate('unobase', backend);
     app.decorateRequest('unobase');
     app.addHook('onRoute', (route) => {
@@ -45,7 +45,7 @@ export const unobasePlugin: FastifyPluginAsync<BackendOptions> = async (app, opt
       request.unobase = core.requestContext(backend.db, handled.state);
       for (const [name, value] of handled.headers) reply.header(name, value);
     });
-    app.addHook('onReady', async () => backend.start({ server: app.server, routes: () => list }));
+    app.addHook('onReady', async () => backend.start(app.server));
     // Stop streams before Fastify waits for open sockets.
     app.addHook('preClose', async () => backend.close());
     app.addHook('onClose', async () => backend.close());
@@ -57,7 +57,7 @@ export const unobasePlugin: FastifyPluginAsync<BackendOptions> = async (app, opt
 // Apply the hooks to the whole app, including sibling plugins.
 Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
 
-export function roleHook(role: string) {
+export function roleGuard(role: string) {
   return async (request: FastifyRequest) => {
     request.unobase.requireRole(role);
   };

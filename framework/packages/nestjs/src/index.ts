@@ -10,19 +10,21 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { APP_FILTER, HttpAdapterHost, REQUEST } from '@nestjs/core';
-import { ApiError, type BackendOptions, type CurrentUser as User, type RequestDb, type Unobase } from '@unobase/core';
-import { install } from '@unobase/express';
+import { ApiError, type UnobaseOptions, type CurrentUser as User, type RequestDb, type Unobase } from '@unobase/core';
+import { mountUnobase } from '@unobase/express';
 import type { Express, Request, Response } from 'express';
 
 /** Inject the application runtime in a singleton, or UnobaseDb for just the signed-in caller's transactions. */
 export const UNOBASE = Symbol('Unobase');
 export abstract class UnobaseDb implements RequestDb {
-  abstract run: RequestDb['run'];
+  abstract transaction: RequestDb['transaction'];
 }
 
-const runtime = Symbol('Unobase lifecycle');
+const lifecycle = Symbol('Unobase lifecycle');
 
-export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionContext): User =>
+/** One import for the parameter decorator and its TypeScript type. */
+export type CurrentUser = User;
+export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionContext): CurrentUser =>
   ctx.switchToHttp().getRequest<Request>().unobase.requireUser(),
 );
 
@@ -50,29 +52,27 @@ class UnobaseFilter implements ExceptionFilter<ApiError> {
 Catch(ApiError)(UnobaseFilter);
 
 export class UnobaseModule {
-  static forRoot(options: BackendOptions = {}): DynamicModule {
+  static forRoot(options: UnobaseOptions = {}): DynamicModule {
     return {
       module: UnobaseModule,
       global: true,
       providers: [
         {
-          provide: runtime,
+          provide: UNOBASE,
           inject: [HttpAdapterHost],
           async useFactory({ httpAdapter }: HttpAdapterHost) {
             if (httpAdapter?.getType() !== 'express') throw new Error('UnobaseModule requires NestJS on Express');
-            // Install during provider creation, before Nest registers its body parsers. Controllers exist at bootstrap.
-            const integration = await install(httpAdapter.getInstance<Express>(), options);
-            return {
-              backend: integration.backend,
-              onApplicationBootstrap: () => integration.start(httpAdapter.getHttpServer()),
-              onModuleDestroy: integration.close,
-            };
+            // Mount before Nest registers its body parsers. Controllers exist at bootstrap.
+            return mountUnobase(httpAdapter.getInstance<Express>(), options);
           },
         },
         {
-          provide: UNOBASE,
-          inject: [runtime],
-          useFactory: (integration: { backend: Unobase }) => integration.backend,
+          provide: lifecycle,
+          inject: [UNOBASE, HttpAdapterHost],
+          useFactory: (unobase: Unobase, { httpAdapter }: HttpAdapterHost) => ({
+            onApplicationBootstrap: () => unobase.start(httpAdapter.getHttpServer()),
+            onModuleDestroy: () => unobase.close(),
+          }),
         },
         {
           provide: UnobaseDb,

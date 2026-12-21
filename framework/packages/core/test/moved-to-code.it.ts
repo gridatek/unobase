@@ -55,7 +55,7 @@ before(async () => {
       app.post('/rpc/create_project', async (c) => {
         const { project_name } = await c.req.json();
 
-        const [row] = await c.var.unobase.db.run(
+        const [row] = await c.var.unobase.db.transaction(
           (sql) => sql`
             INSERT INTO protected.projects (owner_id, name)
             VALUES (ub_auth.user_id(), ${project_name.trim()})
@@ -66,7 +66,7 @@ before(async () => {
       // With its events, jobs and emails, in the same transaction.
       app.post('/rpc/announce', async (c) => {
         const { fail } = await c.req.json();
-        await c.var.unobase.db.run(async (sql) => {
+        await c.var.unobase.db.transaction(async (sql) => {
           await sql`SELECT ub_jobs.enqueue('from_code', ${sql.json({ id: 1 })})`;
           await sql`SELECT ub_realtime.notify_user(ub_auth.user_id(), 'from_code', ${sql.json({ id: 1 })})`;
           await sql`SELECT ub_email.send_to_user(ub_auth.user_id(), 'From code', 'Hello')`;

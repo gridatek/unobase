@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { install } from '@unobase/hono';
+import { mountUnobase } from '@unobase/hono';
 import { Hono } from 'hono';
 
 const file = process.argv[2];
@@ -31,19 +31,19 @@ if (!file) {
 const app = new Hono();
 // Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin feature.
 app.get('/', (c) => c.redirect('/admin/'));
-const runtime = await install(app, {
+const unobase = await mountUnobase(app, {
   config: file,
   features: [auth(), admin()],
 });
 
 const server = createServer(getRequestListener(app.fetch));
-await runtime.start(server);
-server.listen(runtime.backend.config.port, () => {
-  runtime.backend.log('listening on port ' + runtime.backend.config.port);
+await unobase.start(server);
+server.listen(unobase.config.port, () => {
+  unobase.log('listening on port ' + unobase.config.port);
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     server.close();
-    void runtime.close();
+    void unobase.close();
   });
 }

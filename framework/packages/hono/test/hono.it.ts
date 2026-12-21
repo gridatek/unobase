@@ -6,11 +6,11 @@ import { Hono } from 'hono';
 import { frameworkTests, listenHttp, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { errorHandler, install } from '../src/index.ts';
+import { unobaseErrorHandler, mountUnobase } from '../src/index.ts';
 
 frameworkTests('Hono', startDatabase, async (options) => {
   const app = new Hono();
-  const runtime = await install(app, options);
+  const runtime = await mountUnobase(app, options);
   app.get('/custom/me', (c) => c.json({ email: c.var.unobase.requireUser().email }));
   app.post('/custom/echo', async (c) => c.json({ email: c.var.unobase.requireUser().email, body: await c.req.json() }));
   app.post('/custom/import', async (c) => c.json({ length: (await c.req.json<{ text: string }>()).text.length }));
@@ -25,7 +25,7 @@ frameworkTests('Hono', startDatabase, async (options) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.onError(errorHandler(runtime.backend));
+  app.onError(unobaseErrorHandler(runtime));
   app.notFound(c => c.json({ error: 'not_found', message: 'Not found' }, 404));
   return listenHttp(createServer(getRequestListener(app.fetch)), runtime);
 });

@@ -5,7 +5,7 @@ import { FunctionRegistry } from './registry.ts';
 import { rpcRoutes } from './routes.ts';
 
 declare module '@unobase/core' {
-  interface Backend {
+  interface FeatureContext {
     /** The exposed SQL functions (the rpc feature). */
     functions?: FunctionRegistry;
   }

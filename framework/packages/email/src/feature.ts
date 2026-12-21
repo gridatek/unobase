@@ -4,7 +4,7 @@ import '@unobase/jobs';
 import { createMailer, type Mailer, SEND_EMAIL, sendEmailHandler } from './mailer.ts';
 
 declare module '@unobase/core' {
-  interface Backend {
+  interface FeatureContext {
     /** Sends the `send_email` jobs (the email feature). */
     email?: Mailer;
   }

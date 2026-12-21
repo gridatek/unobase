@@ -4,18 +4,18 @@ The API's OpenAPI document (`/openapi.json`, `/docs` in dev mode), built from th
 
 ```ts
 import { serve } from '@hono/node-server';
-import { install } from '@unobase/hono';
+import { mountUnobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { openapi } from '@unobase/openapi';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const ub = await install(app, {
+const unobase = await mountUnobase(app, {
   features: [auth(), rpc(), openapi()],
 });
-await ub.start();
-const server = serve({ fetch: app.fetch, port: ub.backend.config.port });
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
 Needs Node 26 or later. Documentation: [OpenAPI](https://github.com/gridatek/unobase/blob/main/docs/database/openapi.md).

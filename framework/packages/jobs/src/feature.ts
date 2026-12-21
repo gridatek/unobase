@@ -1,10 +1,10 @@
-import type { Backend, Feature } from '@unobase/core';
+import type { FeatureContext, Feature } from '@unobase/core';
 import { checkOptions } from '@unobase/core/internal';
 
 import { checkKind, type Job, JobWorker } from './worker.ts';
 
 declare module '@unobase/core' {
-  interface Backend {
+  interface FeatureContext {
     /** Background jobs run by this instance (the jobs feature). The project's handlers: `jobs({ handlers })`. */
     jobs?: JobWorker;
   }
@@ -14,7 +14,7 @@ declare module '@unobase/core' {
  * A code handler given to `jobs({ handlers })`: the job, and the backend, for another feature's part (`backend.storage`,
  * `backend.realtime`…) without a closure on the variable being declared.
  */
-export type BackendJobHandler = (job: Job, backend: Backend) => Promise<void> | void;
+export type BackendJobHandler = (job: Job, backend: FeatureContext) => Promise<void> | void;
 
 export interface JobsOptions {
   /**

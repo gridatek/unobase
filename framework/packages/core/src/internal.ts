@@ -5,8 +5,9 @@
  * promise between versions. A builder's backend uses @unobase/core (index.ts), never this.
  */
 export {
-  type Backend,
-  type BackendOptions,
+  type FeatureContext,
+  type UnobaseOptions,
+  createRuntime,
   createUnobase,
   type Handled,
   type Feature,
@@ -36,8 +37,8 @@ export {
   type TwoFactor,
   type UnobaseConfig,
 } from './config.ts';
-export { requestContext, installRuntime } from './request.ts';
-export { type RequestDb, type UnobaseRequest } from './request.ts';
+export { requestContext, mountRuntime } from './request.ts';
+export { type RequestDb, type UnobaseRequestContext } from './request.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
 export {

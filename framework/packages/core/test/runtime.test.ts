@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { TEST_SETTINGS as settings } from '@unobase/testing/settings';
 import { createUnobase } from '../src/index.ts';
+import { createRuntime } from '../src/backend.ts';
 import { requestContext } from '../src/request.ts';
 
 test('a worker can run without HTTP, with a single shutdown in reverse setup order', async () => {
@@ -41,11 +42,11 @@ test('native startup validates routes, needs a server for HTTP features and unwi
       stopped++;
     },
   };
-  const make = async () => createUnobase({ settings, publicRoutes: ['/public'], features: [feature] });
-  const routes = () => [{ method: 'GET', path: '/public' }];
-  await assert.rejects((await make()).start(), /no route/);
-  await assert.rejects((await make()).start({ routes }), /sockets needs an HTTP server/);
-  await assert.rejects((await make()).start({ routes, server: createServer() }), /attach failed/);
+  const options = { settings, publicRoutes: ['/public'], features: [feature] };
+  const make = () => createRuntime(options, () => [{ method: 'GET', path: '/public' }]);
+  await assert.rejects((await createUnobase(options)).start(), /no route/);
+  await assert.rejects((await make()).start(), /sockets needs an HTTP server/);
+  await assert.rejects((await make()).start(createServer()), /attach failed/);
   assert.equal(stopped, 3);
 });
 
@@ -77,7 +78,7 @@ test('the request database requires a user even on public routes', async () => {
   try {
     const caller = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false });
     await assert.rejects(
-      caller.db.run(async () => 'never'),
+      caller.db.transaction(async () => 'never'),
       { status: 401 },
     );
     assert.equal('asSystem' in caller.db, false);

@@ -4,17 +4,17 @@ The admin of a project: the admin frontend at `/admin/` (its build is in this pa
 
 ```ts
 import { serve } from '@hono/node-server';
-import { install } from '@unobase/hono';
+import { mountUnobase } from '@unobase/hono';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const ub = await install(app, {
+const unobase = await mountUnobase(app, {
   features: [auth(), admin()],
 });
-await ub.start();
-const server = serve({ fetch: app.fetch, port: ub.backend.config.port });
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
-On shutdown, call `server.close()` and `await ub.close()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [the admin](https://github.com/gridatek/unobase/blob/main/docs/features/admin.md).
+On shutdown, call `server.close()` and `await unobase.close()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [the admin](https://github.com/gridatek/unobase/blob/main/docs/features/admin.md).

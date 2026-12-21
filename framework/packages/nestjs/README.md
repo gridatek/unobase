@@ -6,7 +6,6 @@ Add Unobase to a NestJS application using the Express platform. Install `@unobas
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { auth } from '@unobase/auth';
-import type { CurrentUser as User } from '@unobase/core';
 import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '@unobase/nestjs';
 import { rpc } from '@unobase/rpc';
 
@@ -15,7 +14,7 @@ class OrdersService {
   constructor(private readonly db: UnobaseDb) {}
 
   list() {
-    return this.db.run(sql => sql`SELECT * FROM public.all_orders()`);
+    return this.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
   }
 }
 
@@ -30,7 +29,7 @@ class OrdersController {
   }
 
   @Get('me')
-  me(@CurrentUser() user: User) {
+  me(@CurrentUser() user: CurrentUser) {
     return { email: user.email };
   }
 }
@@ -52,8 +51,8 @@ This example uses the [shop's SQL](https://github.com/gridatek/unobase/blob/main
 
 - Register `forRoot` once. The module installs middleware before body parsing and uses Nest's startup and shutdown hooks. In tests, await `app.close()`.
 - `@Roles('admin')` includes its guard. All listed roles are required. `@CurrentUser()` requires a session.
-- Inject `UnobaseDb` into a service for the current request. Each `run` opens a transaction as the signed-in user, carrying external roles and two-factor status. Anonymous calls fail with 401.
-- For application-level work, inject the singleton with `@Inject(UNOBASE) backend: Unobase`. Import `UNOBASE` from this package and the `Unobase` type from `@unobase/core`. Keep system credentials and privileged queries out of request handlers.
+- Inject `UnobaseDb` into a service for the current request. Each `transaction()` call runs as the signed-in user, carrying external roles and two-factor status. Anonymous calls fail with 401.
+- For application-level work, inject the singleton with `@Inject(UNOBASE) unobase: Unobase`. Import `UNOBASE` from this package and the `Unobase` type from `@unobase/core`. Keep system credentials and privileged queries out of request handlers.
 - Unobase endpoints run in Express middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.
 
 See [the backend guide](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#nestjs) for configuration and a complete NestJS example.

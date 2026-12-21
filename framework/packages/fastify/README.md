@@ -1,6 +1,6 @@
 # @unobase/fastify
 
-Call `await app.register(unobasePlugin, { features: [auth(), rpc()] })` first. Use `request.unobase.db.run(sql => …)` for a transaction as the signed-in user and `roleHook('admin')` as a preHandler. Fastify starts and stops the runtime with `app.listen()` and `app.close()`. The application runtime is available as `app.unobase`.
+Call `await app.register(unobasePlugin, { features: [auth(), rpc()] })` first. Use `request.unobase.db.transaction(sql => …)` for a transaction as the signed-in user and `roleGuard('admin')` as a preHandler. Fastify starts and stops the runtime with `app.listen()` and `app.close()`. The application runtime is available as `app.unobase`.
 
 This example queries the shop project's orders.
 
@@ -8,13 +8,13 @@ This example queries the shop project's orders.
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import Fastify from 'fastify';
-import { unobasePlugin, roleHook } from '@unobase/fastify';
+import { unobasePlugin, roleGuard } from '@unobase/fastify';
 
 const app = Fastify();
 await app.register(unobasePlugin, { features: [auth(), rpc()] });
 await app.register(async orders => {
-  orders.get('/', { preHandler: roleHook('admin') }, request =>
-    request.unobase.db.run(sql => sql`SELECT * FROM public.all_orders()`),
+  orders.get('/', { preHandler: roleGuard('admin') }, request =>
+    request.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`),
   );
 }, { prefix: '/orders' });
 await app.listen({ port: app.unobase.config.port });

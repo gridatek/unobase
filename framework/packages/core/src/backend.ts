@@ -19,7 +19,7 @@ import { hasBearer, readToken } from './tokens.ts';
  * Shared state for features. Each package adds optional fields such as `jobs`, `storage` and `functions`.
  * A field is present when the corresponding feature is installed.
  */
-export interface Backend {
+export interface FeatureContext {
   config: UnobaseConfig;
   db: Db;
   /**
@@ -53,28 +53,28 @@ export interface Feature {
   /** Paths where a refused Bearer token makes the request anonymous instead of a 401 (e.g. logging in again). */
   allowsRefusedToken?(path: string): boolean;
   /** Creates the feature's parts and puts them on `backend`, before any route. May refuse to start (throw). */
-  setup?(backend: Backend): void | Promise<void>;
+  setup?(backend: FeatureContext): void | Promise<void>;
   /** Middleware before CORS. */
-  first?(backend: Backend): void;
+  first?(backend: FeatureContext): void;
   /** Middleware after CORS, before the session is read. */
-  before?(backend: Backend): void;
+  before?(backend: FeatureContext): void;
   /** Middleware after the session and the access rule: `c.user` is known. */
-  guard?(backend: Backend): void;
+  guard?(backend: FeatureContext): void;
   /** The feature's routes. */
-  routes?(backend: Backend): void;
+  routes?(backend: FeatureContext): void;
   /** Middleware after every route of the framework and the access rule: what is left is for the project's routes. */
-  last?(backend: Backend): void;
+  last?(backend: FeatureContext): void;
   /**
    * Once the project's routes are known, before listening: starting listeners, reading keys. May refuse to start
    * (throw).
    */
-  start?(backend: Backend): void | Promise<void>;
+  start?(backend: FeatureContext): void | Promise<void>;
   /** Background work that also runs without an HTTP server. */
-  ready?(backend: Backend): void | Promise<void>;
+  ready?(backend: FeatureContext): void | Promise<void>;
   /** Attach to the application's HTTP server before it listens. */
-  listening?(backend: Backend, server: HttpServer): void | Promise<void>;
+  listening?(backend: FeatureContext, server: HttpServer): void | Promise<void>;
   /** Stops what the feature started. */
-  stop?(backend: Backend): void | Promise<void>;
+  stop?(backend: FeatureContext): void | Promise<void>;
 }
 
 /** Sessions that end (logout, or the login server's notice), for whoever keeps connections open for them. */
@@ -104,7 +104,7 @@ export class SessionEvents {
 /** No auth feature: no session for any token. */
 export const NO_SESSIONS: Sessions = { session: async () => null };
 
-export interface BackendOptions {
+export interface UnobaseOptions {
   /**
    * The backend's config.yaml (docs/get-started/backend.md), which `unobase backend-config` writes from the project's
    * unobase.yaml: one environment's settings, `${…}` taken from the environment variables. Never unobase.yaml itself.
@@ -131,7 +131,7 @@ export interface BackendOptions {
   publicRoutes?: readonly string[];
 }
 
-const OPTIONS: Record<keyof BackendOptions, true> = {
+const OPTIONS: Record<keyof UnobaseOptions, true> = {
   config: true,
   settings: true,
   env: true,
@@ -160,20 +160,25 @@ export interface RequestInfo {
 }
 
 /** A configured runtime. HTTP adapters supply routes and the server when starting it. */
-export interface Unobase extends Backend {
+export interface Unobase extends FeatureContext {
   /**
    * Runs the framework's middleware and routes: CORS, who is calling, the access rule, the features' routes. Errors are
    * answered here. Null response: the request is the project's.
    */
   handle(request: Request, info?: RequestInfo): Promise<Handled>;
   /** Validate routes and start features without listening or taking ownership of the application's server. */
-  start(options?: { server?: HttpServer; routes?: () => RouteInfo[] }): Promise<void>;
+  start(server?: HttpServer): Promise<void>;
   /** Stops features and closes the pool once. An application-owned server stays open. */
   close(): Promise<void>;
 }
 
 /** Configure features for a worker or framework adapter. No server or process signal handlers are installed. */
-export async function createUnobase(options: BackendOptions = {}): Promise<Unobase> {
+export function createUnobase(options: UnobaseOptions = {}): Promise<Unobase> {
+  return createRuntime(options, () => []);
+}
+
+/** Adapters supply a lazy route list so startup sees every application route. */
+export async function createRuntime(options: UnobaseOptions, projectRoutes: () => RouteInfo[]): Promise<Unobase> {
   checkOptions('createUnobase', options, OPTIONS);
   const features = options.features ?? [];
   checkFeatures(features);
@@ -225,12 +230,11 @@ export async function createUnobase(options: BackendOptions = {}): Promise<Unoba
     log(`warning: ${warning}`);
   }
 
-  let projectRoutes: () => RouteInfo[] = () => [];
-  const backend: Backend = {
+  const backend: FeatureContext = {
     config,
     db,
     app: new Router(),
-    projectRoutes: () => projectRoutes(),
+    projectRoutes,
     sessions: NO_SESSIONS,
     sessionEvents: new SessionEvents(),
     log,
@@ -277,10 +281,9 @@ export async function createUnobase(options: BackendOptions = {}): Promise<Unoba
     return response ? { response } : { response: null, state: c.state, headers: c.headers };
   };
 
-  const start: Unobase['start'] = async ({ server, routes = () => [] } = {}) => {
+  const start: Unobase['start'] = async (server) => {
     if (closing) throw new Error('Unobase: the backend is closed');
     if (starting) throw new Error('Unobase: the runtime is already started');
-    projectRoutes = routes;
     starting = (async () => {
       checkPublicRoutesExist(publicRoutes, projectRoutes());
       if (backend.sessions !== NO_SESSIONS) checkPublicRoutesOpen(publicRoutes, projectRoutes());
@@ -325,7 +328,7 @@ function checkFeatures(features: readonly Feature[]): void {
 const isHealthPath = (path: string) => path === '/actuator/health' || path.startsWith('/actuator/health/');
 
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
-function buildApp(backend: Backend, features: readonly Feature[], publicRoutes: readonly string[]): void {
+function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[]): void {
   const { app, config, db } = backend;
 
   for (const feature of features) feature.first?.(backend);
