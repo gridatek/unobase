@@ -348,17 +348,24 @@ await app.listen({ port: app.unobase.config.port });
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
-- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
+- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 
 ### NestJS
 
-**NestJS on Express** uses `@unobase/nestjs`. Import `UnobaseModule.forRoot` once in the root module. Nest manages startup and shutdown, and injects `UnobaseDb` into services. The module registers the Express middleware before Nest parses bodies.
+**NestJS** can run Unobase directly on Node’s HTTP server. The example uses [Nest’s Node adapter](https://docs.nestjs.com/techniques/performance#node-adapter). Install the adapter for your chosen platform along with the module and the features you use.
+
+```bash
+npm install @unobase/nestjs @unobase/core @unobase/auth @unobase/rpc @nestjs/common @nestjs/core @nestjs/platform-node reflect-metadata rxjs
+```
+
+Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and services can inject `UnobaseDb` for transactions as the current user.
 
 ```ts
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '@unobase/nestjs';
@@ -396,7 +403,7 @@ class OrdersController {
 class AppModule {}
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, new NodeAdapter());
   app.enableShutdownHooks();
   await app.listen(3000);
 }
@@ -405,7 +412,19 @@ void bootstrap();
 
 `@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
 
-Use the NestJS TypeScript compiler settings for decorators and emitted metadata. Install `@unobase/nestjs` with `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata` and `rxjs`.
+Use the NestJS TypeScript compiler settings for decorators and emitted metadata.
+
+#### Choosing a NestJS HTTP adapter
+
+Use the same module, controllers and providers on all three platforms. Choose the HTTP adapter when bootstrapping Nest.
+
+| HTTP server | Install | Bootstrap |
+| --- | --- | --- |
+| Native Node HTTP | `@nestjs/platform-node` | `NestFactory.create(AppModule, new NodeAdapter())` |
+| Express | `@nestjs/platform-express` | `NestFactory.create(AppModule)` |
+| Fastify | `@nestjs/platform-fastify` | `NestFactory.create(AppModule, new FastifyAdapter())` |
+
+Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 defaults to Express when the adapter argument is omitted. Pass `new NodeAdapter()` explicitly to run without Express or Fastify. Match the platform package version to your NestJS version.
 
 ## Versions
 

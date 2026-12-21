@@ -10,6 +10,8 @@ import { after, before, test } from 'node:test';
 import { getRequestListener } from '@hono/node-server';
 import { Body, Controller, Get, Inject, Module, Post } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter } from '@nestjs/platform-fastify';
+import { NodeAdapter } from '@nestjs/platform-node';
 import express from 'express';
 import Fastify from 'fastify';
 import { Hono } from 'hono';
@@ -143,10 +145,13 @@ Controller()(OrdersController);
 class OrdersModule {}
 Module({ controllers: [OrdersController], providers: [OrdersService] })(OrdersModule);
 
-async function startNest(options: UnobaseOptions) {
+async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node') {
   class AppModule {}
   Module({ imports: [UnobaseModule.forRoot(options), OrdersModule] })(AppModule);
-  const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+  const settings = { logger: false, abortOnError: false } as const;
+  const app = platform === 'express'
+    ? await NestFactory.create(AppModule, settings)
+    : await NestFactory.create(AppModule, platform === 'node' ? new NodeAdapter() : new FastifyAdapter(), settings);
   await app.listen(0, '127.0.0.1');
   return { server: app.getHttpServer() as Server, close: () => app.close() };
 }
@@ -155,7 +160,9 @@ const apps: Record<string, (options: UnobaseOptions) => Promise<App>> = {
   Hono: startHono,
   Express: startExpress,
   Fastify: startFastify,
-  NestJS: startNest,
+  'NestJS on Node': startNest,
+  'NestJS on Express': (options) => startNest(options, 'express'),
+  'NestJS on Fastify': (options) => startNest(options, 'fastify'),
 };
 for (const [name, start] of Object.entries(apps)) {
   test(name + ': native startup, request identity, roles, RPC replacement and shutdown', async () => {

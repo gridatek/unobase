@@ -11,10 +11,12 @@ Upgrade the `@unobase/*` packages together. Each framework now owns its server, 
 | Hono | `await mountUnobase(app, options)` from `@unobase/hono` | Register routes, call `await unobase.start()`, then listen with Hono's Node server. Close the server and call `await unobase.close()`. |
 | Express | `await mountUnobase(app, options)` from `@unobase/express` | Install before body parsers and routers. Call `await unobase.start()` before listening. Close the server and call `await unobase.close()`. |
 | Fastify | `await app.register(unobasePlugin, options)` from `@unobase/fastify` | Register before routes. Fastify runs the lifecycle through `app.listen()` and `app.close()`. |
-| NestJS on Express | `UnobaseModule.forRoot(options)` from `@unobase/nestjs` | Import once in the root module. Nest manages startup and shutdown. Enable shutdown hooks for process signals. |
+| NestJS on Node HTTP, Express or Fastify | `UnobaseModule.forRoot(options)` from `@unobase/nestjs` | Import once in the root module. Nest manages startup and shutdown. Enable shutdown hooks for process signals. |
 | Standalone worker or script | `await createUnobase(options)` from `@unobase/core` | Call `await unobase.start()` and `await unobase.close()`. |
 
 Use `UnobaseOptions` for configuration and `Unobase` for the running instance. Feature hooks receive a `FeatureContext`. Hono and Express return the instance directly, so use `unobase.config.port` to access the configured port.
+
+For NestJS on native Node HTTP, install `@nestjs/platform-node` and pass `new NodeAdapter()` to `NestFactory.create()`. The module has no Express or Fastify dependency. See the [NestJS example](docs/get-started/backend.md#nestjs).
 
 Remove calls to `createBackend()`, `unobase(backend)` and the Unobase adapters' `serve()`. The `handleSignals` option and the `RunningBackend`, `ServeOptions` and `NestExpressApp` types have been removed. Hono's own `serve` comes from `@hono/node-server`. For realtime in Hono or Express, create the HTTP server first and pass it to `await unobase.start(server)` before listening.
 

@@ -55,7 +55,7 @@ The application owns the server, and the adapter supplies the final routes and H
 
 **An adapter per framework.** The builder's backend is an app of their framework, with the features they choose ([backend.md](../get-started/backend.md#your-backend)):
 
-- **Hono, Express, Fastify or NestJS** (the NestJS module runs on Express). The features don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](../get-started/backend.md#frameworks)). Another framework is another adapter, about 100 lines.
+- **Hono, Express, Fastify or NestJS** (the NestJS module supports native Node HTTP, Express and Fastify). The features don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](../get-started/backend.md#frameworks)). Another framework is another adapter, about 100 lines.
 - **No generator:** the builder writes the few lines of their backend in their stack ([backend.md](../get-started/backend.md#your-backend)); a new version of the packages brings the fixes.
 
 **Publishing:** every package is released with the others, one version ([cli.md](../get-started/cli.md#publishing)).
@@ -184,4 +184,4 @@ projects/
 ## Later
 
 - **Admin accounts apart from the app's users** ([admin.md](../features/admin.md#next-steps)), if the `admin` role proves too little.
-- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express, Fastify and NestJS on Express.
+- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express, Fastify and NestJS.

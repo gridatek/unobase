@@ -53,7 +53,7 @@ npm run dev
 
 ### What works today
 
-Use `mountUnobase(app, options)` in Hono and Express, `unobasePlugin` in Fastify, and `UnobaseModule.forRoot(options)` in [NestJS on Express](docs/get-started/backend.md#nestjs). Each [framework integration](docs/get-started/backend.md#frameworks) supplies the caller's identity and a request database. Its `transaction()` method applies session roles and two-factor status automatically.
+Use `mountUnobase(app, options)` in Hono and Express, `unobasePlugin` in Fastify, and `UnobaseModule.forRoot(options)` in [NestJS](docs/get-started/backend.md#nestjs). Each [framework integration](docs/get-started/backend.md#frameworks) supplies the caller's identity and a request database. Its `transaction()` method applies session roles and two-factor status automatically.
 
 ### Framework integrations
 
@@ -62,7 +62,7 @@ Use `mountUnobase(app, options)` in Hono and Express, `unobasePlugin` in Fastify
 | [Hono](framework/packages/hono/src/index.ts) | Mount a sub-app with `app.route('/orders', orders)` | A typed `c.var.unobase` with role checks and database access for the current request |
 | [Express](framework/packages/express/src/index.ts) | Mount an `express.Router()` and compose middleware | A typed `req.unobase` and reusable role middleware for routes or routers |
 | [Fastify](framework/packages/fastify/src/index.ts) | Register an orders plugin with a route prefix and JSON schemas | A request decorator for `request.unobase` and a role check usable in `preHandler` |
-| [NestJS](framework/packages/nestjs/test/nestjs.it.ts) | Import `OrdersModule` with a controller and injectable service | An optional `@unobase/nestjs` package with `UnobaseModule.forRoot()`, `@CurrentUser()`, `@Roles()`, a guard and an injectable database provider |
+| [NestJS](framework/packages/nestjs/test/nestjs.it.ts) | Import `OrdersModule` with a controller and injectable service | One `@unobase/nestjs` package for native Node HTTP, Express and Fastify with `UnobaseModule.forRoot()`, `@CurrentUser()`, `@Roles()`, a guard and an injectable database provider |
 
 ### Example — an admin lists orders
 

@@ -1,10 +1,19 @@
 # @unobase/nestjs
 
-Add Unobase to a NestJS application using the Express platform. Install `@unobase/nestjs` and the feature packages you use, then generate the backend's `config.yaml` with `npx unobase backend-config` in your Unobase folder.
+NestJS can run Unobase directly on Node’s HTTP server. The example uses [Nest’s Node adapter](https://docs.nestjs.com/techniques/performance#node-adapter). Install the adapter for your chosen platform along with the module and the features you use.
+
+```bash
+npm install @unobase/nestjs @unobase/core @unobase/auth @unobase/rpc @nestjs/common @nestjs/core @nestjs/platform-node reflect-metadata rxjs
+```
+
+Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and services can inject `UnobaseDb` for transactions as the current user.
+
+Generate the backend’s `config.yaml` with `npx unobase backend-config` in your Unobase folder.
 
 ```ts
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { auth } from '@unobase/auth';
 import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '@unobase/nestjs';
 import { rpc } from '@unobase/rpc';
@@ -42,7 +51,7 @@ class OrdersModule {}
 })
 class AppModule {}
 
-const app = await NestFactory.create(AppModule);
+const app = await NestFactory.create(AppModule, new NodeAdapter());
 app.enableShutdownHooks();
 await app.listen(3000);
 ```
@@ -53,6 +62,18 @@ This example uses the [shop's SQL](https://github.com/gridatek/unobase/blob/main
 - `@Roles('admin')` includes its guard. All listed roles are required. `@CurrentUser()` requires a session.
 - Inject `UnobaseDb` into a service for the current request. Each `transaction()` call runs as the signed-in user, carrying external roles and two-factor status. Anonymous calls fail with 401.
 - For application-level work, inject the singleton with `@Inject(UNOBASE) unobase: Unobase`. Import `UNOBASE` from this package and the `Unobase` type from `@unobase/core`. Keep system credentials and privileged queries out of request handlers.
-- Unobase endpoints run in Express middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.
+- Unobase endpoints run in middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.
+
+## Choosing a NestJS HTTP adapter
+
+Use the same module, controllers and providers on all three platforms. Choose the HTTP adapter when bootstrapping Nest.
+
+| HTTP server | Install | Bootstrap |
+| --- | --- | --- |
+| Native Node HTTP | `@nestjs/platform-node` | `NestFactory.create(AppModule, new NodeAdapter())` |
+| Express | `@nestjs/platform-express` | `NestFactory.create(AppModule)` |
+| Fastify | `@nestjs/platform-fastify` | `NestFactory.create(AppModule, new FastifyAdapter())` |
+
+Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 defaults to Express when the adapter argument is omitted. Pass `new NodeAdapter()` explicitly to run without Express or Fastify. Match the platform package version to your NestJS version.
 
 See [the backend guide](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#nestjs) for configuration and a complete NestJS example.

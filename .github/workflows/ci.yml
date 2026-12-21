@@ -563,6 +563,39 @@ jobs:
               --//registry.local:4873/:_authToken=local
           done
 
+      - name: NestJS on native Node HTTP without Express or Fastify
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mkdir nest-node && cd nest-node
+          npm init -y > /dev/null
+          npm pkg set type=module
+          npm install --no-audit --no-fund @unobase/nestjs @nestjs/common@12.6.3 @nestjs/core@12.6.3 @nestjs/platform-node@12.6.3
+          cp "$GITHUB_WORKSPACE/framework/packages/testing/src/settings.ts" .
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { Module } from '@nestjs/common';
+          import { NestFactory } from '@nestjs/core';
+          import { NodeAdapter } from '@nestjs/platform-node';
+          import { UnobaseModule } from '@unobase/nestjs';
+          import { TEST_SETTINGS } from './settings.ts';
+
+          for (const name of ['express', 'fastify', '@nestjs/platform-express', '@nestjs/platform-fastify']) {
+            assert.throws(() => import.meta.resolve(name), { code: 'ERR_MODULE_NOT_FOUND' });
+          }
+          const feature = { name: 'example', routes({ app }) { app.get('/hello', c => c.json({ hello: 'Node' })); } };
+          class AppModule {}
+          Module({ imports: [UnobaseModule.forRoot({ settings: TEST_SETTINGS, features: [feature] })] })(AppModule);
+          const app = await NestFactory.create(AppModule, new NodeAdapter(), { logger: false, abortOnError: false });
+          try {
+            await app.listen(0, '127.0.0.1');
+            const response = await fetch((await app.getUrl()) + '/hello');
+            assert.deepEqual(await response.json(), { hello: 'Node' });
+          } finally {
+            await app.close();
+          }
+          JS
+
       - name: A builder's repository outside this one, its packages from the registry, then unobase init
         working-directory: ${{ runner.temp }}
         run: |

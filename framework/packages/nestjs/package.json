@@ -2,7 +2,7 @@
   "name": "@unobase/nestjs",
   "version": "0.12.0",
   "private": true,
-  "description": "Unobase for NestJS on Express. A dynamic module, access decorators and a request-scoped database.",
+  "description": "Unobase for NestJS on native Node HTTP, Express or Fastify. A dynamic module, access decorators and a request-scoped database.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -13,14 +13,11 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@unobase/core": "*",
-    "@unobase/express": "*"
+    "@unobase/core": "*"
   },
   "peerDependencies": {
     "@nestjs/common": ">=12.6.3",
     "@nestjs/core": ">=12.6.3",
-    "@nestjs/platform-express": ">=12.6.3",
-    "express": ">=5.3.0",
     "reflect-metadata": ">=0.2.2",
     "rxjs": ">=7.8.2"
   }

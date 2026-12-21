@@ -1,5 +1,5 @@
 /** Native Express integration. Install before application routes. */
-import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
+import type { UnobaseOptions, UnobaseRequestContext } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import type { Express, RequestHandler } from 'express';
 
@@ -13,35 +13,13 @@ declare global {
 
 /** Install before body parsers and routers. The application owns its HTTP server. */
 export function mountUnobase(app: Express, options: UnobaseOptions = {}) {
-  return core.mountRuntime(options, (backend) => app.use(middleware(backend)), () => routesOf(app));
+  return core.mountRuntime(options, (backend) => app.use(core.nodeMiddleware(backend)), () => routesOf(app));
 }
 
 export function roleGuard(role: string): RequestHandler {
   return (req, _res, next) => {
     req.unobase.requireRole(role);
     next();
-  };
-}
-
-/**
- * The middleware, first in the app (before body parsers such as `express.json()`: the framework's routes read their
- * own bodies). The framework's routes (`/auth`, `/rpc`, `/storage`…) answer here; for the project's routes it puts who
- * is calling on the request (`req.unobase.requireUser()`) and the CORS headers on the response.
- */
-function middleware(backend: Unobase): RequestHandler {
-  return (req, res, next) => {
-    backend
-      .handle(core.toRequest(req, res), { remoteAddress: req.socket.remoteAddress, sent: req.originalUrl })
-      .then(async (handled) => {
-        if (handled.response) {
-          await core.sendResponse(res, handled.response, req.method);
-          return;
-        }
-        req.unobase = core.requestContext(backend.db, handled.state);
-        for (const [name, value] of handled.headers) res.append(name, value);
-        next();
-      })
-      .catch(next);
   };
 }
 

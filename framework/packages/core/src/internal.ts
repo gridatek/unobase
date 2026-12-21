@@ -37,7 +37,7 @@ export {
   type TwoFactor,
   type UnobaseConfig,
 } from './config.ts';
-export { requestContext, mountRuntime } from './request.ts';
+export { requestContext, mountRuntime, nodeMiddleware } from './request.ts';
 export { type RequestDb, type UnobaseRequestContext } from './request.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
