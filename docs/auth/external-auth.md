@@ -62,12 +62,12 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 ## Roles
 
-Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub_auth.has_role('admin')` and `ub_auth.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `requireRole(c, 'admin')` checks them.
+Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub_auth.has_role('admin')` and `ub_auth.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `c.var.unobase.requireRole('admin')` checks them.
 
 - `ub_auth.user_roles` is not used; `ub_auth.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
 - From a Unobase login server: the roles given in this app (`grant_role(id, 'admin', '<client id>')` there), never the login server's own ([login-server.md](login-server.md#roles-per-app)).
-- **Project routes** pass the request's roles to SQL with `sqlOptions(c)`: `db.asUser(user.id, work, sqlOptions(c))`, as `/rpc` does.
+- **Project routes** pass the request's roles to SQL with `c.var.unobase.db.run(work)`, as `/rpc` does.
 - **Jobs** run as their user without a token: no roles there.
 - `ub_auth.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
 

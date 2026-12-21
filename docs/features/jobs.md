@@ -63,7 +63,7 @@ $$;
 
 **Code**: in the backend, for what SQL can't do (email, HTTP calls, files). A code handler wins over a SQL one of the same name.
 
-Given to the feature, by kind, in the backend's `createBackend` (the demo's: `projects/demo/backend/src/main.ts`):
+Given to the feature, by kind, in the backend's `install` (the demo's: `projects/demo/backend/src/main.ts`):
 
 ```ts
 features: [
@@ -83,7 +83,7 @@ features: [
 
 - `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anon` or `system`), `attempt` (from 1), `maxAttempts`.
 - `job.db(work)` runs SQL as the job's identity, in a transaction.
-- `backend`, the handler's second argument: what the features made (`backend.store`, `backend.realtime`…), for a handler that needs another feature's part: `async (job, backend) => { … }`.
+- `backend`, the handler's second argument: what the features made (`backend.storage`, `backend.realtime`…), for a handler that needs another feature's part: `async (job, backend) => { … }`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.
 - Throw to fail the attempt.
 

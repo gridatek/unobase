@@ -14,7 +14,7 @@ import express from 'express';
 import Fastify from 'fastify';
 import { Hono } from 'hono';
 
-import { type BackendOptions, type CurrentUser as User, type RequestDb, createUnobase } from '@unobase/core';
+import { type BackendOptions, type CurrentUser as User, type RequestDb } from '@unobase/core';
 import { auth } from '@unobase/auth';
 import * as hono from '@unobase/hono';
 import * as connect from '@unobase/express';
@@ -76,7 +76,7 @@ async function startHono(options: BackendOptions) {
 
 async function startExpress(options: BackendOptions) {
   const app = express();
-  const runtime = await connect.install(app, await createUnobase(options));
+  const runtime = await connect.install(app, options);
   app.use(express.json());
   const orders = express.Router();
   orders.get('/me', async (req, res) => res.json(await identity(req.unobase.db)));

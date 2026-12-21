@@ -96,7 +96,7 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/dist-packages/unobase-*.tgz
           node --input-type=module -e "
-            import { ApiError, createBackend, createUnobase } from '@unobase/core';
+            import { ApiError, createUnobase } from '@unobase/core';
             import * as hono from '@unobase/hono';
             import * as express from '@unobase/express';
             import * as fastify from '@unobase/fastify';
@@ -104,9 +104,8 @@ jobs:
             if (typeof nestjs.UnobaseModule.forRoot !== 'function') process.exit(1);
             import { createClient, UnobaseError } from '@unobase/client';
             if (typeof hono.install !== 'function' || typeof express.install !== 'function' || typeof fastify.unobasePlugin !== 'function') process.exit(1);
-            if (typeof createUnobase !== 'function' || typeof createBackend !== 'function' || typeof ApiError !== 'function') process.exit(1);
-            // A request's user comes from the adapter (requireUser), on its framework's request.
-            for (const adapter of [hono, express, fastify]) if (typeof adapter.unobase !== 'function' || typeof adapter.requireUser !== 'function') process.exit(1);
+            if (typeof createUnobase !== 'function' || typeof ApiError !== 'function') process.exit(1);
+            for (const adapter of [hono, express, fastify]) if ('serve' in adapter || 'unobase' in adapter || 'requireUser' in adapter) process.exit(1);
             const client = createClient({ backendUrl: 'http://localhost:1' });
             if (client.mode !== 'token' || client.backendUrl !== 'http://localhost:1' || typeof client.rpc !== 'function' || typeof UnobaseError !== 'function') process.exit(1);
             console.log('import ok');

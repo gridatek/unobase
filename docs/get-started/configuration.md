@@ -48,7 +48,7 @@ Docker Compose names containers, networks and volumes after the project: the `un
 
 Like Spring Boot's `application.yaml` and `application-<profile>.yaml`: **committed files, the only ones to edit**, in the project's Unobase folder (`unobase/` by default). **The code has no values of its own: it only reads them.** Every value the backend runs with is written in these files. Two things are kept apart:
 
-- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createBackend({ settings: { 'backend.port': '0' } })`, tests).
+- **The configuration**: lowercase keys, grouped by topic (`db.host`, `storage.s3.bucket`, `auth.passkeys.enabled`), written in the files. Everywhere else, a setting is the same key: in messages, and in code (`createUnobase({ settings: { 'backend.port': '0' } })`, tests).
 - **Environment variables**: UPPERCASE, given at run time only, for what the file can't hold: a secret or what the platform gives, as a `${NAME}` in the file (the names are yours); and the framework's two, `UB_ENV` and `UB_DEV_MODE` ([Variables of the machine](#variables-of-the-machine)).
 
 **`unobase.yaml` is the app as it runs:** the project, then every setting. Each environment runs with them; what a deployment provides (its database's address, its secrets) is a `${NAME}`. **`unobase-local.yaml`** has what differs on this machine, on top: its ports, its services' made-up accounts, Mailpit, RustFS. That is what `unobase init` writes.
@@ -164,7 +164,7 @@ For a [custom environment](#dev-mode-and-environment) like `qa`, create its requ
 
 ### Who reads it
 
-**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept ([backend.md](backend.md#its-settings-configyaml)). `createBackend` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
+**The CLI reads the file; the backend reads its own**, `config.yaml`, which `unobase backend-config` writes from it: one environment's settings (`--env`, `local` by default), `${…}` kept ([backend.md](backend.md#its-settings-configyaml)). `install` in its `src/main.ts` reads that file, one folder above (`backend/config.yaml`; `config` names another); at startup it takes `UB_ENV`, `UB_DEV_MODE` and the `${…}`. A required setting that is missing stops it, naming the key. Pointed at `unobase.yaml`, it stops and says to run `unobase backend-config`.
 
 | Where | How it gets the settings |
 |---|---|

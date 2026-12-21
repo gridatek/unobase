@@ -24,7 +24,7 @@ test('a worker can run without HTTP, with a single shutdown in reverse setup ord
     })),
   });
   await ub.start();
-  await assert.rejects(ub.start(), /already served/);
+  await assert.rejects(ub.start(), /already started/);
   await Promise.all([ub.close(), ub.close()]);
   assert.deepEqual(calls, ['first start', 'second start', 'first ready', 'second ready', 'second stop', 'first stop']);
   await assert.rejects(ub.start(), /closed/);

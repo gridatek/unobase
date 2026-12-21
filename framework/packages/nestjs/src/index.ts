@@ -50,7 +50,7 @@ class UnobaseFilter implements ExceptionFilter<ApiError> {
 Catch(ApiError)(UnobaseFilter);
 
 export class UnobaseModule {
-  static forRoot(options: BackendOptions | Unobase = {}): DynamicModule {
+  static forRoot(options: BackendOptions = {}): DynamicModule {
     return {
       module: UnobaseModule,
       global: true,

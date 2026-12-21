@@ -309,7 +309,6 @@ test("the builder's handlers go to the feature: jobs({ handlers }), no backend.j
   const server = await start({
     env: { ...database.env(), 'backend.port': '0', 'jobs.concurrency': '1' },
     features: [jobs({ handlers: { feature_handler: (j) => void got.push(j) } })],
-    handleSignals: false,
   });
   try {
     const id = await enqueue('feature_handler', { n: 1 });
@@ -343,7 +342,6 @@ test("a handler gets the backend too, as jobs({ handlers }) gives it: another fe
         },
       }),
     ],
-    handleSignals: false,
   });
   try {
     await enqueue('with_backend');

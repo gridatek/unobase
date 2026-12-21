@@ -11,7 +11,7 @@ declare module '@unobase/core' {
 }
 
 /**
- * A code handler given to `jobs({ handlers })`: the job, and the backend, for another feature's part (`backend.store`,
+ * A code handler given to `jobs({ handlers })`: the job, and the backend, for another feature's part (`backend.storage`,
  * `backend.realtime`…) without a closure on the variable being declared.
  */
 export type BackendJobHandler = (job: Job, backend: Backend) => Promise<void> | void;

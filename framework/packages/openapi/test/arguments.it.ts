@@ -78,7 +78,6 @@ before(async () => {
   writeFileSync(join(folder, 'openapi.yaml'), SPEC);
   server = await start({
     env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
-    handleSignals: false,
     configure: (app) => {
       app.use('/custom/*', async (_c, next) => {
         ran++;
@@ -213,7 +212,6 @@ test('a route not described, whose calls another description would check, stops 
     console.log = (line: string) => void lines.push(line);
     const other = await start({
       env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
-      handleSignals: false,
       configure: (app) => {
         for (const path of paths) app.get(path, (c) => c.json(path));
         // Hono doesn't tell a middleware from a route for every method: only a warning.

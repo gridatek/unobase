@@ -1,5 +1,5 @@
 /**
- * The framework scenario (@unobase/testing, src/frameworks.ts) in a NestJS app on Express, through @unobase/express. Needs Docker.
+ * The framework scenario (@unobase/testing, src/frameworks.ts) in a NestJS app on Express, through @unobase/nestjs. Needs Docker.
  *
  * Node runs these tests from their .ts files, which can't hold decorator syntax: Nest's decorators are applied here as
  * the functions they are. A project's NestJS backend uses them as usual (`@Controller()`…) and is compiled.
@@ -14,15 +14,15 @@ import { json, type Request } from 'express';
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { requireUser, serve, unobase } from '../src/index.ts';
+import { UnobaseModule } from '../src/index.ts';
 
 class ProjectController {
   me(req: Request) {
-    return { email: requireUser(req).email };
+    return { email: req.unobase.requireUser().email };
   }
 
   echo(req: Request) {
-    return { email: requireUser(req).email, body: req.body as unknown };
+    return { email: req.unobase.requireUser().email, body: req.body as unknown };
   }
 
   import_(req: Request) {
@@ -92,14 +92,13 @@ Req()(ProjectController.prototype, 'import_', 0);
 Param('name')(ProjectController.prototype, 'open', 0);
 Controller()(ProjectController);
 
-class AppModule {}
-Module({ controllers: [ProjectController] })(AppModule);
-
-frameworkTests('NestJS', startDatabase, async (backend) => {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
-  app.use(unobase(backend));
+frameworkTests('NestJS', startDatabase, async (options) => {
+  class AppModule {}
+  Module({ imports: [UnobaseModule.forRoot(options)], controllers: [ProjectController] })(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false, abortOnError: false });
   app.use('/custom/import', json({ limit: 200 * 1024 }));
   // Nest adds its own parser only when there is none: the other routes' is asked for.
   app.useBodyParser('json');
-  return serve(app, backend);
+  await app.listen(0);
+  return { port: Number(new URL(await app.getUrl()).port), close: () => app.close() };
 });

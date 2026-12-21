@@ -1,25 +1,27 @@
 # @unobase/hono
 
-To keep your own Hono server, call `const ub = await install(app, options)` before routes. Use `c.var.unobase.db.run(sql => …)` for a transaction as the signed-in user and `roleMiddleware('admin')` to guard routes. Call `await ub.start(server)` after routes and before listening. The server argument is optional without realtime. Call `await ub.close()` on shutdown.
+Call `const ub = await install(app, options)` before routes. Use `c.var.unobase.db.run(sql => …)` for a transaction as the signed-in user and `roleMiddleware('admin')` to guard routes. Call `await ub.start(server)` after routes and before listening. The server argument is optional without realtime. Call `await ub.close()` on shutdown.
 
-## Managed startup
-
-A [Unobase](https://github.com/gridatek/unobase) backend in a [Hono](https://hono.dev) app, served on Node: the framework's routes (`/auth`, `/rpc`, `/storage`…) through a middleware, and the request's user for the project's own routes.
+This example queries the shop project's orders.
 
 ```ts
-import { createBackend } from '@unobase/core';
-import { requireUser, serve, unobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
+import { serve } from '@hono/node-server';
+import { install, roleMiddleware, errorHandler } from '@unobase/hono';
 
-const backend = await createBackend({
-  features: [auth(), rpc()],
-});
 const app = new Hono();
-app.use(unobase(backend)); // first
-app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-await serve(app, backend); // errors as JSON, then listens on backend.port
+const ub = await install(app, { features: [auth(), rpc()] });
+app.onError(errorHandler(ub.backend)); // optional JSON error handler
+const orders = new Hono();
+orders.get('/', roleMiddleware('admin'), async c => {
+  const rows = await c.var.unobase.db.run(sql => sql`SELECT * FROM public.all_orders()`);
+  return c.json(rows);
+});
+app.route('/orders', orders);
+await ub.start();
+const server = serve({ fetch: app.fetch, port: ub.backend.config.port });
 ```
 
-Also `requireRole(c, role)`, `userOf(c)` and `sqlOptions(c)`. Needs Node 26 or later. Documentation: [the backend](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).
+Requires Node 26 or later. See the [backend guide](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks).

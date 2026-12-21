@@ -42,7 +42,7 @@ export interface Db {
   readonly sql: Sql;
   /**
    * Runs `work` as the given user (`anon` if `userId` is null), with what SQL knows of the request's session
-   * ({@link AsUserOptions}; `sqlOptions(c)` gives them for a request).
+   * ({@link AsUserOptions}; request.db.run supplies them automatically).
    */
   asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
   /** Runs `work` as the application's database account, with no user. Use deliberately. */

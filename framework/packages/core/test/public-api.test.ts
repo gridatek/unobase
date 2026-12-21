@@ -14,7 +14,20 @@ import ts from 'typescript';
 const REPO = resolve(import.meta.dirname, '../../../..');
 
 test("@unobase/core: the builder's names only", async () => {
-  assert.deepEqual(Object.keys(await import('../src/index.ts')).sort(), ['ApiError', 'ConfigError', 'createBackend', 'createUnobase']);
+  assert.deepEqual(Object.keys(await import('../src/index.ts')).sort(), ['ApiError', 'ConfigError', 'createUnobase']);
+});
+
+test('each HTTP adapter exposes a single integration API', () => {
+  const adapters = {
+    hono: ['errorHandler', 'install', 'roleMiddleware'],
+    express: ['install', 'roleMiddleware'],
+    fastify: ['roleHook', 'unobasePlugin'],
+    nestjs: ['CurrentUser', 'Roles', 'UNOBASE', 'UnobaseDb', 'UnobaseModule'],
+  };
+  for (const [name, expected] of Object.entries(adapters)) {
+    const entry = resolve(REPO, 'framework/packages', name, 'src/index.ts');
+    assert.deepEqual([...exportedNames(entry)].sort(), expected, name);
+  }
 });
 
 test('@unobase/core/internal: everything the public entry has, and the plumbing', async () => {

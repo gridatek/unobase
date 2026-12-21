@@ -76,8 +76,8 @@ before(async () => {
     CREATE TABLE protected.spec_events_2026 PARTITION OF protected.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
     CREATE VIEW protected.spec_totals AS SELECT at, amount FROM protected.spec_events;
     COMMENT ON VIEW protected.spec_totals IS E'Totals.\\n@not-null at';`);
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, handleSignals: false });
-  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC } });
+  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' } });
   const signup = await fetch(url(dev, '/auth/signup'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -441,7 +441,6 @@ test('a project spec that breaks a rule stops the backend from starting', async 
     await assert.rejects(
       start({
         env: { ...db.env(), UB_DEV_MODE: 'false', 'openapi.file': join(folder, 'openapi.yaml') },
-        handleSignals: false,
       }),
       /invalid project spec[\s\S]*path "\/auth\/me" is the framework's/,
     );

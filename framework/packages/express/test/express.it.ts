@@ -1,21 +1,22 @@
 /** The framework scenario (@unobase/testing, src/frameworks.ts) in an Express app. Needs Docker. */
+import { createServer } from 'node:http';
 import express from 'express';
 
-import { frameworkTests, startDatabase } from '@unobase/testing';
+import { frameworkTests, listenHttp, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { requireUser, serve, unobase } from '../src/index.ts';
+import { install } from '../src/index.ts';
 
-frameworkTests('Express', startDatabase, (backend) => {
+frameworkTests('Express', startDatabase, async (options) => {
   const app = express();
-  app.use(unobase(backend));
+  const runtime = await install(app, options);
   app.use('/custom/import', express.json({ limit: 200 * 1024 }));
   app.use(express.json());
   app.get('/custom/me', (req, res) => {
-    res.json({ email: requireUser(req).email });
+    res.json({ email: req.unobase.requireUser().email });
   });
   app.post('/custom/echo', (req, res) => {
-    res.json({ email: requireUser(req).email, body: req.body });
+    res.json({ email: req.unobase.requireUser().email, body: req.body });
   });
   app.post('/custom/import', (req, res) => {
     res.json({ length: (req.body as { text: string }).text.length });
@@ -50,5 +51,9 @@ frameworkTests('Express', startDatabase, (backend) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  return serve(app, backend);
+  app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
+  app.use(((error, _req, res, _next) => {
+    res.status(error.status ?? 500).json({ error: error.code, message: error.message });
+  }) as express.ErrorRequestHandler);
+  return listenHttp(createServer(app), runtime);
 });

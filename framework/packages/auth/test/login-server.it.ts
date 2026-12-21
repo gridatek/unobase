@@ -44,7 +44,6 @@ before(async () => {
   base = `http://localhost:${port}`;
   server = await start({
     env: { ...db.env(), 'backend.port': String(port), 'backend.url': base, 'auth.login-server': 'true' },
-    handleSignals: false,
   });
   await db.owner`SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
   // The shop's backend: external mode, its login server the one above.
@@ -58,7 +57,6 @@ before(async () => {
       'auth.external.roles-claim': 'roles',
       'auth.external.scope': 'openid email profile offline_access',
     },
-    handleSignals: false,
   });
   // Now that the shop's backend listens: where it hears that a session ended (back-channel logout).
   await db.owner`
@@ -504,7 +502,6 @@ describe('the login server', () => {
     for (const environment of ['staging', 'production', 'qa-eu']) {
       const other = await start({
         env: { ...db.env(), UB_ENV: environment, UB_DEV_MODE: 'true', 'db.location': folder, 'auth.login-server': 'true' },
-        handleSignals: false,
       });
       try {
         assert.deepEqual(await accepted(`http://localhost:${other.port}`), ['https://shop.example.com/'], environment);
@@ -563,7 +560,7 @@ describe('the login server', () => {
 });
 
 test('without auth.login-server: none of it', async () => {
-  const plain = await start({ env: db.env(), handleSignals: false });
+  const plain = await start({ env: db.env() });
   try {
     for (const path of ['/auth/.well-known/openid-configuration', '/auth/oauth2/authorize', '/auth/jwks']) {
       assert.equal((await fetch(`http://localhost:${plain.port}${path}`)).status, 404, path);

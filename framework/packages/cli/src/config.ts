@@ -2,7 +2,7 @@
  * A project's configuration (docs/get-started/configuration.md): `unobase.yaml` (or `.yml`), in its Unobase folder, committed. Read
  * and checked by @unobase/core's settings, as the backend reads it: one block per environment, nothing shared.
  *
- * The backend reads the file itself (createBackend's `config`). The CLI reads it for what it runs on this machine:
+ * The backend reads the file itself (createUnobase's `config`). The CLI reads it for what it runs on this machine:
  * Docker Compose and the migrations get the local environment's values (its file, unobase-local.yaml, or `environments.local`; every value written), and `unobase config --env <name>` checks another environment for its deployment.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';

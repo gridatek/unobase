@@ -2,7 +2,7 @@ import { ConfigError } from './config.ts';
 import type { RouteInfo } from './http/router.ts';
 
 /**
- * The project's routes open without a login (`publicRoutes` of `createBackend`, docs/get-started/backend.md, "Who may
+ * The project's routes open without a login (`publicRoutes` of `createUnobase`, docs/get-started/backend.md, "Who may
  * call"). Every other one needs a login. Whatever is unclear stays closed.
  */
 

@@ -22,13 +22,11 @@ before(async () => {
   db = await startDatabase();
   server = await start({
     env: { ...db.env(), 'auth.email-login.enabled': 'true', 'auth.email-login.signup': 'true' },
-    handleSignals: false,
   });
   noSignup = await start({
     env: { ...db.env(), 'auth.email-login.enabled': 'true', 'auth.email-login.signup': 'false' },
-    handleSignals: false,
   });
-  off = await start({ env: db.env(), handleSignals: false });
+  off = await start({ env: db.env() });
 });
 
 after(async () => {

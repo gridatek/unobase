@@ -86,7 +86,7 @@ npx unobase migrate</pre>
             Add Unobase to your Node.js backend and call the API with the typed client.
           </p>
           <pre class="bg-muted text-muted-foreground m-0 overflow-x-auto rounded-lg px-3.5 py-3 font-mono text-[13px]">
-app.use(unobase(backend))
+await install(app, &#123; features: [auth(), rpc()] &#125;)
 client.rpc('hello', &#123; name &#125;)</pre>
         </li>
       </ol>
@@ -148,13 +148,13 @@ client.rpc('hello', &#123; name &#125;)</pre>
       </div>
       <div class="min-w-0 flex-[1_1_480px]">
         <app-code-panel title="backend/src/main.ts">
-          <pre><span class="kw">const</span> backend = <span class="kw">await</span> createBackend(&#123;
+          <pre><span class="kw">const</span> app = <span class="kw">new</span> Hono();
+<span class="kw">const</span> ub = <span class="kw">await</span> install(app, &#123;
   features: [auth(), rpc(), storage(), jobs()],
 &#125;);
-<span class="kw">const</span> app = <span class="kw">new</span> Hono();
-app.use(unobase(backend));      <span class="cm">// /auth, /rpc, the user</span>
-app.get(<span class="str">'/custom/report'</span>, report); <span class="cm">// yours</span>
-<span class="kw">await</span> serve(app, backend);</pre>
+app.get(<span class="str">'/custom/report'</span>, report);
+<span class="kw">await</span> ub.start();
+serve(&#123; fetch: app.fetch, port: ub.backend.config.port &#125;);</pre>
         </app-code-panel>
       </div>
     </div>

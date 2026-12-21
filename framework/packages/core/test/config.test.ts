@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 import { TEST_SETTINGS } from '@unobase/testing/settings';
 
-import { createBackend } from '../../core/src/backend.ts';
+import { createUnobase } from '../../core/src/backend.ts';
 import { ConfigError, devModeWarning, loadConfig } from '../../core/src/config.ts';
 
 const REQUIRED = TEST_SETTINGS;
@@ -655,9 +655,9 @@ test("backend.client-address-header: the header where the proxy in front puts th
   );
 });
 
-test("createBackend's settings and defaults: by key, as unobase.yaml writes them; a UB_ name or an unknown key refused", async () => {
-  const refused = async (options: Parameters<typeof createBackend>[0], expected: string[]) =>
-    assert.rejects(createBackend(options), (e: unknown) => {
+test("createUnobase's settings and defaults: by key, as unobase.yaml writes them; a UB_ name or an unknown key refused", async () => {
+  const refused = async (options: Parameters<typeof createUnobase>[0], expected: string[]) =>
+    assert.rejects(createUnobase(options), (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, expected);
       return true;
@@ -669,7 +669,7 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
   ]);
   await refused({ settings: { ...REQUIRED, 'server.port': '3000' } }, ['settings: server.port: unknown setting']);
   // UB_ENV and UB_DEV_MODE: the framework's variables, given in code too (tests).
-  const backend = await createBackend({ settings: { ...REQUIRED, UB_ENV: 'staging', UB_DEV_MODE: 'true' } });
+  const backend = await createUnobase({ settings: { ...REQUIRED, UB_ENV: 'staging', UB_DEV_MODE: 'true' } });
   try {
     assert.equal(backend.config.environment, 'staging');
     assert.equal(backend.config.devMode, true);
@@ -678,19 +678,19 @@ test("createBackend's settings and defaults: by key, as unobase.yaml writes them
   }
 });
 
-test("createBackend's options: an unknown one is refused; ignored, a backend without its features would start open", async () => {
-  const known = 'its options: config, settings, env, defaults, features, publicRoutes, handleSignals';
+test("createUnobase's options: an unknown one is refused; ignored, a backend without its features would start open", async () => {
+  const known = 'its options: config, settings, env, defaults, features, publicRoutes';
   // `pieces`: the name of `features` before 0.10.
-  for (const name of ['feature', 'pieces']) {
-    await assert.rejects(createBackend({ settings: REQUIRED, [name]: [] }), (e: unknown) => {
+  for (const name of ['feature', 'pieces', 'handleSignals']) {
+    await assert.rejects(createUnobase({ settings: REQUIRED, [name]: [] }), (e: unknown) => {
       assert.ok(e instanceof ConfigError);
-      assert.deepEqual(e.problems, [`createBackend: unknown option "${name}" (${known})`]);
+      assert.deepEqual(e.problems, [`createUnobase: unknown option "${name}" (${known})`]);
       return true;
     });
   }
 });
 
-test("createBackend's publicRoutes: paths of the project's own routes, as they write them", async () => {
+test("createUnobase's publicRoutes: paths of the project's own routes, as they write them", async () => {
   for (const [publicRoutes, problem] of [
     ['/custom/webhook', "publicRoutes: a list of paths, such as ['/custom/webhook']"],
     [['custom/webhook'], 'publicRoutes: "custom/webhook": a path starts with /'],
@@ -701,7 +701,7 @@ test("createBackend's publicRoutes: paths of the project's own routes, as they w
     [['/openapi.json'], 'publicRoutes: "/openapi.json" is a path of the framework'],
     [['/rpc'], 'publicRoutes: "/rpc" is a path of the framework'],
   ] as const) {
-    await assert.rejects(createBackend({ settings: REQUIRED, publicRoutes: publicRoutes as unknown as string[] }), (e: unknown) => {
+    await assert.rejects(createUnobase({ settings: REQUIRED, publicRoutes: publicRoutes as unknown as string[] }), (e: unknown) => {
       assert.ok(e instanceof ConfigError);
       assert.deepEqual(e.problems, [problem]);
       return true;
@@ -755,7 +755,7 @@ test('admin-frontend: the admin page on its own origin may call the API (CORS); 
 });
 
 test("without config: the config.yaml one folder above the main script's, where unobase backend-config writes it", () => {
-  // A builder's repository (README.md): one package.json at its root, backend/src/main.ts, createBackend() with no config.
+  // A builder's repository (README.md): one package.json at its root, backend/src/main.ts, createUnobase() with no config.
   const app = mkdtempSync(join(tmpdir(), 'ub-app-'));
   try {
     writeFileSync(join(app, 'package.json'), '{ "type": "module" }\n');
@@ -763,7 +763,7 @@ test("without config: the config.yaml one folder above the main script's, where 
     const core = pathToFileURL(resolve(import.meta.dirname, '../src/backend.ts')).href;
     writeFileSync(
       join(app, 'backend', 'src', 'main.ts'),
-      `import { createBackend } from '${core}';\ntry { await createBackend(); } catch (e) { console.error(String(e)); process.exit(1); }\n`,
+      `import { createUnobase } from '${core}';\ntry { await createUnobase(); } catch (e) { console.error(String(e)); process.exit(1); }\n`,
     );
     // Started from elsewhere: the working directory doesn't matter, the script's place does.
     const run = () => spawnSync(process.execPath, [join(app, 'backend', 'src', 'main.ts')], { cwd: tmpdir(), encoding: 'utf8' });

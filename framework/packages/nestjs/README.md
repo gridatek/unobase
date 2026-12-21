@@ -56,4 +56,4 @@ This example uses the [shop's SQL](https://github.com/gridatek/unobase/blob/main
 - For application-level work, inject the singleton with `@Inject(UNOBASE) backend: Unobase`. Import `UNOBASE` from this package and the `Unobase` type from `@unobase/core`. Keep system credentials and privileged queries out of request handlers.
 - Unobase endpoints run in Express middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.
 
-See [the backend guide](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#nestjs) for configuration and the Express middleware alternative.
+See [the backend guide](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#nestjs) for configuration and a complete NestJS example.

@@ -1,6 +1,6 @@
 {
   "name": "@unobase/nestjs",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Unobase for NestJS on Express. A dynamic module, access decorators and a request-scoped database.",
   "license": "MIT",

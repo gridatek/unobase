@@ -31,7 +31,8 @@ import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
-import { createBackend, type RunningBackend, type Unobase } from '@unobase/core';
+import type { BackendOptions } from '@unobase/core';
+import type { TestServer } from './server.ts';
 import type { Database } from './database.ts';
 
 const ORIGIN = 'https://app.example.com';
@@ -77,10 +78,10 @@ paths:
 export function frameworkTests(
   framework: string,
   startDatabase: () => Promise<Database>,
-  serveApp: (backend: Unobase) => Promise<RunningBackend>,
+  serveApp: (options: BackendOptions) => Promise<TestServer>,
 ): void {
   let db: Database;
-  let server: RunningBackend;
+  let server: TestServer;
   let storageDir: string;
   let token: string;
 
@@ -99,7 +100,7 @@ export function frameworkTests(
       COMMENT ON FUNCTION public.small_filter(text) IS '@max-body-size-kb 1';`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     writeFileSync(join(storageDir, 'openapi.yaml'), SPEC);
-    const backend = await createBackend({
+    server = await serveApp({
       settings: {
         ...db.env(),
         'backend.port': '0',
@@ -111,14 +112,7 @@ export function frameworkTests(
       },
       features: [auth(), rpc(), storage(), realtime(), openapi()],
       publicRoutes: ['/rpc/hello', '/custom/open/:name'],
-      handleSignals: false,
     });
-    try {
-      server = await serveApp(backend);
-    } catch (e) {
-      await backend.close();
-      throw e;
-    }
   });
 
   after(async () => {
@@ -475,7 +469,7 @@ export function frameworkTests(
     assert.deepEqual(await json(boom), { error: 'conflict', message: 'Boom' });
     const unknown = await call('/custom/nothing');
     assert.equal(unknown.status, 404);
-    assert.equal((await json(unknown)).error, 'not_found');
+    assert.equal((await json(unknown)).error, framework === 'NestJS' ? 'Not Found' : 'not_found');
   });
 
   test(`${framework}: CORS on the framework's and the project's routes`, async () => {

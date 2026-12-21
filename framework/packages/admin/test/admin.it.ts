@@ -22,8 +22,8 @@ let prod: RunningServer;
 before(async () => {
   db = await startDatabase();
   // No job worker: the jobs stay as the tests leave them.
-  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'jobs.concurrency': '0' }, handleSignals: false });
-  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false', 'jobs.concurrency': '0' }, handleSignals: false });
+  dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'jobs.concurrency': '0' } });
+  prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false', 'jobs.concurrency': '0' } });
 });
 
 after(async () => {
@@ -164,7 +164,6 @@ test('dev mode outside the local environment (debugging in production): a login,
   for (const environment of ['staging', 'production', 'qa-eu']) {
     const server = await start({
       env: { ...db.env(), UB_DEV_MODE: 'true', UB_ENV: environment, 'db.location': folder, 'jobs.concurrency': '0' },
-      handleSignals: false,
     });
     try {
       assert.equal((await checkedFetch(url(server, '/admin/api/schedules'))).status, 401, environment);

@@ -32,11 +32,11 @@ export function requestContext(db: Db, state: RequestState): UnobaseRequest {
 
 /** For frameworks without a ready hook. Mount first, discover the project's routes at start. */
 export async function installRuntime(
-  options: BackendOptions | Unobase,
+  options: BackendOptions,
   mount: (backend: Unobase) => void,
   routes: () => RouteInfo[],
 ) {
-  const backend = 'handle' in options ? options : await createUnobase(options);
+  const backend = await createUnobase(options);
   try {
     mount(backend);
   } catch (error) {

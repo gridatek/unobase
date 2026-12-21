@@ -1,16 +1,18 @@
 /** The framework scenario (@unobase/testing, src/frameworks.ts) in a Hono app. Needs Docker. */
+import { createServer } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
 import { Hono } from 'hono';
 
-import { frameworkTests, startDatabase } from '@unobase/testing';
+import { frameworkTests, listenHttp, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { requireUser, serve, unobase } from '../src/index.ts';
+import { errorHandler, install } from '../src/index.ts';
 
-frameworkTests('Hono', startDatabase, (backend) => {
+frameworkTests('Hono', startDatabase, async (options) => {
   const app = new Hono();
-  app.use(unobase(backend));
-  app.get('/custom/me', (c) => c.json({ email: requireUser(c).email }));
-  app.post('/custom/echo', async (c) => c.json({ email: requireUser(c).email, body: await c.req.json() }));
+  const runtime = await install(app, options);
+  app.get('/custom/me', (c) => c.json({ email: c.var.unobase.requireUser().email }));
+  app.post('/custom/echo', async (c) => c.json({ email: c.var.unobase.requireUser().email, body: await c.req.json() }));
   app.post('/custom/import', async (c) => c.json({ length: (await c.req.json<{ text: string }>()).text.length }));
   app.post('/rpc/hello', (c) => c.json('Hello from Hono'));
   app.post('/rpc/closed', (c) => c.json('closed'));
@@ -23,5 +25,7 @@ frameworkTests('Hono', startDatabase, (backend) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  return serve(app, backend);
+  app.onError(errorHandler(runtime.backend));
+  app.notFound(c => c.json({ error: 'not_found', message: 'Not found' }, 404));
+  return listenHttp(createServer(getRequestListener(app.fetch)), runtime);
 });

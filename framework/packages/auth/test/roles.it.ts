@@ -8,7 +8,6 @@ import { after, before, describe, test } from 'node:test';
 
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
-import { requireRole } from '../../hono/src/index.ts';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -19,10 +18,9 @@ before(async () => {
   db = await startDatabase();
   server = await start({
     env: db.env(),
-    handleSignals: false,
     configure: (app) => {
       // A project route for one role.
-      app.get('/custom/moderation', (c) => c.json({ moderator: requireRole(c, 'moderator').email }));
+      app.get('/custom/moderation', (c) => c.json({ moderator: c.var.unobase.requireRole('moderator').email }));
     },
   });
 });

@@ -6,11 +6,13 @@
  *
  *   node src/main.ts [feature,feature…]
  */
+import { createServer } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { createBackend, type Feature } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 import { email } from '@unobase/email';
-import { requireUser, serve, unobase } from '@unobase/hono';
+import { install } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
@@ -21,10 +23,19 @@ import { Hono } from 'hono';
 const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, jobs, email, openapi, admin };
 const names = process.argv[2]?.split(',') ?? Object.keys(FEATURES);
 
-const backend = await createBackend({
+const app = new Hono();
+const runtime = await install(app, {
   features: names.map((name) => FEATURES[name]!()),
 });
-const app = new Hono();
-app.use(unobase(backend));
-app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-await serve(app, backend);
+app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+const server = createServer(getRequestListener(app.fetch));
+await runtime.start(server);
+server.listen(runtime.backend.config.port, () => {
+  runtime.backend.log('listening on port ' + runtime.backend.config.port);
+});
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    server.close();
+    void runtime.close();
+  });
+}

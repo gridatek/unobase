@@ -14,13 +14,7 @@ export interface CurrentUser {
   twoFactor: boolean;
 }
 
-/**
- * What SQL knows of the request's session besides its user: pass it to `db.asUser` in a project route, so that
- * `ub_auth.two_factor()` and, in external mode, `ub_auth.has_role()` work as in `/rpc`. The adapters have the same
- * for their request (`sqlOptions(c)` of `@unobase/hono`, `sqlOptions(req)` of `@unobase/express`…).
- *
- *   await db.asUser(user.id, (sql) => sql`…`, sqlOptions(state));
- */
+/** Session flags passed to PostgreSQL by the request database and internal routes. */
 export function sqlOptions(state: RequestState): AsUserOptions {
   return { twoFactor: state.twoFactorPassed, roles: state.tokenRoles };
 }

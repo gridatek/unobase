@@ -6,7 +6,6 @@ import { createFileStore, createPublicFileStore, type FileStore } from './store.
 declare module '@unobase/core' {
   interface Backend {
     /** Where the files are (the storage feature): local disk or S3. */
-    store?: FileStore;
     storage?: FileStore;
     /** Where the public files are (the storage feature). */
     publicStore?: FileStore;
@@ -24,12 +23,12 @@ export function storage(): Feature {
     allowsRefusedToken: isPublicFile,
     setup(backend) {
       const { storage: settings } = backend.config;
-      backend.storage = backend.store = createFileStore(settings);
+      backend.storage = createFileStore(settings);
       backend.publicStore = createPublicFileStore(settings);
-      backend.log(`storage = ${backend.store.description}, public files: ${backend.publicStore.description}`);
+      backend.log(`storage = ${backend.storage.description}, public files: ${backend.publicStore.description}`);
     },
-    routes({ app, db, config, store, publicStore }) {
-      storageRoutes(app, db, { store: store!, publicStore: publicStore!, limits: config.storage });
+    routes({ app, db, config, storage, publicStore }) {
+      storageRoutes(app, db, { store: storage!, publicStore: publicStore!, limits: config.storage });
     },
   };
 }

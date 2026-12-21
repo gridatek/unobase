@@ -19,31 +19,28 @@ $$;
 
 ## 1. Write the route
 
-In your backend's `main.ts`, after `app.use(unobase(backend))` (here Hono; Express and Fastify have the [same helpers](backend.md#frameworks)):
+In your backend's `main.ts`, between `await install(app, options)` and `await ub.start()` in [the Hono example](backend.md#your-backend), add the route below. Express and Fastify have the [same request API](backend.md#frameworks).
 
 ```ts
 app.post('/rpc/create_project', async (c) => {
-  const user = requireUser(c);
   const { project_name } = await c.req.json();
 
-  const [row] = await db.asUser(
-    user.id,
+  const [row] = await c.var.unobase.db.run(
     (sql) => sql`
       INSERT INTO protected.projects (owner_id, name)
       VALUES (ub_auth.user_id(), ${project_name.trim()})
       RETURNING to_json(projects) AS project`,
-    sqlOptions(c),
   );
   return c.json(row!.project);
 });
 ```
 
-`ApiError` is from `@unobase/core`; `requireUser` and `sqlOptions` from your adapter (`@unobase/hono`); `db` is `backend.db`. The route now answers in place of the SQL function, which can stay while you compare.
+Leave `app.onError(errorHandler(ub.backend))` in place to map database errors and `ApiError` from `@unobase/core` to HTTP responses. The route replaces the SQL function, which can stay while you compare.
 
-- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `requireUser(c)` gives the user. If the function was `@public`, list the route: `publicRoutes: ['/rpc/create_project']` in `createBackend` ([your routes](backend.md#your-routes-publicroutes)).
+- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes). Anonymous callers can reach that route, but `db.run` still requires a login.
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
 - **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
-- **Keep the filter:** `ub_auth.user_id()` works inside `db.asUser`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
+- **Keep the filter:** `ub_auth.user_id()` works inside `c.var.unobase.db.run`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
 
@@ -97,10 +94,10 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 
 | In the SQL function | In Node |
 |---|---|
-| A login needed (the default) | The same; `const user = requireUser(c)` gives the user |
-| `@public` | `publicRoutes: ['/rpc/<name>']`; `userOf(c)` is the user, or null for a visitor |
-| `ub_auth.user_id()` | `user.id` in code, `ub_auth.user_id()` in the queries of `db.asUser` |
-| `IF NOT ub_auth.has_role('admin')` | `requireRole(c, 'admin')`, or `user.roles.includes('admin')` |
+| A login needed (the default) | The same; `const user = c.var.unobase.requireUser()` gives the user |
+| `@public` | `publicRoutes: ['/rpc/<name>']`; `c.var.unobase.user` is the user, or null for a visitor |
+| `ub_auth.user_id()` | `user.id` in code, `ub_auth.user_id()` in the queries of `c.var.unobase.db.run` |
+| `IF NOT ub_auth.has_role('admin')` | `c.var.unobase.requireRole('admin')`, or `user.roles.includes('admin')` |
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
@@ -109,16 +106,16 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
 | `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
-| One call, one transaction | One `db.asUser(…)`, one transaction: keep what belongs together in the same one |
+| One call, one transaction | One `c.var.unobase.db.run(…)`, one transaction: keep what belongs together in the same one |
 | `protected.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
-| `SECURITY DEFINER`, for everyone's rows | `db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |
+| `SECURITY DEFINER`, for everyone's rows | `ub.backend.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |
 
 ## Events, jobs and emails
 
-Call the same SQL functions, in the same `db.asUser` as the change. They are sent only if everything succeeded: throwing undoes them with the rest.
+Call the same SQL functions, in the same `c.var.unobase.db.run` as the change. They are sent only if everything succeeded: throwing undoes them with the rest.
 
 ```ts
-await db.asUser(user.id, async (sql) => {
+await c.var.unobase.db.run(async (sql) => {
   const [order] = await sql`
     INSERT INTO protected.orders (user_id, product_id) VALUES (ub_auth.user_id(), ${productId}) RETURNING id`;
   await sql`SELECT ub_jobs.enqueue('prepare_order', ${sql.json({ id: order!.id })})`;
@@ -133,12 +130,12 @@ The table's triggers keep running whichever side writes the row.
 
 ## Everyone's rows
 
-An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In Node it is `db.asSystem`, after checking the role:
+An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In Node it is `ub.backend.db.asSystem`, after checking the role:
 
 ```ts
 app.post('/rpc/count_projects', async (c) => {
-  requireRole(c, 'admin'); // asSystem has no user: this line is the only check
-  const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM protected.projects`);
+  c.var.unobase.requireRole('admin'); // asSystem has no user: this line is the only check
+  const [row] = await ub.backend.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM protected.projects`);
   return c.json(row!.projects);
 });
 ```

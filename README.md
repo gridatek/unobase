@@ -7,6 +7,8 @@
 Write SQL functions, get a typed API, and add authentication, storage, realtime and background jobs. Run everything inside your own application.
 
 > **Status: 0.x, not 1.0 yet.** The features below are built and tested end to end, and the packages are on npm (`@unobase/*`), but things can still change between versions.
+>
+> Upgrading an existing backend? See the [0.12.0 migration notes](CHANGELOG.md).
 
 ## What you get
 
@@ -61,24 +63,24 @@ npx unobase migrate
 
 ```bash
 cd ..                     # back in your repository: the backend is next to unobase/
-npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
+npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono @hono/node-server
 ```
 
 ```ts
 // backend/src/main.ts
+import { serve } from '@hono/node-server';
 import { auth } from '@unobase/auth';
-import { createBackend } from '@unobase/core';
-import { requireUser, serve, unobase } from '@unobase/hono';
+import { errorHandler, install } from '@unobase/hono';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
-const backend = await createBackend({
-  features: [auth(), rpc()],
-});
 const app = new Hono();
-app.use(unobase(backend)); // /auth, /rpc… and the request's user
-app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email })); // your own routes
-await serve(app, backend);
+const ub = await install(app, { features: [auth(), rpc()] });
+app.onError(errorHandler(ub.backend));
+app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+
+await ub.start();
+const server = serve({ fetch: app.fetch, port: ub.backend.config.port });
 ```
 
 ```bash

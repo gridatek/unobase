@@ -12,7 +12,6 @@ import { after, before, test } from 'node:test';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { auth } from '../../auth/src/index.ts';
-import { requireRole, requireUser, sqlOptions } from '../../hono/src/index.ts';
 import { openapi } from '../../openapi/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
 import { ApiError } from '../src/index.ts';
@@ -46,33 +45,28 @@ paths:
 
 before(async () => {
   db = await startDatabase();
-  sqlSide = await start({ env: db.env(), features: [auth(), rpc()], handleSignals: false });
+  sqlSide = await start({ env: db.env(), features: [auth(), rpc()] });
   folder = mkdtempSync(join(tmpdir(), 'unobase-moved-'));
   writeFileSync(join(folder, 'openapi.yaml'), SPEC);
   codeSide = await start({
     env: { ...db.env(), 'openapi.file': join(folder, 'openapi.yaml') },
     features: [auth(), rpc(), openapi()],
-    handleSignals: false,
     configure: (app, { db }) => {
       app.post('/rpc/create_project', async (c) => {
-        const user = requireUser(c);
         const { project_name } = await c.req.json();
 
-        const [row] = await db.asUser(
-          user.id,
+        const [row] = await c.var.unobase.db.run(
           (sql) => sql`
             INSERT INTO protected.projects (owner_id, name)
             VALUES (ub_auth.user_id(), ${project_name.trim()})
             RETURNING to_json(projects) AS project`,
-          sqlOptions(c),
         );
         return c.json(row!.project);
       });
       // With its events, jobs and emails, in the same transaction.
       app.post('/rpc/announce', async (c) => {
-        const user = requireUser(c);
         const { fail } = await c.req.json();
-        await db.asUser(user.id, async (sql) => {
+        await c.var.unobase.db.run(async (sql) => {
           await sql`SELECT ub_jobs.enqueue('from_code', ${sql.json({ id: 1 })})`;
           await sql`SELECT ub_realtime.notify_user(ub_auth.user_id(), 'from_code', ${sql.json({ id: 1 })})`;
           await sql`SELECT ub_email.send_to_user(ub_auth.user_id(), 'From code', 'Hello')`;
@@ -82,7 +76,7 @@ before(async () => {
       });
       // Every user's rows, for an admin: SECURITY DEFINER in SQL.
       app.post('/rpc/count_projects', async (c) => {
-        requireRole(c, 'admin');
+        c.var.unobase.requireRole('admin');
         const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM protected.projects`);
         return c.json(row!.projects);
       });

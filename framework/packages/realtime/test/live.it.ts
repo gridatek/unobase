@@ -19,8 +19,8 @@ let other: RunningServer;
 
 before(async () => {
   database = await startDatabase();
-  server = await start({ env: database.env(), handleSignals: false });
-  other = await start({ env: database.env(), handleSignals: false });
+  server = await start({ env: database.env() });
+  other = await start({ env: database.env() });
 });
 
 after(async () => {

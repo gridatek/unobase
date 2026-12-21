@@ -1,6 +1,6 @@
 /**
  * `unobase backend-config` (docs/get-started/cli.md): the backend's config.yaml, which it reads
- * (`createBackend()` finds it one folder above its main script; `config` names another), written in the environment's `backend.config-dir`, from the Unobase
+ * (`createUnobase()` finds it one folder above its main script; `config` names another), written in the environment's `backend.config-dir`, from the Unobase
  * folder. One environment's settings as unobase.yaml writes them, its own file's over them: `${…}` kept, the backend
  * fills them in at startup, so no secret is written. UB_ENV and UB_DEV_MODE stay the backend's variables.
  */
@@ -53,7 +53,7 @@ export function backendConfig(project: Project, name = 'local', env: NodeJS.Proc
       : `# Start the backend with UB_ENV=${name}; \${…} come from its variables.`;
   return write(project, variables, out, [
     `# Written by unobase backend-config from ${inFolder(project, project.config.file)} (${name}): the backend's settings,`,
-    "# read by createBackend (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
+    "# read by createUnobase (one folder above the backend's src/main.ts). Change unobase.yaml or its environment's file, then write it again.",
     comment,
   ]);
 }

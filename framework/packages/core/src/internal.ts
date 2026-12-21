@@ -7,14 +7,11 @@
 export {
   type Backend,
   type BackendOptions,
-  createBackend,
   createUnobase,
   type Handled,
   type Feature,
   NO_SESSIONS,
   type RequestInfo,
-  type RunningBackend,
-  type ServeOptions,
   SessionEvents,
   type Unobase,
 } from './backend.ts';

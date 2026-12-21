@@ -5,18 +5,16 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 
-import { type Database, start, startDatabase, type StartOptions } from '@unobase/testing';
+import { type Database, type RunningServer, start, startDatabase, type StartOptions } from '@unobase/testing';
 
 import { auth } from '../../auth/src/index.ts';
-import type { RunningBackend } from '../../core/src/index.ts';
 import { email } from '../../email/src/index.ts';
 import { jobs } from '../../jobs/src/index.ts';
-import { requireUser } from '../../hono/src/index.ts';
 import { rpc } from '../../rpc/src/index.ts';
 
 let db: Database;
-let rpcOnly: RunningBackend;
-let withAuth: RunningBackend;
+let rpcOnly: RunningServer;
+let withAuth: RunningServer;
 
 before(async () => {
   db = await startDatabase();
@@ -25,16 +23,14 @@ before(async () => {
   rpcOnly = await start({
     env: { ...env, 'backend.port': '0' },
     features: [rpc()],
-    handleSignals: false,
     configure: (app) => {
       app.get('/custom/ping', (c) => c.json('pong'));
-      app.get('/custom/me', (c) => c.json(requireUser(c).email));
+      app.get('/custom/me', (c) => c.json(c.var.unobase.requireUser().email));
     },
   });
   withAuth = await start({
     env: { ...db.env(), 'backend.port': '0' },
     features: [auth(), rpc()],
-    handleSignals: false,
     configure: (app) => {
       app.get('/custom/ping', (c) => c.json('pong'));
     },
@@ -47,9 +43,9 @@ after(async () => {
   await db?.stop();
 });
 
-const call = (server: RunningBackend, path: string, init: RequestInit = {}) =>
+const call = (server: RunningServer, path: string, init: RequestInit = {}) =>
   fetch(`http://localhost:${server.port}${path}`, init);
-const rpcCall = (server: RunningBackend, headers: Record<string, string> = {}) =>
+const rpcCall = (server: RunningServer, headers: Record<string, string> = {}) =>
   call(server, '/rpc/hello', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
@@ -77,7 +73,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   // Only the features' parts on the backend.
   assert.ok(rpcOnly.functions);
   assert.equal(rpcOnly.jobs, undefined);
-  assert.equal(rpcOnly.store, undefined);
+  assert.equal(rpcOnly.storage, undefined);
 });
 
 test('with auth: the access rule, and only the chosen features', async () => {
@@ -99,7 +95,7 @@ test('with auth: the access rule, and only the chosen features', async () => {
 
 test('publicRoutes: each must be a route of the project, never one of the framework; said in the log', async () => {
   const run = (publicRoutes: string[], configure?: StartOptions['configure']) =>
-    start({ env: db.env(), features: [auth(), rpc()], handleSignals: false, publicRoutes, configure });
+    start({ env: db.env(), features: [auth(), rpc()], publicRoutes, configure });
   await assert.rejects(run(['/rpc/nothing']), /publicRoutes: "\/rpc\/nothing" is no route of this backend/);
   // As its route writes it.
   await assert.rejects(
@@ -119,7 +115,7 @@ test('publicRoutes: each must be a route of the project, never one of the framew
   const lines: string[] = [];
   const log = console.log;
   console.log = (...args: unknown[]) => void lines.push(args.join(' '));
-  let server: RunningBackend;
+  let server: RunningServer;
   try {
     // A pattern that matches the framework's paths too: they keep their own rule.
     server = await run(['/:area/:name'], (app) => void app.get('/:area/:name', (c) => c.json(c.req.param('name'))));
@@ -142,7 +138,6 @@ test('publicRoutes without auth: nobody can log in, so no route closes another',
   const server = await start({
     env: { ...env, 'backend.port': '0' },
     features: [rpc()],
-    handleSignals: false,
     publicRoutes: ['/custom/items'],
     configure: (app) => {
       app.get('/custom/items', (c) => c.json('items'));
@@ -161,7 +156,6 @@ test('publicRoutes by method: a GET route for every address leaves a POST open; 
   const server = await start({
     env: db.env(),
     features: [auth(), rpc()],
-    handleSignals: false,
     publicRoutes: ['/custom/webhook', '/rpc/hello'],
     configure: (app) => {
       app.post('/custom/webhook', (c) => c.json('received'));
@@ -183,11 +177,11 @@ test('publicRoutes by method: a GET route for every address leaves a POST open; 
 
 test('the features each need are checked before starting', async () => {
   await assert.rejects(
-    start({ env: db.env(), features: [email(), jobs()], handleSignals: false }),
+    start({ env: db.env(), features: [email(), jobs()] }),
     /the email feature needs the jobs feature, before it in the list/,
   );
   await assert.rejects(
-    start({ env: db.env(), features: [rpc(), rpc()], handleSignals: false }),
+    start({ env: db.env(), features: [rpc(), rpc()] }),
     /the rpc feature is in the list twice/,
   );
 });
