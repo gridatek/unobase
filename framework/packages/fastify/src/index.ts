@@ -46,8 +46,8 @@ export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, opt
       for (const [name, value] of handled.headers) reply.header(name, value);
     });
     app.addHook('onReady', async () => backend.start(app.server));
-    // Stop streams before Fastify waits for open sockets.
-    app.addHook('preClose', async () => backend.close());
+    // Streams end before Fastify waits for the requests in progress, which keep the database until it has.
+    app.addHook('preClose', async () => backend.stop().catch(() => {})); // close() reports it
     app.addHook('onClose', async () => backend.close());
   } catch (error) {
     await backend.close();

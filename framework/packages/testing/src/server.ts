@@ -47,8 +47,9 @@ export async function listenHttp(
     port: (server.address() as AddressInfo).port,
     async close() {
       const closed = new Promise<void>(resolve => server.close(() => resolve()));
-      await runtime.close();
+      await runtime.stop();
       await closed;
+      await runtime.close();
     },
   };
 }

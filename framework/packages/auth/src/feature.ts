@@ -163,8 +163,11 @@ export function auth(): Feature {
       }
     },
 
-    async stop({ external, auth }) {
+    async stop({ external }) {
       await external?.stop();
+    },
+    // Better Auth's own connections: a login in progress uses them.
+    async close({ auth }) {
       await auth?.close();
     },
   };

@@ -127,7 +127,10 @@ export class UnobaseModule {
           inject: [UNOBASE, HttpAdapterHost],
           useFactory: (unobase: Unobase, { httpAdapter }: HttpAdapterHost) => ({
             onApplicationBootstrap: () => unobase.start(httpAdapter.getHttpServer()),
-            onModuleDestroy: () => unobase.close(),
+            // Streams end before Nest closes the server, which waits for the requests in progress: they keep the
+            // database until then. close() reports what stop() could not: thrown here, it would end Nest's shutdown.
+            onModuleDestroy: () => unobase.stop().catch(() => {}),
+            onApplicationShutdown: () => unobase.close(),
           }),
         },
         {

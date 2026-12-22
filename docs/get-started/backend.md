@@ -316,7 +316,7 @@ await unobase.start();
 const server = app.listen(unobase.config.port);
 ```
 
-Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides. Express cannot enumerate a mounted router's full paths. Register RPC replacements directly on the app. In both examples, stop accepting connections with `server.close()` and call `await unobase.close()` in your shutdown handler so workers and open streams can finish.
+Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides. Express cannot enumerate a mounted router's full paths. Register RPC replacements directly on the app. In both examples, your shutdown handler calls `server.close(() => void unobase.close())`, then `void unobase.stop()`: `stop()` ends workers and open streams, which would keep the server open, and `close()` closes the database once the requests in progress are answered. The Fastify plugin and the NestJS module do both themselves.
 
 **Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 

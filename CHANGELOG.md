@@ -8,8 +8,8 @@ Upgrade the `@unobase/*` packages together. Each framework now owns its server, 
 
 | Application | Entry point | Startup and shutdown |
 | --- | --- | --- |
-| Hono | `await mountUnobase(app, options)` from `@unobase/hono` | Register routes, call `await unobase.start()`, then listen with Hono's Node server. Close the server and call `await unobase.close()`. |
-| Express | `await mountUnobase(app, options)` from `@unobase/express` | Install before body parsers and routers. Call `await unobase.start()` before listening. Close the server and call `await unobase.close()`. |
+| Hono | `await mountUnobase(app, options)` from `@unobase/hono` | Register routes, call `await unobase.start()`, then listen with Hono's Node server. On shutdown: `server.close(() => void unobase.close())`, then `void unobase.stop()`. |
+| Express | `await mountUnobase(app, options)` from `@unobase/express` | Install before body parsers and routers. Call `await unobase.start()` before listening. On shutdown: `server.close(() => void unobase.close())`, then `void unobase.stop()`. |
 | Fastify | `await app.register(unobasePlugin, options)` from `@unobase/fastify` | Register before routes. Fastify runs the lifecycle through `app.listen()` and `app.close()`. |
 | NestJS on Node HTTP, Express or Fastify | `UnobaseModule.forRoot(options)` from `@unobase/nestjs` | Import once in the root module. Nest manages startup and shutdown. Enable shutdown hooks for process signals. |
 | Standalone worker or script | `await createUnobase(options)` from `@unobase/core` | Call `await unobase.start()` and `await unobase.close()`. |

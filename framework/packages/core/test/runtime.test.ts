@@ -73,6 +73,36 @@ test('shutdown continues when a stop hook fails', async () => {
   assert.equal(stopped, true);
 });
 
+test('stop() ends streams and workers and leaves the database, which close() closes', async () => {
+  const calls: string[] = [];
+  const feature = (name: string, stop: () => void) => ({ name, stop });
+  for (const broken of [false, true]) {
+    calls.length = 0;
+    const ub = await createUnobase({
+      settings,
+      features: [
+        feature('stream', () => {
+          calls.push('stream');
+          if (broken) throw new Error('failed');
+        }),
+      ],
+    });
+    const closeDb = ub.db.close;
+    ub.db.close = async () => {
+      calls.push('database');
+      await closeDb();
+    };
+    await ub.start();
+    if (broken) await assert.rejects(ub.stop(), AggregateError);
+    else await Promise.all([ub.stop(), ub.stop()]);
+    assert.deepEqual(calls, ['stream']);
+    assert.equal((await ub.handle(new Request('http://localhost/'))).response?.status, 503);
+    if (broken) await assert.rejects(ub.close(), AggregateError);
+    else await Promise.all([ub.close(), ub.close()]);
+    assert.deepEqual(calls, ['stream', 'database']);
+  }
+});
+
 test('the request database requires a user even on public routes', async () => {
   const ub = await createUnobase({ settings });
   try {

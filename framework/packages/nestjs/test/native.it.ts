@@ -43,6 +43,16 @@ async function identity(db: RequestDb) {
   return row;
 }
 
+/** A request between two transactions when the shutdown starts: the second needs the database still. */
+let slow: { entered: PromiseWithResolvers<void>; stopping: PromiseWithResolvers<void> };
+async function twoTransactions(db: RequestDb) {
+  await identity(db);
+  slow.entered.resolve();
+  await slow.stopping.promise;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return identity(db);
+}
+
 interface App {
   server: Server;
   close(): Promise<void>;
@@ -50,7 +60,7 @@ interface App {
 
 async function listen(
   server: Server,
-  runtime: { start(server: Server): Promise<void>; close(): Promise<void> },
+  runtime: { start(server: Server): Promise<void>; stop(): Promise<void>; close(): Promise<void> },
 ): Promise<App> {
   await runtime.start(server);
   server.listen(0, '127.0.0.1');
@@ -58,9 +68,10 @@ async function listen(
   return {
     server,
     async close() {
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      await runtime.stop();
+      await closed;
       await runtime.close();
-      assert.equal(server.listening, true);
-      await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
 }
@@ -70,6 +81,7 @@ async function startHono(options: UnobaseOptions) {
   const runtime = await hono.mountUnobase(app, options);
   const orders = new Hono();
   orders.get('/me', async (c) => c.json(await identity(c.var.unobase.db)));
+  orders.get('/slow', async (c) => c.json(await twoTransactions(c.var.unobase.db)));
   orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(c.var.unobase.requireUser().id));
   app.route('/orders', orders);
   app.post('/rpc/hello', async (c) => c.json(await c.req.json()));
@@ -82,6 +94,7 @@ async function startExpress(options: UnobaseOptions) {
   app.use(express.json());
   const orders = express.Router();
   orders.get('/me', async (req, res) => res.json(await identity(req.unobase.db)));
+  orders.get('/slow', async (req, res) => res.json(await twoTransactions(req.unobase.db)));
   orders.get('/admin', connect.roleGuard('admin'), (req, res) => res.json(req.unobase.requireUser().id));
   app.use('/orders', orders);
   app.post('/rpc/hello', (req, res) => res.json(req.body));
@@ -96,6 +109,7 @@ async function startFastify(options: UnobaseOptions) {
   app.register(
     async (orders) => {
       orders.get('/me', (req) => identity(req.unobase.db));
+      orders.get('/slow', (req) => twoTransactions(req.unobase.db));
       orders.get('/admin', { preHandler: roleGuard('admin') }, async (req) => req.unobase.requireUser().id);
     },
     { prefix: '/orders' },
@@ -114,6 +128,9 @@ class OrdersService {
   me() {
     return identity(this.db);
   }
+  slow() {
+    return twoTransactions(this.db);
+  }
 }
 Inject(UnobaseDb)(OrdersService, undefined, 0);
 class OrdersController {
@@ -123,6 +140,9 @@ class OrdersController {
   }
   me() {
     return this.orders.me();
+  }
+  slow() {
+    return this.orders.slow();
   }
   admin(user: CurrentUser) {
     return user.id;
@@ -137,6 +157,7 @@ function route(name: keyof OrdersController, ...decorators: MethodDecorator[]) {
   for (const decorator of decorators) decorator(controller, name, Object.getOwnPropertyDescriptor(controller, name)!);
 }
 route('me', Get('orders/me'));
+route('slow', Get('orders/slow'));
 route('admin', Get('orders/admin'), Roles('admin'));
 CurrentUser()(controller, 'admin', 0);
 route('echo', Post('rpc/hello'));
@@ -169,6 +190,8 @@ for (const [name, start] of Object.entries(apps)) {
     const admin = randomUUID();
     const buyer = randomUUID();
     let stopped = 0;
+    slow = { entered: Promise.withResolvers(), stopping: Promise.withResolvers() };
+    let last: Promise<Response> | undefined;
     const app = await start({
       settings: { ...database.env(), 'db.pool-size': '2' },
       publicRoutes: ['/rpc/hello'],
@@ -190,6 +213,7 @@ for (const [name, start] of Object.entries(apps)) {
           },
           stop() {
             stopped++;
+            slow.stopping.resolve();
           },
         },
         rpc(),
@@ -224,9 +248,15 @@ for (const [name, start] of Object.entries(apps)) {
           });
         }),
       );
+      // Its connection isn't kept: the server would wait for it.
+      last = fetch(base + '/orders/slow', { headers: { Authorization: 'Bearer ' + buyer, Connection: 'close' } });
+      await slow.entered.promise;
     } finally {
       await app.close();
     }
+    // The request in progress ended with its database.
+    const answer = await last;
+    assert.deepEqual([answer.status, ((await answer.json()) as { id: string }).id], [200, buyer]);
     assert.equal(stopped, 1);
     assert.equal(app.server.listenerCount('upgrade'), 0);
   });

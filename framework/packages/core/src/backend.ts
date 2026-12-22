@@ -73,8 +73,10 @@ export interface Feature {
   ready?(backend: FeatureContext): void | Promise<void>;
   /** Attach to the application's HTTP server before it listens. */
   listening?(backend: FeatureContext, server: HttpServer): void | Promise<void>;
-  /** Stops what the feature started. */
+  /** Stops what the feature started: streams, workers. Requests in progress still run. */
   stop?(backend: FeatureContext): void | Promise<void>;
+  /** Releases what requests in progress still used (its own connections), just before the database closes. */
+  close?(backend: FeatureContext): void | Promise<void>;
 }
 
 /** Sessions that end (logout, or the login server's notice), for whoever keeps connections open for them. */
@@ -168,7 +170,12 @@ export interface Unobase extends FeatureContext {
   handle(request: Request, info?: RequestInfo): Promise<Handled>;
   /** Validate routes and start features without listening or taking ownership of the application's server. */
   start(server?: HttpServer): Promise<void>;
-  /** Stops features and closes the pool once. An application-owned server stays open. */
+  /**
+   * Stops the features' streams and workers, which would keep the server open, and refuses new requests (503). The
+   * database stays, for the requests in progress. An application-owned server stays open.
+   */
+  stop(): Promise<void>;
+  /** {@link stop}, then closes the database: once the server has closed, its requests answered. */
   close(): Promise<void>;
 }
 
@@ -241,22 +248,32 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   };
   const started: Feature[] = [];
   let starting: Promise<void> | undefined;
+  let stopping: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
-  const shutdown = async (): Promise<void> => {
-    const errors: unknown[] = [];
-    // Stop streams and workers before waiting for connections. One broken hook must not leak the pool.
+  // One broken hook must not leak the others, nor the pool.
+  const errors: unknown[] = [];
+  const run = async (hook: 'stop' | 'close'): Promise<void> => {
     for (const feature of [...started].reverse()) {
       try {
-        await feature.stop?.(backend);
+        await feature[hook]?.(backend);
       } catch (error) {
         errors.push(error);
       }
     }
-    await db.close();
-    if (errors.length) throw new AggregateError(errors, 'Unobase: shutdown failed');
   };
-  // A concurrent close waits for the hook in progress before tearing down resources.
-  const close = (): Promise<void> => (closing ??= starting ? starting.then(shutdown, shutdown) : shutdown());
+  const report = () => {
+    if (errors.length) throw new AggregateError([...errors], 'Unobase: shutdown failed');
+  };
+  const stopFeatures = () => run('stop').then(report);
+  // A concurrent stop waits for the startup hook in progress.
+  const stop = (): Promise<void> => (stopping ??= starting ? starting.then(stopFeatures, stopFeatures) : stopFeatures());
+  const close = (): Promise<void> =>
+    (closing ??= (async () => {
+      await stop().catch(() => {}); // its errors: reported below
+      await run('close');
+      await db.close();
+      report();
+    })());
 
   try {
     for (const feature of features) {
@@ -273,7 +290,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   let ready = false;
 
   const handle = async (request: Request, info: RequestInfo = {}): Promise<Handled> => {
-    if (!ready || closing) {
+    if (!ready || stopping) {
       return { response: Response.json({ error: 'unavailable', message: 'Backend is not running' }, { status: 503 }) };
     }
     const c = new Context(request, config.maxBodySizeKb * 1024, info.remoteAddress, info.sent);
@@ -282,7 +299,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   };
 
   const start: Unobase['start'] = async (server) => {
-    if (closing) throw new Error('Unobase: the backend is closed');
+    if (stopping) throw new Error('Unobase: the backend is closed');
     if (starting) throw new Error('Unobase: the runtime is already started');
     starting = (async () => {
       checkPublicRoutesExist(publicRoutes, projectRoutes());
@@ -297,7 +314,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     })();
     try {
       await starting;
-      if (closing) throw new Error('Unobase: closed during startup');
+      if (stopping) throw new Error('Unobase: closed during startup');
       if (features.length) log('features: ' + features.map((feature) => feature.name).join(', '));
       if (publicRoutes.length) log('routes without a login: [' + publicRoutes.join(', ') + ']');
       ready = true;
@@ -307,7 +324,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
     }
   };
 
-  return Object.assign(backend, { handle, start, close });
+  return Object.assign(backend, { handle, start, stop, close });
 }
 
 /** Unique names, and what each feature needs comes before it. */

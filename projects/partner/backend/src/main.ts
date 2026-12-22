@@ -40,7 +40,8 @@ await unobase.start(server);
 server.listen(unobase.config.port);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
-    server.close();
-    void unobase.close();
+    // The requests in progress are answered, then the database closes.
+    server.close(() => void unobase.close());
+    void unobase.stop();
   });
 }
