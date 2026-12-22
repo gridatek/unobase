@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 (unreleased)
+## 0.12.0 (2026-12-22)
 
 ### Breaking changes for backend applications
 
