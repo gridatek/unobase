@@ -48,11 +48,15 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
    SELECT set_config('app.user_id', '<user-uuid>', true);  -- true = this transaction only
    ```
 
-   SQL functions and policies read it with a helper provided by the framework:
+   SQL functions and policies read it with the framework's helpers:
 
    ```sql
-   ub.user_id()   -- current user's id, or NULL if not logged in
+   ub.user_id()            -- current user's id, or NULL if not logged in
+   ub.is_authenticated()   -- a user is logged in
+   ub.is_anonymous()       -- a visitor's request: nobody is logged in
    ```
+
+   Outside a request (the backend's own work, a migration), there is no user and no visitor: both are false.
 
    With [two-factor](two-factor.md) on, `app.two_factor` too: `ub.two_factor()` is true when the session passed a second step (a code, or a passkey login).
 
@@ -64,7 +68,7 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 
    The same role for every request, set by the framework: you never write it. It reaches your project's tables, not the framework's: a function that reads password hashes or session tokens by mistake gets an error. The tables' policies always apply to it, while the account that **owns** the tables bypasses them.
 
-   It doesn't say who is asking. `ub.user_id()` does: null for an anonymous visitor, the user's id for an authenticated user.
+   It doesn't say who is asking: the three functions above do.
 
    **It doesn't stop injected SQL**, which can switch the role back. In a function that builds SQL with `EXECUTE`, pass the caller's values with `USING`, never inside the text.
 
@@ -221,19 +225,21 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 
 - **On a login server**, a third argument gives the role in one of its apps instead (`grant_role(id, 'admin', 'shop')`): carried by that app's tokens, not checked here ([login-server.md](login-server.md#roles-per-app)).
 
-- **Checked in SQL** with `ub.has_role('admin')` (and `ub.roles()`, the list), in functions and RLS policies:
+- **A function for one role** starts with `ub.require_role`. Without the role, the caller gets a 403 `forbidden`, "This needs the admin role":
 
   ```sql
-  IF NOT ub.has_role('admin') THEN
-      RAISE EXCEPTION 'Only admins can see the overview' USING ERRCODE = '42501';  -- 403 forbidden
-  END IF;
+  PERFORM ub.require_role('admin');
   ```
+
+  It is checked whoever calls the function: `/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too.
+
+- **A condition or a policy** uses `ub.has_role` (`ub.roles()` gives the list):
 
   ```sql
   CREATE POLICY moderators_see_all ON public.posts FOR SELECT USING (ub.has_role('moderator'));
   ```
 
-- **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.
+- **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, the same check: 401 when not logged in, 403 `forbidden` without the role.
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.

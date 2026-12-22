@@ -94,11 +94,11 @@ A function for visitors too says so in its comment, `@public` on a line of its o
 COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```
 
-- **In a `@public` function**, `ub.user_id()` is null for a visitor.
+- **In a `@public` function**, `ub.is_anonymous()` is true for a visitor, and `ub.user_id()` is null.
 - **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
-- **Roles** are the function's to check, with `ub.has_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
+- **Roles** are the function's to check, with `PERFORM ub.require_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
 - **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
 

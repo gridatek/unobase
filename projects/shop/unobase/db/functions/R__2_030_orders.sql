@@ -59,9 +59,7 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    IF NOT ub.has_role('admin') THEN
-        RAISE EXCEPTION 'Only the shop''s admins can see every order' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('admin');
     RETURN QUERY SELECT l.* FROM public.orders o, LATERAL public.order_line(o) l ORDER BY o.created_at DESC LIMIT 200;
 END;
 $$;
@@ -77,9 +75,7 @@ DECLARE
     changed public.orders;
     line public.order_line;
 BEGIN
-    IF NOT ub.has_role('admin') THEN
-        RAISE EXCEPTION 'Only the shop''s admins can change an order' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('admin');
     UPDATE public.orders o SET status = set_order_status.status, updated_at = now()
     WHERE o.id = order_id
     RETURNING * INTO changed;

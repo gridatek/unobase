@@ -31,9 +31,7 @@ AS $$
 DECLARE
     created public.products;
 BEGIN
-    IF NOT ub.has_role('admin') THEN
-        RAISE EXCEPTION 'Only the shop''s admins can add products' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('admin');
     IF image_file_id IS NOT NULL AND NOT ub.is_my_public_file(image_file_id) THEN
         RAISE EXCEPTION 'The picture must be a public file you uploaded';
     END IF;

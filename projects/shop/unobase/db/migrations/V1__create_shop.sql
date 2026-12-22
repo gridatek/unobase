@@ -43,7 +43,7 @@ CREATE TYPE public.order_line AS (
 
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY products_read ON public.products FOR SELECT USING (ub.user_id() IS NOT NULL);
+CREATE POLICY products_read ON public.products FOR SELECT USING (ub.is_authenticated());
 CREATE POLICY products_admin ON public.products
     USING (ub.has_role('admin'))
     WITH CHECK (ub.has_role('admin'));

@@ -12,7 +12,7 @@ test('a user without roles: none in /auth/me, and the admin function refuses the
   expect((await (await user.api.get('/auth/me')).json()).roles).toEqual([]);
   const refused = await user.api.post('/rpc/admin_overview', { data: {} });
   expect(refused.status()).toBe(403);
-  expect(await refused.json()).toEqual({ error: 'forbidden', message: 'Only admins can see the overview' });
+  expect(await refused.json()).toEqual({ error: 'forbidden', message: 'This needs the admin role' });
 });
 
 test('the admin sees their role and the admin overview', async () => {

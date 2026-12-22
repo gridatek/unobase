@@ -33,8 +33,15 @@ In this order: the hooks to `ub.`, then `public.` to `fn.`, then the other `prot
 
 Every request runs as the PostgreSQL role `ub_request`, set by the framework, with or without a login. The roles `anon` and `authenticated` are gone: they had the same rights, and `ub.user_id()` says who is asking (null for an anonymous visitor).
 
-- **In your SQL:** a policy or a grant that names one of them (`TO authenticated`) no longer works. In a policy, drop the `TO …` and check `ub.user_id()`; in a grant, name `ub_request`.
+- **In your SQL:** a policy or a grant that names one of them (`TO authenticated`) no longer works. In a policy, drop the `TO …` and check `ub.is_authenticated()` (or `ub.is_anonymous()`); in a grant, name `ub_request`.
 - **A job without a login** has `runAs: 'anonymous'` (was `'anon'`).
+
+### Login and role checks in SQL
+
+The same checks in your SQL as in your backend's code ([roles](docs/auth/authentication.md#roles)):
+
+- **`ub.is_authenticated()`** and **`ub.is_anonymous()`**, for policies and functions: a user is logged in, or it is a visitor's request. Both are false outside a request.
+- **`PERFORM ub.require_role('admin')`** refuses a caller without the role, with the 403 of `requireRole('admin')`. It replaces `IF NOT ub.has_role('admin') THEN RAISE … END IF`. `ub.has_role` stays, for policies and conditions.
 
 ### Breaking: old forms removed
 
