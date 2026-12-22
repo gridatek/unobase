@@ -25,19 +25,24 @@ BEGIN
     END LOOP;
 
     -- Tables, views and sequences. The framework's (ub): the application itself only, never request roles (realtime and
-    -- jobs: through their SECURITY DEFINER functions, docs/features/realtime.md, docs/features/jobs.md). No Flyway
-    -- history, in any schema.
+    -- jobs: through their SECURITY DEFINER functions, docs/features/realtime.md, docs/features/jobs.md), whatever
+    -- the database's default privileges gave them. No Flyway history, in any schema.
     FOR relation IN
-        SELECT format('%I.%I', n.nspname, c.relname) AS name,
-               CASE c.relkind WHEN 'S' THEN 'USAGE, SELECT ON SEQUENCE' ELSE 'SELECT, INSERT, UPDATE, DELETE ON TABLE' END AS rights,
-               CASE n.nspname WHEN 'ub' THEN '' ELSE 'anon, authenticated, ' END AS request_roles
+        SELECT format('%s %I.%I', CASE c.relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, n.nspname, c.relname) AS name,
+               CASE c.relkind WHEN 'S' THEN 'USAGE, SELECT' ELSE 'SELECT, INSERT, UPDATE, DELETE' END AS rights,
+               n.nspname = 'ub' AS framework
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relowner = me AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND c.relname <> 'flyway_schema_history'
           AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
         ORDER BY 1
     LOOP
-        EXECUTE format('GRANT %s %s TO %s%I', relation.rights, relation.name, relation.request_roles, '${app_user}');
+        EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${app_user}');
+        IF relation.framework THEN
+            EXECUTE format('REVOKE ALL ON %s FROM anon, authenticated', relation.name);
+        ELSE
+            EXECUTE format('GRANT %s ON %s TO anon, authenticated', relation.rights, relation.name);
+        END IF;
     END LOOP;
 
     -- The two history tables, the framework's and the project's (docs/database/migrations.md): read-only for the app
