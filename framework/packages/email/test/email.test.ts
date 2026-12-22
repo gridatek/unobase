@@ -51,7 +51,7 @@ test('unconfigured kinds, emails without template data and request jobs keep the
   assert.deepEqual(await deliver({ kind: 'password_reset', link }, settings), message);
   assert.deepEqual(await deliver(undefined, settings), message);
   assert.deepEqual(await deliver(auth, settings, 'user'), message);
-  assert.deepEqual(await deliver(auth, settings, 'anon'), message);
+  assert.deepEqual(await deliver(auth, settings, 'anonymous'), message);
 });
 
 test('bad headers and unsupported or malformed placeholders fail at startup', () => {

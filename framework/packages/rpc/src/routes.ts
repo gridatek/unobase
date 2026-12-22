@@ -11,7 +11,7 @@ import type { FunctionRegistry } from './registry.ts';
  * The caller must be logged in (401), unless the comment says `@public`; not when nobody can be (`loginRequired` false).
  *
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`; for GET, the query string
- * (`?n=2&tags=a&tags=b`). The call runs as the current user (`authenticated`, whom `ub.user_id()` gives) or `anon`:
+ * (`?n=2&tags=a&tags=b`). The call runs as the current user, whom `ub.user_id()` gives (null for an anonymous visitor):
  * the function says whose rows it answers, and the tables' policies apply too. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  *

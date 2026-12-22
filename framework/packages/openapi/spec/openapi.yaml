@@ -1855,7 +1855,7 @@ components:
         id: { type: integer }
         kind: { type: string }
         status: { $ref: '#/components/schemas/JobStatus' }
-        runAs: { type: string, enum: [user, anon, system] }
+        runAs: { type: string, enum: [user, anonymous, system] }
         userEmail: { type: [string, 'null'] }
         attempts: { type: integer, minimum: 0 }
         maxAttempts: { type: integer, minimum: 1 }

@@ -59,10 +59,14 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 2. **Database role** — limits what the request may do:
 
    ```sql
-   SET LOCAL ROLE authenticated;   -- or: anon, if not logged in
+   SET LOCAL ROLE ub_request;
    ```
 
-   Needed because the account that **owns** the tables bypasses row-level security entirely. `anon` and `authenticated` have limited rights, so the tables' policies always apply.
+   The same role for every request, set by the framework: you never write it. It reaches your project's tables, not the framework's: a function that reads password hashes or session tokens by mistake gets an error. The tables' policies always apply to it, while the account that **owns** the tables bypasses them.
+
+   It doesn't say who is asking. `ub.user_id()` does: null for an anonymous visitor, the user's id for an authenticated user.
+
+   **It doesn't stop injected SQL**, which can switch the role back. In a function that builds SQL with `EXECUTE`, pass the caller's values with `USING`, never inside the text.
 
 ### A refused token
 
@@ -74,7 +78,7 @@ A request that sends `Authorization: Bearer <token>` the backend refuses (an unk
 
 ### A user's email address
 
-Request roles can't read `ub.users`. To show an address (the buyer of an order, the author of a comment), use `ub.user_email`. Your function doesn't need `SECURITY DEFINER`:
+Requests can't read `ub.users`. To show an address (the buyer of an order, the author of a comment), use `ub.user_email`. Your function doesn't need `SECURITY DEFINER`:
 
 ```sql
 ub.user_email(user_id)            -- the logged-in user's own address; null for anyone else
@@ -90,7 +94,7 @@ POST /rpc/list_my_projects
   1. Check the session: 401 without one      ← framework (but for @public)
   2. Take a connection from the pool         ← framework
   3. BEGIN                                   ← framework
-  4. SET LOCAL ROLE authenticated            ← framework
+  4. SET LOCAL ROLE ub_request               ← framework
   5. set_config('app.user_id', ..., true)    ← framework
   6. Run fn.list_my_projects()           ← developer's SQL
      WHERE owner_id = ub.user_id()
@@ -149,9 +153,8 @@ CREATE POLICY own_projects ON public.projects
 | Account | Used for | RLS |
 |---|---|---|
 | **Owner** (e.g. `<project>_owner`) | Flyway migrations only (the migrate step, never the app; see [migrations.md](../database/migrations.md#accounts-and-credentials)) | Bypassed |
-| **App login** (e.g. `<project>_app`) | `backend`'s connection pool; can only switch to the roles below | — |
-| **`authenticated`** | Logged-in users | Applies |
-| **`anon`** | Not logged in | Applies |
+| **App login** (e.g. `<project>_app`) | `backend`'s connection pool; can only switch to the role below | — |
+| **`ub_request`** | Every request, with or without a login | Applies |
 
 ### Rules
 
@@ -207,9 +210,9 @@ $$;
 
 ## Roles
 
-App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user_roles`. They are **not PostgreSQL roles**: requests still run as `anon` or `authenticated`, and the functions and policies check the app role.
+App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user_roles`. They are **not PostgreSQL roles**: every request still runs as `ub_request`, and the functions and policies check the app role.
 
-- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Request roles can't write `ub.user_roles`.
+- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Requests can't write `ub.user_roles`.
 
   ```sql
   SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';

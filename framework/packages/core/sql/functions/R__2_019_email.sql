@@ -35,7 +35,7 @@ $$;
 COMMENT ON FUNCTION ub.send_email(text, text, text, text) IS
     'Sends an email (plain text, and HTML if given) after the transaction commits: a send_email job.';
 
--- To a user, by id: request roles can't read ub.users, so this looks the address up. SECURITY DEFINER; the job
+-- To a user, by id: requests can't read ub.users, so this looks the address up. SECURITY DEFINER; the job
 -- still runs as the caller (ub.enqueue_job sees the request's role).
 CREATE OR REPLACE FUNCTION ub.send_email_to_user(user_id uuid, subject text, body text, html text DEFAULT NULL)
 RETURNS bigint

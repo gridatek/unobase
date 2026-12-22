@@ -94,7 +94,7 @@ A function for visitors too says so in its comment, `@public` on a line of its o
 COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```
 
-- **In a `@public` function**, `ub.user_id()` is null for a visitor, and its SQL runs as `anon`.
+- **In a `@public` function**, `ub.user_id()` is null for a visitor.
 - **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
@@ -344,7 +344,7 @@ await app.register(async orders => {
 await app.listen({ port: app.unobase.config.port });
 ```
 
-**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and uses the caller's PostgreSQL role, user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`, as the `anon` role. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
@@ -465,7 +465,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 | What | Rule |
 |---|---|
 | **Passwords and sessions** | Better Auth's, in `ub` ([authentication.md](../auth/authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
-| **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`. |
+| **Request role** | Each request runs in a transaction with `SET LOCAL ROLE ub_request`, and `set_config('app.user_id', …, true)` when logged in. |
 | **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
 
 ## Startup check rules

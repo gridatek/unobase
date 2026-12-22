@@ -2,7 +2,7 @@ CREATE TABLE ub.jobs (
     id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind         text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]{0,62}$'),
     payload      jsonb       NOT NULL DEFAULT '{}',
-    run_as       text        NOT NULL CHECK (run_as IN ('user', 'anon', 'system')),
+    run_as       text        NOT NULL CHECK (run_as IN ('user', 'anonymous', 'system')),
     user_id      uuid        REFERENCES ub.users (id) ON DELETE CASCADE,
     status       text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
     attempts     integer     NOT NULL DEFAULT 0,

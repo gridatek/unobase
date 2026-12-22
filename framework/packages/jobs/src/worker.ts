@@ -17,8 +17,8 @@ export interface Job {
   readonly kind: string;
   /** The JSON given to `ub.enqueue_job()`. */
   readonly payload: unknown;
-  /** Who the job runs as: the user who enqueued it, anon, or the application account. */
-  readonly runAs: 'user' | 'anon' | 'system';
+  /** Who the job runs as: the user who enqueued it, an anonymous visitor, or the application account. */
+  readonly runAs: 'user' | 'anonymous' | 'system';
   /** The user, when `runAs` is `user`. */
   readonly userId: string | null;
   /** This attempt, from 1. */
@@ -50,7 +50,7 @@ interface JobRow {
   id: number;
   kind: string;
   payload: unknown;
-  run_as: 'user' | 'anon' | 'system';
+  run_as: 'user' | 'anonymous' | 'system';
   user_id: string | null;
   attempts: number;
   max_attempts: number;

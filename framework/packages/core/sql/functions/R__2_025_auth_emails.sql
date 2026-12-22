@@ -3,7 +3,7 @@
 -- Runs after R__2_019_email.sql.
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
--- and functions, e.g. "only verified users may publish". SECURITY DEFINER: request roles can't read ub.users.
+-- and functions, e.g. "only verified users may publish". SECURITY DEFINER: requests can't read ub.users.
 CREATE OR REPLACE FUNCTION ub.email_verified()
 RETURNS boolean
 LANGUAGE sql

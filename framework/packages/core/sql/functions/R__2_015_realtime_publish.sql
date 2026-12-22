@@ -4,7 +4,7 @@
 --   PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('name', NEW.name));
 --   PERFORM ub.notify_user(NEW.owner_id, 'project_created', jsonb_build_object('id', NEW.id));
 --
--- SECURITY DEFINER: request roles (anon, authenticated) can publish through these functions, but can't read or
+-- SECURITY DEFINER: requests can publish through these functions, but can't read or
 -- write ub.events themselves. The payload goes to every subscriber of the channel: keep it small (an id is
 -- usually enough; the client re-reads through its own rpc call).
 

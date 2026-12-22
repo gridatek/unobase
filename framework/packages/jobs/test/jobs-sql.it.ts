@@ -69,10 +69,10 @@ const nextRun = async (cron: string, after: string) =>
     await database.owner<{ t: Temporal.Instant }[]>`SELECT ub.next_run(${cron}, ${after}::timestamptz) AS t`
   )[0]!.t.toString({ smallestUnit: 'millisecond' });
 
-test('a job runs as whoever enqueued it: the user, anon, or system', async () => {
+test('a job runs as whoever enqueued it: the user, an anonymous visitor, or system', async () => {
   const user = await newUser();
   await enqueueAs(user, 'a_user_job', { n: 1 });
-  await enqueueAs(null, 'an_anon_job');
+  await enqueueAs(null, 'an_anonymous_job');
   await db.asSystem((sql) => sql`SELECT ub.enqueue_job('a_system_job')`);
 
   const rows = await jobs();
@@ -80,7 +80,7 @@ test('a job runs as whoever enqueued it: the user, anon, or system', async () =>
     rows.map((j) => [j.kind, j.run_as, j.user_id, j.status, j.attempts]),
     [
       ['a_user_job', 'user', user, 'pending', 0],
-      ['an_anon_job', 'anon', null, 'pending', 0],
+      ['an_anonymous_job', 'anonymous', null, 'pending', 0],
       ['a_system_job', 'system', null, 'pending', 0],
     ],
   );
@@ -156,7 +156,7 @@ test('enqueue refuses invalid kinds, payloads and max_attempts', async () => {
   assert.deepEqual(await jobs(), []);
 });
 
-test('request roles can enqueue, but not read the queue, claim, or schedule', async () => {
+test('requests can enqueue, but not read the queue, claim, or schedule', async () => {
   const user = await newUser();
   for (const who of [user, null]) {
     await assert.rejects(

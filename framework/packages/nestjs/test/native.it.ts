@@ -244,7 +244,7 @@ for (const [name, start] of Object.entries(apps)) {
             id,
             admin: id === admin,
             verified: id === admin,
-            caller: 'authenticated',
+            caller: 'ub_request',
           });
         }),
       );
@@ -275,7 +275,7 @@ test('NestJS leaves signup bodies to Unobase and injects the authenticated user 
     const { token, user } = (await signup.json()) as { token: string; user: CurrentUser };
     const response = await fetch(base + '/orders/me', { headers: { Authorization: 'Bearer ' + token } });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { id: user.id, admin: false, verified: false, caller: 'authenticated' });
+    assert.deepEqual(await response.json(), { id: user.id, admin: false, verified: false, caller: 'ub_request' });
   } finally {
     await app.close();
   }

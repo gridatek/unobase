@@ -3,7 +3,7 @@
 --   1. Grants rights on the schemas and tables this account owns (the tables' policies, if any, still filter rows).
 --      Another app's, in a database it shares with the project, are not ours to open.
 --   2. History tables (the framework's and the project's): read-only for the application (startup check), nothing for
---      request roles.
+--      requests (ub_request).
 --   3. Fails if a table exists in fn: fn holds only the API's functions.
 DO $$
 DECLARE
@@ -21,10 +21,10 @@ BEGIN
                OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = me))
         ORDER BY n.nspname
     LOOP
-        EXECUTE format('GRANT USAGE ON SCHEMA %I TO anon, authenticated, %I', schema_name, '${app_user}');
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_request, %I', schema_name, '${app_user}');
     END LOOP;
 
-    -- Tables, views and sequences. The framework's (ub): the application itself only, never request roles (realtime and
+    -- Tables, views and sequences. The framework's (ub): the application itself only, never requests (realtime and
     -- jobs: through their SECURITY DEFINER functions, docs/features/realtime.md, docs/features/jobs.md), whatever
     -- the database's default privileges gave them. No Flyway history, in any schema.
     FOR relation IN
@@ -39,18 +39,18 @@ BEGIN
     LOOP
         EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${app_user}');
         IF relation.framework THEN
-            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, anon, authenticated', relation.name);
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_request', relation.name);
         ELSE
-            EXECUTE format('GRANT %s ON %s TO anon, authenticated', relation.rights, relation.name);
+            EXECUTE format('GRANT %s ON %s TO ub_request', relation.rights, relation.name);
         END IF;
     END LOOP;
 
     -- The two history tables, the framework's and the project's (docs/database/migrations.md): read-only for the app
-    -- (its startup check), nothing for request roles, whatever the database's default privileges gave them. The project's
+    -- (its startup check), nothing for requests, whatever the database's default privileges gave them. The project's
     -- isn't there yet after the framework's first run.
     FOREACH history IN ARRAY ARRAY['ub.flyway_schema_history', 'public.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN
-            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, anon, authenticated, %I', history, '${app_user}');
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_request, %I', history, '${app_user}');
             EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');
         END IF;
     END LOOP;

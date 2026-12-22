@@ -65,7 +65,7 @@ PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('
 
 - `ub.publish(channel, event, payload)` inserts a row into `ub.events` and calls `pg_notify` to wake the backends. `ub.notify_user(user_id, event, payload)` is `publish('user:' || user_id, …)`.
 - **Same transaction as the change** (the "outbox" pattern): the change and its event are saved together or not at all, and a rolled-back change notifies nobody.
-- Both functions are `SECURITY DEFINER`, so triggers fired by `anon` / `authenticated` can publish; nothing else can write the table.
+- Both functions are `SECURITY DEFINER`, so triggers fired by a request can publish; nothing else can write the table.
 - **Payload: small and safe for every subscriber of the channel.** Usually an id: the client re-reads through its own `rpc` call, which answers only its own rows. (Payloads over a few KB are refused.)
 
 ### Delivery
