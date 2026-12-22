@@ -258,10 +258,11 @@ const JOB_ARGUMENTS = 'payload jsonb';
  * @param sql a connection pool (the catalogs are readable by any account)
  */
 export async function uncalledFunctions(sql: Sql): Promise<string[]> {
+  const names = Object.keys(HOOK_ARGUMENTS);
   const rows = await sql<{ schema: string; name: string; hook: boolean; hint: string | null }[]>`
     SELECT DISTINCT * FROM (
       SELECT n.nspname AS schema, p.proname AS name,
-             p.proname IN ('realtime_authorize', 'realtime_presence_state', 'auth_email')
+             p.proname IN ${sql(names)}
                OR (p.proname ~ '^job_.' AND n.nspname <> 'fn' AND oidvectortypes(p.proargtypes) = 'jsonb') AS hook,
              (regexp_match(obj_description(p.oid, 'pg_proc'), '(?:^|\\n)(@(?:public|method|max-body-size-kb))(?:\\s|$)'))[1] AS hint
       FROM pg_proc p
@@ -277,7 +278,7 @@ export async function uncalledFunctions(sql: Sql): Promise<string[]> {
     SELECT p.proname AS name, oidvectortypes(p.proargtypes) AS types
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'ub' AND p.prokind = 'f' AND p.proname ~ '^(auth_email|realtime_authorize|realtime_presence_state|job_.+)$'
+    WHERE n.nspname = 'ub' AND p.prokind = 'f' AND (p.proname IN ${sql(names)} OR p.proname ~ '^job_.')
     ORDER BY 1, 2`;
   const docs = '(docs/database/database-structure.md#the-rule)';
   const misplaced = rows.map(({ schema, name, hook, hint }) =>
