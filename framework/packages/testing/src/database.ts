@@ -88,7 +88,7 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
       FLYWAY_PLACEHOLDERS_APP_USER: APP_USER,
       FLYWAY_PLACEHOLDERS_APP_PASSWORD: APP_PASSWORD,
       REDGATE_DISABLE_TELEMETRY: 'true',
-      ...(step === 'project' ? { FLYWAY_TABLE: 'unobase_schema_history', FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0' } : {}),
+      ...(step === 'project' ? { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0' } : {}),
       ...settings,
     };
     const args = ['run', '--rm', '--network', network.getName()];

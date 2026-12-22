@@ -79,7 +79,7 @@ WITH RECURSIVE
     WHERE CAST($2 AS boolean)
       AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND n.nspname <> 'ub'
       AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c') AND NOT c.relispartition))
-      AND t.typname <> 'flyway_schema_history' AND NOT (n.nspname = 'public' AND t.typname = 'unobase_schema_history')
+      AND t.typname <> 'flyway_schema_history'
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid IN (t.oid, c.oid) AND d.deptype = 'e')
     UNION
     SELECT unnest(arg_types) FROM fn

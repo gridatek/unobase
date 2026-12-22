@@ -166,7 +166,7 @@ database
 ├── public
 │     ├── public.projects             (a table)
 │     ├── public.some_helper()        (a helper)
-│     └── public.unobase_schema_history  (the project's migration history)
+│     └── public.flyway_schema_history  (the project's migration history)
 └── ub
       ├── ub.users, ub.files, ub.jobs…  (the framework's tables)
       ├── ub.user_id(), ub.send_email()…  (the framework's functions)

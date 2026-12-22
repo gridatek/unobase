@@ -75,7 +75,6 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
     ].join(','),
     FLYWAY_DEFAULT_SCHEMA: 'public',
     FLYWAY_SCHEMAS: 'public',
-    FLYWAY_TABLE: 'unobase_schema_history',
     FLYWAY_BASELINE_ON_MIGRATE: 'true',
     FLYWAY_BASELINE_VERSION: '0',
   });
@@ -566,10 +565,10 @@ test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the 
 
 test("each run's schema is the same everywhere Flyway runs (Compose, the tests), like the CLI", () => {
   const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  assert.deepEqual([...compose.matchAll(/^ +FLYWAY_(?:DEFAULT_SCHEMA|SCHEMAS|TABLE|BASELINE\w+): (.+)$/gm)].map((m) => m[1]), ['ub', 'ub', 'public', 'public', 'unobase_schema_history', '"true"', '"0"']);
+  assert.deepEqual([...compose.matchAll(/^ +FLYWAY_(?:DEFAULT_SCHEMA|SCHEMAS|TABLE|BASELINE\w+): (.+)$/gm)].map((m) => m[1]), ['ub', 'ub', 'public', 'public', '"true"', '"0"']);
   const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
   assert.match(testing, /step === 'framework' \? 'ub' : 'public'/);
-  assert.match(testing, /FLYWAY_TABLE: 'unobase_schema_history', FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0'/);
+  assert.match(testing, /\{ FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0'/);
 });
 
 test('migrate, then a warning for each function no SQL file creates anymore (its file deleted, never dropped)', async () => {
