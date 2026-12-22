@@ -20,7 +20,7 @@ export type DriverSql = postgres.Sql;
 /**
  * Runs database work with the right identity.
  *
- * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE ub_caller`, and `app.user_id` set when logged in,
+ * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE ub_role`, and `app.user_id` set when logged in,
  *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/auth/two-factor.md).
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
  *
@@ -181,7 +181,7 @@ export function dbFor(sql: Sql): Db {
     sql,
     asUser: (userId, work, options) =>
       transaction(async (tx) => {
-        await tx`SET LOCAL ROLE ub_caller`;
+        await tx`SET LOCAL ROLE ub_role`;
         if (userId !== null) {
           await tx`SELECT set_config('app.user_id', ${userId}, true)`;
           if (options?.twoFactor) {

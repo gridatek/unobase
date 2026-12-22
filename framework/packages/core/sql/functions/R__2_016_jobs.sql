@@ -23,7 +23,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 DECLARE
-    -- The caller's role, unchanged by SECURITY DEFINER: ub_caller in a request, none for the application account and
+    -- The caller's role, unchanged by SECURITY DEFINER: ub_role in a request, none for the application account and
     -- migrations.
     caller_role text := current_setting('role');
     job_run_as  text;
@@ -41,7 +41,7 @@ BEGIN
         RAISE EXCEPTION 'max_attempts must be from 1 to 100, got %', max_attempts USING ERRCODE = '22023';
     END IF;
 
-    IF caller_role = 'ub_caller' THEN
+    IF caller_role = 'ub_role' THEN
         job_user := ub.user_id();
         job_run_as := CASE WHEN job_user IS NULL THEN 'anonymous' ELSE 'user' END;
     ELSIF caller_role = 'none' THEN
