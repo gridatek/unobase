@@ -15,10 +15,13 @@ test('signup emails a link that confirms the address', async () => {
   const [email] = await inbox(user.email);
   expect(email!.subject).toBe('Confirm your email address');
   expect(email!.text).toContain('http://localhost:10100/verify-email?token=');
+  const token = await linkToken(user.email, 'Confirm your email address');
+  expect(email!.html).toContain('Unobase Demo');
+  expect(email!.html).toContain(`href="http://localhost:10100/verify-email?token=${token}"`);
 
   const anon = await anonymousClient();
   const verified = await anon.post('/auth/verify-email', {
-    data: { token: await linkToken(user.email, 'Confirm your email address') },
+    data: { token },
   });
   expect(verified.status()).toBe(200);
   expect((await verified.json()).emailVerified).toBe(true);

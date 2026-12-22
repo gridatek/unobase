@@ -266,6 +266,34 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.smtp.username` |  | The SMTP account. Not written: no login. |
 | `email.smtp.password` |  | The SMTP account's password: ${…}. |
 | `email.smtp.security` | When email.smtp.host is written | starttls (port 587), tls (port 465) or none (e.g. Mailpit). One of: `starttls`, `tls`, `none`. |
+| `email.templates.verification.subject` |  | Single-line subject without template variables. |
+| `email.templates.verification.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.verification.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.verification.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.password-reset.subject` |  | Single-line subject without template variables. |
+| `email.templates.password-reset.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.password-reset.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.password-reset.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.email-login.subject` |  | Single-line subject without template variables. |
+| `email.templates.email-login.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ code }}. |
+| `email.templates.email-login.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ code }}. |
+| `email.templates.email-login.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.passkey-added.subject` |  | Single-line subject without template variables. |
+| `email.templates.passkey-added.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ passkeyName }}. |
+| `email.templates.passkey-added.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ passkeyName }}. |
+| `email.templates.passkey-added.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.two-factor-enabled.subject` |  | Single-line subject without template variables. |
+| `email.templates.two-factor-enabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.two-factor-enabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.two-factor-enabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.two-factor-disabled.subject` |  | Single-line subject without template variables. |
+| `email.templates.two-factor-disabled.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.two-factor-disabled.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.two-factor-disabled.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.recovery-code-used.subject` |  | Single-line subject without template variables. |
+| `email.templates.recovery-code-used.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}. |
+| `email.templates.recovery-code-used.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}. |
+| `email.templates.recovery-code-used.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
 | `storage.type` | Yes | Where files go: local (disk) or s3. One of: `local`, `s3`. |
 | `storage.max-file-size-mb` | Yes | The largest file accepted, in MB. From 1 to 1024. |
 | `storage.allowed-types` |  | The content types accepted, e.g. [image/*, application/pdf]. Not written: any. A list. |

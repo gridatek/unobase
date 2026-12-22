@@ -42,3 +42,7 @@ For a route guard, import `roleGuard` from the Hono, Express or Fastify adapter 
 NestJS controllers can use `@CurrentUser()` and `@Roles('admin')`. Inject `UnobaseDb` into services. The request database carries the caller's ID, roles and two-factor status into each transaction. It requires a signed-in user even on public routes. Keep `auth()` in your features for the default login requirement. Existing `publicRoutes` rules still apply.
 
 See the [framework examples](docs/get-started/backend.md#frameworks) and [SQL migration guide](docs/get-started/sql-to-node.md).
+
+### Authentication email templates
+
+Set [`email.templates`](docs/features/email.md#authentication-email-templates) in `unobase.yaml` to customize any of the seven built-in authentication emails. Supply a subject, plain text, inline HTML or an HTML file. Run `unobase migrate` to refresh the SQL functions and `unobase backend-config` to embed the templates. Existing `protected.auth_email` results take precedence.

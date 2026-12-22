@@ -58,6 +58,9 @@ auth:
     required-roles: [admin]
 email:                             # a real SMTP server: its variables
   from: ${DEMO_EMAIL_FROM}
+  templates:
+    verification:
+      html-file: emails/verification.html
   smtp:
     host: ${DEMO_SMTP_HOST}
     port: ${DEMO_SMTP_PORT:587}

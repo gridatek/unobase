@@ -22,7 +22,7 @@ export function email(): Feature {
       if (!config.email.smtp.host && config.environment !== 'local') {
         log(`warning: no email.smtp.host in ${config.environment}: emails are only written to the log`);
       }
-      backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer));
+      backend.jobs!.handle(SEND_EMAIL, sendEmailHandler(mailer, config.email.templates));
       backend.email = mailer;
     },
   };

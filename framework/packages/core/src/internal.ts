@@ -37,6 +37,7 @@ export {
   type TwoFactor,
   type UnobaseConfig,
 } from './config.ts';
+export { EMAIL_PLACEHOLDER, type EmailTemplates } from './email-templates.ts';
 export { requestContext, mountRuntime, nodeMiddleware } from './request.ts';
 export { type RequestDb, type UnobaseRequestContext } from './request.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';

@@ -22,6 +22,10 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { AUTH_EMAIL_VARIABLES } from './email-templates.ts';
+
+export { readEmailTemplates } from './email-templates.ts';
+
 export type Env = Readonly<Record<string, string | undefined>>;
 
 /** Thrown when settings are missing or invalid; lists every problem at once. */
@@ -305,6 +309,17 @@ export const SETTINGS: readonly Setting[] = [
   s('email.smtp.security', 'string', 'starttls (port 587), tls (port 465) or none (e.g. Mailpit).', {
     ...SMTP,
     values: ['starttls', 'tls', 'none'],
+  }),
+
+  ...Object.entries(AUTH_EMAIL_VARIABLES).flatMap(([name, variables]) => {
+    const prefix = `email.templates.${name}`;
+    const fields = variables.map((v) => `{{ ${v} }}`).join(', ');
+    return [
+      s(`${prefix}.subject`, 'string', 'Single-line subject without template variables.'),
+      s(`${prefix}.text`, 'string', `Plain text body. Supports ${fields}.`),
+      s(`${prefix}.html`, 'string', `Inline HTML. Supports ${fields}.`),
+      s(`${prefix}.html-file`, 'string', 'An .html file in the Unobase folder, relative to unobase.yaml.'),
+    ];
   }),
 
   s('storage.type', 'string', 'Where files go: local (disk) or s3.', { ...ALWAYS, values: ['local', 's3'] }),
@@ -634,7 +649,11 @@ function flatten(block: Record<string, unknown>): {
         else variables[path] = value.join(',');
       } else if (typeof value !== 'string') {
         problems.push(`${path}: a value, not a map`);
-      } else if (/[\r\n]/.test(value) && setting.key !== 'auth.providers.apple.private-key') {
+      } else if (
+        /[\r\n]/.test(value) &&
+        setting.key !== 'auth.providers.apple.private-key' &&
+        !/^email\.templates\.[a-z-]+\.(text|html)$/.test(path)
+      ) {
         problems.push(`${path}: one line only`);
       } else {
         variables[path] = value;
