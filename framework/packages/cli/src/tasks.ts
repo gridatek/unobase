@@ -268,8 +268,6 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
       ].join(','),
       FLYWAY_DEFAULT_SCHEMA: 'public',
       FLYWAY_SCHEMAS: 'public',
-      // Not Flyway's own name: another app's Flyway may have its history in public.
-      FLYWAY_TABLE: 'unobase_schema_history',
       // The database may already have something in public: every migration still runs, from the first.
       FLYWAY_BASELINE_ON_MIGRATE: 'true',
       FLYWAY_BASELINE_VERSION: '0',

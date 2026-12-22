@@ -35,9 +35,9 @@ framework/packages/core/sql/
 └── functions/   R__2_001_table_comments.sql … R__2_025_auth_emails.sql
 ```
 
-- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub.flyway_schema_history`; then the project's `unobase/db/`, with `public.unobase_schema_history` (not Flyway's own name: an app that already uses Flyway keeps its `public.flyway_schema_history`). Their version numbers never collide: a project's migrations start at `V1`.
+- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub.flyway_schema_history`; then the project's `unobase/db/`, with `public.flyway_schema_history` (Flyway's default name for both). A database where another app's Flyway has its history in `public` is refused, untouched: the project's run would take it for its own. Give Unobase its own database, or move that history to another schema. Their version numbers never collide: a project's migrations start at `V1`.
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
-- **Before 1.0, framework migrations are edited in place:** a change to a table of `ub` goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`). A database made with 0.12 or before, whose tables were in `ub_auth`, `ub_jobs`…, is refused by `unobase migrate`, its tables untouched.
+- **Before 1.0, framework migrations are edited in place:** a change to a table of `ub` goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`).
 - **From 1.0 on, released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`; it checks nothing while the last tag is `v0.*`).
 - **Removing one of the framework's functions** is the same as a project's ([removing a function](database-structure.md#removing-a-function)): its file deleted (Flyway ignores a missing repeatable), and the function dropped by a framework migration, `DROP FUNCTION IF EXISTS ub.<name>(<argument types>)`. Before 1.0, the next `unobase db-reset` is enough instead; from 1.0, the migration is required, or every database keeps the function.
 - **No comments in migrations**, the framework's or a project's: a migration runs once, and correcting a comment later would change its checksum, which every database that ran it refuses. What a migration does is explained in these docs. Repeatable files (`R__` functions, seeds, the callbacks) keep their comments: they run again when they change, so a comment can be corrected freely.
@@ -105,7 +105,7 @@ The same settings in every environment:
 |---|---|---|
 | Locations | `framework/packages/core/sql/callbacks`, `framework/packages/core/sql/migrations`, `framework/packages/core/sql/functions` | `framework/packages/core/sql/callbacks`, `unobase/db/migrations`, `unobase/db/functions`, `unobase/db/seeds/shared`, `unobase/db/seeds/<env>` (`<env>` from `UB_ENV`) |
 | Default schema | `ub` (created if missing) | `public`: a name without a schema goes there |
-| History table | `ub.flyway_schema_history` | `public.unobase_schema_history` |
+| History table | `ub.flyway_schema_history` | `public.flyway_schema_history` |
 | Baseline | | Version 0, if `public` already has something: every migration still runs |
 | Ignored | `*:future,repeatable:missing`: a migration applied by a newer release (a rolling deploy), and a repeatable file deleted since it ran ([removing a function](database-structure.md#removing-a-function)) | The same |
 
@@ -119,7 +119,7 @@ Flyway runs these files automatically around every `migrate` (both runs), even w
 
 | Callback | Does |
 |---|---|
-| `beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS), or if the database was made with 0.12 or before. |
+| `beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS), or if another app's Flyway history is in `public`. |
 | `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub`, which only the app login reaches). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `anon` and `authenticated`. **Fails if a table exists in `fn`**: a `DO` block raises an error naming the tables, so the migration fails. |
 
 They are framework files (`framework/packages/core/sql/callbacks/`), not copied into projects.
@@ -128,7 +128,7 @@ They are framework files (`framework/packages/core/sql/callbacks/`), not copied 
 
 **Only when the code gives the backend the project's `db/` folder** (`createUnobase({ settings: { 'db.location': … } })`, as the framework's own tests do). A backend that reads its `config.yaml` doesn't check: `unobase migrate`, and the migrate step before each deploy, keep the database current.
 
-Then the backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub.flyway_schema_history`, and the project's `unobase/db/` against `public.unobase_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
+Then the backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub.flyway_schema_history`, and the project's `unobase/db/` against `public.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
 
 | Found | Means |
 |---|---|

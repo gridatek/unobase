@@ -32,17 +32,17 @@ BEGIN
 
     -- The two history tables, the framework's and the project's (docs/database/migrations.md): read-only for the app (its
     -- startup check), nothing for request roles. Both every time: this callback runs after each of the two runs.
-    FOREACH history IN ARRAY ARRAY['ub.flyway_schema_history', 'public.unobase_schema_history'] LOOP
+    FOREACH history IN ARRAY ARRAY['ub.flyway_schema_history', 'public.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN
             EXECUTE format('REVOKE ALL ON %s FROM anon, authenticated, %I', history, '${app_user}');
             EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');
         END IF;
     END LOOP;
 
-    -- Another app's own Flyway history, in a database it shares with the project, whatever its schema: nobody here
-    -- needs it.
+    -- Another app's own Flyway history, in a database it shares with the project, in any other schema: nobody
+    -- here needs it.
     FOR schema_name IN
-        SELECT schemaname FROM pg_tables WHERE tablename = 'flyway_schema_history' AND schemaname <> 'ub'
+        SELECT schemaname FROM pg_tables WHERE tablename = 'flyway_schema_history' AND schemaname NOT IN ('ub', 'public')
     LOOP
         EXECUTE format('REVOKE ALL ON %I.flyway_schema_history FROM anon, authenticated, %I', schema_name, '${app_user}');
     END LOOP;

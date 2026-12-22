@@ -8,8 +8,7 @@ import { compareVersions, findScripts, locations, type Script, versionKey } from
 
 /** Flyway's default schema for the project's SQL: names without a schema, and the project's history table, are here. */
 export const DEFAULT_SCHEMA = 'public';
-/** Not Flyway's own name (flyway_schema_history): an app that uses Flyway may already have that one in public. */
-const HISTORY_TABLE = `${DEFAULT_SCHEMA}.unobase_schema_history`;
+const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/database/migrations.md). */
 export const FRAMEWORK_HISTORY_TABLE = 'ub.flyway_schema_history';
 
