@@ -203,7 +203,7 @@ app.get('/custom/project-stats', async (c) => {
 ```
 
 - Use `c.var.unobase.db.transaction(work)` for a transaction as the signed-in user. SQL receives the caller's ID, two-factor status and external roles. Use `unobase.db.asSystem(work)` only for explicitly privileged work.
-- `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). Express uses `req.unobase` and Fastify uses `request.unobase`.
+- `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). Express uses `req.unobase` and Fastify uses `request.unobase`.
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ### Typed queries: `types`
@@ -344,7 +344,7 @@ await app.register(async orders => {
 await app.listen({ port: app.unobase.config.port });
 ```
 
-**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `isAuthenticated()`, `isAnonymous()`, `hasRole(role)`, `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 

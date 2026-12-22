@@ -97,9 +97,9 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | A login needed (the default) | The same; `const user = c.var.unobase.requireUser()` gives the user |
 | `@public` | `publicRoutes: ['/rpc/<name>']`; `c.var.unobase.user` is the user, or null for a visitor |
 | `ub.user_id()` | `user.id` in code, `ub.user_id()` in the queries of `c.var.unobase.db.transaction` |
-| `ub.is_anonymous()` | `c.var.unobase.user` is null |
+| `ub.is_authenticated()`, `ub.is_anonymous()` | `c.var.unobase.isAuthenticated()`, `c.var.unobase.isAnonymous()` |
 | `PERFORM ub.require_role('admin')` | `c.var.unobase.requireRole('admin')` |
-| `ub.has_role('admin')`, in a condition | `user.roles.includes('admin')` |
+| `ub.has_role('admin')`, in a condition | `c.var.unobase.hasRole('admin')` |
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |

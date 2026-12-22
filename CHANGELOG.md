@@ -36,11 +36,17 @@ Every request runs as the PostgreSQL role `ub_request`, set by the framework, wi
 - **In your SQL:** a policy or a grant that names one of them (`TO authenticated`) no longer works. In a policy, drop the `TO …` and check `ub.is_authenticated()` (or `ub.is_anonymous()`); in a grant, name `ub_request`.
 - **A job without a login** has `runAs: 'anonymous'` (was `'anon'`).
 
-### Login and role checks in SQL
+### The same login and role checks in SQL and in code
 
-The same checks in your SQL as in your backend's code ([roles](docs/auth/authentication.md#roles)):
+| | In your SQL | In your backend's code |
+| --- | --- | --- |
+| A user is logged in | `ub.is_authenticated()` | `isAuthenticated()` |
+| A visitor | `ub.is_anonymous()` | `isAnonymous()` |
+| The user has the role | `ub.has_role('admin')` | `hasRole('admin')` |
+| Refuse without the role | `PERFORM ub.require_role('admin')` | `requireRole('admin')` |
 
-- **`ub.is_authenticated()`** and **`ub.is_anonymous()`**, for policies and functions: a user is logged in, or it is a visitor's request. Both are false outside a request.
+- **In code**, they are on the request, next to `requireUser()` (`c.var.unobase.hasRole('admin')` in Hono: [your backend](docs/get-started/backend.md)).
+- **Outside a request** (the backend's own work, a migration), `ub.is_authenticated()` and `ub.is_anonymous()` are both false.
 - **`PERFORM ub.require_role('admin')`** refuses a caller without the role, with the 403 of `requireRole('admin')`. It replaces `IF NOT ub.has_role('admin') THEN RAISE … END IF`. `ub.has_role` stays, for policies and conditions.
 
 ### Breaking: old forms removed
