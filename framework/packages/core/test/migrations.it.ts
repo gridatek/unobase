@@ -257,6 +257,8 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     try {
       // What the database already had: not a reason to refuse it.
       await owner`CREATE TABLE public.before_unobase (id int)`;
+      // Some hosts open every new table of public to these roles: the project's history must be closed again.
+      await owner.unsafe(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, ${APP_USER}`);
       const folder = db.copyDb();
       writeFileSync(
         join(folder, 'migrations', 'V999__notes.sql'),
@@ -332,6 +334,57 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       }
     } finally {
       await owner.end();
+    }
+  });
+
+  test("the tables of another app, with an account of its own: migrate succeeds, and gives no rights on them", async () => {
+    await db.owner.unsafe(`
+      CREATE ROLE other_app NOLOGIN;
+      CREATE ROLE migrator LOGIN CREATEROLE PASSWORD 'migrator_test';
+      GRANT anon, authenticated, ${APP_USER} TO migrator WITH ADMIN OPTION, INHERIT FALSE`);
+    const project = db.copyDb();
+    writeFileSync(
+      join(project, 'migrations', 'V999__notes.sql'),
+      'CREATE TABLE notes (id serial);\nCREATE SCHEMA billing;\nCREATE TABLE billing.invoices (id serial);\n',
+    );
+    // A hosted database's migration account, refused what it doesn't own; and a superuser, as locally, refused nothing.
+    for (const [name, account] of [
+      ['shared_hosted', { FLYWAY_USER: 'migrator', FLYWAY_PASSWORD: 'migrator_test' }],
+      ['shared_local', {}],
+    ] as const) {
+      const { owner, settings } = await otherDatabase(name);
+      try {
+        await owner.unsafe(`
+          ALTER DATABASE ${name} OWNER TO ${name === 'shared_hosted' ? 'migrator' : db.container.getUsername()};
+          CREATE TABLE public.orders (id serial);
+          ALTER TABLE public.orders OWNER TO other_app;
+          CREATE SCHEMA other AUTHORIZATION other_app;
+          CREATE TABLE other.customers (id serial);
+          ALTER TABLE other.customers OWNER TO other_app;
+          CREATE TABLE other.flyway_schema_history (id int);
+          ALTER TABLE other.flyway_schema_history OWNER TO other_app`);
+        await db.migrate(project, { ...settings, ...account });
+        for (const role of ['anon', 'authenticated', APP_USER]) {
+          const rights = async (table: string) => {
+            const [row] = await owner`
+              SELECT has_table_privilege(${role}, ${table}, 'SELECT, INSERT, UPDATE, DELETE') AS "table",
+                     has_sequence_privilege(${role}, pg_get_serial_sequence(${table}, 'id'), 'USAGE, SELECT') AS sequence`;
+            return { ...row };
+          };
+          for (const table of ['public.notes', 'billing.invoices']) {
+            assert.deepEqual(await rights(table), { table: true, sequence: true }, `${name}: ${role} on ${table}`);
+          }
+          for (const table of ['public.orders', 'other.customers']) {
+            assert.deepEqual(await rights(table), { table: false, sequence: false }, `${name}: ${role} on ${table}`);
+          }
+          const [other] = await owner`
+            SELECT has_schema_privilege(${role}, 'other', 'USAGE') AS schema, has_schema_privilege(${role}, 'billing', 'USAGE') AS billing,
+                   has_table_privilege(${role}, 'other.flyway_schema_history', 'SELECT, INSERT, UPDATE, DELETE') AS history`;
+          assert.deepEqual({ ...other }, { schema: false, billing: true, history: false }, `${name}: ${role}`);
+        }
+      } finally {
+        await owner.end();
+      }
     }
   });
 

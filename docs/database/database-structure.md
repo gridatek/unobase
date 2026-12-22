@@ -178,7 +178,7 @@ database
 - Creates `fn` and `ub` before the project's first migration runs.
 - Exposes **only** the functions of `fn` at `/rpc/*`, but never one that belongs to a PostgreSQL extension. New schemas need no configuration.
 - Gives requests access to the project's tables, in every schema (your policies still filter the rows), and none to the framework's.
-- **In a database shared with another app, that includes the other app's tables:** after each migrate, `anon` and `authenticated` can read and change every table outside `ub`, its users' too. Visitors reach none of them directly: only your functions and your backend's code use these roles. To keep an app's tables out of their reach, give Unobase its own database.
+- **Only to tables the migration account owns**, as every table a migration creates. In a database shared with another app, give that app an account of its own: `anon`, `authenticated` and the backend's account get no rights on its tables. If both apps use the same account, these roles can read and change its tables too, its users' included (visitors reach none of them directly: only your functions and your backend's code use these roles).
 - **Rejects tables in `fn`:** the migration fails with an error naming them (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app refuses to start on such a database.
 
 ### What the developer writes
