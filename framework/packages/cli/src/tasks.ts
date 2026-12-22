@@ -120,7 +120,7 @@ export interface MigrateSteps {
   /** One Flyway run in its image (`docker run`), the framework's SQL and the project's db/ mounted. */
   image: (settings: Record<string, string>, mounts: { framework: string; db: string }) => void;
   frameworkSql: () => string;
-  /** In the migrated database: the functions no SQL file creates anymore (`schema.name`), and a warning for each misplaced one. */
+  /** In the migrated database: the functions no SQL file creates anymore (`schema.name`), and a warning for each one nothing calls as it is. */
   functions: (settings: Record<string, string>, project: Project, environment: string) => Promise<FunctionsCheck>;
   warn: (line: string) => void;
 }
@@ -168,27 +168,27 @@ export async function migrate(project: Project, all = services(project), steps: 
     throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
   }
   // A function whose file was deleted stays in the database until a migration drops it: exposed, if in fn.
-  const { withoutFile, misplaced } = await steps.functions(settings, project, environment);
+  const { withoutFile, uncalled } = await steps.functions(settings, project, environment);
   for (const name of withoutFile) {
     const where = name.startsWith('fn.') ? 'still exposed at /rpc' : 'still in the database';
     steps.warn(
       `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (docs/database/database-structure.md#removing-a-function)`,
     );
   }
-  for (const problem of misplaced) steps.warn(problem);
+  for (const problem of uncalled) steps.warn(problem);
 }
 
 interface FunctionsCheck {
   withoutFile: string[];
-  misplaced: string[];
+  uncalled: string[];
 }
 
 /**
- * The functions no SQL file creates anymore, and those in the wrong schema, read with the migration account after
- * Flyway's runs (@unobase/core's functionsWithoutFile, misplacedFunctions). Loaded only here. A failed check warns: the migration itself succeeded.
+ * The functions no SQL file creates anymore, and those nothing calls as they are, read with the migration account after
+ * Flyway's runs (@unobase/core's functionsWithoutFile, uncalledFunctions). Loaded only here. A failed check warns: the migration itself succeeded.
  */
 async function checkFunctions(settings: Record<string, string>, project: Project, environment: string): Promise<FunctionsCheck> {
-  const [{ functionsWithoutFile, misplacedFunctions }, { default: postgres }] = await Promise.all([
+  const [{ functionsWithoutFile, uncalledFunctions }, { default: postgres }] = await Promise.all([
     import('@unobase/core/internal'),
     import('postgres'),
   ]);
@@ -208,11 +208,11 @@ async function checkFunctions(settings: Record<string, string>, project: Project
     const db = sql as unknown as Parameters<typeof functionsWithoutFile>[0];
     return {
       withoutFile: await functionsWithoutFile(db, project.db, environment, frameworkSql()),
-      misplaced: await misplacedFunctions(db),
+      uncalled: await uncalledFunctions(db),
     };
   } catch (e) {
     console.error(`unobase: warning: the database's functions were not checked: ${(e as Error).message}`);
-    return { withoutFile: [], misplaced: [] };
+    return { withoutFile: [], uncalled: [] };
   } finally {
     await sql.end();
   }

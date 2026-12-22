@@ -241,14 +241,23 @@ export async function functionsWithoutFile(
   return rows.map((row) => row.name).filter((name) => !created.has(name));
 }
 
+/** The project's hooks, in ub, with the arguments the framework calls each with (docs/database/migrations.md, "The framework's SQL"). */
+const HOOK_ARGUMENTS: Readonly<Record<string, string>> = {
+  auth_email: 'kind text, link text, code text',
+  realtime_authorize: 'channel text',
+  realtime_presence_state: 'channel text, state jsonb',
+};
+/** Those of a SQL job handler, ub.job_<kind>. */
+const JOB_ARGUMENTS = 'payload jsonb';
+
 /**
- * The functions that nothing calls where they are, a sentence for each: a hook of the framework outside ub, and a
- * function whose comment has a hint of the API (@public, @method…) outside fn. job_<kind>(jsonb) in fn may well be the
- * API's own.
+ * The functions that nothing calls as they are, a sentence for each: a hook of the framework outside ub, or in ub with
+ * other arguments than the framework's, and a function whose comment has a hint of the API (@public, @method…) outside
+ * fn. job_<kind>(jsonb) in fn may well be the API's own.
  *
  * @param sql a connection pool (the catalogs are readable by any account)
  */
-export async function misplacedFunctions(sql: Sql): Promise<string[]> {
+export async function uncalledFunctions(sql: Sql): Promise<string[]> {
   const rows = await sql<{ schema: string; name: string; hook: boolean; hint: string | null }[]>`
     SELECT DISTINCT * FROM (
       SELECT n.nspname AS schema, p.proname AS name,
@@ -264,10 +273,24 @@ export async function misplacedFunctions(sql: Sql): Promise<string[]> {
     ) f
     WHERE hook OR (hint IS NOT NULL AND schema <> 'fn')
     ORDER BY schema, name`;
+  const hooks = await sql<{ name: string; types: string }[]>`
+    SELECT p.proname AS name, oidvectortypes(p.proargtypes) AS types
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'ub' AND p.prokind = 'f' AND p.proname ~ '^(auth_email|realtime_authorize|realtime_presence_state|job_.+)$'
+    ORDER BY 1, 2`;
   const docs = '(docs/database/database-structure.md#the-rule)';
-  return rows.map(({ schema, name, hook, hint }) =>
+  const misplaced = rows.map(({ schema, name, hook, hint }) =>
     hook
       ? `${schema}.${name}: the framework calls this hook only in ub: create it as ub.${name} ${docs}`
       : `${schema}.${name}: its comment has ${hint}, but it is not exposed: only functions of fn are at /rpc, create it as fn.${name} ${docs}`,
   );
+  const others = hooks.flatMap(({ name, types }) => {
+    const right = HOOK_ARGUMENTS[name] ?? JOB_ARGUMENTS;
+    // Their types only: 'channel text, state jsonb' is (text, jsonb). With the right one there too, the hook is called.
+    const rightTypes = right.replace(/\w+ (\w+)/g, '$1');
+    if (hooks.some((hook) => hook.name === name && hook.types === rightTypes)) return [];
+    return [`ub.${name}(${types}): the framework calls this hook with other arguments: create it as ub.${name}(${right}) ${docs}`];
+  });
+  return [...misplaced, ...others];
 }

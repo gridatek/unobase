@@ -184,7 +184,7 @@ test("docker run's arguments: the folders read-only, the settings by name; on Li
 });
 
 /** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
-function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = [], misplaced: string[] = []) {
+function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = [], uncalled: string[] = []) {
   const done: string[] = [];
   const project: Project = {
     dir: join('/p', 'shop'),
@@ -209,7 +209,7 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
     frameworkSql: () => '/fw/sql',
     functions: async (settings, _project, environment) => {
       if (orphans.length > 0) done.push(`orphans ${environment} ${settings['db.host']}:${settings['db.port']}/${settings['db.name']}`);
-      return { withoutFile: orphans, misplaced };
+      return { withoutFile: orphans, uncalled };
     },
     warn: (line) => void done.push(`warn ${line}`),
   };
