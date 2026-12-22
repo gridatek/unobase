@@ -3,7 +3,7 @@
  * Needs Docker. Run: nx run backend:integration-test.
  */
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -20,7 +20,7 @@ import {
 } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
-import { DatabaseNotUpToDateError, functionsWithoutFile, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { DatabaseNotUpToDateError, functionsWithoutFile, misplacedFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
 
 let db: Database;
@@ -56,7 +56,7 @@ describe('checksums', () => {
   test("Node's checksum equals the one Flyway stored, for every script in db/", async () => {
     const stored = await db.owner<{ script: string; checksum: number }[]>`
       SELECT DISTINCT ON (script) script, checksum
-      FROM public.flyway_schema_history
+      FROM public.unobase_schema_history
       WHERE type = 'SQL' AND success
       ORDER BY script, installed_rank DESC`;
     const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
@@ -265,12 +265,12 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       await db.migrate(folder, settings);
       const where = await owner`
         SELECT schemaname || '.' || tablename AS name FROM pg_tables
-        WHERE tablename IN ('notes', 'invoices', 'before_unobase', 'users', 'flyway_schema_history') ORDER BY 1`;
+        WHERE tablename IN ('notes', 'invoices', 'before_unobase', 'users', 'flyway_schema_history', 'unobase_schema_history') ORDER BY 1`;
       assert.deepEqual(where.map((row) => row.name), [
         'billing.invoices',
         'public.before_unobase',
-        'public.flyway_schema_history',
         'public.notes',
+        'public.unobase_schema_history',
         'ub.flyway_schema_history',
         'ub.users',
       ]);
@@ -286,7 +286,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         return { ...row };
       };
       for (const table of ['public.notes', 'billing.invoices']) assert.deepEqual(await allowed(table), { user: true, visitor: true }, table);
-      for (const table of ['ub.users', 'ub.jobs', 'ub.files', 'ub.events', 'ub.flyway_schema_history', 'public.flyway_schema_history']) {
+      for (const table of ['ub.users', 'ub.jobs', 'ub.files', 'ub.events', 'ub.flyway_schema_history', 'public.unobase_schema_history']) {
         assert.deepEqual(await allowed(table), { user: false, visitor: false }, table);
       }
     } finally {
@@ -294,7 +294,60 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     }
   });
 
-  test('a database made with 0.12 or before is refused, untouched: its users are in ub_auth', async () => {
+  test("another app's Flyway history in public stays untouched, whether the project has migrations or only functions", async () => {
+    const { owner, settings } = await otherDatabase('spring_app');
+    try {
+      const folder = db.copyDb();
+      const functionsOnly = mkdtempSync(join(tmpdir(), 'unobase-db-'));
+      temp.push(functionsOnly);
+      cpSync(folder, functionsOnly, { recursive: true });
+      for (const part of ['migrations', 'functions', 'seeds']) rmSync(join(functionsOnly, part), { recursive: true, force: true });
+      for (const part of ['migrations', 'functions', 'seeds/shared', `seeds/${ENVIRONMENT}`]) mkdirSync(join(functionsOnly, part), { recursive: true });
+      writeFileSync(join(functionsOnly, 'functions', 'R__2_010_one.sql'), 'CREATE OR REPLACE FUNCTION fn.one() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;\n');
+      await owner.unsafe(`
+        CREATE TABLE public.flyway_schema_history (installed_rank int PRIMARY KEY, version varchar(50), description varchar(200) NOT NULL,
+          type varchar(20) NOT NULL, script varchar(1000) NOT NULL, checksum int, installed_by varchar(100) NOT NULL,
+          installed_on timestamp NOT NULL DEFAULT now(), execution_time int NOT NULL, success boolean NOT NULL);
+        INSERT INTO public.flyway_schema_history VALUES (1, '1', 'spring', 'SQL', 'V1__spring.sql', 42, 'spring', '2026-01-01', 1, true)`);
+      const theirs = async () => JSON.stringify(await owner`SELECT * FROM public.flyway_schema_history ORDER BY installed_rank`);
+      const before = await theirs();
+      for (const project of [functionsOnly, folder]) {
+        await db.migrate(project, settings);
+        assert.equal(await theirs(), before);
+        assert.ok((await verifyDatabase(owner, project, ENVIRONMENT)) > 0);
+      }
+    } finally {
+      await owner.end();
+    }
+  });
+
+  test('a hook outside ub, or a function meant for the API outside fn, is reported: nothing would call it', async () => {
+    assert.deepEqual(await misplacedFunctions(db.app), []);
+    await db.owner.unsafe(`
+      CREATE SCHEMA lost;
+      CREATE FUNCTION lost.realtime_presence_state(channel text, state jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT state $$;
+      CREATE FUNCTION fn.auth_email(kind text, link text) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
+      CREATE FUNCTION lost.job_report(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
+      CREATE FUNCTION fn.job_search(filter jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT filter $$;
+      CREATE FUNCTION lost.job_title(id int) RETURNS text LANGUAGE sql AS $$ SELECT 'a helper' $$;
+      CREATE FUNCTION public.meant_for_all() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+      COMMENT ON FUNCTION public.meant_for_all() IS E'For visitors.\\n@public';
+      CREATE FUNCTION public.not_meant() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+      COMMENT ON FUNCTION public.not_meant() IS 'Not @public.'`);
+    try {
+      const hook = (from: string, name: string) => `${from}.${name}: the framework calls this hook only in ub: create it as ub.${name} (docs/database/database-structure.md#the-rule)`;
+      assert.deepEqual(await misplacedFunctions(db.app), [
+        hook('fn', 'auth_email'),
+        hook('lost', 'job_report'),
+        hook('lost', 'realtime_presence_state'),
+        'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /rpc, create it as fn.meant_for_all (docs/database/database-structure.md#the-rule)',
+      ]);
+    } finally {
+      await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
+    }
+  });
+
+  test('a database made with 0.12 or before is refused, its tables untouched: its users are in ub_auth', async () => {
     const { owner, settings } = await otherDatabase('from_0_12');
     try {
       await owner.unsafe('CREATE SCHEMA ub_flyway; CREATE SCHEMA ub_auth; CREATE TABLE ub_auth.users (id int)');
@@ -362,9 +415,9 @@ describe('startup check, after other Flyway runs', () => {
   });
 
   test("a database Flyway took over (baseline): the migrations up to the baseline's version count as applied", async () => {
-    await db.owner`DROP TABLE public.flyway_schema_history`;
+    await db.owner`DROP TABLE public.unobase_schema_history`;
     await db.migrate(DEMO_DB, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '5' });
-    const versioned = () => db.owner`SELECT version, type FROM public.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank`;
+    const versioned = () => db.owner`SELECT version, type FROM public.unobase_schema_history WHERE version IS NOT NULL ORDER BY installed_rank`;
     assert.deepEqual((await versioned()).map((row) => ({ ...row })), [{ version: '5', type: 'BASELINE' }]);
     // V1 to V5: Flyway ignores them, and so does the check.
     assert.ok((await verify(DEMO_DB)) > 0);

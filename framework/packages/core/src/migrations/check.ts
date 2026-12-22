@@ -8,7 +8,8 @@ import { compareVersions, findScripts, locations, type Script, versionKey } from
 
 /** Flyway's default schema for the project's SQL: names without a schema, and the project's history table, are here. */
 export const DEFAULT_SCHEMA = 'public';
-const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
+/** Not Flyway's own name (flyway_schema_history): an app that uses Flyway may already have that one in public. */
+const HISTORY_TABLE = `${DEFAULT_SCHEMA}.unobase_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/database/migrations.md). */
 export const FRAMEWORK_HISTORY_TABLE = 'ub.flyway_schema_history';
 
@@ -239,4 +240,35 @@ export async function functionsWithoutFile(
       )
     ORDER BY 1`;
   return rows.map((row) => row.name).filter((name) => !created.has(name));
+}
+
+/**
+ * The functions that nothing calls where they are, a sentence for each: a hook of the framework outside ub, and a
+ * function whose comment has a hint of the API (@public, @method…) outside fn. job_<kind>(jsonb) in fn may well be the
+ * API's own.
+ *
+ * @param sql a connection pool (the catalogs are readable by any account)
+ */
+export async function misplacedFunctions(sql: Sql): Promise<string[]> {
+  const rows = await sql<{ schema: string; name: string; hook: boolean; hint: string | null }[]>`
+    SELECT DISTINCT * FROM (
+      SELECT n.nspname AS schema, p.proname AS name,
+             p.proname IN ('realtime_authorize', 'realtime_presence_state', 'auth_email')
+               OR (p.proname ~ '^job_.' AND n.nspname <> 'fn' AND oidvectortypes(p.proargtypes) = 'jsonb') AS hook,
+             (regexp_match(obj_description(p.oid, 'pg_proc'), '(?:^|\\n)(@(?:public|method|max-body-size-kb))(?:\\s|$)'))[1] AS hint
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname <> 'ub' AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_' AND p.prokind = 'f'
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+        )
+    ) f
+    WHERE hook OR (hint IS NOT NULL AND schema <> 'fn')
+    ORDER BY schema, name`;
+  const docs = '(docs/database/database-structure.md#the-rule)';
+  return rows.map(({ schema, name, hook, hint }) =>
+    hook
+      ? `${schema}.${name}: the framework calls this hook only in ub: create it as ub.${name} ${docs}`
+      : `${schema}.${name}: its comment has ${hint}, but it is not exposed: only functions of fn are at /rpc, create it as fn.${name} ${docs}`,
+  );
 }

@@ -75,7 +75,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     >`
       SELECT (SELECT version FROM ub.flyway_schema_history WHERE success AND version IS NOT NULL
               ORDER BY installed_rank DESC LIMIT 1) AS framework_migration,
-             (SELECT version FROM public.flyway_schema_history WHERE success AND version <> '0'
+             (SELECT version FROM public.unobase_schema_history WHERE success AND version <> '0'
               ORDER BY installed_rank DESC LIMIT 1) AS project_migration,
              (SELECT count(*)::int FROM ub.users) AS users,
              (SELECT count(*)::int FROM ub.users WHERE created_at > now() - interval '7 days') AS new_users,

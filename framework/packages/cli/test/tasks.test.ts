@@ -75,6 +75,7 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
     ].join(','),
     FLYWAY_DEFAULT_SCHEMA: 'public',
     FLYWAY_SCHEMAS: 'public',
+    FLYWAY_TABLE: 'unobase_schema_history',
     FLYWAY_BASELINE_ON_MIGRATE: 'true',
     FLYWAY_BASELINE_VERSION: '0',
   });
@@ -184,7 +185,7 @@ test("docker run's arguments: the folders read-only, the settings by name; on Li
 });
 
 /** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
-function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = []) {
+function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = [], misplaced: string[] = []) {
   const done: string[] = [];
   const project: Project = {
     dir: join('/p', 'shop'),
@@ -207,9 +208,9 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
         `image migrate ${settings['FLYWAY_DEFAULT_SCHEMA']} ${settings['FLYWAY_URL']} ${settings['FLYWAY_LOCATIONS']} ${slash(mounts.framework)} ${slash(mounts.db)}`,
       ),
     frameworkSql: () => '/fw/sql',
-    orphans: async (settings, _project, environment) => {
+    functions: async (settings, _project, environment) => {
       if (orphans.length > 0) done.push(`orphans ${environment} ${settings['db.host']}:${settings['db.port']}/${settings['db.name']}`);
-      return orphans;
+      return { withoutFile: orphans, misplaced };
     },
     warn: (line) => void done.push(`warn ${line}`),
   };
@@ -565,21 +566,22 @@ test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the 
 
 test("each run's schema is the same everywhere Flyway runs (Compose, the tests), like the CLI", () => {
   const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
-  assert.deepEqual([...compose.matchAll(/^ +FLYWAY_(?:DEFAULT_SCHEMA|SCHEMAS|TABLE|BASELINE\w+): (.+)$/gm)].map((m) => m[1]), ['ub', 'ub', 'public', 'public', '"true"', '"0"']);
+  assert.deepEqual([...compose.matchAll(/^ +FLYWAY_(?:DEFAULT_SCHEMA|SCHEMAS|TABLE|BASELINE\w+): (.+)$/gm)].map((m) => m[1]), ['ub', 'ub', 'public', 'public', 'unobase_schema_history', '"true"', '"0"']);
   const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
   assert.match(testing, /step === 'framework' \? 'ub' : 'public'/);
-  assert.match(testing, /FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0'/);
+  assert.match(testing, /FLYWAY_TABLE: 'unobase_schema_history', FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0'/);
 });
 
 test('migrate, then a warning for each function no SQL file creates anymore (its file deleted, never dropped)', async () => {
   for (const runner of ['download', 'docker']) {
-    const m = migrating(runner, {}, ['public.old_helper', 'fn.hello']);
+    const m = migrating(runner, {}, ['public.old_helper', 'fn.hello'], ['public.auth_email: not called']);
     await m.run();
     const drop = 'drop it in a migration (docs/database/database-structure.md#removing-a-function)';
-    assert.deepEqual(m.done.slice(-3), [
+    assert.deepEqual(m.done.slice(-4), [
       'orphans local localhost:10302/shop',
       `warn public.old_helper: no SQL file creates this function anymore, still in the database: ${drop}`,
       `warn fn.hello: no SQL file creates this function anymore, still exposed at /rpc: ${drop}`,
+      'warn public.auth_email: not called',
     ], runner);
   }
 });
