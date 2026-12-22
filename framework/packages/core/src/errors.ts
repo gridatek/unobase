@@ -43,6 +43,9 @@ export interface ErrorBody {
   constraint?: string;
 }
 
+/** What an unknown path answers, with a 404: the framework's, and the project app's through its adapter's handler. */
+export const NOT_FOUND_BODY: Readonly<ErrorBody> = { error: 'not_found', message: 'Not found' };
+
 /** The error body for a status and code. */
 export function errorBody(c: Context, status: number, code: string, message: string): Response {
   return c.json({ error: code, message } satisfies ErrorBody, status);

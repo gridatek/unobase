@@ -6,7 +6,7 @@ import { Hono } from 'hono';
 import { frameworkTests, listenHttp, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { unobaseErrorHandler, mountUnobase } from '../src/index.ts';
+import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '../src/index.ts';
 
 frameworkTests('Hono', startDatabase, async (options) => {
   const app = new Hono();
@@ -25,7 +25,12 @@ frameworkTests('Hono', startDatabase, async (options) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
+  app.get('/custom/taken', async (c) => c.json(await c.var.unobase.db.transaction((sql) => sql`SELECT public.taken()`)));
+  app.get('/custom/admin', roleGuard('admin'), (c) => c.json('admin'));
+  app.get('/custom/crash', () => {
+    throw new Error('secret detail');
+  });
   app.onError(unobaseErrorHandler(runtime));
-  app.notFound(c => c.json({ error: 'not_found', message: 'Not found' }, 404));
+  app.notFound(unobaseNotFoundHandler());
   return listenHttp(createServer(getRequestListener(app.fetch)), runtime);
 });

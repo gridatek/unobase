@@ -1,7 +1,7 @@
 /** Native Express integration. Install before application routes. */
-import type { UnobaseOptions, UnobaseRequestContext } from '@unobase/core';
+import type { Unobase, UnobaseOptions, UnobaseRequestContext } from '@unobase/core';
 import * as core from '@unobase/core/internal';
-import type { Express, RequestHandler } from 'express';
+import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
 
 declare global {
   namespace Express {
@@ -12,8 +12,17 @@ declare global {
 }
 
 /** Install before body parsers and routers. The application owns its HTTP server. */
-export function mountUnobase(app: Express, options: UnobaseOptions = {}) {
-  return core.mountRuntime(options, (backend) => app.use(core.nodeMiddleware(backend)), () => routesOf(app));
+export async function mountUnobase(app: Express, options: UnobaseOptions = {}): Promise<Unobase> {
+  refuseRoutesBefore(app);
+  return core.mountRuntime(
+    options,
+    (backend) => {
+      // Again once the backend exists: routes added meanwhile, without the await.
+      refuseRoutesBefore(app);
+      app.use(core.nodeMiddleware(backend));
+    },
+    () => routesOf(app),
+  );
 }
 
 export function roleGuard(role: string): RequestHandler {
@@ -21,6 +30,43 @@ export function roleGuard(role: string): RequestHandler {
     req.unobase.requireRole(role);
     next();
   };
+}
+
+/**
+ * Last in the app, `app.use(unobaseErrorHandler(unobase))`: the project's errors as the framework's JSON,
+ * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc` (a constraint: 409
+ * `conflict`), Express's own client errors (a body it can't parse, too large) theirs, a bug is a 500 `internal_error`,
+ * logged, its message only in dev mode.
+ */
+export function unobaseErrorHandler(unobase: Unobase): ErrorRequestHandler {
+  return (error, _req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    const { status, body } = core.errorJson(error, unobase.config.devMode);
+    res.status(status).json(body);
+  };
+}
+
+/** After the routes, `app.use(unobaseNotFoundHandler())`: an unknown path answers 404 `{"error": "not_found"}`. */
+export function unobaseNotFoundHandler(): RequestHandler {
+  return (_req, res) => {
+    res.status(404).json(core.NOT_FOUND_BODY);
+  };
+}
+
+/**
+ * Routes run in the order they are added: one added before Unobase's middleware would run without it, without the
+ * access rule. Middleware may come first.
+ */
+function refuseRoutesBefore(app: Express): void {
+  const before = routesOf(app);
+  if (before.length === 0) return;
+  throw new Error(
+    'Unobase: `await mountUnobase(app, options)` must come before the routes, with its `await`. Added before it:\n' +
+      before.map((route) => (route.unlisted ? '  a router (app.use(path, router))' : `  ${route.method} ${route.path}`)).join('\n'),
+  );
 }
 
 /**

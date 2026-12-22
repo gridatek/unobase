@@ -52,7 +52,7 @@ export {
   type TransactionSql,
   TYPE_OPTIONS,
 } from './db.ts';
-export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson } from './errors.ts';
+export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
 export { bodyLimit } from './http/body-limit.ts';
 export { BodyTooLargeError, Context, RequestReader, type RequestState } from './http/context.ts';
 export {

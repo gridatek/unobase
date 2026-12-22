@@ -5,7 +5,7 @@
  */
 import { resolve } from 'node:path';
 
-import { unobasePlugin } from '@unobase/fastify';
+import { unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin } from '@unobase/fastify';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -27,6 +27,9 @@ await app.register(unobasePlugin, {
 
   features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi(), admin()],
 });
+// Unknown paths and the project's errors as the framework's JSON.
+app.setErrorHandler(unobaseErrorHandler(app.unobase));
+app.setNotFoundHandler(unobaseNotFoundHandler());
 
 await app.listen({ port: app.unobase.config.port, host: '0.0.0.0' });
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void app.close());

@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
-import { mountUnobase } from '@unobase/express';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/express';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -30,6 +30,10 @@ const unobase = await mountUnobase(app, {
 
 // After it: the framework's routes read their own bodies.
 app.use(express.json({ limit: unobase.config.maxBodySizeKb * 1024 }));
+
+// Last: unknown paths and the project's errors as the framework's JSON.
+app.use(unobaseNotFoundHandler());
+app.use(unobaseErrorHandler(unobase));
 
 const server = createServer(app);
 await unobase.start(server);

@@ -60,6 +60,7 @@ This example uses the [shop's SQL](https://github.com/gridatek/unobase/blob/main
 
 - Register `forRoot` once. The module installs middleware before body parsing and uses Nest's startup and shutdown hooks. In tests, await `app.close()`.
 - `@Roles('admin')` includes its guard. All listed roles are required. `@CurrentUser()` requires a session.
+- Every error answers the framework's JSON, `{error, message}`: an `ApiError`, a PostgreSQL error as in `/rpc` (a constraint: 409 `conflict`), Nest's own exceptions with their status (an unknown path: 404 `not_found`), a bug as a 500 `internal_error`. A filter of your own on a controller or a method comes before it.
 - Inject `UnobaseDb` into a service for the current request. Each `transaction()` call runs as the signed-in user, carrying external roles and two-factor status. Anonymous calls fail with 401.
 - For application-level work, inject the singleton with `@Inject(UNOBASE) unobase: Unobase`. Import `UNOBASE` from this package and the `Unobase` type from `@unobase/core`. Keep system credentials and privileged queries out of request handlers.
 - Unobase endpoints run in middleware ahead of Nest controllers. Nest guards and pipes apply to controller routes. Configure access to the SQL functions through Unobase.

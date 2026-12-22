@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { mountUnobase } from '@unobase/hono';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { Hono } from 'hono';
 
 const file = process.argv[2];
@@ -29,12 +29,14 @@ if (!file) {
 }
 
 const app = new Hono();
-// Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin feature.
-app.get('/', (c) => c.redirect('/admin/'));
 const unobase = await mountUnobase(app, {
   config: file,
   features: [auth(), admin()],
 });
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
+// Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin feature.
+app.get('/', (c) => c.redirect('/admin/'));
 
 const server = createServer(getRequestListener(app.fetch));
 await unobase.start(server);

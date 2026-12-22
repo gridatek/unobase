@@ -5,7 +5,7 @@ import express from 'express';
 import { frameworkTests, listenHttp, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { mountUnobase } from '../src/index.ts';
+import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '../src/index.ts';
 
 frameworkTests('Express', startDatabase, async (options) => {
   const app = express();
@@ -51,9 +51,16 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
-  app.use(((error, _req, res, _next) => {
-    res.status(error.status ?? 500).json({ error: error.code, message: error.message });
-  }) as express.ErrorRequestHandler);
+  app.get('/custom/taken', async (req, res) => {
+    res.json(await req.unobase.db.transaction((sql) => sql`SELECT public.taken()`));
+  });
+  app.get('/custom/admin', roleGuard('admin'), (_req, res) => {
+    res.json('admin');
+  });
+  app.get('/custom/crash', () => {
+    throw new Error('secret detail');
+  });
+  app.use(unobaseNotFoundHandler());
+  app.use(unobaseErrorHandler(runtime));
   return listenHttp(createServer(app), runtime);
 });

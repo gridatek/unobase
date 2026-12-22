@@ -16,7 +16,7 @@ import { json } from 'express';
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
 import { ApiError, type UnobaseRequestContext } from '@unobase/core';
-import { UnobaseModule } from '../src/index.ts';
+import { Roles, UnobaseModule } from '../src/index.ts';
 
 interface Request {
   unobase: UnobaseRequestContext;
@@ -71,6 +71,18 @@ class ProjectController {
   boom() {
     throw new ApiError(409, 'conflict', 'Boom');
   }
+
+  taken(req: Request) {
+    return req.unobase.db.transaction((sql) => sql`SELECT public.taken()`);
+  }
+
+  admin() {
+    return JSON.stringify('admin');
+  }
+
+  crash() {
+    throw new Error('secret detail');
+  }
 }
 
 /** `@decorator` on a method of the controller. */
@@ -93,7 +105,11 @@ on('item', Get('/custom/open/:group/:item'), Header('Content-Type', 'application
 on('remove', Delete('/custom/:kind/:id'), Header('Content-Type', 'application/json'));
 on('open', Get('/custom/open/:name'));
 on('boom', Get('/custom/boom'));
+on('taken', Get('/custom/taken'));
+on('admin', Get('/custom/admin'), Roles('admin'), Header('Content-Type', 'application/json'));
+on('crash', Get('/custom/crash'));
 Req()(ProjectController.prototype, 'me', 0);
+Req()(ProjectController.prototype, 'taken', 0);
 Req()(ProjectController.prototype, 'echo', 0);
 Req()(ProjectController.prototype, 'import_', 0);
 Param('name')(ProjectController.prototype, 'open', 0);

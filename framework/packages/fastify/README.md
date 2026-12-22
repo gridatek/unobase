@@ -8,10 +8,12 @@ This example queries the shop project's orders.
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import Fastify from 'fastify';
-import { unobasePlugin, roleGuard } from '@unobase/fastify';
+import { roleGuard, unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin } from '@unobase/fastify';
 
 const app = Fastify();
 await app.register(unobasePlugin, { features: [auth(), rpc()] });
+app.setErrorHandler(unobaseErrorHandler(app.unobase)); // errors as the framework's JSON
+app.setNotFoundHandler(unobaseNotFoundHandler()); // 404 {"error": "not_found"}
 await app.register(async orders => {
   orders.get('/', { preHandler: roleGuard('admin') }, request =>
     request.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`),

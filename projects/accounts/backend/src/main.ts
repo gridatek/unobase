@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
 import { getRequestListener } from '@hono/node-server';
-import { mountUnobase } from '@unobase/hono';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { storage } from '@unobase/storage';
@@ -28,6 +28,10 @@ const unobase = await mountUnobase(app, {
 
   features: [auth(), rpc(), storage(), realtime(), jobs(), email(), openapi()],
 });
+
+// Errors and unknown paths of the project's routes as the framework's JSON.
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
 
 const server = createServer(getRequestListener(app.fetch));
 await unobase.start(server);

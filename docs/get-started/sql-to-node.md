@@ -35,9 +35,9 @@ app.post('/rpc/create_project', async (c) => {
 });
 ```
 
-Leave `app.onError(unobaseErrorHandler(unobase))` in place to map database errors and `ApiError` from `@unobase/core` to HTTP responses. The route replaces the SQL function, which can stay while you compare.
+Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(unobase))` in Hono) to map database errors and `ApiError` from `@unobase/core` to the same responses as `/rpc`. The route replaces the SQL function, which can stay while you compare.
 
-- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes). Anonymous callers can reach that route, but `db.transaction` still requires a login.
+- **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes). Anonymous callers can reach that route, but `db.transaction` still requires a login: query for them with `unobase.db.asUser(null, work)`, as the `anon` role the function ran as.
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
 - **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
 - **Keep the filter:** `ub_auth.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).

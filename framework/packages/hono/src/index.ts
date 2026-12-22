@@ -2,7 +2,7 @@
 import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import type { Context, ErrorHandler, Hono, MiddlewareHandler } from 'hono';
+import type { Context, ErrorHandler, Hono, MiddlewareHandler, NotFoundHandler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 declare module 'hono' {
@@ -27,12 +27,21 @@ function middleware(backend: Unobase): MiddlewareHandler {
   };
 }
 
-/** Optional for applications that want the same JSON errors as Unobase routes. */
+/**
+ * `app.onError(unobaseErrorHandler(unobase))`: the project's errors as the framework's JSON, `{error, message}`. An
+ * `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc` (a constraint: 409 `conflict`), a bug is a
+ * 500 `internal_error`, logged, its message only in dev mode.
+ */
 export function unobaseErrorHandler(backend: Unobase): ErrorHandler {
   return (error, c) => {
     const { status, body } = core.errorJson(error, backend.config.devMode);
     return c.json(body, status as ContentfulStatusCode);
   };
+}
+
+/** `app.notFound(unobaseNotFoundHandler())`: an unknown path answers 404 `{"error": "not_found"}`, as the framework's. */
+export function unobaseNotFoundHandler(): NotFoundHandler {
+  return (c) => c.json(core.NOT_FOUND_BODY, 404);
 }
 
 function routesOf(app: Hono): core.RouteInfo[] {
@@ -42,9 +51,31 @@ function routesOf(app: Hono): core.RouteInfo[] {
   );
 }
 
+/**
+ * Routes run in the order they are added: one added before Unobase's middleware would run without it, without the
+ * access rule. Middleware may come first.
+ */
+function refuseRoutesBefore(app: Hono): void {
+  const before = routesOf(app).filter((route) => !route.middleware);
+  if (before.length === 0) return;
+  throw new Error(
+    'Unobase: `await mountUnobase(app, options)` must come before the routes, with its `await`. Added before it:\n' +
+      before.map(({ method, path }) => `  ${method} ${path}`).join('\n'),
+  );
+}
+
 /** Install before the project's routes, then await runtime.start(server) before listening. */
-export function mountUnobase(app: Hono, options: UnobaseOptions = {}) {
-  return core.mountRuntime(options, (backend) => app.use(middleware(backend)), () => routesOf(app));
+export async function mountUnobase(app: Hono, options: UnobaseOptions = {}): Promise<Unobase> {
+  refuseRoutesBefore(app);
+  return core.mountRuntime(
+    options,
+    (backend) => {
+      // Again once the backend exists: routes added meanwhile, without the await.
+      refuseRoutesBefore(app);
+      app.use(middleware(backend));
+    },
+    () => routesOf(app),
+  );
 }
 
 /** Role check for a Hono route or sub-app. */

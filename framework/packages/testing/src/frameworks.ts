@@ -14,7 +14,13 @@
  * - `GET /custom/open/export`, `/custom/open/all` (one route with a list of paths, where the framework has them) and
  *   `/custom/open/report-1` (a regular expression, likewise): `"private"`, not in `publicRoutes`;
  * - `GET /custom/open/pages` and every address that starts with it: `"private"`, not in `publicRoutes`;
- * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`.
+ * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`;
+ * - `GET /custom/taken`: calls `public.taken()` in the caller's transaction, which raises a unique violation;
+ * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
+ * - `GET /custom/crash`: throws `new Error('secret detail')`.
+ *
+ * Errors and unknown paths go through the adapter's own handlers (`unobaseErrorHandler`, `unobaseNotFoundHandler`; the
+ * NestJS module's filter).
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -97,7 +103,9 @@ export function frameworkTests(
       CREATE FUNCTION public.import_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
       COMMENT ON FUNCTION public.import_filter(text) IS E'Imports.\\n@max-body-size-kb 200';
       CREATE FUNCTION public.small_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
-      COMMENT ON FUNCTION public.small_filter(text) IS '@max-body-size-kb 1';`);
+      COMMENT ON FUNCTION public.small_filter(text) IS '@max-body-size-kb 1';
+      CREATE FUNCTION public.taken() RETURNS void LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'Name taken' USING ERRCODE = 'unique_violation', CONSTRAINT = 'things_name_key'; END $$;`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     writeFileSync(join(storageDir, 'openapi.yaml'), SPEC);
     server = await serveApp({
@@ -464,12 +472,21 @@ export function frameworkTests(
   });
 
   test(`${framework}: errors and unknown paths answer the framework's JSON`, async () => {
-    const boom = await call('/custom/boom');
-    assert.equal(boom.status, 409);
-    assert.deepEqual(await json(boom), { error: 'conflict', message: 'Boom' });
-    const unknown = await call('/custom/nothing');
-    assert.equal(unknown.status, 404);
-    assert.equal((await json(unknown)).error, framework === 'NestJS' ? 'Not Found' : 'not_found');
+    const answer = async (path: string) => {
+      const response = await call(path);
+      return [response.status, await json(response)];
+    };
+    assert.deepEqual(await answer('/custom/boom'), [409, { error: 'conflict', message: 'Boom' }]);
+    // A SQL error in the project's own route: as /rpc answers it, the constraint's name with it.
+    assert.deepEqual(await answer('/custom/taken'), [409, { error: 'conflict', message: 'Name taken', constraint: 'things_name_key' }]);
+    const [status, refused] = await answer('/custom/admin');
+    assert.deepEqual([status, refused.error], [403, 'forbidden']);
+    // A bug: logged, and its message only in dev mode.
+    const [crashed, crash] = await answer('/custom/crash');
+    assert.deepEqual([crashed, crash.error], [500, 'internal_error']);
+    if (process.env['UB_DEV_MODE'] !== 'true') assert.equal(crash.message, 'Internal error');
+    const [missing, unknown] = await answer('/custom/nothing');
+    assert.deepEqual([missing, unknown.error], [404, 'not_found']);
   });
 
   test(`${framework}: CORS on the framework's and the project's routes`, async () => {

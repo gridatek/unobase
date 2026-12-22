@@ -106,7 +106,7 @@ jobs:
             if (typeof hono.mountUnobase !== 'function' || typeof express.mountUnobase !== 'function' || typeof fastify.unobasePlugin !== 'function') process.exit(1);
             if (typeof createUnobase !== 'function' || typeof ApiError !== 'function') process.exit(1);
             for (const adapter of [hono, express, fastify]) {
-              if (typeof adapter.roleGuard !== 'function') process.exit(1);
+              if (['roleGuard', 'unobaseErrorHandler', 'unobaseNotFoundHandler'].some(name => typeof adapter[name] !== 'function')) process.exit(1);
               if (['serve', 'unobase', 'install', 'requireUser', 'requireRole'].some(name => name in adapter)) process.exit(1);
             }
             const client = createClient({ backendUrl: 'http://localhost:1' });

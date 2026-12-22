@@ -14,14 +14,13 @@ import {
 import { APP_FILTER, HttpAdapterHost, REQUEST } from '@nestjs/core';
 import type { MiddlewareBuilder } from '@nestjs/core/middleware/builder';
 import {
-  ApiError,
   type CurrentUser as User,
   type RequestDb,
   type Unobase,
   type UnobaseOptions,
   type UnobaseRequestContext,
 } from '@unobase/core';
-import { mountRuntime, nodeMiddleware, type RouteInfo } from '@unobase/core/internal';
+import { errorJson, mountRuntime, nodeMiddleware, type RouteInfo } from '@unobase/core/internal';
 
 /** Inject the application runtime in a singleton, or UnobaseDb for just the signed-in caller's transactions. */
 export const UNOBASE = Symbol('Unobase');
@@ -57,20 +56,31 @@ export function Roles(role: string, ...more: string[]) {
   });
 }
 
-// Preserve Nest's exception handling for the application's own errors.
-class UnobaseFilter implements ExceptionFilter<ApiError> {
+/**
+ * Every error as the framework's JSON, `{error, message}`, on the three platforms. An `ApiError` keeps its status, a
+ * PostgreSQL error is mapped as in `/rpc` (a constraint: 409 `conflict`), Nest's own client errors
+ * (`NotFoundException` for an unknown path…) their status, a bug is a 500 `internal_error`, logged, its message only in
+ * dev mode. A filter of the application's own, on a controller or a method, comes before it.
+ */
+class UnobaseFilter implements ExceptionFilter {
   private readonly host: HttpAdapterHost;
-  constructor(host: HttpAdapterHost) {
+  private readonly unobase: Unobase;
+  constructor(host: HttpAdapterHost, unobase: Unobase) {
     this.host = host;
+    this.unobase = unobase;
   }
 
-  catch(error: ApiError, host: ArgumentsHost) {
+  catch(error: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse();
-    this.host.httpAdapter.reply(response, { error: error.code, message: error.message }, error.status);
+    const adapter = this.host.httpAdapter;
+    if (adapter.isHeadersSent(response)) return;
+    const { status, body } = errorJson(error, this.unobase.config.devMode);
+    adapter.reply(response, body, status);
   }
 }
-Catch(ApiError)(UnobaseFilter);
+Catch()(UnobaseFilter);
 Inject(HttpAdapterHost)(UnobaseFilter, undefined, 0);
+Inject(UNOBASE)(UnobaseFilter, undefined, 1);
 
 function mount(host: HttpAdapterHost, options: UnobaseOptions, controllers: RouteInfo[]) {
   const adapter = host.httpAdapter;

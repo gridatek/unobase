@@ -20,7 +20,9 @@ For NestJS on native Node HTTP, install `@nestjs/platform-node` and pass `new No
 
 Remove calls to `createBackend()`, `unobase(backend)` and the Unobase adapters' `serve()`. The `handleSignals` option and the `RunningBackend`, `ServeOptions` and `NestExpressApp` types have been removed. Hono's own `serve` comes from `@hono/node-server`. For realtime in Hono or Express, create the HTTP server first and pass it to `await unobase.start(server)` before listening.
 
-Applications handle their own errors and unknown paths. Hono can use `app.onError(unobaseErrorHandler(unobase))` for JSON errors. The NestJS module handles `ApiError` automatically. Remove the Express adapter's `errorFilter`.
+The adapters' `serve()` no longer installs the JSON error and not-found handlers: install them yourself, after your routes. Hono: `app.onError(unobaseErrorHandler(unobase))` and `app.notFound(unobaseNotFoundHandler())`. Express: `app.use(unobaseNotFoundHandler())` then `app.use(unobaseErrorHandler(unobase))`. Fastify: `app.setErrorHandler(unobaseErrorHandler(app.unobase))` and `app.setNotFoundHandler(unobaseNotFoundHandler())`. The NestJS module installs its filter for every error. Remove the Express adapter's `errorFilter`.
+
+In Hono and Express, a route added before `mountUnobase` now stops the startup, as it already did in Fastify: it would run without the access rule.
 
 ### Request identity and SQL
 

@@ -7,19 +7,23 @@
 import { createServer } from 'node:http';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { mountUnobase } from '@unobase/express';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/express';
 import express from 'express';
 
 const app = express();
-// Its own address: the page is the admin's, at /admin/.
-app.get('/', (_req, res) => {
-  res.redirect('/admin/');
-});
 const unobase = await mountUnobase(app, {
   // Its settings, read by itself: admin-backend/config.yaml, which unobase backend-config --admin writes there
   // (admin-backend.config-dir), one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   features: [auth(), admin()],
 });
+// Its own address: the page is the admin's, at /admin/.
+app.get('/', (_req, res) => {
+  res.redirect('/admin/');
+});
+
+// Last: unknown paths and the project's errors as the framework's JSON.
+app.use(unobaseNotFoundHandler());
+app.use(unobaseErrorHandler(unobase));
 
 const server = createServer(app);
 await unobase.start(server);

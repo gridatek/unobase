@@ -7,7 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import { unobasePlugin } from '../src/index.ts';
+import { roleGuard, unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin } from '../src/index.ts';
 
 frameworkTests('Fastify', startDatabase, async (options) => {
   const app = Fastify();
@@ -16,11 +16,8 @@ frameworkTests('Fastify', startDatabase, async (options) => {
     child.decorate('something', true);
   });
   await app.register(unobasePlugin, options);
-  app.setErrorHandler((error, _req, reply) => {
-    if (!(error instanceof ApiError)) throw error;
-    return reply.status(error.status).send({ error: error.code, message: error.message });
-  });
-  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'not_found' }));
+  app.setErrorHandler(unobaseErrorHandler(app.unobase));
+  app.setNotFoundHandler(unobaseNotFoundHandler());
   app.get('/custom/me', async (request) => ({ email: request.unobase.requireUser().email }));
   app.post('/custom/echo', async (request) => ({ email: request.unobase.requireUser().email, body: request.body }));
   app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));
@@ -41,6 +38,11 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   });
   app.get('/custom/boom', async () => {
     throw new ApiError(409, 'conflict', 'Boom');
+  });
+  app.get('/custom/taken', async (request) => request.unobase.db.transaction((sql) => sql`SELECT public.taken()`));
+  app.get('/custom/admin', { preHandler: roleGuard('admin') }, async () => 'admin');
+  app.get('/custom/crash', async () => {
+    throw new Error('secret detail');
   });
   const address = await app.listen({ port: 0, host: '::' });
   return { port: Number(new URL(address).port), close: () => app.close() };

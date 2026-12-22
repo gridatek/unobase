@@ -1,6 +1,6 @@
 # @unobase/express
 
-Call `const unobase = await mountUnobase(app, options)` before body parsers and routers. Use `req.unobase.db.transaction(sql => …)` for a transaction as the signed-in user and `roleGuard('admin')` to guard a route. Call `await unobase.start(server)` after routes and before listening. The server argument is optional without realtime. Call `await unobase.close()` on shutdown. For Nest modules, decorators and injectable services, use [@unobase/nestjs](https://github.com/gridatek/unobase/tree/main/framework/packages/nestjs).
+Call `const unobase = await mountUnobase(app, options)` before body parsers and routers. Use `req.unobase.db.transaction(sql => …)` for a transaction as the signed-in user and `roleGuard('admin')` to guard a route. Call `await unobase.start(server)` after routes and before listening. The server argument is optional without realtime. Call `await unobase.close()` on shutdown. A route added before `mountUnobase` is refused: it would run without it. Without `unobaseErrorHandler`, Express answers errors with its HTML page. For Nest modules, decorators and injectable services, use [@unobase/nestjs](https://github.com/gridatek/unobase/tree/main/framework/packages/nestjs).
 
 This example queries the shop project's orders.
 
@@ -8,7 +8,7 @@ This example queries the shop project's orders.
 import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import express from 'express';
-import { mountUnobase, roleGuard } from '@unobase/express';
+import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/express';
 
 const app = express();
 const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
@@ -19,6 +19,8 @@ orders.get('/', roleGuard('admin'), async (req, res) => {
   res.json(rows);
 });
 app.use('/orders', orders);
+app.use(unobaseNotFoundHandler()); // last: 404 {"error": "not_found"}
+app.use(unobaseErrorHandler(unobase)); // errors as the framework's JSON
 await unobase.start();
 const server = app.listen(unobase.config.port);
 ```

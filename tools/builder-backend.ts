@@ -12,7 +12,7 @@ import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import type { Feature } from '@unobase/core';
 import { email } from '@unobase/email';
-import { mountUnobase } from '@unobase/hono';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
@@ -27,6 +27,8 @@ const app = new Hono();
 const unobase = await mountUnobase(app, {
   features: names.map((name) => FEATURES[name]!()),
 });
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
 app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 const server = createServer(getRequestListener(app.fetch));
 await unobase.start(server);

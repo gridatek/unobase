@@ -2,7 +2,7 @@
 import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
 import * as core from '@unobase/core/internal';
 import type { RouteInfo } from '@unobase/core/internal';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -56,6 +56,24 @@ export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, opt
 };
 // Apply the hooks to the whole app, including sibling plugins.
 Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
+
+/**
+ * `app.setErrorHandler(unobaseErrorHandler(app.unobase))`: the project's errors as the framework's JSON,
+ * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc` (a constraint: 409
+ * `conflict`), Fastify's own client errors (a body it can't parse, too large, a schema's) theirs, a bug is a 500
+ * `internal_error`, logged, its message only in dev mode.
+ */
+export function unobaseErrorHandler(unobase: Unobase) {
+  return (error: unknown, _request: FastifyRequest, reply: FastifyReply) => {
+    const { status, body } = core.errorJson(error, unobase.config.devMode);
+    return reply.status(status).send(body);
+  };
+}
+
+/** `app.setNotFoundHandler(unobaseNotFoundHandler())`: an unknown path answers 404 `{"error": "not_found"}`. */
+export function unobaseNotFoundHandler() {
+  return (_request: FastifyRequest, reply: FastifyReply) => reply.status(404).send(core.NOT_FOUND_BODY);
+}
 
 export function roleGuard(role: string) {
   return async (request: FastifyRequest) => {
