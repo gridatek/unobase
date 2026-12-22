@@ -17,8 +17,11 @@ export interface UnobaseRequestContext extends RequestState {
   isAuthenticated(): this is { user: CurrentUser };
   /** A visitor: nobody is logged in. `ub.is_anonymous()` in SQL. */
   isAnonymous(): boolean;
-  /** The logged-in user has this role; false for a visitor. `ub.has_role()` in SQL. */
-  hasRole(role: string): this is { user: CurrentUser };
+  /**
+   * The logged-in user has this role; false for a visitor. `ub.has_role()` in SQL. A boolean, not `this is` as above:
+   * after a no, TypeScript would conclude that nobody is logged in. For the user too: `requireRole`.
+   */
+  hasRole(role: string): boolean;
   /** The logged-in user; refuses a visitor (401). */
   requireUser(): CurrentUser;
   /** The logged-in user, with this role; refuses anyone else (401, 403). `ub.require_role()` in SQL. */
@@ -29,14 +32,12 @@ export interface UnobaseRequestContext extends RequestState {
 export function requestContext(db: Db, state: RequestState): UnobaseRequestContext {
   return {
     ...state,
-    // Methods, not arrow functions: TypeScript wants it for `this is`. They read `state`, so they work on their own too.
+    // A method, not an arrow function: TypeScript wants it for `this is`. It reads `state`, so it works on its own too.
     isAuthenticated(): this is { user: CurrentUser } {
       return state.user !== null;
     },
     isAnonymous: () => state.user === null,
-    hasRole(role): this is { user: CurrentUser } {
-      return hasRole(state, role);
-    },
+    hasRole: (role) => hasRole(state, role),
     requireUser: () => requireUser(state),
     requireRole: (role) => requireRole(state, role),
     db: {
