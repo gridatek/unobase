@@ -309,6 +309,8 @@ describe('the schemas (docs/database/database-structure.md)', () => {
           type varchar(20) NOT NULL, script varchar(1000) NOT NULL, checksum int, installed_by varchar(100) NOT NULL,
           installed_on timestamp NOT NULL DEFAULT now(), execution_time int NOT NULL, success boolean NOT NULL);
         INSERT INTO public.flyway_schema_history VALUES (1, '1', 'spring', 'SQL', 'V1__spring.sql', 42, 'spring', '2026-01-01', 1, true);
+        CREATE SCHEMA other_app;
+        CREATE TABLE other_app.flyway_schema_history (LIKE public.flyway_schema_history);
         CREATE FUNCTION public.spring_total() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$`);
       const theirs = async () => JSON.stringify(await owner`SELECT * FROM public.flyway_schema_history ORDER BY installed_rank`);
       const before = await theirs();
@@ -316,8 +318,10 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         await db.migrate(project, settings);
         assert.equal(await theirs(), before);
         for (const role of ['anon', 'authenticated', APP_USER]) {
-          const [row] = await owner`SELECT has_table_privilege(${role}, 'public.flyway_schema_history', 'SELECT, INSERT, UPDATE, DELETE') AS any`;
-          assert.equal(row!.any, false, role);
+          for (const table of ['public.flyway_schema_history', 'other_app.flyway_schema_history']) {
+            const [row] = await owner`SELECT has_table_privilege(${role}, ${table}, 'SELECT, INSERT, UPDATE, DELETE') AS any`;
+            assert.equal(row!.any, false, `${role} on ${table}`);
+          }
         }
         // Its functions are its own: no advice to drop them (fn.one is the first project's).
         assert.deepEqual(await functionsWithoutFile(owner, project, ENVIRONMENT), project === folder ? ['fn.one'] : []);

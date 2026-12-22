@@ -39,10 +39,13 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- Another app's own Flyway history, in a database it shares with the project: nobody here needs it.
-    IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
-        EXECUTE format('REVOKE ALL ON public.flyway_schema_history FROM anon, authenticated, %I', '${app_user}');
-    END IF;
+    -- Another app's own Flyway history, in a database it shares with the project, whatever its schema: nobody here
+    -- needs it.
+    FOR schema_name IN
+        SELECT schemaname FROM pg_tables WHERE tablename = 'flyway_schema_history' AND schemaname <> 'ub'
+    LOOP
+        EXECUTE format('REVOKE ALL ON %I.flyway_schema_history FROM anon, authenticated, %I', schema_name, '${app_user}');
+    END LOOP;
 
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO fn_tables
     FROM pg_class c

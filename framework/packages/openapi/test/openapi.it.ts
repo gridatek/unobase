@@ -32,6 +32,8 @@ before(async () => {
   // RETURNS TABLE: several columns (rows), and one column (values, as SETOF integer). OUT arguments: not exposed.
   await db.owner`CREATE FUNCTION fn.numbered(n integer DEFAULT 2) RETURNS TABLE (num integer, label text)
     LANGUAGE sql AS $$ SELECT g, 'n' || g FROM generate_series(1, n) AS g $$`;
+  // Another app's Flyway history, in its own schema: not for unobase types.
+  await db.owner.unsafe('CREATE SCHEMA other_app; CREATE TABLE other_app.flyway_schema_history (installed_rank int)');
   await db.owner`CREATE FUNCTION fn.numbers() RETURNS TABLE (num integer)
     LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
   await db.owner`CREATE FUNCTION fn.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
