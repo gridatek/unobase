@@ -39,7 +39,7 @@ BEGIN
     LOOP
         EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${app_user}');
         IF relation.framework THEN
-            EXECUTE format('REVOKE ALL ON %s FROM anon, authenticated', relation.name);
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, anon, authenticated', relation.name);
         ELSE
             EXECUTE format('GRANT %s ON %s TO anon, authenticated', relation.rights, relation.name);
         END IF;
@@ -50,7 +50,7 @@ BEGIN
     -- isn't there yet after the framework's first run.
     FOREACH history IN ARRAY ARRAY['ub.flyway_schema_history', 'public.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN
-            EXECUTE format('REVOKE ALL ON %s FROM anon, authenticated, %I', history, '${app_user}');
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, anon, authenticated, %I', history, '${app_user}');
             EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');
         END IF;
     END LOOP;

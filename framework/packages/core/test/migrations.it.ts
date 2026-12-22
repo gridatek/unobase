@@ -257,9 +257,9 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     try {
       // What the database already had: not a reason to refuse it.
       await owner`CREATE TABLE public.before_unobase (id int)`;
-      // A database can open everything new to these roles: the framework's tables and the histories must be closed again.
+      // A database can open everything new to these roles, or to everyone: the framework's tables and the histories must be closed again.
       for (const kind of ['TABLES', 'SEQUENCES']) {
-        await owner.unsafe(`ALTER DEFAULT PRIVILEGES GRANT ALL ON ${kind} TO anon, authenticated, ${APP_USER}`);
+        await owner.unsafe(`ALTER DEFAULT PRIVILEGES GRANT ALL ON ${kind} TO PUBLIC, anon, authenticated, ${APP_USER}`);
       }
       const folder = db.copyDb();
       writeFileSync(
@@ -294,8 +294,8 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         assert.deepEqual(await allowed(table), { user: false, visitor: false }, table);
       }
       const open = await owner`
-        SELECT DISTINCT c.relname AS name FROM pg_class c, aclexplode(c.relacl) AS acl
-        WHERE c.relnamespace = 'ub'::regnamespace AND acl.grantee IN ('anon'::regrole, 'authenticated'::regrole) ORDER BY 1`;
+        SELECT DISTINCT c.relname AS name FROM pg_class c, aclexplode(c.relacl) AS acl -- grantee 0: PUBLIC
+        WHERE c.relnamespace = 'ub'::regnamespace AND acl.grantee IN (0, 'anon'::regrole, 'authenticated'::regrole) ORDER BY 1`;
       assert.deepEqual(open.map((row) => row.name), [], 'tables and sequences of ub open to requests');
       // The backend reads the two histories (its startup check), and changes neither.
       for (const table of ['ub.flyway_schema_history', 'public.flyway_schema_history']) {
