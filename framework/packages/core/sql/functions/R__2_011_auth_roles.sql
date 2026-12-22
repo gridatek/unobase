@@ -24,7 +24,8 @@ $$;
 
 -- Refuses a caller without this role: the error of requireRole in the backend's code, 403 forbidden. Outside a request
 -- too: the backend's own account has no roles. First in a function, whoever calls it:
---   PERFORM ub.require_role('admin');
+--   PERFORM ub.require_role('admin');  (LANGUAGE sql: SELECT)
+-- A statement of its own, never in a WITH: PostgreSQL doesn't run one that nothing reads.
 CREATE OR REPLACE FUNCTION ub.require_role(role_name text)
 RETURNS void
 LANGUAGE plpgsql

@@ -228,10 +228,13 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 - **A function for one role** starts with `ub.require_role`. Without the role, the caller gets a 403 `forbidden`, "This needs the admin role":
 
   ```sql
-  PERFORM ub.require_role('admin');
+  PERFORM ub.require_role('admin');  -- LANGUAGE plpgsql
+  SELECT ub.require_role('admin');   -- LANGUAGE sql
   ```
 
-  It is checked whoever calls the function: `/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too.
+  **Always a statement of its own**, never inside a `WITH`: PostgreSQL doesn't run a `WITH` that nothing reads, and the function would be open to every logged-in user.
+
+  It is checked whoever calls the function: `/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too. In a `@public` function, a visitor gets the 403 as well (`requireRole` in code answers them 401).
 
 - **A condition or a policy** uses `ub.has_role` (`ub.roles()` gives the list):
 

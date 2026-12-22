@@ -114,6 +114,23 @@ describe('roles', () => {
     await assert.rejects(server.db.asUser(user.id, need(null)), { code: '42501' });
   });
 
+  test('ub.require_role() in a LANGUAGE sql function: a statement of its own (docs/auth/authentication.md, "Roles")', async () => {
+    const user = await signup();
+    await db.owner.unsafe(`
+      CREATE FUNCTION fn.moderators_only() RETURNS SETOF text LANGUAGE sql STABLE AS $$
+          SELECT ub.require_role('moderator');
+          SELECT 'secret';
+      $$`);
+    try {
+      const read = () => server.db.asUser(user.id, async (sql) => (await sql`SELECT * FROM fn.moderators_only() AS line`).map((row) => row['line']));
+      await assert.rejects(read(), { code: '42501', message: 'This needs the moderator role' });
+      await grant(user.id, 'moderator');
+      assert.deepEqual(await read(), ['secret']);
+    } finally {
+      await db.owner`DROP FUNCTION fn.moderators_only()`;
+    }
+  });
+
   test('requests cannot give themselves a role', async () => {
     const user = await signup();
     await assert.rejects(
