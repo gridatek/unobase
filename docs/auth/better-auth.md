@@ -12,7 +12,7 @@ The backend's authentication runs on **[Better Auth](https://better-auth.com)**,
 
 **What stays Unobase's:**
 - The database: Better Auth's tables live in `ub`, created by **our** framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), with UUID ids; project tables reference `ub.users (id)`.
-- The request flow: the session gives the user, the backend sets `authenticated` and `app.user_id`, which the functions and the policies read ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub.user_id()`, `email_verified()`, roles and `has_role()` are Unobase's.
+- The request flow: the session gives the user, the backend sets `app.user_id`, which the functions and the policies read ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub.user_id()`, `email_verified()`, roles and `has_role()` are Unobase's.
 - Better Auth queues emails through SQL. The worker supports [custom templates](../features/email.md#authentication-email-templates).
 - The API the client sees (see [Endpoints](#endpoints)).
 

@@ -113,7 +113,7 @@ test('ub.realtime_authorize decides who may subscribe, as the user (RLS)', async
   assert.equal(await may(alice, 'anything'), false);
 });
 
-test('request roles publish only through the functions, and never read events', async () => {
+test('requests publish only through the functions, and never read events', async () => {
   const user = await newUser();
   for (const statement of [
     'SELECT * FROM ub.events',

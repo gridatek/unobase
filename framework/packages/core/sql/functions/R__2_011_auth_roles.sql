@@ -6,7 +6,7 @@
 
 -- True when the logged-in user has this role; false otherwise (or not logged in). For RLS policies and functions:
 --   IF NOT ub.has_role('admin') THEN RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501'; END IF;
--- SECURITY DEFINER: request roles can't read ub.user_roles.
+-- SECURITY DEFINER: requests can't read ub.user_roles.
 CREATE OR REPLACE FUNCTION ub.has_role(role_name text)
 RETURNS boolean
 LANGUAGE sql
@@ -67,7 +67,7 @@ END;
 $$;
 
 -- Gives a role to a user (nothing if they have it). From SQL only: a seed, a migration, psql, or a SECURITY DEFINER
--- function of the project that checks who may call it. Request roles can't run it: they can't write
+-- function of the project that checks who may call it. Requests can't run it: they can't write
 -- ub.user_roles (and /rpc exposes only the fn schema).
 --   SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
 -- On a login server, app gives the role in one of its apps only (docs/auth/login-server.md):

@@ -119,8 +119,8 @@ Flyway runs these files automatically around every `migrate` (both runs), even w
 
 | Callback | Does |
 |---|---|
-| `beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS), or if another app's Flyway history is in `public`. |
-| `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub`, which only the app login reaches): those the migration account owns, not another app's. On `ub`'s tables, removes any right the database's default privileges gave `anon`, `authenticated` or everyone (`PUBLIC`). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `anon` and `authenticated`. **Fails if a table exists in `fn`**: a `DO` block raises an error naming the tables, so the migration fails. |
+| `beforeMigrate.sql` | Creates the role requests run as, `ub_request` (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `ub_request`. Fails if the app account is the owner account (owners bypass RLS), or if another app's Flyway history is in `public`. |
+| `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub`, which only the app login reaches): those the migration account owns, not another app's. On `ub`'s tables, removes any right the database's default privileges gave `ub_request` or everyone (`PUBLIC`). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `ub_request`. **Fails if a table exists in `fn`**: a `DO` block raises an error naming the tables, so the migration fails. |
 
 They are framework files (`framework/packages/core/sql/callbacks/`), not copied into projects.
 

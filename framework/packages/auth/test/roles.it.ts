@@ -91,7 +91,7 @@ describe('roles', () => {
     assert.deepEqual({ ...anonymous }, { moderator: false, roles: [] });
   });
 
-  test('request roles cannot give themselves a role', async () => {
+  test('requests cannot give themselves a role', async () => {
     const user = await signup();
     await assert.rejects(
       server.db.asUser(user.id, (sql) => sql`SELECT ub.grant_role(${user.id}, 'admin')`),

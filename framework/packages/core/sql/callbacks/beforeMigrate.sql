@@ -1,5 +1,5 @@
 -- Flyway callback: runs before every migrate, with the owner account. See docs/database/migrations.md.
--- Creates the roles requests run as, and the application's login role.
+-- Creates ub_request, the role every request runs as, and the application's login role.
 -- ${app_user} and ${app_password} are Flyway placeholders (from db.app-user / db.app-password);
 -- they are used only in callbacks, never in project SQL files.
 DO $$
@@ -13,19 +13,17 @@ BEGIN
         RAISE EXCEPTION 'The application account (%) must differ from the migration (owner) account: table owners bypass row-level security', '${app_user}';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-        CREATE ROLE anon NOLOGIN;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-        CREATE ROLE authenticated NOLOGIN;
+    -- With or without a login: ub.user_id() says who is asking.
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ub_request') THEN
+        CREATE ROLE ub_request NOLOGIN;
     END IF;
 
-    -- The application's login: used by the connection pool, can only switch to anon / authenticated.
+    -- The application's login: used by the connection pool, can only switch to ub_request.
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${app_user}') THEN
         EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L', '${app_user}', '${app_password}');
     ELSE
         EXECUTE format('ALTER ROLE %I LOGIN PASSWORD %L', '${app_user}', '${app_password}');
     END IF;
-    EXECUTE format('GRANT anon, authenticated TO %I', '${app_user}');
+    EXECUTE format('GRANT ub_request TO %I', '${app_user}');
 END
 $$;

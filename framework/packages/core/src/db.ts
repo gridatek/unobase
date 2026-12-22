@@ -20,7 +20,7 @@ export type DriverSql = postgres.Sql;
 /**
  * Runs database work with the right identity.
  *
- * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE authenticated|anon` and `app.user_id` set,
+ * - {@link Db.asUser}: inside a transaction with `SET LOCAL ROLE ub_request`, and `app.user_id` set when logged in,
  *   so row-level security applies; `app.two_factor` when the session passed a second step (docs/auth/two-factor.md).
  * - {@link Db.asSystem}: as the application's own database account, without a user. Explicit opt-in.
  *
@@ -41,7 +41,7 @@ export interface Db {
   /** The connection pool (application account). */
   readonly sql: Sql;
   /**
-   * Runs `work` as the given user (`anon` if `userId` is null), with what SQL knows of the request's session
+   * Runs `work` as the given user (an anonymous visitor if `userId` is null), with what SQL knows of the request's session
    * ({@link AsUserOptions}; request.db.transaction supplies them automatically).
    */
   asUser<T>(userId: string | null, work: (sql: TransactionSql) => Promise<T>, options?: AsUserOptions): Promise<T>;
@@ -181,10 +181,8 @@ export function dbFor(sql: Sql): Db {
     sql,
     asUser: (userId, work, options) =>
       transaction(async (tx) => {
-        if (userId === null) {
-          await tx`SET LOCAL ROLE anon`;
-        } else {
-          await tx`SET LOCAL ROLE authenticated`;
+        await tx`SET LOCAL ROLE ub_request`;
+        if (userId !== null) {
           await tx`SELECT set_config('app.user_id', ${userId}, true)`;
           if (options?.twoFactor) {
             await tx`SELECT set_config('app.two_factor', 'true', true)`;

@@ -51,7 +51,7 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 
 ## Registering an app
 
-From SQL, like roles: request roles have no rights on `ub`'s tables. Locally and in staging, a seed (the example's `unobase/db/seeds/local/R__4_020_apps.sql`); in production, where seeds never run, once with psql, or from a migration when the same rows are fine in every environment.
+From SQL, like roles: requests have no rights on `ub`'s tables. Locally and in staging, a seed (the example's `unobase/db/seeds/local/R__4_020_apps.sql`); in production, where seeds never run, once with psql, or from a migration when the same rows are fine in every environment.
 
 ```sql
 SELECT ub.register_client(

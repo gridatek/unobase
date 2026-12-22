@@ -9,12 +9,12 @@ See also: [migrations.md](../database/migrations.md) · [backend-oracle-cloud.md
 | Need | Why |
 |---|---|
 | **PostgreSQL 19** | The version Unobase is tested on (the framework's `compose.yaml`). An older version may work, but nothing checks it |
-| **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the roles `anon` and `authenticated` and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
+| **An owner account allowed to create roles** (`CREATEROLE`) | The migrate step creates the role requests run as (`ub_request`) and the backend's own account (`beforeMigrate.sql`). On Neon, the role the project was created with can |
 | **A direct connection**, not a pooler in transaction mode | The backend keeps one `LISTEN` connection open for realtime events and jobs ([realtime.md](../features/realtime.md), [jobs.md](../features/jobs.md)). On Neon: the host **without** `-pooler` |
 | **A database that stays on** | The backend checks for jobs and events every second, so the database never sits idle: a plan that suspends after a few idle minutes stays awake all month. Check that its compute hours cover that |
 | **TLS** | Every hosted database requires it; the backend and the migration check the server's certificate (`db.ssl: verify-full`, below) |
 
-**Not Supabase's database:** it already has roles named `anon` and `authenticated`, with its own grants, which the migrate step would reuse.
+**Not Supabase's database:** its own API (the Data API) can serve the tables of `public` directly, past your functions and their checks, to anyone with the project's public key.
 
 ## 1. Create the database
 

@@ -84,13 +84,15 @@ There is no migration tool. The ideas carry over, the names change:
 |---|---|
 | `supabase init`, `supabase start` | `unobase init`, `unobase up` ([CLI](cli.md)) |
 | `auth.uid()` | `ub.user_id()` |
+| A policy `TO authenticated` | No `TO`, and `ub.user_id() IS NOT NULL` in its condition: without it, `USING (true)` lets visitors read the rows too |
+| A policy `TO anon` | No `TO`, and `ub.user_id() IS NULL` in its condition if it's only for visitors |
 | `auth.users` | `ub.users` |
 | `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
 | `supabase.rpc('name', args)` | `client.rpc('name', args)` |
 | An Edge Function | A route in your backend |
 | Tables in `public` | The same; the functions you expose are in `fn`, the only schema of the API |
 
-Supabase's hosted database can't be used as Unobase's: it already has roles named `anon` and `authenticated`, with their own rights ([hosted PostgreSQL](../deploy/hosted-postgres.md)).
+Don't use Supabase's hosted database as Unobase's: its own API can serve the tables of `public` directly, past your functions ([hosted PostgreSQL](../deploy/hosted-postgres.md)).
 
 ## Sources
 

@@ -1,6 +1,6 @@
 -- The login server (docs/auth/login-server.md): the company's apps that log in here, and the APIs their tokens are for.
 
--- Registers an app (or updates it: a seed can run again). From SQL only, like ub.grant_role: request roles have no
+-- Registers an app (or updates it: a seed can run again). From SQL only, like ub.grant_role: requests have no
 -- rights on ub's tables. The app is a public client (a frontend, no secret) with PKCE that may log out here; its
 -- tokens are JWTs made for `audience`, the API of its backend (auth.external.audience there): an absolute URI, such as the
 -- API's URL.

@@ -37,7 +37,7 @@ Single sign-on comes from the login server's own session: the second app sends t
 1. The **frontend** logs in at the login server, through the client (`auth: 'external'`): the authorization code flow with PKCE, as a public client. It gets an access token (Keycloak: 5 minutes) and refreshes it before it expires.
 2. It calls the backend with `Authorization: Bearer <access token>`.
 3. The **backend** checks the token without asking the login server (`framework/packages/auth/src/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`auth.external.audience`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
-4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub.user_id()` and everything built on them work unchanged. No token: `anon`. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
+4. Then, as in default mode: the request runs with `app.user_id` set, so RLS, `ub.user_id()` and everything built on them work unchanged. No token: an anonymous visitor. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
 
 Nothing is stored per request, and no Unobase session exists in this mode: the token is the session.
 

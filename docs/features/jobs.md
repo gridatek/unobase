@@ -27,7 +27,7 @@ PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('project_id', p_id),
 | `unique_key` | While a job with this key is pending or running, enqueuing it again does nothing and returns the existing job's id |
 | `max_attempts` | Default 5, from 1 to 100 |
 
-`ub.enqueue_job` returns the job's id. Request roles can call it (it's `SECURITY DEFINER`, like `ub.publish`), but can't read or change `ub.jobs`.
+`ub.enqueue_job` returns the job's id. Requests can call it (it's `SECURITY DEFINER`, like `ub.publish`), but can't read or change `ub.jobs`.
 
 ## Who the job runs as
 
@@ -35,9 +35,9 @@ The job **runs as whoever enqueued it**, so row-level security applies as it did
 
 | Enqueued by | Runs as |
 |---|---|
-| A logged-in user's request (role `authenticated`) | That user: `SET LOCAL ROLE authenticated`, `ub.user_id()` set |
-| A request without login (role `anon`) | `anon` |
-| The application account or a migration (no request role): schedules, backend code | The application's own account, without a user ("system") |
+| A logged-in user's request | That user: `ub.user_id()` gives their id |
+| A request without login | An anonymous visitor: `ub.user_id()` is null |
+| The application account or a migration (outside a request): schedules, backend code | The application's own account, without a user ("system") |
 
 A request can never create a system job. If the user is deleted, their pending jobs go with them.
 
@@ -81,7 +81,7 @@ features: [
 
 - A kind is lowercase letters, digits and `_`, starting with a letter: another is refused when the feature is made, before the backend starts. One handler a kind: a kind another feature handles (`send_email`, the email feature's) is refused at startup.
 
-- `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anon` or `system`), `attempt` (from 1), `maxAttempts`.
+- `job`: `id`, `kind`, `payload` (parsed JSON), `userId` (or null), `runAs` (`user`, `anonymous` or `system`), `attempt` (from 1), `maxAttempts`.
 - `job.db(work)` runs SQL as the job's identity, in a transaction.
 - `backend`, the handler's second argument: what the features made (`backend.storage`, `backend.realtime`…), for a handler that needs another feature's part: `async (job, backend) => { … }`.
 - Code handlers run **at least once**: a crash after the email is sent but before the job is marked done sends it again. Make them safe to repeat where it matters.

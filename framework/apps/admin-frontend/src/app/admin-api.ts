@@ -47,7 +47,7 @@ export interface Job {
   id: number;
   kind: string;
   status: JobStatus;
-  runAs: 'user' | 'anon' | 'system';
+  runAs: 'user' | 'anonymous' | 'system';
   userEmail: string | null;
   attempts: number;
   maxAttempts: number;

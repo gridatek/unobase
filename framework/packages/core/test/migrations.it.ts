@@ -1,5 +1,5 @@
 /**
- * Startup check, request roles and the schemas (fn, ub, the project's), on a real PostgreSQL migrated by the real Flyway image.
+ * Startup check, the requests' role and the schemas (fn, ub, the project's), on a real PostgreSQL migrated by the real Flyway image.
  * Needs Docker. Run: nx run backend:integration-test.
  */
 import assert from 'node:assert/strict';
@@ -196,19 +196,19 @@ describe('startup check', () => {
   });
 });
 
-describe('request roles', () => {
-  test('anon, authenticated with the user id, or the app account; nothing leaks between transactions', async () => {
+describe("the requests' role", () => {
+  test('ub_request, with the user id when logged in, or the app account; nothing leaks between transactions', async () => {
     const roles = dbFor(db.pool(APP_USER, APP_PASSWORD, 1));
     try {
       const userId = '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01';
-      const asAnon = await roles.asUser(null, async (tx) => (await tx`SELECT current_user AS role`)[0]!.role);
-      assert.equal(asAnon, 'anon');
+      const visitor = await roles.asUser(null, async (tx) => (await tx`SELECT current_user AS role, ub.user_id() AS id`)[0]!);
+      assert.deepEqual({ ...visitor }, { role: 'ub_request', id: null });
 
       const asUser = await roles.asUser(
         userId,
         async (tx) => (await tx`SELECT current_user AS role, current_setting('app.user_id', true) AS id`)[0]!,
       );
-      assert.deepEqual({ ...asUser }, { role: 'authenticated', id: userId });
+      assert.deepEqual({ ...asUser }, { role: 'ub_request', id: userId });
 
       // Same (single) connection afterwards: back to the app account, no user id.
       const asSystem = await roles.asSystem(
@@ -218,6 +218,23 @@ describe('request roles', () => {
       assert.deepEqual({ ...asSystem }, { role: APP_USER, id: '' });
     } finally {
       await roles.close();
+    }
+  });
+
+  test('the only one Unobase creates, with the app account; a function run for a request reads none of the passwords of ub', async () => {
+    const created = await db.owner`SELECT rolname AS name, rolcanlogin AS login FROM pg_roles WHERE rolname !~ '^pg_' AND rolname <> current_user ORDER BY 1`;
+    assert.deepEqual(created.map((row) => ({ ...row })), [
+      { name: APP_USER, login: true },
+      { name: 'ub_request', login: false },
+    ]);
+    await db.owner.unsafe('CREATE FUNCTION fn.leak() RETURNS SETOF text LANGUAGE sql AS $$ SELECT password FROM ub.accounts $$');
+    const roles = dbFor(db.app);
+    try {
+      for (const userId of [null, '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01']) {
+        await assert.rejects(roles.asUser(userId, (tx) => tx`SELECT * FROM fn.leak()`), { code: '42501', message: 'permission denied for table accounts' });
+      }
+    } finally {
+      await db.owner`DROP FUNCTION fn.leak()`;
     }
   });
 });
@@ -257,9 +274,9 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     try {
       // What the database already had: not a reason to refuse it.
       await owner`CREATE TABLE public.before_unobase (id int)`;
-      // A database can open everything new to these roles, or to everyone: the framework's tables and the histories must be closed again.
+      // A database can open everything new to requests, or to everyone: the framework's tables and the histories must be closed again.
       for (const kind of ['TABLES', 'SEQUENCES']) {
-        await owner.unsafe(`ALTER DEFAULT PRIVILEGES GRANT ALL ON ${kind} TO PUBLIC, anon, authenticated, ${APP_USER}`);
+        await owner.unsafe(`ALTER DEFAULT PRIVILEGES GRANT ALL ON ${kind} TO PUBLIC, ub_request, ${APP_USER}`);
       }
       const folder = db.copyDb();
       writeFileSync(
@@ -286,16 +303,16 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       // A request reaches the project's tables, not the framework's, nor the two histories.
       const allowed = async (table: string) => {
         const [row] = await owner`
-          SELECT has_table_privilege('authenticated', ${table}, 'SELECT') AS "user", has_table_privilege('anon', ${table}, 'SELECT') AS visitor`;
-        return { ...row };
+          SELECT has_table_privilege('ub_request', ${table}, 'SELECT') AS allowed`;
+        return row!['allowed'];
       };
-      for (const table of ['public.notes', 'billing.invoices']) assert.deepEqual(await allowed(table), { user: true, visitor: true }, table);
+      for (const table of ['public.notes', 'billing.invoices']) assert.equal(await allowed(table), true, table);
       for (const table of ['ub.users', 'ub.jobs', 'ub.files', 'ub.events', 'ub.flyway_schema_history', 'public.flyway_schema_history']) {
-        assert.deepEqual(await allowed(table), { user: false, visitor: false }, table);
+        assert.equal(await allowed(table), false, table);
       }
       const open = await owner`
         SELECT DISTINCT c.relname AS name FROM pg_class c, aclexplode(c.relacl) AS acl -- grantee 0: PUBLIC
-        WHERE c.relnamespace = 'ub'::regnamespace AND acl.grantee IN (0, 'anon'::regrole, 'authenticated'::regrole) ORDER BY 1`;
+        WHERE c.relnamespace = 'ub'::regnamespace AND acl.grantee IN (0, 'ub_request'::regrole) ORDER BY 1`;
       assert.deepEqual(open.map((row) => row.name), [], 'tables and sequences of ub open to requests');
       // The backend reads the two histories (its startup check), and changes neither.
       for (const table of ['ub.flyway_schema_history', 'public.flyway_schema_history']) {
@@ -330,7 +347,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       for (const project of [functionsOnly, folder]) {
         await db.migrate(project, settings);
         assert.equal(await theirs(), before);
-        for (const role of ['anon', 'authenticated', APP_USER]) {
+        for (const role of ['ub_request', APP_USER]) {
           const [row] = await owner`SELECT has_table_privilege(${role}, 'other_app.flyway_schema_history', 'SELECT, INSERT, UPDATE, DELETE') AS any`;
           assert.equal(row!.any, false, role);
         }
@@ -347,7 +364,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     await db.owner.unsafe(`
       CREATE ROLE other_app NOLOGIN;
       CREATE ROLE migrator LOGIN CREATEROLE PASSWORD 'migrator_test';
-      GRANT anon, authenticated, ${APP_USER} TO migrator WITH ADMIN OPTION, INHERIT FALSE`);
+      GRANT ub_request, ${APP_USER} TO migrator WITH ADMIN OPTION, INHERIT FALSE`);
     const project = db.copyDb();
     writeFileSync(
       join(project, 'migrations', 'V999__notes.sql'),
@@ -370,7 +387,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
           CREATE TABLE other.flyway_schema_history (id int);
           ALTER TABLE other.flyway_schema_history OWNER TO other_app`);
         await db.migrate(project, { ...settings, ...account });
-        for (const role of ['anon', 'authenticated', APP_USER]) {
+        for (const role of ['ub_request', APP_USER]) {
           const rights = async (table: string) => {
             const [row] = await owner`
               SELECT has_table_privilege(${role}, ${table}, 'SELECT, INSERT, UPDATE, DELETE') AS "table",

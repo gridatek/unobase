@@ -29,6 +29,13 @@ In your SQL, and in your backend's:
 
 In this order: the hooks to `ub.`, then `public.` to `fn.`, then the other `protected.` to `public.`. `unobase migrate` warns about a hook outside `ub`: the framework would never call it, and without `realtime_presence_state` it stores what the page sent, unchecked. In `unobase.yaml`, the names under `types.names` follow (`protected.ticket` is `public.ticket`), then run `unobase types` again.
 
+### Breaking: one database role for requests
+
+Every request runs as the PostgreSQL role `ub_request`, set by the framework, with or without a login. The roles `anon` and `authenticated` are gone: they had the same rights, and `ub.user_id()` says who is asking (null for an anonymous visitor).
+
+- **In your SQL:** a policy or a grant that names one of them (`TO authenticated`) no longer works. In a policy, drop the `TO …` and check `ub.user_id()`; in a grant, name `ub_request`.
+- **A job without a login** has `runAs: 'anonymous'` (was `'anon'`).
+
 ### Breaking: old forms removed
 
 - **The email hook has one form:** `ub.auth_email(kind text, link text, code text)`. One with only `(kind, link)` isn't called: add the third argument (the login code, null for the other emails). `unobase migrate` warns about it, as about any hook with other arguments than the framework's.

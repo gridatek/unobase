@@ -4,13 +4,12 @@
 --   PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('id', p_id), run_at => now() + interval '10 minutes',
 --                        unique_key => 'report:' || p_id);
 --
--- ub.enqueue_job is SECURITY DEFINER: request roles (anon, authenticated) can enqueue, but can't read or change
--- ub.jobs. The other functions run with the caller's rights: only the application account (the backends) and the
--- owner can use them.
+-- ub.enqueue_job is SECURITY DEFINER: requests can enqueue, but can't read or change ub.jobs. The other functions run
+-- with the caller's rights: only the application account (the backends) and the owner can use them.
 
 -- Enqueues a job, run after the transaction commits (never if it rolls back), as whoever enqueued it: the logged-in
--- user, anon, or the application account (system). Returns the job's id; with a unique_key, while a job with that key
--- is pending or running, returns that job's id and enqueues nothing.
+-- user, an anonymous visitor, or the application account (system). Returns the job's id; with a unique_key, while a job
+-- with that key is pending or running, returns that job's id and enqueues nothing.
 CREATE OR REPLACE FUNCTION ub.enqueue_job(
     kind         text,
     payload      jsonb       DEFAULT '{}',
@@ -24,8 +23,8 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 DECLARE
-    -- The caller's role, unchanged by SECURITY DEFINER: authenticated or anon in a request, none for the application
-    -- account and migrations.
+    -- The caller's role, unchanged by SECURITY DEFINER: ub_request in a request, none for the application account and
+    -- migrations.
     caller_role text := current_setting('role');
     job_run_as  text;
     job_user    uuid;
@@ -42,14 +41,9 @@ BEGIN
         RAISE EXCEPTION 'max_attempts must be from 1 to 100, got %', max_attempts USING ERRCODE = '22023';
     END IF;
 
-    IF caller_role = 'authenticated' THEN
-        job_run_as := 'user';
+    IF caller_role = 'ub_request' THEN
         job_user := ub.user_id();
-        IF job_user IS NULL THEN
-            RAISE EXCEPTION 'ub.enqueue_job: role authenticated without app.user_id' USING ERRCODE = '42501';
-        END IF;
-    ELSIF caller_role = 'anon' THEN
-        job_run_as := 'anon';
+        job_run_as := CASE WHEN job_user IS NULL THEN 'anonymous' ELSE 'user' END;
     ELSIF caller_role = 'none' THEN
         job_run_as := 'system';
     ELSE
