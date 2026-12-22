@@ -19,8 +19,8 @@
  * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
  * - `GET /custom/crash`: throws `new Error('secret detail')`.
  *
- * Errors and unknown paths go through the adapter's own handlers (`unobaseErrorHandler`, `unobaseNotFoundHandler`; the
- * NestJS module's filter).
+ * Errors and unknown paths go through the adapter's own handlers (`unobaseErrorHandler`, `unobaseNotFoundHandler`). The
+ * NestJS module answers an `ApiError` and PostgreSQL's errors; bugs and unknown paths are Nest's.
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -481,6 +481,11 @@ export function frameworkTests(
     assert.deepEqual(await answer('/custom/taken'), [409, { error: 'conflict', message: 'Name taken', constraint: 'things_name_key' }]);
     const [status, refused] = await answer('/custom/admin');
     assert.deepEqual([status, refused.error], [403, 'forbidden']);
+    if (framework === 'NestJS') {
+      assert.deepEqual(await answer('/custom/crash'), [500, { statusCode: 500, message: 'Internal server error' }]);
+      assert.deepEqual(await answer('/custom/nothing'), [404, { statusCode: 404, error: 'Not Found', message: 'Cannot GET /custom/nothing' }]);
+      return;
+    }
     // A bug: logged, and its message only in dev mode.
     const [crashed, crash] = await answer('/custom/crash');
     assert.deepEqual([crashed, crash.error], [500, 'internal_error']);

@@ -168,11 +168,11 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
 - **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework, and for the JSON body of your own routes that `openapi.yaml` describes ([your framework's limit](#frameworks) applies after it). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
-- An unknown path answers 404 `{"error": "not_found"}`: among the framework's paths, and among your app's once its adapter's handler is installed ([frameworks](#native-startup)).
+- An unknown path answers 404 `{"error": "not_found"}`: among the framework's paths, and among your app's once its adapter's handler is installed ([frameworks](#native-startup)). In NestJS, your app's unknown paths keep Nest's 404.
 
 ### SQL errors
 
-They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` and from your own routes, through your adapter's error handler ([frameworks](#native-startup)):
+They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` and from your own routes, through your adapter's error handler ([frameworks](#native-startup)) or the NestJS module:
 
 | In SQL | SQLSTATE | Response |
 |---|---|---|
@@ -267,7 +267,7 @@ const server = serve({ fetch: app.fetch, port: unobase.config.port });
 
 ### Native startup
 
-Keep your application's `listen()`, routing and dependency injection. Install Unobase before application routes and body parsers: a route added before it would run without it, so the backend refuses to start and names the route. Each adapter has an error handler and a not-found handler that answer like the framework's routes: install them, or your framework answers your routes' errors in its own format (an HTML page in Express, with the stack trace outside production). The examples below assume the generated [backend settings](#its-settings-configyaml) and these imports.
+Keep your application's `listen()`, routing and dependency injection. Install Unobase before application routes and body parsers: a route added before it would run without it, so the backend refuses to start and names the route. The Hono, Express and Fastify adapters have an error handler and a not-found handler that answer like the framework's routes: install them, or your framework answers your routes' errors in its own format (an HTML page in Express, with the stack trace outside production). The examples below assume the generated [backend settings](#its-settings-configyaml) and these imports.
 
 ```ts
 import { auth } from '@unobase/auth';
@@ -346,7 +346,7 @@ await app.listen({ port: app.unobase.config.port });
 
 **Request identity.** The examples use the shop's `public.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and uses the caller's PostgreSQL role, user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`, as the `anon` role. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
-**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module installs its filter itself.
+**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
 **Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const unobase = await createUnobase({ features: [jobs()] })`, then `await unobase.start()` and `await unobase.close()` on shutdown. Only pass the request database to services acting on a user's behalf.
 
@@ -417,7 +417,7 @@ async function bootstrap() {
 void bootstrap();
 ```
 
-`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers every error as the framework's JSON, on the three platforms: an `ApiError`, a PostgreSQL error as in `/rpc`, Nest's own exceptions with their status (an unknown path: 404 `not_found`). An exception filter of your own on a controller or a method comes before it. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
+`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/rpc` (`{"error", "message"}`), on the three platforms. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs, or your own exception filters. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
 
 Use the NestJS TypeScript compiler settings for decorators and emitted metadata.
 

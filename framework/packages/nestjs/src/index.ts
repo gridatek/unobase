@@ -14,6 +14,7 @@ import {
 import { APP_FILTER, HttpAdapterHost, REQUEST } from '@nestjs/core';
 import type { MiddlewareBuilder } from '@nestjs/core/middleware/builder';
 import {
+  ApiError,
   type CurrentUser as User,
   type RequestDb,
   type Unobase,
@@ -56,11 +57,16 @@ export function Roles(role: string, ...more: string[]) {
   });
 }
 
+/** PostgreSQL's errors, by name as core knows them: `postgres` is the application's, maybe another copy of it. */
+class DatabaseError {
+  static [Symbol.hasInstance](error: unknown): boolean {
+    return error instanceof Error && error.name === 'PostgresError';
+  }
+}
+
 /**
- * Every error as the framework's JSON, `{error, message}`, on the three platforms. An `ApiError` keeps its status, a
- * PostgreSQL error is mapped as in `/rpc` (a constraint: 409 `conflict`), Nest's own client errors
- * (`NotFoundException` for an unknown path…) their status, a bug is a 500 `internal_error`, logged, its message only in
- * dev mode. A filter of the application's own, on a controller or a method, comes before it.
+ * Unobase's own errors as in `/rpc`, `{error, message}`: an `ApiError`, and PostgreSQL's (a constraint: 409
+ * `conflict`). The application's are Nest's: its exceptions, unknown paths and bugs keep Nest's answers.
  */
 class UnobaseFilter implements ExceptionFilter {
   private readonly host: HttpAdapterHost;
@@ -78,7 +84,7 @@ class UnobaseFilter implements ExceptionFilter {
     adapter.reply(response, body, status);
   }
 }
-Catch()(UnobaseFilter);
+Catch(ApiError, DatabaseError)(UnobaseFilter);
 Inject(HttpAdapterHost)(UnobaseFilter, undefined, 0);
 Inject(UNOBASE)(UnobaseFilter, undefined, 1);
 
