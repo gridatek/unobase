@@ -182,6 +182,9 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     [`${base}app-url: https://shop.com`, 'app-url'],
     [`${base}backend-url: https://shop.com`, 'backend-url'],
     [`${base}server:\n  port: 3000`, 'server'],
+    [`${base}ports: 10300`, 'ports'],
+    [`${base}api-types:\n  out: a.ts`, 'api-types'],
+    [`${base}db-types:\n  out: a.ts`, 'db-types'],
     [`${base}environments:\n  local:\n    services:\n      admin: 10108`, 'environments.local.services.admin'],
   ]) {
     const found = problems(() => project(yaml!));
@@ -194,10 +197,6 @@ test('the file is checked: unknown keys and settings, shapes, names; the service
     'unobase.yaml: environments.production.auth.rate-limit: a section (enabled, login, signup, authorize, token, userinfo), not a value',
   ]);
   assert.match(problems(() => project('project: Shop'))[0]!, /project must be/);
-  assert.match(
-    problems(() => project('project: shop\nports: 10300'))[0]!,
-    /ports: each port is written in the local environment/,
-  );
   assert.deepEqual(
     problems(() => project(`${base}environments:\n  staging:\n    services:\n      mailpit: 8025`)),
     ["unobase.yaml: environments.staging.services: local only (this machine's services)"],

@@ -306,9 +306,11 @@ test('unobase init prints what it wrote and what to run there; init <folder> is 
       'unobase: shop is a Unobase project already: database/unobase.yaml (one unobase.yaml per project).',
     );
     // No flag or command of an older version: unknown, like any other.
-    const flag = spawnSync(process.execPath, [main, '-C', 'apps/shop', 'up'], { cwd: dir, encoding: 'utf8' });
-    assert.match(flag.stderr.trim(), /^unobase: Unknown option '-C'/);
-    for (const command of ['create', 'dev']) {
+    for (const [option, ...args] of [['-C', 'apps/shop', 'up'], ['--flyway', 'migrate']]) {
+      const flag = spawnSync(process.execPath, [main, option!, ...args], { cwd: dir, encoding: 'utf8' });
+      assert.match(flag.stderr.trim(), new RegExp(`^unobase: Unknown option '${option}'`));
+    }
+    for (const command of ['create', 'dev', 'api-types', 'db-types']) {
       const old = spawnSync(process.execPath, [main, command], { cwd: dir, encoding: 'utf8' });
       assert.equal(old.stderr.trim(), `unobase: Unknown command: ${command}. Run unobase help.`);
     }

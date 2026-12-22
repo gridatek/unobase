@@ -366,7 +366,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     await db.owner.unsafe(`
       CREATE SCHEMA lost;
       CREATE FUNCTION lost.realtime_presence_state(channel text, state jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT state $$;
-      CREATE FUNCTION fn.auth_email(kind text, link text) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
+      CREATE FUNCTION fn.auth_email(kind text, link text, code text) RETURNS text LANGUAGE sql AS $$ SELECT kind $$;
       CREATE FUNCTION lost.job_report(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
       CREATE FUNCTION fn.job_search(filter jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT filter $$;
       CREATE FUNCTION lost.job_title(id int) RETURNS text LANGUAGE sql AS $$ SELECT 'a helper' $$;
@@ -383,7 +383,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /rpc, create it as fn.meant_for_all (docs/database/database-structure.md#the-rule)',
       ]);
     } finally {
-      await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
+      await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text, text), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
     }
   });
 

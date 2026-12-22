@@ -515,23 +515,16 @@ export function checkProjectFile(
   const fail = (message: string) => problems.push(`${path}: ${message}`);
   if (!isMap(data)) throw new ConfigError([`${path}: the file is a map of keys: project, then the app's settings…`]);
   // The project's keys; the rest are the app's settings, every environment's.
-  const known = ['project', 'types', 'environments', 'api-types', 'db-types'];
+  const known = ['project', 'types', 'environments'];
   const settings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
-    if (key === 'ports') {
-      fail('ports: each port is written in the local environment now (backend.port, db.port, services…)');
-    } else if (!known.includes(key)) {
-      settings[key] = value;
-    }
+    if (!known.includes(key)) settings[key] = value;
   }
   for (const problem of flatten(settings).problems) fail(problem);
   if (!empty(settings['services'])) fail("services: local only (this machine's services): in unobase-local.yaml");
   const project = data['project'];
   if (typeof project !== 'string' || !PROJECT_NAME.test(project) || project.includes('--')) {
     fail("project must be the project's name: 2 to 32 lowercase letters, digits and single dashes, e.g. project: shop");
-  }
-  for (const old of ['api-types', 'db-types']) {
-    if (data[old] !== undefined) fail(`${old} is now types: { out, name, endpoints, spec } (docs/database/types.md)`);
   }
   const types = data['types'];
   let typesFile: ProjectFile['types'];

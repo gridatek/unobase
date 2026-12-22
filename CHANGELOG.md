@@ -27,6 +27,11 @@ In your SQL, and in your backend's:
 
 In this order: the hooks to `ub.`, then `public.` to `fn.`, then the other `protected.` to `public.`. `unobase migrate` warns about a hook outside `ub`: the framework would never call it, and without `realtime_presence_state` it stores what the page sent, unchecked. In `unobase.yaml`, the names under `types.names` follow (`protected.ticket` is `public.ticket`), then run `unobase types` again.
 
+### Breaking: old forms removed
+
+- **The email hook has one form:** `ub.auth_email(kind text, link text, code text)`. One with only `(kind, link)` isn't called: add the third argument (the login code, null for the other emails).
+- **Old names are unknown, like any typo,** without a message naming the new one: the commands `api-types` and `db-types`, `migrate --flyway`, and the keys `api-types`, `db-types` and `ports` of `unobase.yaml`. Files in `db/policies/` are no longer refused: Flyway doesn't run them.
+
 ## 0.12.0 (2026-12-22)
 
 ### Breaking changes for backend applications

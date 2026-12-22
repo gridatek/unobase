@@ -59,10 +59,20 @@ test('each table created whole, and no comment frozen in a migration (COMMENT ON
   }
 });
 
-test("no DROP FUNCTION of an older signature: there is no database of an older version's", () => {
+test("nothing for a function's older version: no DROP FUNCTION before it (the examples' too), no second signature, of a hook either", () => {
   for (const file of files('functions')) {
-    assert.doesNotMatch(read('functions', file), /DROP FUNCTION IF EXISTS/, file);
+    assert.doesNotMatch(read('functions', file), /DROP FUNCTION/, file);
   }
+  for (const project of readdirSync(join(REPO, 'projects'))) {
+    const folder = join(REPO, 'projects', project, 'unobase', 'db', 'functions');
+    for (const file of existsSync(folder) ? readdirSync(folder) : []) {
+      assert.doesNotMatch(readFileSync(join(folder, file), 'utf8'), /DROP FUNCTION/, `${project}: ${file}`);
+    }
+  }
+  const sql = files('functions').map((file) => read('functions', file)).join('\n');
+  const twice = (names: string[]) => names.filter((name, i) => names.indexOf(name) !== i);
+  assert.deepEqual(twice([...sql.matchAll(/^CREATE OR REPLACE FUNCTION ([\w.]+)/gm)].map((m) => m[1]!)), []);
+  assert.deepEqual(twice([...sql.matchAll(/to_regprocedure\('([\w.]+)\(/g)].map((m) => m[1]!)), []);
 });
 
 test('every doc the framework SQL names exists', () => {

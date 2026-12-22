@@ -198,7 +198,7 @@ describe('email login', () => {
 });
 
 describe("the project's email texts: ub.auth_email(kind, link, code)", () => {
-  test('the three-argument hook gets the code', async () => {
+  test('the hook gets the code', async () => {
     await db.owner.unsafe(`
       CREATE FUNCTION ub.auth_email(kind text, link text, code text)
       RETURNS TABLE (subject text, body text, html text)

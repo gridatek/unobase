@@ -80,7 +80,7 @@ DROP FUNCTION IF EXISTS fn.hello(text);
 
 A policy is a table's second lock: the functions filter their rows themselves, and one simple policy per table of users' data catches the one that forgot ([whose rows](../auth/authentication.md#whose-rows)).
 
-Policies go in `migrations/`, in a versioned or a repeatable file, as you choose ([organizing `migrations/`](#organizing-migrations-your-choice)). There is no `policies/` folder: one with files in it is refused.
+Policies go in `migrations/`, in a versioned or a repeatable file, as you choose ([organizing `migrations/`](#organizing-migrations-your-choice)). There is no `policies/` folder: Flyway wouldn't run its files.
 
 **Recommended: in the versioned migration of their table.** A migration runs in one transaction: the table appears with its policies, or not at all, never without them; each change is written once, in order; and the table is locked only when a policy really changes.
 

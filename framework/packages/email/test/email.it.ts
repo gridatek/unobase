@@ -177,9 +177,9 @@ test('auth templates render in the worker, including SQL-only notifications and 
   assert.equal((await post('verify-email', { token: match[1] })).status, 200);
 
   await database.owner`
-    CREATE FUNCTION ub.auth_email(kind text, link text) RETURNS TABLE(subject text, body text, html text)
+    CREATE FUNCTION ub.auth_email(kind text, link text, code text) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT 'SQL verification', link, NULL::text WHERE kind = 'verification' $$`;
-  t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text)'));
+  t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)'));
   const other = address();
   await db.asSystem(async (sql) => {
     await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link})`;

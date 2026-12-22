@@ -190,13 +190,13 @@ Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email
 
 Set [authentication email templates](../features/email.md#authentication-email-templates) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup.
 
-Projects that render in SQL can define `ub.auth_email(kind, link)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
+Projects that render in SQL can define `ub.auth_email(kind, link, code)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
 
-The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used`. To include the login code, define `ub.auth_email(kind text, link text, code text)`. The third argument is null for all other kinds.
+The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used`. `code` is the login code of `email_login`, and null for all other kinds.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql
-CREATE OR REPLACE FUNCTION ub.auth_email(kind text, link text)
+CREATE OR REPLACE FUNCTION ub.auth_email(kind text, link text, code text)
 RETURNS TABLE (subject text, body text, html text)
 LANGUAGE sql
 AS $$

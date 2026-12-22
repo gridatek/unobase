@@ -96,7 +96,7 @@ test('the docs describe this version only: no upgrade notes from older ones, no 
   for (const file of allDocs()) {
     const lines = readFileSync(resolve(REPO, file), 'utf8').split('\n');
     lines.forEach((line, i) => {
-      if (/From 0\.\d|Made (by|before) 0\.\d|From an older version|\(decided 20\d\d|\b20\d\d-\d\d-\d\d\)/.test(line)) {
+      if (/\b[Uu]pgrading (from|an existing)\b|\bmigration notes\b|\b[Oo]lder jobs\b|From 0\.\d|Made (by|before) 0\.\d|From an older version|\(decided 20\d\d|\b20\d\d-\d\d-\d\d\)/.test(line)) {
         found.push(`${file}:${i + 1}: ${line.slice(0, 80)}`);
       }
     });

@@ -17,10 +17,11 @@ $$;
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
--- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null), or
--- ub.auth_email(kind text, link text) when the project's texts need no code. It returns (subject text, body text, html text); html may be null.
+-- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null). It returns
+-- (subject text, body text, html text); html may be null. details: the template's other values.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
-    kind text, recipient text, link text, subject text, body text, code text, details jsonb)
+    kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL,
+    details jsonb DEFAULT '{}')
 RETURNS bigint
 LANGUAGE plpgsql
 AS $$
@@ -32,9 +33,6 @@ BEGIN
     IF to_regprocedure('ub.auth_email(text,text,text)') IS NOT NULL THEN
         EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2, $3)'
             INTO custom_subject, custom_body, custom_html USING kind, link, code;
-    ELSIF to_regprocedure('ub.auth_email(text,text)') IS NOT NULL THEN
-        EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2)'
-            INTO custom_subject, custom_body, custom_html USING kind, link;
     END IF;
     IF custom_subject IS NOT NULL THEN
         RETURN ub.send_email(recipient, custom_subject, custom_body, custom_html);
@@ -42,14 +40,6 @@ BEGIN
     RETURN ub.enqueue_email(recipient, subject, body, NULL,
         jsonb_build_object('kind', kind, 'link', link, 'code', code) || details);
 END
-$$;
-
-CREATE OR REPLACE FUNCTION ub.send_auth_email(
-    kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL)
-RETURNS bigint
-LANGUAGE sql
-AS $$
-    SELECT ub.send_auth_email(kind, recipient, link, subject, body, code, '{}'::jsonb)
 $$;
 
 -- Sent by the backend after signup, and on POST /auth/resend-verification: the link opens the frontend's

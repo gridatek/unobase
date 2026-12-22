@@ -27,6 +27,6 @@ email:
         <a href="{{ link }}">Confirm your address</a>
 ```
 
-For a separate HTML file, use `html-file: emails/verification.html` in place of `html`. Run `npx unobase backend-config` after edits and restart the worker. Run `npx unobase migrate` when upgrading an existing database.
+For a separate HTML file, use `html-file: emails/verification.html` in place of `html`. Run `npx unobase backend-config` after edits and restart the worker.
 
 You can also pass these features to the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [email](https://github.com/gridatek/unobase/blob/main/docs/features/email.md).

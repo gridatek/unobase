@@ -70,7 +70,7 @@ test('creates the file in the project, once per name', () => {
   }
 });
 
-test('unobase new policy is gone: a policy goes in the migration of its table (unobase new migration)', () => {
+test('unobase new: a kind of file there is none of (a policy goes in the migration of its table)', () => {
   const run = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'new', 'policy', 'invoices'], {
     cwd: tmpdir(),
     encoding: 'utf8',

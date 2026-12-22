@@ -147,12 +147,6 @@ test('the progress: one line rewritten in a terminal; in a log (CI), a line at e
   assert.deepEqual(lines, ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100'].map((p) => `  ${p}% of 0 MB\n`));
 });
 
-test('migrate --flyway is gone: the message names migrate.runner: download', () => {
-  const run = spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/main.ts'), 'migrate', '--flyway'], { cwd: tmpdir(), encoding: 'utf8' });
-  assert.equal(run.status, 1);
-  assert.match(run.stderr, /--flyway is now migrate\.runner: download in unobase\.yaml/);
-});
-
 test('two installs at once (projects migrating in parallel): both get the one copy, neither breaks the other', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'unobase-flyway-'));
   const { bytes } = fakeArchive(dir);

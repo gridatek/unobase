@@ -3,8 +3,7 @@
 -- the apps.
 
 -- Exposed at POST /rpc/admin_apps — admins only.
-DROP FUNCTION IF EXISTS fn.admin_apps();
-CREATE FUNCTION fn.admin_apps()
+CREATE OR REPLACE FUNCTION fn.admin_apps()
 RETURNS TABLE (client_id text, name text, trusted boolean, disabled boolean)
 LANGUAGE plpgsql
 STABLE
@@ -27,8 +26,7 @@ $$;
 COMMENT ON FUNCTION fn.admin_apps() IS E'Admins: the apps that log in here.\n@not-null';
 
 -- Exposed at POST /rpc/admin_users — admins only.
-DROP FUNCTION IF EXISTS fn.admin_users(text);
-CREATE FUNCTION fn.admin_users(search text DEFAULT '')
+CREATE OR REPLACE FUNCTION fn.admin_users(search text DEFAULT '')
 -- app_roles: [{"app": "shop", "role": "admin"}, …]
 RETURNS TABLE (id uuid, email text, app_roles jsonb)
 LANGUAGE plpgsql
