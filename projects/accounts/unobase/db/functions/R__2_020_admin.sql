@@ -12,9 +12,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    IF NOT ub.has_role('admin') THEN
-        RAISE EXCEPTION 'Only admins can see the apps' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('admin');
     RETURN QUERY
         SELECT c.client_id, coalesce(c.name, c.client_id), coalesce(c.skip_consent, false), coalesce(c.disabled, false)
         FROM ub.oauth_clients c
@@ -35,9 +33,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    IF NOT ub.has_role('admin') THEN
-        RAISE EXCEPTION 'Only admins can see the users' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('admin');
     RETURN QUERY
         SELECT u.id, u.email,
                coalesce((SELECT jsonb_agg(jsonb_build_object('app', r.app, 'role', r.role) ORDER BY r.app, r.role)
@@ -60,9 +56,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 BEGIN
-    IF NOT ub.has_role('admin') THEN
-        RAISE EXCEPTION 'Only admins can change roles' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('admin');
     IF app IS NULL THEN
         RAISE EXCEPTION 'A role in an app: name the app' USING ERRCODE = '22023';
     END IF;

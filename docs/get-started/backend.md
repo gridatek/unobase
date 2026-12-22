@@ -94,11 +94,11 @@ A function for visitors too says so in its comment, `@public` on a line of its o
 COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```
 
-- **In a `@public` function**, `ub.user_id()` is null for a visitor.
+- **In a `@public` function**, `ub.is_anonymous()` is true for a visitor, and `ub.user_id()` is null.
 - **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
-- **Roles** are the function's to check, with `ub.has_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
+- **Roles** are the function's to check, with `PERFORM ub.require_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
 - **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
 
@@ -178,7 +178,7 @@ They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` a
 |---|---|---|
 | `RAISE EXCEPTION 'The title is too short'` | `P0001` | 400 `function_error` |
 | `RAISE EXCEPTION 'No ticket %', id USING ERRCODE = 'P0002'`, or `SELECT … INTO STRICT` without a row | `P0002` | 404 `not_found` |
-| `RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
+| `PERFORM ub.require_role('admin')` without the [role](../auth/authentication.md#roles), `RAISE EXCEPTION … USING ERRCODE = '42501'`, row-level security, a missing privilege | `42501` | 403 `forbidden` |
 | A unique constraint: the value is already there | `23505` | 409 `conflict` |
 | An exclusion constraint: the value overlaps another (two bookings of the same slot) | `23P01` | 409 `conflict` |
 | Another constraint (not null, foreign key, check), or bad data (`'x'` for a uuid) | `23…`, `22…` | 400 `invalid_input` |
@@ -203,7 +203,7 @@ app.get('/custom/project-stats', async (c) => {
 ```
 
 - Use `c.var.unobase.db.transaction(work)` for a transaction as the signed-in user. SQL receives the caller's ID, two-factor status and external roles. Use `unobase.db.asSystem(work)` only for explicitly privileged work.
-- `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). Express uses `req.unobase` and Fastify uses `request.unobase`.
+- `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). Express uses `req.unobase` and Fastify uses `request.unobase`.
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ### Typed queries: `types`
@@ -344,7 +344,7 @@ await app.register(async orders => {
 await app.listen({ port: app.unobase.config.port });
 ```
 
-**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `isAuthenticated()`, `isAnonymous()`, `hasRole(role)`, `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 

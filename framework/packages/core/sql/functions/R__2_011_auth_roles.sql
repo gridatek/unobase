@@ -4,8 +4,8 @@
 -- On a login server (docs/auth/login-server.md), a role can be given in one of its apps (app: its client id): carried by
 -- that app's tokens only. Roles without an app are this app's own, and never leave it.
 
--- True when the logged-in user has this role; false otherwise (or not logged in). For RLS policies and functions:
---   IF NOT ub.has_role('admin') THEN RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501'; END IF;
+-- True when the logged-in user has this role; false otherwise (or not logged in). For RLS policies and conditions; to
+-- refuse everyone else, ub.require_role.
 -- SECURITY DEFINER: requests can't read ub.user_roles.
 CREATE OR REPLACE FUNCTION ub.has_role(role_name text)
 RETURNS boolean
@@ -20,6 +20,23 @@ AS $$
         ELSE EXISTS (SELECT 1 FROM ub.user_roles r
                      WHERE r.user_id = ub.user_id() AND r.role = role_name AND r.app IS NULL)
     END
+$$;
+
+-- Refuses a caller without this role: the error of requireRole in the backend's code, 403 forbidden. Outside a request
+-- too: the backend's own account has no roles. First in a function, whoever calls it:
+--   PERFORM ub.require_role('admin');  (LANGUAGE sql: SELECT)
+-- A statement of its own, never in a WITH: PostgreSQL doesn't run one that nothing reads.
+CREATE OR REPLACE FUNCTION ub.require_role(role_name text)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    -- IS NOT TRUE: a null role_name is refused too.
+    IF ub.has_role(role_name) IS NOT TRUE THEN
+        RAISE EXCEPTION 'This needs the % role', role_name USING ERRCODE = '42501';
+    END IF;
+END;
 $$;
 
 -- The logged-in user's roles, sorted (empty when not logged in).

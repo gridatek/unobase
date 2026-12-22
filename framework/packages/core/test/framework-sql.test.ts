@@ -75,6 +75,23 @@ test("nothing for a function's older version: no DROP FUNCTION before it (the ex
   assert.deepEqual(twice([...sql.matchAll(/to_regprocedure\('([\w.]+)\(/g)].map((m) => m[1]!)), []);
 });
 
+test('one way to check a login or a role, in the SQL of the framework, the examples and the docs', () => {
+  const found: string[] = [];
+  const under = (folder: string, extension: string) =>
+    readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith(extension)).map((f) => join(folder, f));
+  const all = [
+    ...under(SQL, '.sql').filter((f) => !f.endsWith('auth_user_id.sql')), // where ub.is_authenticated() is written
+    ...readdirSync(join(REPO, 'projects')).map((p) => join(REPO, 'projects', p, 'unobase', 'db')).filter((db) => existsSync(db)).flatMap((db) => under(db, '.sql')),
+    ...under(join(REPO, 'docs'), '.md'),
+  ];
+  for (const file of all) {
+    const text = readFileSync(file, 'utf8');
+    // ub.is_authenticated(), ub.is_anonymous(); PERFORM ub.require_role('admin').
+    for (const [old] of text.matchAll(/ub\.user_id\(\) IS (?:NOT )?NULL|IF NOT ub\.has_role\([^)]*\)(?: THEN|`)/g)) found.push(`${file}: ${old}`);
+  }
+  assert.deepEqual(found, []);
+});
+
 test('every doc the framework SQL names exists', () => {
   const missing: string[] = [];
   for (const [folder, file] of [...files('functions').map((f) => ['functions', f]), ...files('migrations').map((f) => ['migrations', f])]) {

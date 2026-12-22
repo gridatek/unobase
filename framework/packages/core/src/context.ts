@@ -27,13 +27,18 @@ export function requireUser(state: RequestState): CurrentUser {
   return state.user;
 }
 
+/** Whether the logged-in user has this role: false for a visitor. Like `ub.has_role()` in SQL. */
+export function hasRole(state: RequestState, role: string): boolean {
+  return state.user?.roles.includes(role) ?? false;
+}
+
 /**
  * The logged-in user if they have this role: else a 401 `unauthorized` (not logged in) or 403 `forbidden` error. For
- * project routes, like `ub.has_role()` in SQL (docs/auth/authentication.md, "Roles").
+ * project routes, like `ub.require_role()` in SQL (docs/auth/authentication.md, "Roles").
  */
 export function requireRole(state: RequestState, role: string): CurrentUser {
   const user = requireUser(state);
-  if (!user.roles.includes(role)) {
+  if (!hasRole(state, role)) {
     throw new ApiError(403, 'forbidden', `This needs the ${role} role`);
   }
   return user;

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 
+import type { TransactionSql } from '@unobase/core';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 
@@ -91,6 +92,45 @@ describe('roles', () => {
     assert.deepEqual({ ...anonymous }, { moderator: false, roles: [] });
   });
 
+  test('ub.is_authenticated() and ub.is_anonymous(): a user, a visitor, and neither outside a request', async () => {
+    const user = await signup();
+    const who = async (sql: TransactionSql) => ({ ...(await sql`SELECT ub.is_authenticated() AS authenticated, ub.is_anonymous() AS anonymous`)[0] });
+    assert.deepEqual(await server.db.asUser(user.id, who), { authenticated: true, anonymous: false });
+    assert.deepEqual(await server.db.asUser(null, who), { authenticated: false, anonymous: true });
+    // The backend's own work has no user either, but it is no visitor.
+    assert.deepEqual(await server.db.asSystem(who), { authenticated: false, anonymous: false });
+  });
+
+  test('ub.require_role(): nothing with the role; without it, the error of requireRole', async () => {
+    const user = await signup();
+    await grant(user.id, 'moderator');
+    const need = (role: string | null) => (sql: TransactionSql) => sql`SELECT ub.require_role(${role})`;
+    await server.db.asUser(user.id, need('moderator'));
+    const refused = { code: '42501', message: 'This needs the admin role' };
+    await assert.rejects(server.db.asUser(user.id, need('admin')), refused);
+    await assert.rejects(server.db.asUser(null, need('admin')), refused);
+    await assert.rejects(server.db.asSystem(need('admin')), refused);
+    // No role named (a variable left null): refused, not let through.
+    await assert.rejects(server.db.asUser(user.id, need(null)), { code: '42501' });
+  });
+
+  test('ub.require_role() in a LANGUAGE sql function: a statement of its own (docs/auth/authentication.md, "Roles")', async () => {
+    const user = await signup();
+    await db.owner.unsafe(`
+      CREATE FUNCTION fn.moderators_only() RETURNS SETOF text LANGUAGE sql STABLE AS $$
+          SELECT ub.require_role('moderator');
+          SELECT 'secret';
+      $$`);
+    try {
+      const read = () => server.db.asUser(user.id, async (sql) => (await sql`SELECT * FROM fn.moderators_only() AS line`).map((row) => row['line']));
+      await assert.rejects(read(), { code: '42501', message: 'This needs the moderator role' });
+      await grant(user.id, 'moderator');
+      assert.deepEqual(await read(), ['secret']);
+    } finally {
+      await db.owner`DROP FUNCTION fn.moderators_only()`;
+    }
+  });
+
   test('requests cannot give themselves a role', async () => {
     const user = await signup();
     await assert.rejects(
@@ -129,7 +169,7 @@ describe('roles', () => {
     const user = await signup();
     const refused = await call('POST', '/rpc/admin_overview', user.token, {});
     assert.equal(refused.status, 403);
-    assert.equal((await refused.json()).message, 'Only admins can see the overview');
+    assert.equal((await refused.json()).message, 'This needs the admin role');
     // A visitor isn't told it is for admins: like every function without @public, it needs a login.
     assert.equal((await call('POST', '/rpc/admin_overview', undefined, {})).status, 401);
 

@@ -10,7 +10,7 @@ LANGUAGE sql
 STABLE
 AS $$
     SELECT CASE
-        WHEN channel = 'room:lobby' THEN ub.user_id() IS NOT NULL
+        WHEN channel = 'room:lobby' THEN ub.is_authenticated()
         WHEN channel ~ '^project:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN EXISTS (
             SELECT 1 FROM public.projects
             WHERE id = CAST(split_part(channel, ':', 2) AS uuid) AND owner_id = ub.user_id())

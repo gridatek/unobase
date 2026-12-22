@@ -151,7 +151,7 @@ What `ub` holds:
 
 | Feature | Tables | For your SQL |
 |---|---|---|
-| [Auth](../auth/authentication.md) | `users`, `sessions`, `user_roles`… | `user_id()`, `has_role()`, `email_verified()`, `user_email()`, `grant_role()` |
+| [Auth](../auth/authentication.md) | `users`, `sessions`, `user_roles`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `require_role()`, `email_verified()`, `user_email()`, `grant_role()` |
 | [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `public_path()` |
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |

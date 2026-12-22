@@ -63,9 +63,7 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    IF NOT ub.has_role('agent') THEN
-        RAISE EXCEPTION 'Only the agents can see every ticket' USING ERRCODE = '42501';
-    END IF;
+    PERFORM ub.require_role('agent');
     RETURN QUERY
         SELECT r.* FROM public.tickets t, LATERAL public.ticket(t) r
         ORDER BY t.status = 'closed', t.updated_at DESC

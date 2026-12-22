@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { createRuntime, type UnobaseOptions, type Unobase } from './backend.ts';
-import { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
+import { type CurrentUser, hasRole, requireRole, requireUser, sqlOptions } from './context.ts';
 import type { Db, TransactionSql } from './db.ts';
 import type { RequestState } from './http/context.ts';
 import { sendResponse, toRequest } from './http/node.ts';
@@ -13,7 +13,18 @@ export interface RequestDb {
 }
 
 export interface UnobaseRequestContext extends RequestState {
+  /** A user is logged in. `ub.is_authenticated()` in SQL. */
+  isAuthenticated(): this is { user: CurrentUser };
+  /** A visitor: nobody is logged in. `ub.is_anonymous()` in SQL. */
+  isAnonymous(): boolean;
+  /**
+   * The logged-in user has this role; false for a visitor. `ub.has_role()` in SQL. A boolean, not `this is` as above:
+   * after a no, TypeScript would conclude that nobody is logged in. For the user too: `requireRole`.
+   */
+  hasRole(role: string): boolean;
+  /** The logged-in user; refuses a visitor (401). */
   requireUser(): CurrentUser;
+  /** The logged-in user, with this role; refuses anyone else (401, 403). `ub.require_role()` in SQL. */
   requireRole(role: string): CurrentUser;
   readonly db: RequestDb;
 }
@@ -21,6 +32,12 @@ export interface UnobaseRequestContext extends RequestState {
 export function requestContext(db: Db, state: RequestState): UnobaseRequestContext {
   return {
     ...state,
+    // A method, not an arrow function: TypeScript wants it for `this is`. It reads `state`, so it works on its own too.
+    isAuthenticated(): this is { user: CurrentUser } {
+      return state.user !== null;
+    },
+    isAnonymous: () => state.user === null,
+    hasRole: (role) => hasRole(state, role),
     requireUser: () => requireUser(state),
     requireRole: (role) => requireRole(state, role),
     db: {
