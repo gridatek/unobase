@@ -214,10 +214,10 @@ describe('password reset', () => {
   });
 });
 
-describe("the project's email texts: ub.auth_email(kind, link)", () => {
+describe("the project's email texts: ub.auth_email(kind, link, code)", () => {
   test('the hook replaces the texts of the kinds it answers; the others keep the defaults', async () => {
     await db.owner.unsafe(`
-      CREATE FUNCTION ub.auth_email(kind text, link text)
+      CREATE FUNCTION ub.auth_email(kind text, link text, code text)
       RETURNS TABLE (subject text, body text, html text)
       LANGUAGE sql
       AS $$
@@ -241,7 +241,7 @@ describe("the project's email texts: ub.auth_email(kind, link)", () => {
       await new Client(server).post('/auth/forgot-password', { email: user.email });
       assert.equal((await emailsTo(user.email)).at(-1)!.subject, 'Reset your password');
     } finally {
-      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text)');
+      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)');
     }
     // Without the hook: the defaults again.
     const other = await signup();

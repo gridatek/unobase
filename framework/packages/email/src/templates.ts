@@ -11,7 +11,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-/** SQL hook results and older jobs have no template data. Never interpolate the queued default or a substitution twice. */
+/** SQL hook results and ub.send_email's emails have no template data. Never interpolate the queued default or a substitution twice. */
 export function renderAuthEmail(message: EmailMessage, auth: unknown, templates: EmailTemplates): EmailMessage {
   const { kind, link, code, passkeyName, codesLeft } = (auth ?? {}) as Record<string, unknown>;
   if (typeof kind !== 'string' || typeof link !== 'string') return message;

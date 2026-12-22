@@ -99,7 +99,6 @@ async function main(argv: string[]): Promise<number> {
       endpoints: { type: 'string' },
       check: { type: 'boolean', default: false },
       admin: { type: 'boolean', default: false },
-      flyway: { type: 'boolean', default: false },
       spec: { type: 'string' },
       env: { type: 'string' },
       format: { type: 'string' },
@@ -121,9 +120,6 @@ async function main(argv: string[]): Promise<number> {
       await up(project());
       return 0;
     case 'migrate':
-      if (values.flyway) {
-        throw new CliError('--flyway is now migrate.runner: download in unobase.yaml: Flyway downloaded once for this machine (docs/database/migrations.md)');
-      }
       await migrate(project());
       return 0;
     case 'down':
@@ -138,9 +134,6 @@ async function main(argv: string[]): Promise<number> {
     case 'types':
       types(project(), values);
       return 0;
-    case 'api-types':
-    case 'db-types':
-      throw new CliError(`unobase ${command} is now unobase types (docs/database/types.md)`);
     case 'backend-config': {
       const file = values.admin ? adminConfig(project(), values.env) : backendConfig(project(), values.env);
       console.log(`Wrote ${relative(process.cwd(), file).replaceAll('\\', '/')}`);

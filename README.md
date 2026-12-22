@@ -6,9 +6,7 @@
 
 Write SQL functions, get a typed API, and add authentication, storage, realtime and background jobs. Run everything inside your own application.
 
-> **Status: 0.x, not 1.0 yet.** The features below are built and tested end to end, and the packages are on npm (`@unobase/*`), but things can still change between versions.
->
-> Upgrading an existing backend? See the [0.12.0 migration notes](CHANGELOG.md).
+> **Status: 0.x, not 1.0 yet.** The features below are built and tested end to end, and the packages are on npm (`@unobase/*`), but things can still change between versions ([changelog](CHANGELOG.md)).
 
 ## What you get
 

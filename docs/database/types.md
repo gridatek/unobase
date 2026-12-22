@@ -90,12 +90,6 @@ const [row] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, '
 - **How:** `framework/packages/openapi/src/cli/types.ts` connects to the local database (after `unobase up`), builds the document with the framework's code (the same as `/openapi.json`, with every type and the formats that tell their values apart), and writes the file. No backend has to be running. A small generator of our own (`framework/packages/openapi/src/types.ts`): the output must have the client's shape (`{ args, returns }` per function), which general OpenAPI generators don't produce.
 - **A monorepo's shared folder** (the demo's `projects/demo/shared/`): a `package.json` with `"type": "module"`; the frontend's `tsconfig.app.json` includes it (`"include": ["src/**/*.ts", "../shared/**/*.ts"]`, `rootDir` the project's folder). The frontends' TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
 
-## Upgrading from `api-types` and `db-types`
-
-- **The setting:** `api-types:` and `db-types:` in `unobase.yaml` become one `types:` (`out`, `name`, `endpoints`, `spec`); with Nx, the targets `api-types`, `db-types` become `types`, `types-check`. The old commands and keys fail, naming the new ones.
-- **The names:** a table's is singular, with `Row`: the backend's `Projects` is `ProjectRow`, and so is the frontend's `Project` when the function returns the table. A view gives `…ViewRow`, a composite type `…TypeRow`: `profile` is `ProfileTypeRow`, next to a table `profiles`, `ProfileRow`.
-- **The client:** a typed client is given `values`; its date fields (`createdAt`, `allowedAt`, `lastUsedAt`) are `Temporal.Instant`, not strings; add `esnext.temporal` to `lib`, and a polyfill for browsers without Temporal.
-
 ## Values in JavaScript
 
 What a column's value is in your code: in the backend, through core's database pool (`db.asUser`, `db.asSystem`, a job's `job.db`, `db.sql`); in the frontend, through the client with the values map.

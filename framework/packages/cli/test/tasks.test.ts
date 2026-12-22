@@ -528,7 +528,7 @@ types:
   );
 });
 
-test('types in unobase.yaml: out a file or a list of files; api-types and db-types are now types', () => {
+test('types in unobase.yaml: out a file or a list of files; names', () => {
   const check = (text: string) => () => checkProjectFile(parseProjectText(text), 'unobase.yaml');
   assert.throws(check('project: shop\ntypes:\n  out: []\n  name: X\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n  name: X\n'), /types\.out must be a file or a list of files/);
@@ -544,8 +544,6 @@ test('types in unobase.yaml: out a file or a list of files; api-types and db-typ
       /types\.names: public\.ticket: ".*" is no TypeScript name: a capital letter, then letters and digits, e\.g\. Ticket/,
     );
   }
-  assert.throws(check('project: shop\napi-types:\n  out: a.ts\n'), /api-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
-  assert.throws(check('project: shop\ndb-types:\n  out: a.ts\n'), /db-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
 });
 
 test('no policies/ folder: policies are in migrations, everywhere Flyway runs (Compose, the tests)', () => {

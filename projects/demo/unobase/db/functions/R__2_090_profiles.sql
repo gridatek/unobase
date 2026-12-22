@@ -1,12 +1,8 @@
 -- The demo's profile picture (docs/features/storage.md, "Example: a profile picture"): the frontend uploads a public file,
 -- saves its id here, and shows it with client.storage.publicUrl(avatar_path), straight from the storage.
 
--- They returned public.profiles before (V10__profile_avatar_path.sql): a new return type needs a new function.
-DROP FUNCTION IF EXISTS fn.my_profile();
-DROP FUNCTION IF EXISTS fn.set_avatar(uuid);
-
 -- Exposed at POST /rpc/my_profile
-CREATE FUNCTION fn.my_profile()
+CREATE OR REPLACE FUNCTION fn.my_profile()
 RETURNS public.profile
 LANGUAGE plpgsql
 STABLE
@@ -29,7 +25,7 @@ $$;
 COMMENT ON FUNCTION fn.my_profile() IS 'The logged-in user''s profile (no picture until they set one).';
 
 -- Exposed at POST /rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
-CREATE FUNCTION fn.set_avatar(file_id uuid)
+CREATE OR REPLACE FUNCTION fn.set_avatar(file_id uuid)
 RETURNS public.profile
 LANGUAGE plpgsql
 AS $$

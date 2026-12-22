@@ -44,7 +44,7 @@ test('an HTML-only override keeps the original text and subject and escapes dyna
   });
 });
 
-test('unconfigured kinds, older jobs and request jobs keep their original content', async () => {
+test('unconfigured kinds, emails without template data and request jobs keep their original content', async () => {
   const settings = { 'email.templates.verification.subject': 'Hello' };
   const auth = { kind: 'verification', link };
   assert.deepEqual(await deliver(auth, settings), { ...message, subject: 'Hello' });

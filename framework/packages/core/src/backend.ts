@@ -201,7 +201,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
       ]);
     }
   }
-  // By key, as unobase.yaml writes them: an old UB_ name or a typo is refused, not ignored.
+  // By key, as unobase.yaml writes them: a typo is refused, not ignored.
   const named = [
     ...codeSettingsProblems('settings', options.settings ?? {}),
     ...codeSettingsProblems('defaults', options.defaults ?? {}),
