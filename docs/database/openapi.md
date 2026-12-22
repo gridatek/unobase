@@ -40,7 +40,7 @@ The API comes from places that are not route code, so the document comes from th
 The backend already reads the exposed functions from the catalog ([FunctionRegistry](../get-started/backend.md)). The same information becomes one OpenAPI path per function:
 
 ```sql
-COMMENT ON FUNCTION public.create_project(text) IS 'Creates a project owned by the current user.';
+COMMENT ON FUNCTION fn.create_project(text) IS 'Creates a project owned by the current user.';
 ```
 
 becomes:
@@ -62,14 +62,14 @@ becomes:
       '200':
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/protected.projects' }
+            schema: { $ref: '#/components/schemas/public.projects' }
       '400': { $ref: '#/components/responses/FunctionBadRequest' }
       '403': { $ref: '#/components/responses/Forbidden' }
 ```
 
-- **Which functions:** exactly the ones exposed at `/rpc` (same rules: `public` schema, no overloads, named input arguments only, not from an extension).
+- **Which functions:** exactly the ones exposed at `/rpc` (same rules: `fn` schema, no overloads, named input arguments only, not from an extension).
 - **Descriptions:** `COMMENT ON FUNCTION` and `COMMENT ON COLUMN`, so SQL files document the API.
-- **Results:** a scalar, a row (`RETURNS protected.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
+- **Results:** a scalar, a row (`RETURNS public.projects`: an object with the table's columns) or a list (`SETOF`: an array). Row types become shared schemas under `components.schemas`, named after the type. `RETURNS TABLE (a int, b text)`: an array of objects, described inline (each column may be null: a function's columns can't be declared NOT NULL, unless a [hint](#hints) says so); of one column, an array of its values.
 - **Written in SQL, once.** The backend passes the names of its exposed functions to one SQL query, shipped with the framework (`framework/packages/openapi/spec/openapi-functions.sql`), that builds the JSON from the catalog. The type mapping exists only once, in SQL.
 - **How the backend gets the files:** the openapi feature reads them from its own `spec/` folder (`framework/packages/openapi/spec`), which its npm package carries.
 - **Errors:** every function path refers to shared responses of the fixed spec: `FunctionBadRequest` (400), `Forbidden` (403), `FunctionNotFound` (404), `FunctionConflict` (409), `PayloadTooLarge` (413) and `InternalError` (500).
@@ -103,14 +103,14 @@ Hints say the rest, in the comments that already describe the API, each on a lin
 
 ```sql
 -- A composite type: every field is never null (@not-null), or only those listed.
-COMMENT ON TYPE protected.order_line IS E'An order, with its product.\n@not-null id, product_name, quantity, status';
+COMMENT ON TYPE public.order_line IS E'An order, with its product.\n@not-null id, product_name, quantity, status';
 
 -- A json/jsonb column (of a table or a composite type): the JSON Schema of its values.
-COMMENT ON COLUMN protected.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
+COMMENT ON COLUMN public.profiles.links IS E'Their links.\n@schema {"type": "array", "items": {"type": "string"}}';
 
 -- A function: its RETURNS TABLE columns (@not-null), a column's JSON (@schema col), or its json/jsonb result (@schema).
-COMMENT ON FUNCTION public.admin_users(text) IS E'Admins: the users.\n@not-null\n@schema app_roles {"type": "array", "items": {"type": "object", "properties": {"app": {"type": "string"}}, "required": ["app"]}}';
-COMMENT ON FUNCTION public.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
+COMMENT ON FUNCTION fn.admin_users(text) IS E'Admins: the users.\n@not-null\n@schema app_roles {"type": "array", "items": {"type": "object", "properties": {"app": {"type": "string"}}, "required": ["app"]}}';
+COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
 ```
 
 - **`@method get, post`** on a function: the methods it answers ([backend.md](../get-started/backend.md#methods-method)). Each is an operation of its path: the first with the function's name as operationId, the others `<name>.<method>` (no SQL function's name has a dot, so it can't be another function's); `GET`'s arguments are query parameters, `QUERY`'s (an operation since OpenAPI 3.2) a body like the other methods'. The generated types take a function from its main operation.
@@ -173,7 +173,7 @@ components:
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
   - Paths must not be the framework's: nothing under `/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
-  - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`protected.projects`).
+  - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`public.projects`).
   - Every `$ref` must point to a component that exists (the project's or the framework's).
 - **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the [check of the arguments](#arguments-checked) and the contract tests catch real differences.
 

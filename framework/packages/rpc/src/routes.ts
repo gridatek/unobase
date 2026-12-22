@@ -5,13 +5,13 @@ import { argumentProblem, isVoid, querySql, RPC_METHODS, type RpcFunction } from
 import type { FunctionRegistry } from './registry.ts';
 
 /**
- * `POST /rpc/<name>`: calls the exposed SQL function `public.<name>`; with `@method` in its comment, the methods it
+ * `POST /rpc/<name>`: calls the exposed SQL function `fn.<name>`; with `@method` in its comment, the methods it
  * lists (docs/get-started/backend.md, "Endpoints"): another one is a 405 naming them.
  *
  * The caller must be logged in (401), unless the comment says `@public`; not when nobody can be (`loginRequired` false).
  *
  * The body is a JSON object of named arguments, e.g. `{"project_name": "Website"}`; for GET, the query string
- * (`?n=2&tags=a&tags=b`). The call runs as the current user (`authenticated`, whom `ub_auth.user_id()` gives) or `anon`:
+ * (`?n=2&tags=a&tags=b`). The call runs as the current user (`authenticated`, whom `ub.user_id()` gives) or `anon`:
  * the function says whose rows it answers, and the tables' policies apply too. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  *
@@ -91,7 +91,7 @@ export function rpcRoutes(
       // The client only sees the 405: the log says what to fix, in the function's comment, once.
       if (!warned.has(name)) {
         warned.add(name);
-        console.warn(`Unobase: public.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
+        console.warn(`Unobase: fn.${name} changes data, so it can't answer ${method}: remove get and query from its @method`);
       }
       return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
     }

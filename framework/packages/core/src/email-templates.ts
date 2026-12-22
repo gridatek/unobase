@@ -1,4 +1,4 @@
-/** The YAML names match ub_auth's email kinds with dashes in place of underscores. */
+/** The YAML names match the email kinds of ub.send_auth_email with dashes in place of underscores. */
 export const AUTH_EMAIL_VARIABLES = {
   verification: ['to', 'link'],
   'password-reset': ['to', 'link'],

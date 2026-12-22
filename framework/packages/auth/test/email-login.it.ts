@@ -58,7 +58,7 @@ interface QueuedEmail {
 /** The emails queued for an address, oldest first. */
 async function emailsTo(address: string): Promise<QueuedEmail[]> {
   const rows = await db.owner<{ payload: QueuedEmail }[]>`
-    SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
+    SELECT payload FROM ub.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
   return rows.map((r) => r.payload);
 }
 
@@ -78,7 +78,7 @@ async function requestCode(email: string, target = server): Promise<{ code: stri
 
 /** Lets the next code be sent at once (one email a minute per address). */
 const aMinuteLater = (email: string) =>
-  db.owner`UPDATE ub_auth.verifications SET created_at = created_at - interval '2 minutes'
+  db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'
            WHERE identifier = ${'sign-in-otp-' + email}`;
 
 const verify = (email: string, code: string, target = server) =>
@@ -105,14 +105,14 @@ describe('email login', () => {
     const me = await call(server, '/auth/me', undefined, token);
     assert.equal((await me.json()).id, user.id);
     // No password: no credential account.
-    const accounts = await db.owner`SELECT provider_id FROM ub_auth.accounts WHERE user_id = ${user.id}`;
+    const accounts = await db.owner`SELECT provider_id FROM ub.accounts WHERE user_id = ${user.id}`;
     assert.equal(accounts.length, 0);
   });
 
   test('a known address: the same user; the code works once', async () => {
     const email = uniqueEmail();
     const signup = await (await call(server, '/auth/signup', { email, password: PASSWORD })).json();
-    await db.owner`UPDATE ub_auth.users SET email_verified = true WHERE id = ${signup.user.id}`;
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${signup.user.id}`;
     const { code } = await requestCode(email);
     const response = await verify(email, code);
     assert.equal((await response.json()).user.id, signup.user.id);
@@ -139,7 +139,7 @@ describe('email login', () => {
   test('an expired code', async () => {
     const email = uniqueEmail();
     const { code } = await requestCode(email);
-    await db.owner`UPDATE ub_auth.verifications SET expires_at = now() - interval '1 second'
+    await db.owner`UPDATE ub.verifications SET expires_at = now() - interval '1 second'
                    WHERE identifier = ${'sign-in-otp-' + email}`;
     const response = await verify(email, code);
     assert.equal((await response.json()).error, 'code_expired');
@@ -197,10 +197,10 @@ describe('email login', () => {
   });
 });
 
-describe("the project's email texts: protected.auth_email(kind, link, code)", () => {
+describe("the project's email texts: ub.auth_email(kind, link, code)", () => {
   test('the three-argument hook gets the code', async () => {
     await db.owner.unsafe(`
-      CREATE FUNCTION protected.auth_email(kind text, link text, code text)
+      CREATE FUNCTION ub.auth_email(kind text, link text, code text)
       RETURNS TABLE (subject text, body text, html text)
       LANGUAGE sql
       AS $$
@@ -217,7 +217,7 @@ describe("the project's email texts: protected.auth_email(kind, link, code)", ()
       // The verification email, which the hook doesn't answer: the framework's text.
       await call(server, '/auth/signup', { email: uniqueEmail(), password: PASSWORD });
     } finally {
-      await db.owner.unsafe('DROP FUNCTION protected.auth_email(text, text, text)');
+      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text, text)');
     }
   });
 });

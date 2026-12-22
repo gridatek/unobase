@@ -27,7 +27,7 @@ npx unobase init</pre>
 
     <div class="flex min-w-0 flex-[1_1_460px] flex-col gap-3">
       <app-code-panel title="unobase/db/functions/R__1_010_hello.sql">
-        <pre><span class="kw">CREATE OR REPLACE FUNCTION</span> public.hello(name text)
+        <pre><span class="kw">CREATE OR REPLACE FUNCTION</span> fn.hello(name text)
 <span class="kw">RETURNS</span> text <span class="kw">LANGUAGE</span> sql <span class="kw">STABLE</span>
 <span class="kw">AS</span> $$
     <span class="kw">SELECT</span> <span class="str">'Hello '</span> || name

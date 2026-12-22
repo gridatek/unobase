@@ -22,7 +22,7 @@ Keycloak (one for the company)           realm "company": users, groups, passwor
 
 | `auth.mode` | Who has the accounts | Used for |
 |---|---|---|
-| `default` | The app itself: `ub_auth`, on Better Auth ([authentication.md](authentication.md)) | A public app, a single app |
+| `default` | The app itself: its users are in `ub`, on Better Auth ([authentication.md](authentication.md)) | A public app, a single app |
 | `external` | A login server: Keycloak, or any OpenID Connect provider | Apps that share their users |
 
 Single sign-on comes from the login server's own session: the second app sends the user there, it knows them already and sends them straight back.
@@ -30,22 +30,22 @@ Single sign-on comes from the login server's own session: the second app sends t
 **Rejected:**
 - **A login flow run by the backend** (redirect, callback, then a Unobase session): more code in the backend, and logging out of one app wouldn't log out of the others.
 - **One database shared by the apps for their users:** two connections per app, no foreign keys to users, every app down when it is down.
-- **No `ub_auth` at all in external mode:** the framework's SQL is the same for every app, and the users table is still needed (below).
+- **No auth tables at all in external mode:** the framework's SQL is the same for every app, and the users table is still needed (below).
 
 ## How a request is authenticated
 
 1. The **frontend** logs in at the login server, through the client (`auth: 'external'`): the authorization code flow with PKCE, as a public client. It gets an access token (Keycloak: 5 minutes) and refreshes it before it expires.
 2. It calls the backend with `Authorization: Bearer <access token>`.
 3. The **backend** checks the token without asking the login server (`framework/packages/auth/src/external.ts`, with `jose`): its signature with the server's public keys (from its discovery document, cached, fetched again when a token names an unknown key), the issuer, the audience (`auth.external.audience`), the expiry (5 seconds of clock difference allowed). Only key pairs are accepted (RS, PS, ES, EdDSA), never a shared secret.
-4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub_auth.user_id()` and everything built on them work unchanged. No token: `anon`. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
+4. Then, as in default mode: the request runs as `authenticated` with `app.user_id` set, so RLS, `ub.user_id()` and everything built on them work unchanged. No token: `anon`. A token the backend refuses (expired, invalid, for another app, of an ended session): **401** `unauthorized`, so the client knows to log in again ([authentication.md](authentication.md#a-refused-token)).
 
 Nothing is stored per request, and no Unobase session exists in this mode: the token is the session.
 
 ## The users table: a local copy
 
-`ub_auth.users` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](../features/jobs.md)), `ub_email.send_to_user` finds the address ([email.md](../features/email.md)), SQL can list and join users.
+`ub.users` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](../features/jobs.md)), `ub.send_email_to_user` finds the address ([email.md](../features/email.md)), SQL can list and join users.
 
-It uses the model of [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the accounts they log in with**. A login server's user is a `ub_auth.users` row with one `ub_auth.accounts` row: `provider_id = 'external'`, `account_id` = the token's `sub`.
+It uses the model of [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the accounts they log in with**. A login server's user is a `ub.users` row with one `ub.accounts` row: `provider_id = 'external'`, `account_id` = the token's `sub`.
 
 | Column | From the token |
 |---|---|
@@ -62,14 +62,14 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 ## Roles
 
-Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub_auth.has_role('admin')` and `ub_auth.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `c.var.unobase.requireRole('admin')` checks them.
+Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `c.var.unobase.requireRole('admin')` checks them.
 
-- `ub_auth.user_roles` is not used; `ub_auth.grant_role` and `revoke_role` refuse a login server's user ("change them there").
+- `ub.user_roles` is not used; `ub.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
 - From a Unobase login server: the roles given in this app (`grant_role(id, 'admin', '<client id>')` there), never the login server's own ([login-server.md](login-server.md#roles-per-app)).
 - **Project routes** pass the request's roles to SQL with `c.var.unobase.db.transaction(work)`, as `/rpc` does.
 - **Jobs** run as their user without a token: no roles there.
-- `ub_auth.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
+- `ub.two_factor()` is false: two-factor is the login server's ([two-factor.md](two-factor.md)).
 
 ## Endpoints
 
@@ -93,7 +93,7 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 **Back-channel logout: at once.** When the login server knows the app's `/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
 - The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`auth.external.client-id`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
-- It keeps the session in `ub_auth.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
+- It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
 - **Keycloak:** the client's "Backchannel logout URL" (Settings → Logout settings), with "Backchannel logout session required" on, so the token names the session.

@@ -883,7 +883,7 @@ paths:
       operationId: callFunction
       summary: Call an exposed SQL function
       description: |
-        Calls `public.<function>` with the named arguments of the body, as the logged-in user; without a
+        Calls `fn.<function>` with the named arguments of the body, as the logged-in user; without a
         login (401 otherwise) only if its comment says `@public`, or if the backend has no auth feature. The result is the function's value as JSON:
         a scalar, an object for a row, an array for `SETOF`, `null` for no value; `void` functions answer 204.
       security: []
@@ -1039,7 +1039,7 @@ paths:
           in: query
           description: >-
             Comma-separated channels, at most 20. `user` is the logged-in user's own channel; others are allowed by
-            the project's `protected.realtime_authorize(channel)` SQL function.
+            the project's `ub.realtime_authorize(channel)` SQL function.
           schema: { type: string, default: user }
           example: user,project:5f0c3e9e-0000-4000-8000-000000000000
         - name: Last-Event-ID
@@ -1059,7 +1059,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: "`channel_forbidden`: `protected.realtime_authorize()` didn't allow one of the channels"
+          description: "`channel_forbidden`: `ub.realtime_authorize()` didn't allow one of the channels"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1285,7 +1285,7 @@ paths:
     post:
       tags: [admin]
       operationId: adminSetRole
-      summary: Gives or takes away a role (ub_auth.grant_role, ub_auth.revoke_role)
+      summary: Gives or takes away a role (ub.grant_role, ub.revoke_role)
       requestBody:
         required: true
         content:
@@ -1362,7 +1362,7 @@ paths:
     get:
       tags: [admin]
       operationId: adminSchedules
-      summary: The recurring jobs (ub_jobs.schedule), by name
+      summary: The recurring jobs (ub.schedule_job), by name
       responses:
         '200':
           description: The schedules
@@ -1662,7 +1662,7 @@ components:
 
     LiveChannel:
       type: string
-      description: 'A channel: `user` (my own), or the name the project gives (`project:42`), allowed by protected.realtime_authorize'
+      description: 'A channel: `user` (my own), or the name the project gives (`project:42`), allowed by ub.realtime_authorize'
       maxLength: 200
 
     LiveRef:
@@ -1675,7 +1675,7 @@ components:
       properties:
         key: { type: string, description: The connection's id (`ready.connection`) }
         user: { type: string, format: uuid }
-        state: { description: 'What it tracked, as protected.realtime_presence_state returned it if the project has one' }
+        state: { description: 'What it tracked, as ub.realtime_presence_state returned it if the project has one' }
       required: [key, user, state]
 
     LiveClientMessage:

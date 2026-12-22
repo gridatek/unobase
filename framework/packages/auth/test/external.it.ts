@@ -79,7 +79,7 @@ describe('tokens', () => {
     }
   });
 
-  test('a valid token: the user, copied into ub_auth.users with its account', async () => {
+  test('a valid token: the user, copied into ub.users with its account', async () => {
     const claims = person({ email: 'Ada.Lovelace@Example.com' });
     const me = await call('/auth/me', { token: provider.accessToken(claims) });
     assert.equal(me.status, 200);
@@ -90,7 +90,7 @@ describe('tokens', () => {
     );
     const [row] = await db.owner`
       SELECT u.email, u.name, u.email_verified, a.provider_id, a.account_id
-      FROM ub_auth.users u JOIN ub_auth.accounts a ON a.user_id = u.id WHERE u.id = ${user.id}`;
+      FROM ub.users u JOIN ub.accounts a ON a.user_id = u.id WHERE u.id = ${user.id}`;
     assert.deepEqual(
       { ...row },
       {
@@ -107,10 +107,10 @@ describe('tokens', () => {
     assert.equal(again.id, user.id);
     const renamed = { ...claims, email: 'ada@example.org', name: 'Ada L.' };
     assert.equal((await (await call('/auth/me', { token: provider.accessToken(renamed) })).json()).id, user.id);
-    const [updated] = await db.owner`SELECT email, name FROM ub_auth.users WHERE id = ${user.id}`;
+    const [updated] = await db.owner`SELECT email, name FROM ub.users WHERE id = ${user.id}`;
     assert.deepEqual({ ...updated }, { email: 'ada@example.org', name: 'Ada L.' });
     const [count] =
-      await db.owner`SELECT count(*)::int AS n FROM ub_auth.accounts WHERE account_id = ${claims['sub'] as string}`;
+      await db.owner`SELECT count(*)::int AS n FROM ub.accounts WHERE account_id = ${claims['sub'] as string}`;
     assert.equal(count!.n, 1);
   });
 
@@ -155,7 +155,7 @@ describe('tokens', () => {
 });
 
 describe('roles from the token', () => {
-  test('ub_auth.has_role() reads the token: admin_overview for an admin only; /auth/me shows them', async () => {
+  test('ub.has_role() reads the token: admin_overview for an admin only; /auth/me shows them', async () => {
     const admin = provider.accessToken(person({ realm_access: { roles: ['offline_access', 'admin', 'admin'] } }));
     assert.deepEqual((await (await call('/auth/me', { token: admin })).json()).roles, ['admin', 'offline_access']);
     assert.equal((await call('/rpc/admin_overview', { token: admin, body: {} })).status, 200);
@@ -164,11 +164,11 @@ describe('roles from the token', () => {
     assert.equal((await call('/rpc/admin_overview', { token: user, body: {} })).status, 403);
   });
 
-  test("ub_auth.grant_role refuses a login server's user", async () => {
+  test("ub.grant_role refuses a login server's user", async () => {
     const claims = person();
     const { id } = await (await call('/auth/me', { token: provider.accessToken(claims) })).json();
-    await assert.rejects(db.owner`SELECT ub_auth.grant_role(${id}, 'admin')`, /roles come from the login server/);
-    await assert.rejects(db.owner`SELECT ub_auth.revoke_role(${id}, 'admin')`, /roles come from the login server/);
+    await assert.rejects(db.owner`SELECT ub.grant_role(${id}, 'admin')`, /roles come from the login server/);
+    await assert.rejects(db.owner`SELECT ub.revoke_role(${id}, 'admin')`, /roles come from the login server/);
   });
 });
 

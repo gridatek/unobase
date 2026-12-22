@@ -28,11 +28,11 @@ export type DriverSql = postgres.Sql;
  */
 /** What SQL knows of the request's session, besides its user. */
 export interface AsUserOptions {
-  /** The session passed a second step, for `ub_auth.two_factor()` (docs/auth/two-factor.md). */
+  /** The session passed a second step, for `ub.two_factor()` (docs/auth/two-factor.md). */
   twoFactor?: boolean;
   /**
-   * External mode (docs/auth/external-auth.md): the token's roles, for `ub_auth.has_role()` and `ub_auth.roles()`
-   * (`app.roles`, a JSON array). Null or absent: the roles of `ub_auth.user_roles`.
+   * External mode (docs/auth/external-auth.md): the token's roles, for `ub.has_role()` and `ub.roles()`
+   * (`app.roles`, a JSON array). Null or absent: the roles of `ub.user_roles`.
    */
   roles?: readonly string[] | null;
 }

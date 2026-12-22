@@ -13,7 +13,7 @@ declare module '@unobase/core' {
 
 /**
  * The rpc feature (docs/contributing/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
- * `public.<name>` as the user, who must be logged in, except with `@public` in its comment.
+ * `fn.<name>` as the user, who must be logged in, except with `@public` in its comment.
  */
 export function rpc(): Feature {
   return {

@@ -8,7 +8,7 @@ See also: [architecture.md](../contributing/architecture.md) · [backend.md](../
 
 - **Built into the framework:** users are stored in the project's own database; `backend` handles signup and login, with the [Better Auth](better-auth.md) library inside it. No external auth service.
 - **This page: email and password**, the base every other way to log in builds on ([social-login.md](social-login.md), [passwordless.md](passwordless.md), [two-factor.md](two-factor.md)).
-- **Auth tables live in their own `ub_auth` schema**, separate from the project's other tables.
+- **Auth tables live in the framework's `ub` schema**, separate from the project's tables.
 - **The framework owns the auth tables:** they are framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), updated with the framework. The project keeps its own data about users in its own tables (a `profiles` table, for example), and can customize the emails ([Email texts](#email-texts)).
 
 ## Auth tables
@@ -17,24 +17,24 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 
 | Table | Purpose |
 |---|---|
-| `ub_auth.users` | Email, name, `email_verified` (the address was confirmed), dates |
-| `ub_auth.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
-| `ub_auth.sessions` | Logged-in sessions — allows logout |
-| `ub_auth.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
-| `ub_auth.rate_limits` | Better Auth's rate limits, shared by every backend instance |
-| `ub_auth.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V4__create_roles.sql`) |
+| `ub.users` | Email, name, `email_verified` (the address was confirmed), dates |
+| `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
+| `ub.sessions` | Logged-in sessions — allows logout |
+| `ub.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
+| `ub.rate_limits` | Better Auth's rate limits, shared by every backend instance |
+| `ub.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V4__create_roles.sql`) |
 
 The first five are Better Auth's tables with our names ([better-auth.md](better-auth.md#database)); a test checks them against Better Auth's own schema.
 
 Project tables can reference users:
 
 ```text
-protected.projects.owner_id  →  ub_auth.users.id
+public.projects.owner_id  →  ub.users.id
 ```
 
 ## Passing the user to PostgreSQL
 
-SQL functions are **exposed automatically**, to logged-in users: without a login, a call is refused with a 401 before any SQL runs, unless the function says [`@public`](../get-started/backend.md#who-may-call-public). On every call, the framework tells PostgreSQL who the user is, and the function reads it with `ub_auth.user_id()` to keep to that user's rows ([below](#whose-rows)). The developer writes no code for this.
+SQL functions are **exposed automatically**, to logged-in users: without a login, a call is refused with a 401 before any SQL runs, unless the function says [`@public`](../get-started/backend.md#who-may-call-public). On every call, the framework tells PostgreSQL who the user is, and the function reads it with `ub.user_id()` to keep to that user's rows ([below](#whose-rows)). The developer writes no code for this.
 
 ### Why it is needed
 
@@ -51,10 +51,10 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
    SQL functions and policies read it with a helper provided by the framework:
 
    ```sql
-   ub_auth.user_id()   -- current user's id, or NULL if not logged in
+   ub.user_id()   -- current user's id, or NULL if not logged in
    ```
 
-   With [two-factor](two-factor.md) on, `app.two_factor` too: `ub_auth.two_factor()` is true when the session passed a second step (a code, or a passkey login).
+   With [two-factor](two-factor.md) on, `app.two_factor` too: `ub.two_factor()` is true when the session passed a second step (a code, or a passkey login).
 
 2. **Database role** — limits what the request may do:
 
@@ -74,14 +74,14 @@ A request that sends `Authorization: Bearer <token>` the backend refuses (an unk
 
 ### A user's email address
 
-Request roles can't read `ub_auth.users`. To show an address (the buyer of an order, the author of a comment), use `ub_auth.user_email`. Your function doesn't need `SECURITY DEFINER`:
+Request roles can't read `ub.users`. To show an address (the buyer of an order, the author of a comment), use `ub.user_email`. Your function doesn't need `SECURITY DEFINER`:
 
 ```sql
-ub_auth.user_email(user_id)            -- the logged-in user's own address; null for anyone else
-ub_auth.user_email(user_id, 'admin')   -- anyone's, when the caller has the role admin
+ub.user_email(user_id)            -- the logged-in user's own address; null for anyone else
+ub.user_email(user_id, 'admin')   -- anyone's, when the caller has the role admin
 ```
 
-It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__2_030_orders.sql`). To send a user an email, `ub_email.send_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
+It also answers outside a request (the backend's own account, a [job](../features/jobs.md) without a user). Otherwise it returns null, as it does for a user that doesn't exist. Inside your own `SECURITY DEFINER` function, the request's role still counts. The shop's order lines use it (`projects/shop/db/functions/R__2_030_orders.sql`). To send a user an email, `ub.send_email_to_user(user_id, …)` needs no address at all ([email.md](../features/email.md)).
 
 ### Request flow
 
@@ -92,8 +92,8 @@ POST /rpc/list_my_projects
   3. BEGIN                                   ← framework
   4. SET LOCAL ROLE authenticated            ← framework
   5. set_config('app.user_id', ..., true)    ← framework
-  6. Run public.list_my_projects()           ← developer's SQL
-     WHERE owner_id = ub_auth.user_id()
+  6. Run fn.list_my_projects()           ← developer's SQL
+     WHERE owner_id = ub.user_id()
      → the table's policy checks it again    ← developer's policy, the second lock
   7. COMMIT — role and user id wiped         ← framework
   8. Return JSON, connection back to pool    ← framework
@@ -107,37 +107,37 @@ Settings are **transaction-only** on purpose: connections are reused, and a sett
 
 ```sql
 -- unobase/db/functions/R__2_010_list_my_projects.sql
-CREATE OR REPLACE FUNCTION public.list_my_projects()
-RETURNS SETOF protected.projects
+CREATE OR REPLACE FUNCTION fn.list_my_projects()
+RETURNS SETOF public.projects
 LANGUAGE sql
 STABLE
 AS $$
-  SELECT * FROM protected.projects WHERE owner_id = ub_auth.user_id()
+  SELECT * FROM public.projects WHERE owner_id = ub.user_id()
 $$;
 
 -- unobase/db/functions/R__2_020_delete_project.sql: the id comes from the browser, so the owner is checked with it
-CREATE OR REPLACE FUNCTION public.delete_project(project_id uuid)
+CREATE OR REPLACE FUNCTION fn.delete_project(project_id uuid)
 RETURNS boolean
 LANGUAGE sql
 AS $$
   WITH deleted AS (
-    DELETE FROM protected.projects WHERE id = project_id AND owner_id = ub_auth.user_id() RETURNING 1
+    DELETE FROM public.projects WHERE id = project_id AND owner_id = ub.user_id() RETURNING 1
   )
   SELECT count(*) > 0 FROM deleted
 $$;
 ```
 
 - **Every id that comes from the browser** is checked with the owner, in reads, updates and deletes. Forgetting it is the mistake to look for in a review: the function works, for everyone's rows.
-- **Never a `user_id` argument** for the caller: the browser would choose it. `ub_auth.user_id()` comes from the session.
-- **The same in code:** a custom endpoint's query has its `WHERE owner_id = ub_auth.user_id()` too.
+- **Never a `user_id` argument** for the caller: the browser would choose it. `ub.user_id()` comes from the session.
+- **The same in code:** a custom endpoint's query has its `WHERE owner_id = ub.user_id()` too.
 
 **A second lock, recommended: one simple policy** on each table that holds users' data, in the migration that creates it ([database-structure.md](../database/database-structure.md#policies-your-choice-and-the-recommended-way)). If a function forgets its `WHERE`, the policy still hides the others' rows:
 
 ```sql
-ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY own_projects ON protected.projects
-  USING (owner_id = ub_auth.user_id());
+CREATE POLICY own_projects ON public.projects
+  USING (owner_id = ub.user_id());
 ```
 
 - **Optional, and nothing warns about a table without one.** The browser never queries a table, only your functions do, so what protects the rows is the function; but then nothing catches a forgotten `WHERE`.
@@ -174,29 +174,29 @@ CREATE POLICY own_projects ON protected.projects
 
 - **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429 too_many_requests` ([login-server.md](login-server.md#limits-per-address)).
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others).
-- Session tokens are random (Better Auth's), stored in `ub_auth.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
+- Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
 
 Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](../get-started/client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](../features/email.md).
 
-- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub_auth.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
+- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`.
 - **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
-- **Tokens:** random, single use, in `ub_auth.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
+- **Tokens:** random, single use, in `ub.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
 - [Customize the built-in emails](#email-texts) with your own wording, HTML or translations.
 
 ### Email texts
 
 Set [authentication email templates](../features/email.md#authentication-email-templates) in `unobase.yaml`. Customize the subject, plain text or HTML for any message. Use `html-file` for your own HTML file or `html` for inline markup.
 
-Projects that render in SQL can define `protected.auth_email(kind, link)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
+Projects that render in SQL can define `ub.auth_email(kind, link)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
 
-The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used`. To include the login code, define `protected.auth_email(kind text, link text, code text)`. The third argument is null for all other kinds.
+The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled` and `recovery_code_used`. To include the login code, define `ub.auth_email(kind text, link text, code text)`. The third argument is null for all other kinds.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql
-CREATE OR REPLACE FUNCTION protected.auth_email(kind text, link text)
+CREATE OR REPLACE FUNCTION ub.auth_email(kind text, link text)
 RETURNS TABLE (subject text, body text, html text)
 LANGUAGE sql
 AS $$
@@ -207,33 +207,33 @@ $$;
 
 ## Roles
 
-App roles, such as `admin` or `moderator`: a user has any number of them, in `ub_auth.user_roles`. They are **not PostgreSQL roles**: requests still run as `anon` or `authenticated`, and the functions and policies check the app role.
+App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user_roles`. They are **not PostgreSQL roles**: requests still run as `anon` or `authenticated`, and the functions and policies check the app role.
 
-- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Request roles can't write `ub_auth.user_roles`.
+- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Request roles can't write `ub.user_roles`.
 
   ```sql
-  SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';
-  SELECT ub_auth.revoke_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';
+  SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
+  SELECT ub.revoke_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
   ```
 
 - **On a login server**, a third argument gives the role in one of its apps instead (`grant_role(id, 'admin', 'shop')`): carried by that app's tokens, not checked here ([login-server.md](login-server.md#roles-per-app)).
 
-- **Checked in SQL** with `ub_auth.has_role('admin')` (and `ub_auth.roles()`, the list), in functions and RLS policies:
+- **Checked in SQL** with `ub.has_role('admin')` (and `ub.roles()`, the list), in functions and RLS policies:
 
   ```sql
-  IF NOT ub_auth.has_role('admin') THEN
+  IF NOT ub.has_role('admin') THEN
       RAISE EXCEPTION 'Only admins can see the overview' USING ERRCODE = '42501';  -- 403 forbidden
   END IF;
   ```
 
   ```sql
-  CREATE POLICY moderators_see_all ON protected.posts FOR SELECT USING (ub_auth.has_role('moderator'));
+  CREATE POLICY moderators_see_all ON public.posts FOR SELECT USING (ub.has_role('moderator'));
   ```
 
 - **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
-- **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub_auth.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
+- **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
 - **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 
 ## Later

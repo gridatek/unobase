@@ -73,19 +73,19 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
         schedules: number;
       }[]
     >`
-      SELECT (SELECT version FROM ub_flyway.schema_history WHERE success AND version IS NOT NULL
+      SELECT (SELECT version FROM ub.flyway_schema_history WHERE success AND version IS NOT NULL
               ORDER BY installed_rank DESC LIMIT 1) AS framework_migration,
-             (SELECT version FROM protected.flyway_schema_history WHERE success AND version IS NOT NULL
+             (SELECT version FROM public.flyway_schema_history WHERE success AND version <> '0'
               ORDER BY installed_rank DESC LIMIT 1) AS project_migration,
-             (SELECT count(*)::int FROM ub_auth.users) AS users,
-             (SELECT count(*)::int FROM ub_auth.users WHERE created_at > now() - interval '7 days') AS new_users,
-             (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub_jobs.jobs
+             (SELECT count(*)::int FROM ub.users) AS users,
+             (SELECT count(*)::int FROM ub.users WHERE created_at > now() - interval '7 days') AS new_users,
+             (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub.jobs
               WHERE kind <> 'send_email' GROUP BY status) j) AS jobs,
-             (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub_jobs.jobs
+             (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub.jobs
               WHERE kind = 'send_email' GROUP BY status) e) AS emails,
-             (SELECT count(*)::int FROM ub_storage.files) AS files,
-             (SELECT coalesce(sum(size), 0)::float8 FROM ub_storage.files) AS file_bytes,
-             (SELECT count(*)::int FROM ub_jobs.schedules) AS schedules`;
+             (SELECT count(*)::int FROM ub.files) AS files,
+             (SELECT coalesce(sum(size), 0)::float8 FROM ub.files) AS file_bytes,
+             (SELECT count(*)::int FROM ub.schedules) AS schedules`;
     const counts = (byStatus: Record<string, number> | null) =>
       Object.fromEntries(JOB_STATUSES.map((s) => [s, byStatus?.[s] ?? 0]));
     return c.json({
@@ -107,18 +107,18 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     const users = await db.sql`
       SELECT u.id, u.email, u.name, u.email_verified AS "emailVerified", u.two_factor_enabled AS "twoFactorEnabled",
              u.created_at AS "createdAt",
-             EXISTS (SELECT 1 FROM ub_auth.accounts a WHERE a.user_id = u.id AND a.provider_id = 'external') AS external,
-             (SELECT max(s.updated_at) FROM ub_auth.sessions s WHERE s.user_id = u.id) AS "lastSeenAt",
+             EXISTS (SELECT 1 FROM ub.accounts a WHERE a.user_id = u.id AND a.provider_id = 'external') AS external,
+             (SELECT max(s.updated_at) FROM ub.sessions s WHERE s.user_id = u.id) AS "lastSeenAt",
              coalesce((SELECT jsonb_agg(jsonb_build_object('role', r.role, 'app', r.app) ORDER BY r.app NULLS FIRST, r.role)
-                       FROM ub_auth.user_roles r WHERE r.user_id = u.id), '[]') AS roles
-      FROM ub_auth.users u
+                       FROM ub.user_roles r WHERE r.user_id = u.id), '[]') AS roles
+      FROM ub.users u
       WHERE ${search} = '' OR u.email ILIKE ${pattern} OR u.name ILIKE ${pattern}
       ORDER BY u.created_at DESC, u.email
       LIMIT ${LIMIT}`;
     return c.json(users);
   });
 
-  // Gives or takes away a role: ub_auth.grant_role / revoke_role (docs/auth/authentication.md, "Roles").
+  // Gives or takes away a role: ub.grant_role / revoke_role (docs/auth/authentication.md, "Roles").
   app.post('/admin/api/users/:id/roles', async (c) => {
     const id = uuid(c.req.param('id'));
     const body = await json(c);
@@ -132,8 +132,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
       );
     }
     await exists(db, id);
-    if (granted) await db.sql`SELECT ub_auth.grant_role(${id}, ${role}, ${app})`;
-    else await db.sql`SELECT ub_auth.revoke_role(${id}, ${role}, ${app})`;
+    if (granted) await db.sql`SELECT ub.grant_role(${id}, ${role}, ${app})`;
+    else await db.sql`SELECT ub.revoke_role(${id}, ${role}, ${app})`;
     return c.body(null, 204);
   });
 
@@ -153,8 +153,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
              -- An email's recipient and subject, not its body.
              CASE WHEN j.kind = 'send_email' THEN jsonb_build_object('to', j.payload -> 'to', 'subject', j.payload -> 'subject')
                   ELSE j.payload END AS payload
-      FROM ub_jobs.jobs j
-      LEFT JOIN ub_auth.users u ON u.id = j.user_id
+      FROM ub.jobs j
+      LEFT JOIN ub.users u ON u.id = j.user_id
       WHERE (${status} = '' OR j.status = ${status}) AND (${kind} = '' OR j.kind = ${kind}) AND j.kind <> ${exclude}
       ORDER BY j.id DESC
       LIMIT ${LIMIT}`;
@@ -166,7 +166,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     const id = Number(c.req.param('id'));
     if (!Number.isSafeInteger(id) || id <= 0) throw ApiError.badRequest('invalid_id', 'The job id must be a number');
     const rows = await db.sql`
-      UPDATE ub_jobs.jobs
+      UPDATE ub.jobs
       SET status = 'pending', attempts = 0, run_at = now(), locked_until = NULL, finished_at = NULL
       WHERE id = ${id} AND status = 'failed'
       RETURNING id`;
@@ -178,7 +178,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     return c.json(
       await db.sql`
       SELECT name, cron, kind, payload, next_run_at AS "nextRunAt", last_run_at AS "lastRunAt"
-      FROM ub_jobs.schedules ORDER BY name`,
+      FROM ub.schedules ORDER BY name`,
     );
   });
 
@@ -188,8 +188,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
       await db.sql`
       SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size, f.created_at AS "createdAt",
              u.email AS "ownerEmail"
-      FROM ub_storage.files f
-      JOIN ub_auth.users u ON u.id = f.owner_id
+      FROM ub.files f
+      JOIN ub.users u ON u.id = f.owner_id
       ORDER BY f.created_at DESC
       LIMIT ${LIMIT}`,
     );
@@ -204,7 +204,7 @@ function uuid(value: string): string {
 }
 
 async function exists(db: Db, id: string): Promise<void> {
-  const [row] = await db.sql`SELECT 1 FROM ub_auth.users WHERE id = ${id}`;
+  const [row] = await db.sql`SELECT 1 FROM ub.users WHERE id = ${id}`;
   if (!row) throw ApiError.notFound('No user with this id');
 }
 

@@ -48,7 +48,7 @@ after(async () => {
 
 // Only 3 codes are valid at a time (one step of drift each way), and each works once: the tests forget the used ones.
 beforeEach(async () => {
-  await db.owner`DELETE FROM ub_auth.verifications WHERE identifier LIKE 'totp-used:%'`;
+  await db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
 });
 
 type TestResponse = Omit<Response, 'json'> & { json(): Promise<any> };
@@ -76,7 +76,7 @@ interface User {
 async function newUser(target = server): Promise<User> {
   const email = `user-${randomUUID()}@example.com`;
   const { user, token } = await (await call('/auth/signup', { body: { email, password: PASSWORD }, target })).json();
-  await db.owner`UPDATE ub_auth.users SET email_verified = true WHERE id = ${user.id}`;
+  await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${user.id}`;
   return { id: user.id, email, token };
 }
 
@@ -87,7 +87,7 @@ async function enable(user: User, target = server): Promise<{ secret: string; re
   ).json();
   const enabled = await call('/auth/two-factor/enable', { body: { code: totp(secret) }, token: user.token, target });
   assert.equal(enabled.status, 200);
-  await db.owner`DELETE FROM ub_auth.verifications WHERE identifier LIKE 'totp-used:%'`;
+  await db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
   return { secret, recoveryCodes: (await enabled.json()).recoveryCodes };
 }
 
@@ -103,7 +103,7 @@ async function ticketFor(user: User, target = server): Promise<string> {
 
 async function emailsTo(address: string): Promise<{ subject: string; text: string }[]> {
   const rows = await db.owner<{ payload: { subject: string; text: string } }[]>`
-    SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
+    SELECT payload FROM ub.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
   return rows.map((r) => r.payload);
 }
 
@@ -143,7 +143,7 @@ describe('turning it on', () => {
     const me = await call('/auth/me', { token: user.token });
     assert.equal(me.status, 200, 'the same token still works');
     assert.equal((await me.json()).twoFactor, true);
-    const [session] = await db.owner`SELECT two_factor FROM ub_auth.sessions WHERE token = ${user.token}`;
+    const [session] = await db.owner`SELECT two_factor FROM ub.sessions WHERE token = ${user.token}`;
     assert.equal(session!.two_factor, true);
     assert.equal((await emailsTo(user.email)).at(-1)!.subject, 'Two-factor authentication is on');
 
@@ -153,7 +153,7 @@ describe('turning it on', () => {
 
   test('without a password (email login, passkeys, a provider): a login less than a day old; enable needs a setup', async () => {
     const user = await newUser();
-    await db.owner`DELETE FROM ub_auth.accounts WHERE user_id = ${user.id}`;
+    await db.owner`DELETE FROM ub.accounts WHERE user_id = ${user.id}`;
     const enableFirst = await call('/auth/two-factor/enable', { body: { code: '123456' }, token: user.token });
     assert.equal((await enableFirst.json()).error, 'setup_required');
     const setup = await call('/auth/two-factor/setup', { body: {}, token: user.token });
@@ -162,7 +162,7 @@ describe('turning it on', () => {
       (await call('/auth/two-factor/enable', { body: { code: totp(secret) }, token: user.token })).status,
       200,
     );
-    await db.owner`UPDATE ub_auth.sessions SET created_at = now() - interval '2 days' WHERE token = ${user.token}`;
+    await db.owner`UPDATE ub.sessions SET created_at = now() - interval '2 days' WHERE token = ${user.token}`;
     const stale = await call('/auth/two-factor/disable', { body: { code: totp(secret, 1) }, token: user.token });
     assert.equal(stale.status, 403);
     assert.equal((await stale.json()).error, 'session_not_fresh');
@@ -188,7 +188,7 @@ describe('logging in with it', () => {
     assert.equal(session.user.id, user.id);
     assert.equal(session.user.twoFactor, true);
     assert.equal((await call('/auth/me', { token: session.token })).status, 200);
-    const [row] = await db.owner`SELECT two_factor FROM ub_auth.sessions WHERE token = ${session.token}`;
+    const [row] = await db.owner`SELECT two_factor FROM ub.sessions WHERE token = ${session.token}`;
     assert.equal(row!.two_factor, true);
 
     const reused = await call('/auth/two-factor/verify', { body: { ticket, code: totp(secret, 1) } });
@@ -265,7 +265,7 @@ describe('logging in with it', () => {
     });
     const session = await byPasskey.json();
     assert.equal(session.user.id, user.id);
-    const [row] = await db.owner`SELECT two_factor FROM ub_auth.sessions WHERE token = ${session.token}`;
+    const [row] = await db.owner`SELECT two_factor FROM ub.sessions WHERE token = ${session.token}`;
     assert.equal(row!.two_factor, true);
   });
 
@@ -313,7 +313,7 @@ describe('turning it off, new recovery codes', () => {
     const me = await call('/auth/me', { token: user.token });
     assert.equal((await me.json()).twoFactor, false);
     assert.equal((await emailsTo(user.email)).at(-1)!.subject, 'Two-factor authentication is off');
-    const [row] = await db.owner`SELECT count(*)::int AS n FROM ub_auth.two_factors WHERE user_id = ${user.id}`;
+    const [row] = await db.owner`SELECT count(*)::int AS n FROM ub.two_factors WHERE user_id = ${user.id}`;
     assert.equal(row!.n, 0);
     assert.ok((await (await login(user)).json()).token);
   });
@@ -368,7 +368,7 @@ describe('turning it off, new recovery codes', () => {
   test('an administrator turns it off in SQL (a lost phone); the user is told', async () => {
     const user = await newUser();
     await enable(user);
-    await db.owner`SELECT ub_auth.disable_two_factor(${user.id}, ${APP})`;
+    await db.owner`SELECT ub.disable_two_factor(${user.id}, ${APP})`;
     assert.equal((await (await call('/auth/me', { token: user.token })).json()).twoFactor, false);
     assert.equal((await emailsTo(user.email)).at(-1)!.subject, 'Two-factor authentication is off');
   });
@@ -377,7 +377,7 @@ describe('turning it off, new recovery codes', () => {
 describe('requiring it: auth.two-factor.required-roles', () => {
   test('an admin without it can only set it up; then everything', async () => {
     const admin = await newUser(strict);
-    await db.owner`SELECT ub_auth.grant_role(${admin.id}, 'admin')`;
+    await db.owner`SELECT ub.grant_role(${admin.id}, 'admin')`;
     const blocked = await call('/rpc/admin_overview', { body: {}, token: admin.token, target: strict });
     assert.equal(blocked.status, 403);
     assert.equal((await blocked.json()).error, 'two_factor_required');
@@ -389,10 +389,10 @@ describe('requiring it: auth.two-factor.required-roles', () => {
 
   test('a session that skipped it (a social login) passes it with a code on the same session', async () => {
     const admin = await newUser(strict);
-    await db.owner`SELECT ub_auth.grant_role(${admin.id}, 'admin')`;
+    await db.owner`SELECT ub.grant_role(${admin.id}, 'admin')`;
     const { secret } = await enable(admin, strict);
     // As a provider login opens it: no second step.
-    await db.owner`UPDATE ub_auth.sessions SET two_factor = false WHERE token = ${admin.token}`;
+    await db.owner`UPDATE ub.sessions SET two_factor = false WHERE token = ${admin.token}`;
     const blocked = await call('/rpc/admin_overview', { body: {}, token: admin.token, target: strict });
     assert.equal((await blocked.json()).error, 'two_factor_required');
     const verified = await call('/auth/two-factor/verify', {
@@ -410,10 +410,10 @@ describe('requiring it: auth.two-factor.required-roles', () => {
   });
 });
 
-test('ub_auth.two_factor() in SQL: true when the request passed a second step', async () => {
+test('ub.two_factor() in SQL: true when the request passed a second step', async () => {
   const user = await newUser();
   const asUser = (twoFactor?: boolean) =>
-    dbFor(db.owner).asUser(user.id, async (sql) => (await sql`SELECT ub_auth.two_factor() AS ok`)[0]!.ok, {
+    dbFor(db.owner).asUser(user.id, async (sql) => (await sql`SELECT ub.two_factor() AS ok`)[0]!.ok, {
       twoFactor,
     });
   assert.equal(await asUser(), false);

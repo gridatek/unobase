@@ -4,7 +4,7 @@
 # An environment's own file next to this one, unobase-<name>.yaml, changes what differs there (unobase-local.yaml:
 # this machine).
 # The company's login server (docs/auth/login-server.md): it signs tokens for the apps registered with
-# ub_auth.register_client (shop, helpdesk, partner).
+# ub.register_client (shop, helpdesk, partner).
 
 project: accounts
 

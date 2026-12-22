@@ -78,14 +78,14 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 
 | Piece | In SQL | Moved to code |
 |---|---|---|
-| An endpoint | `public.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (see below), or a custom endpoint |
-| A background job | `protected.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](../features/jobs.md)) |
-| A realtime event | `ub_realtime.publish()` in a function or trigger | The backend calls `ub_realtime.publish()` itself, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
-| A job | `ub_jobs.enqueue()` in a function or trigger | The backend calls `ub_jobs.enqueue()` in the same transaction as its change |
+| An endpoint | `fn.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (see below), or a custom endpoint |
+| A background job | `ub.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](../features/jobs.md)) |
+| A realtime event | `ub.publish()` in a function or trigger | The backend calls `ub.publish()` itself, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
+| A job | `ub.enqueue_job()` in a function or trigger | The backend calls `ub.enqueue_job()` in the same transaction as its change |
 
 What stays in the database whichever language the logic is in:
 
-- **The data, and its second lock:** the backend runs SQL as the user (`db.transaction()`), so a query filters on `ub_auth.user_id()` in code as in SQL, and the tables' policies apply to both.
+- **The data, and its second lock:** the backend runs SQL as the user (`db.transaction()`), so a query filters on `ub.user_id()` in code as in SQL, and the tables' policies apply to both.
 - **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
 
 ### Moving an RPC function to code
@@ -143,7 +143,7 @@ The backend's behavior is written down, not only coded, so the backend could be 
 2. **A black-box test suite:** API and E2E tests are HTTP calls against a running `backend` (see [development-and-testing.md](development-and-testing.md)), so they don't depend on its code.
 3. **Migrations outside the app:** Flyway runs **before** the app starts: `migrate` services in Docker Compose locally and in CI, and a GitHub Actions step before the deploy in production. The bootstrap (roles, grants, the `public` check) lives in Flyway SQL callbacks. See [migrations.md](../database/migrations.md).
 
-Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub_auth.user_id()`), the HTTP API, the frontend and the client, Docker, ports and settings are SQL, HTTP or configuration.
+Only `backend` is code: `unobase/db/`, the schema rules, passing the user to PostgreSQL (`SET LOCAL ROLE`, `app.user_id`, `ub.user_id()`), the HTTP API, the frontend and the client, Docker, ports and settings are SQL, HTTP or configuration.
 
 ### `demo` — the example project (dogfooding)
 

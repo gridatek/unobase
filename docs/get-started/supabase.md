@@ -27,12 +27,12 @@ With Supabase's generated API, the browser writes the query, so **the table must
 With Unobase, the browser can't write a query. It calls a function, and **the function says whose rows it answers**:
 
 ```sql
-CREATE OR REPLACE FUNCTION public.list_my_projects()
-RETURNS SETOF protected.projects
+CREATE OR REPLACE FUNCTION fn.list_my_projects()
+RETURNS SETOF public.projects
 LANGUAGE sql
 STABLE
 AS $$
-    SELECT * FROM protected.projects WHERE owner_id = ub_auth.user_id()
+    SELECT * FROM public.projects WHERE owner_id = ub.user_id()
 $$;
 ```
 
@@ -40,7 +40,7 @@ $$;
 - **No complex policies:** the rules are in the functions, as ordinary SQL. One simple policy per table stays recommended, as a second lock.
 - **It doesn't make mistakes impossible.** A function that forgets its `WHERE`, on a table without a policy, answers everyone's rows, and nothing warns you. That is why we recommend the second lock ([whose rows](../auth/authentication.md#whose-rows)).
 
-You can work this way with Supabase too: its tables in a schema the API doesn't expose, and only functions in `public`. Unobase makes it the only way.
+You can work this way with Supabase too: its tables in a schema the API doesn't expose, and only functions in the one it exposes. Unobase makes it the only way.
 
 ## Your own code
 
@@ -83,12 +83,12 @@ There is no migration tool. The ideas carry over, the names change:
 | Supabase | Unobase |
 |---|---|
 | `supabase init`, `supabase start` | `unobase init`, `unobase up` ([CLI](cli.md)) |
-| `auth.uid()` | `ub_auth.user_id()` |
-| `auth.users` | `ub_auth.users` |
+| `auth.uid()` | `ub.user_id()` |
+| `auth.users` | `ub.users` |
 | `supabase.from('projects').select()` | a function, and `client.rpc('list_my_projects')` |
 | `supabase.rpc('name', args)` | `client.rpc('name', args)` |
 | An Edge Function | A route in your backend |
-| Tables in `public` | Tables in `protected`; `public` is only for the functions you expose |
+| Tables in `public` | The same; the functions you expose are in `fn`, the only schema of the API |
 
 Supabase's hosted database can't be used as Unobase's: it already has roles named `anon` and `authenticated`, with their own rights ([hosted PostgreSQL](../deploy/hosted-postgres.md)).
 

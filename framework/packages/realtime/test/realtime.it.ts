@@ -221,7 +221,7 @@ test("other users' events never arrive", async () => {
   await stream.quiet();
 });
 
-test('project channels: allowed by protected.realtime_authorize, refused otherwise', async () => {
+test('project channels: allowed by ub.realtime_authorize, refused otherwise', async () => {
   const alice = await User.signup();
   const bob = await User.signup();
   const project = await alice.rpc('create_project', {
@@ -277,7 +277,7 @@ test('channels: the user one by default, each once', async () => {
   }
 });
 
-test('channel names: the same rule as ub_realtime.publish, at most 20 in a stream', async () => {
+test('channel names: the same rule as ub.publish, at most 20 in a stream', async () => {
   const alice = await User.signup();
   /** 403: a valid name, not hers to read. */
   const answer = async (channels: string) => {
@@ -290,7 +290,7 @@ test('channel names: the same rule as ub_realtime.publish, at most 20 in a strea
     const ok = valid.includes(name);
     const where = name.slice(0, 40);
     assert.equal(await answer(name), ok ? '403 channel_forbidden' : '400 invalid_channel', where);
-    const published = database.owner`SELECT ub_realtime.publish(${name}, 'e')`.then(
+    const published = database.owner`SELECT ub.publish(${name}, 'e')`.then(
       () => true,
       (e: { code?: string }) => {
         assert.equal(e.code, '22023', where);
@@ -362,12 +362,12 @@ test('a slow transaction holds later events back, then both arrive in transactio
   let published!: () => void;
   const aPublished = new Promise<void>((resolve) => (published = resolve));
   const a = database.owner.begin(async (sql) => {
-    await sql`SELECT ub_realtime.notify_user(${alice.id}, 'first')`;
+    await sql`SELECT ub.notify_user(${alice.id}, 'first')`;
     published();
     await released;
   });
   await aPublished;
-  await database.owner`SELECT ub_realtime.notify_user(${alice.id}, 'second')`;
+  await database.owner`SELECT ub.notify_user(${alice.id}, 'second')`;
 
   await stream.quiet(1500); // B is committed, but A (older) is still running: nothing may pass it
   release();
@@ -381,7 +381,7 @@ test('a rolled-back transaction delivers nothing', async () => {
   const { stream } = track(await alice.ready());
   await assert.rejects(
     database.owner.begin(async (sql) => {
-      await sql`SELECT ub_realtime.notify_user(${alice.id}, 'never')`;
+      await sql`SELECT ub.notify_user(${alice.id}, 'never')`;
       throw new Error('rollback');
     }),
   );
@@ -410,12 +410,12 @@ test('logout closes the streams of that session', async () => {
 
 test('retention: events older than the retention (plus one hour) are deleted', async () => {
   await database.owner`
-    INSERT INTO ub_realtime.events (channel, event, created_at)
+    INSERT INTO ub.events (channel, event, created_at)
     VALUES ('room:old', 'old', now() - interval '26 hours'), ('room:old', 'recent', now() - interval '24 hours')`;
   assert.ok((await server.realtime.cleanup()) >= 1);
   const left = await database.owner<
     { event: string }[]
-  >`SELECT event FROM ub_realtime.events WHERE channel = 'room:old'`;
+  >`SELECT event FROM ub.events WHERE channel = 'room:old'`;
   assert.deepEqual(
     left.map((r) => r.event),
     ['recent'],

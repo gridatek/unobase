@@ -28,71 +28,71 @@ before(async () => {
   db = await startDatabase();
   storageDir = mkdtempSync(join(tmpdir(), 'unobase-storage-'));
   // A SQL function a project route replaces (docs/contributing/architecture.md, "Where the logic lives").
-  await db.owner`CREATE FUNCTION public.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
+  await db.owner`CREATE FUNCTION fn.moved_to_code() RETURNS text LANGUAGE sql AS $$ SELECT 'from SQL' $$`;
   // A function returning one row, or none (a project id that doesn't exist).
-  await db.owner`CREATE FUNCTION public.project_or_none(project_id uuid) RETURNS protected.projects LANGUAGE sql
-    AS $$ SELECT * FROM protected.projects WHERE id = project_id $$`;
+  await db.owner`CREATE FUNCTION fn.project_or_none(project_id uuid) RETURNS public.projects LANGUAGE sql
+    AS $$ SELECT * FROM public.projects WHERE id = project_id $$`;
   // Methods (docs/get-started/backend.md, "Endpoints"): @method in the comment; GET and QUERY only for reading functions.
   await db.owner.unsafe(`
-    CREATE FUNCTION public.method_get(n integer, tags text[] DEFAULT '{}') RETURNS jsonb STABLE LANGUAGE sql
+    CREATE FUNCTION fn.method_get(n integer, tags text[] DEFAULT '{}') RETURNS jsonb STABLE LANGUAGE sql
       AS $$ SELECT jsonb_build_object('n', n, 'tags', tags) $$;
-    COMMENT ON FUNCTION public.method_get(integer, text[]) IS E'Reads.\\n@method get\\n@public';
-    CREATE FUNCTION public.method_query(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
-    COMMENT ON FUNCTION public.method_query(jsonb) IS E'@method query, post';
-    CREATE FUNCTION public.method_delete(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
-    COMMENT ON FUNCTION public.method_delete(integer) IS E'@method delete';
-    CREATE FUNCTION public.method_unsafe_get() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
-    COMMENT ON FUNCTION public.method_unsafe_get() IS E'@method get';
-    CREATE TABLE protected.sneaky_writes (n integer);
-    CREATE FUNCTION public.sneaky_write() RETURNS integer LANGUAGE sql SECURITY DEFINER
-      AS $$ INSERT INTO protected.sneaky_writes VALUES (1) RETURNING n $$;
-    CREATE FUNCTION public.sneaky_read() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT public.sneaky_write() $$;
-    COMMENT ON FUNCTION public.sneaky_read() IS E'@method get, query, post';
-    CREATE FUNCTION public.dated(day date, far date, span interval, at timestamptz) RETURNS jsonb STABLE LANGUAGE sql
+    COMMENT ON FUNCTION fn.method_get(integer, text[]) IS E'Reads.\\n@method get\\n@public';
+    CREATE FUNCTION fn.method_query(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
+    COMMENT ON FUNCTION fn.method_query(jsonb) IS E'@method query, post';
+    CREATE FUNCTION fn.method_delete(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
+    COMMENT ON FUNCTION fn.method_delete(integer) IS E'@method delete';
+    CREATE FUNCTION fn.method_unsafe_get() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+    COMMENT ON FUNCTION fn.method_unsafe_get() IS E'@method get';
+    CREATE TABLE public.sneaky_writes (n integer);
+    CREATE FUNCTION fn.sneaky_write() RETURNS integer LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO public.sneaky_writes VALUES (1) RETURNING n $$;
+    CREATE FUNCTION fn.sneaky_read() RETURNS integer STABLE LANGUAGE sql AS $$ SELECT fn.sneaky_write() $$;
+    COMMENT ON FUNCTION fn.sneaky_read() IS E'@method get, query, post';
+    CREATE FUNCTION fn.dated(day date, far date, span interval, at timestamptz) RETURNS jsonb STABLE LANGUAGE sql
       AS $$ SELECT jsonb_build_object('day', day = make_date(-44, 3, 15), 'far', far = make_date(10000, 1, 1),
         'span', span = interval '-1 hour -30 minutes', 'at', at = '0044-03-15 12:00:00+00 BC'::timestamptz) $$;
-    COMMENT ON FUNCTION public.dated(date, date, interval, timestamptz) IS E'@method get, post';
-    CREATE FUNCTION public."it's ""quoted"""("it's" text, "my""name" text DEFAULT 'none') RETURNS text[] LANGUAGE sql
+    COMMENT ON FUNCTION fn.dated(date, date, interval, timestamptz) IS E'@method get, post';
+    CREATE FUNCTION fn."it's ""quoted"""("it's" text, "my""name" text DEFAULT 'none') RETURNS text[] LANGUAGE sql
       AS $$ SELECT ARRAY["it's", "my""name"] $$;
-    CREATE FUNCTION public.typed(tags text[] DEFAULT '{none}', counts integer[] DEFAULT '{}', meta jsonb DEFAULT '{}', day date DEFAULT NULL)
+    CREATE FUNCTION fn.typed(tags text[] DEFAULT '{none}', counts integer[] DEFAULT '{}', meta jsonb DEFAULT '{}', day date DEFAULT NULL)
       RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('tags', tags, 'counts', counts, 'meta', meta, 'day', day) $$;
-    CREATE FUNCTION public.two_arguments(b text, a text) RETURNS text LANGUAGE sql AS $$ SELECT a || b $$;
-    CREATE TABLE protected.calls (n integer);
-    CREATE FUNCTION public.for_users() RETURNS text LANGUAGE sql SECURITY DEFINER
-      AS $$ INSERT INTO protected.calls VALUES (1); SELECT 'users only' $$;
-    CREATE FUNCTION public.for_everyone() RETURNS text LANGUAGE sql AS $$ SELECT 'everyone' $$;
-    COMMENT ON FUNCTION public.for_everyone() IS E'For visitors too.\\n@public';
-    CREATE FUNCTION public.about_public() RETURNS text LANGUAGE sql AS $$ SELECT 'users only' $$;
-    COMMENT ON FUNCTION public.about_public() IS E'Not @public: the hint is a line of its own.\\n@publicly\\n@public soon';
-    CREATE FUNCTION public.numbers() RETURNS SETOF integer LANGUAGE sql AS $$ SELECT generate_series(1, 3) $$;
-    CREATE FUNCTION public.pairs() RETURNS TABLE (n integer, label text) LANGUAGE sql AS $$ VALUES (1, 'a'), (2, NULL) $$;
-    CREATE FUNCTION public.nothing() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
-    CREATE TABLE protected.labels (name text NOT NULL CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
-    CREATE FUNCTION public.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
-      AS $$ INSERT INTO protected.labels VALUES (name) $$;
-    CREATE TABLE protected.label_uses (label text CONSTRAINT label_uses_label_fkey REFERENCES protected.labels (name));
-    CREATE FUNCTION public.use_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
-      AS $$ INSERT INTO protected.label_uses VALUES (name) $$;
-    CREATE FUNCTION public.fail(code text, named text DEFAULT '') RETURNS void LANGUAGE plpgsql
+    CREATE FUNCTION fn.two_arguments(b text, a text) RETURNS text LANGUAGE sql AS $$ SELECT a || b $$;
+    CREATE TABLE public.calls (n integer);
+    CREATE FUNCTION fn.for_users() RETURNS text LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO public.calls VALUES (1); SELECT 'users only' $$;
+    CREATE FUNCTION fn.for_everyone() RETURNS text LANGUAGE sql AS $$ SELECT 'everyone' $$;
+    COMMENT ON FUNCTION fn.for_everyone() IS E'For visitors too.\\n@public';
+    CREATE FUNCTION fn.about_public() RETURNS text LANGUAGE sql AS $$ SELECT 'users only' $$;
+    COMMENT ON FUNCTION fn.about_public() IS E'Not @public: the hint is a line of its own.\\n@publicly\\n@public soon';
+    CREATE FUNCTION fn.numbers() RETURNS SETOF integer LANGUAGE sql AS $$ SELECT generate_series(1, 3) $$;
+    CREATE FUNCTION fn.pairs() RETURNS TABLE (n integer, label text) LANGUAGE sql AS $$ VALUES (1, 'a'), (2, NULL) $$;
+    CREATE FUNCTION fn.nothing() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
+    CREATE TABLE public.labels (name text NOT NULL CONSTRAINT labels_name_key UNIQUE CONSTRAINT labels_name_length CHECK (length(name) < 10));
+    CREATE FUNCTION fn.add_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO public.labels VALUES (name) $$;
+    CREATE TABLE public.label_uses (label text CONSTRAINT label_uses_label_fkey REFERENCES public.labels (name));
+    CREATE FUNCTION fn.use_label(name text) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO public.label_uses VALUES (name) $$;
+    CREATE FUNCTION fn.fail(code text, named text DEFAULT '') RETURNS void LANGUAGE plpgsql
       AS $$ BEGIN RAISE EXCEPTION 'from SQL' USING ERRCODE = code, CONSTRAINT = named; END $$;
-    CREATE FUNCTION public.hang_up() RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+    CREATE FUNCTION fn.hang_up() RETURNS void LANGUAGE plpgsql SECURITY DEFINER
       AS $$ BEGIN PERFORM pg_terminate_backend(pg_backend_pid()); PERFORM pg_sleep(5); END $$;
-    CREATE FUNCTION public.buy() RETURNS void LANGUAGE plpgsql
+    CREATE FUNCTION fn.buy() RETURNS void LANGUAGE plpgsql
       AS $$ BEGIN RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001', DETAIL = 'not sent'; END $$;
-    CREATE TABLE protected.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
-    CREATE FUNCTION public.book(starts integer, ends integer) RETURNS void LANGUAGE sql SECURITY DEFINER
-      AS $$ INSERT INTO protected.bookings VALUES (int4range(starts, ends)) $$;
-    CREATE FUNCTION public.find_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
+    CREATE TABLE public.bookings (hours int4range, CONSTRAINT bookings_overlap EXCLUDE USING gist (hours WITH &&));
+    CREATE FUNCTION fn.book(starts integer, ends integer) RETURNS void LANGUAGE sql SECURITY DEFINER
+      AS $$ INSERT INTO public.bookings VALUES (int4range(starts, ends)) $$;
+    CREATE FUNCTION fn.find_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
       BEGIN
-        IF NOT EXISTS (SELECT 1 FROM protected.labels l WHERE l.name = find_label.name) THEN
+        IF NOT EXISTS (SELECT 1 FROM public.labels l WHERE l.name = find_label.name) THEN
           RAISE EXCEPTION 'No label %', find_label.name USING ERRCODE = 'P0002';
         END IF;
         RETURN find_label.name;
       END $$;
-    CREATE FUNCTION public.strict_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
+    CREATE FUNCTION fn.strict_label(name text) RETURNS text STABLE LANGUAGE plpgsql SECURITY DEFINER AS $$
       DECLARE found_name text;
       BEGIN
-        SELECT l.name INTO STRICT found_name FROM protected.labels l WHERE l.name = strict_label.name;
+        SELECT l.name INTO STRICT found_name FROM public.labels l WHERE l.name = strict_label.name;
         RETURN found_name;
       END $$;`);
   server = await start({
@@ -195,16 +195,16 @@ describe('auth', () => {
     assert.deepEqual(await me.json(), body.user);
   });
 
-  test('the password is a credential account (scrypt), the session in ub_auth.sessions', async () => {
+  test('the password is a credential account (scrypt), the session in ub.sessions', async () => {
     const { email, token } = await signup();
-    const [user] = await db.owner`SELECT id FROM ub_auth.users WHERE email = ${email}`;
-    const accounts = await db.owner`SELECT provider_id, password FROM ub_auth.accounts WHERE user_id = ${user!.id}`;
+    const [user] = await db.owner`SELECT id FROM ub.users WHERE email = ${email}`;
+    const accounts = await db.owner`SELECT provider_id, password FROM ub.accounts WHERE user_id = ${user!.id}`;
     assert.deepEqual(
       accounts.map((a) => a.provider_id),
       ['credential'],
     );
     assert.match(accounts[0]!.password, /^[0-9a-f]{32}:[0-9a-f]{128}$/);
-    const sessions = await db.owner`SELECT token FROM ub_auth.sessions WHERE user_id = ${user!.id}`;
+    const sessions = await db.owner`SELECT token FROM ub.sessions WHERE user_id = ${user!.id}`;
     assert.deepEqual(
       sessions.map((s) => s.token),
       [token],
@@ -295,7 +295,7 @@ describe('auth', () => {
 
 describe('rpc', () => {
   test('a function needs a login: 401 without one, before its arguments are read or any of its SQL runs', async () => {
-    const calls = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.calls`)[0]!.n;
+    const calls = async () => (await db.owner`SELECT count(*)::int AS n FROM public.calls`)[0]!.n;
     const refused = await new Client().post('/rpc/for_users', {});
     assert.equal(refused.status, 401);
     assert.deepEqual(await refused.json(), { error: 'unauthorized', message: 'Not logged in' });
@@ -310,6 +310,32 @@ describe('rpc', () => {
 
     assert.equal(await (await member.post('/rpc/for_users', {})).json(), 'users only');
     assert.equal(await calls(), 1);
+  });
+
+  test('only the functions of fn are at /rpc: not public, ub nor another schema, even for a logged-in user', async () => {
+    await db.owner.unsafe(`
+      CREATE SCHEMA billing;
+      CREATE FUNCTION public.in_public() RETURNS text LANGUAGE sql AS $$ SELECT 'public' $$;
+      COMMENT ON FUNCTION public.in_public() IS '@public';
+      CREATE FUNCTION billing.in_billing() RETURNS text LANGUAGE sql AS $$ SELECT 'billing' $$;
+      CREATE FUNCTION ub.job_in_ub(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
+      CREATE FUNCTION fn.in_fn() RETURNS text LANGUAGE sql AS $$ SELECT 'fn' $$;`);
+    const own = await start({ env: db.env() });
+    try {
+      const call = (name: string) =>
+        fetch(`http://localhost:${own.port}/rpc/${name}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${member.token}` },
+          body: '{}',
+        });
+      assert.equal(await (await call('in_fn')).json(), 'fn');
+      for (const name of ['in_public', 'in_billing', 'job_in_ub', 'user_id', 'realtime_authorize', 'public.in_public', 'ub.user_id']) {
+        assert.equal((await call(name)).status, 404, name);
+      }
+    } finally {
+      await own.close();
+      await db.owner.unsafe('DROP SCHEMA billing CASCADE; DROP FUNCTION public.in_public(), ub.job_in_ub(jsonb), fn.in_fn()');
+    }
   });
 
   test('@public in its comment, on a line of its own: visitors may call the function', async () => {
@@ -497,7 +523,7 @@ describe('rpc', () => {
         headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
         body: method === 'GET' ? undefined : '{}',
       });
-    const rows = async () => (await db.owner`SELECT count(*)::int AS n FROM protected.sneaky_writes`)[0]!.n;
+    const rows = async () => (await db.owner`SELECT count(*)::int AS n FROM public.sneaky_writes`)[0]!.n;
     // PostgreSQL doesn't stop a STABLE function from calling one that writes: the transaction does. The backend's log
     // names the function, for the builder: the client only sees the 405. Once: a crawler or a retrying client repeats
     // the request, not the warning.
@@ -511,9 +537,9 @@ describe('rpc', () => {
     } finally {
       console.warn = warn;
     }
-    const about = warned.filter((w) => /public\.sneaky_read changes data/.test(w));
+    const about = warned.filter((w) => /fn\.sneaky_read changes data/.test(w));
     assert.equal(about.length, 1, warned.join('\n'));
-    assert.match(about[0]!, /public\.sneaky_read changes data, so it can't answer GET: remove get and query from its @method/);
+    assert.match(about[0]!, /fn\.sneaky_read changes data, so it can't answer GET: remove get and query from its @method/);
     for (const method of ['GET', 'QUERY']) {
       const refused = await call(method);
       assert.equal(refused.status, 405, method);

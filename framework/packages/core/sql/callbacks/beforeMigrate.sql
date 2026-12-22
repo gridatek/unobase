@@ -4,6 +4,11 @@
 -- they are used only in callbacks, never in project SQL files.
 DO $$
 BEGIN
+    -- Before 0.13 the framework's tables were in ub_auth, ub_jobs, ...: new, empty ones would be created beside them.
+    IF to_regnamespace('ub_flyway') IS NOT NULL THEN
+        RAISE EXCEPTION 'This database was made with Unobase 0.12 or before, and can''t be upgraded: its tables have moved to other schemas. Create a new one (locally: unobase db-reset, which deletes its data). See CHANGELOG.md, 0.13.0';
+    END IF;
+
     IF '${app_user}' = current_user THEN
         RAISE EXCEPTION 'The application account (%) must differ from the migration (owner) account: table owners bypass row-level security', '${app_user}';
     END IF;

@@ -18,8 +18,8 @@ before(async () => {
   db = await startDatabase();
   // A function answering QUERY, its main method, and POST.
   await db.owner.unsafe(`
-    CREATE FUNCTION public.docs_search(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
-    COMMENT ON FUNCTION public.docs_search(jsonb) IS E'Searches.\\n@method query, post';`);
+    CREATE FUNCTION fn.docs_search(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
+    COMMENT ON FUNCTION fn.docs_search(jsonb) IS E'Searches.\\n@method query, post';`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true' } });
   browser = await chromium.launch();
 });

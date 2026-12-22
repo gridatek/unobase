@@ -1,26 +1,26 @@
-CREATE TABLE protected.tickets (
+CREATE TABLE public.tickets (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id    uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    user_id    uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     subject    text        NOT NULL CHECK (length(trim(subject)) BETWEEN 1 AND 200),
     status     text        NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX tickets_user_id_idx ON protected.tickets (user_id);
+CREATE INDEX tickets_user_id_idx ON public.tickets (user_id);
 
-CREATE TABLE protected.messages (
+CREATE TABLE public.messages (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    ticket_id  uuid        NOT NULL REFERENCES protected.tickets (id) ON DELETE CASCADE,
-    user_id    uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    ticket_id  uuid        NOT NULL REFERENCES public.tickets (id) ON DELETE CASCADE,
+    user_id    uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     from_agent boolean     NOT NULL DEFAULT false,
     body       text        NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 5000),
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX messages_ticket_id_idx ON protected.messages (ticket_id, created_at);
+CREATE INDEX messages_ticket_id_idx ON public.messages (ticket_id, created_at);
 
-CREATE TYPE protected.ticket AS (
+CREATE TYPE public.ticket AS (
     id             uuid,
     subject        text,
     status         text,
@@ -29,7 +29,7 @@ CREATE TYPE protected.ticket AS (
     updated_at     timestamptz
 );
 
-CREATE TYPE protected.message AS (
+CREATE TYPE public.message AS (
     id         uuid,
     ticket_id  uuid,
     from_agent boolean,
@@ -38,18 +38,18 @@ CREATE TYPE protected.message AS (
     created_at timestamptz
 );
 
-ALTER TABLE protected.tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY own_tickets ON protected.tickets
-    USING (user_id = ub_auth.user_id())
-    WITH CHECK (user_id = ub_auth.user_id());
-CREATE POLICY tickets_agent ON protected.tickets
-    USING (ub_auth.has_role('agent'))
-    WITH CHECK (ub_auth.has_role('agent'));
+CREATE POLICY own_tickets ON public.tickets
+    USING (user_id = ub.user_id())
+    WITH CHECK (user_id = ub.user_id());
+CREATE POLICY tickets_agent ON public.tickets
+    USING (ub.has_role('agent'))
+    WITH CHECK (ub.has_role('agent'));
 
-ALTER TABLE protected.messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY ticket_messages ON protected.messages FOR SELECT
-    USING (EXISTS (SELECT 1 FROM protected.tickets t WHERE t.id = ticket_id));
-CREATE POLICY write_messages ON protected.messages FOR INSERT
-    WITH CHECK (user_id = ub_auth.user_id() AND EXISTS (SELECT 1 FROM protected.tickets t WHERE t.id = ticket_id));
+CREATE POLICY ticket_messages ON public.messages FOR SELECT
+    USING (EXISTS (SELECT 1 FROM public.tickets t WHERE t.id = ticket_id));
+CREATE POLICY write_messages ON public.messages FOR INSERT
+    WITH CHECK (user_id = ub.user_id() AND EXISTS (SELECT 1 FROM public.tickets t WHERE t.id = ticket_id));

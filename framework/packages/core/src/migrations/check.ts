@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Sql } from '../db.ts';
-import { checkPublicSchema } from '../public-schema-guard.ts';
+import { checkFnSchema } from '../fn-schema-guard.ts';
 import { compareVersions, findScripts, locations, type Script, versionKey } from './scripts.ts';
 
-/** Flyway's default schema: project tables and the project's history table live here, never in public. */
-export const DEFAULT_SCHEMA = 'protected';
+/** Flyway's default schema for the project's SQL: names without a schema, and the project's history table, are here. */
+export const DEFAULT_SCHEMA = 'public';
 const HISTORY_TABLE = `${DEFAULT_SCHEMA}.flyway_schema_history`;
 /** The history table of the framework's SQL (its own Flyway run, before the project's: docs/database/migrations.md). */
-export const FRAMEWORK_HISTORY_TABLE = 'ub_flyway.schema_history';
+export const FRAMEWORK_HISTORY_TABLE = 'ub.flyway_schema_history';
 
 /** The framework's SQL: this package's sql/ folder, next to src/ (and dist/ in the npm package). */
 export const FRAMEWORK_SQL = fileURLToPath(new URL('../../sql/', import.meta.url));
@@ -47,7 +47,7 @@ export class DatabaseNotUpToDateError extends Error {
  * folder, each against its own history table.
  *
  * Fails when a migration is pending or failed, when a repeatable script (function, seed) changed since it was
- * applied, when an applied versioned script was edited or is missing, or when a table exists in `public`. A deleted
+ * applied, when an applied versioned script was edited or is missing, or when a table exists in `fn`. A deleted
  * repeatable script is not a problem, as for Flyway.
  *
  * @param sql a connection pool using the application's account
@@ -79,7 +79,7 @@ export async function verifyDatabase(
     throw new DatabaseNotUpToDateError(problems);
   }
 
-  await checkPublicSchema(sql);
+  await checkFnSchema(sql);
   return [...frameworkApplied, ...projectApplied].filter((row) => row.success).length;
 }
 
@@ -197,7 +197,7 @@ function identifier(part: string): string {
 
 /**
  * The functions (and procedures) a SQL file creates, as `schema.name`: an unqualified name is in Flyway's default
- * schema (protected). By name only, not arguments; a text search, so one in a comment counts too.
+ * schema (public). By name only, not arguments; a text search, so one in a comment counts too.
  */
 export function createdFunctions(sql: string): string[] {
   const names = new Set<string>();
@@ -211,8 +211,8 @@ export function createdFunctions(sql: string): string[] {
 
 /**
  * The project's functions in the database that no SQL file creates anymore (its file deleted, the function never
- * dropped: docs/database/database-structure.md, "Removing a function"), in public (exposed) and protected, not an
- * extension's. Compared by name with the framework's and the project's files (migrations, functions, seeds).
+ * dropped: docs/database/database-structure.md, "Removing a function"), in fn (exposed), public and ub (the project's
+ * hooks), not an extension's. Compared by name with the framework's and the project's files (migrations, functions, seeds).
  *
  * @param sql a connection pool (pg_proc is readable by any account)
  * @returns `schema.name` of each, sorted
@@ -232,7 +232,7 @@ export async function functionsWithoutFile(
     SELECT DISTINCT n.nspname || '.' || p.proname AS name
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname IN ('public', 'protected')
+    WHERE n.nspname IN ('fn', 'public', 'ub')
       AND p.prokind IN ('f', 'p')
       AND NOT EXISTS (
         SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'

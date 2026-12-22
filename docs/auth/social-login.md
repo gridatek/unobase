@@ -13,14 +13,14 @@ This is the **default mode**: the app owns its accounts. Internal apps that shar
 ## One account, several ways to log in
 
 ```text
-ub_auth.users      id (the app's own UUID), email, name, email_verified
-ub_auth.accounts   user_id → users, provider_id ('credential' for the password, 'google', 'oidc', …), account_id (the user's id there)
+ub.users      id (the app's own UUID), email, name, email_verified
+ub.accounts   user_id → users, provider_id ('credential' for the password, 'google', 'oidc', …), account_id (the user's id there)
 ```
 
 - **A password is one way to log in** (`provider_id = 'credential'`), a provider another. A user can have a password, Google, both, or Google and GitHub.
-- **Everything after login is unchanged:** a Unobase session (cookie or Bearer token), RLS, `ub_auth.user_id()`, roles, project tables referencing `ub_auth.users`.
+- **Everything after login is unchanged:** a Unobase session (cookie or Bearer token), RLS, `ub.user_id()`, roles, project tables referencing `ub.users`.
 - A user is found again by `(provider_id, account_id)`, never by email: an email can change, or belong to someone else at another provider.
-- No new table: these are Better Auth's tables, created by framework migration V1. The login flows in progress are rows of `ub_auth.verifications`.
+- No new table: these are Better Auth's tables, created by framework migration V1. The login flows in progress are rows of `ub.verifications`.
 
 ## Providers
 
@@ -140,6 +140,6 @@ Real providers can't log in from CI. So:
 
 ## Later
 
-- A SQL hook when a user signs up (`protected.on_signup(user_id, provider)`), for example to create a profile.
+- A SQL hook when a user signs up (`ub.on_signup(user_id, provider)`), for example to create a profile.
 - The provider's picture (`image` is stored) shown by the demo.
 - Linking in token mode (today: cookie mode, in a browser).

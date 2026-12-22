@@ -167,9 +167,9 @@ export async function migrate(project: Project, all = services(project), steps: 
   } else {
     throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
   }
-  // A function whose file was deleted stays in the database until a migration drops it: exposed, if in public.
+  // A function whose file was deleted stays in the database until a migration drops it: exposed, if in fn.
   for (const name of await steps.orphans(settings, project, environment)) {
-    const where = name.startsWith('public.') ? 'still exposed at /rpc' : 'still in the database';
+    const where = name.startsWith('fn.') ? 'still exposed at /rpc' : 'still in the database';
     steps.warn(
       `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (docs/database/database-structure.md#removing-a-function)`,
     );
@@ -244,9 +244,8 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
       FLYWAY_LOCATIONS: [callbacks, location(frameworkSql, 'migrations'), location(frameworkSql, 'functions')].join(
         ',',
       ),
-      FLYWAY_DEFAULT_SCHEMA: 'ub_flyway',
-      FLYWAY_SCHEMAS: 'ub_flyway',
-      FLYWAY_TABLE: 'schema_history',
+      FLYWAY_DEFAULT_SCHEMA: 'ub',
+      FLYWAY_SCHEMAS: 'ub',
     },
     {
       ...shared,
@@ -256,8 +255,11 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
           location(db, f),
         ),
       ].join(','),
-      FLYWAY_DEFAULT_SCHEMA: 'protected',
-      FLYWAY_SCHEMAS: 'protected',
+      FLYWAY_DEFAULT_SCHEMA: 'public',
+      FLYWAY_SCHEMAS: 'public',
+      // The database may already have something in public: every migration still runs, from the first.
+      FLYWAY_BASELINE_ON_MIGRATE: 'true',
+      FLYWAY_BASELINE_VERSION: '0',
     },
   ];
 }

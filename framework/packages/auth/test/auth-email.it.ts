@@ -74,7 +74,7 @@ interface QueuedEmail {
 /** The emails queued for an address, oldest first. */
 async function emailsTo(address: string): Promise<QueuedEmail[]> {
   const rows = await db.owner<{ payload: QueuedEmail }[]>`
-    SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
+    SELECT payload FROM ub.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
   return rows.map((r) => r.payload);
 }
 
@@ -88,7 +88,7 @@ async function lastLink(address: string): Promise<{ page: string; token: string 
 
 /** Lets the next email of a kind go out now (at most one a minute per user). */
 const allowNextEmail = (userId: string) =>
-  db.owner`UPDATE ub_auth.verifications SET created_at = now() - interval '2 minutes' WHERE value LIKE ${`%${userId}%`}`;
+  db.owner`UPDATE ub.verifications SET created_at = now() - interval '2 minutes' WHERE value LIKE ${`%${userId}%`}`;
 
 describe('email verification', () => {
   test('signup queues a verification email; the link confirms the address, once', async () => {
@@ -116,18 +116,18 @@ describe('email verification', () => {
     assert.deepEqual(await again.json(), { error: 'invalid_token', message: 'This link is invalid or has expired' });
   });
 
-  test('ub_auth.email_verified() in SQL, for policies and functions', async () => {
+  test('ub.email_verified() in SQL, for policies and functions', async () => {
     const user = await signup();
     const verified = () =>
       server.db.asUser(
         user.id,
-        async (sql) => (await sql<{ v: boolean }[]>`SELECT ub_auth.email_verified() AS v`)[0]!.v,
+        async (sql) => (await sql<{ v: boolean }[]>`SELECT ub.email_verified() AS v`)[0]!.v,
       );
     assert.equal(await verified(), false);
     await new Client(server).post('/auth/verify-email', { token: (await lastLink(user.email)).token });
     assert.equal(await verified(), true);
     assert.equal(
-      (await server.db.asUser(null, (sql) => sql<{ v: boolean }[]>`SELECT ub_auth.email_verified() AS v`))[0]!.v,
+      (await server.db.asUser(null, (sql) => sql<{ v: boolean }[]>`SELECT ub.email_verified() AS v`))[0]!.v,
       false,
     );
   });
@@ -142,12 +142,12 @@ describe('email verification', () => {
     assert.equal((await (await anon.post('/auth/verify-email', '"x"')).json()).error, 'invalid_body');
 
     const expired = await signup();
-    await db.owner`UPDATE ub_auth.verifications SET expires_at = now() - interval '1 second' WHERE value LIKE ${`%${expired.id}%`}`;
+    await db.owner`UPDATE ub.verifications SET expires_at = now() - interval '1 second' WHERE value LIKE ${`%${expired.id}%`}`;
     const late = await anon.post('/auth/verify-email', { token: (await lastLink(expired.email)).token });
     assert.equal((await late.json()).error, 'invalid_token');
 
     const moved = await signup();
-    await db.owner`UPDATE ub_auth.users SET email = ${uniqueEmail()} WHERE id = ${moved.id}`;
+    await db.owner`UPDATE ub.users SET email = ${uniqueEmail()} WHERE id = ${moved.id}`;
     const elsewhere = await anon.post('/auth/verify-email', { token: (await lastLink(moved.email)).token });
     assert.equal((await elsewhere.json()).error, 'invalid_token');
   });
@@ -214,10 +214,10 @@ describe('password reset', () => {
   });
 });
 
-describe("the project's email texts: protected.auth_email(kind, link)", () => {
+describe("the project's email texts: ub.auth_email(kind, link)", () => {
   test('the hook replaces the texts of the kinds it answers; the others keep the defaults', async () => {
     await db.owner.unsafe(`
-      CREATE FUNCTION protected.auth_email(kind text, link text)
+      CREATE FUNCTION ub.auth_email(kind text, link text)
       RETURNS TABLE (subject text, body text, html text)
       LANGUAGE sql
       AS $$
@@ -228,7 +228,7 @@ describe("the project's email texts: protected.auth_email(kind, link)", () => {
       const user = await signup();
       const [email] = (
         await db.owner<{ payload: QueuedEmail & { html: string } }[]>`
-        SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${user.email}`
+        SELECT payload FROM ub.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${user.email}`
       ).map((r) => r.payload);
       assert.equal(email!.subject, 'Welcome to Demo');
       assert.match(email!.text, /^Confirm here: http:\/\/localhost:10100\/verify-email\?token=/);
@@ -241,7 +241,7 @@ describe("the project's email texts: protected.auth_email(kind, link)", () => {
       await new Client(server).post('/auth/forgot-password', { email: user.email });
       assert.equal((await emailsTo(user.email)).at(-1)!.subject, 'Reset your password');
     } finally {
-      await db.owner.unsafe('DROP FUNCTION protected.auth_email(text, text)');
+      await db.owner.unsafe('DROP FUNCTION ub.auth_email(text, text)');
     }
     // Without the hook: the defaults again.
     const other = await signup();

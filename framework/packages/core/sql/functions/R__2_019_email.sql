@@ -3,7 +3,7 @@
 -- mail server fails. The backend's own code sends the same way (the verification and password reset emails).
 
 -- Shared validation for complete messages and auth emails with optional worker template data.
-CREATE OR REPLACE FUNCTION ub_email.enqueue(recipient text, subject text, body text, html text, auth jsonb)
+CREATE OR REPLACE FUNCTION ub.enqueue_email(recipient text, subject text, body text, html text, auth jsonb)
 RETURNS bigint
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -19,25 +19,25 @@ BEGIN
     IF body IS NULL THEN
         RAISE EXCEPTION 'An email needs a text body (html is optional)' USING ERRCODE = '22023';
     END IF;
-    RETURN ub_jobs.enqueue('send_email', jsonb_strip_nulls(jsonb_build_object(
+    RETURN ub.enqueue_job('send_email', jsonb_strip_nulls(jsonb_build_object(
         'to', recipient, 'subject', subject, 'text', body, 'html', html, 'auth', auth)));
 END
 $$;
 
 -- To an address. Returns the job's id.
-CREATE OR REPLACE FUNCTION ub_email.send(recipient text, subject text, body text, html text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION ub.send_email(recipient text, subject text, body text, html text DEFAULT NULL)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_email.enqueue(recipient, subject, body, html, NULL)
+    SELECT ub.enqueue_email(recipient, subject, body, html, NULL)
 $$;
 
-COMMENT ON FUNCTION ub_email.send(text, text, text, text) IS
+COMMENT ON FUNCTION ub.send_email(text, text, text, text) IS
     'Sends an email (plain text, and HTML if given) after the transaction commits: a send_email job.';
 
--- To a user, by id: request roles can't read ub_auth.users, so this looks the address up. SECURITY DEFINER; the job
--- still runs as the caller (ub_jobs.enqueue sees the request's role).
-CREATE OR REPLACE FUNCTION ub_email.send_to_user(user_id uuid, subject text, body text, html text DEFAULT NULL)
+-- To a user, by id: request roles can't read ub.users, so this looks the address up. SECURITY DEFINER; the job
+-- still runs as the caller (ub.enqueue_job sees the request's role).
+CREATE OR REPLACE FUNCTION ub.send_email_to_user(user_id uuid, subject text, body text, html text DEFAULT NULL)
 RETURNS bigint
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -46,13 +46,13 @@ AS $$
 DECLARE
     address text;
 BEGIN
-    SELECT u.email INTO address FROM ub_auth.users u WHERE u.id = send_to_user.user_id;
+    SELECT u.email INTO address FROM ub.users u WHERE u.id = send_email_to_user.user_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No such user: %', user_id USING ERRCODE = '22023';
     END IF;
-    RETURN ub_email.send(address, subject, body, html);
+    RETURN ub.send_email(address, subject, body, html);
 END
 $$;
 
-COMMENT ON FUNCTION ub_email.send_to_user(uuid, text, text, text) IS
-    'Sends an email to a user, by id (see ub_email.send).';
+COMMENT ON FUNCTION ub.send_email_to_user(uuid, text, text, text) IS
+    'Sends an email to a user, by id (see ub.send_email).';

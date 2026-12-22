@@ -64,9 +64,8 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
   assert.deepEqual(framework, {
     ...shared,
     FLYWAY_LOCATIONS: `filesystem:${fw}/callbacks,filesystem:${fw}/migrations,filesystem:${fw}/functions`,
-    FLYWAY_DEFAULT_SCHEMA: 'ub_flyway',
-    FLYWAY_SCHEMAS: 'ub_flyway',
-    FLYWAY_TABLE: 'schema_history',
+    FLYWAY_DEFAULT_SCHEMA: 'ub',
+    FLYWAY_SCHEMAS: 'ub',
   });
   assert.deepEqual(own, {
     ...shared,
@@ -74,8 +73,10 @@ test('migrate: the same two Flyway runs as the migrate services, at the database
       `filesystem:${fw}/callbacks`,
       ...['migrations', 'functions', 'seeds/shared', 'seeds/local'].map((f) => `filesystem:${db}/${f}`),
     ].join(','),
-    FLYWAY_DEFAULT_SCHEMA: 'protected',
-    FLYWAY_SCHEMAS: 'protected',
+    FLYWAY_DEFAULT_SCHEMA: 'public',
+    FLYWAY_SCHEMAS: 'public',
+    FLYWAY_BASELINE_ON_MIGRATE: 'true',
+    FLYWAY_BASELINE_VERSION: '0',
   });
 });
 
@@ -223,8 +224,8 @@ test('migrate.runner: docker, the migrate services; download, Flyway installed i
   await download.run();
   assert.deepEqual(download.done, [
     'install',
-    '/cache/flyway migrate ub_flyway jdbc:postgresql://localhost:10302/shop?sslmode=disable',
-    '/cache/flyway migrate protected jdbc:postgresql://localhost:10302/shop?sslmode=disable',
+    '/cache/flyway migrate ub jdbc:postgresql://localhost:10302/shop?sslmode=disable',
+    '/cache/flyway migrate public jdbc:postgresql://localhost:10302/shop?sslmode=disable',
   ]);
 });
 
@@ -243,8 +244,8 @@ test('migrate.runner: written, docker or download; docker, another environment: 
     const url = 'jdbc:postgresql://db.example.com:10302/shop?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory';
     const db = slash(join('/p', 'shop', 'unobase', 'db'));
     assert.deepEqual(docker.done, [
-      `image migrate ub_flyway ${url} filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions /fw/sql ${db}`,
-      `image migrate protected ${url} filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions /fw/sql ${db}`,
+      `image migrate ub ${url} filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions /fw/sql ${db}`,
+      `image migrate public ${url} filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions /fw/sql ${db}`,
     ]);
   } finally {
     if (before === undefined) delete process.env['UB_ENV'];
@@ -474,8 +475,8 @@ types:
   endpoints: ShopEndpoints
   spec: ../backend/openapi.yaml
   names:
-    protected.product: Product
-    protected.product_types: ProductKindRow
+    public.product: Product
+    public.product_types: ProductKindRow
 `),
     'unobase.yaml',
   );
@@ -506,7 +507,7 @@ types:
   // types.names: each name chosen.
   assert.deepEqual(
     fromSettings.args.filter((_, i) => fromSettings.args[i - 1] === '--rename'),
-    ['protected.product=Product', 'protected.product_types=ProductKindRow'],
+    ['public.product=Product', 'public.product_types=ProductKindRow'],
   );
   // Its settings, as a backend's: a config.yaml the command writes (the local ones), never variables.
   assert.equal(flag(fromSettings, '--config'), join(unobase, 'data', 'types', 'config.yaml'));
@@ -533,14 +534,14 @@ test('types in unobase.yaml: out a file or a list of files; api-types and db-typ
   assert.throws(check('project: shop\ntypes:\n  out: { a: b }\n  name: X\n'), /types\.out must be a file or a list of files/);
   assert.throws(check('project: shop\ntypes:\n  other: x\n'), /types: unknown key "other" \(out, name, endpoints, spec, names\)/);
   // names: a SQL name with its schema, and a TypeScript name.
-  assert.deepEqual(check('project: shop\ntypes:\n  names:\n    protected.ticket: Ticket\n')().types, { names: { 'protected.ticket': 'Ticket' } });
-  assert.throws(check('project: shop\ntypes:\n  names: Ticket\n'), /types\.names must be a map: a SQL name with its schema, then its TypeScript name, e\.g\. protected\.ticket: Ticket/);
-  assert.throws(check('project: shop\ntypes:\n  names:\n    ticket: Ticket\n'), /types\.names: "ticket" needs its schema, e\.g\. protected\.ticket/);
+  assert.deepEqual(check('project: shop\ntypes:\n  names:\n    public.ticket: Ticket\n')().types, { names: { 'public.ticket': 'Ticket' } });
+  assert.throws(check('project: shop\ntypes:\n  names: Ticket\n'), /types\.names must be a map: a SQL name with its schema, then its TypeScript name, e\.g\. public\.ticket: Ticket/);
+  assert.throws(check('project: shop\ntypes:\n  names:\n    ticket: Ticket\n'), /types\.names: "ticket" needs its schema, e\.g\. public\.ticket/);
   assert.throws(check('project: shop\ntypes:\n  names:\n    protected:\n      ticket: Ticket\n'), /types\.names: "protected" needs its schema/);
   for (const name of ['ticket', 'My Ticket', '1Ticket', 'string']) {
     assert.throws(
-      check('project: shop\ntypes:\n  names:\n    protected.ticket: ' + name + '\n'),
-      /types\.names: protected\.ticket: ".*" is no TypeScript name: a capital letter, then letters and digits, e\.g\. Ticket/,
+      check('project: shop\ntypes:\n  names:\n    public.ticket: ' + name + '\n'),
+      /types\.names: public\.ticket: ".*" is no TypeScript name: a capital letter, then letters and digits, e\.g\. Ticket/,
     );
   }
   assert.throws(check('project: shop\napi-types:\n  out: a.ts\n'), /api-types is now types: \{ out, name, endpoints, spec \} \(docs\/database\/types\.md\)/);
@@ -562,15 +563,23 @@ test('a deleted repeatable file is ignored everywhere Flyway runs (Compose, the 
   assert.match(testing, /FLYWAY_IGNORE_MIGRATION_PATTERNS: '\*:future,repeatable:missing'/);
 });
 
+test("each run's schema is the same everywhere Flyway runs (Compose, the tests), like the CLI", () => {
+  const compose = readFileSync(resolve(import.meta.dirname, '../compose/compose.yaml'), 'utf8');
+  assert.deepEqual([...compose.matchAll(/^ +FLYWAY_(?:DEFAULT_SCHEMA|SCHEMAS|TABLE|BASELINE\w+): (.+)$/gm)].map((m) => m[1]), ['ub', 'ub', 'public', 'public', '"true"', '"0"']);
+  const testing = readFileSync(resolve(import.meta.dirname, '../../testing/src/database.ts'), 'utf8');
+  assert.match(testing, /step === 'framework' \? 'ub' : 'public'/);
+  assert.match(testing, /FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0'/);
+});
+
 test('migrate, then a warning for each function no SQL file creates anymore (its file deleted, never dropped)', async () => {
   for (const runner of ['download', 'docker']) {
-    const m = migrating(runner, {}, ['protected.old_helper', 'public.hello']);
+    const m = migrating(runner, {}, ['public.old_helper', 'fn.hello']);
     await m.run();
     const drop = 'drop it in a migration (docs/database/database-structure.md#removing-a-function)';
     assert.deepEqual(m.done.slice(-3), [
       'orphans local localhost:10302/shop',
-      `warn protected.old_helper: no SQL file creates this function anymore, still in the database: ${drop}`,
-      `warn public.hello: no SQL file creates this function anymore, still exposed at /rpc: ${drop}`,
+      `warn public.old_helper: no SQL file creates this function anymore, still in the database: ${drop}`,
+      `warn fn.hello: no SQL file creates this function anymore, still exposed at /rpc: ${drop}`,
     ], runner);
   }
 });

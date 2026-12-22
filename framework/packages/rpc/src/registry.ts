@@ -24,7 +24,7 @@ const QUERY = `
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
   JOIN pg_type t ON t.oid = p.prorettype
-  WHERE n.nspname = 'public'
+  WHERE n.nspname = 'fn'
     AND p.prokind = 'f'
     AND NOT EXISTS (SELECT 1 FROM pg_depend d
                     WHERE d.classid = CAST('pg_proc' AS regclass) AND d.objid = p.oid AND d.deptype = 'e')
@@ -48,7 +48,7 @@ interface CatalogRow {
 }
 
 /**
- * The functions exposed at `POST /rpc/<name>`: every function in the `public` schema, except
+ * The functions exposed at `POST /rpc/<name>`: every function in the `fn` schema, except
  * functions that belong to an extension.
  *
  * Not exposed (with a warning): overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, and functions returning
@@ -102,8 +102,8 @@ export class FunctionRegistry {
     // applied, the framework's or the project's. Ranks only grow, so their sum changes with any new row.
     const [{ version }] = (await this.#db.sql`
       SELECT CAST(
-        (SELECT coalesce(max(installed_rank), 0) FROM ub_flyway.schema_history)
-        + (SELECT coalesce(max(installed_rank), 0) FROM protected.flyway_schema_history) AS integer) AS version`) as unknown as [
+        (SELECT coalesce(max(installed_rank), 0) FROM ub.flyway_schema_history)
+        + (SELECT coalesce(max(installed_rank), 0) FROM public.flyway_schema_history) AS integer) AS version`) as unknown as [
       { version: number },
     ];
     if (force || !this.#functions || version !== this.#version) {
@@ -129,7 +129,7 @@ export class FunctionRegistry {
       if (problem) {
         if (!skipped.has(row.name)) {
           skipped.add(row.name);
-          console.warn(`Unobase: public.${row.name} is not exposed (${problem})`);
+          console.warn(`Unobase: fn.${row.name} is not exposed (${problem})`);
         }
         continue;
       }
@@ -180,7 +180,7 @@ function toFunction(row: CatalogRow): { fn?: RpcFunction; problem?: string } {
   if (size.maxBodySizeKb !== undefined && noBody) {
     problems.push('@max-body-size-kb limits nothing: the function only answers GET, which has no body');
   }
-  for (const problem of problems) console.warn(`Unobase: public.${row.name}: ${problem}`);
+  for (const problem of problems) console.warn(`Unobase: fn.${row.name}: ${problem}`);
   if (methods.length === 0) return { problem: 'none of its @method methods can be answered' };
   return {
     fn: {

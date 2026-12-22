@@ -1,22 +1,22 @@
 -- The wishlist.
 
 -- Exposed at POST /rpc/add_wish
-CREATE OR REPLACE FUNCTION public.add_wish(wish text)
-RETURNS protected.wishes
+CREATE OR REPLACE FUNCTION fn.add_wish(wish text)
+RETURNS public.wishes
 LANGUAGE sql
 AS $$
-    INSERT INTO protected.wishes (user_id, wish) VALUES (ub_auth.user_id(), add_wish.wish) RETURNING *
+    INSERT INTO public.wishes (user_id, wish) VALUES (ub.user_id(), add_wish.wish) RETURNING *
 $$;
 
-COMMENT ON FUNCTION public.add_wish(text) IS 'Adds a wish to my list.';
+COMMENT ON FUNCTION fn.add_wish(text) IS 'Adds a wish to my list.';
 
 -- Exposed at POST /rpc/my_wishes
-CREATE OR REPLACE FUNCTION public.my_wishes()
-RETURNS SETOF protected.wishes
+CREATE OR REPLACE FUNCTION fn.my_wishes()
+RETURNS SETOF public.wishes
 LANGUAGE sql
 STABLE
 AS $$
-    SELECT * FROM protected.wishes w WHERE w.user_id = ub_auth.user_id() ORDER BY w.created_at
+    SELECT * FROM public.wishes w WHERE w.user_id = ub.user_id() ORDER BY w.created_at
 $$;
 
-COMMENT ON FUNCTION public.my_wishes() IS 'My wishes, oldest first.';
+COMMENT ON FUNCTION fn.my_wishes() IS 'My wishes, oldest first.';

@@ -39,7 +39,7 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   app.get('/custom/boom', async () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.get('/custom/taken', async (request) => request.unobase.db.transaction((sql) => sql`SELECT public.taken()`));
+  app.get('/custom/taken', async (request) => request.unobase.db.transaction((sql) => sql`SELECT fn.taken()`));
   app.get('/custom/admin', { preHandler: roleGuard('admin') }, async () => 'admin');
   app.get('/custom/crash', async () => {
     throw new Error('secret detail');

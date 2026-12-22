@@ -61,7 +61,7 @@ WITH RECURSIVE
            obj_description(p.oid, 'pg_proc')               AS raw_comment
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public'
+    WHERE n.nspname = 'fn'
       AND p.prokind = 'f'
       AND p.proname IN (SELECT jsonb_object_keys(CAST(CAST($1 AS text) AS jsonb)))
   ),
@@ -71,15 +71,15 @@ WITH RECURSIVE
     SELECT ret FROM fn
     UNION
     -- $2, unobase types (docs/database/types.md): every table, view, composite type and enum of the project's schemas
-    -- too, used by a function or not; not the framework's (ub_), PostgreSQL's, an extension's, nor Flyway's history.
+    -- too, used by a function or not; not the framework's (ub), PostgreSQL's, an extension's, nor Flyway's history.
     SELECT t.oid
     FROM pg_type t
     JOIN pg_namespace n ON n.oid = t.typnamespace
     LEFT JOIN pg_class c ON c.oid = t.typrelid
     WHERE CAST($2 AS boolean)
-      AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'ub\_%'
+      AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema' AND n.nspname <> 'ub'
       AND (t.typtype = 'e' OR (t.typtype = 'c' AND c.relkind IN ('r', 'p', 'v', 'm', 'c') AND NOT c.relispartition))
-      AND NOT (n.nspname = 'protected' AND t.typname = 'flyway_schema_history')
+      AND NOT (n.nspname = 'public' AND t.typname = 'flyway_schema_history')
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid IN (t.oid, c.oid) AND d.deptype = 'e')
     UNION
     SELECT unnest(arg_types) FROM fn

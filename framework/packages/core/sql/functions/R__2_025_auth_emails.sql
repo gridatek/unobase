@@ -1,25 +1,25 @@
 -- Authentication in SQL (docs/auth/authentication.md): whether the current user confirmed their address, and the
--- emails the backend sends. A project can supply templates on the email worker or render in protected.auth_email.
+-- emails the backend sends. A project can supply templates on the email worker or render in ub.auth_email.
 -- Runs after R__2_019_email.sql.
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
--- and functions, e.g. "only verified users may publish". SECURITY DEFINER: request roles can't read ub_auth.users.
-CREATE OR REPLACE FUNCTION ub_auth.email_verified()
+-- and functions, e.g. "only verified users may publish". SECURITY DEFINER: request roles can't read ub.users.
+CREATE OR REPLACE FUNCTION ub.email_verified()
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
-    SELECT coalesce((SELECT u.email_verified FROM ub_auth.users u WHERE u.id = ub_auth.user_id()), false)
+    SELECT coalesce((SELECT u.email_verified FROM ub.users u WHERE u.id = ub.user_id()), false)
 $$;
 
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
--- protected.auth_email(kind text, link text, code text) (code: the email login's code, else null), or
--- protected.auth_email(kind text, link text) when the project's texts need no code. It returns (subject text, body text, html text); html may be null.
-CREATE OR REPLACE FUNCTION ub_auth.send_auth_email(
+-- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null), or
+-- ub.auth_email(kind text, link text) when the project's texts need no code. It returns (subject text, body text, html text); html may be null.
+CREATE OR REPLACE FUNCTION ub.send_auth_email(
     kind text, recipient text, link text, subject text, body text, code text, details jsonb)
 RETURNS bigint
 LANGUAGE plpgsql
@@ -29,36 +29,36 @@ DECLARE
     custom_body text;
     custom_html text;
 BEGIN
-    IF to_regprocedure('protected.auth_email(text,text,text)') IS NOT NULL THEN
-        EXECUTE 'SELECT subject, body, html FROM protected.auth_email($1, $2, $3)'
+    IF to_regprocedure('ub.auth_email(text,text,text)') IS NOT NULL THEN
+        EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2, $3)'
             INTO custom_subject, custom_body, custom_html USING kind, link, code;
-    ELSIF to_regprocedure('protected.auth_email(text,text)') IS NOT NULL THEN
-        EXECUTE 'SELECT subject, body, html FROM protected.auth_email($1, $2)'
+    ELSIF to_regprocedure('ub.auth_email(text,text)') IS NOT NULL THEN
+        EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2)'
             INTO custom_subject, custom_body, custom_html USING kind, link;
     END IF;
     IF custom_subject IS NOT NULL THEN
-        RETURN ub_email.send(recipient, custom_subject, custom_body, custom_html);
+        RETURN ub.send_email(recipient, custom_subject, custom_body, custom_html);
     END IF;
-    RETURN ub_email.enqueue(recipient, subject, body, NULL,
+    RETURN ub.enqueue_email(recipient, subject, body, NULL,
         jsonb_build_object('kind', kind, 'link', link, 'code', code) || details);
 END
 $$;
 
-CREATE OR REPLACE FUNCTION ub_auth.send_auth_email(
+CREATE OR REPLACE FUNCTION ub.send_auth_email(
     kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(kind, recipient, link, subject, body, code, '{}'::jsonb)
+    SELECT ub.send_auth_email(kind, recipient, link, subject, body, code, '{}'::jsonb)
 $$;
 
 -- Sent by the backend after signup, and on POST /auth/resend-verification: the link opens the frontend's
 -- /verify-email page (frontend.url). Valid 24 hours.
-CREATE OR REPLACE FUNCTION ub_auth.send_verification_email(user_id uuid, recipient text, link text)
+CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'verification',
         recipient,
         link,
@@ -69,11 +69,11 @@ $$;
 
 -- Sent by the backend on POST /auth/forgot-password: the link opens the frontend's /reset-password page
 -- (frontend.url). Valid 1 hour.
-CREATE OR REPLACE FUNCTION ub_auth.send_password_reset_email(user_id uuid, recipient text, link text)
+CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'password_reset',
         recipient,
         link,
@@ -85,11 +85,11 @@ $$;
 
 -- Sent by the backend on POST /auth/email-login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
 -- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once.
-CREATE OR REPLACE FUNCTION ub_auth.send_email_login_email(recipient text, link text, code text)
+CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'email_login',
         recipient,
         link,
@@ -102,11 +102,11 @@ $$;
 
 -- Sent by the backend when a passkey is added to an account (docs/auth/passwordless.md): someone with a session can't add
 -- one silently. link: the frontend (frontend.url), where the passkeys are listed and removed.
-CREATE OR REPLACE FUNCTION ub_auth.send_passkey_added_email(recipient text, link text, passkey_name text)
+CREATE OR REPLACE FUNCTION ub.send_passkey_added_email(recipient text, link text, passkey_name text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'passkey_added',
         recipient,
         link,
@@ -117,11 +117,11 @@ AS $$
 $$;
 
 -- Sent by the backend when the user turns two-factor authentication on (docs/auth/two-factor.md).
-CREATE OR REPLACE FUNCTION ub_auth.send_two_factor_enabled_email(recipient text, link text)
+CREATE OR REPLACE FUNCTION ub.send_two_factor_enabled_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'two_factor_enabled',
         recipient,
         link,
@@ -131,12 +131,12 @@ AS $$
                'your account:\n\n%s', link))
 $$;
 
--- Sent when two-factor authentication is turned off: by the user, or by an administrator (ub_auth.disable_two_factor).
-CREATE OR REPLACE FUNCTION ub_auth.send_two_factor_disabled_email(recipient text, link text)
+-- Sent when two-factor authentication is turned off: by the user, or by an administrator (ub.disable_two_factor).
+CREATE OR REPLACE FUNCTION ub.send_two_factor_disabled_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'two_factor_disabled',
         recipient,
         link,
@@ -146,11 +146,11 @@ AS $$
 $$;
 
 -- Sent when a recovery code is used to log in or to turn two-factor off: how many are left.
-CREATE OR REPLACE FUNCTION ub_auth.send_recovery_code_used_email(recipient text, link text, codes_left integer)
+CREATE OR REPLACE FUNCTION ub.send_recovery_code_used_email(recipient text, link text, codes_left integer)
 RETURNS bigint
 LANGUAGE sql
 AS $$
-    SELECT ub_auth.send_auth_email(
+    SELECT ub.send_auth_email(
         'recovery_code_used',
         recipient,
         link,
@@ -162,21 +162,21 @@ AS $$
 $$;
 
 -- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From
--- SQL only, like ub_auth.grant_role; the user is told by email. link: the frontend, for the email.
---   SELECT ub_auth.disable_two_factor(id, 'https://app.example.com') FROM ub_auth.users WHERE email = 'me@example.com';
-CREATE OR REPLACE FUNCTION ub_auth.disable_two_factor(user_id uuid, link text)
+-- SQL only, like ub.grant_role; the user is told by email. link: the frontend, for the email.
+--   SELECT ub.disable_two_factor(id, 'https://app.example.com') FROM ub.users WHERE email = 'me@example.com';
+CREATE OR REPLACE FUNCTION ub.disable_two_factor(user_id uuid, link text)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 DECLARE
     address text;
 BEGIN
-    DELETE FROM ub_auth.two_factors t WHERE t.user_id = disable_two_factor.user_id;
-    UPDATE ub_auth.users u SET two_factor_enabled = false, updated_at = now()
+    DELETE FROM ub.two_factors t WHERE t.user_id = disable_two_factor.user_id;
+    UPDATE ub.users u SET two_factor_enabled = false, updated_at = now()
     WHERE u.id = disable_two_factor.user_id AND u.two_factor_enabled
     RETURNING u.email INTO address;
     IF address IS NOT NULL THEN
-        PERFORM ub_auth.send_two_factor_disabled_email(address, link);
+        PERFORM ub.send_two_factor_disabled_email(address, link);
     END IF;
 END
 $$;

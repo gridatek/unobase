@@ -44,17 +44,17 @@ The endpoints the apps call from their own origin (discovery, token, userinfo, r
 | ID token | For the app's frontend (logging out with it) |
 | Refresh token | With the `offline_access` scope, stored hashed. **Gone with the login app's session**: logging out there, by any way, logs the user out of every app at its next refresh |
 
-- The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub_auth.jwks`, the private key encrypted with `auth.secret`.
+- The signing key is made when the login server first starts (under a lock: one key even with several instances; Better Auth alone would make one per request racing at the first token), in `ub.jwks`, the private key encrypted with `auth.secret`.
 - An access token is made for an API only when the app asks with `resource` (RFC 8707); without it, Better Auth gives an opaque token the apps can't check. The client sends it when the audience is an absolute URI, as `register_client` requires ([client.md](../get-started/client.md)).
 - **Roles are per app** ([below](#roles-per-app)). `auth.external.roles-claim: roles` in the apps.
 - **Two-factor:** the login app's own (a login waits for its second step). With `auth.two-factor.required-roles`, a user with such a role reaches `authorize` only after it.
 
 ## Registering an app
 
-From SQL, like roles: request roles have no rights on `ub_auth`. Locally and in staging, a seed (the example's `unobase/db/seeds/local/R__4_020_apps.sql`); in production, where seeds never run, once with psql, or from a migration when the same rows are fine in every environment.
+From SQL, like roles: request roles have no rights on `ub`'s tables. Locally and in staging, a seed (the example's `unobase/db/seeds/local/R__4_020_apps.sql`); in production, where seeds never run, once with psql, or from a migration when the same rows are fine in every environment.
 
 ```sql
-SELECT ub_auth.register_client(
+SELECT ub.register_client(
     'shop',                                  -- client id: auth.external.client-id in the shop app
     'Shop',
     ARRAY['https://shop.example.com/'],      -- where the client finishes logins (its redirectUri, default the root)
@@ -65,7 +65,7 @@ SELECT ub_auth.register_client(
     app => NULL,                             -- whose roles its tokens carry: its own (the default), or an app's
     access_token_seconds => NULL             -- its API's tokens: 10 to 300 seconds (null: unchanged; back to the default: 300)
 );
-SELECT ub_auth.disable_client('shop');      -- no more logins; its refresh tokens stop working
+SELECT ub.disable_client('shop');      -- no more logins; its refresh tokens stop working
 ```
 
 - A public client (no secret: a frontend can't keep one), PKCE S256 required.
@@ -81,15 +81,15 @@ SELECT ub_auth.disable_client('shop');      -- no more logins; its refresh token
 A role is given in one app: the app's tokens carry the user's roles in it, and only those.
 
 ```sql
-SELECT ub_auth.grant_role(id, 'admin', 'shop') FROM ub_auth.users WHERE email = 'me@example.com';   -- admin in the shop
-SELECT ub_auth.revoke_role(id, 'admin', 'shop') FROM ub_auth.users WHERE email = 'me@example.com';
-SELECT ub_auth.grant_role(id, 'support') FROM ub_auth.users WHERE email = 'me@example.com';         -- in the login app itself
+SELECT ub.grant_role(id, 'admin', 'shop') FROM ub.users WHERE email = 'me@example.com';   -- admin in the shop
+SELECT ub.revoke_role(id, 'admin', 'shop') FROM ub.users WHERE email = 'me@example.com';
+SELECT ub.grant_role(id, 'support') FROM ub.users WHERE email = 'me@example.com';         -- in the login app itself
 ```
 
 - The third argument is the app's client id; an unknown one is refused. Without it, the role is the login app's own ([authentication.md](authentication.md#roles)) and **never reaches the apps**: an admin of the login app is not an admin everywhere.
 - The roles are read when a token is made: a change reaches the app at its next token (5 minutes at most).
-- Removing an app (`DELETE FROM ub_auth.oauth_clients`) removes its roles.
-- In `ub_auth.user_roles`, the column `app` (null: the login app's own role).
+- Removing an app (`DELETE FROM ub.oauth_clients`) removes its roles.
+- In `ub.user_roles`, the column `app` (null: the login app's own role).
 
 ## Apps of other companies: the consent page
 
@@ -104,7 +104,7 @@ An app registered with `trusted => false` (a partner's site with "Log in with Yo
    await client.auth.consent(false);                       // refused: back to the app with error=access_denied
    ```
 
-3. Allowed: remembered (`ub_auth.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', … }`.
+3. Allowed: remembered (`ub.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', … }`.
 
 The user's list of these apps, and taking access back: `client.auth.consents()` (`GET /auth/consents`) and `client.auth.withdrawConsent(clientId)` (`DELETE /auth/consents/{clientId}`). Withdrawn, the app asks again at the next login, and its refresh tokens stop working. An app with a back-channel logout URI is told at once: a logout token naming the user, whose tokens it refuses from then on ([logging out](#logging-out)). Any other app keeps its access token until it expires: 5 minutes, or its API's `access_token_seconds`. The company's own apps (trusted) aren't on the list: the user never chose them.
 
@@ -121,7 +121,7 @@ Limits:
 
 - The login app tells only the apps that have a **refresh token** in that session: Better Auth finds them by their stored tokens, and access tokens (JWTs) aren't stored. Ask for `offline_access` (`auth.external.scope`), as recommended.
 - The logout waits for the apps' answers, up to 5 seconds for one that doesn't answer. An app that missed it keeps the user until the token expires.
-- Sessions ended by SQL (`DELETE FROM ub_auth.sessions`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
+- Sessions ended by SQL (`DELETE FROM ub.sessions`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
 
 ## Settings
 
@@ -144,7 +144,7 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit (`too_many_requests` on the backend's own routes). The backend counts its own routes; Better Auth the requests it answers (the login server's endpoints, and login providers), in the same table (`ub_auth.rate_limits`, the backend's keys starting with `unobase:`, each side clearing only its own), so every instance shares the counts. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
+Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit (`too_many_requests` on the backend's own routes). The backend counts its own routes; Better Auth the requests it answers (the login server's endpoints, and login providers), in the same table (`ub.rate_limits`, the backend's keys starting with `unobase:`, each side clearing only its own), so every instance shares the counts. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|
@@ -193,7 +193,7 @@ if (client.auth.continueLogin()) return;       // the browser goes back to the a
 
 ## Development and tests
 
-- **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`unobase/db/functions/R__2_020_admin.sql`, over `ub_auth.grant_role`). `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts at its local address, and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts and the shop, and an agent of the helpdesk. What building them showed: [limits.md](../contributing/limits.md).
+- **Example apps:** `projects/accounts` is a login server, with its login and consent pages, the user's allowed apps, and an admin page for the users' roles in each app (`unobase/db/functions/R__2_020_admin.sql`, over `ub.grant_role`). `projects/shop` and `projects/helpdesk` log in there, and `projects/partner`, an app of another company (not trusted: the consent page). Each runs as its own project, its own Compose stack and database, on its own ports (`102xx` to `105xx`); the apps' backends reach accounts at its local address, and accounts reaches their back-channel logout the same way (the partner has none). accounts' local seeds register the apps and make `admin@accounts.localhost` (password `correct-horse-battery`) an admin of accounts and the shop, and an agent of the helpdesk. What building them showed: [limits.md](../contributing/limits.md).
 - **Integration tests** (`framework/packages/auth/test/login-server.it.ts`): discovery and keys; the login page; the code, the tokens and their claims; an app in external mode on its own database accepting them, with its roles and not the login app's; roles per app granted and revoked; back-channel logout cutting the app's API and its event stream at once, and refusing anything but a logout token; an app of another company through the consent page, allowed, listed, withdrawn, and refused; a refresh; another redirect URI, a wrong PKCE verifier, an API the app isn't registered for; logging out ending the refresh tokens; `disable_client`; nothing without the setting. `better-auth-schema.it.ts` checks the tables.
 - **Limits per address** (`framework/packages/auth/test/rate-limit.it.ts`): each endpoint's limit as a setting, the backend's own logins (whatever the email, the right password too) and signups; counted per the connection's address whatever the browser sends, or behind a proxy per the header it names.
 - **E2E** (CI job "company apps", `projects/company-e2e`): signing up on accounts for the shop, ordering and the email; the shop's admin adding a product with a picture; an order's status reaching the buyer's page at once; accounts' admin making a user an admin of the shop; logging out on accounts logging out of the shop and the helpdesk at once; a helpdesk ticket talked live; the partner's consent page refused, allowed, remembered and withdrawn.

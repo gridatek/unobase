@@ -148,7 +148,7 @@ export interface UnobaseConfig {
     external: ExternalAuthSettings | null;
     /**
      * `auth.login-server`: this app is the company's login server too (docs/auth/login-server.md): it signs tokens for
-     * the apps registered with `ub_auth.register_client`. Default mode only.
+     * the apps registered with `ub.register_client`. Default mode only.
      */
     loginServer: boolean;
     /**

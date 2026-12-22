@@ -23,9 +23,9 @@ before(async () => {
   database = await startDatabase();
   db = dbFor(database.app);
   await database.owner`
-    CREATE FUNCTION protected.job_test_fails(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
+    CREATE FUNCTION ub.job_test_fails(payload jsonb) RETURNS void LANGUAGE plpgsql AS $$
     BEGIN
-        UPDATE protected.projects SET name = 'changed' WHERE id = CAST(payload ->> 'id' AS uuid);
+        UPDATE public.projects SET name = 'changed' WHERE id = CAST(payload ->> 'id' AS uuid);
         RAISE EXCEPTION 'test_fails always fails';
     END
     $$`;
@@ -36,8 +36,8 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await database.owner`DELETE FROM ub_jobs.jobs`;
-  await database.owner`DELETE FROM ub_jobs.schedules`;
+  await database.owner`DELETE FROM ub.jobs`;
+  await database.owner`DELETE FROM ub.schedules`;
 });
 
 afterEach(async () => {
@@ -62,16 +62,16 @@ async function waitFor<T>(what: string, check: () => Promise<T | undefined | fal
 
 async function newUser(): Promise<string> {
   const id = randomUUID();
-  await database.owner`INSERT INTO ub_auth.users (id, email) VALUES (${id}, ${`${id}@example.com`})`;
+  await database.owner`INSERT INTO ub.users (id, email) VALUES (${id}, ${`${id}@example.com`})`;
   return id;
 }
 
 const createProject = (user: string, name: string) =>
-  db.asUser(user, async (sql) => (await sql<{ id: string }[]>`SELECT * FROM public.create_project(${name})`)[0]!);
+  db.asUser(user, async (sql) => (await sql<{ id: string }[]>`SELECT * FROM fn.create_project(${name})`)[0]!);
 
 const enqueue = (kind: string, payload: object = {}, user: string | null | 'system' = 'system') => {
   const run = async (sql: Parameters<Parameters<Db['asSystem']>[0]>[0]) =>
-    (await sql<{ id: string }[]>`SELECT ub_jobs.enqueue(${kind}, ${sql.json(payload as never)}) AS id`)[0]!.id;
+    (await sql<{ id: string }[]>`SELECT ub.enqueue_job(${kind}, ${sql.json(payload as never)}) AS id`)[0]!.id;
   return user === 'system' ? db.asSystem(run) : db.asUser(user, run);
 };
 
@@ -79,7 +79,7 @@ const job = async (id: string) =>
   (
     await database.owner<
       { status: string; attempts: number; last_error: string | null }[]
-    >`SELECT status, attempts, last_error FROM ub_jobs.jobs WHERE id = ${id}`
+    >`SELECT status, attempts, last_error FROM ub.jobs WHERE id = ${id}`
   )[0]!;
 
 test("the demo's SQL handler fills a new project's summary, as its owner", async () => {
@@ -94,13 +94,13 @@ test("the demo's SQL handler fills a new project's summary, as its owner", async
   const summary = await waitFor('the summary', async () => {
     const [row] = await database.owner<
       { summary: string | null }[]
-    >`SELECT summary FROM protected.projects WHERE id = ${project.id}`;
+    >`SELECT summary FROM public.projects WHERE id = ${project.id}`;
     return row?.summary ?? undefined;
   });
   assert.match(summary, /^"Background", created on \d{4}-\d\d-\d\d at \d\d:\d\d UTC by you\.$/);
   await waitFor('the code handler', async () => seen.length === 1);
   assert.deepEqual(
-    (await database.owner<{ kind: string; status: string }[]>`SELECT kind, status FROM ub_jobs.jobs ORDER BY id`).map(
+    (await database.owner<{ kind: string; status: string }[]>`SELECT kind, status FROM ub.jobs ORDER BY id`).map(
       (r) => [r.kind, r.status],
     ),
     [
@@ -117,12 +117,12 @@ test('a code handler gets the job, and job.db runs as its user (RLS)', async () 
   const bob = await newUser();
   const aliceProject = await createProject(alice, 'Alice');
   await createProject(bob, 'Bob');
-  await database.owner`DELETE FROM ub_jobs.jobs`; // the demo's own jobs
+  await database.owner`DELETE FROM ub.jobs`; // the demo's own jobs
 
   const got: { job: Job; visible: string[]; userId: string }[] = [];
   const w = worker().handle('inspect', async (j) => {
     const rows = await j.db(
-      (sql) => sql<{ name: string; me: string }[]>`SELECT name, ub_auth.user_id() AS me FROM protected.projects`,
+      (sql) => sql<{ name: string; me: string }[]>`SELECT name, ub.user_id() AS me FROM public.projects`,
     );
     got.push({ job: j, visible: rows.map((r) => r.name), userId: rows[0]?.me ?? '' });
   });
@@ -151,7 +151,7 @@ test('a failed attempt is retried, with its error kept', async () => {
 
   await waitFor('the failure', async () => (await job(id)).status === 'pending' && calls === 1);
   assert.equal((await job(id)).last_error, 'first try fails');
-  await database.owner`UPDATE ub_jobs.jobs SET run_at = now() WHERE id = ${id}`; // skip the 5 s wait
+  await database.owner`UPDATE ub.jobs SET run_at = now() WHERE id = ${id}`; // skip the 5 s wait
   await waitFor('the retry', async () => (await job(id)).status === 'done');
   assert.equal(calls, 2);
   assert.equal((await job(id)).attempts, 2);
@@ -191,14 +191,14 @@ test("a failed job's error is never empty, whatever its handler throws", async (
 test("a failed SQL handler's changes are rolled back", async () => {
   const user = await newUser();
   const project = await createProject(user, 'Unchanged');
-  await database.owner`DELETE FROM ub_jobs.jobs`;
+  await database.owner`DELETE FROM ub.jobs`;
   const w = worker();
   await w.start();
   const id = await enqueue('test_fails', { id: project.id }, user);
 
   await waitFor('the failure', async () => (await job(id)).last_error !== null);
   assert.deepEqual(await job(id), { status: 'pending', attempts: 1, last_error: 'test_fails always fails' });
-  const [row] = await database.owner<{ name: string }[]>`SELECT name FROM protected.projects WHERE id = ${project.id}`;
+  const [row] = await database.owner<{ name: string }[]>`SELECT name FROM public.projects WHERE id = ${project.id}`;
   assert.equal(row!.name, 'Unchanged');
 });
 
@@ -249,7 +249,7 @@ test('two instances on one queue run each job once', async () => {
       .start();
   }
   await db.asSystem(
-    (sql) => sql`SELECT ub_jobs.enqueue('count', jsonb_build_object('n', n)) FROM generate_series(1, 40) n`,
+    (sql) => sql`SELECT ub.enqueue_job('count', jsonb_build_object('n', n)) FROM generate_series(1, 40) n`,
   );
 
   await waitFor('all jobs', async () => runs.size === 40);
@@ -265,8 +265,8 @@ test('a due schedule creates its job, run as system', async () => {
   const w = worker().handle('tick', (j) => {
     got.push(j);
   });
-  await database.owner`SELECT ub_jobs.schedule('test_tick', '* * * * *', 'tick', '{"from": "schedule"}')`;
-  await database.owner`UPDATE ub_jobs.schedules SET next_run_at = now() - interval '1 second'`;
+  await database.owner`SELECT ub.schedule_job('test_tick', '* * * * *', 'tick', '{"from": "schedule"}')`;
+  await database.owner`UPDATE ub.schedules SET next_run_at = now() - interval '1 second'`;
   await w.start();
 
   await waitFor('the scheduled job', async () => got.length === 1);

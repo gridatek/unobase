@@ -152,9 +152,9 @@ test('accounts made and emails asked: auth.rate-limit.signup a minute per addres
 test("our counts' cleanup deletes only our expired rows: Better Auth's own, in the same table, keep their window", async () => {
   // Better Auth's key is address|path too (createRateLimitKey): an hour old, a window of its own we mustn't cut short.
   const theirs = `203.0.113.77|/sign-in/email-${Date.now()}`;
-  await db.owner`INSERT INTO ub_auth.rate_limits (id, key, count, last_request) VALUES (gen_random_uuid(), ${theirs}, 3, ${Date.now() - 3_600_000})`;
+  await db.owner`INSERT INTO ub.rate_limits (id, key, count, last_request) VALUES (gen_random_uuid(), ${theirs}, 3, ${Date.now() - 3_600_000})`;
   // A count that starts (a new address) runs the cleanup.
   assert.equal((await post(proxied, '/auth/forgot-password', { email: 'cleanup@example.com' }, { 'X-Real-IP': '198.51.100.77' })).status, 204);
-  const [row] = await db.owner`SELECT count FROM ub_auth.rate_limits WHERE key = ${theirs}`;
+  const [row] = await db.owner`SELECT count FROM ub.rate_limits WHERE key = ${theirs}`;
   assert.equal(row?.count, 3, "Better Auth's row is still there");
 });

@@ -1,10 +1,10 @@
 import type { Db, TransactionSql } from '@unobase/core';
 
-/** The notification `ub_jobs.enqueue()` sends at commit to wake the workers (it carries no data). */
+/** The notification `ub.enqueue_job()` sends at commit to wake the workers (it carries no data). */
 export const JOBS_CHANNEL = 'unobase_jobs';
 const KIND = /^[a-z][a-z0-9_]{0,62}$/;
 
-/** Refuses a job kind `ub_jobs.enqueue()` would refuse: lowercase letters, digits and _, starting with a letter. */
+/** Refuses a job kind `ub.enqueue_job()` would refuse: lowercase letters, digits and _, starting with a letter. */
 export function checkKind(kind: string): void {
   if (!KIND.test(kind)) {
     throw new Error(`Invalid job kind: ${kind} (lowercase letters, digits and _, starting with a letter)`);
@@ -15,7 +15,7 @@ export function checkKind(kind: string): void {
 export interface Job {
   readonly id: number;
   readonly kind: string;
-  /** The JSON given to `ub_jobs.enqueue()`. */
+  /** The JSON given to `ub.enqueue_job()`. */
   readonly payload: unknown;
   /** Who the job runs as: the user who enqueued it, anon, or the application account. */
   readonly runAs: 'user' | 'anon' | 'system';
@@ -62,9 +62,9 @@ class LeaseLost extends Error {}
 /**
  * Runs background jobs on this backend instance, docs/features/jobs.md:
  *
- * - claims due jobs with `ub_jobs.claim()` (SKIP LOCKED: instances never take the same job), up to the concurrency;
- * - woken by `ub_jobs.enqueue()` at commit (LISTEN), and checks every second for later and retried jobs;
- * - runs a job with its code handler, or else its SQL handler `protected.job_<kind>(jsonb)` (the project's), as the job's identity;
+ * - claims due jobs with `ub.claim_jobs()` (SKIP LOCKED: instances never take the same job), up to the concurrency;
+ * - woken by `ub.enqueue_job()` at commit (LISTEN), and checks every second for later and retried jobs;
+ * - runs a job with its code handler, or else its SQL handler `ub.job_<kind>(jsonb)` (the project's), as the job's identity;
  *   a SQL handler's changes are kept in one transaction with marking the job done;
  * - creates the jobs of due schedules every 5 seconds, and deletes old finished jobs every hour.
  */
@@ -109,7 +109,7 @@ export class JobWorker {
     return this;
   }
 
-  /** False when the database has no `ub_jobs.jobs` table (no jobs migration). */
+  /** False when the database has no `ub.jobs` table (no jobs migration). */
   get enabled(): boolean {
     return this.#enabled;
   }
@@ -121,9 +121,9 @@ export class JobWorker {
 
   async start(): Promise<void> {
     this.#started = true;
-    const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub_jobs.jobs') IS NOT NULL AS ok`;
+    const [found] = await this.#db.sql<{ ok: boolean }[]>`SELECT to_regclass('ub.jobs') IS NOT NULL AS ok`;
     if (!found?.ok) {
-      console.warn('Unobase: jobs are off: no ub_jobs.jobs table (see docs/features/jobs.md)');
+      console.warn('Unobase: jobs are off: no ub.jobs table (see docs/features/jobs.md)');
       return;
     }
     this.#enabled = true;
@@ -190,14 +190,14 @@ export class JobWorker {
 
   /** Creates the jobs of due schedules. Returns how many. */
   async enqueueDue(): Promise<number> {
-    const [row] = await this.#db.asSystem((sql) => sql<{ n: number }[]>`SELECT ub_jobs.enqueue_due() AS n`);
+    const [row] = await this.#db.asSystem((sql) => sql<{ n: number }[]>`SELECT ub.enqueue_due_jobs() AS n`);
     return row!.n;
   }
 
   /** Deletes finished jobs older than the retention. Returns how many. */
   async cleanup(): Promise<number> {
     const [row] = await this.#db.asSystem(
-      (sql) => sql<{ n: number }[]>`SELECT ub_jobs.cleanup(${this.#retentionDays}) AS n`,
+      (sql) => sql<{ n: number }[]>`SELECT ub.cleanup_jobs(${this.#retentionDays}) AS n`,
     );
     return row!.n;
   }
@@ -213,7 +213,7 @@ export class JobWorker {
         (sql) =>
           sql<
             JobRow[]
-          >`SELECT * FROM ub_jobs.claim(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
+          >`SELECT * FROM ub.claim_jobs(${kinds}::text[], ${free}, ${this.#leaseSeconds}) ORDER BY run_at, id`,
       );
       for (const row of rows) {
         const run: Promise<void> = this.#run(row).finally(() => {
@@ -235,7 +235,7 @@ export class JobWorker {
       if (handler) {
         await handler(job);
         const [done] = await this.#db.asSystem(
-          (sql) => sql<{ ok: boolean }[]>`SELECT ub_jobs.finish(${job.id}, ${job.attempt}) AS ok`,
+          (sql) => sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${job.attempt}) AS ok`,
         );
         if (!done?.ok) {
           throw new LeaseLost();
@@ -252,7 +252,7 @@ export class JobWorker {
       }
       const message = errorText(e);
       const [failed] = await this.#db
-        .asSystem((sql) => sql<{ s: string | null }[]>`SELECT ub_jobs.fail(${job.id}, ${job.attempt}, ${message}) AS s`)
+        .asSystem((sql) => sql<{ s: string | null }[]>`SELECT ub.fail_job(${job.id}, ${job.attempt}, ${message}) AS s`)
         .catch((error: unknown) => {
           logError(error);
           return [];
@@ -269,9 +269,9 @@ export class JobWorker {
     await job.db(async (sql) => {
       // The kind matches KIND (checked by the table): a safe identifier.
       // The payload as is: postgres.js serializes jsonb parameters itself.
-      await sql.unsafe(`SELECT protected.job_${job.kind}($1::jsonb)`, [job.payload as never]);
+      await sql.unsafe(`SELECT ub.job_${job.kind}($1::jsonb)`, [job.payload as never]);
       await sql`RESET ROLE`;
-      const [done] = await sql<{ ok: boolean }[]>`SELECT ub_jobs.finish(${job.id}, ${job.attempt}) AS ok`;
+      const [done] = await sql<{ ok: boolean }[]>`SELECT ub.finish_job(${job.id}, ${job.attempt}) AS ok`;
       if (!done?.ok) {
         throw new LeaseLost(); // rolls the handler's changes back
       }

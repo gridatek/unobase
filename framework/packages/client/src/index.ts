@@ -374,7 +374,7 @@ export class UnobaseClient<
   }
 
   /**
-   * Calls an exposed SQL function (a function in the `public` schema): `POST /rpc/<name>`, or another of the methods it
+   * Calls an exposed SQL function (a function in the `fn` schema): `POST /rpc/<name>`, or another of the methods it
    * answers (`{ method: 'GET' }`, the function's `@method`).
    */
   rpc<K extends keyof F & string>(name: K, ...[args, options]: RpcArgs<F, K>): Promise<F[K]['returns']> {
@@ -1040,7 +1040,7 @@ export class StorageApi {
   }
 }
 
-/** A realtime event (docs/features/realtime.md), as published from SQL with `ub_realtime.publish()` or `ub_realtime.notify_user()`. */
+/** A realtime event (docs/features/realtime.md), as published from SQL with `ub.publish()` or `ub.notify_user()`. */
 export interface RealtimeEvent<P = unknown> {
   /** The channel as subscribed, e.g. `user` or `project:42`. */
   channel: string;

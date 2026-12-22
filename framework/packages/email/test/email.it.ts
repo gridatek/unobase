@@ -1,5 +1,5 @@
 /**
- * Email (docs/features/email.md): ub_email.send() and ub_email.send_to_user() in SQL enqueue send_email jobs, which the worker sends
+ * Email (docs/features/email.md): ub.send_email() and ub.send_email_to_user() in SQL enqueue send_email jobs, which the worker sends
  * over SMTP to a real Mailpit (the same image as Docker Compose). On PostgreSQL migrated by Flyway with the demo's
  * db/ folder. Needs Docker.
  */
@@ -98,14 +98,14 @@ const address = () => `user-${randomUUID()}@example.com`;
 
 async function newUser(): Promise<{ id: string; email: string }> {
   const user = { id: randomUUID(), email: address() };
-  await database.owner`INSERT INTO ub_auth.users (id, email) VALUES (${user.id}, ${user.email})`;
+  await database.owner`INSERT INTO ub.users (id, email) VALUES (${user.id}, ${user.email})`;
   return user;
 }
 
-test('ub_email.send: text and HTML, from email.from, sent after the transaction commits', async () => {
+test('ub.send_email: text and HTML, from email.from, sent after the transaction commits', async () => {
   await startWorker();
   const to = address();
-  await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Hello', 'Hi there', '<p>Hi <b>there</b></p>')`);
+  await db.asSystem((sql) => sql`SELECT ub.send_email(${to}, 'Hello', 'Hi there', '<p>Hi <b>there</b></p>')`);
 
   const [mail] = await inbox(to);
   assert.equal(mail!.Subject, 'Hello');
@@ -152,13 +152,13 @@ test('auth templates render in the worker, including SQL-only notifications and 
   const { user } = (await signup.json()) as { user: { id: string; email: string } };
   const link = 'https://example.com/account';
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
-    await sql`SELECT ub_auth.send_email_login_email(${user.email}, ${link}, '001234')`;
-    await sql`SELECT ub_auth.send_passkey_added_email(${user.email}, ${link}, 'My phone')`;
-    await sql`SELECT ub_auth.send_two_factor_enabled_email(${user.email}, ${link})`;
-    await sql`SELECT ub_auth.send_two_factor_disabled_email(${user.email}, ${link})`;
-    await sql`SELECT ub_auth.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
-    await sql`SELECT ub_email.send(${user.email}, 'Export', 'Ready')`;
+    await sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+    await sql`SELECT ub.send_email_login_email(${user.email}, ${link}, '001234')`;
+    await sql`SELECT ub.send_passkey_added_email(${user.email}, ${link}, 'My phone')`;
+    await sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${link})`;
+    await sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${link})`;
+    await sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${link}, 0)`;
+    await sql`SELECT ub.send_email(${user.email}, 'Export', 'Ready')`;
   });
   const messages = await inbox(user.email, 8);
   assert.deepEqual(Object.fromEntries(messages.map((m) => [m.Subject, m.Text.trim()])), {
@@ -177,13 +177,13 @@ test('auth templates render in the worker, including SQL-only notifications and 
   assert.equal((await post('verify-email', { token: match[1] })).status, 200);
 
   await database.owner`
-    CREATE FUNCTION protected.auth_email(kind text, link text) RETURNS TABLE(subject text, body text, html text)
+    CREATE FUNCTION ub.auth_email(kind text, link text) RETURNS TABLE(subject text, body text, html text)
     LANGUAGE sql AS $$ SELECT 'SQL verification', link, NULL::text WHERE kind = 'verification' $$`;
-  t.after(() => database.owner.unsafe('DROP FUNCTION protected.auth_email(text, text)'));
+  t.after(() => database.owner.unsafe('DROP FUNCTION ub.auth_email(text, text)'));
   const other = address();
   await db.asSystem(async (sql) => {
-    await sql`SELECT ub_auth.send_verification_email(${user.id}, ${other}, ${link})`;
-    await sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${other}, ${link})`;
+    await sql`SELECT ub.send_verification_email(${user.id}, ${other}, ${link})`;
+    await sql`SELECT ub.send_password_reset_email(${user.id}, ${other}, ${link})`;
   });
   assert.deepEqual((await inbox(other, 2)).map((m) => m.Subject).sort(), ['Reset', 'SQL verification']);
 });
@@ -192,30 +192,30 @@ test('nothing is sent when the transaction rolls back', async () => {
   const to = address();
   await assert.rejects(
     db.asSystem(async (sql) => {
-      await sql`SELECT ub_email.send(${to}, 'Never', 'Never sent')`;
+      await sql`SELECT ub.send_email(${to}, 'Never', 'Never sent')`;
       throw new Error('roll back');
     }),
     /roll back/,
   );
   const [{ count }] =
-    await database.owner`SELECT count(*)::int AS count FROM ub_jobs.jobs WHERE payload ->> 'to' = ${to}`;
+    await database.owner`SELECT count(*)::int AS count FROM ub.jobs WHERE payload ->> 'to' = ${to}`;
   assert.equal(count, 0);
 });
 
-test('ub_email.send_to_user: by user id, from a request (the job runs as the user)', async () => {
+test('ub.send_email_to_user: by user id, from a request (the job runs as the user)', async () => {
   await startWorker();
   const user = await newUser();
-  await db.asUser(user.id, (sql) => sql`SELECT ub_email.send_to_user(${user.id}, 'For you', 'Personal')`);
+  await db.asUser(user.id, (sql) => sql`SELECT ub.send_email_to_user(${user.id}, 'For you', 'Personal')`);
   const [mail] = await inbox(user.email);
   assert.equal(mail!.Subject, 'For you');
-  const [job] = await database.owner`SELECT run_as, user_id FROM ub_jobs.jobs WHERE payload ->> 'to' = ${user.email}`;
+  const [job] = await database.owner`SELECT run_as, user_id FROM ub.jobs WHERE payload ->> 'to' = ${user.email}`;
   assert.deepEqual({ ...job }, { run_as: 'user', user_id: user.id });
 });
 
 test('the demo emails a project to its owner when it is created', async () => {
   await startWorker();
   const user = await newUser();
-  await db.asUser(user.id, (sql) => sql`SELECT * FROM public.create_project('Mailed')`);
+  await db.asUser(user.id, (sql) => sql`SELECT * FROM fn.create_project('Mailed')`);
   const [mail] = await inbox(user.email);
   assert.equal(mail!.Subject, 'Your project "Mailed" is ready');
   assert.match(mail!.Text, /Your project "Mailed" was created\./);
@@ -223,14 +223,14 @@ test('the demo emails a project to its owner when it is created', async () => {
 
 test('invalid addresses, subjects and bodies are refused', async () => {
   const send = (to: string | null, subject: string | null, body: string | null) =>
-    db.asSystem((sql) => sql`SELECT ub_email.send(${to}, ${subject}, ${body})`);
+    db.asSystem((sql) => sql`SELECT ub.send_email(${to}, ${subject}, ${body})`);
   await assert.rejects(send('not an address', 'S', 'B'), /Invalid email address/);
   await assert.rejects(send(null, 'S', 'B'), /Invalid email address/);
   await assert.rejects(send('a@b.c', 'Two\nlines', 'B'), /subject must be one line/);
   await assert.rejects(send('a@b.c', ' ', 'B'), /subject must be one line/);
   await assert.rejects(send('a@b.c', 'S', null), /needs a text body/);
   await assert.rejects(
-    db.asSystem((sql) => sql`SELECT ub_email.send_to_user(${randomUUID()}, 'S', 'B')`),
+    db.asSystem((sql) => sql`SELECT ub.send_email_to_user(${randomUUID()}, 'S', 'B')`),
     /No such user/,
   );
 });
@@ -239,7 +239,7 @@ test('without an SMTP server, emails are written to the log', async () => {
   const lines: string[] = [];
   await startWorker({ from: FROM, smtp: { ...smtp(1).smtp, host: '' } }, (line) => lines.push(line));
   const to = address();
-  await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Logged', 'Hi there', '<p>Hi there</p>')`);
+  await db.asSystem((sql) => sql`SELECT ub.send_email(${to}, 'Logged', 'Hi there', '<p>Hi there</p>')`);
   const mine = () => lines.filter((line) => line.includes(to));
   const end = Date.now() + 10_000;
   while (mine().length === 0) {
@@ -251,7 +251,7 @@ test('without an SMTP server, emails are written to the log', async () => {
 
 test('a send_email job enqueued by hand: its payload is checked, and the job keeps what is wrong', async () => {
   await startWorker();
-  const needs = 'A send_email job needs "to", "subject" and "text" strings: enqueue it with ub_email.send()';
+  const needs = 'A send_email job needs "to", "subject" and "text" strings: enqueue it with ub.send_email()';
   for (const [payload, error] of [
     [{ to: 'a@b.c', subject: 's' }, needs],
     [{ to: 'a@b.c', subject: 's', text: 1 }, needs],
@@ -259,7 +259,7 @@ test('a send_email job enqueued by hand: its payload is checked, and the job kee
     [{ to: 'a@b.c', subject: 's', text: 't', html: 1 }, 'A send_email job\'s "html" must be a string'],
   ] as const) {
     const [{ id }] = await db.asSystem(
-      (sql) => sql<{ id: string }[]>`SELECT ub_jobs.enqueue('send_email', ${sql.json(payload)}) AS id`,
+      (sql) => sql<{ id: string }[]>`SELECT ub.enqueue_job('send_email', ${sql.json(payload)}) AS id`,
     );
     assert.equal(await failure(id), error);
   }
@@ -269,7 +269,7 @@ test('a send_email job enqueued by hand: its payload is checked, and the job kee
 async function failure(id: string): Promise<string> {
   const end = Date.now() + 10_000;
   for (;;) {
-    const [job] = await database.owner`SELECT last_error FROM ub_jobs.jobs WHERE id = ${id}`;
+    const [job] = await database.owner`SELECT last_error FROM ub.jobs WHERE id = ${id}`;
     if (job?.last_error) return job.last_error;
     if (Date.now() > end) throw new Error('Timed out waiting for a failed attempt');
     await new Promise((r) => setTimeout(r, 50));
@@ -280,11 +280,11 @@ test('when the mail server fails, the job fails and is retried', async () => {
   // Nothing listens on this port.
   await startWorker(smtp(1));
   const to = address();
-  await db.asSystem((sql) => sql`SELECT ub_email.send(${to}, 'Retried', 'Later')`);
+  await db.asSystem((sql) => sql`SELECT ub.send_email(${to}, 'Retried', 'Later')`);
   const end = Date.now() + 10_000;
   for (;;) {
     const [job] = await database.owner`
-      SELECT status, attempts, last_error FROM ub_jobs.jobs WHERE payload ->> 'to' = ${to}`;
+      SELECT status, attempts, last_error FROM ub.jobs WHERE payload ->> 'to' = ${to}`;
     if (job && job.attempts >= 1 && job.status === 'pending') {
       assert.match(job.last_error, /ECONNREFUSED/, 'the SMTP error is kept');
       break;

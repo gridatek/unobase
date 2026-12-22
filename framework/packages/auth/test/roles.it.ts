@@ -57,7 +57,7 @@ async function signup(): Promise<{ id: string; email: string; token: string }> {
   return { id: body.user.id, email, token: body.token };
 }
 
-const grant = (userId: string, role: string) => db.owner`SELECT ub_auth.grant_role(${userId}, ${role})`;
+const grant = (userId: string, role: string) => db.owner`SELECT ub.grant_role(${userId}, ${role})`;
 
 describe('roles', () => {
   test('/auth/me lists the roles, given from SQL; a session sees a new role at once', async () => {
@@ -71,22 +71,22 @@ describe('roles', () => {
     const login = await call('POST', '/auth/login', undefined, { email: user.email, password: PASSWORD });
     assert.deepEqual((await login.json()).user.roles, ['editor', 'moderator']);
 
-    await db.owner`SELECT ub_auth.revoke_role(${user.id}, 'editor')`;
+    await db.owner`SELECT ub.revoke_role(${user.id}, 'editor')`;
     assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, ['moderator']);
   });
 
-  test('ub_auth.has_role() and ub_auth.roles() in SQL, for the current user', async () => {
+  test('ub.has_role() and ub.roles() in SQL, for the current user', async () => {
     const user = await signup();
     await grant(user.id, 'moderator');
     const [row] = await server.db.asUser(
       user.id,
       (sql) =>
-        sql`SELECT ub_auth.has_role('moderator') AS moderator, ub_auth.has_role('admin') AS admin, ub_auth.roles() AS roles`,
+        sql`SELECT ub.has_role('moderator') AS moderator, ub.has_role('admin') AS admin, ub.roles() AS roles`,
     );
     assert.deepEqual({ ...row }, { moderator: true, admin: false, roles: ['moderator'] });
     const [anonymous] = await server.db.asUser(
       null,
-      (sql) => sql`SELECT ub_auth.has_role('moderator') AS moderator, ub_auth.roles() AS roles`,
+      (sql) => sql`SELECT ub.has_role('moderator') AS moderator, ub.roles() AS roles`,
     );
     assert.deepEqual({ ...anonymous }, { moderator: false, roles: [] });
   });
@@ -94,14 +94,14 @@ describe('roles', () => {
   test('request roles cannot give themselves a role', async () => {
     const user = await signup();
     await assert.rejects(
-      server.db.asUser(user.id, (sql) => sql`SELECT ub_auth.grant_role(${user.id}, 'admin')`),
+      server.db.asUser(user.id, (sql) => sql`SELECT ub.grant_role(${user.id}, 'admin')`),
       /permission denied/,
     );
     await assert.rejects(
-      server.db.asUser(user.id, (sql) => sql`INSERT INTO ub_auth.user_roles VALUES (${user.id}, 'admin')`),
+      server.db.asUser(user.id, (sql) => sql`INSERT INTO ub.user_roles VALUES (${user.id}, 'admin')`),
       /permission denied/,
     );
-    // Not exposed at /rpc either: only the public schema is.
+    // Not exposed at /rpc either: only the fn schema is.
     assert.equal(
       (await call('POST', '/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
       404,
@@ -139,19 +139,19 @@ describe('roles', () => {
     const overview = await call('POST', '/rpc/admin_overview', admin, {});
     assert.equal(overview.status, 200);
     const figures = await overview.json();
-    const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub_auth.users)::int AS users,
-      (SELECT count(*) FROM protected.projects)::int AS projects`;
+    const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub.users)::int AS users,
+      (SELECT count(*) FROM public.projects)::int AS projects`;
     assert.deepEqual(figures, { users: counts!.users, projects: counts!.projects });
   });
 
-  test('ub_auth.user_email(): for the user themselves, a caller with the role, or outside a request', async () => {
+  test('ub.user_email(): for the user themselves, a caller with the role, or outside a request', async () => {
     const buyer = await signup();
     const other = await signup();
     const admin = await signup();
     await grant(admin.id, 'admin');
     const email = (as: string | null, role: string | null = null) =>
       server.db
-        .asUser(as, (sql) => sql`SELECT ub_auth.user_email(${buyer.id}, ${role}) AS email`)
+        .asUser(as, (sql) => sql`SELECT ub.user_email(${buyer.id}, ${role}) AS email`)
         .then(([row]) => row!.email);
 
     assert.equal(await email(buyer.id), buyer.email);
@@ -161,24 +161,24 @@ describe('roles', () => {
     assert.equal(await email(admin.id, 'admin'), buyer.email);
     assert.equal(await email(null, 'admin'), null, 'anonymous');
     // Outside a request: the backend's own account (a job without a user).
-    const [system] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${buyer.id}) AS email`);
+    const [system] = await server.db.asSystem((sql) => sql`SELECT ub.user_email(${buyer.id}) AS email`);
     assert.equal(system!.email, buyer.email);
     // From a project's SECURITY DEFINER function, the request's role still counts.
-    await db.owner`CREATE FUNCTION protected.email_as_owner(id uuid) RETURNS text LANGUAGE sql SECURITY DEFINER
-      AS $$ SELECT ub_auth.user_email(id) $$`;
+    await db.owner`CREATE FUNCTION public.email_as_owner(id uuid) RETURNS text LANGUAGE sql SECURITY DEFINER
+      AS $$ SELECT ub.user_email(id) $$`;
     const [nested] = await server.db.asUser(
       other.id,
-      (sql) => sql`SELECT protected.email_as_owner(${buyer.id}) AS email`,
+      (sql) => sql`SELECT public.email_as_owner(${buyer.id}) AS email`,
     );
     assert.equal(nested!.email, null);
-    const [unknown] = await server.db.asSystem((sql) => sql`SELECT ub_auth.user_email(${randomUUID()}) AS email`);
+    const [unknown] = await server.db.asSystem((sql) => sql`SELECT ub.user_email(${randomUUID()}) AS email`);
     assert.equal(unknown!.email, null);
   });
 
   test('deleting a user deletes their roles', async () => {
     const user = await signup();
     await grant(user.id, 'moderator');
-    await db.owner`DELETE FROM ub_auth.users WHERE id = ${user.id}`;
-    assert.deepEqual([...(await db.owner`SELECT 1 FROM ub_auth.user_roles WHERE user_id = ${user.id}`)], []);
+    await db.owner`DELETE FROM ub.users WHERE id = ${user.id}`;
+    assert.deepEqual([...(await db.owner`SELECT 1 FROM ub.user_roles WHERE user_id = ${user.id}`)], []);
   });
 });

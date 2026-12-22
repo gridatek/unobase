@@ -1,5 +1,5 @@
 /**
- * Startup check, request roles and the public schema rule, on a real PostgreSQL migrated by the real Flyway image.
+ * Startup check, request roles and the schemas (fn, ub, the project's), on a real PostgreSQL migrated by the real Flyway image.
  * Needs Docker. Run: nx run backend:integration-test.
  */
 import assert from 'node:assert/strict';
@@ -56,7 +56,7 @@ describe('checksums', () => {
   test("Node's checksum equals the one Flyway stored, for every script in db/", async () => {
     const stored = await db.owner<{ script: string; checksum: number }[]>`
       SELECT DISTINCT ON (script) script, checksum
-      FROM protected.flyway_schema_history
+      FROM public.flyway_schema_history
       WHERE type = 'SQL' AND success
       ORDER BY script, installed_rank DESC`;
     const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
@@ -72,7 +72,7 @@ describe('checksums', () => {
   test("the same for the framework's SQL, in its own history table", async () => {
     const stored = await db.owner<{ script: string; checksum: number }[]>`
       SELECT DISTINCT ON (script) script, checksum
-      FROM ub_flyway.schema_history
+      FROM ub.flyway_schema_history
       WHERE type = 'SQL' AND success
       ORDER BY script, installed_rank DESC`;
     const byScript = new Map(stored.map((row) => [row.script, row.checksum]));
@@ -175,7 +175,7 @@ describe('startup check', () => {
     assert.deepEqual(await functionsWithoutFile(db.app, DEMO_DB, ENVIRONMENT), []);
     const folder = db.copyDb();
     rmSync(join(folder, 'functions', 'R__2_020_hello.sql'));
-    assert.deepEqual(await functionsWithoutFile(db.app, folder, ENVIRONMENT), ['public.hello']);
+    assert.deepEqual(await functionsWithoutFile(db.app, folder, ENVIRONMENT), ['fn.hello']);
   });
 
   test('a line ending change is not a change (like Flyway)', async () => {
@@ -189,7 +189,7 @@ describe('startup check', () => {
     await db.owner.unsafe('CREATE DATABASE never_migrated');
     const empty = db.pool(APP_USER, APP_PASSWORD, 1, 'never_migrated');
     try {
-      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /ub_flyway\.schema_history does not exist/);
+      await assert.rejects(verifyDatabase(empty, DEMO_DB, ENVIRONMENT), /ub\.flyway_schema_history does not exist/);
     } finally {
       await empty.end();
     }
@@ -244,18 +244,88 @@ describe('server', () => {
   });
 });
 
-describe('the public schema rule', () => {
-  test('a table in public makes the migration fail and the app refuse to start', async () => {
+describe('the schemas (docs/database/database-structure.md)', () => {
+  /** A new database, and the settings of a Flyway run on it. */
+  async function otherDatabase(name: string) {
+    await db.owner.unsafe(`CREATE DATABASE ${name}`);
+    const owner = db.pool(db.container.getUsername(), db.container.getPassword(), 1, name);
+    return { owner, settings: { FLYWAY_URL: `jdbc:postgresql://postgres:5432/${name}` } };
+  }
+
+  test("the project's tables where it wants: public, also without a prefix, or its own schema; never in ub", async () => {
+    const { owner, settings } = await otherDatabase('own_schemas');
+    try {
+      // What the database already had: not a reason to refuse it.
+      await owner`CREATE TABLE public.before_unobase (id int)`;
+      const folder = db.copyDb();
+      writeFileSync(
+        join(folder, 'migrations', 'V999__notes.sql'),
+        'CREATE TABLE notes (id int);\nCREATE SCHEMA billing;\nCREATE TABLE billing.invoices (id int);\n',
+      );
+      await db.migrate(folder, settings);
+      const where = await owner`
+        SELECT schemaname || '.' || tablename AS name FROM pg_tables
+        WHERE tablename IN ('notes', 'invoices', 'before_unobase', 'users', 'flyway_schema_history') ORDER BY 1`;
+      assert.deepEqual(where.map((row) => row.name), [
+        'billing.invoices',
+        'public.before_unobase',
+        'public.flyway_schema_history',
+        'public.notes',
+        'ub.flyway_schema_history',
+        'ub.users',
+      ]);
+      const schemas = await owner`
+        SELECT nspname AS name FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' ORDER BY 1`;
+      assert.deepEqual(schemas.map((row) => row.name), ['billing', 'fn', 'public', 'ub']);
+      assert.ok((await verifyDatabase(owner, folder, ENVIRONMENT)) > 0);
+
+      // A request reaches the project's tables, not the framework's, nor the two histories.
+      const allowed = async (table: string) => {
+        const [row] = await owner`
+          SELECT has_table_privilege('authenticated', ${table}, 'SELECT') AS "user", has_table_privilege('anon', ${table}, 'SELECT') AS visitor`;
+        return { ...row };
+      };
+      for (const table of ['public.notes', 'billing.invoices']) assert.deepEqual(await allowed(table), { user: true, visitor: true }, table);
+      for (const table of ['ub.users', 'ub.jobs', 'ub.files', 'ub.events', 'ub.flyway_schema_history', 'public.flyway_schema_history']) {
+        assert.deepEqual(await allowed(table), { user: false, visitor: false }, table);
+      }
+    } finally {
+      await owner.end();
+    }
+  });
+
+  test('a database made with 0.12 or before is refused, untouched: its users are in ub_auth', async () => {
+    const { owner, settings } = await otherDatabase('from_0_12');
+    try {
+      await owner.unsafe('CREATE SCHEMA ub_flyway; CREATE SCHEMA ub_auth; CREATE TABLE ub_auth.users (id int)');
+      await assert.rejects(db.migrate(DEMO_DB, settings), /made with Unobase 0\.12 or before/);
+      const [row] = await owner`SELECT to_regclass('ub.users') AS made, to_regclass('ub_auth.users') IS NOT NULL AS kept`;
+      assert.deepEqual({ ...row }, { made: null, kept: true });
+    } finally {
+      await owner.end();
+    }
+  });
+
+  test('a hook whose file is gone is reported too: the framework would still call it', async () => {
+    await db.owner`CREATE FUNCTION ub.job_forgotten(payload jsonb) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$`;
+    try {
+      assert.deepEqual(await functionsWithoutFile(db.app, DEMO_DB, ENVIRONMENT), ['ub.job_forgotten']);
+    } finally {
+      await db.owner`DROP FUNCTION ub.job_forgotten(jsonb)`;
+    }
+  });
+
+  test('a table in fn, which holds only the API\'s functions, makes the migration fail and the app refuse to start', async () => {
     const table = `oops_${crypto.randomUUID().replaceAll('-', '')}`;
-    await db.owner.unsafe(`CREATE TABLE public.${table} (id int)`);
+    await db.owner.unsafe(`CREATE TABLE fn.${table} (id int)`);
     try {
       await assert.rejects(db.migrate(), (e: unknown) => {
         assert.match(String(e), new RegExp(table));
         return true;
       });
-      await assert.rejects(verifyDatabase(db.app, DEMO_DB, ENVIRONMENT), new RegExp(`public.*${table}`));
+      await assert.rejects(verifyDatabase(db.app, DEMO_DB, ENVIRONMENT), new RegExp(`fn.*${table}`));
     } finally {
-      await db.owner.unsafe(`DROP TABLE public.${table}`);
+      await db.owner.unsafe(`DROP TABLE fn.${table}`);
     }
   });
 });
@@ -275,7 +345,7 @@ describe('startup check, after other Flyway runs', () => {
   });
 
   test('a migration that failed is still pending: Flyway keeps no row of it, in a transaction or not', async () => {
-    for (const sql of ['SELECT no_such_column;', 'VACUUM protected.no_such_table;']) {
+    for (const sql of ['SELECT no_such_column;', 'VACUUM public.no_such_table;']) {
       const folder = db.copyDb();
       writeFileSync(join(folder, 'migrations', 'V999__fails.sql'), sql);
       await assert.rejects(db.migrate(folder), /V999__fails\.sql/);
@@ -292,9 +362,9 @@ describe('startup check, after other Flyway runs', () => {
   });
 
   test("a database Flyway took over (baseline): the migrations up to the baseline's version count as applied", async () => {
-    await db.owner`DROP TABLE protected.flyway_schema_history`;
+    await db.owner`DROP TABLE public.flyway_schema_history`;
     await db.migrate(DEMO_DB, { FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '5' });
-    const versioned = () => db.owner`SELECT version, type FROM protected.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank`;
+    const versioned = () => db.owner`SELECT version, type FROM public.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank`;
     assert.deepEqual((await versioned()).map((row) => ({ ...row })), [{ version: '5', type: 'BASELINE' }]);
     // V1 to V5: Flyway ignores them, and so does the check.
     assert.ok((await verify(DEMO_DB)) > 0);

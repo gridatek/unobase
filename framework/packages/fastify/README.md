@@ -16,7 +16,7 @@ app.setErrorHandler(unobaseErrorHandler(app.unobase)); // errors as the framewor
 app.setNotFoundHandler(unobaseNotFoundHandler()); // 404 {"error": "not_found"}
 await app.register(async orders => {
   orders.get('/', { preHandler: roleGuard('admin') }, request =>
-    request.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`),
+    request.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`),
   );
 }, { prefix: '/orders' });
 await app.listen({ port: app.unobase.config.port });

@@ -73,7 +73,7 @@ class ProjectController {
   }
 
   taken(req: Request) {
-    return req.unobase.db.transaction((sql) => sql`SELECT public.taken()`);
+    return req.unobase.db.transaction((sql) => sql`SELECT fn.taken()`);
   }
 
   admin() {
