@@ -39,6 +39,11 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- Another app's own Flyway history, in a database it shares with the project: nobody here needs it.
+    IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+        EXECUTE format('REVOKE ALL ON public.flyway_schema_history FROM anon, authenticated, %I', '${app_user}');
+    END IF;
+
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO fn_tables
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace

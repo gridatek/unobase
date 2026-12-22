@@ -574,12 +574,12 @@ test("each run's schema is the same everywhere Flyway runs (Compose, the tests),
 
 test('migrate, then a warning for each function no SQL file creates anymore (its file deleted, never dropped)', async () => {
   for (const runner of ['download', 'docker']) {
-    const m = migrating(runner, {}, ['public.old_helper', 'fn.hello'], ['public.auth_email: not called']);
+    const m = migrating(runner, {}, ['ub.job_old', 'fn.hello'], ['public.auth_email: not called']);
     await m.run();
     const drop = 'drop it in a migration (docs/database/database-structure.md#removing-a-function)';
     assert.deepEqual(m.done.slice(-4), [
       'orphans local localhost:10302/shop',
-      `warn public.old_helper: no SQL file creates this function anymore, still in the database: ${drop}`,
+      `warn ub.job_old: no SQL file creates this function anymore, still in the database: ${drop}`,
       `warn fn.hello: no SQL file creates this function anymore, still exposed at /rpc: ${drop}`,
       'warn public.auth_email: not called',
     ], runner);

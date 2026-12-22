@@ -66,7 +66,7 @@ DROP FUNCTION IF EXISTS fn.hello(text);
 - **`IF EXISTS`:** a new database never had it (its file is gone, and migrations run before the files).
 - **The argument types, exactly:** `hello(name text DEFAULT 'world')` is `hello(text)`. With other types, the statement names another function, and `IF EXISTS` hides the mistake: nothing is dropped, without an error. Check with `\df fn.hello` in psql.
 
-- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`. `unobase migrate` warns about each function in `fn`, `public` or `ub` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
+- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`. `unobase migrate` warns about each function in `fn` or `ub` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
 
   ```text
   unobase: warning: fn.hello: no SQL file creates this function anymore, still exposed at /rpc: drop it in a migration (…)
@@ -178,6 +178,7 @@ database
 - Creates `fn` and `ub` before the project's first migration runs.
 - Exposes **only** the functions of `fn` at `/rpc/*`, but never one that belongs to a PostgreSQL extension. New schemas need no configuration.
 - Gives requests access to the project's tables, in every schema (your policies still filter the rows), and none to the framework's.
+- **In a database shared with another app, that includes the other app's tables:** after each migrate, `anon` and `authenticated` can read and change every table outside `ub`, its users' too. Visitors reach none of them directly: only your functions and your backend's code use these roles. To keep an app's tables out of their reach, give Unobase its own database.
 - **Rejects tables in `fn`:** the migration fails with an error naming them (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app refuses to start on such a database.
 
 ### What the developer writes

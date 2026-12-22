@@ -212,8 +212,8 @@ export function createdFunctions(sql: string): string[] {
 
 /**
  * The project's functions in the database that no SQL file creates anymore (its file deleted, the function never
- * dropped: docs/database/database-structure.md, "Removing a function"), in fn (exposed), public and ub (the project's
- * hooks), not an extension's. Compared by name with the framework's and the project's files (migrations, functions, seeds).
+ * dropped: docs/database/database-structure.md, "Removing a function"), in fn (exposed) and ub (the project's hooks),
+ * not an extension's. Not in public nor another schema: another app's functions may be there, not ours to drop. Compared by name with the framework's and the project's files (migrations, functions, seeds).
  *
  * @param sql a connection pool (pg_proc is readable by any account)
  * @returns `schema.name` of each, sorted
@@ -233,7 +233,7 @@ export async function functionsWithoutFile(
     SELECT DISTINCT n.nspname || '.' || p.proname AS name
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname IN ('fn', 'public', 'ub')
+    WHERE n.nspname IN ('fn', 'ub')
       AND p.prokind IN ('f', 'p')
       AND NOT EXISTS (
         SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
