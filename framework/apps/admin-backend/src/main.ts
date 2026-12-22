@@ -32,6 +32,8 @@ const app = new Hono();
 const unobase = await mountUnobase(app, {
   config: file,
   features: [auth(), admin()],
+  // Its redirect to the page, open to all as the page is.
+  publicRoutes: ['/'],
 });
 app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());

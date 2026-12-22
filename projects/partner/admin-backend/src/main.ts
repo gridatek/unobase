@@ -15,6 +15,8 @@ const unobase = await mountUnobase(app, {
   // Its settings, read by itself: admin-backend/config.yaml, which unobase backend-config --admin writes there
   // (admin-backend.config-dir), one environment's (nx serve writes the local one first). Never unobase.yaml itself.
   features: [auth(), admin()],
+  // Its redirect to the page, open to all as the page is.
+  publicRoutes: ['/'],
 });
 // Its own address: the page is the admin's, at /admin/.
 app.get('/', (_req, res) => {
