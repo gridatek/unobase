@@ -63,10 +63,10 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 2. **Database role** — limits what the request may do:
 
    ```sql
-   SET LOCAL ROLE ub_request;
+   SET LOCAL ROLE ub_caller;
    ```
 
-   The same role for every request, set by the framework: you never write it. It reaches your project's tables, not the framework's: a function that reads password hashes or session tokens by mistake gets an error. The tables' policies always apply to it, while the account that **owns** the tables bypasses them.
+   The same role for every caller, a visitor or a logged-in user, set by the framework: you never write it. It reaches your project's tables, not the framework's: a function that reads password hashes or session tokens by mistake gets an error. The tables' policies always apply to it, while the account that **owns** the tables bypasses them.
 
    It doesn't say who is asking: the three functions above do.
 
@@ -98,7 +98,7 @@ POST /rpc/list_my_projects
   1. Check the session: 401 without one      ← framework (but for @public)
   2. Take a connection from the pool         ← framework
   3. BEGIN                                   ← framework
-  4. SET LOCAL ROLE ub_request               ← framework
+  4. SET LOCAL ROLE ub_caller                ← framework
   5. set_config('app.user_id', ..., true)    ← framework
   6. Run fn.list_my_projects()           ← developer's SQL
      WHERE owner_id = ub.user_id()
@@ -158,7 +158,7 @@ CREATE POLICY own_projects ON public.projects
 |---|---|---|
 | **Owner** (e.g. `<project>_owner`) | Flyway migrations only (the migrate step, never the app; see [migrations.md](../database/migrations.md#accounts-and-credentials)) | Bypassed |
 | **App login** (e.g. `<project>_app`) | `backend`'s connection pool; can only switch to the role below | — |
-| **`ub_request`** | Every request, with or without a login | Applies |
+| **`ub_caller`** | Whoever makes a request: a visitor or a logged-in user | Applies |
 
 ### Rules
 
@@ -214,7 +214,7 @@ $$;
 
 ## Roles
 
-App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user_roles`. They are **not PostgreSQL roles**: every request still runs as `ub_request`, and the functions and policies check the app role.
+App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user_roles`. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
 
 - **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Requests can't write `ub.user_roles`.
 

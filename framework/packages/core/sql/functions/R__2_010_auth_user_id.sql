@@ -25,7 +25,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 AS $$
-    SELECT NOT ub.is_authenticated() AND current_setting('role') = 'ub_request'
+    SELECT NOT ub.is_authenticated() AND current_setting('role') = 'ub_caller'
 $$;
 
 -- True when the request's session passed a second step: a two-factor code, or a passkey login (docs/auth/two-factor.md).

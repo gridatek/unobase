@@ -3,7 +3,7 @@
 --   1. Grants rights on the schemas and tables this account owns (the tables' policies, if any, still filter rows).
 --      Another app's, in a database it shares with the project, are not ours to open.
 --   2. History tables (the framework's and the project's): read-only for the application (startup check), nothing for
---      requests (ub_request).
+--      requests (ub_caller).
 --   3. Fails if a table exists in fn: fn holds only the API's functions.
 DO $$
 DECLARE
@@ -21,7 +21,7 @@ BEGIN
                OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = me))
         ORDER BY n.nspname
     LOOP
-        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_request, %I', schema_name, '${app_user}');
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO ub_caller, %I', schema_name, '${app_user}');
     END LOOP;
 
     -- Tables, views and sequences. The framework's (ub): the application itself only, never requests (realtime and
@@ -39,9 +39,9 @@ BEGIN
     LOOP
         EXECUTE format('GRANT %s ON %s TO %I', relation.rights, relation.name, '${app_user}');
         IF relation.framework THEN
-            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_request', relation.name);
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller', relation.name);
         ELSE
-            EXECUTE format('GRANT %s ON %s TO ub_request', relation.rights, relation.name);
+            EXECUTE format('GRANT %s ON %s TO ub_caller', relation.rights, relation.name);
         END IF;
     END LOOP;
 
@@ -50,7 +50,7 @@ BEGIN
     -- isn't there yet after the framework's first run.
     FOREACH history IN ARRAY ARRAY['ub.flyway_schema_history', 'public.flyway_schema_history'] LOOP
         IF to_regclass(history) IS NOT NULL THEN
-            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_request, %I', history, '${app_user}');
+            EXECUTE format('REVOKE ALL ON %s FROM PUBLIC, ub_caller, %I', history, '${app_user}');
             EXECUTE format('GRANT SELECT ON %s TO %I', history, '${app_user}');
         END IF;
     END LOOP;

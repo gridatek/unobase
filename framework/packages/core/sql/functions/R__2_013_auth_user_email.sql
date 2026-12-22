@@ -13,7 +13,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
-    -- current_setting('role'): ub_request in a request, 'none' outside one.
+    -- current_setting('role'): ub_caller in a request, 'none' outside one.
     -- A SECURITY DEFINER function changes current_user, not this setting.
     SELECT u.email
     FROM ub.users u
