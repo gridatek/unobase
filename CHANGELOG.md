@@ -29,7 +29,7 @@ In this order: the hooks to `ub.`, then `public.` to `fn.`, then the other `prot
 
 ### Breaking: old forms removed
 
-- **The email hook has one form:** `ub.auth_email(kind text, link text, code text)`. One with only `(kind, link)` isn't called: add the third argument (the login code, null for the other emails).
+- **The email hook has one form:** `ub.auth_email(kind text, link text, code text)`. One with only `(kind, link)` isn't called: add the third argument (the login code, null for the other emails). `unobase migrate` warns about it, as about any hook with other arguments than the framework's.
 - **Old names are unknown, like any typo,** without a message naming the new one: the commands `api-types` and `db-types`, `migrate --flyway`, and the keys `api-types`, `db-types` and `ports` of `unobase.yaml`. Files in `db/policies/` are no longer refused: Flyway doesn't run them.
 
 ## 0.12.0 (2026-12-22)

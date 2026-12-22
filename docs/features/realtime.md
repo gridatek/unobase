@@ -51,7 +51,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/rpc`. `unobase init` starts a project with one that allows nothing more. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/rpc`. `unobase init` doesn't write one: add it when the project has channels of its own. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
