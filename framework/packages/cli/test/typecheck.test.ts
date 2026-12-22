@@ -71,6 +71,13 @@ test('every .ts file is in a tsconfig.json, or in a config it references: the on
   assert.deepEqual(unchecked.map(inRepo), []);
 });
 
+test("temporary folders are made in the system's: in the repository, the tests reading it meet them half deleted", () => {
+  const inside = ROOTS.flatMap((root) => files(resolve(REPO, root), /\.ts$/)).flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/\bmkdtemp(?:Sync)?\((?!join\(tmpdir\(\), )[^\n]*/g)].map(([call]) => `${inRepo(file)}: ${call}`),
+  );
+  assert.deepEqual(inside, []);
+});
+
 test('CI builds, typechecks and tests every project: run-many without a list, which would forget the next one', () => {
   const ci = parse(readFileSync(join(REPO, '.github/workflows/ci.yml'), 'utf8')) as {
     jobs: Record<string, { steps: { run?: string }[] }>;

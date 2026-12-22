@@ -164,8 +164,8 @@ test('nx g @unobase/nx:project <folder>: its last part the Unobase folder, its p
 });
 
 test('unobaseInit: the folder made, then unobase init in it', () => {
-  // A workspace inside this package: Node finds @unobase/cli from it (this repository's).
-  const workspace = mkdtempSync(join(import.meta.dirname, 'tmp-'));
+  // @unobase/cli isn't installed in it: found from the plugin (this repository's).
+  const workspace = mkdtempSync(join(tmpdir(), 'unobase-nx-init-'));
   try {
     writeFileSync(join(workspace, 'package.json'), '{ "name": "ws", "private": true }');
     unobaseInit(workspace, 'packages/shop/unobase', 'packages/shop/unobase', { name: 'shop', basePort: '10700' });
