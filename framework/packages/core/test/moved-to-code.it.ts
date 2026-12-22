@@ -57,8 +57,8 @@ before(async () => {
 
         const [row] = await c.var.unobase.db.transaction(
           (sql) => sql`
-            INSERT INTO protected.projects (owner_id, name)
-            VALUES (ub_auth.user_id(), ${project_name.trim()})
+            INSERT INTO public.projects (owner_id, name)
+            VALUES (ub.user_id(), ${project_name.trim()})
             RETURNING to_json(projects) AS project`,
         );
         return c.json(row!.project);
@@ -67,9 +67,9 @@ before(async () => {
       app.post('/rpc/announce', async (c) => {
         const { fail } = await c.req.json();
         await c.var.unobase.db.transaction(async (sql) => {
-          await sql`SELECT ub_jobs.enqueue('from_code', ${sql.json({ id: 1 })})`;
-          await sql`SELECT ub_realtime.notify_user(ub_auth.user_id(), 'from_code', ${sql.json({ id: 1 })})`;
-          await sql`SELECT ub_email.send_to_user(ub_auth.user_id(), 'From code', 'Hello')`;
+          await sql`SELECT ub.enqueue_job('from_code', ${sql.json({ id: 1 })})`;
+          await sql`SELECT ub.notify_user(ub.user_id(), 'from_code', ${sql.json({ id: 1 })})`;
+          await sql`SELECT ub.send_email_to_user(ub.user_id(), 'From code', 'Hello')`;
           if (fail) throw new ApiError(409, 'sold_out', 'Nothing left');
         });
         return c.json(true);
@@ -77,7 +77,7 @@ before(async () => {
       // Every user's rows, for an admin: SECURITY DEFINER in SQL.
       app.post('/rpc/count_projects', async (c) => {
         c.var.unobase.requireRole('admin');
-        const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM protected.projects`);
+        const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
         return c.json(row!.projects);
       });
     },
@@ -130,8 +130,8 @@ test('the moved function: the same project, the same errors', async () => {
 
 test('events, jobs and emails from code: sent with the change, or not at all', async () => {
   const sent = async () =>
-    (await db.owner`SELECT (SELECT count(*)::int FROM ub_jobs.jobs WHERE kind = 'from_code' OR payload ->> 'subject' = 'From code') AS jobs,
-      (SELECT count(*)::int FROM ub_realtime.events WHERE event = 'from_code') AS events`)[0]!;
+    (await db.owner`SELECT (SELECT count(*)::int FROM ub.jobs WHERE kind = 'from_code' OR payload ->> 'subject' = 'From code') AS jobs,
+      (SELECT count(*)::int FROM ub.events WHERE event = 'from_code') AS events`)[0]!;
   assert.deepEqual(await call(codeSide, '/rpc/announce', { fail: true }, token), {
     status: 409,
     body: { error: 'sold_out', message: 'Nothing left' },
@@ -148,11 +148,11 @@ test("every user's rows, for an admin: asSystem reads them only if the table's p
   assert.ok((await call(sqlSide, '/rpc/admin_overview', {}, admin)).body.projects > 0);
   // The policy hides every row from the backend's own account too.
   assert.equal((await call(codeSide, '/rpc/count_projects', {}, admin)).body, 0);
-  await db.owner`CREATE POLICY backend_reads ON protected.projects FOR SELECT TO demo_app USING (true)`;
+  await db.owner`CREATE POLICY backend_reads ON public.projects FOR SELECT TO demo_app USING (true)`;
   assert.ok((await call(codeSide, '/rpc/count_projects', {}, admin)).body > 0);
   // Only for asSystem: a user still sees their own.
   const other = await call(codeSide, '/auth/signup', { email: `moved-${randomUUID()}@example.com`, password: 'correct-horse-battery' });
   assert.deepEqual((await call(codeSide, '/rpc/list_my_projects', {}, other.body.token)).body, []);
-  const [seen] = await codeSide.db.asUser(other.body.user.id, (sql) => sql`SELECT count(*)::int AS n FROM protected.projects`);
+  const [seen] = await codeSide.db.asUser(other.body.user.id, (sql) => sql`SELECT count(*)::int AS n FROM public.projects`);
   assert.equal(seen!.n, 0);
 });

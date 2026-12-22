@@ -123,7 +123,7 @@ test('outside dev mode: a logged-in user with the admin role; in dev mode, this 
     assert.equal((await as(path)).status, 403, `${path}, without the admin role`);
     assert.equal((await call(path)).status, 200, `${path}, dev mode from this machine`);
   }
-  await db.owner`SELECT ub_auth.grant_role(${user.id}::uuid, 'admin')`;
+  await db.owner`SELECT ub.grant_role(${user.id}::uuid, 'admin')`;
   for (const path of paths) assert.equal((await as(path)).status, 200, `${path}, with the admin role`);
 });
 
@@ -208,7 +208,7 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
   const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }]);
-  const [{ count }] = await db.owner`SELECT count(*)::int AS count FROM ub_auth.user_roles WHERE user_id = ${user.id}`;
+  const [{ count }] = await db.owner`SELECT count(*)::int AS count FROM ub.user_roles WHERE user_id = ${user.id}`;
   assert.equal(count, 1);
   assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
   const [revoked] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
@@ -230,10 +230,10 @@ test('users: search, and give and take away a role', async () => {
 
 test('jobs and emails: listed apart, an email without its body; a failed job runs again', async () => {
   const [{ id: failed }] = await db.owner`
-    INSERT INTO ub_jobs.jobs (kind, run_as, status, attempts, last_error, finished_at)
+    INSERT INTO ub.jobs (kind, run_as, status, attempts, last_error, finished_at)
     VALUES ('admin_test', 'system', 'failed', 5, 'it broke', now()) RETURNING id`;
   const [{ id: email }] = await db.owner`
-    INSERT INTO ub_jobs.jobs (kind, payload, run_as)
+    INSERT INTO ub.jobs (kind, payload, run_as)
     VALUES ('send_email', '{"to": "a@example.com", "subject": "Hello", "text": "secret body"}', 'system') RETURNING id`;
 
   const jobs = await json('/admin/api/jobs?exclude=send_email');
@@ -249,7 +249,7 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
   assert.equal((await call('/admin/api/jobs?status=lost')).status, 400);
 
   assert.equal((await call(`/admin/api/jobs/${failed}/retry`, { method: 'POST' })).status, 204);
-  const [job] = await db.owner`SELECT status, attempts, finished_at FROM ub_jobs.jobs WHERE id = ${failed}`;
+  const [job] = await db.owner`SELECT status, attempts, finished_at FROM ub.jobs WHERE id = ${failed}`;
   assert.deepEqual({ ...job }, { status: 'pending', attempts: 0, finished_at: null });
   // Only a failed job.
   assert.equal((await call(`/admin/api/jobs/${failed}/retry`, { method: 'POST' })).status, 404);
@@ -257,12 +257,12 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
 });
 
 test('schedules and files', async () => {
-  await db.owner`SELECT ub_jobs.schedule('admin_nightly', '0 3 * * *', 'admin_test')`;
+  await db.owner`SELECT ub.schedule_job('admin_nightly', '0 3 * * *', 'admin_test')`;
   const schedules = await json('/admin/api/schedules');
   assert.ok(schedules.some((s: any) => s.name === 'admin_nightly' && s.cron === '0 3 * * *'));
 
   const user = await signup();
-  await db.owner`INSERT INTO ub_storage.files (owner_id, name, path, size, content_type)
+  await db.owner`INSERT INTO ub.files (owner_id, name, path, size, content_type)
     VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
   const files = await json('/admin/api/files');
   const file = files.find((f: any) => f.ownerEmail === user.email);

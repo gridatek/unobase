@@ -17,7 +17,7 @@ app.onError(unobaseErrorHandler(unobase)); // errors as the framework's JSON
 app.notFound(unobaseNotFoundHandler()); // 404 {"error": "not_found"}
 const orders = new Hono();
 orders.get('/', roleGuard('admin'), async c => {
-  const rows = await c.var.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+  const rows = await c.var.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   return c.json(rows);
 });
 app.route('/orders', orders);

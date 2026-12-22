@@ -52,7 +52,7 @@ frameworkTests('Express', startDatabase, async (options) => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
   app.get('/custom/taken', async (req, res) => {
-    res.json(await req.unobase.db.transaction((sql) => sql`SELECT public.taken()`));
+    res.json(await req.unobase.db.transaction((sql) => sql`SELECT fn.taken()`));
   });
   app.get('/custom/admin', roleGuard('admin'), (_req, res) => {
     res.json('admin');

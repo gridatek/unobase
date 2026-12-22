@@ -60,16 +60,16 @@ What each kind of file means, to choose:
 Delete its file, and drop the function in a new migration:
 
 ```sql
-DROP FUNCTION IF EXISTS public.hello(text);
+DROP FUNCTION IF EXISTS fn.hello(text);
 ```
 
 - **`IF EXISTS`:** a new database never had it (its file is gone, and migrations run before the files).
-- **The argument types, exactly:** `hello(name text DEFAULT 'world')` is `hello(text)`. With other types, the statement names another function, and `IF EXISTS` hides the mistake: nothing is dropped, without an error. Check with `\df public.hello` in psql.
+- **The argument types, exactly:** `hello(name text DEFAULT 'world')` is `hello(text)`. With other types, the statement names another function, and `IF EXISTS` hides the mistake: nothing is dropped, without an error. Check with `\df fn.hello` in psql.
 
-- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`. `unobase migrate` warns about each function in `public` or `protected` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
+- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`. `unobase migrate` warns about each function in `fn` or `ub` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
 
   ```text
-  unobase: warning: public.hello: no SQL file creates this function anymore, still exposed at /rpc: drop it in a migration (…)
+  unobase: warning: fn.hello: no SQL file creates this function anymore, still exposed at /rpc: drop it in a migration (…)
   ```
 
   It compares names, not arguments: an old overload left behind (`hello()` after `hello(text)`) isn't caught.
@@ -85,17 +85,17 @@ Policies go in `migrations/`, in a versioned or a repeatable file, as you choose
 **Recommended: in the versioned migration of their table.** A migration runs in one transaction: the table appears with its policies, or not at all, never without them; each change is written once, in order; and the table is locked only when a policy really changes.
 
 ```sql
-CREATE TABLE protected.projects (
+CREATE TABLE public.projects (
     id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id uuid NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    owner_id uuid NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     name     text NOT NULL
 );
 
-ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY own_projects ON protected.projects
-    USING (owner_id = ub_auth.user_id())
-    WITH CHECK (owner_id = ub_auth.user_id());
+CREATE POLICY own_projects ON public.projects
+    USING (owner_id = ub.user_id())
+    WITH CHECK (owner_id = ub.user_id());
 ```
 
 - **Changing a policy** is a new migration: `DROP POLICY`, then `CREATE POLICY` (PostgreSQL has no `CREATE OR REPLACE POLICY`). **Renaming** one is the same: the old name is dropped there, explicitly. A policy left behind would still grant what it granted: permissive policies add up (OR).
@@ -109,9 +109,9 @@ CREATE POLICY own_projects ON protected.projects
 
 **Either way:**
 
-- **A policy that calls a helper function** (`protected.is_member(team_id)`): the function must exist when the policy is created. It is the schema's, not the API's: create it in a migration before the policy (the same `V__`, or the repeatable file that creates the policy). The framework's functions (`ub_auth.user_id()`, `ub_auth.has_role()`) always exist: its SQL runs first.
+- **A policy that calls a helper function** (`public.is_member(team_id)`): the function must exist when the policy is created. It is the schema's, not the API's: create it in a migration before the policy (the same `V__`, or the repeatable file that creates the policy). The framework's functions (`ub.user_id()`, `ub.has_role()`) always exist: its SQL runs first.
 - **A lock:** creating or dropping a policy locks its table, reads included, until the migration ends. It is brief, but it waits for the queries running on the table, and the queries that arrive meanwhile wait behind it: change policies when no long query runs.
-- **Seeing a table's current policies:** in the database, `\d protected.projects` in psql or `SELECT * FROM pg_policies`, or in the [admin](../features/admin.md).
+- **Seeing a table's current policies:** in the database, `\d public.projects` in psql or `SELECT * FROM pg_policies`, or in the [admin](../features/admin.md).
 
 ### `seeds/` — development and test data (repeatable, never in production)
 
@@ -134,86 +134,72 @@ CREATE POLICY own_projects ON protected.projects
 
 ### The rule
 
-> **Only functions in `public` are exposed. No other schema ever is.**
-
-`protected` is the project's own: never exposed, but used by the framework, which calls the project's hooks there. The name says nothing about row-level security: a table there has policies only if the project writes them ([in its migrations](#policies-your-choice-and-the-recommended-way)).
+> **Only functions in `fn` are exposed. No other schema ever is.**
 
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|
-| `public` | Only the functions exposed as the API | PostgreSQL (always exists) | Yes, as `POST /rpc/<function_name>` |
-| `protected` | Project tables, internal helper functions and the project's hooks (`realtime_authorize()`, `realtime_presence_state()`, `auth_email()`, `job_<kind>()`) — the **default** schema | The framework | **Never** directly |
-| `ub_auth` | `users`, `sessions`, helper `ub_auth.user_id()` (see [authentication.md](../auth/authentication.md)) | The framework | **Never** directly |
-| `ub_storage` | `files`, and `is_my_public_file(id)` and `public_path(id)` for the project's functions (see [storage.md](../features/storage.md)) | The framework | **Never** directly |
-| `ub_realtime` | `events`, `presence`, `publish()`, `notify_user()` (see [realtime.md](../features/realtime.md)) | The framework | **Never** directly (SQL publishes through `ub_realtime.publish()`) |
-| `ub_jobs` | `jobs`, `schedules`, `enqueue()`, `schedule()` (see [jobs.md](../features/jobs.md)) | The framework | **Never** directly (SQL enqueues through `ub_jobs.enqueue()`) |
-| `ub_email` | Only functions: `send()`, `send_to_user()` (see [email.md](../features/email.md)) | The framework | **Never** directly (SQL sends through `ub_email.send()`) |
-| `ub_flyway` | The history table of the framework's SQL, `schema_history` (see [migrations.md](migrations.md#the-frameworks-sql)) | The framework | **Never** |
-| *any other* | The developer may create more schemas (e.g. `billing`, `catalog`, even `jobs`) to organize a bigger project: every name without the `ub_` prefix is the project's | The developer | **Never** directly |
+| `fn` | The API's functions, and nothing else (written in the project's `functions/` folder, as the hooks) | The framework | Yes, as `POST /rpc/<function_name>` |
+| `ub` | The framework's tables and functions, and the project's hooks and SQL job handlers | The framework | **Never** |
+| `public`, and any other | The project's tables and helper functions, organized as you want: all in `public`, or in your own schemas (`billing`, `catalog`…) | PostgreSQL, or you | **Never** |
 
-Signup, login and file upload are `backend` endpoints, not SQL functions — so `ub_auth` and `ub_storage` never need to be exposed.
+- **`fn` is not "where functions go".** A policy's helper or a trigger's function is not the API: write it in `public` or your own schema. In `fn`, any logged-in user could call it.
+- **A function without a schema prefix is not exposed:** it goes in `public`, PostgreSQL's default. Exposing one always takes writing `fn.`.
+- **Hooks go in `ub`**, where the framework looks for them: `realtime_authorize()`, `realtime_presence_state()`, `auth_email()` and `job_<kind>()` ([migrations.md](migrations.md#the-frameworks-sql)). Create nothing else there. `unobase migrate` warns about a hook in another schema, which nothing would call, and about a function outside `fn` whose comment has `@public` or `@method`.
+- **Not exposed doesn't mean without policies, nor with them:** a table has row-level security only if you write it ([in its migrations](#policies-your-choice-and-the-recommended-way)).
+
+What `ub` holds:
+
+| Feature | Tables | For your SQL |
+|---|---|---|
+| [Auth](../auth/authentication.md) | `users`, `sessions`, `user_roles`… | `user_id()`, `has_role()`, `email_verified()`, `user_email()`, `grant_role()` |
+| [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `public_path()` |
+| [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()` |
+| [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
+| [Email](../features/email.md) | none: each email is a job | `send_email()`, `send_email_to_user()` |
+| [Migrations](migrations.md#the-frameworks-sql) | `flyway_schema_history`, the framework's own | |
 
 ```text
 database
+├── fn
+│     ├── fn.create_project()      → POST /rpc/create_project
+│     └── fn.list_my_projects()    → POST /rpc/list_my_projects
 ├── public
-│     ├── public.create_project()    → POST /rpc/create_project
-│     └── public.list_my_projects()  → POST /rpc/list_my_projects
-├── protected
-│     ├── protected.projects           (table)
-│     ├── protected.some_helper()      (internal helper)
-│     ├── protected.realtime_authorize()  (a hook, called by the framework)
-│     ├── protected.realtime_presence_state()  (a hook, if the project writes one)
-│     └── protected.job_summarize_project()  (a SQL job handler)
-├── auth
-│     ├── ub_auth.users, ub_auth.sessions, ub_auth.tokens, ub_auth.user_roles  (tables)
-│     └── ub_auth.user_id(), ub_auth.email_verified(), ub_auth.has_role()  (helpers)
-├── storage
-│     └── ub_storage.files              (table)
-├── realtime
-│     ├── ub_realtime.events, ub_realtime.presence  (tables)
-│     └── ub_realtime.publish(), ub_realtime.notify_user()
-├── jobs
-│     ├── ub_jobs.jobs, ub_jobs.schedules  (tables)
-│     └── ub_jobs.enqueue(), ub_jobs.schedule(), ub_jobs.unschedule()
-└── flyway
-      └── ub_flyway.schema_history     (the framework's migration history)
+│     ├── public.projects             (a table)
+│     ├── public.some_helper()        (a helper)
+│     └── public.unobase_schema_history  (the project's migration history)
+└── ub
+      ├── ub.users, ub.files, ub.jobs…  (the framework's tables)
+      ├── ub.user_id(), ub.send_email()…  (the framework's functions)
+      └── ub.realtime_authorize()     (a hook, written by the project)
 ```
 
 ### Handled by the framework
 
-- Creates the `protected` schema before the project's first migration runs (`public` exists in every database).
-- Exposes **only** functions in `public` at `/rpc/*`. Every other schema is unreachable from outside — the framework only looks at `public`, so new schemas need no configuration.
-- Sets `protected` as Flyway's **default schema**: anything created without a schema prefix lands in `protected`, so nothing is exposed by accident. Exposing a function always requires writing `public.` explicitly.
-- Never exposes functions that belong to a Postgres extension, even if the extension was installed in `public`.
-- **Rejects tables in `public`** — a table there is almost always a mistake. The migration fails with an error naming the table(s) (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app also refuses to start on such a database.
+- Creates `fn` and `ub` before the project's first migration runs.
+- Exposes **only** the functions of `fn` at `/rpc/*`, but never one that belongs to a PostgreSQL extension. New schemas need no configuration.
+- Gives requests access to the project's tables, in every schema (your policies still filter the rows), and none to the framework's.
+- **In a database shared with another app, that includes the other app's tables:** after each migrate, `anon` and `authenticated` can read and change every table outside `ub`, its users' too. Visitors reach none of them directly: only your functions and your backend's code use these roles. To keep an app's tables out of their reach, give Unobase its own database.
+- **Rejects tables in `fn`:** the migration fails with an error naming them (`afterMigrate.sql` callback, see [migrations.md](migrations.md#bootstrap-shared-sql-callbacks)), and the app refuses to start on such a database.
 
 ### What the developer writes
 
 ```text
-migrations/  →  CREATE TABLE protected.projects ...
-                ALTER TABLE protected.projects ENABLE ROW LEVEL SECURITY;
-                CREATE POLICY ... ON protected.projects ...
-functions/   →  CREATE OR REPLACE FUNCTION public.create_project ...   (exposed)
-                CREATE OR REPLACE FUNCTION protected.current_user_id ... (internal)
+migrations/  →  CREATE TABLE public.projects ...
+                ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY ... ON public.projects ...
+functions/   →  CREATE OR REPLACE FUNCTION fn.create_project ...   (exposed)
+                CREATE OR REPLACE FUNCTION public.current_user_id ... (internal)
 ```
 
-RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives (`protected`), and is written in the table's migrations.
+RLS policies have no schema of their own: a policy is attached to its table, so it lives wherever the table lives, and is written in the table's migrations.
 
-### Names reserved by the framework: the `ub_` prefix
+### Names reserved by the framework: `fn` and `ub`
 
-Any **table** name is free for the project: its tables live in `protected` or its own schemas, so `protected.users` doesn't clash with the framework's `ub_auth.users`. Table prefixes aren't needed: the schema is the namespace.
-
-The framework's **schemas** all start with `ub_` (`ub_auth`, `ub_storage`, `ub_realtime`, `ub_jobs`, `ub_email`, `ub_flyway`), so every other schema name belongs to the project: a job-offers app can have its own `jobs` schema. `protected` and `public` keep their fixed roles. Decided 2026-12-05, before anything depended on the old plain names (`auth`, `jobs`, …):
-
-- **Clear ownership:** the framework changes the `ub_` schemas, the project never has to; its own SQL lives everywhere else. That line matters once framework updates bring SQL changes to existing projects.
-- **No silent clash:** with plain names, a project's `CREATE SCHEMA IF NOT EXISTS jobs` would quietly put its tables into the framework's schema.
-- **Small cost:** three characters where the project's SQL calls the framework (`ub_auth.user_id()` in policies).
-- **Rejected:** plain reserved names, as Supabase does (`auth`, `storage`: shortest SQL, but the two problems above); one `unobase` schema for everything (mixes the modules and their grants); configurable names (placeholders in every SQL file and in the backend).
-
-The grants callback treats every `ub_` schema as reserved to the application ([migrations.md](migrations.md)).
+Every other schema name is the project's, and any table name is free in it: `public.users` or `public.jobs` don't clash with `ub.users` and `ub.jobs`. In `ub`, a later release may add tables and functions, so create only the hooks there.
 
 ## Where Flyway runs
 
-Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `unobase/db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `public` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
+Flyway runs **before** the app starts, never inside it: two migrate services in Docker Compose (local, CI: the framework's SQL, then the project's `unobase/db/`) and a GitHub Actions step before the deploy (production). Roles, grants and the `fn` check are the framework's Flyway SQL callbacks (`framework/packages/core/sql/callbacks/`). The app only checks at startup that nothing is pending. See [migrations.md](migrations.md).
 
 ## Execution order
 

@@ -64,9 +64,8 @@ services:
     environment:
       <<: *flyway-env
       FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/framework/migrations,filesystem:/framework/functions
-      FLYWAY_DEFAULT_SCHEMA: ub_flyway
-      FLYWAY_SCHEMAS: ub_flyway
-      FLYWAY_TABLE: schema_history
+      FLYWAY_DEFAULT_SCHEMA: ub
+      FLYWAY_SCHEMAS: ub
 
   # 2. The project's unobase/db/, after the framework's.
   migrate:
@@ -74,8 +73,11 @@ services:
     environment:
       <<: *flyway-env
       FLYWAY_LOCATIONS: filesystem:/framework/callbacks,filesystem:/db/migrations,filesystem:/db/functions,filesystem:/db/seeds/shared,filesystem:/db/seeds/${UB_ENV:-local}
-      FLYWAY_DEFAULT_SCHEMA: protected
-      FLYWAY_SCHEMAS: protected
+      FLYWAY_DEFAULT_SCHEMA: public
+      FLYWAY_SCHEMAS: public
+      FLYWAY_TABLE: unobase_schema_history
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+      FLYWAY_BASELINE_VERSION: "0"
     depends_on:
       migrate-framework:
         condition: service_completed_successfully

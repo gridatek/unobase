@@ -120,8 +120,8 @@ export interface MigrateSteps {
   /** One Flyway run in its image (`docker run`), the framework's SQL and the project's db/ mounted. */
   image: (settings: Record<string, string>, mounts: { framework: string; db: string }) => void;
   frameworkSql: () => string;
-  /** The functions no SQL file creates anymore, in the migrated database (`schema.name`). */
-  orphans: (settings: Record<string, string>, project: Project, environment: string) => Promise<string[]>;
+  /** In the migrated database: the functions no SQL file creates anymore (`schema.name`), and a warning for each misplaced one. */
+  functions: (settings: Record<string, string>, project: Project, environment: string) => Promise<FunctionsCheck>;
   warn: (line: string) => void;
 }
 
@@ -134,7 +134,7 @@ const STEPS: MigrateSteps = {
     }),
   flyway: runFlyway,
   image: runImage,
-  orphans: orphanFunctions,
+  functions: checkFunctions,
   warn: (line) => console.error(`unobase: warning: ${line}`),
   frameworkSql: () => frameworkSql(),
 };
@@ -167,21 +167,28 @@ export async function migrate(project: Project, all = services(project), steps: 
   } else {
     throw new CliError(`migrate.runner must be docker or download, got: ${runner}`);
   }
-  // A function whose file was deleted stays in the database until a migration drops it: exposed, if in public.
-  for (const name of await steps.orphans(settings, project, environment)) {
-    const where = name.startsWith('public.') ? 'still exposed at /rpc' : 'still in the database';
+  // A function whose file was deleted stays in the database until a migration drops it: exposed, if in fn.
+  const { withoutFile, misplaced } = await steps.functions(settings, project, environment);
+  for (const name of withoutFile) {
+    const where = name.startsWith('fn.') ? 'still exposed at /rpc' : 'still in the database';
     steps.warn(
       `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (docs/database/database-structure.md#removing-a-function)`,
     );
   }
+  for (const problem of misplaced) steps.warn(problem);
+}
+
+interface FunctionsCheck {
+  withoutFile: string[];
+  misplaced: string[];
 }
 
 /**
- * The functions no SQL file creates anymore, read with the migration account after Flyway's runs (@unobase/core's
- * functionsWithoutFile). Loaded only here. A failed check warns: the migration itself succeeded.
+ * The functions no SQL file creates anymore, and those in the wrong schema, read with the migration account after
+ * Flyway's runs (@unobase/core's functionsWithoutFile, misplacedFunctions). Loaded only here. A failed check warns: the migration itself succeeded.
  */
-async function orphanFunctions(settings: Record<string, string>, project: Project, environment: string): Promise<string[]> {
-  const [{ functionsWithoutFile }, { default: postgres }] = await Promise.all([
+async function checkFunctions(settings: Record<string, string>, project: Project, environment: string): Promise<FunctionsCheck> {
+  const [{ functionsWithoutFile, misplacedFunctions }, { default: postgres }] = await Promise.all([
     import('@unobase/core/internal'),
     import('postgres'),
   ]);
@@ -198,10 +205,14 @@ async function orphanFunctions(settings: Record<string, string>, project: Projec
   });
   try {
     // Names only (text): the backend's value types, which core's Sql carries, don't matter here.
-    return await functionsWithoutFile(sql as unknown as Parameters<typeof functionsWithoutFile>[0], project.db, environment, frameworkSql());
+    const db = sql as unknown as Parameters<typeof functionsWithoutFile>[0];
+    return {
+      withoutFile: await functionsWithoutFile(db, project.db, environment, frameworkSql()),
+      misplaced: await misplacedFunctions(db),
+    };
   } catch (e) {
-    console.error(`unobase: warning: the functions no SQL file creates were not checked: ${(e as Error).message}`);
-    return [];
+    console.error(`unobase: warning: the database's functions were not checked: ${(e as Error).message}`);
+    return { withoutFile: [], misplaced: [] };
   } finally {
     await sql.end();
   }
@@ -244,9 +255,8 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
       FLYWAY_LOCATIONS: [callbacks, location(frameworkSql, 'migrations'), location(frameworkSql, 'functions')].join(
         ',',
       ),
-      FLYWAY_DEFAULT_SCHEMA: 'ub_flyway',
-      FLYWAY_SCHEMAS: 'ub_flyway',
-      FLYWAY_TABLE: 'schema_history',
+      FLYWAY_DEFAULT_SCHEMA: 'ub',
+      FLYWAY_SCHEMAS: 'ub',
     },
     {
       ...shared,
@@ -256,8 +266,13 @@ export function flywayRuns(project: Project, frameworkSql: string, db = project.
           location(db, f),
         ),
       ].join(','),
-      FLYWAY_DEFAULT_SCHEMA: 'protected',
-      FLYWAY_SCHEMAS: 'protected',
+      FLYWAY_DEFAULT_SCHEMA: 'public',
+      FLYWAY_SCHEMAS: 'public',
+      // Not Flyway's own name: another app's Flyway may have its history in public.
+      FLYWAY_TABLE: 'unobase_schema_history',
+      // The database may already have something in public: every migration still runs, from the first.
+      FLYWAY_BASELINE_ON_MIGRATE: 'true',
+      FLYWAY_BASELINE_VERSION: '0',
     },
   ];
 }

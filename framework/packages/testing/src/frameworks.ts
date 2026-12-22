@@ -15,7 +15,7 @@
  *   `/custom/open/report-1` (a regular expression, likewise): `"private"`, not in `publicRoutes`;
  * - `GET /custom/open/pages` and every address that starts with it: `"private"`, not in `publicRoutes`;
  * - `GET /custom/boom`: throws `new ApiError(409, 'conflict', 'Boom')`;
- * - `GET /custom/taken`: calls `public.taken()` in the caller's transaction, which raises a unique violation;
+ * - `GET /custom/taken`: calls `fn.taken()` in the caller's transaction, which raises a unique violation;
  * - `GET /custom/admin`: `"admin"`, behind the framework's role check for `admin`;
  * - `GET /custom/crash`: throws `new Error('secret detail')`.
  *
@@ -95,16 +95,16 @@ export function frameworkTests(
     db = await startDatabase();
     // A reading function answering QUERY and GET (@method), through the framework's request.
     await db.owner.unsafe(`
-      CREATE FUNCTION public.echo_filter(filter jsonb DEFAULT '{}', n integer DEFAULT 0) RETURNS jsonb STABLE LANGUAGE sql
+      CREATE FUNCTION fn.echo_filter(filter jsonb DEFAULT '{}', n integer DEFAULT 0) RETURNS jsonb STABLE LANGUAGE sql
         AS $$ SELECT jsonb_build_object('filter', filter, 'n', n) $$;
-      COMMENT ON FUNCTION public.echo_filter(jsonb, integer) IS E'@method query, post';
-      CREATE FUNCTION public.echo_n(n integer) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
-      COMMENT ON FUNCTION public.echo_n(integer) IS E'@method get';
-      CREATE FUNCTION public.import_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
-      COMMENT ON FUNCTION public.import_filter(text) IS E'Imports.\\n@max-body-size-kb 200';
-      CREATE FUNCTION public.small_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
-      COMMENT ON FUNCTION public.small_filter(text) IS '@max-body-size-kb 1';
-      CREATE FUNCTION public.taken() RETURNS void LANGUAGE plpgsql AS $$
+      COMMENT ON FUNCTION fn.echo_filter(jsonb, integer) IS E'@method query, post';
+      CREATE FUNCTION fn.echo_n(n integer) RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
+      COMMENT ON FUNCTION fn.echo_n(integer) IS E'@method get';
+      CREATE FUNCTION fn.import_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
+      COMMENT ON FUNCTION fn.import_filter(text) IS E'Imports.\\n@max-body-size-kb 200';
+      CREATE FUNCTION fn.small_filter(filter text) RETURNS jsonb LANGUAGE sql AS $$ SELECT jsonb_build_object('length', length(filter)) $$;
+      COMMENT ON FUNCTION fn.small_filter(text) IS '@max-body-size-kb 1';
+      CREATE FUNCTION fn.taken() RETURNS void LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'Name taken' USING ERRCODE = 'unique_violation', CONSTRAINT = 'things_name_key'; END $$;`);
     storageDir = mkdtempSync(join(tmpdir(), 'unobase-frameworks-'));
     writeFileSync(join(storageDir, 'openapi.yaml'), SPEC);

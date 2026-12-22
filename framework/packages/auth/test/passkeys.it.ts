@@ -81,7 +81,7 @@ function call(
 async function verifiedUser(target = server): Promise<{ id: string; email: string; token: string }> {
   const email = `user-${randomUUID()}@example.com`;
   const { user, token } = await (await call('/auth/signup', { body: { email, password: PASSWORD }, target })).json();
-  await db.owner`UPDATE ub_auth.users SET email_verified = true WHERE id = ${user.id}`;
+  await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${user.id}`;
   return { id: user.id, email, token };
 }
 
@@ -112,7 +112,7 @@ async function passkeyLogin(device: SoftAuthenticator, bend: Bend = {}, target =
 
 async function emailsTo(address: string): Promise<{ subject: string; text: string }[]> {
   const rows = await db.owner<{ payload: { subject: string; text: string } }[]>`
-    SELECT payload FROM ub_jobs.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
+    SELECT payload FROM ub.jobs WHERE kind = 'send_email' AND payload ->> 'to' = ${address} ORDER BY id`;
   return rows.map((r) => r.payload);
 }
 
@@ -234,7 +234,7 @@ describe('passkeys', () => {
     assert.equal((await unverified.json()).error, 'email_not_verified');
 
     const user = await verifiedUser();
-    await db.owner`UPDATE ub_auth.sessions SET created_at = now() - interval '2 days' WHERE token = ${user.token}`;
+    await db.owner`UPDATE ub.sessions SET created_at = now() - interval '2 days' WHERE token = ${user.token}`;
     const stale = await call('/auth/passkeys/register/options', {
       body: {},
       token: user.token,
@@ -309,7 +309,7 @@ describe('passkeys', () => {
       const user = await verifiedUser(target);
       const first = await (await addPasskey(user.token, new SoftAuthenticator(APP), {}, undefined, target)).json();
       // No password, no provider: the passkey is all that is left.
-      await db.owner`DELETE FROM ub_auth.accounts WHERE user_id = ${user.id}`;
+      await db.owner`DELETE FROM ub.accounts WHERE user_id = ${user.id}`;
       const remove = await call(`/auth/passkeys/${first.id}`, {
         method: 'DELETE',
         token: user.token,

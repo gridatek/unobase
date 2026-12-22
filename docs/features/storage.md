@@ -55,7 +55,7 @@ const picture = await client.storage.upload(input.files[0], { public: true });
 const profile = await client.rpc('set_avatar', { file_id: picture.id });
 ```
 
-`set_avatar` checks the file is a public file of the caller (`ub_storage.is_my_public_file(id)`: request roles can't read `ub_storage.files` themselves), then saves its **id** in `protected.profiles.avatar_file_id`. The column references `ub_storage.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `ub_storage.public_path(id)`), as does `my_profile`.
+`set_avatar` checks the file is a public file of the caller (`ub.is_my_public_file(id)`: request roles can't read `ub.files` themselves), then saves its **id** in `public.profiles.avatar_file_id`. The column references `ub.files` with `ON DELETE SET NULL`: deleting the file removes the picture. It returns the profile with the picture's **path** (`avatar_path`, from `ub.public_path(id)`), as does `my_profile`.
 
 **3. The page shows it**, the browser reading it straight from the storage:
 
@@ -103,12 +103,12 @@ Set per deployment:
 
 ## Storage table
 
-File records live in their own `ub_storage` schema. Like the auth tables, it comes with the framework's SQL (`framework/packages/core/sql/migrations/V5__create_storage.sql`), updated with the framework.
+File records live in `ub.files`. Like the auth tables, it comes with the framework's SQL (`framework/packages/core/sql/migrations/V5__create_storage.sql`), updated with the framework.
 
-| `ub_storage.files` | |
+| `ub.files` | |
 |---|---|
 | `id` | File identifier |
-| `owner_id` | → `ub_auth.users.id` |
+| `owner_id` | → `ub.users.id` |
 | `name` | Original file name |
 | `path` | Where the file is stored: its key in the bucket, or its file name in the folder. Today its id. A public file's URL is `<storageUrl>/<path>` |
 | `size` | Size in bytes |

@@ -77,7 +77,7 @@ export const EMAIL_LOGIN_SECONDS = 15 * 60;
 export const EMAIL_LOGIN_ATTEMPTS = 5;
 
 /**
- * Better Auth (docs/auth/better-auth.md), configured on Unobase's tables: `ub_auth.users`, `sessions`, `accounts`,
+ * Better Auth (docs/auth/better-auth.md), configured on Unobase's tables: `ub.users`, `sessions`, `accounts`,
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
  * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
  * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
@@ -101,7 +101,7 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
     onAPIError: { errorURL: `${config.appUrl}/login` },
     telemetry: { enabled: false },
     logger: { level: 'error' },
-    database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub_auth' },
+    database: { dialect: new PostgresJSDialect({ postgres: sql }), type: 'postgres', schemaName: 'ub' },
     advanced: {
       database: { generateId: 'uuid' },
       // Its limits per address count per the address the backend put there, never one the browser sent.
@@ -291,8 +291,8 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
 
 /**
  * The login server (docs/auth/login-server.md): Better Auth's oauth-provider, for the apps registered with
- * `ub_auth.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
- * key encrypted with auth.secret in `ub_auth.jwks`). The login page is the frontend's `/login`: once logged in, the
+ * `ub.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
+ * key encrypted with auth.secret in `ub.jwks`). The login page is the frontend's `/login`: once logged in, the
  * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/get-started/client.md). Apps not
  * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
  * ends, the apps registered with a back-channel logout URI are told at once.
@@ -331,7 +331,7 @@ function loginServerPlugins(config: UnobaseConfig, callbacks: AuthCallbacks) {
       allowUnauthenticatedClientRegistration: false,
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
       // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (auth.external.roles-claim=roles): the
-      // ones given in this app (metadata.app, its client id, set by ub_auth.register_client), never the login server's.
+      // ones given in this app (metadata.app, its client id, set by ub.register_client), never the login server's.
       customAccessTokenClaims: async ({ user, metadata }) =>
         user
           ? {

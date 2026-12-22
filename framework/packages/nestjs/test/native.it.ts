@@ -37,8 +37,8 @@ after(async () => {
 async function identity(db: RequestDb) {
   const [row] = await db.transaction(
     (sql) => sql`
-    SELECT ub_auth.user_id() AS id, ub_auth.has_role('admin') AS admin,
-           ub_auth.two_factor() AS verified, current_user AS caller`,
+    SELECT ub.user_id() AS id, ub.has_role('admin') AS admin,
+           ub.two_factor() AS verified, current_user AS caller`,
   );
   return row;
 }

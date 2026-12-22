@@ -10,7 +10,7 @@ declare module '@unobase/core' {
   }
 }
 
-/** The email feature (docs/features/email.md): sends the emails enqueued by `ub_email.send()` in SQL, as jobs. */
+/** The email feature (docs/features/email.md): sends the emails enqueued by `ub.send_email()` in SQL, as jobs. */
 export function email(): Feature {
   return {
     name: 'email',

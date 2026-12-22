@@ -44,7 +44,7 @@ const unobase = await mountUnobase(app, {
         announce_project: async (job) => {
           const { id } = job.payload as { id: string };
           const [project] = await job.db((sql) => sql<Pick<ProjectRow, 'name'>[]>`
-            SELECT name FROM protected.projects WHERE id = ${id} AND owner_id = ub_auth.user_id()`);
+            SELECT name FROM public.projects WHERE id = ${id} AND owner_id = ub.user_id()`);
           if (project) console.log(`Demo: project "${project.name}" created`);
         },
       },
@@ -61,7 +61,7 @@ app.onError(unobaseErrorHandler(unobase));
 app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
 
 // An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
-// replaces the SQL function public.hello, with the same request and response (../openapi.yaml). Visitors
+// replaces the SQL function fn.hello, with the same request and response (../openapi.yaml). Visitors
 // may call it (publicRoutes, above), as the function's @public said.
 app.post('/rpc/hello', async (c) => {
   // Checked against ../openapi.yaml before it gets here. Every argument has a default: the body may be empty.
@@ -73,7 +73,7 @@ app.post('/rpc/hello', async (c) => {
 // Requires a logged-in user, and runs as that user: their own projects only.
 app.get('/custom/project-stats', async (c) => {
   const [row] = await c.var.unobase.db.transaction(
-    (sql) => sql`SELECT count(*) AS count FROM protected.projects WHERE owner_id = ub_auth.user_id()`,
+    (sql) => sql`SELECT count(*) AS count FROM public.projects WHERE owner_id = ub.user_id()`,
   );
   return c.json({ projectCount: Number(row!.count) });
 });
@@ -82,8 +82,8 @@ app.get('/custom/project-stats', async (c) => {
 app.get('/custom/projects/:id', async (c) => {
   const [project] = await c.var.unobase.db.transaction(
     (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`
-      SELECT id, name FROM protected.projects
-      WHERE id::text = ${c.req.param('id')} AND owner_id = ub_auth.user_id()`,
+      SELECT id, name FROM public.projects
+      WHERE id::text = ${c.req.param('id')} AND owner_id = ub.user_id()`,
   );
   if (!project) throw ApiError.notFound('No such project');
   return c.json({ id: project.id, name: project.name });

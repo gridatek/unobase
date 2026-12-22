@@ -12,18 +12,18 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 |---|---|---|
 | `projects/accounts` | The company's login server | `auth.login-server`, login and consent pages, the allowed apps, an admin page for roles per app |
 | `projects/shop` | An app of the company, logging in on accounts | External mode, roles from the token, RLS, a public product picture, an email job per order, a realtime event per status change, back-channel logout |
-| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, roles from the token (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub_auth.user_email`, back-channel logout |
+| `projects/helpdesk` | Another app of the company, logging in on accounts | External mode, roles from the token (agents), RLS, events on a ticket's channel and the agents' channel, a live channel per ticket (presence, typing), `ub.user_email`, back-channel logout |
 | `projects/partner` | An app of another company, "Log in with your company account" | Registered on accounts as not trusted: the consent page, remembered, withdrawn on the account page; no roles from the company; no back-channel logout |
 | `projects/company-e2e` | Playwright through the four | CI job "company apps" |
 
 ## What worked as is
 
-- **Single sign-on and roles per app:** the shop runs in external mode with six settings, and its SQL checks `ub_auth.has_role('admin')` as in default mode; the role comes from accounts, given there on a page.
+- **Single sign-on and roles per app:** the shop runs in external mode with six settings, and its SQL checks `ub.has_role('admin')` as in default mode; the role comes from accounts, given there on a page.
 - **Logging out everywhere at once:** logging out on accounts cut the shop's token within the same second (back-channel logout), with no code in the shop's backend.
-- **The framework's SQL from the app's functions:** `ub_email.send_to_user`, `ub_realtime.notify_user`, `ub_storage.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
+- **The framework's SQL from the app's functions:** `ub.send_email_to_user`, `ub.notify_user`, `ub.is_my_public_file` and `public_path` worked from the shop's functions, on users copied from another app.
 - **Several projects side by side:** each project from `unobase init` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
-- **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `protected.realtime_authorize` and `protected.realtime_presence_state` ("an agent is here" from the role, not from the page). Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
+- **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `ub.realtime_authorize` and `ub.realtime_presence_state` ("an agent is here" from the role, not from the page). Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
 - **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.auth.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
 
 ## Limits found

@@ -8,7 +8,7 @@ In a project with its `unobase/` folder (`npx unobase init`), with its database 
 npx unobase admin     # in unobase/: dev mode, on the project's database: http://localhost:10108/admin/
 ```
 
-- **Who gets in:** a user of the project with the `admin` role (`SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = '…'`); in dev mode, in the `local` environment, requests from the same machine, not through a proxy, without logging in.
+- **Who gets in:** a user of the project with the `admin` role (`SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = '…'`); in dev mode, in the `local` environment, requests from the same machine, not through a proxy, without logging in.
 - **Its settings are the project's:** it reads the `config.yaml` its argument names, which `unobase backend-config --admin` writes from the project's `unobase.yaml` (`unobase admin` writes the local one, in `data/admin/`, and gives it). Its address: the project's `admin-backend` (`url`, `port`), locally a port ending in 08.
 - **On a server:** write its file with `npx unobase backend-config --admin --env <name>` (in `admin-backend.config-dir`), then run `unobase-admin-backend <that config.yaml>` with `UB_ENV` and the secrets the file names as `${…}`.
 

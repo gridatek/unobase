@@ -1,4 +1,4 @@
-CREATE TABLE ub_auth.jwks (
+CREATE TABLE ub.jwks (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     public_key  text        NOT NULL,
     private_key text        NOT NULL,
@@ -8,7 +8,7 @@ CREATE TABLE ub_auth.jwks (
     expires_at  timestamptz
 );
 
-CREATE TABLE ub_auth.oauth_clients (
+CREATE TABLE ub.oauth_clients (
     id                                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id                           text        NOT NULL UNIQUE,
     client_secret                       text,
@@ -19,7 +19,7 @@ CREATE TABLE ub_auth.oauth_clients (
     subject_type                        text,
     scopes                              jsonb,
     client_credentials_scopes           jsonb,
-    user_id                             uuid        REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    user_id                             uuid        REFERENCES ub.users (id) ON DELETE CASCADE,
     name                                text,
     uri                                 text,
     icon                                text,
@@ -47,9 +47,9 @@ CREATE TABLE ub_auth.oauth_clients (
     updated_at                          timestamptz DEFAULT now()
 );
 
-CREATE INDEX oauth_clients_user_id_idx ON ub_auth.oauth_clients (user_id);
+CREATE INDEX oauth_clients_user_id_idx ON ub.oauth_clients (user_id);
 
-CREATE TABLE ub_auth.oauth_resources (
+CREATE TABLE ub.oauth_resources (
     id                               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     identifier                       text        NOT NULL UNIQUE,
     name                             text        NOT NULL,
@@ -67,23 +67,23 @@ CREATE TABLE ub_auth.oauth_resources (
     updated_at                       timestamptz DEFAULT now()
 );
 
-CREATE TABLE ub_auth.oauth_client_resources (
+CREATE TABLE ub.oauth_client_resources (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    client_id   text        NOT NULL REFERENCES ub_auth.oauth_clients (client_id) ON DELETE CASCADE,
-    resource_id text        NOT NULL REFERENCES ub_auth.oauth_resources (identifier) ON DELETE CASCADE,
+    client_id   text        NOT NULL REFERENCES ub.oauth_clients (client_id) ON DELETE CASCADE,
+    resource_id text        NOT NULL REFERENCES ub.oauth_resources (identifier) ON DELETE CASCADE,
     metadata    jsonb,
     created_at  timestamptz DEFAULT now(),
     UNIQUE (client_id, resource_id)
 );
 
-CREATE INDEX oauth_client_resources_resource_id_idx ON ub_auth.oauth_client_resources (resource_id);
+CREATE INDEX oauth_client_resources_resource_id_idx ON ub.oauth_client_resources (resource_id);
 
-CREATE TABLE ub_auth.oauth_refresh_tokens (
+CREATE TABLE ub.oauth_refresh_tokens (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     token                     text        NOT NULL UNIQUE,
-    client_id                 text        NOT NULL REFERENCES ub_auth.oauth_clients (client_id) ON DELETE CASCADE,
-    session_id                uuid        REFERENCES ub_auth.sessions (id) ON DELETE CASCADE,
-    user_id                   uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    client_id                 text        NOT NULL REFERENCES ub.oauth_clients (client_id) ON DELETE CASCADE,
+    session_id                uuid        REFERENCES ub.sessions (id) ON DELETE CASCADE,
+    user_id                   uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     reference_id              text,
     authorization_code_id     text,
     resources                 jsonb,
@@ -99,22 +99,22 @@ CREATE TABLE ub_auth.oauth_refresh_tokens (
     created_at                timestamptz DEFAULT now()
 );
 
-CREATE INDEX oauth_refresh_tokens_client_id_idx ON ub_auth.oauth_refresh_tokens (client_id);
-CREATE INDEX oauth_refresh_tokens_session_id_idx ON ub_auth.oauth_refresh_tokens (session_id);
-CREATE INDEX oauth_refresh_tokens_user_id_idx ON ub_auth.oauth_refresh_tokens (user_id);
-CREATE INDEX oauth_refresh_tokens_authorization_code_id_idx ON ub_auth.oauth_refresh_tokens (authorization_code_id);
+CREATE INDEX oauth_refresh_tokens_client_id_idx ON ub.oauth_refresh_tokens (client_id);
+CREATE INDEX oauth_refresh_tokens_session_id_idx ON ub.oauth_refresh_tokens (session_id);
+CREATE INDEX oauth_refresh_tokens_user_id_idx ON ub.oauth_refresh_tokens (user_id);
+CREATE INDEX oauth_refresh_tokens_authorization_code_id_idx ON ub.oauth_refresh_tokens (authorization_code_id);
 
-CREATE TABLE ub_auth.oauth_access_tokens (
+CREATE TABLE ub.oauth_access_tokens (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     token                     text        UNIQUE,
-    client_id                 text        NOT NULL REFERENCES ub_auth.oauth_clients (client_id) ON DELETE CASCADE,
-    session_id                uuid        REFERENCES ub_auth.sessions (id) ON DELETE CASCADE,
-    user_id                   uuid        REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    client_id                 text        NOT NULL REFERENCES ub.oauth_clients (client_id) ON DELETE CASCADE,
+    session_id                uuid        REFERENCES ub.sessions (id) ON DELETE CASCADE,
+    user_id                   uuid        REFERENCES ub.users (id) ON DELETE CASCADE,
     reference_id              text,
     authorization_code_id     text,
     resources                 jsonb,
     requested_user_info_claims jsonb,
-    refresh_id                uuid        REFERENCES ub_auth.oauth_refresh_tokens (id) ON DELETE CASCADE,
+    refresh_id                uuid        REFERENCES ub.oauth_refresh_tokens (id) ON DELETE CASCADE,
     scopes                    jsonb       NOT NULL,
     expires_at                timestamptz,
     revoked                   timestamptz,
@@ -122,16 +122,16 @@ CREATE TABLE ub_auth.oauth_access_tokens (
     created_at                timestamptz DEFAULT now()
 );
 
-CREATE INDEX oauth_access_tokens_client_id_idx ON ub_auth.oauth_access_tokens (client_id);
-CREATE INDEX oauth_access_tokens_session_id_idx ON ub_auth.oauth_access_tokens (session_id);
-CREATE INDEX oauth_access_tokens_user_id_idx ON ub_auth.oauth_access_tokens (user_id);
-CREATE INDEX oauth_access_tokens_authorization_code_id_idx ON ub_auth.oauth_access_tokens (authorization_code_id);
-CREATE INDEX oauth_access_tokens_refresh_id_idx ON ub_auth.oauth_access_tokens (refresh_id);
+CREATE INDEX oauth_access_tokens_client_id_idx ON ub.oauth_access_tokens (client_id);
+CREATE INDEX oauth_access_tokens_session_id_idx ON ub.oauth_access_tokens (session_id);
+CREATE INDEX oauth_access_tokens_user_id_idx ON ub.oauth_access_tokens (user_id);
+CREATE INDEX oauth_access_tokens_authorization_code_id_idx ON ub.oauth_access_tokens (authorization_code_id);
+CREATE INDEX oauth_access_tokens_refresh_id_idx ON ub.oauth_access_tokens (refresh_id);
 
-CREATE TABLE ub_auth.oauth_consents (
+CREATE TABLE ub.oauth_consents (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    client_id                 text        NOT NULL REFERENCES ub_auth.oauth_clients (client_id) ON DELETE CASCADE,
-    user_id                   uuid        REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    client_id                 text        NOT NULL REFERENCES ub.oauth_clients (client_id) ON DELETE CASCADE,
+    user_id                   uuid        REFERENCES ub.users (id) ON DELETE CASCADE,
     reference_id              text,
     resources                 jsonb,
     requested_user_info_claims jsonb,
@@ -140,10 +140,10 @@ CREATE TABLE ub_auth.oauth_consents (
     updated_at                timestamptz DEFAULT now()
 );
 
-CREATE INDEX oauth_consents_client_id_idx ON ub_auth.oauth_consents (client_id);
-CREATE INDEX oauth_consents_user_id_idx ON ub_auth.oauth_consents (user_id);
+CREATE INDEX oauth_consents_client_id_idx ON ub.oauth_consents (client_id);
+CREATE INDEX oauth_consents_user_id_idx ON ub.oauth_consents (user_id);
 
-CREATE TABLE ub_auth.oauth_client_assertions (
+CREATE TABLE ub.oauth_client_assertions (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     expires_at timestamptz NOT NULL
 );

@@ -45,7 +45,7 @@ before(async () => {
   server = await start({
     env: { ...db.env(), 'backend.port': String(port), 'backend.url': base, 'auth.login-server': 'true' },
   });
-  await db.owner`SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
+  await db.owner`SELECT ub.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE})`;
   // The shop's backend: external mode, its login server the one above.
   app = await start({
     env: {
@@ -60,10 +60,10 @@ before(async () => {
   });
   // Now that the shop's backend listens: where it hears that a session ended (back-channel logout).
   await db.owner`
-    SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE},
+    SELECT ub.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE},
                                    backchannel_logout_uri => ${`http://localhost:${app.port}/auth/backchannel-logout`})`;
   await db.owner`
-    SELECT ub_auth.register_client(${PARTNER}, 'Partner', ${[REDIRECT]}, ${[REDIRECT]}, ${PARTNER_AUDIENCE}, false)`;
+    SELECT ub.register_client(${PARTNER}, 'Partner', ${[REDIRECT]}, ${[REDIRECT]}, ${PARTNER_AUDIENCE}, false)`;
 });
 
 after(async () => {
@@ -171,13 +171,13 @@ function shop(path: string, accessToken: string): Promise<TestResponse> {
 
 describe('the login server', () => {
   test('its signing key exists from startup: logins at once all get tokens signed with it', async () => {
-    const [before] = await db.owner`SELECT count(*)::int AS n FROM ub_auth.jwks`;
+    const [before] = await db.owner`SELECT count(*)::int AS n FROM ub.jwks`;
     assert.equal(before!.n, 1);
     const users = await Promise.all([signup(), signup(), signup()]);
     const tokens = await Promise.all(users.map((user) => loginThroughApp(user.token)));
     const kids = tokens.map((t) => JSON.parse(Buffer.from(t.access_token.split('.')[0]!, 'base64url').toString()).kid);
     assert.equal(new Set(kids).size, 1);
-    const [after] = await db.owner`SELECT count(*)::int AS n FROM ub_auth.jwks`;
+    const [after] = await db.owner`SELECT count(*)::int AS n FROM ub.jwks`;
     assert.equal(after!.n, 1);
   });
 
@@ -207,8 +207,8 @@ describe('the login server', () => {
   test('logged in: a code, then tokens the app accepts, with the address and its roles', async () => {
     const user = await signup();
     // A role in the shop, and one in the login server itself, which stays there.
-    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', ${CLIENT})`;
-    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'support')`;
+    await db.owner`SELECT ub.grant_role(${user.id}, 'admin', ${CLIENT})`;
+    await db.owner`SELECT ub.grant_role(${user.id}, 'support')`;
     const tokens = await loginThroughApp(user.token);
 
     const access = claims(tokens.access_token);
@@ -253,20 +253,20 @@ describe('the login server', () => {
 
   test('roles per app: each app gets its own, revoking one takes it away, an unknown app is refused', async () => {
     const user = await signup();
-    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'editor', ${CLIENT})`;
-    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'viewer', ${PARTNER})`;
+    await db.owner`SELECT ub.grant_role(${user.id}, 'editor', ${CLIENT})`;
+    await db.owner`SELECT ub.grant_role(${user.id}, 'viewer', ${PARTNER})`;
     assert.deepEqual(claims((await loginThroughApp(user.token)).access_token).roles, ['editor']);
 
-    await db.owner`SELECT ub_auth.revoke_role(${user.id}, 'editor', ${CLIENT})`;
+    await db.owner`SELECT ub.revoke_role(${user.id}, 'editor', ${CLIENT})`;
     assert.deepEqual(claims((await loginThroughApp(user.token)).access_token).roles, []);
-    await assert.rejects(db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', 'nowhere')`, /No app nowhere/);
+    await assert.rejects(db.owner`SELECT ub.grant_role(${user.id}, 'admin', 'nowhere')`, /No app nowhere/);
   });
 
   test("an app's second client (its admin page): register_client's app, the app's roles in its tokens", async () => {
     await db.owner`
-      SELECT ub_auth.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, app => ${CLIENT})`;
+      SELECT ub.register_client('shop-admin', 'Shop admin', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, app => ${CLIENT})`;
     const user = await signup();
-    await db.owner`SELECT ub_auth.grant_role(${user.id}, 'admin', ${CLIENT})`;
+    await db.owner`SELECT ub.grant_role(${user.id}, 'admin', ${CLIENT})`;
     const verifier = randomBytes(32).toString('base64url');
     const back = await browse(authorizeUrl(verifier, { client_id: 'shop-admin' }), user.token);
     assert.equal(back.status, 302);
@@ -274,7 +274,7 @@ describe('the login server', () => {
     assert.deepEqual(claims(tokens.access_token).roles, ['admin']);
     // Its app: one registered.
     await assert.rejects(
-      db.owner`SELECT ub_auth.register_client('x-admin', 'X', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, app => 'nowhere')`,
+      db.owner`SELECT ub.register_client('x-admin', 'X', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, app => 'nowhere')`,
       /No app nowhere/,
     );
   });
@@ -296,7 +296,7 @@ describe('the login server', () => {
     const closed = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 5000))]);
     assert.equal(closed, true);
     const [row] =
-      await appDb.owner`SELECT count(*)::int AS n FROM ub_auth.ended_sessions WHERE sid = ${claims(tokens.access_token).sid}`;
+      await appDb.owner`SELECT count(*)::int AS n FROM ub.ended_sessions WHERE sid = ${claims(tokens.access_token).sid}`;
     assert.equal(row!.n, 1);
   });
 
@@ -377,7 +377,7 @@ describe('the login server', () => {
     // The shop, for this test an app of another company (its users allow it first), with its back-channel logout.
     const backchannel = `http://localhost:${app.port}/auth/backchannel-logout`;
     const register = (trusted: boolean) => db.owner`
-      SELECT ub_auth.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, ${trusted}, ${backchannel})`;
+      SELECT ub.register_client(${CLIENT}, 'Shop', ${[REDIRECT]}, ${[REDIRECT]}, ${AUDIENCE}, ${trusted}, ${backchannel})`;
     await register(false);
     try {
       const user = await signup();
@@ -404,7 +404,7 @@ describe('the login server', () => {
   test("an app without back-channel logout: a shorter token lifetime, its API's (register_client's access_token_seconds)", async () => {
     const audience = 'https://kiosk.example.com/api';
     await db.owner`
-      SELECT ub_auth.register_client('short', 'Short', ${[REDIRECT]}, ${[]}, ${audience}, access_token_seconds => 60)`;
+      SELECT ub.register_client('short', 'Short', ${[REDIRECT]}, ${[]}, ${audience}, access_token_seconds => 60)`;
     const user = await signup();
     const verifier = randomBytes(32).toString('base64url');
     const back = await browse(authorizeUrl(verifier, { client_id: 'short', resource: audience }), user.token);
@@ -414,7 +414,7 @@ describe('the login server', () => {
     for (const seconds of [301, 9]) {
       await assert.rejects(
         db.owner`
-          SELECT ub_auth.register_client('short', 'Short', ${[REDIRECT]}, ${[]}, ${audience}, access_token_seconds => ${seconds})`,
+          SELECT ub.register_client('short', 'Short', ${[REDIRECT]}, ${[]}, ${audience}, access_token_seconds => ${seconds})`,
         /access_token_seconds is from 10 to 300/,
       );
     }
@@ -472,7 +472,7 @@ describe('the login server', () => {
     const audience = 'https://redirects.example.com/api';
     const uris = ['http://localhost:10108/', 'http://127.0.0.1:10108/', 'http://shop.example.com/', 'https://shop.example.com/'];
     for (const [i, uri] of uris.entries()) {
-      await db.owner`SELECT ub_auth.register_client(${`redirects-${i}`}, 'Redirects', ${[uri]}, ${[uri]}, ${audience})`;
+      await db.owner`SELECT ub.register_client(${`redirects-${i}`}, 'Redirects', ${[uri]}, ${[uri]}, ${audience})`;
     }
     const user = await signup();
     /** The registered addresses the login server sends a code to. */
@@ -533,27 +533,27 @@ describe('the login server', () => {
     assert.equal(refreshed.status, 400);
   });
 
-  test('ub_auth.disable_client: no more logins or refreshes for that app', async () => {
-    await db.owner`SELECT ub_auth.register_client('kiosk', 'Kiosk', ${[REDIRECT]}, ${[]}, ${AUDIENCE})`;
+  test('ub.disable_client: no more logins or refreshes for that app', async () => {
+    await db.owner`SELECT ub.register_client('kiosk', 'Kiosk', ${[REDIRECT]}, ${[]}, ${AUDIENCE})`;
     const user = await signup();
     const verifier = randomBytes(32).toString('base64url');
     const ok = await browse(authorizeUrl(verifier, { client_id: 'kiosk' }), user.token);
     assert.ok(new URL(ok.headers.get('location')!).searchParams.get('code'));
 
-    await db.owner`SELECT ub_auth.disable_client('kiosk')`;
+    await db.owner`SELECT ub.disable_client('kiosk')`;
     const refused = await browse(authorizeUrl(verifier, { client_id: 'kiosk' }), user.token);
     assert.equal(new URL(refused.headers.get('location') ?? `${base}/`).searchParams.get('code'), null);
-    await assert.rejects(db.owner`SELECT ub_auth.disable_client('nobody')`, /No client nobody/);
+    await assert.rejects(db.owner`SELECT ub.disable_client('nobody')`, /No client nobody/);
     await assert.rejects(
-      db.owner`SELECT ub_auth.register_client('bad id!', 'Bad', ${[REDIRECT]}, ${[]}, ${AUDIENCE})`,
+      db.owner`SELECT ub.register_client('bad id!', 'Bad', ${[REDIRECT]}, ${[]}, ${AUDIENCE})`,
       /client id is letters/,
     );
     await assert.rejects(
-      db.owner`SELECT ub_auth.register_client('bad', 'Bad', ${[REDIRECT]}, ${[]}, 'shop-api')`,
+      db.owner`SELECT ub.register_client('bad', 'Bad', ${[REDIRECT]}, ${[]}, 'shop-api')`,
       /an absolute URI/,
     );
     await assert.rejects(
-      db.owner`SELECT ub_auth.register_client('bad', 'Bad', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, true, 'ftp://x')`,
+      db.owner`SELECT ub.register_client('bad', 'Bad', ${[REDIRECT]}, ${[]}, ${AUDIENCE}, true, 'ftp://x')`,
       /back-channel logout URI must be an http/,
     );
   });

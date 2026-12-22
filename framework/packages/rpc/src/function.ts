@@ -1,7 +1,7 @@
 import { BODY_SIZE_KB, isBodySizeKb } from '@unobase/core/settings';
 
 /**
- * An exposed SQL function (from the `public` schema), as read from the PostgreSQL catalog.
+ * An exposed SQL function (from the `fn` schema), as read from the PostgreSQL catalog.
  */
 export interface RpcFunction {
   name: string;
@@ -9,7 +9,7 @@ export interface RpcFunction {
   returnsSet: boolean;
   /** `pg_type.typtype` of the return type: `c` composite (row), `b` base, `p` pseudo… */
   returnKind: string;
-  /** For example `integer`, `protected.projects`, `void`. */
+  /** For example `integer`, `public.projects`, `void`. */
   returnType: string;
   /** Input arguments, in order. */
   args: RpcArg[];
@@ -136,7 +136,7 @@ export function isVoid(fn: RpcFunction): boolean {
 }
 
 /**
- * The SQL call, e.g. `public."create_project"("project_name" => CAST(… AS text))`. Values are read from the JSON body.
+ * The SQL call, e.g. `fn."create_project"("project_name" => CAST(… AS text))`. Values are read from the JSON body.
  * Only provided arguments are passed, so SQL defaults apply to the others.
  */
 export function callSql(fn: RpcFunction, provided: ReadonlySet<string>): string {
@@ -144,7 +144,7 @@ export function callSql(fn: RpcFunction, provided: ReadonlySet<string>): string 
     .filter((arg) => provided.has(arg.name))
     .map((arg) => `${ident(arg.name)} => ${valueExpression(arg)}`)
     .join(', ');
-  return `public.${ident(fn.name)}(${params})`;
+  return `fn.${ident(fn.name)}(${params})`;
 }
 
 function valueExpression(arg: RpcArg): string {

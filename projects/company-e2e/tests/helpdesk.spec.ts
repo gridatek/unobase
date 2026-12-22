@@ -22,7 +22,7 @@ test('a customer opens a ticket; the agent sees it at once, and they talk live: 
   await expect(customer.getByTestId('ticket-subject')).toHaveText(title);
   await expect(customer.getByTestId('here')).toHaveText('Nobody else here');
 
-  // The agents' list, at once (an event from SQL), with the customer's address (ub_auth.user_email).
+  // The agents' list, at once (an event from SQL), with the customer's address (ub.user_email).
   const listed = agent.getByTestId(`all-ticket-${title}`);
   await expect(listed).toContainText(email);
   await listed.getByRole('button').click();
@@ -95,7 +95,7 @@ test('logged out on the login server: out of the shop and the helpdesk at once, 
   await expect(helpdesk.getByTestId(`my-ticket-${title}`)).toBeVisible();
 });
 
-test("a customer's page that says it's an agent: the others still see the customer (protected.realtime_presence_state)", async ({
+test("a customer's page that says it's an agent: the others still see the customer (ub.realtime_presence_state)", async ({
   browser,
 }) => {
   const email = uniqueEmail();

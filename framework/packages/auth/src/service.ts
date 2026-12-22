@@ -31,7 +31,7 @@ const VERIFY_EMAIL_HOURS = 24;
 const EMAIL_INTERVAL_SECONDS = 60;
 /** The backend's own limits per address count a minute (auth.rate-limit.login, auth.rate-limit.signup). */
 const RATE_WINDOW_MS = 60_000;
-/** Our keys in \`ub_auth.rate_limits\`, apart from Better Auth's (\`address|path\` both). */
+/** Our keys in \`ub.rate_limits\`, apart from Better Auth's (\`address|path\` both). */
 const RATE_KEY_PREFIX = 'unobase:';
 
 const VERIFY_PREFIX = 'verify-email:';
@@ -50,7 +50,7 @@ export interface Passkey {
 /**
  * A passkey ceremony's start: the options for the browser (`navigator.credentials.create` or `.get`), and the flow,
  * sent back with the device's answer. The flow is Better Auth's signed challenge cookie, carried in the body so token
- * mode and an API on another site work too; the challenge itself stays in `ub_auth.verifications`, 5 minutes, once.
+ * mode and an API on another site work too; the challenge itself stays in `ub.verifications`, 5 minutes, once.
  */
 export interface PasskeyCeremony {
   options: unknown;
@@ -90,13 +90,13 @@ const TWO_FACTOR_LOCK_SECONDS = 15 * 60;
 const FRESH_SESSION_SECONDS = 24 * 60 * 60;
 
 const ROLES = (sql: Sql | TransactionSql, userId: string) =>
-  sql<{ role: string }[]>`SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app IS NULL ORDER BY role`;
+  sql<{ role: string }[]>`SELECT role FROM ub.user_roles WHERE user_id = ${userId} AND app IS NULL ORDER BY role`;
 
 /**
  * Email + password authentication on Better Auth (docs/auth/better-auth.md): users, passwords, sessions and password reset
- * are Better Auth's, in `ub_auth`. This class keeps today's `/auth/*` behavior on top of it: the validation and error
+ * are Better Auth's, in `ub`. This class keeps today's `/auth/*` behavior on top of it: the validation and error
  * codes, the verification link (single use, stored as its SHA-256), at most one email a minute, the emails sent from
- * SQL (`ub_auth.send_verification_email`, `ub_auth.send_password_reset_email`) with links to the frontend
+ * SQL (`ub.send_verification_email`, `ub.send_password_reset_email`) with links to the frontend
  * (`frontend.url`), and logout listeners for the realtime connections.
  */
 export class AuthService implements Sessions {
@@ -123,20 +123,20 @@ export class AuthService implements Sessions {
     this.#auth = createBetterAuth(this.#driver, config, {
       sendResetPassword: async (user, token) => {
         const link = `${this.#appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-        await db.sql`SELECT ub_auth.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
+        await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${link})`;
       },
       sendVerification: async (user) => {
         await db.asSystem((sql) => this.#sendVerification(sql, user.id, user.email));
       },
       rolesOf: async (userId, app) => {
         const rows = await db.sql<{ role: string }[]>`
-          SELECT role FROM ub_auth.user_roles WHERE user_id = ${userId} AND app = ${app} ORDER BY role`;
+          SELECT role FROM ub.user_roles WHERE user_id = ${userId} AND app = ${app} ORDER BY role`;
         return rows.map((row) => row.role);
       },
       sendEmailLogin: async (email, code) => {
         const query = new URLSearchParams({ email, code });
         const link = `${this.#appUrl}/email-login?${query}`;
-        await db.sql`SELECT ub_auth.send_email_login_email(${email}, ${link}, ${code})`;
+        await db.sql`SELECT ub.send_email_login_email(${email}, ${link}, ${code})`;
       },
     });
   }
@@ -158,7 +158,7 @@ export class AuthService implements Sessions {
       // One request at a time per address: two at once can't both pass the check below.
       await sql`SELECT pg_advisory_xact_lock(hashtext(${'email-login:' + normalized}))`;
       const [recent] = await sql`
-        SELECT 1 FROM ub_auth.verifications
+        SELECT 1 FROM ub.verifications
         WHERE identifier = ${EMAIL_LOGIN_PREFIX + normalized}
           AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
       if (recent) {
@@ -181,7 +181,7 @@ export class AuthService implements Sessions {
     }
     // The sessions Better Auth ends for an unconfirmed account: their realtime connections close too.
     const unproven = await this.#db.sql<{ token: string }[]>`
-      SELECT s.token FROM ub_auth.sessions s JOIN ub_auth.users u ON u.id = s.user_id
+      SELECT s.token FROM ub.sessions s JOIN ub.users u ON u.id = s.user_id
       WHERE u.email = ${normalized} AND NOT u.email_verified`;
     let result;
     try {
@@ -202,9 +202,9 @@ export class AuthService implements Sessions {
     // The email alone is one factor: with two-factor on, the session waits for a code (Better Auth only does this for
     // the password login).
     const [user] = await this.#db.sql<{ two_factor_enabled: boolean }[]>`
-      SELECT two_factor_enabled FROM ub_auth.users WHERE id = ${result.user.id}`;
+      SELECT two_factor_enabled FROM ub.users WHERE id = ${result.user.id}`;
     if (this.#twoFactor && user?.two_factor_enabled) {
-      await this.#db.sql`DELETE FROM ub_auth.sessions WHERE token = ${result.token}`;
+      await this.#db.sql`DELETE FROM ub.sessions WHERE token = ${result.token}`;
       return { twoFactorRequired: true, ticket: await this.#newTicket(result.user.id) };
     }
     return { user: await this.#currentUser(result.user), token: result.token };
@@ -237,7 +237,7 @@ export class AuthService implements Sessions {
    */
   async twoFactorEnable(user: CurrentUser, token: string, code: unknown): Promise<{ recoveryCodes: string[] }> {
     const [pending] = await this.#db.sql`
-      SELECT 1 FROM ub_auth.two_factors WHERE user_id = ${user.id} AND NOT verified`;
+      SELECT 1 FROM ub.two_factors WHERE user_id = ${user.id} AND NOT verified`;
     if (!pending) {
       throw user.twoFactor
         ? new ApiError(409, 'already_enabled', 'Two-factor authentication is already on')
@@ -245,7 +245,7 @@ export class AuthService implements Sessions {
     }
     await this.#secondStep({ code }, user.id, token);
     const { backupCodes } = await this.#auth.api.viewBackupCodes({ body: { userId: user.id } });
-    await this.#db.sql`SELECT ub_auth.send_two_factor_enabled_email(${user.email}, ${this.#appUrl})`;
+    await this.#db.sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${this.#appUrl})`;
     return { recoveryCodes: backupCodes };
   }
 
@@ -257,7 +257,7 @@ export class AuthService implements Sessions {
   async twoFactorVerify(input: Record<string, unknown>, current: { user: CurrentUser; token: string } | null) {
     if (typeof input.ticket === 'string') {
       const [ticket] = await this.#db.sql<{ user_id: string }[]>`
-        SELECT value AS user_id FROM ub_auth.verifications
+        SELECT value AS user_id FROM ub.verifications
         WHERE identifier = ${ticketIdentifier(input.ticket)} AND expires_at > now()`;
       if (!ticket) {
         throw invalidTicket();
@@ -288,7 +288,7 @@ export class AuthService implements Sessions {
     await this.#keepToken(token, () =>
       twoFactorCall(() => this.#auth.api.disableTwoFactor({ body, headers: bearer(token), returnHeaders: true })),
     );
-    await this.#db.sql`SELECT ub_auth.send_two_factor_disabled_email(${user.email}, ${this.#appUrl})`;
+    await this.#db.sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${this.#appUrl})`;
   }
 
   /**
@@ -339,14 +339,14 @@ export class AuthService implements Sessions {
       await sql`SELECT pg_advisory_xact_lock(hashtext(${'two-factor:' + userId}))`;
       if (token) {
         const [locked] = await sql`
-          SELECT 1 FROM ub_auth.two_factors WHERE user_id = ${userId} AND locked_until > now()`;
+          SELECT 1 FROM ub.two_factors WHERE user_id = ${userId} AND locked_until > now()`;
         if (locked) {
           throw tooManyCodes();
         }
       }
       if (code !== undefined) {
         const [used] = await sql`
-          SELECT 1 FROM ub_auth.verifications WHERE identifier = ${usedCode} AND expires_at > now()`;
+          SELECT 1 FROM ub.verifications WHERE identifier = ${usedCode} AND expires_at > now()`;
         if (used) {
           throw invalidCode();
         }
@@ -362,7 +362,7 @@ export class AuthService implements Sessions {
         if (token && e instanceof ApiError && e.code === 'invalid_code') {
           // Outside this transaction, which the error rolls back.
           await this.#db.sql`
-            UPDATE ub_auth.two_factors
+            UPDATE ub.two_factors
             SET failed_verification_count = failed_verification_count + 1,
                 locked_until = CASE WHEN failed_verification_count + 1 >= ${TWO_FACTOR_MAX_FAILURES}
                                     THEN now() + make_interval(secs => ${TWO_FACTOR_LOCK_SECONDS}) END
@@ -372,20 +372,20 @@ export class AuthService implements Sessions {
       }
       if (code !== undefined) {
         await sql`
-          INSERT INTO ub_auth.verifications (identifier, value, expires_at)
+          INSERT INTO ub.verifications (identifier, value, expires_at)
           VALUES (${usedCode}, ${userId}, now() + make_interval(secs => ${USED_CODE_SECONDS}))`;
       }
       if (token) {
         await sql`
-          UPDATE ub_auth.two_factors SET failed_verification_count = 0, locked_until = NULL WHERE user_id = ${userId}`;
+          UPDATE ub.two_factors SET failed_verification_count = 0, locked_until = NULL WHERE user_id = ${userId}`;
       }
-      await sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${verified.token}`;
+      await sql`UPDATE ub.sessions SET two_factor = true WHERE token = ${verified.token}`;
       return verified;
     });
     if (recoveryCode !== undefined && !quiet) {
       const { backupCodes } = await this.#auth.api.viewBackupCodes({ body: { userId } });
       await this.#db.sql`
-        SELECT ub_auth.send_recovery_code_used_email(${result.user.email}, ${this.#appUrl}, ${backupCodes.length})`;
+        SELECT ub.send_recovery_code_used_email(${result.user.email}, ${this.#appUrl}, ${backupCodes.length})`;
     }
     return result;
   }
@@ -411,7 +411,7 @@ export class AuthService implements Sessions {
       if (pair.slice(0, at) === cookie && value !== '') {
         const replaced = value.slice(0, value.lastIndexOf('.'));
         if (replaced !== token) {
-          await this.#db.sql`UPDATE ub_auth.sessions SET token = ${token} WHERE token = ${replaced}`;
+          await this.#db.sql`UPDATE ub.sessions SET token = ${token} WHERE token = ${replaced}`;
         }
       }
     }
@@ -422,7 +422,7 @@ export class AuthService implements Sessions {
   async #newTicket(userId: string): Promise<string> {
     const identifier = `2fa-${newToken()}`;
     await this.#db.sql`
-      INSERT INTO ub_auth.verifications (identifier, value, expires_at)
+      INSERT INTO ub.verifications (identifier, value, expires_at)
       VALUES (${identifier}, ${userId}, now() + make_interval(secs => ${TWO_FACTOR_TICKET_SECONDS})),
              (${'2fa-attempts-' + identifier}, '0', now() + make_interval(secs => ${TWO_FACTOR_TICKET_SECONDS}))`;
     const secret = (await this.#auth.$context).secret;
@@ -450,7 +450,7 @@ export class AuthService implements Sessions {
     what: string,
   ): Promise<{ password?: string }> {
     const [account] = await this.#db.sql`
-      SELECT 1 FROM ub_auth.accounts
+      SELECT 1 FROM ub.accounts
       WHERE user_id = ${user.id} AND provider_id = 'credential' AND password IS NOT NULL`;
     if (!account) {
       await this.#requireFreshSession(token, `Log in again to ${what}`);
@@ -464,7 +464,7 @@ export class AuthService implements Sessions {
 
   async #requireFreshSession(token: string, message: string): Promise<void> {
     const [fresh] = await this.#db.sql`
-      SELECT 1 FROM ub_auth.sessions
+      SELECT 1 FROM ub.sessions
       WHERE token = ${token} AND created_at > now() - make_interval(secs => ${FRESH_SESSION_SECONDS})`;
     if (!fresh) {
       throw new ApiError(403, 'session_not_fresh', message);
@@ -499,7 +499,7 @@ export class AuthService implements Sessions {
       this.#auth.api.verifyPasskeyRegistration({ body: { response, name }, headers }),
     );
     const [passkey] = await this.#passkeys(user.id, added.id);
-    await this.#db.sql`SELECT ub_auth.send_passkey_added_email(${user.email}, ${this.#appUrl}, ${passkey!.name})`;
+    await this.#db.sql`SELECT ub.send_passkey_added_email(${user.email}, ${this.#appUrl}, ${passkey!.name})`;
     return passkey!;
   }
 
@@ -518,9 +518,9 @@ export class AuthService implements Sessions {
     const result = await passkeyCall(() =>
       this.#auth.api.verifyPasskeyAuthentication({ body: { response: response as never }, headers }),
     );
-    await this.#db.sql`UPDATE ub_auth.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
+    await this.#db.sql`UPDATE ub.passkeys SET last_used_at = now() WHERE credential_id = ${String(response.id)}`;
     // A device and a fingerprint or PIN: two factors (docs/auth/two-factor.md).
-    await this.#db.sql`UPDATE ub_auth.sessions SET two_factor = true WHERE token = ${result.session.token}`;
+    await this.#db.sql`UPDATE ub.sessions SET two_factor = true WHERE token = ${result.session.token}`;
     return { user: await this.#currentUser(result.user), token: result.session.token };
   }
 
@@ -533,7 +533,7 @@ export class AuthService implements Sessions {
     const valid = passkeyName(name);
     const [row] = UUID.test(id)
       ? await this.#db.sql`
-          UPDATE ub_auth.passkeys SET name = ${valid} WHERE id = ${id} AND user_id = ${user.id} RETURNING id`
+          UPDATE ub.passkeys SET name = ${valid} WHERE id = ${id} AND user_id = ${user.id} RETURNING id`
       : [];
     if (!row) {
       throw passkeyNotFound();
@@ -548,18 +548,18 @@ export class AuthService implements Sessions {
     }
     await this.#db.asSystem(async (sql) => {
       // One removal at a time per user: two at once can't both see another way left.
-      await sql`SELECT 1 FROM ub_auth.users WHERE id = ${user.id} FOR UPDATE`;
+      await sql`SELECT 1 FROM ub.users WHERE id = ${user.id} FOR UPDATE`;
       const [found] = await sql<{ others: number; accounts: number }[]>`
-        SELECT (SELECT count(*)::int FROM ub_auth.passkeys WHERE user_id = ${user.id} AND id <> ${id}) AS others,
-               (SELECT count(*)::int FROM ub_auth.accounts WHERE user_id = ${user.id}) AS accounts
-        WHERE EXISTS (SELECT 1 FROM ub_auth.passkeys WHERE id = ${id} AND user_id = ${user.id})`;
+        SELECT (SELECT count(*)::int FROM ub.passkeys WHERE user_id = ${user.id} AND id <> ${id}) AS others,
+               (SELECT count(*)::int FROM ub.accounts WHERE user_id = ${user.id}) AS accounts
+        WHERE EXISTS (SELECT 1 FROM ub.passkeys WHERE id = ${id} AND user_id = ${user.id})`;
       if (!found) {
         throw passkeyNotFound();
       }
       if (found.others === 0 && found.accounts === 0 && !this.#emailLogin) {
         throw new ApiError(409, 'last_login_method', 'This passkey is your only way to log in: add another one first');
       }
-      await sql`DELETE FROM ub_auth.passkeys WHERE id = ${id}`;
+      await sql`DELETE FROM ub.passkeys WHERE id = ${id}`;
     });
   }
 
@@ -567,7 +567,7 @@ export class AuthService implements Sessions {
     const sql = this.#db.sql;
     return sql<Passkey[]>`
       SELECT id, coalesce(name, 'Passkey') AS name, created_at AS "createdAt", last_used_at AS "lastUsedAt"
-      FROM ub_auth.passkeys
+      FROM ub.passkeys
       WHERE user_id = ${userId} ${id === undefined ? sql`` : sql`AND id = ${id}`}
       ORDER BY created_at, id`;
   }
@@ -607,7 +607,7 @@ export class AuthService implements Sessions {
    */
   async startLoginServer(): Promise<void> {
     await this.#db.asSystem(async (sql) => {
-      await sql`SELECT pg_advisory_xact_lock(hashtext('ub_auth.jwks'))`;
+      await sql`SELECT pg_advisory_xact_lock(hashtext('ub.jwks'))`;
       await this.#auth.api.getJwks();
     });
   }
@@ -616,7 +616,7 @@ export class AuthService implements Sessions {
     const rows = await this.#db.asSystem(
       (sql) => sql<{ client_id: string; name: string | null; scopes: string[] | string; allowed_at: Temporal.Instant }[]>`
         SELECT c.client_id, c.name, cs.scopes, cs.created_at AS allowed_at
-        FROM ub_auth.oauth_consents cs JOIN ub_auth.oauth_clients c ON c.client_id = cs.client_id
+        FROM ub.oauth_consents cs JOIN ub.oauth_clients c ON c.client_id = cs.client_id
         WHERE cs.user_id = ${userId}
         ORDER BY lower(coalesce(c.name, c.client_id))`,
     );
@@ -633,18 +633,18 @@ export class AuthService implements Sessions {
    * The login server: takes back what the user allowed an app. It must ask again at the next login, and its refresh
    * tokens stop working. An app with a back-channel logout URI is told at once (a logout token naming the user: its
    * tokens for them are refused from now on); without one, its access tokens end with their lifetime (5 minutes, or its
-   * API's access_token_seconds, ub_auth.register_client).
+   * API's access_token_seconds, ub.register_client).
    */
   async withdrawConsent(userId: string, clientId: string): Promise<void> {
     const found = await this.#db.asSystem(async (sql) => {
       const deleted = await sql`
-        DELETE FROM ub_auth.oauth_consents WHERE user_id = ${userId} AND client_id = ${clientId} RETURNING id`;
+        DELETE FROM ub.oauth_consents WHERE user_id = ${userId} AND client_id = ${clientId} RETURNING id`;
       if (deleted.length === 0) return null;
       await sql`
-        UPDATE ub_auth.oauth_refresh_tokens SET revoked = now()
+        UPDATE ub.oauth_refresh_tokens SET revoked = now()
         WHERE user_id = ${userId} AND client_id = ${clientId} AND revoked IS NULL`;
       const [client] = await sql<{ uri: string | null }[]>`
-        SELECT backchannel_logout_uri AS uri FROM ub_auth.oauth_clients WHERE client_id = ${clientId} AND NOT disabled`;
+        SELECT backchannel_logout_uri AS uri FROM ub.oauth_clients WHERE client_id = ${clientId} AND NOT disabled`;
       return { backchannel: client?.uri ?? null };
     });
     if (!found) {
@@ -692,7 +692,7 @@ export class AuthService implements Sessions {
   /**
    * Counts a request to one of the backend's own routes for its address (docs/auth/login-server.md, "Limits per
    * address"): 429 \`too_many_requests\` past \`max\` until a minute passes without an allowed one. In
-   * \`ub_auth.rate_limits\`, Better Auth's table, its way (a key per address and path), shared by every instance: ours
+   * \`ub.rate_limits\`, Better Auth's table, its way (a key per address and path), shared by every instance: ours
    * start with \`unobase:\`, since Better Auth's are \`address|path\` too, and its windows are its own.
    */
   async countRequest(address: string, path: string, max: number): Promise<void> {
@@ -702,14 +702,14 @@ export class AuthService implements Sessions {
     const allowed = await this.#db.asSystem(async (sql) => {
       // One statement: concurrent requests can't all pass a stale count. A refused one doesn't move last_request.
       const [row] = await sql<{ allowed: boolean; count: number }[]>`
-        INSERT INTO ub_auth.rate_limits AS r (key, count, last_request) VALUES (${key}, 1, ${now})
+        INSERT INTO ub.rate_limits AS r (key, count, last_request) VALUES (${key}, 1, ${now})
         ON CONFLICT (key) DO UPDATE SET
           count = CASE WHEN r.last_request <= ${windowStart} THEN 1 WHEN r.count >= ${max} THEN r.count ELSE r.count + 1 END,
           last_request = CASE WHEN r.last_request <= ${windowStart} OR r.count < ${max} THEN ${now} ELSE r.last_request END
         RETURNING last_request = ${now} AS allowed, count`;
       // A count started again: our rows of addresses gone quiet go too; Better Auth's keep their own windows.
       if (row?.count === 1) {
-        await sql`DELETE FROM ub_auth.rate_limits WHERE starts_with(key, ${RATE_KEY_PREFIX}) AND last_request < ${windowStart}`;
+        await sql`DELETE FROM ub.rate_limits WHERE starts_with(key, ${RATE_KEY_PREFIX}) AND last_request < ${windowStart}`;
       }
       return row?.allowed ?? true;
     });
@@ -808,14 +808,14 @@ export class AuthService implements Sessions {
     }
     return this.#db.asSystem(async (sql) => {
       const [link] = await sql<{ value: string; valid: boolean }[]>`
-        DELETE FROM ub_auth.verifications WHERE identifier = ${VERIFY_PREFIX + hashToken(token)}
+        DELETE FROM ub.verifications WHERE identifier = ${VERIFY_PREFIX + hashToken(token)}
         RETURNING value, expires_at > now() AS valid`;
       if (!link?.valid) {
         throw invalidLink();
       }
       const { userId, email } = JSON.parse(link.value) as { userId: string; email: string };
       const [row] = await sql<{ id: string; email: string; two_factor_enabled: boolean }[]>`
-        UPDATE ub_auth.users SET email_verified = true, updated_at = now()
+        UPDATE ub.users SET email_verified = true, updated_at = now()
         WHERE id = ${userId} AND email = ${email}
         RETURNING id, email, two_factor_enabled`;
       if (!row) {
@@ -836,7 +836,7 @@ export class AuthService implements Sessions {
     await this.#db.asSystem(async (sql) => {
       const [row] = await sql<
         { id: string; email: string; email_verified: boolean }[]
-      >`SELECT id, email, email_verified FROM ub_auth.users WHERE id = ${user.id}`;
+      >`SELECT id, email, email_verified FROM ub.users WHERE id = ${user.id}`;
       if (!row) {
         throw ApiError.unauthorized();
       }
@@ -856,13 +856,13 @@ export class AuthService implements Sessions {
   async forgotPassword(email: unknown): Promise<void> {
     const normalized = normalizeEmail(email);
     const send = await this.#db.asSystem(async (sql) => {
-      const [row] = await sql<{ id: string }[]>`SELECT id FROM ub_auth.users WHERE email = ${normalized} FOR UPDATE`;
+      const [row] = await sql<{ id: string }[]>`SELECT id FROM ub.users WHERE email = ${normalized} FOR UPDATE`;
       if (!row) {
         return false;
       }
-      await sql`DELETE FROM ub_auth.verifications WHERE value = ${row.id} AND identifier LIKE 'reset-password:%' AND expires_at <= now()`;
+      await sql`DELETE FROM ub.verifications WHERE value = ${row.id} AND identifier LIKE 'reset-password:%' AND expires_at <= now()`;
       const [recent] = await sql`
-        SELECT 1 FROM ub_auth.verifications
+        SELECT 1 FROM ub.verifications
         WHERE value = ${row.id} AND identifier LIKE 'reset-password:%'
           AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
       return !recent;
@@ -883,13 +883,13 @@ export class AuthService implements Sessions {
       throw invalidLink();
     }
     const [link] = await this.#db.sql<{ user_id: string; valid: boolean }[]>`
-      SELECT value AS user_id, expires_at > now() AS valid FROM ub_auth.verifications
+      SELECT value AS user_id, expires_at > now() AS valid FROM ub.verifications
       WHERE identifier = ${RESET_PREFIX + token}`;
     if (!link?.valid) {
       throw invalidLink();
     }
     const sessions = await this.#db.sql<{ token: string }[]>`
-      SELECT token FROM ub_auth.sessions WHERE user_id = ${link.user_id}`;
+      SELECT token FROM ub.sessions WHERE user_id = ${link.user_id}`;
     try {
       await this.#auth.api.resetPassword({ body: { token, newPassword: valid } });
     } catch (e) {
@@ -899,9 +899,9 @@ export class AuthService implements Sessions {
       throw e;
     }
     await this.#db.sql`
-      UPDATE ub_auth.users SET email_verified = true, updated_at = now() WHERE id = ${link.user_id}`;
+      UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${link.user_id}`;
     await this.#db.sql`
-      DELETE FROM ub_auth.verifications WHERE value = ${link.user_id} AND identifier LIKE 'reset-password:%'`;
+      DELETE FROM ub.verifications WHERE value = ${link.user_id} AND identifier LIKE 'reset-password:%'`;
     this.#loggedOut(sessions.map((s) => s.token));
   }
 
@@ -921,10 +921,10 @@ export class AuthService implements Sessions {
 
   async #currentUser(user: { id: string; email: string; emailVerified: boolean }): Promise<CurrentUser> {
     const [row] = await this.#db.sql<{ roles: string[]; two_factor: boolean }[]>`
-      SELECT coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM ub_auth.user_roles r WHERE r.user_id = u.id AND r.app IS NULL), '{}')
+      SELECT coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM ub.user_roles r WHERE r.user_id = u.id AND r.app IS NULL), '{}')
                AS roles,
              u.two_factor_enabled AS two_factor
-      FROM ub_auth.users u WHERE u.id = ${user.id}`;
+      FROM ub.users u WHERE u.id = ${user.id}`;
     return {
       id: user.id,
       email: user.email,
@@ -935,17 +935,17 @@ export class AuthService implements Sessions {
   }
 
   /**
-   * Creates a verification link and sends its email (SQL: ub_auth.send_verification_email), in the caller's
+   * Creates a verification link and sends its email (SQL: ub.send_verification_email), in the caller's
    * transaction. False, sending nothing, when one was sent less than a minute ago.
    */
   async #sendVerification(sql: TransactionSql, userId: string, email: string): Promise<boolean> {
     // One link request at a time per user: two at once can't both pass the check below.
-    await sql`SELECT 1 FROM ub_auth.users WHERE id = ${userId} FOR UPDATE`;
+    await sql`SELECT 1 FROM ub.users WHERE id = ${userId} FOR UPDATE`;
     await sql`
-      DELETE FROM ub_auth.verifications
+      DELETE FROM ub.verifications
       WHERE identifier LIKE 'verify-email:%' AND value::jsonb ->> 'userId' = ${userId} AND expires_at <= now()`;
     const [recent] = await sql`
-      SELECT 1 FROM ub_auth.verifications
+      SELECT 1 FROM ub.verifications
       WHERE identifier LIKE 'verify-email:%' AND value::jsonb ->> 'userId' = ${userId}
         AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
     if (recent) {
@@ -953,11 +953,11 @@ export class AuthService implements Sessions {
     }
     const token = newToken();
     await sql`
-      INSERT INTO ub_auth.verifications (identifier, value, expires_at)
+      INSERT INTO ub.verifications (identifier, value, expires_at)
       VALUES (${VERIFY_PREFIX + hashToken(token)}, ${JSON.stringify({ userId, email })},
               now() + make_interval(hours => ${VERIFY_EMAIL_HOURS}))`;
     const link = `${this.#appUrl}/verify-email?token=${token}`;
-    await sql`SELECT ub_auth.send_verification_email(${userId}, ${email}, ${link})`;
+    await sql`SELECT ub.send_verification_email(${userId}, ${email}, ${link})`;
     return true;
   }
 

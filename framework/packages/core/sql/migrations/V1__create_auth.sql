@@ -1,6 +1,7 @@
-CREATE SCHEMA IF NOT EXISTS ub_auth;
+CREATE SCHEMA IF NOT EXISTS ub;
+CREATE SCHEMA IF NOT EXISTS fn;
 
-CREATE TABLE ub_auth.users (
+CREATE TABLE ub.users (
     id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     name           text        NOT NULL DEFAULT '',
     email          text        NOT NULL UNIQUE,
@@ -11,9 +12,9 @@ CREATE TABLE ub_auth.users (
     updated_at     timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE ub_auth.sessions (
+CREATE TABLE ub.sessions (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id    uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    user_id    uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     token      text        NOT NULL UNIQUE,
     expires_at timestamptz NOT NULL,
     ip_address text,
@@ -23,11 +24,11 @@ CREATE TABLE ub_auth.sessions (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX sessions_user_id_idx ON ub_auth.sessions (user_id);
+CREATE INDEX sessions_user_id_idx ON ub.sessions (user_id);
 
-CREATE TABLE ub_auth.accounts (
+CREATE TABLE ub.accounts (
     id                       uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id                  uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    user_id                  uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     provider_id              text        NOT NULL,
     account_id               text        NOT NULL,
     password                 text,
@@ -42,9 +43,9 @@ CREATE TABLE ub_auth.accounts (
     UNIQUE (provider_id, account_id)
 );
 
-CREATE INDEX accounts_user_id_idx ON ub_auth.accounts (user_id);
+CREATE INDEX accounts_user_id_idx ON ub.accounts (user_id);
 
-CREATE TABLE ub_auth.verifications (
+CREATE TABLE ub.verifications (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     identifier text        NOT NULL,
     value      text        NOT NULL,
@@ -53,18 +54,18 @@ CREATE TABLE ub_auth.verifications (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX verifications_identifier_idx ON ub_auth.verifications (identifier);
+CREATE INDEX verifications_identifier_idx ON ub.verifications (identifier);
 
-CREATE TABLE ub_auth.rate_limits (
+CREATE TABLE ub.rate_limits (
     id           uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
     key          text    NOT NULL UNIQUE,
     count        integer NOT NULL,
     last_request bigint  NOT NULL
 );
 
-CREATE TABLE ub_auth.passkeys (
+CREATE TABLE ub.passkeys (
     id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id       uuid        NOT NULL REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    user_id       uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
     credential_id text        NOT NULL UNIQUE,
     public_key    text        NOT NULL,
     counter       bigint      NOT NULL DEFAULT 0,
@@ -77,11 +78,11 @@ CREATE TABLE ub_auth.passkeys (
     last_used_at  timestamptz
 );
 
-CREATE INDEX passkeys_user_id_idx ON ub_auth.passkeys (user_id);
+CREATE INDEX passkeys_user_id_idx ON ub.passkeys (user_id);
 
-CREATE TABLE ub_auth.two_factors (
+CREATE TABLE ub.two_factors (
     id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id                   uuid        NOT NULL UNIQUE REFERENCES ub_auth.users (id) ON DELETE CASCADE,
+    user_id                   uuid        NOT NULL UNIQUE REFERENCES ub.users (id) ON DELETE CASCADE,
     secret                    text        NOT NULL,
     backup_codes              text        NOT NULL,
     verified                  boolean     NOT NULL DEFAULT false,

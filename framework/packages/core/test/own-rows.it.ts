@@ -26,7 +26,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
   const db = await startDatabase(folder);
   try {
     const tables = await db.owner`
-      SELECT oid::regclass::text AS name FROM pg_class WHERE relnamespace = 'protected'::regnamespace AND relrowsecurity`;
+      SELECT oid::regclass::text AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relrowsecurity`;
     assert.ok(tables.length > 0, 'the example has policies');
     for (const { name } of tables) await db.owner.unsafe(`ALTER TABLE ${name} DISABLE ROW LEVEL SECURITY`);
 
@@ -51,7 +51,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
           id,
           rpc: (name, args = {}) => post(`/rpc/${name}`, args, body.token),
           mayListen: async (channel) => {
-            const [row] = await dbFor(db.app).asUser(id, (sql) => sql`SELECT protected.realtime_authorize(${channel}) AS ok`);
+            const [row] = await dbFor(db.app).asUser(id, (sql) => sql`SELECT ub.realtime_authorize(${channel}) AS ok`);
             return row!.ok;
           },
         };
@@ -86,7 +86,7 @@ test("the demo, without its policies: only my projects and my profile, also by a
 test('the helpdesk, without its policies: a ticket is its customer’s and the agents’, nobody else’s', async () => {
   await withoutPolicies(HELPDESK_DB, async (signup, db) => {
     const [alice, bob, agent] = [await signup(), await signup(), await signup()];
-    await db.owner`SELECT ub_auth.grant_role(${agent.id}, 'agent')`;
+    await db.owner`SELECT ub.grant_role(${agent.id}, 'agent')`;
     const { body: ticket } = await alice.rpc('open_ticket', { subject: 'Broken', body: 'It is broken' });
     const ticket_id = ticket.id;
 

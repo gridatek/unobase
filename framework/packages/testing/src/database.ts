@@ -75,7 +75,7 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
       step === 'framework'
         ? ['/framework/callbacks', '/framework/migrations', '/framework/functions']
         : ['/framework/callbacks', ...project];
-    const schema = step === 'framework' ? 'ub_flyway' : 'protected';
+    const schema = step === 'framework' ? 'ub' : 'public';
     const env: Record<string, string> = {
       FLYWAY_URL: `jdbc:postgresql://postgres:5432/${container.getDatabase()}`,
       FLYWAY_USER: container.getUsername(),
@@ -88,7 +88,7 @@ export async function startDatabase(projectDb = DEMO_DB): Promise<Database> {
       FLYWAY_PLACEHOLDERS_APP_USER: APP_USER,
       FLYWAY_PLACEHOLDERS_APP_PASSWORD: APP_PASSWORD,
       REDGATE_DISABLE_TELEMETRY: 'true',
-      ...(step === 'framework' ? { FLYWAY_TABLE: 'schema_history' } : {}),
+      ...(step === 'project' ? { FLYWAY_TABLE: 'unobase_schema_history', FLYWAY_BASELINE_ON_MIGRATE: 'true', FLYWAY_BASELINE_VERSION: '0' } : {}),
       ...settings,
     };
     const args = ['run', '--rm', '--network', network.getName()];

@@ -7,12 +7,12 @@ Any function at `/rpc/<name>` can become TypeScript in your backend, on the same
 ## Before: the SQL function
 
 ```sql
-CREATE OR REPLACE FUNCTION public.create_project(project_name text)
-RETURNS protected.projects
+CREATE OR REPLACE FUNCTION fn.create_project(project_name text)
+RETURNS public.projects
 LANGUAGE sql
 AS $$
-    INSERT INTO protected.projects (owner_id, name)
-    VALUES (ub_auth.user_id(), trim(project_name))
+    INSERT INTO public.projects (owner_id, name)
+    VALUES (ub.user_id(), trim(project_name))
     RETURNING *
 $$;
 ```
@@ -27,8 +27,8 @@ app.post('/rpc/create_project', async (c) => {
 
   const [row] = await c.var.unobase.db.transaction(
     (sql) => sql`
-      INSERT INTO protected.projects (owner_id, name)
-      VALUES (ub_auth.user_id(), ${project_name.trim()})
+      INSERT INTO public.projects (owner_id, name)
+      VALUES (ub.user_id(), ${project_name.trim()})
       RETURNING to_json(projects) AS project`,
   );
   return c.json(row!.project);
@@ -40,7 +40,7 @@ Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(un
 - **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes). Anonymous callers can reach that route, but `db.transaction` still requires a login: query for them with `unobase.db.asUser(null, work)`, as the `anon` role the function ran as.
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
 - **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
-- **Keep the filter:** `ub_auth.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub_auth.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
+- **Keep the filter:** `ub.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
 - **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
 
@@ -87,7 +87,7 @@ The calls are the same, so the tests you have for the function now test the rout
 Once the route is deployed, not before, or `/rpc/create_project` would answer 404 in between: delete the function's file, and drop it in a migration ([removing a function](../database/database-structure.md#removing-a-function)):
 
 ```sql
-DROP FUNCTION IF EXISTS public.create_project(text);
+DROP FUNCTION IF EXISTS fn.create_project(text);
 ```
 
 ## What becomes what
@@ -96,8 +96,8 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 |---|---|
 | A login needed (the default) | The same; `const user = c.var.unobase.requireUser()` gives the user |
 | `@public` | `publicRoutes: ['/rpc/<name>']`; `c.var.unobase.user` is the user, or null for a visitor |
-| `ub_auth.user_id()` | `user.id` in code, `ub_auth.user_id()` in the queries of `c.var.unobase.db.transaction` |
-| `IF NOT ub_auth.has_role('admin')` | `c.var.unobase.requireRole('admin')`, or `user.roles.includes('admin')` |
+| `ub.user_id()` | `user.id` in code, `ub.user_id()` in the queries of `c.var.unobase.db.transaction` |
+| `IF NOT ub.has_role('admin')` | `c.var.unobase.requireRole('admin')`, or `user.roles.includes('admin')` |
 | `RAISE EXCEPTION 'Sold out'` | `throw ApiError.badRequest('function_error', 'Sold out')` |
 | … `USING ERRCODE = 'P0002'` (404) | `throw ApiError.notFound('No such order')` |
 | … `USING ERRCODE = 'SH001'` (your own) | `throw ApiError.badRequest('SH001', 'Out of stock')` |
@@ -107,7 +107,7 @@ DROP FUNCTION IF EXISTS public.create_project(text);
 | `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
 | One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |
-| `protected.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
+| `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
 | `SECURITY DEFINER`, for everyone's rows | `unobase.db.asSystem(…)`, after `requireRole` ([below](#everyones-rows)) |
 
 ## Events, jobs and emails
@@ -117,10 +117,10 @@ Call the same SQL functions, in the same `c.var.unobase.db.transaction` as the c
 ```ts
 await c.var.unobase.db.transaction(async (sql) => {
   const [order] = await sql`
-    INSERT INTO protected.orders (user_id, product_id) VALUES (ub_auth.user_id(), ${productId}) RETURNING id`;
-  await sql`SELECT ub_jobs.enqueue('prepare_order', ${sql.json({ id: order!.id })})`;
-  await sql`SELECT ub_realtime.notify_user(ub_auth.user_id(), 'order_placed', ${sql.json({ id: order!.id })})`;
-  await sql`SELECT ub_email.send_to_user(ub_auth.user_id(), 'Your order', 'Thank you!')`;
+    INSERT INTO public.orders (user_id, product_id) VALUES (ub.user_id(), ${productId}) RETURNING id`;
+  await sql`SELECT ub.enqueue_job('prepare_order', ${sql.json({ id: order!.id })})`;
+  await sql`SELECT ub.notify_user(ub.user_id(), 'order_placed', ${sql.json({ id: order!.id })})`;
+  await sql`SELECT ub.send_email_to_user(ub.user_id(), 'Your order', 'Thank you!')`;
 });
 ```
 
@@ -135,7 +135,7 @@ An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In 
 ```ts
 app.post('/rpc/count_projects', async (c) => {
   c.var.unobase.requireRole('admin'); // asSystem has no user: this line is the only check
-  const [row] = await unobase.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM protected.projects`);
+  const [row] = await unobase.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
   return c.json(row!.projects);
 });
 ```
@@ -143,15 +143,15 @@ app.post('/rpc/count_projects', async (c) => {
 **On a table with a policy, this finds no row, without an error:** the policy applies to the backend's account too (`db.app-user`), and no user is logged in. Let that account read, in a migration; a user's own queries aren't concerned:
 
 ```sql
-CREATE POLICY backend_reads ON protected.projects FOR SELECT TO ${app_user} USING (true);
+CREATE POLICY backend_reads ON public.projects FOR SELECT TO ${app_user} USING (true);
 ```
 
 ## Authentication emails
 
-Move one email at a time to [templates in `unobase.yaml`](../features/email.md#authentication-email-templates). When the worker has the template, have `protected.auth_email` return no row for that kind.
+Move one email at a time to [templates in `unobase.yaml`](../features/email.md#authentication-email-templates). When the worker has the template, have `ub.auth_email` return no row for that kind.
 
 ## What has no Node side yet
 
-- **Who may subscribe to a realtime channel**, and what a member shows the others: only `protected.realtime_authorize` and `protected.realtime_presence_state` ([realtime](../features/realtime.md)).
+- **Who may subscribe to a realtime channel**, and what a member shows the others: only `ub.realtime_authorize` and `ub.realtime_presence_state` ([realtime](../features/realtime.md)).
 
 The routes of this page are tested: `framework/packages/core/test/moved-to-code.it.ts` sends the same calls to the SQL function and to the route.

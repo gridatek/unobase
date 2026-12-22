@@ -25,7 +25,7 @@ frameworkTests('Hono', startDatabase, async (options) => {
   app.get('/custom/boom', () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  app.get('/custom/taken', async (c) => c.json(await c.var.unobase.db.transaction((sql) => sql`SELECT public.taken()`)));
+  app.get('/custom/taken', async (c) => c.json(await c.var.unobase.db.transaction((sql) => sql`SELECT fn.taken()`)));
   app.get('/custom/admin', roleGuard('admin'), (c) => c.json('admin'));
   app.get('/custom/crash', () => {
     throw new Error('secret detail');

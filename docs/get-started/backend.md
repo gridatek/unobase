@@ -57,14 +57,14 @@ backend:
 
 `backend` serves two kinds of endpoints:
 
-1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `unobase/db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`public`** schema are exposed; every other schema is private (see [Postgres schemas](../database/database-structure.md#postgres-schemas)).
+1. **Auto-exposed SQL functions (default).** Out of the box, `backend` exposes SQL functions from `unobase/db/functions/` as HTTP endpoints, with no code to write. Only functions in the **`fn`** schema are exposed; every other schema is private (see [Postgres schemas](../database/database-structure.md#postgres-schemas)).
 2. **Custom endpoints (optional).** The developer can add their own endpoints for anything a SQL function is not suited to (e.g. webhooks, emails, payments).
 
 ### Endpoints provided by the framework
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /rpc/<name>` | Call `public.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
+| `POST /rpc/<name>` | Call `fn.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
 | `/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
@@ -86,19 +86,19 @@ backend:
 
 ### Who may call: `@public`
 
-**A function needs a login.** Without one, the call gets a 401 `unauthorized`, before its arguments are read or any of its SQL runs, so a function needn't check it: `ub_auth.user_id()` is the logged-in user.
+**A function needs a login.** Without one, the call gets a 401 `unauthorized`, before its arguments are read or any of its SQL runs, so a function needn't check it: `ub.user_id()` is the logged-in user.
 
 A function for visitors too says so in its comment, `@public` on a line of its own:
 
 ```sql
-COMMENT ON FUNCTION public.list_products() IS E'The products on sale.\n@public';
+COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```
 
-- **In a `@public` function**, `ub_auth.user_id()` is null for a visitor, and its SQL runs as `anon`.
+- **In a `@public` function**, `ub.user_id()` is null for a visitor, and its SQL runs as `anon`.
 - **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
 - **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
-- **Roles** are the function's to check, with `ub_auth.has_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
+- **Roles** are the function's to check, with `ub.has_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
 - **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.
 - **Without the `auth` feature** nobody can log in, so no function asks for it.
 
@@ -128,7 +128,7 @@ const unobase = await mountUnobase(app, {
 A function answers `POST`. The `@method` hint in its comment, on a line of its own, lists the methods it answers instead, the first its main one:
 
 ```sql
-COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@method post, get, query';
+COMMENT ON FUNCTION fn.list_my_projects() IS E'My projects, oldest first.\n@method post, get, query';
 ```
 
 | Method | The arguments | The function |
@@ -148,7 +148,7 @@ COMMENT ON FUNCTION public.list_my_projects() IS E'My projects, oldest first.\n@
 `backend.max-body-size-kb` is the general limit. One function that needs more, an import for example, says so in its comment, on a line of its own, and the others (the logins, open to everyone) keep the setting's:
 
 ```sql
-COMMENT ON FUNCTION public.import_orders(jsonb) IS E'Imports orders.\n@max-body-size-kb 10240';
+COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size-kb 10240';
 ```
 
 - **A number of KB,** from 1 to 102400 (100 MB), larger or smaller than the setting.
@@ -162,7 +162,7 @@ Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / 
 
 A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
 
-Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub_email.send()`, the backend sends over SMTP (see [email.md](../features/email.md)).
+Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub.send_email()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
 - **Access rules:** signup, login, logout, the email-link endpoints, public files, health, the `@public` functions and your `publicRoutes` are open ([who may call](#who-may-call-public)); everything else needs a login (401 otherwise).
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
@@ -196,7 +196,7 @@ The [native startup](#native-startup) examples use the same request API as the d
 ```ts
 app.get('/custom/project-stats', async (c) => {
   const [stats] = await c.var.unobase.db.transaction(sql =>
-    sql`SELECT count(*) AS count FROM protected.projects WHERE owner_id = ub_auth.user_id()`,
+    sql`SELECT count(*) AS count FROM public.projects WHERE owner_id = ub.user_id()`,
   );
   return c.json({ projectCount: Number(stats!.count) });
 });
@@ -213,7 +213,7 @@ Your backend's own queries (`db.transaction`, a job's `job.db`) read the project
 ```ts
 import type { ProjectRow } from '../../shared/types.ts';
 
-const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM public.projects …`);
 ```
 
 - **Every table, view, composite type and enum** (a table `projects` gives `ProjectRow`), as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
@@ -226,7 +226,7 @@ const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRo
 | HTTP | **The project's choice: Hono, Express, Fastify or NestJS** ([Frameworks](#frameworks)); the features need none of them | The features' routes are on web-standard `Request`/`Response`, with a small router, cookies and Server-Sent Events of core's: no framework in the features' dependencies. Hono is the default (very small, web-standard itself). |
 | TypeScript | **Run directly by Node 26** (type stripping) in this repository | No build step for the apps. Types are checked with `tsc --noEmit` in CI. The npm package is compiled to `dist/` when it is published ([cli.md](cli.md#publishing)), because Node doesn't run TypeScript from `node_modules`. |
 | PostgreSQL | **`postgres`** (postgres.js) | No dependencies, fast, easy transactions, safe SQL templates |
-| Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub_auth` ([better-auth.md](../auth/better-auth.md)) |
+| Authentication | **Better Auth** (`better-auth`, the builder's version, [Versions](#versions)) | Users, passwords (scrypt), sessions, and later social login, passkeys and two-factor, in `ub` ([better-auth.md](../auth/better-auth.md)) |
 | S3 | **`aws4fetch`** | Very small. The full AWS SDK is heavy for three operations (put, get, delete). |
 | Migration check (tests) | **`node:zlib` `crc32`** | Built in, no dependency |
 
@@ -287,7 +287,7 @@ app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());
 const orders = new Hono();
 orders.get('/', roleGuard('admin'), async c => {
-  const rows = await c.var.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+  const rows = await c.var.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   return c.json(rows);
 });
 app.route('/orders', orders);
@@ -306,7 +306,7 @@ const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
 app.use(express.json());
 const orders = express.Router();
 orders.get('/', roleGuard('admin'), async (req, res) => {
-  const rows = await req.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+  const rows = await req.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   res.json(rows);
 });
 app.use('/orders', orders);
@@ -338,13 +338,13 @@ app.setErrorHandler(unobaseErrorHandler(app.unobase));
 app.setNotFoundHandler(unobaseNotFoundHandler());
 await app.register(async orders => {
   orders.get('/', { preHandler: roleGuard('admin') }, request =>
-    request.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`),
+    request.unobase.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`),
   );
 }, { prefix: '/orders' });
 await app.listen({ port: app.unobase.config.port });
 ```
 
-**Request identity.** The examples use the shop's `public.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and uses the caller's PostgreSQL role, user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`, as the `anon` role. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+**Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and uses the caller's PostgreSQL role, user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`, as the `anon` role. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
 **Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
@@ -382,7 +382,7 @@ class OrdersService {
   constructor(private readonly db: UnobaseDb) {}
 
   list() {
-    return this.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+    return this.db.transaction(sql => sql`SELECT * FROM fn.all_orders()`);
   }
 }
 
@@ -464,7 +464,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 
 | What | Rule |
 |---|---|
-| **Passwords and sessions** | Better Auth's, in `ub_auth` ([authentication.md](../auth/authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
+| **Passwords and sessions** | Better Auth's, in `ub` ([authentication.md](../auth/authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
 | **Request roles** | Each request runs in a transaction with `SET LOCAL ROLE anon` or `authenticated` and `set_config('app.user_id', …, true)`. |
 | **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
 
@@ -484,7 +484,7 @@ When the code gives it the project's `db/` folder (`db.location`, as the framewo
 | No history table | Never migrated |
 | `${…}` in a project script | Refused: only callbacks may use placeholders, because Flyway's checksum of a repeatable script includes the replaced values |
 
-Callbacks (`framework/packages/core/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `public`.
+Callbacks (`framework/packages/core/sql/callbacks`) are not migrations and are not checked. It also refuses to start if a table exists in `fn`.
 
 ## Still open
 

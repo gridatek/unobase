@@ -751,7 +751,7 @@
         "endpoints": { "type": "string", "description": "Your backend's endpoints' type (with spec)." },
         "spec": { "type": "string", "description": "Your backend's openapi.yaml, from unobase.yaml's folder." },
         "names": {
-          "description": "TypeScript names of your choice for some tables, views, composite types and enums, e.g. protected.ticket: Ticket. The others follow the rule (docs/database/types.md).",
+          "description": "TypeScript names of your choice for some tables, views, composite types and enums, e.g. public.ticket: Ticket. The others follow the rule (docs/database/types.md).",
           "type": "object",
           "propertyNames": { "pattern": "^[^.]+\\..+$" },
           "additionalProperties": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }

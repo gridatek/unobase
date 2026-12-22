@@ -66,7 +66,7 @@ test('init in the repository: in unobase/, made first, its own db/, the next por
   ]);
 
   // The framework's SQL is not copied (it comes with the framework, docs/database/migrations.md), nor are its hooks
-  // (protected.realtime_authorize…: the framework calls them when the project writes them): db/ starts empty.
+  // (ub.realtime_authorize…: the framework calls them when the project writes them): db/ starts empty.
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/callbacks')));
   assert.ok(!existsSync(join(root, 'projects/shop/unobase/db/policies')), 'no policies/: policies are in migrations');
   for (const folder of ['migrations', 'functions']) {

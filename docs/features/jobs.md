@@ -10,10 +10,10 @@ Work that shouldn't happen inside the request: sending an email, calling another
 
 ```sql
 -- In a function or trigger: runs after the transaction commits, never if it rolls back.
-PERFORM ub_jobs.enqueue('send_welcome_email', jsonb_build_object('user_id', new_user.id));
+PERFORM ub.enqueue_job('send_welcome_email', jsonb_build_object('user_id', new_user.id));
 
 -- Later, deduplicated, or with fewer attempts.
-PERFORM ub_jobs.enqueue('rebuild_report', jsonb_build_object('project_id', p_id),
+PERFORM ub.enqueue_job('rebuild_report', jsonb_build_object('project_id', p_id),
                      run_at => now() + interval '10 minutes',
                      unique_key => 'report:' || p_id,
                      max_attempts => 3);
@@ -27,7 +27,7 @@ PERFORM ub_jobs.enqueue('rebuild_report', jsonb_build_object('project_id', p_id)
 | `unique_key` | While a job with this key is pending or running, enqueuing it again does nothing and returns the existing job's id |
 | `max_attempts` | Default 5, from 1 to 100 |
 
-`ub_jobs.enqueue` returns the job's id. Request roles can call it (it's `SECURITY DEFINER`, like `ub_realtime.publish`), but can't read or change `ub_jobs.jobs`.
+`ub.enqueue_job` returns the job's id. Request roles can call it (it's `SECURITY DEFINER`, like `ub.publish`), but can't read or change `ub.jobs`.
 
 ## Who the job runs as
 
@@ -35,7 +35,7 @@ The job **runs as whoever enqueued it**, so row-level security applies as it did
 
 | Enqueued by | Runs as |
 |---|---|
-| A logged-in user's request (role `authenticated`) | That user: `SET LOCAL ROLE authenticated`, `ub_auth.user_id()` set |
+| A logged-in user's request (role `authenticated`) | That user: `SET LOCAL ROLE authenticated`, `ub.user_id()` set |
 | A request without login (role `anon`) | `anon` |
 | The application account or a migration (no request role): schedules, backend code | The application's own account, without a user ("system") |
 
@@ -45,15 +45,15 @@ A request can never create a system job. If the user is deleted, their pending j
 
 A job's `kind` names its handler. Two kinds of handler:
 
-**SQL**: a function `protected.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `protected`, it is never exposed at `/rpc`.
+**SQL**: a function `ub.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `ub`, it is never exposed at `/rpc`.
 
 ```sql
-CREATE OR REPLACE FUNCTION protected.job_rebuild_report(payload jsonb)
+CREATE OR REPLACE FUNCTION ub.job_rebuild_report(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    UPDATE protected.reports SET ... WHERE project_id = (payload ->> 'project_id')::uuid;
+    UPDATE public.reports SET ... WHERE project_id = (payload ->> 'project_id')::uuid;
 END
 $$;
 ```
@@ -71,7 +71,7 @@ features: [
     handlers: {
       announce_order: async (job) => {
         const { id } = job.payload as { id: string };
-        const [order] = await job.db((sql) => sql`SELECT total FROM protected.orders WHERE id = ${id} AND user_id = ub_auth.user_id()`); // run as the job's user
+        const [order] = await job.db((sql) => sql`SELECT total FROM public.orders WHERE id = ${id} AND user_id = ub.user_id()`); // run as the job's user
         await fetch('https://hooks.example.com/orders', { method: 'POST', body: JSON.stringify(order) });
       },
     },
@@ -96,9 +96,9 @@ features: [
 Look at the queue (as the owner or application account):
 
 ```sql
-SELECT id, kind, status, attempts, last_error, run_at FROM ub_jobs.jobs WHERE status IN ('pending', 'failed') ORDER BY id;
+SELECT id, kind, status, attempts, last_error, run_at FROM ub.jobs WHERE status IN ('pending', 'failed') ORDER BY id;
 -- Retry a failed job:
-UPDATE ub_jobs.jobs SET status = 'pending', attempts = 0, run_at = now() WHERE id = 42;
+UPDATE ub.jobs SET status = 'pending', attempts = 0, run_at = now() WHERE id = 42;
 ```
 
 ## Schedules
@@ -106,16 +106,16 @@ UPDATE ub_jobs.jobs SET status = 'pending', attempts = 0, run_at = now() WHERE i
 Declared in SQL, typically in a repeatable script (`unobase/db/functions/`), so they're versioned with the code:
 
 ```sql
-SELECT ub_jobs.schedule('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');
-SELECT ub_jobs.schedule('report_refresh', '*/15 * * * *', 'rebuild_report', '{"all": true}');
-SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove the schedule
+SELECT ub.schedule_job('nightly_cleanup', '0 3 * * *', 'delete_old_drafts');
+SELECT ub.schedule_job('report_refresh', '*/15 * * * *', 'rebuild_report', '{"all": true}');
+SELECT ub.unschedule_job('report_refresh'); -- removing the line doesn't remove the schedule
 ```
 
 - **Cron in UTC**, 5 fields: minute, hour, day of month, month, day of week (0 or 7 = Sunday). `*`, lists `1,15`, ranges `1-5`, steps `*/10`, `8-18/2`; also `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. As in cron, when both day fields are restricted a day matching either runs.
 - Each run is one job, run as system, on whichever instance takes it. Instances never create the same run twice.
 - **No overlap:** while the previous run is still pending or running, the next is skipped.
 - **No catch-up:** after a downtime, a missed schedule runs once, then follows its cron again.
-- Running `ub_jobs.schedule` again with the same cron keeps the next run time; a new cron starts from now.
+- Running `ub.schedule_job` again with the same cron keeps the next run time; a new cron starts from now.
 
 ## Configuration
 
@@ -126,22 +126,22 @@ SELECT ub_jobs.unschedule('report_refresh'); -- removing the line doesn't remove
 
 ## How it works
 
-- **Tables:** `ub_jobs.jobs` and `ub_jobs.schedules` (framework migration `V7__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. The `ub_jobs` schema is reserved to the application, like `ub_auth`, `ub_storage` and `ub_realtime`.
-- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub_jobs.claim`, `ub_jobs.finish`, `ub_jobs.fail`, `ub_jobs.enqueue_due`, `ub_jobs.cleanup`), called by `jobs/worker.ts`.
+- **Tables:** `ub.jobs` and `ub.schedules` (framework migration `V7__create_jobs.sql`); functions in `R__2_016_jobs.sql` and `R__2_017_jobs_schedules.sql`, in `framework/packages/core/sql/`. Requests have no rights on them, as on every table of `ub`.
+- **The backend stays thin:** claiming, finishing, retrying, schedules and cleanup are SQL functions (`ub.claim_jobs`, `ub.finish_job`, `ub.fail_job`, `ub.enqueue_due_jobs`, `ub.cleanup_jobs`), called by `jobs/worker.ts`.
 - **Claiming:** `FOR UPDATE SKIP LOCKED`: instances never take the same job.
-- **Waking:** `ub_jobs.enqueue` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
+- **Waking:** `ub.enqueue_job` sends `NOTIFY unobase_jobs` at commit; every instance listens, and also checks once a second (for later `run_at`s and retries), and every 5 seconds for due schedules.
 - **Stopping:** an instance stops taking jobs, and waits up to 10 seconds for running ones; jobs still running then are taken again by another instance when their lease ends.
 
 ## Kinds reserved by the framework
 
-- `send_email`: the emails of `ub_email.send()` ([email.md](email.md)), sent by a handler built into the backend. Don't register another handler for it.
+- `send_email`: the emails of `ub.send_email()` ([email.md](email.md)), sent by a handler built into the backend. Don't register another handler for it.
 
 ## In the demo
 
 - Creating a project enqueues three jobs (`R__2_080_project_jobs.sql`):
   - `summarize_project`, a **SQL handler**: fills the project's `summary`, as its owner.
   - `announce_project`, a **code handler** in both demo backends: reads the project as its owner and logs `Demo: project "<name>" created`.
-  - `send_email`: an email to the owner, from `ub_email.send_to_user` ([email.md](email.md)).
+  - `send_email`: an email to the owner, from `ub.send_email_to_user` ([email.md](email.md)).
 - A schedule, `demo_nightly`, runs `count_users` at 03:00 UTC, as system (logs how many users exist).
 
 ## Tests

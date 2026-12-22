@@ -1,10 +1,10 @@
 -- The login server (docs/auth/login-server.md): the company's apps that log in here, and the APIs their tokens are for.
 
--- Registers an app (or updates it: a seed can run again). From SQL only, like ub_auth.grant_role: request roles have no
--- rights on ub_auth's tables. The app is a public client (a frontend, no secret) with PKCE that may log out here; its
+-- Registers an app (or updates it: a seed can run again). From SQL only, like ub.grant_role: request roles have no
+-- rights on ub's tables. The app is a public client (a frontend, no secret) with PKCE that may log out here; its
 -- tokens are JWTs made for `audience`, the API of its backend (auth.external.audience there): an absolute URI, such as the
 -- API's URL.
---   SELECT ub_auth.register_client('shop', 'Shop', ARRAY['https://shop.example.com/'],
+--   SELECT ub.register_client('shop', 'Shop', ARRAY['https://shop.example.com/'],
 --                                  ARRAY['https://shop.example.com/'], 'https://shop.example.com/api',
 --                                  backchannel_logout_uri => 'https://shop.example.com/api/auth/backchannel-logout');
 -- redirect_uris: exact URLs (the app's root, where the client finishes logins: its redirectUri option).
@@ -17,7 +17,7 @@
 -- back-channel logout, which keeps a user's token until it expires: a shorter time, after a logout or access taken back.
 -- app: the app whose roles its tokens carry; null: its own (client_id). Another client of an app, such as its admin page
 -- with a client of its own (docs/features/admin.md): app => 'shop', registered first.
-CREATE OR REPLACE FUNCTION ub_auth.register_client(
+CREATE OR REPLACE FUNCTION ub.register_client(
     client_id text,
     name text,
     redirect_uris text[],
@@ -60,11 +60,11 @@ BEGIN
     END IF;
 
     IF app IS NOT NULL AND app <> client_id THEN
-        PERFORM ub_auth.assert_app(app);
+        PERFORM ub.assert_app(app);
     END IF;
 
     -- metadata.app: whose roles its tokens carry, the client id or its app (Better Auth gives the claims only the metadata).
-    INSERT INTO ub_auth.oauth_clients AS c (
+    INSERT INTO ub.oauth_clients AS c (
         client_id, name, redirect_uris, post_logout_redirect_uris, disabled, skip_consent, enable_end_session,
         backchannel_logout_uri, backchannel_logout_session_required, token_endpoint_auth_method, application_type,
         grant_types, response_types, require_pkce, scopes, metadata
@@ -87,16 +87,16 @@ BEGIN
         disabled = false,
         updated_at = now();
 
-    INSERT INTO ub_auth.oauth_resources (identifier, name)
+    INSERT INTO ub.oauth_resources (identifier, name)
     VALUES (audience, audience)
     ON CONFLICT (identifier) DO NOTHING;
     IF access_token_seconds IS NOT NULL THEN
-        UPDATE ub_auth.oauth_resources SET access_token_ttl = access_token_seconds WHERE identifier = audience;
+        UPDATE ub.oauth_resources SET access_token_ttl = access_token_seconds WHERE identifier = audience;
     END IF;
 
-    DELETE FROM ub_auth.oauth_client_resources r
+    DELETE FROM ub.oauth_client_resources r
     WHERE r.client_id = register_client.client_id AND r.resource_id <> audience;
-    INSERT INTO ub_auth.oauth_client_resources (client_id, resource_id)
+    INSERT INTO ub.oauth_client_resources (client_id, resource_id)
     VALUES (register_client.client_id, audience)
     ON CONFLICT ON CONSTRAINT oauth_client_resources_client_id_resource_id_key DO NOTHING;
 END;
@@ -104,17 +104,17 @@ $$;
 
 -- Turns an app off: it can't log users in anymore, and its refresh tokens stop working. Its access tokens end within
 -- five minutes.
-CREATE OR REPLACE FUNCTION ub_auth.disable_client(client_id text)
+CREATE OR REPLACE FUNCTION ub.disable_client(client_id text)
 RETURNS void
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-    UPDATE ub_auth.oauth_clients c SET disabled = true, updated_at = now() WHERE c.client_id = disable_client.client_id;
+    UPDATE ub.oauth_clients c SET disabled = true, updated_at = now() WHERE c.client_id = disable_client.client_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No client %', client_id USING ERRCODE = 'P0002';
     END IF;
-    UPDATE ub_auth.oauth_refresh_tokens t SET revoked = now()
+    UPDATE ub.oauth_refresh_tokens t SET revoked = now()
     WHERE t.client_id = disable_client.client_id AND t.revoked IS NULL;
 END;
 $$;

@@ -104,7 +104,7 @@ test('outside dev mode: a user of the project who logs in on it, with the admin 
   const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
   const headers = { Authorization: `Bearer ${token}` };
   assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 403);
-  await db.owner`SELECT ub_auth.grant_role(${user.id}::uuid, 'admin')`;
+  await db.owner`SELECT ub.grant_role(${user.id}::uuid, 'admin')`;
   assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 200);
 });
 

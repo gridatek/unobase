@@ -51,7 +51,7 @@ POST /auth/two-factor/verify { ticket, code }             or { ticket, recoveryC
   → 200 { token, user }                                   the session, as a normal login (and its cookie)
 ```
 
-- **The ticket** works once, for 5 minutes, with at most **5 wrong codes** (`400 too_many_attempts`: log in again); then `400 invalid_ticket`. It is the value of Better Auth's signed `two_factor` cookie, carried in the body (the API serves clients without cookies too); its row is in `ub_auth.verifications`. It only opens `/auth/two-factor/verify`.
+- **The ticket** works once, for 5 minutes, with at most **5 wrong codes** (`400 too_many_attempts`: log in again); then `400 invalid_ticket`. It is the value of Better Auth's signed `two_factor` cookie, carried in the body (the API serves clients without cookies too); its row is in `ub.verifications`. It only opens `/auth/two-factor/verify`.
 - **A code works once:** an accepted code is remembered for 2 minutes, so a code seen over a shoulder can't be used again (`400 invalid_code`). One step before or after is accepted (clocks drift).
 - **A recovery code** is used up; an email tells the user, with how many are left (`recovery_code_used`).
 - **Locking:** 10 wrong codes in a row lock the account's second step for 15 minutes (`429 too_many_attempts`), on tickets (Better Auth) and on sessions (ours).
@@ -64,10 +64,10 @@ POST /auth/two-factor/verify { ticket, code }             or { ticket, recoveryC
 - **Without it set up:** they log in, then set it up before anything else; after `enable`, the session is allowed everywhere.
 - **With it, after a social login:** a code on `/auth/two-factor/verify` (no ticket).
 
-**In SQL:** the request knows whether its session passed a second step: **`ub_auth.two_factor()`** is true after a code or a passkey login. A function or a policy can require it, for example only for one action:
+**In SQL:** the request knows whether its session passed a second step: **`ub.two_factor()`** is true after a code or a passkey login. A function or a policy can require it, for example only for one action:
 
 ```sql
-IF NOT ub_auth.two_factor() THEN
+IF NOT ub.two_factor() THEN
     RAISE EXCEPTION 'This action needs two-factor authentication' USING ERRCODE = '42501';
 END IF;
 ```
@@ -77,7 +77,7 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 ## Lost phone
 
 - **A recovery code**, then the user turns two-factor off and on again with the new phone.
-- **No recovery code left:** an administrator, in SQL: `SELECT ub_auth.disable_two_factor(id, 'https://app.example.com') FROM ub_auth.users WHERE email = '…'` (the second argument is the email's link; like `grant_role`: SQL only, never an endpoint). The user is told by email.
+- **No recovery code left:** an administrator, in SQL: `SELECT ub.disable_two_factor(id, 'https://app.example.com') FROM ub.users WHERE email = '…'` (the second argument is the email's link; like `grant_role`: SQL only, never an endpoint). The user is told by email.
 - **A password reset doesn't turn it off:** after the reset, logging in still asks for the code. Otherwise anyone with the user's email account would get in.
 
 ## Storage and secrets
@@ -86,7 +86,7 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 |---|---|
 | The TOTP secret | **Encrypted** with `auth.secret` (Better Auth's symmetric encryption): the backend must read it to check codes, so it can't be a hash; a database leak alone gives nothing |
 | Recovery codes | Encrypted the same way (Better Auth's default) |
-| Used codes | `ub_auth.verifications` rows `totp-used:<user>:<code>`, 2 minutes |
+| Used codes | `ub.verifications` rows `totp-used:<user>:<code>`, 2 minutes |
 
 **Changing `auth.secret` makes every user's two-factor unusable** (the secrets can't be read): it already logs everyone out; with two-factor on, keep it with the database's backups. Rotating it while keeping the old one for reading is [later](#later).
 
@@ -118,15 +118,15 @@ The demo has the second step on its login page and a "Two-factor authentication"
 
 ## How it is built
 
-- **Better Auth's `twoFactor` plugin** (`allowPasswordless`), its tables mapped to ours: `ub_auth.two_factors` (secret, recovery codes, `verified` false during setup, the failure counter and lock) and `ub_auth.users.two_factor_enabled`. Only our endpoints are served; they call the plugin on the server (`auth.api.*`).
+- **Better Auth's `twoFactor` plugin** (`allowPasswordless`), its tables mapped to ours: `ub.two_factors` (secret, recovery codes, `verified` false during setup, the failure counter and lock) and `ub.users.two_factor_enabled`. Only our endpoints are served; they call the plugin on the server (`auth.api.*`).
 - **The ticket:** Better Auth's password sign-in answers `twoFactorRedirect` and sets its signed `two_factor` cookie; we return the cookie's value. For an email login (ours), we make the same row and sign it the same way. `verify` rebuilds the cookie from the ticket.
-- **`ub_auth.sessions.two_factor`:** set by our endpoints after a code, and by a passkey login.
+- **`ub.sessions.two_factor`:** set by our endpoints after a code, and by a passkey login.
 - **Same token:** Better Auth replaces the session when two-factor is turned on or off; we give the new session the old token, so the user stays logged in where they are.
 - **Codes once:** Better Auth checks the code (±1 step); we remember used codes, under a per-user advisory lock.
 
 ## Tests
 
-- **Integration** (`framework/packages/auth/test/two-factor.it.ts`, codes computed from the secret in `test/totp.ts`): setup (password needed, wrong), enable (wrong code, then right; token kept), a login's ticket (right code, used ticket, a code used twice, clock drift, 5 wrong codes), recovery codes (used once, the email, new ones), the email login asking, a passkey login not asking, a password reset still asking, turning it off (code, recovery code, password), the 15-minute lock, `ub_auth.disable_two_factor`, required roles and the second step on a session, `ub_auth.two_factor()`, off → 404.
+- **Integration** (`framework/packages/auth/test/two-factor.it.ts`, codes computed from the secret in `test/totp.ts`): setup (password needed, wrong), enable (wrong code, then right; token kept), a login's ticket (right code, used ticket, a code used twice, clock drift, 5 wrong codes), recovery codes (used once, the email, new ones), the email login asking, a passkey login not asking, a password reset still asking, turning it off (code, recovery code, password), the 15-minute lock, `ub.disable_two_factor`, required roles and the second step on a session, `ub.two_factor()`, off → 404.
 - **E2E** (`projects/demo/e2e/tests/ui/two-factor.spec.ts`): the demo: turn it on (the test reads the key and computes codes), log out, log in with a code, then a recovery code, turn it off.
 
 ## Later

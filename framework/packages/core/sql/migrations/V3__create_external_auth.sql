@@ -1,4 +1,4 @@
-CREATE TABLE ub_auth.ended_sessions (
+CREATE TABLE ub.ended_sessions (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     sid        text,
     subject    text,
@@ -7,4 +7,4 @@ CREATE TABLE ub_auth.ended_sessions (
     CHECK (sid IS NOT NULL OR subject IS NOT NULL)
 );
 
-CREATE INDEX ended_sessions_expires_at_idx ON ub_auth.ended_sessions (expires_at);
+CREATE INDEX ended_sessions_expires_at_idx ON ub.ended_sessions (expires_at);

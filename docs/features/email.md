@@ -64,16 +64,16 @@ An existing [SQL hook](../auth/authentication.md#email-texts) that returns a sub
 
 ```sql
 -- In a function or trigger: sent after the transaction commits, never if it rolls back.
-PERFORM ub_email.send('ana@example.com', 'Your export is ready', 'Hello Ana, ...');
-PERFORM ub_email.send('ana@example.com', 'Your export is ready', 'Hello Ana, ...', '<p>Hello <b>Ana</b>, ...</p>');
+PERFORM ub.send_email('ana@example.com', 'Your export is ready', 'Hello Ana, ...');
+PERFORM ub.send_email('ana@example.com', 'Your export is ready', 'Hello Ana, ...', '<p>Hello <b>Ana</b>, ...</p>');
 
--- To a user, by id (request roles can't read ub_auth.users: this looks the address up).
-PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello, ...');
+-- To a user, by id (request roles can't read ub.users: this looks the address up).
+PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello, ...');
 ```
 
 | Argument | Meaning |
 |---|---|
-| `recipient` (`ub_email.send`) / `user_id` (`ub_email.send_to_user`) | One address, or one user |
+| `recipient` (`ub.send_email`) / `user_id` (`ub.send_email_to_user`) | One address, or one user |
 | `subject` | One line, not empty |
 | `body` | The plain text, always required: every client can read it |
 | `html` | Optional: the HTML version, shown by clients that can |
@@ -81,10 +81,10 @@ PERFORM ub_email.send_to_user(project.owner_id, 'Your project is ready', 'Hello,
 - Both return the job's id and refuse invalid input (`22023`): an address that isn't one, a subject with a line break, no body, an unknown user.
 - **Each email is a background job** of kind `send_email` ([jobs.md](jobs.md)): it doesn't slow the request down, it runs as whoever enqueued it, and if the mail server fails it is retried (5 s, 10 s, 20 s… up to 5 attempts), then kept as `failed` with the error.
 - **At least once:** a crash just after sending, before the job is marked done, sends the email again. Rare, but don't put anything in an email that must happen only once.
-- For project emails, supply the finished text and optional HTML to `ub_email.send`. You can use `format()` in SQL or your own renderer in code.
-- **From code:** the backend's code sends the same way, by calling `ub_email.send` in its own transaction (``sql`SELECT ub_email.send(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
+- For project emails, supply the finished text and optional HTML to `ub.send_email`. You can use `format()` in SQL or your own renderer in code.
+- **From code:** the backend's code sends the same way, by calling `ub.send_email` in its own transaction (``sql`SELECT ub.send_email(...)` ``). The job kind `send_email` is the framework's: don't register a handler for it.
 
-**In the demo**, creating a project emails its owner (`ub_email.send_to_user` in the trigger of `unobase/db/functions/R__2_080_project_jobs.sql`).
+**In the demo**, creating a project emails its owner (`ub.send_email_to_user` in the trigger of `unobase/db/functions/R__2_080_project_jobs.sql`).
 
 ## The mail server
 
@@ -134,7 +134,7 @@ Step by step, with Brevo and Cloudflare DNS: [guides/email-provider.md](../deplo
 
 ## How it works
 
-- SQL validates each message and enqueues a `send_email` job in the same transaction. `ub_email.send_to_user` uses `SECURITY DEFINER` to look up the recipient. The job still runs as the caller.
+- SQL validates each message and enqueues a `send_email` job in the same transaction. `ub.send_email_to_user` uses `SECURITY DEFINER` to look up the recipient. The job still runs as the caller.
 - The email worker renders templates for system jobs that carry authentication details. It sends the resulting message over SMTP or writes the text to the local log.
 
 ## Tests

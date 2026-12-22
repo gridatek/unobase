@@ -6,10 +6,10 @@ import type { JobHandler } from '@unobase/jobs';
 
 import { renderAuthEmail } from './templates.ts';
 
-/** The job kind of an email (docs/features/email.md): enqueued by `ub_email.send()` in SQL, sent by the backend. */
+/** The job kind of an email (docs/features/email.md): enqueued by `ub.send_email()` in SQL, sent by the backend. */
 export const SEND_EMAIL = 'send_email';
 
-/** One email, as `ub_email.send()` puts it in the job's payload. */
+/** One email, as `ub.send_email()` puts it in the job's payload. */
 export interface EmailMessage {
   to: string;
   subject: string;
@@ -56,7 +56,7 @@ export function createMailer(email: UnobaseConfig['email'], log: (line: string) 
   };
 }
 
-/** The `send_email` job handler: reads the payload `ub_email.send()` wrote, and sends it. */
+/** The `send_email` job handler: reads the payload `ub.send_email()` wrote, and sends it. */
 export function sendEmailHandler(mailer: Mailer, templates?: EmailTemplates): JobHandler {
   return async (job) => {
     const message = emailMessage(job.payload);
@@ -69,11 +69,11 @@ export function sendEmailHandler(mailer: Mailer, templates?: EmailTemplates): Jo
   };
 }
 
-/** Checks a `send_email` payload: ub_email.send() writes it, but a job can also be enqueued by hand. */
+/** Checks a `send_email` payload: ub.send_email() writes it, but a job can also be enqueued by hand. */
 export function emailMessage(payload: unknown): EmailMessage {
   const { to, subject, text, html } = (payload ?? {}) as Record<string, unknown>;
   if (typeof to !== 'string' || typeof subject !== 'string' || typeof text !== 'string') {
-    throw new Error('A send_email job needs "to", "subject" and "text" strings: enqueue it with ub_email.send()');
+    throw new Error('A send_email job needs "to", "subject" and "text" strings: enqueue it with ub.send_email()');
   }
   if (html !== undefined && typeof html !== 'string') {
     throw new Error('A send_email job\'s "html" must be a string');

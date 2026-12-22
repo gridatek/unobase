@@ -31,7 +31,7 @@ export function realtimeRoutes(
   app.get('/realtime/events', async (c) => {
     const user = requireUser(c);
     if (!hub.enabled) {
-      throw ApiError.notFound('Realtime is not set up: the database has no ub_realtime schema');
+      throw ApiError.notFound('Realtime is not set up: the database has no ub.events table');
     }
     const token = readToken(c, config.auth.cookieName) ?? '';
     // Client names (as sent back in each event) → stored names.

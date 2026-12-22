@@ -2,7 +2,7 @@
 
 > A deployment guide ([deployment.md](README.md#guides)): one way, not the only one. Any provider that offers SMTP works the same; the settings are in [email.md](../features/email.md#the-mail-server).
 
-The backend sends emails over SMTP: verification links, password resets, login codes, and the project's own (`ub_email.send`). Locally they go to Mailpit; in production they need a **transactional email provider**. Don't run your own mail server: a new server's emails land in spam, and most hosts block outgoing mail (Oracle Cloud blocks port 25).
+The backend sends emails over SMTP: verification links, password resets, login codes, and the project's own (`ub.send_email`). Locally they go to Mailpit; in production they need a **transactional email provider**. Don't run your own mail server: a new server's emails land in spam, and most hosts block outgoing mail (Oracle Cloud blocks port 25).
 
 Without a mail server set, emails only go to the backend's log, and the backend warns at startup outside `local`. Users then can't confirm their address, reset a password, or log in with a code.
 
@@ -62,7 +62,7 @@ email:
 
    ```sql
    SELECT created_at, attempts, last_error
-   FROM ub_jobs.jobs
+   FROM ub.jobs
    WHERE kind = 'send_email' AND status = 'failed'
    ORDER BY created_at DESC LIMIT 20;
    ```

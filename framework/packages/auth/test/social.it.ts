@@ -143,7 +143,7 @@ async function signup(email: string): Promise<{ id: string; token: string }> {
   return { id: body.user.id, token: body.token };
 }
 
-const verify = (id: string) => db.owner`UPDATE ub_auth.users SET email_verified = true WHERE id = ${id}`;
+const verify = (id: string) => db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
 
 describe('login providers', () => {
   test('GET /auth/providers: the buttons to show', async () => {
@@ -210,7 +210,7 @@ describe('login providers', () => {
     const user = await me.json();
     assert.deepEqual([user.email, user.emailVerified, user.roles], [someone.email, true, []]);
     const accounts = await db.owner`
-      SELECT provider_id, account_id FROM ub_auth.accounts WHERE user_id = ${user.id}`;
+      SELECT provider_id, account_id FROM ub.accounts WHERE user_id = ${user.id}`;
     assert.deepEqual(
       accounts.map((a) => [a.provider_id, a.account_id]),
       [['oidc', someone.sub]],
@@ -229,7 +229,7 @@ describe('login providers', () => {
     const user = await (await browser.get('/auth/me')).json();
     assert.equal(user.emailVerified, false);
     const emails = await db.owner`
-      SELECT payload ->> 'subject' AS subject FROM ub_jobs.jobs
+      SELECT payload ->> 'subject' AS subject FROM ub.jobs
       WHERE kind = 'send_email' AND payload ->> 'to' = ${someone.email!}`;
     assert.deepEqual(
       emails.map((e) => e.subject),

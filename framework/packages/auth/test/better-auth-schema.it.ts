@@ -30,7 +30,7 @@ after(async () => {
   await db?.stop();
 });
 
-test('ub_auth has every table and column Better Auth expects', async () => {
+test('ub has every table and column Better Auth expects', async () => {
   // Every plugin that has tables on: passkeys, two-factor, the login server.
   const auth = createBetterAuth(
     db.app,
@@ -48,15 +48,15 @@ test('ub_auth has every table and column Better Auth expects', async () => {
   const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
   assert.deepEqual(
     [
-      ...plan.toBeCreated.map((t) => `create ub_auth.${t.table}`),
-      ...plan.toBeAdded.map((t) => `add ub_auth.${t.table} (${Object.keys(t.fields).join(', ')})`),
+      ...plan.toBeCreated.map((t) => `create ub.${t.table}`),
+      ...plan.toBeAdded.map((t) => `add ub.${t.table} (${Object.keys(t.fields).join(', ')})`),
     ],
     [],
   );
 });
 
 test('a missing column is reported', async () => {
-  await db.owner`ALTER TABLE ub_auth.sessions DROP COLUMN user_agent`;
+  await db.owner`ALTER TABLE ub.sessions DROP COLUMN user_agent`;
   try {
     const auth = createBetterAuth(db.app, loadConfig(db.env()), NO_EMAILS);
     const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
@@ -65,6 +65,6 @@ test('a missing column is reported', async () => {
       [['sessions', ['user_agent']]],
     );
   } finally {
-    await db.owner`ALTER TABLE ub_auth.sessions ADD COLUMN user_agent text`;
+    await db.owner`ALTER TABLE ub.sessions ADD COLUMN user_agent text`;
   }
 });

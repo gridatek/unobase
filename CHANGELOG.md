@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.13.0 (unreleased)
+
+### Breaking: the database's schemas
+
+| Schema | Holds | At `/rpc` |
+| --- | --- | --- |
+| `fn` | The API's functions | Yes, the only one |
+| `ub` | The framework's tables and functions, your hooks and SQL job handlers | Never |
+| `public` and any other | Your tables and helper functions, organized as you want | Never |
+
+A function created without a schema goes in `public`: until now it was exposed only if it said `public.`, now only if it says `fn.`. The addresses (`/rpc/<name>`) and the client don't change.
+
+**A database made with 0.12 or before can't be upgraded:** `unobase migrate` refuses it and leaves its tables untouched. Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.
+
+In your SQL, and in your backend's:
+
+| Before | Now |
+| --- | --- |
+| `public.my_function()` | `fn.my_function()` |
+| `protected.my_table`, `protected.my_helper()` | `public.my_table`, `public.my_helper()`, or your own schema |
+| `protected.realtime_authorize`, `protected.realtime_presence_state`, `protected.auth_email`, `protected.job_<kind>` | the same names in `ub` |
+| `ub_auth.…`, `ub_storage.…`, `ub_realtime.…` | the same names in `ub` |
+| `ub_jobs.enqueue`, `schedule`, `unschedule` | `ub.enqueue_job`, `ub.schedule_job`, `ub.unschedule_job` |
+| `ub_email.send`, `send_to_user` | `ub.send_email`, `ub.send_email_to_user` |
+
+In this order: the hooks to `ub.`, then `public.` to `fn.`, then the other `protected.` to `public.`. `unobase migrate` warns about a hook outside `ub`: the framework would never call it, and without `realtime_presence_state` it stores what the page sent, unchecked. In `unobase.yaml`, the names under `types.names` follow (`protected.ticket` is `public.ticket`), then run `unobase types` again.
+
 ## 0.12.0 (2026-12-22)
 
 ### Breaking changes for backend applications

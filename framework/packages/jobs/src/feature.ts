@@ -24,7 +24,7 @@ export interface JobsOptions {
   handlers?: Readonly<Record<string, BackendJobHandler>>;
 }
 
-/** The jobs feature (docs/features/jobs.md): runs the jobs and schedules of `ub_jobs`, with the project's handlers. */
+/** The jobs feature (docs/features/jobs.md): runs the jobs and schedules of `ub.jobs`, with the project's handlers. */
 export function jobs(options: JobsOptions = {}): Feature {
   checkOptions('jobs', options, { handlers: true });
   const handlers = Object.entries(options.handlers ?? {});

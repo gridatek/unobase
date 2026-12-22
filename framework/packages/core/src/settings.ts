@@ -442,7 +442,7 @@ export interface ProjectFile {
   /**
    * `unobase types` (docs/database/types.md): the files the project's types go to (the same in each: a standalone
    * frontend's and backend's, or one a monorepo shares), the function map's name, the endpoint map's and its spec, and
-   * the TypeScript names chosen for some tables, views and types (`names`, by SQL name: `protected.ticket`).
+   * the TypeScript names chosen for some tables, views and types (`names`, by SQL name: `public.ticket`).
    */
   types?: { out?: string[]; name?: string; endpoints?: string; spec?: string; names?: Record<string, string> };
   /** The app's settings, at the top of unobase.yaml: every environment's, under what its own file changes. */
@@ -544,11 +544,11 @@ export function checkProjectFile(
           fail(`types: unknown key "${key}" (out, name, endpoints, spec, names)`);
         } else if (key === 'names') {
           if (!isMap(value)) {
-            fail('types.names must be a map: a SQL name with its schema, then its TypeScript name, e.g. protected.ticket: Ticket');
+            fail('types.names must be a map: a SQL name with its schema, then its TypeScript name, e.g. public.ticket: Ticket');
             continue;
           }
           for (const [sql, name] of Object.entries(value)) {
-            if (!SQL_NAME.test(sql)) fail(`types.names: "${sql}" needs its schema, e.g. protected.ticket`);
+            if (!SQL_NAME.test(sql)) fail(`types.names: "${sql}" needs its schema, e.g. public.ticket`);
             else if (typeof name !== 'string' || !TYPE_NAME.test(name)) {
               fail(`types.names: ${sql}: "${String(name)}" is no TypeScript name: a capital letter, then letters and digits, e.g. Ticket`);
             }
@@ -872,7 +872,7 @@ export function configSchema(): Record<string, unknown> {
           spec: { type: 'string', description: "Your backend's openapi.yaml, from unobase.yaml's folder." },
           names: {
             description:
-              'TypeScript names of your choice for some tables, views, composite types and enums, e.g. protected.ticket: Ticket. The others follow the rule (docs/database/types.md).',
+              'TypeScript names of your choice for some tables, views, composite types and enums, e.g. public.ticket: Ticket. The others follow the rule (docs/database/types.md).',
             type: 'object',
             propertyNames: { pattern: SQL_NAME.source },
             additionalProperties: { type: 'string', pattern: TYPE_NAME.source },

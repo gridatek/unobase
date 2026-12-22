@@ -44,7 +44,7 @@ npx unobase new function hello      # db/functions/…_hello.sql, in unobase/
 ```
 
 ```sql
-CREATE OR REPLACE FUNCTION public.hello(name text)
+CREATE OR REPLACE FUNCTION fn.hello(name text)
 RETURNS text
 LANGUAGE sql
 STABLE

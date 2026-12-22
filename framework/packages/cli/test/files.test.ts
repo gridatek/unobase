@@ -32,7 +32,7 @@ test('each kind: its folder, its group and a starting content', () => {
   assert.equal(plan('migration', 'add invoices', ['V3__x.sql']).fileName, 'V4__add_invoices.sql');
   const fn = plan('function', 'list invoices', ['R__2_020_x.sql']);
   assert.deepEqual([fn.folder, fn.fileName], ['functions', 'R__2_030_list_invoices.sql']);
-  assert.match(fn.content, /CREATE OR REPLACE FUNCTION public\.list_invoices\(\)/);
+  assert.match(fn.content, /CREATE OR REPLACE FUNCTION fn\.list_invoices\(\)/);
   // It needs a login, and the file says how to open it; not opened by that.
   assert.match(fn.content, /needs a login.*@public/);
   assert.doesNotMatch(fn.content, /COMMENT ON .*@public/);

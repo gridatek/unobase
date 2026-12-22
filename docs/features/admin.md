@@ -71,7 +71,7 @@ Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev m
 | Page | Shows | Actions |
 |---|---|---|
 | **Overview** | Users (and the new ones of the last 7 days), failed jobs, emails not sent, files, schedules, the framework's version and its last migration, the project's last migration | |
-| **Users** | The newest 100, or a search by address or name: their roles (per app on a login server), verified address, two-factor, created, last seen | Give or take away a role (`ub_auth.grant_role` / `revoke_role`). Not for the users of external mode: their roles come from the login server |
+| **Users** | The newest 100, or a search by address or name: their roles (per app on a login server), verified address, two-factor, created, last seen | Give or take away a role (`ub.grant_role` / `revoke_role`). Not for the users of external mode: their roles come from the login server |
 | **Jobs** | The newest 100, by status or kind, with their last error; the schedules | Retry a failed job (now, its attempts back to zero) |
 | **Emails** | The `send_email` jobs ([email.md](email.md)): recipient, subject, status, error. Not the body | Retry a failed one |
 | **Files** | The newest 100: name, type, size, owner, uploaded | |
@@ -85,7 +85,7 @@ all: it holds no data.
 - **For a user of the project with the `admin` role**, logged in like any user: in the admin
   frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.
   Give the role like any other ([authentication.md](../auth/authentication.md#roles)):
-  `SELECT ub_auth.grant_role(id, 'admin') FROM ub_auth.users WHERE email = 'me@example.com';`
+  `SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';`
 - **In dev mode on your machine, without logging in:** in the `local` environment (`UB_ENV`), requests from a loopback address (`127.0.0.1`, `::1`) that didn't come through a proxy (no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header: a proxy on the same machine, such as Caddy or nginx, connects from loopback whoever the browser is). Dev mode in another environment, to debug a deployment, still asks for a login.
   Dev mode's port may be reachable from the network: from there, the role is needed.
 - **Reads the framework's tables directly** (the application account owns them): no SQL of its own.

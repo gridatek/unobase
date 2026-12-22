@@ -76,10 +76,11 @@ export {
   FRAMEWORK_HISTORY_TABLE,
   FRAMEWORK_SQL,
   functionsWithoutFile,
+  misplacedFunctions,
   verifyDatabase,
 } from './migrations/check.ts';
 export { flywayChecksum } from './migrations/checksum.ts';
 export { compareVersions, findScripts, locations, type Script, versionKey } from './migrations/scripts.ts';
-export { checkPublicSchema, findPublicTables } from './public-schema-guard.ts';
+export { checkFnSchema } from './fn-schema-guard.ts';
 export { type FoundSession, type Sessions } from './sessions.ts';
 export { hashToken, hasBearer, newToken, readToken, sessionKey } from './tokens.ts';

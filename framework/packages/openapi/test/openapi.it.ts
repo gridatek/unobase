@@ -30,52 +30,54 @@ const DEMO_SPEC = fileURLToPath(new URL('../../../../projects/demo/backend/opena
 before(async () => {
   db = await startDatabase();
   // RETURNS TABLE: several columns (rows), and one column (values, as SETOF integer). OUT arguments: not exposed.
-  await db.owner`CREATE FUNCTION public.numbered(n integer DEFAULT 2) RETURNS TABLE (num integer, label text)
+  await db.owner`CREATE FUNCTION fn.numbered(n integer DEFAULT 2) RETURNS TABLE (num integer, label text)
     LANGUAGE sql AS $$ SELECT g, 'n' || g FROM generate_series(1, n) AS g $$`;
-  await db.owner`CREATE FUNCTION public.numbers() RETURNS TABLE (num integer)
+  // Another app's Flyway history, in its own schema: not for unobase types.
+  await db.owner.unsafe('CREATE SCHEMA other_app; CREATE TABLE other_app.flyway_schema_history (installed_rank int)');
+  await db.owner`CREATE FUNCTION fn.numbers() RETURNS TABLE (num integer)
     LANGUAGE sql AS $$ SELECT generate_series(1, 2) $$`;
-  await db.owner`CREATE FUNCTION public.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
+  await db.owner`CREATE FUNCTION fn.with_out(OUT a integer, OUT b integer) LANGUAGE sql AS $$ SELECT 1, 2 $$`;
   // Hints in comments (docs/database/openapi.md): @not-null and @schema, on a composite type, its columns, and functions.
-  await db.owner`CREATE TYPE protected.hinted AS (id uuid, label text, tags jsonb, note text)`;
-  await db.owner`COMMENT ON TYPE protected.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
-  await db.owner`COMMENT ON COLUMN protected.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
-  await db.owner`CREATE FUNCTION public.hinted() RETURNS protected.hinted LANGUAGE sql
-    AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::protected.hinted $$`;
-  await db.owner`CREATE FUNCTION public.tagged() RETURNS TABLE (name text, tags jsonb, note text) LANGUAGE sql
+  await db.owner`CREATE TYPE public.hinted AS (id uuid, label text, tags jsonb, note text)`;
+  await db.owner`COMMENT ON TYPE public.hinted IS E'A hinted row.\\n@not-null id, label, tags'`;
+  await db.owner`COMMENT ON COLUMN public.hinted.tags IS E'Its tags.\\n@schema {"type": "array", "items": {"type": "string"}}'`;
+  await db.owner`CREATE FUNCTION fn.hinted() RETURNS public.hinted LANGUAGE sql
+    AS $$ SELECT ROW(gen_random_uuid(), 'a', '["x"]', NULL)::public.hinted $$`;
+  await db.owner`CREATE FUNCTION fn.tagged() RETURNS TABLE (name text, tags jsonb, note text) LANGUAGE sql
     AS $$ SELECT 'b', CAST('["y"]' AS jsonb), NULL $$`;
-  await db.owner`COMMENT ON FUNCTION public.tagged() IS
+  await db.owner`COMMENT ON FUNCTION fn.tagged() IS
     E'Tagged rows.\\n@not-null name, tags\\n@schema tags {"type": "array", "items": {"type": "string"}}'`;
-  await db.owner`CREATE FUNCTION public.settings() RETURNS jsonb LANGUAGE sql
+  await db.owner`CREATE FUNCTION fn.settings() RETURNS jsonb LANGUAGE sql
     AS $$ SELECT CAST('{"theme": "dark"}' AS jsonb) $$`;
   const settings = '{"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}';
   await db.owner.unsafe(
-    `COMMENT ON FUNCTION public.settings() IS E'The settings.\\n\\nOne object.\\n@schema ${settings}'`,
+    `COMMENT ON FUNCTION fn.settings() IS E'The settings.\\n\\nOne object.\\n@schema ${settings}'`,
   );
-  await db.owner`CREATE FUNCTION public.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
-  await db.owner`COMMENT ON FUNCTION public.broken() IS E'Broken.\\n@schema {not json'`;
+  await db.owner`CREATE FUNCTION fn.broken() RETURNS jsonb LANGUAGE sql AS $$ SELECT CAST('1' AS jsonb) $$`;
+  await db.owner`COMMENT ON FUNCTION fn.broken() IS E'Broken.\\n@schema {not json'`;
   // Methods (@method): GET with its arguments in the query string, PUT, DELETE and QUERY with a body.
   await db.owner.unsafe(`
-    CREATE FUNCTION public.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
-    COMMENT ON FUNCTION public.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public\\n@max-body-size-kb 3';
-    CREATE FUNCTION public.change_it(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
-    COMMENT ON FUNCTION public.change_it(integer) IS E'Changes it.\\n@method put, delete\\n@max-body-size-kb 2048';
-    CREATE FUNCTION public.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
-    COMMENT ON FUNCTION public.search_it(jsonb) IS E'@method query, post';`);
+    CREATE FUNCTION fn.read_tags(n integer, tags text[] DEFAULT '{}') RETURNS integer STABLE LANGUAGE sql AS $$ SELECT n $$;
+    COMMENT ON FUNCTION fn.read_tags(integer, text[]) IS E'Reads tags.\\n@method get, post\\n@public\\n@max-body-size-kb 3';
+    CREATE FUNCTION fn.change_it(id integer) RETURNS integer LANGUAGE sql AS $$ SELECT id $$;
+    COMMENT ON FUNCTION fn.change_it(integer) IS E'Changes it.\\n@method put, delete\\n@max-body-size-kb 2048';
+    CREATE FUNCTION fn.search_it(filter jsonb) RETURNS jsonb STABLE LANGUAGE sql AS $$ SELECT filter $$;
+    COMMENT ON FUNCTION fn.search_it(jsonb) IS E'@method query, post';`);
   // An enum: one named schema, referred to by the arguments and results that use it.
   await db.owner.unsafe(`
-    CREATE TYPE protected.spec_mood AS ENUM ('happy', 'sad');
-    COMMENT ON TYPE protected.spec_mood IS E'How it feels.\\n@not-null';
-    CREATE FUNCTION public.mood_of(m protected.spec_mood) RETURNS protected.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
-    CREATE TYPE protected.spec_nothing AS ENUM ();
-    CREATE FUNCTION public.nothing_of() RETURNS protected.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::protected.spec_nothing $$;`);
+    CREATE TYPE public.spec_mood AS ENUM ('happy', 'sad');
+    COMMENT ON TYPE public.spec_mood IS E'How it feels.\\n@not-null';
+    CREATE FUNCTION fn.mood_of(m public.spec_mood) RETURNS public.spec_mood STABLE LANGUAGE sql AS $$ SELECT m $$;
+    CREATE TYPE public.spec_nothing AS ENUM ();
+    CREATE FUNCTION fn.nothing_of() RETURNS public.spec_nothing STABLE LANGUAGE sql AS $$ SELECT NULL::public.spec_nothing $$;`);
   // numeric, in a function (the public document) and a partitioned table (unobase types: one interface, not one a partition).
   await db.owner.unsafe(`
-    CREATE FUNCTION public.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
-    CREATE TABLE protected.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint, local timestamp,
+    CREATE FUNCTION fn.price_of(n bigint) RETURNS numeric STABLE LANGUAGE sql AS $$ SELECT n * 1.5 $$;
+    CREATE TABLE public.spec_events (at date NOT NULL, amount numeric NOT NULL, big bigint, local timestamp,
       clock time, span interval) PARTITION BY RANGE (at);
-    CREATE TABLE protected.spec_events_2026 PARTITION OF protected.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
-    CREATE VIEW protected.spec_totals AS SELECT at, amount FROM protected.spec_events;
-    COMMENT ON VIEW protected.spec_totals IS E'Totals.\\n@not-null at';`);
+    CREATE TABLE public.spec_events_2026 PARTITION OF public.spec_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+    CREATE VIEW public.spec_totals AS SELECT at, amount FROM public.spec_events;
+    COMMENT ON VIEW public.spec_totals IS E'Totals.\\n@not-null at';`);
   dev = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC } });
   prod = await start({ env: { ...db.env(), UB_DEV_MODE: 'false' } });
   const signup = await fetch(url(dev, '/auth/signup'), {
@@ -158,7 +160,7 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
   const tags = { type: 'array', items: { type: 'string' } };
 
   // A composite type: @not-null on the type, @schema on a jsonb field.
-  assert.deepEqual(doc.components.schemas['protected.hinted'], {
+  assert.deepEqual(doc.components.schemas['public.hinted'], {
     type: 'object',
     description: 'A hinted row.',
     properties: {
@@ -271,17 +273,17 @@ test('a function needs a login, with @public none: its security, and the hint no
 
 test('an enum: a named schema, with its values in order and its comment, referred to where it is used', async () => {
   const doc = await document();
-  assert.deepEqual(doc.components.schemas['protected.spec_mood'], {
+  assert.deepEqual(doc.components.schemas['public.spec_mood'], {
     type: 'string',
     enum: ['happy', 'sad'],
     description: 'How it feels.',
   });
-  const ref = { $ref: '#/components/schemas/protected.spec_mood' };
+  const ref = { $ref: '#/components/schemas/public.spec_mood' };
   const op = doc.paths['/rpc/mood_of'].post;
   assert.deepEqual(op.requestBody.content['application/json'].schema.properties.m, ref);
   assert.deepEqual(op.responses['200'].content['application/json'].schema, { anyOf: [ref, { type: 'null' }] });
   // Its description without the hint lines, as a table's; no values: an empty enum, nothing matches.
-  assert.deepEqual(doc.components.schemas['protected.spec_nothing'], { type: 'string', enum: [] });
+  assert.deepEqual(doc.components.schemas['public.spec_nothing'], { type: 'string', enum: [] });
 });
 
 test("the public document's formats are all known to a strict Ajv with ajv-formats: numeric's is unobase types' only", async () => {
@@ -353,7 +355,7 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
 test('results: a value, a row, a set of rows; rows are shared schemas', async () => {
   const doc = await document();
   const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
-  const projectRef = { $ref: '#/components/schemas/protected.projects' };
+  const projectRef = { $ref: '#/components/schemas/public.projects' };
 
   // hello is answered by code in the demo (docs/contributing/architecture.md, "Moving an RPC function to code"): its path is the
   // project spec's, which replaces the generated one (a SQL function could return null; the code never does).
@@ -362,7 +364,7 @@ test('results: a value, a row, a set of rows; rows are shared schemas', async ()
   assert.deepEqual(result('create_project'), { anyOf: [projectRef, { type: 'null' }] });
   assert.deepEqual(result('list_my_projects'), { type: 'array', items: projectRef });
 
-  assert.deepEqual(doc.components.schemas['protected.projects'], {
+  assert.deepEqual(doc.components.schemas['public.projects'], {
     type: 'object',
     description: 'A project, owned by one user.',
     properties: {
@@ -468,7 +470,7 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     writeFileSync(config, stringify(settings));
     const result = spawnSync(
       process.execPath,
-      [script, '--config', config, '--out', out, '--out', backend, '--name', 'Functions', '--spec', DEMO_SPEC, '--rename', 'protected.hinted=HintedThing'],
+      [script, '--config', config, '--out', out, '--out', backend, '--name', 'Functions', '--spec', DEMO_SPEC, '--rename', 'public.hinted=HintedThing'],
       { encoding: 'utf8' },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -486,7 +488,7 @@ test("unobase types: the same file in each --out (folders made); every table, vi
     assert.match(source, /export interface HintedThing \{/);
     assert.match(source, /\n  hinted: \{ args: \{\}; returns: HintedThing \};/);
     assert.match(source, /export type SpecMood = 'happy' \| 'sad';/);
-    // Not the framework's (ub_ schemas), nor Flyway's history table.
+    // Not the framework's (ub), nor Flyway's history table.
     assert.doesNotMatch(source, /interface (User|Session|StoredFile|Job)\b/);
     assert.doesNotMatch(source, /FlywaySchemaHistory|flyway/i);
     // A partitioned table: one interface, its partitions none.
