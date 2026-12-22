@@ -7,18 +7,19 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { frameworkTests, startDatabase } from '@unobase/testing';
 
 import { ApiError } from '../../core/src/index.ts';
-import type { Unobase } from '../../core/src/index.ts';
-import { requireUser, serve, unobase } from '../src/index.ts';
+import { roleGuard, unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin } from '../src/index.ts';
 
-frameworkTests('Fastify', startDatabase, async (backend) => {
+frameworkTests('Fastify', startDatabase, async (options) => {
   const app = Fastify();
   // A plugin without routes may come first.
   app.register(async (child) => {
     child.decorate('something', true);
   });
-  await app.register(unobase(backend));
-  app.get('/custom/me', async (request) => ({ email: requireUser(request).email }));
-  app.post('/custom/echo', async (request) => ({ email: requireUser(request).email, body: request.body }));
+  await app.register(unobasePlugin, options);
+  app.setErrorHandler(unobaseErrorHandler(app.unobase));
+  app.setNotFoundHandler(unobaseNotFoundHandler());
+  app.get('/custom/me', async (request) => ({ email: request.unobase.requireUser().email }));
+  app.post('/custom/echo', async (request) => ({ email: request.unobase.requireUser().email, body: request.body }));
   app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));
   // A string is sent as text by Fastify: the JSON of the string, like the SQL function's answer.
   app.post('/rpc/hello', async (_request, reply) =>
@@ -38,12 +39,18 @@ frameworkTests('Fastify', startDatabase, async (backend) => {
   app.get('/custom/boom', async () => {
     throw new ApiError(409, 'conflict', 'Boom');
   });
-  return serve(app, backend);
+  app.get('/custom/taken', async (request) => request.unobase.db.transaction((sql) => sql`SELECT public.taken()`));
+  app.get('/custom/admin', { preHandler: roleGuard('admin') }, async () => 'admin');
+  app.get('/custom/crash', async () => {
+    throw new Error('secret detail');
+  });
+  const address = await app.listen({ port: 0, host: '::' });
+  return { port: Number(new URL(address).port), close: () => app.close() };
 });
 
 test('Fastify: routes added before the plugin, which it would not know, are refused', async () => {
   // Refused when it is registered, before it needs the backend.
-  const plugin = unobase({} as Unobase);
+  const plugin = unobasePlugin;
   const route = async () => 'private';
   const orders: Record<string, (app: FastifyInstance) => unknown> = {
     'a route first': (app) => app.get('/custom/open/export', route).register(plugin),
@@ -56,7 +63,7 @@ test('Fastify: routes added before the plugin, which it would not know, are refu
     build(app);
     await assert.rejects(
       async () => app.ready(),
-      /Unobase: `await app\.register\(unobase\(backend\)\)` must come before the routes, with its `await`/,
+      /Unobase: `await app\.register\(unobasePlugin, options\)` must come before the routes, with its `await`/,
       order,
     );
   }

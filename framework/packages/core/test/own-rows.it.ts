@@ -30,7 +30,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
     assert.ok(tables.length > 0, 'the example has policies');
     for (const { name } of tables) await db.owner.unsafe(`ALTER TABLE ${name} DISABLE ROW LEVEL SECURITY`);
 
-    const server = await start({ env: db.env(), features: [auth(), rpc()], handleSignals: false });
+    const server = await start({ env: db.env(), features: [auth(), rpc()] });
     try {
       const post = async (path: string, body: object, token?: string) => {
         const response = await fetch(`http://localhost:${server.port}${path}`, {

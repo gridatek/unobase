@@ -12,6 +12,11 @@ export class ApiError extends Error {
     this.code = code;
   }
 
+  /** Native HTTP error handlers (including Fastify). */
+  get statusCode(): number {
+    return this.status;
+  }
+
   static badRequest(code: string, message: string): ApiError {
     return new ApiError(400, code, message);
   }
@@ -37,6 +42,9 @@ export interface ErrorBody {
   /** The constraint that refused a value (SQLSTATE `23…`), when PostgreSQL names one. */
   constraint?: string;
 }
+
+/** What an unknown path answers, with a 404: the framework's, and the project app's through its adapter's handler. */
+export const NOT_FOUND_BODY: Readonly<ErrorBody> = { error: 'not_found', message: 'Not found' };
 
 /** The error body for a status and code. */
 export function errorBody(c: Context, status: number, code: string, message: string): Response {

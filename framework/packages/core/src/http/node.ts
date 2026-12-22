@@ -46,7 +46,7 @@ export function peekNodeBody(request: Request, maxBytes: number): Promise<Uint8A
   const req = nodeRequests.get(request);
   if (!req) return null;
   if (req.readableEnded) {
-    return Promise.reject(new Error('Unobase: the request body is already read: unobase(backend) must come before the body parser'));
+    return Promise.reject(new Error('Unobase: the request body is already read: install Unobase before the body parser'));
   }
   const { 'transfer-encoding': encoding, 'content-length': length } = req.headers;
   if (length === '0' || (req.httpVersionMajor < 2 && !encoding && !length)) return Promise.resolve(new Uint8Array());

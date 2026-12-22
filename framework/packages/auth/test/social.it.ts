@@ -46,7 +46,6 @@ before(async () => {
       // The frontend on another origin (docs/deploy/README.md): Better Auth's answers carry the CORS headers too.
       'cors-origins': APP,
     },
-    handleSignals: false,
   });
 });
 
@@ -160,7 +159,7 @@ describe('login providers', () => {
 
   test('the buttons of every provider that is on, in a fixed order, the OpenID Connect one last, by its name; none', async () => {
     const buttons = async (settings: Record<string, string>) => {
-      const other = await start({ env: { ...db.env(), ...settings }, handleSignals: false });
+      const other = await start({ env: { ...db.env(), ...settings } });
       try {
         const response = await fetch(`http://localhost:${other.port}/auth/providers`);
         return ((await response.json()) as { providers: unknown }).providers;
@@ -402,7 +401,6 @@ describe('auth.password-login=false', () => {
         'auth.providers.oidc.client-secret': provider.clientSecret,
         'auth.providers.oidc.name': 'Single sign-on',
       },
-      handleSignals: false,
     });
     try {
       const call = (method: string, path: string) =>

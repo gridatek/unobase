@@ -1,0 +1,282 @@
+/** Exercise the same project in the four native servers against one real, migrated database. */
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { once } from 'node:events';
+import { after, before, test } from 'node:test';
+
+import { getRequestListener } from '@hono/node-server';
+import { Body, Controller, Get, Inject, Module, Post } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter } from '@nestjs/platform-fastify';
+import { NodeAdapter } from '@nestjs/platform-node';
+import express from 'express';
+import Fastify from 'fastify';
+import { Hono } from 'hono';
+
+import { type RequestDb, type UnobaseOptions } from '@unobase/core';
+import { auth } from '@unobase/auth';
+import * as hono from '@unobase/hono';
+import * as connect from '@unobase/express';
+import { roleGuard, unobasePlugin } from '@unobase/fastify';
+import { rpc } from '@unobase/rpc';
+import { realtime } from '@unobase/realtime';
+import { type Database, startDatabase } from '@unobase/testing';
+import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '../src/index.ts';
+
+let database: Database;
+before(async () => {
+  database = await startDatabase();
+});
+after(async () => {
+  await database?.stop();
+});
+
+async function identity(db: RequestDb) {
+  const [row] = await db.transaction(
+    (sql) => sql`
+    SELECT ub_auth.user_id() AS id, ub_auth.has_role('admin') AS admin,
+           ub_auth.two_factor() AS verified, current_user AS caller`,
+  );
+  return row;
+}
+
+/** A request between two transactions when the shutdown starts: the second needs the database still. */
+let slow: { entered: PromiseWithResolvers<void>; stopping: PromiseWithResolvers<void> };
+async function twoTransactions(db: RequestDb) {
+  await identity(db);
+  slow.entered.resolve();
+  await slow.stopping.promise;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return identity(db);
+}
+
+interface App {
+  server: Server;
+  close(): Promise<void>;
+}
+
+async function listen(
+  server: Server,
+  runtime: { start(server: Server): Promise<void>; stop(): Promise<void>; close(): Promise<void> },
+): Promise<App> {
+  await runtime.start(server);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return {
+    server,
+    async close() {
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      await runtime.stop();
+      await closed;
+      await runtime.close();
+    },
+  };
+}
+
+async function startHono(options: UnobaseOptions) {
+  const app = new Hono();
+  const runtime = await hono.mountUnobase(app, options);
+  const orders = new Hono();
+  orders.get('/me', async (c) => c.json(await identity(c.var.unobase.db)));
+  orders.get('/slow', async (c) => c.json(await twoTransactions(c.var.unobase.db)));
+  orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(c.var.unobase.requireUser().id));
+  app.route('/orders', orders);
+  app.post('/rpc/hello', async (c) => c.json(await c.req.json()));
+  return listen(createServer(getRequestListener(app.fetch)), runtime);
+}
+
+async function startExpress(options: UnobaseOptions) {
+  const app = express();
+  const runtime = await connect.mountUnobase(app, options);
+  app.use(express.json());
+  const orders = express.Router();
+  orders.get('/me', async (req, res) => res.json(await identity(req.unobase.db)));
+  orders.get('/slow', async (req, res) => res.json(await twoTransactions(req.unobase.db)));
+  orders.get('/admin', connect.roleGuard('admin'), (req, res) => res.json(req.unobase.requireUser().id));
+  app.use('/orders', orders);
+  app.post('/rpc/hello', (req, res) => res.json(req.body));
+  app.use(((error, _req, res, _next) =>
+    res.status(error.status).json({ message: error.message })) as express.ErrorRequestHandler);
+  return listen(createServer(app), runtime);
+}
+
+async function startFastify(options: UnobaseOptions) {
+  const app = Fastify();
+  await app.register(unobasePlugin, options);
+  app.register(
+    async (orders) => {
+      orders.get('/me', (req) => identity(req.unobase.db));
+      orders.get('/slow', (req) => twoTransactions(req.unobase.db));
+      orders.get('/admin', { preHandler: roleGuard('admin') }, async (req) => req.unobase.requireUser().id);
+    },
+    { prefix: '/orders' },
+  );
+  app.post('/rpc/hello', async (req) => req.body);
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  return { server: app.server, close: () => app.close() };
+}
+
+// Apply decorators as functions so Node can run the test without compilation.
+class OrdersService {
+  readonly db: UnobaseDb;
+  constructor(db: UnobaseDb) {
+    this.db = db;
+  }
+  me() {
+    return identity(this.db);
+  }
+  slow() {
+    return twoTransactions(this.db);
+  }
+}
+Inject(UnobaseDb)(OrdersService, undefined, 0);
+class OrdersController {
+  readonly orders: OrdersService;
+  constructor(orders: OrdersService) {
+    this.orders = orders;
+  }
+  me() {
+    return this.orders.me();
+  }
+  slow() {
+    return this.orders.slow();
+  }
+  admin(user: CurrentUser) {
+    return user.id;
+  }
+  echo(body: unknown) {
+    return body;
+  }
+}
+Inject(OrdersService)(OrdersController, undefined, 0);
+const controller = OrdersController.prototype;
+function route(name: keyof OrdersController, ...decorators: MethodDecorator[]) {
+  for (const decorator of decorators) decorator(controller, name, Object.getOwnPropertyDescriptor(controller, name)!);
+}
+route('me', Get('orders/me'));
+route('slow', Get('orders/slow'));
+route('admin', Get('orders/admin'), Roles('admin'));
+CurrentUser()(controller, 'admin', 0);
+route('echo', Post('rpc/hello'));
+Body()(controller, 'echo', 0);
+Controller()(OrdersController);
+class OrdersModule {}
+Module({ controllers: [OrdersController], providers: [OrdersService] })(OrdersModule);
+
+async function startNest(options: UnobaseOptions, platform: 'node' | 'express' | 'fastify' = 'node') {
+  class AppModule {}
+  Module({ imports: [UnobaseModule.forRoot(options), OrdersModule] })(AppModule);
+  const settings = { logger: false, abortOnError: false } as const;
+  const app = platform === 'express'
+    ? await NestFactory.create(AppModule, settings)
+    : await NestFactory.create(AppModule, platform === 'node' ? new NodeAdapter() : new FastifyAdapter(), settings);
+  await app.listen(0, '127.0.0.1');
+  return { server: app.getHttpServer() as Server, close: () => app.close() };
+}
+
+const apps: Record<string, (options: UnobaseOptions) => Promise<App>> = {
+  Hono: startHono,
+  Express: startExpress,
+  Fastify: startFastify,
+  'NestJS on Node': startNest,
+  'NestJS on Express': (options) => startNest(options, 'express'),
+  'NestJS on Fastify': (options) => startNest(options, 'fastify'),
+};
+for (const [name, start] of Object.entries(apps)) {
+  test(name + ': native startup, request identity, roles, RPC replacement and shutdown', async () => {
+    const admin = randomUUID();
+    const buyer = randomUUID();
+    let stopped = 0;
+    slow = { entered: Promise.withResolvers(), stopping: Promise.withResolvers() };
+    let last: Promise<Response> | undefined;
+    const app = await start({
+      settings: { ...database.env(), 'db.pool-size': '2' },
+      publicRoutes: ['/rpc/hello'],
+      features: [
+        {
+          name: 'test-sessions',
+          setup(backend) {
+            backend.sessions = {
+              async session(token) {
+                if (token !== buyer && token !== admin) return null;
+                const roles = token === admin ? ['admin'] : [];
+                return {
+                  user: { id: token, email: 'test@example.com', emailVerified: true, roles, twoFactor: false },
+                  twoFactor: token === admin,
+                  tokenRoles: roles,
+                };
+              },
+            };
+          },
+          stop() {
+            stopped++;
+            slow.stopping.resolve();
+          },
+        },
+        rpc(),
+        realtime(),
+      ],
+    });
+    try {
+      const base = 'http://127.0.0.1:' + (app.server.address() as AddressInfo).port;
+      const call = (path: string, token?: string) =>
+        fetch(base + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+      assert.ok(app.server.listenerCount('upgrade') > 0);
+      assert.equal((await call('/orders/admin')).status, 401);
+      assert.equal((await call('/orders/admin', buyer)).status, 403);
+      const adminReply = await call('/orders/admin', admin);
+      assert.equal(adminReply.status, 200);
+      assert.equal((await adminReply.text()).replaceAll('"', ''), admin);
+      const echo = await fetch(base + '/rpc/hello', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"native":true}',
+      });
+      assert.deepEqual(await echo.json(), { native: true });
+      await Promise.all(
+        Array.from({ length: 10 }, async (_, i) => {
+          const id = i % 2 ? buyer : admin;
+          const response = await call('/orders/me', id);
+          assert.deepEqual(await response.json(), {
+            id,
+            admin: id === admin,
+            verified: id === admin,
+            caller: 'authenticated',
+          });
+        }),
+      );
+      // Its connection isn't kept: the server would wait for it.
+      last = fetch(base + '/orders/slow', { headers: { Authorization: 'Bearer ' + buyer, Connection: 'close' } });
+      await slow.entered.promise;
+    } finally {
+      await app.close();
+    }
+    // The request in progress ended with its database.
+    const answer = await last;
+    assert.deepEqual([answer.status, ((await answer.json()) as { id: string }).id], [200, buyer]);
+    assert.equal(stopped, 1);
+    assert.equal(app.server.listenerCount('upgrade'), 0);
+  });
+}
+
+test('NestJS leaves signup bodies to Unobase and injects the authenticated user into an application service', async () => {
+  const app = await startNest({ settings: database.env(), features: [auth(), rpc()] });
+  try {
+    const base = 'http://127.0.0.1:' + (app.server.address() as AddressInfo).port;
+    const signup = await fetch(base + '/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: randomUUID() + '@example.com', password: 'correct-horse-battery' }),
+    });
+    assert.equal(signup.status, 201);
+    const { token, user } = (await signup.json()) as { token: string; user: CurrentUser };
+    const response = await fetch(base + '/orders/me', { headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { id: user.id, admin: false, verified: false, caller: 'authenticated' });
+  } finally {
+    await app.close();
+  }
+});

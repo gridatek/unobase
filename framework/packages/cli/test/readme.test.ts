@@ -104,7 +104,7 @@ test('the docs describe this version only: no upgrade notes from older ones, no 
   assert.deepEqual(found, []);
 });
 
-test("no createBackend in the docs or the examples names ../config.yaml: it's where createBackend looks by itself", () => {
+test("no createUnobase in the docs or the examples names ../config.yaml: it's where createUnobase looks by itself", () => {
   const found: string[] = [];
   const files = [...allDocs(), ...['accounts', 'demo', 'helpdesk', 'partner', 'shop'].map((p) => `projects/${p}/backend/src/main.ts`), 'tools/builder-backend.ts'];
   for (const file of files) {

@@ -13,26 +13,27 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
 1. **Install** `@unobase/core`, the [features](#features) you need, and your framework's [adapter](#frameworks) with the framework:
 
    ```bash
-   npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono
+   npm install @unobase/core @unobase/auth @unobase/rpc @unobase/hono hono @hono/node-server
    ```
 
    Their libraries (`postgres`, `better-auth`…) are peer dependencies, whose versions are yours ([Versions](#versions)).
-2. **Write `src/main.ts`:** the backend, from its `config.yaml` with its features, then your framework's app, the adapter first:
+2. **Write `src/main.ts`.** Install Unobase before registering application routes.
 
    ```ts
+   import { serve } from '@hono/node-server';
    import { auth } from '@unobase/auth';
-   import { createBackend } from '@unobase/core';
-   import { requireUser, serve, unobase } from '@unobase/hono';
+   import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
    import { rpc } from '@unobase/rpc';
    import { Hono } from 'hono';
 
-   const backend = await createBackend({
-     features: [auth(), rpc()],
-   });
    const app = new Hono();
-   app.use(unobase(backend)); // the framework's routes (/auth, /rpc…), the user, the access rule
-   app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email })); // your own routes
-   await serve(app, backend);
+   const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
+   app.onError(unobaseErrorHandler(unobase));
+   app.notFound(unobaseNotFoundHandler());
+   app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+
+   await unobase.start();
+   const server = serve({ fetch: app.fetch, port: unobase.config.port });
    ```
 
 3. **Run it**, after `unobase up`: first `npx unobase backend-config` in the Unobase folder, which writes `backend/config.yaml`, then `UB_DEV_MODE=true node --watch src/main.ts`. It listens on `backend.port`.
@@ -46,10 +47,10 @@ backend:
   config-dir: ../backend
 ```
 
-`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. `createBackend` reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `createBackend({ config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
+`npx unobase backend-config` (in the Unobase folder) writes `backend/config.yaml`: the environment's settings (`--env`, `local` by default) as the files write them, `${…}` kept. Unobase reads it by itself: the `config.yaml` one folder above the script that started the process (`backend/src/main.ts`, or a build's `backend/dist/main.js`), wherever it runs from; `mountUnobase(app, { config })` names another (a `backend.config-dir` elsewhere). It fills the `${…}` from its variables at startup, and `UB_ENV` and `UB_DEV_MODE` work as always. Write it again after changing `unobase.yaml` (in this repository, `nx serve` writes it first). Keep it out of git: it is generated. The backend doesn't check the database against `db/` at startup: `unobase migrate` keeps it current. In production, write it with `--env production` into production's own folder (`backend.config-dir` in `unobase-production.yaml`, e.g. where your image is built from), so the local `config.yaml` isn't overwritten; or write it by hand in the same shape.
 
 - **TypeScript as it is:** Node 26 runs `.ts` files ([Technology](#technology)). A `tsconfig.json` with `"module": "nodenext"`, `"noEmit": true`, `"allowImportingTsExtensions": true` and `"erasableSyntaxOnly": true` checks what Node runs (`tsc -p tsconfig.json`); a build step of your own works too.
-- **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `createBackend` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
+- **Your endpoints' spec**, `openapi.yaml`: `defaults: { 'openapi.file': resolve(import.meta.dirname, '../openapi.yaml') }` in `mountUnobase` (settings in code are by key, as in `unobase.yaml`: a key that isn't a setting is refused) ([Custom endpoints](#custom-endpoints)).
 - **The example projects** are backends written this way (`projects/<name>/backend/src/main.ts`).
 
 ## Endpoints
@@ -106,7 +107,7 @@ COMMENT ON FUNCTION public.list_products() IS E'The products on sale.\n@public';
 **A route of your backend needs a login too:** without one, the call gets a 401 before your code runs. The routes for visitors (a webhook, a public page's data) are listed in one place:
 
 ```ts
-const backend = await createBackend({
+const unobase = await mountUnobase(app, {
   features: [auth(), rpc()],
   publicRoutes: ['/rpc/hello', '/custom/stripe-webhook', '/custom/products/:id'],
 });
@@ -115,12 +116,12 @@ const backend = await createBackend({
 - **As the route writes it**, `:id` included. A path no route has stops the backend at startup, and the log lists the open ones (`routes without a login: […]`).
 - **Every method of the path is open.** To open only one, give the other its own path, or start it with `requireUser`.
 - **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
-- **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `unobase(backend)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
+- **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `mountUnobase(app, options)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
 - **Only your routes.** The framework's paths (`/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **An `express.Router`** (or another app mounted in yours) hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
-- **Routes added before `unobase(backend)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify they stop the backend at startup: `await app.register(unobase(backend))` comes first, with its `await`, and only plugins without routes may come before.
+- **Routes added before `mountUnobase(app, options)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify they stop the backend at startup: `await app.register(unobasePlugin, options)` comes first, with its `await`, and only plugins without routes may come before.
 
 ### Methods: `@method`
 
@@ -167,11 +168,11 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 - **Exposed functions** are read from the catalog and cached. In dev mode, at most once a second, the backend looks at the latest entries of the migration history tables and reloads the list if a migration ran, so new and changed functions are exposed after `migrate` without a restart. Otherwise the list is read once. See [Dev mode and environment](configuration.md#dev-mode-and-environment).
 - **Request bodies:** at most `backend.max-body-size-kb` KB, else a 413 `payload_too_large`: for the SQL functions, the logins and every other endpoint of the framework, and for the JSON body of your own routes that `openapi.yaml` describes ([your framework's limit](#frameworks) applies after it). No more than that is kept in memory, whatever is sent. Where a login is needed, a visitor gets the 401 first.
 - **Uploads:** at most `storage.max-file-size-mb` MB (413 above), of the types `storage.allowed-types` lists (415 otherwise) ([storage.md](../features/storage.md#limits)).
-- An unknown path answers 404 `{"error": "not_found"}`.
+- An unknown path answers 404 `{"error": "not_found"}`: among the framework's paths, and among your app's once its adapter's handler is installed ([frameworks](#native-startup)). In NestJS, your app's unknown paths keep Nest's 404.
 
 ### SQL errors
 
-They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` and from your own routes:
+They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` and from your own routes, through your adapter's error handler ([frameworks](#native-startup)) or the NestJS module:
 
 | In SQL | SQLSTATE | Response |
 |---|---|---|
@@ -190,36 +191,29 @@ A constraint's error also has its name, `{"error": "conflict", "message": …, "
 
 ### Custom endpoints
 
-The project's app (`projects/demo/backend/src/main.ts`, Hono) creates the backend, its settings from the `config.yaml` that `unobase backend-config` writes from the project's `unobase.yaml` ([Its settings](#its-settings-configyaml)), then adds its routes after the adapter's middleware ([Frameworks](#frameworks)):
+The [native startup](#native-startup) examples use the same request API as the demo in `projects/demo/backend/src/main.ts`. After installing the Hono middleware, add application routes in Hono.
 
 ```ts
-const backend = await createBackend({
-  features: [auth(), rpc() /* … */],
-});
-const { db } = backend;
-const app = new Hono();
-app.use(unobase(backend));
 app.get('/custom/project-stats', async (c) => {
-  const user = requireUser(c); // 401 without a session; requireRole(c, 'admin') also checks an app role
-  const [stats] = await db.asUser(user.id, (sql) => sql`SELECT … FROM protected.projects WHERE owner_id = ub_auth.user_id()`);
-  if (!stats) throw ApiError.notFound('No such project'); // the usual {"error", "message"} answer
-  return c.json(stats);
+  const [stats] = await c.var.unobase.db.transaction(sql =>
+    sql`SELECT count(*) AS count FROM protected.projects WHERE owner_id = ub_auth.user_id()`,
+  );
+  return c.json({ projectCount: Number(stats!.count) });
 });
-await serve(app, backend);
 ```
 
-- `db.asUser(id, …)` runs as that user, as a SQL function does: `ub_auth.user_id()` is theirs, and the tables' policies apply; `db.asSystem(…)` runs without a user, as an explicit opt-in.
-- `requireUser(c)` gives the logged-in user (401 otherwise), `requireRole(c, 'admin')` also checks an app role (403 otherwise, [roles](../auth/authentication.md#roles)). From the adapter's package, on its framework's request: `requireUser(req)` in Express, `requireUser(request)` in Fastify. `sqlOptions(c)` gives `db.asUser` what SQL knows of the session besides its user (two-factor, external roles).
+- Use `c.var.unobase.db.transaction(work)` for a transaction as the signed-in user. SQL receives the caller's ID, two-factor status and external roles. Use `unobase.db.asSystem(work)` only for explicitly privileged work.
+- `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). Express uses `req.unobase` and Fastify uses `request.unobase`.
 - Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ### Typed queries: `types`
 
-Your backend's own queries (`db.asUser`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
+Your backend's own queries (`db.transaction`, a job's `job.db`) read the project's tables. `unobase types` writes their TypeScript types, the same the frontend uses ([types.md](../database/types.md)):
 
 ```ts
 import type { ProjectRow } from '../../shared/types.ts';
 
-const [project] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+const [project] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
 ```
 
 - **Every table, view, composite type and enum** (a table `projects` gives `ProjectRow`), as core's pool gives them: dates and times are Temporal values, `bigint` a `number`, `numeric` a `string`; the columns keep their SQL names (`created_at`).
@@ -245,130 +239,203 @@ Because TypeScript runs directly, only syntax that can simply be removed is allo
 The backend is made of **features**, each an npm package, so that a backend brings only the code and the dependencies it uses ([architecture.md](../contributing/architecture.md#the-backend-split-into-packages-with-an-adapter-per-framework)): `@unobase/core` (always), then `auth`, `rpc`, `storage`, `realtime`, `jobs`, `email` (needs `jobs`), `openapi` (needs `rpc`) and `admin`. A backend imports the features it uses, and installs only their packages:
 
 ```ts
-import { createBackend } from '@unobase/core';
+import { serve } from '@hono/node-server';
 import { auth } from '@unobase/auth';
-import { requireUser, serve, unobase } from '@unobase/hono';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
-const backend = await createBackend({
+const app = new Hono();
+const unobase = await mountUnobase(app, {
   features: [auth(), rpc(), jobs({ handlers: { announce: async (job) => console.log(job.payload) } })],
 });
-const app = new Hono();
-app.use(unobase(backend));
-app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-await serve(app, backend);
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
+app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
-- **`backend`** has what every feature made: `db`, `config`, `jobs`, `store`, `functions`, `mailer`, `realtime`, `live`, `auth`. A field is there when its feature is.
-- **A misspelled option is refused** when the backend starts (`createBackend: unknown option "feature"`), in `jobs({ … })` and `admin({ … })` too: Node doesn't check types, and a backend that lost its features would be open to everyone.
+- **`unobase`** has what every feature made: `db`, `config`, `jobs`, `storage`, `functions`, `email`, `realtime`, `live`, `auth`. A field is there when its feature is.
+- **A misspelled option is refused** when the backend starts (`createUnobase: unknown option "feature"`), in `jobs({ … })` and `admin({ … })` too: Node doesn't check types, and a backend that lost its features would be open to everyone.
 - **Without `auth`:** no login, every request is anonymous; the access rule (login required except on open paths) is off: the SQL functions and the project's routes decide.
 - **The example projects** use every feature: demo, accounts and shop in Hono, helpdesk in Fastify, partner in Express. The backend's tests start it with every feature too, in Hono (`start()` of `@unobase/testing`, `framework/packages/testing`).
 
 ## Frameworks
 
-Your backend is an app of its framework: **Hono, Express, Fastify or NestJS**. The features don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router, cookies, a body limit and Server-Sent Events from core (`framework/packages/core/src/http/`). Each framework has an **adapter**, `@unobase/<framework>`:
+### Native startup
 
-| | Hono | Express | Fastify |
-|---|---|---|---|
-| First in the app | `app.use(unobase(backend))` | `app.use(unobase(backend))`, before `express.json()` | `await app.register(unobase(backend))` |
-| The user in a route | `requireUser(c)` | `requireUser(req)` | `requireUser(request)` |
-| Serving | `await serve(app, backend)` | `await serve(app, backend)` | `await serve(app, backend)` |
-| Install | `@unobase/hono hono` | `@unobase/express express` (and `@types/express`) | `@unobase/fastify fastify` |
-
-The app of [Your backend](#your-backend), in Express and in Fastify (`backend` made the same way):
+Keep your application's `listen()`, routing and dependency injection. Install Unobase before application routes and body parsers: a route added before it would run without it, so the backend refuses to start and names the route. The Hono, Express and Fastify adapters have an error handler and a not-found handler that answer like the framework's routes: install them, or your framework answers your routes' errors in its own format (an HTML page in Express, with the stack trace outside production). The examples below assume the generated [backend settings](#its-settings-configyaml) and these imports.
 
 ```ts
-import { requireUser, serve, unobase } from '@unobase/express';
+import { auth } from '@unobase/auth';
+import { rpc } from '@unobase/rpc';
+```
+
+**Hono** uses a typed context variable. Add routes directly or mount a sub-app.
+
+```ts
+import { Hono } from 'hono';
+import { serve } from '@hono/node-server';
+import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
+
+const app = new Hono();
+const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
+const orders = new Hono();
+orders.get('/', roleGuard('admin'), async c => {
+  const rows = await c.var.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+  return c.json(rows);
+});
+app.route('/orders', orders);
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
+```
+
+**Express** uses the request object and ordinary router middleware.
+
+```ts
 import express from 'express';
+import { mountUnobase, roleGuard, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/express';
 
 const app = express();
-app.use(unobase(backend));
-// After it: the framework's routes read their own bodies. Express's own limit is 100 KB: here, the setting's.
-app.use(express.json({ limit: backend.config.maxBodySizeKb * 1024 }));
-app.get('/custom/hello', (req, res) => {
-  res.json({ hello: requireUser(req).email });
+const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
+app.use(express.json());
+const orders = express.Router();
+orders.get('/', roleGuard('admin'), async (req, res) => {
+  const rows = await req.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+  res.json(rows);
 });
-await serve(app, backend);
+app.use('/orders', orders);
+app.use(unobaseNotFoundHandler()); // last: after the routes
+app.use(unobaseErrorHandler(unobase));
+await unobase.start();
+const server = app.listen(unobase.config.port);
 ```
+
+Call `unobase.start()` after registering routes so Unobase can validate `publicRoutes` and discover SQL overrides. Express cannot enumerate a mounted router's full paths. Register RPC replacements directly on the app. In both examples, your shutdown handler calls `server.close(() => void unobase.close())`, then `void unobase.stop()`: `stop()` ends workers and open streams, which would keep the server open, and `close()` closes the database once the requests in progress are answered. The Fastify plugin and the NestJS module do both themselves.
+
+**Realtime on Hono or Express** needs the HTTP server for WebSocket upgrades. Create it before listening. Replace the last two lines of either example with these lines, importing `createServer` from `node:http`. For Hono use `createServer(getRequestListener(app.fetch))` with `getRequestListener` from `@hono/node-server`.
 
 ```ts
-import { requireUser, serve, unobase } from '@unobase/fastify';
-import Fastify from 'fastify';
-
-const app = Fastify();
-await app.register(unobase(backend));
-app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
-await serve(app, backend);
+const server = createServer(app); // Express
+await unobase.start(server);
+server.listen(unobase.config.port);
 ```
 
+**Fastify** uses a plugin. Registration must finish before routes are added. Fastify starts Unobase in `onReady` and shuts it down with `app.close()`, including realtime.
+
+```ts
+import Fastify from 'fastify';
+import { roleGuard, unobaseErrorHandler, unobaseNotFoundHandler, unobasePlugin } from '@unobase/fastify';
+
+const app = Fastify();
+await app.register(unobasePlugin, { features: [auth(), rpc()] });
+app.setErrorHandler(unobaseErrorHandler(app.unobase));
+app.setNotFoundHandler(unobaseNotFoundHandler());
+await app.register(async orders => {
+  orders.get('/', { preHandler: roleGuard('admin') }, request =>
+    request.unobase.db.transaction(sql => sql`SELECT * FROM public.all_orders()`),
+  );
+}, { prefix: '/orders' });
+await app.listen({ port: app.unobase.config.port });
+```
+
+**Request identity.** The examples use the shop's `public.all_orders()`. A request exposes `user` (possibly null), `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and uses the caller's PostgreSQL role, user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`, as the `anon` role. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
+
+**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
+
+**Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const unobase = await createUnobase({ features: [jobs()] })`, then `await unobase.start()` and `await unobase.close()` on shutdown. Only pass the request database to services acting on a user's behalf.
+
+### Request handling
+
 - **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
-- **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `unobase(backend)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
-- **The size of a body:** your framework has its own limit for your routes, which `backend.max-body-size-kb` doesn't raise: 100 KB in Express and NestJS, 1 MB in Fastify, none in Hono. Give it the setting: `express.json({ limit: backend.config.maxBodySizeKb * 1024 })`, `Fastify({ bodyLimit: backend.config.maxBodySizeKb * 1024 })`, or in NestJS `app.useBodyParser('json', { limit: backend.config.maxBodySizeKb * 1024 })` on a `NestExpressApplication`, after `app.use(unobase(backend))`. It is the only limit of a route `openapi.yaml` doesn't describe, and of a form, described or not: in Express, give it to `express.urlencoded` too. In Hono, which has none, add its `bodyLimit` middleware to those routes.
-- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
-- **`serve(app, backend)`** answers errors and unknown paths with the framework's JSON (`{"error", "message"}`; an `ApiError` keeps its status, a PostgreSQL error is mapped like in `/rpc`), lists the app's routes for the backend (a project route on `POST /rpc/<name>` replaces that function; dev mode warns about routes the spec doesn't describe), starts the features, listens on `backend.port`, then attaches what needs the HTTP server (realtime's WebSockets).
+- **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
+- **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
+- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
-- **Tests:** one scenario for the three adapters and NestJS (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify}/test` (NestJS in `express/test/nestjs.it.ts`). The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
+- **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 
 ### NestJS
 
-**NestJS runs on Express, and uses `@unobase/express`: no adapter of its own.**
+**NestJS** can run Unobase directly on Node’s HTTP server. The example uses [Nest’s Node adapter](https://docs.nestjs.com/techniques/performance#node-adapter). Install the adapter for your chosen platform along with the module and the features you use.
+
+```bash
+npm install @unobase/nestjs @unobase/core @unobase/auth @unobase/rpc @nestjs/common @nestjs/core @nestjs/platform-node reflect-metadata rxjs
+```
+
+Import `UnobaseModule.forRoot(options)` once in the root module. Nest manages startup and shutdown. Unobase middleware runs before Nest parses request bodies, and services can inject `UnobaseDb` for transactions as the current user.
 
 ```ts
+import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { serve, unobase } from '@unobase/express';
-import 'reflect-metadata';
+import { NodeAdapter } from '@nestjs/platform-node';
+import { auth } from '@unobase/auth';
+import { rpc } from '@unobase/rpc';
+import { CurrentUser, Roles, UnobaseDb, UnobaseModule } from '@unobase/nestjs';
 
-import './decorators.ts'; // from here on, SWC compiles the files Node loads (below)
+@Injectable()
+class OrdersService {
+  constructor(private readonly db: UnobaseDb) {}
 
-// const backend = await createBackend(…), as in Your backend
-const { AppModule } = await import('./app.module.ts');
-const app = await NestFactory.create(AppModule);
-app.use(unobase(backend)); // before Nest's body parsers, which it adds when the app starts
-await serve(app, backend);
+  list() {
+    return this.db.transaction(sql => sql`SELECT * FROM public.all_orders()`);
+  }
+}
+
+@Controller('orders')
+class OrdersController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Get()
+  @Roles('admin')
+  list() {
+    return this.orders.list();
+  }
+
+  @Get('me')
+  me(@CurrentUser() user: CurrentUser) {
+    return { email: user.email };
+  }
+}
+
+@Module({
+  imports: [UnobaseModule.forRoot({ features: [auth(), rpc()] })],
+  controllers: [OrdersController],
+  providers: [OrdersService],
+})
+class AppModule {}
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule, new NodeAdapter());
+  app.enableShutdownHooks();
+  await app.listen(3000);
+}
+void bootstrap();
 ```
 
-- **In a controller:** `hello(@Req() req: Request) { return requireUser(req).email; }` (with `requireUser` from `@unobase/express`, `import type { Request } from 'express'`).
-- **`serve(app, backend)`** recognizes a Nest app: it adds `errorFilter(backend)` as a global exception filter (the framework's JSON for every error: an `ApiError` keeps its status, Nest's own exceptions theirs, `NotFoundException` is `not_found`), starts the app (`init`) so that the backend knows its routes, then listens.
-- **No build step, like the other backends.** Node's type stripping doesn't run decorators, nor the type metadata Nest's dependency injection reads. `src/decorators.ts` registers a module hook (`registerHooks`) that compiles the backend's `.ts` files with **SWC** as Node loads them (legacy decorators, `emitDecoratorMetadata`). `main.ts` stays plain TypeScript: it imports `./decorators.ts`, then the decorated files with `await import(…)`, after the hook. `node --watch` restarts on their changes too. With a build step of your own (`nest build`), none of this is needed.
+`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/rpc` (`{"error", "message"}`), on the three platforms. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs, or your own exception filters. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
 
-```ts
-// src/decorators.ts
-import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
+Use the NestJS TypeScript compiler settings for decorators and emitted metadata.
 
-import { transformSync } from '@swc/core';
+#### Choosing a NestJS HTTP adapter
 
-registerHooks({
-  load(url, context, nextLoad) {
-    if (!url.startsWith('file:') || !url.endsWith('.ts') || url.includes('/node_modules/')) {
-      return nextLoad(url, context);
-    }
-    const filename = fileURLToPath(url);
-    const { code } = transformSync(readFileSync(filename, 'utf8'), {
-      filename,
-      sourceMaps: 'inline',
-      module: { type: 'es6' },
-      jsc: {
-        target: 'es2024',
-        keepClassNames: true,
-        parser: { syntax: 'typescript', decorators: true },
-        transform: { legacyDecorator: true, decoratorMetadata: true },
-      },
-    });
-    return { format: 'module', source: code, shortCircuit: true };
-  },
-});
-```
+Use the same module, controllers and providers on all three platforms. Choose the HTTP adapter when bootstrapping Nest.
 
-- **Its `tsconfig.json`:** `experimentalDecorators` and `emitDecoratorMetadata`, without `erasableSyntaxOnly` (constructor parameter properties, for injection).
-- **Its libraries:** `@unobase/express` and `express`, `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `reflect-metadata`, `rxjs` and `@swc/core` (and `@types/express`) ([Versions](#versions)).
+| HTTP server | Install | Bootstrap |
+| --- | --- | --- |
+| Native Node HTTP | `@nestjs/platform-node` | `NestFactory.create(AppModule, new NodeAdapter())` |
+| Express | `@nestjs/platform-express` | `NestFactory.create(AppModule)` |
+| Fastify | `@nestjs/platform-fastify` | `NestFactory.create(AppModule, new FastifyAdapter())` |
+
+Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 defaults to Express when the adapter argument is omitted. Pass `new NodeAdapter()` explicitly to run without Express or Fastify. Match the platform package version to your NestJS version.
 
 ## Versions
 
-**What a version promises your backend:** `@unobase/core`'s names (`createBackend`, `ApiError`, `ConfigError`, and the types `Backend`, `BackendOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
+**What a version promises your backend:** `@unobase/core`'s names (`createUnobase`, `ApiError`, `ConfigError`, and the types `Unobase`, `UnobaseRequestContext`, `RequestDb`, `FeatureContext`, `UnobaseOptions`, `Feature`, `Db`, `UnobaseConfig`…), the features' and the adapters' exports, and the HTTP API. `@unobase/core/internal` is the framework's own packages' (the router, cookies, SSE, tokens, migrations the features are written with): released with them, it changes in any version. Your backend never imports it.
 
 **The versions of the libraries are the builder's:** security fixes without waiting for a release of ours, and the same versions as their other projects.
 
@@ -383,9 +450,9 @@ registerHooks({
 The framework's packages, and a small app in each project.
 
 ```text
-framework/packages/core/         @unobase/core: settings, database, request user, createBackend() with the features, the HTTP layer
+framework/packages/core/         @unobase/core: settings, database, request user, createUnobase() with the features, the HTTP layer
 framework/packages/<feature>/      @unobase/<feature>: auth, rpc, storage, realtime, jobs, email, openapi, admin
-framework/packages/<framework>/  @unobase/<framework>: the adapters, hono, express, fastify
+framework/packages/<framework>/  @unobase/<framework>: the adapters, hono, express, fastify, nestjs
 projects/demo/backend/           the demo app: the backend in a Hono app, plus custom routes
 ```
 

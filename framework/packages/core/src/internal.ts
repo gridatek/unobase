@@ -5,15 +5,14 @@
  * promise between versions. A builder's backend uses @unobase/core (index.ts), never this.
  */
 export {
-  type Backend,
-  type BackendOptions,
-  createBackend,
+  type FeatureContext,
+  type UnobaseOptions,
+  createRuntime,
+  createUnobase,
   type Handled,
   type Feature,
   NO_SESSIONS,
   type RequestInfo,
-  type RunningBackend,
-  type ServeOptions,
   SessionEvents,
   type Unobase,
 } from './backend.ts';
@@ -38,6 +37,8 @@ export {
   type TwoFactor,
   type UnobaseConfig,
 } from './config.ts';
+export { requestContext, mountRuntime, nodeMiddleware } from './request.ts';
+export { type RequestDb, type UnobaseRequestContext } from './request.ts';
 export { type CurrentUser, requireRole, requireUser, sqlOptions } from './context.ts';
 export { CORS_HEADERS, CORS_MAX_AGE, CORS_METHODS, cors, isOrigin, openCors } from './cors.ts';
 export {
@@ -51,7 +52,7 @@ export {
   type TransactionSql,
   TYPE_OPTIONS,
 } from './db.ts';
-export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson } from './errors.ts';
+export { ApiError, createErrorHandler, errorBody, type ErrorBody, errorJson, NOT_FOUND_BODY } from './errors.ts';
 export { bodyLimit } from './http/body-limit.ts';
 export { BodyTooLargeError, Context, RequestReader, type RequestState } from './http/context.ts';
 export {

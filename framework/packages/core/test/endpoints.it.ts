@@ -13,7 +13,6 @@ import { after, before, describe, test } from 'node:test';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 
 import { writeJson, writeValue } from '../../client/src/values.ts';
-import { requireUser, userOf } from '../../hono/src/index.ts';
 import * as errors from '../src/errors.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -98,19 +97,17 @@ before(async () => {
       END $$;`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
-    handleSignals: false,
     publicRoutes: ['/rpc/moved_to_code', '/rpc/only_in_code'],
-    configure: (app, { db: database }) => {
+    configure: (app) => {
       // RPC functions in code: one replaces a SQL function, one has none.
       app.post('/rpc/moved_to_code', (c) => c.json('from code'));
       app.post('/rpc/broken_in_code', () => {
         throw new Error('connection lost');
       });
-      app.post('/rpc/only_in_code', async (c) => c.json({ user: userOf(c)?.id ?? null, body: await c.req.json() }));
+      app.post('/rpc/only_in_code', async (c) => c.json({ user: c.var.unobase.user?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
-        const user = requireUser(c);
-        const [row] = await database.asUser(user.id, (sql) => sql`SELECT current_setting('app.user_id') AS id`);
+        const [row] = await c.var.unobase.db.transaction((sql) => sql`SELECT current_setting('app.user_id') AS id`);
         return c.json({ id: row!.id });
       });
     },
@@ -613,7 +610,6 @@ describe('rpc', () => {
   test("errors by SQLSTATE: a client's with their message; PostgreSQL's own a 500, logged, the message only in dev mode", async () => {
     const dev = await start({
       env: { ...db.env(), 'storage.local.path': storageDir, UB_DEV_MODE: 'true' },
-      handleSignals: false,
       configure: (app) => {
         app.post('/rpc/broken_in_code', () => {
           throw new Error('connection lost');
@@ -749,7 +745,6 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
   before(async () => {
     cors = await start({
       env: { ...db.env(), 'storage.local.path': storageDir, 'cors-origins': APP },
-      handleSignals: false,
     });
   });
 
@@ -936,7 +931,6 @@ describe('storage limits (storage.max-file-size-mb, storage.allowed-types)', () 
         'storage.max-file-size-mb': '1',
         'storage.allowed-types': 'image/*, application/pdf',
       },
-      handleSignals: false,
     });
     try {
       const url = `http://localhost:${limited.port}`;

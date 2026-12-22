@@ -53,18 +53,18 @@ npm run dev
 
 ### What works today
 
-The [existing adapters](docs/get-started/backend.md#frameworks) expose `requireUser`, `requireRole` and `sqlOptions` to application routes. [NestJS on Express](docs/get-started/backend.md#nestjs) already supports ordinary controllers and services through `@unobase/express`. The extra work today is passing the request's identity and SQL options through application code.
+Use `mountUnobase(app, options)` in Hono and Express, `unobasePlugin` in Fastify, and `UnobaseModule.forRoot(options)` in [NestJS](docs/get-started/backend.md#nestjs). Each [framework integration](docs/get-started/backend.md#frameworks) supplies the caller's identity and a request database. Its `transaction()` method applies session roles and two-factor status automatically.
 
-### Proposed integrations
+### Framework integrations
 
-| Framework | How the app adds orders | What Unobase should provide |
+| Framework | How the app adds orders | What Unobase provides |
 |---|---|---|
 | [Hono](framework/packages/hono/src/index.ts) | Mount a sub-app with `app.route('/orders', orders)` | A typed `c.var.unobase` with role checks and database access for the current request |
 | [Express](framework/packages/express/src/index.ts) | Mount an `express.Router()` and compose middleware | A typed `req.unobase` and reusable role middleware for routes or routers |
 | [Fastify](framework/packages/fastify/src/index.ts) | Register an orders plugin with a route prefix and JSON schemas | A request decorator for `request.unobase` and a role check usable in `preHandler` |
-| [NestJS](framework/packages/express/test/nestjs.it.ts) | Import `OrdersModule` with a controller and injectable service | An optional `@unobase/nestjs` package with `UnobaseModule.forRoot()`, `@CurrentUser()`, `@Roles()`, a guard and an injectable database provider |
+| [NestJS](framework/packages/nestjs/test/nestjs.it.ts) | Import `OrdersModule` with a controller and injectable service | One `@unobase/nestjs` package for native Node HTTP, Express and Fastify with `UnobaseModule.forRoot()`, `@CurrentUser()`, `@Roles()`, a guard and an injectable database provider |
 
-### Proposed example — an admin lists orders
+### Example — an admin lists orders
 
 After the starter's first successful call, offer the same `GET /orders` tutorial for each framework. Use the shop schema and local test accounts with and without the admin role. The following sketches assume the adapter is installed and the app has an orders service. Its `list` method uses the supplied database to run the [shop's `public.all_orders()` function](projects/shop/unobase/db/functions/R__2_030_orders.sql) as the caller.
 
@@ -83,7 +83,7 @@ app.route('/orders', orders);
 
 ```ts
 const orders = express.Router();
-orders.get('/', roleMiddleware('admin'), async (req, res) => {
+orders.get('/', roleGuard('admin'), async (req, res) => {
   res.json(await ordersService.list(req.unobase.db));
 });
 app.use('/orders', orders);
@@ -93,7 +93,7 @@ app.use('/orders', orders);
 
 ```ts
 await app.register(async (orders) => {
-  orders.get('/', { preHandler: roleHook('admin') }, async (request) => {
+  orders.get('/', { preHandler: roleGuard('admin') }, async (request) => {
     return ordersService.list(request.unobase.db);
   });
 }, { prefix: '/orders' });
@@ -115,7 +115,7 @@ export class OrdersService {
   constructor(private readonly db: UnobaseDb) {}
 
   list() {
-    return this.db.run((sql) => sql`SELECT * FROM public.all_orders()`);
+    return this.db.transaction((sql) => sql`SELECT * FROM public.all_orders()`);
   }
 }
 
@@ -131,14 +131,14 @@ export class OrdersController {
 }
 ```
 
-Register the guard with `UnobaseModule` so `@Roles()` always enforces the declared roles. Use `@CurrentUser()` when a controller needs the user directly. Start with NestJS on Express and keep the existing middleware integration available.
+The `@Roles()` decorator includes the guard. Use `@CurrentUser()` when a controller needs the user directly.
 
 ### What all four integrations must preserve
 
-- [ ] Implement the request database helper once using `db.asUser(user.id, work, sqlOptions(state))`. Preserve external roles and two-factor status. A missing user on a protected operation must produce a 401. Keep system-level database access separate.
+- [x] Implement the request database helper once using `db.asUser(user.id, work, sqlOptions(state))`. Preserve external roles and two-factor status. A missing user on a protected operation must produce a 401. Keep system-level database access separate.
 - [ ] Run the same tests on all four frameworks. A visitor gets 401, a signed-in non-admin gets 403, and an admin gets the orders. Send concurrent requests as different users and verify their SQL identities stay separate.
 - [ ] Test nested routers, plugin prefixes, custom validation, error handling and graceful shutdown. Verify the app can replace a SQL endpoint with a native route while keeping the same client call and access rules.
-- [ ] Keep existing adapter helpers working. Installing one adapter should never require a different framework's application dependencies, apart from NestJS's underlying HTTP platform.
+- [ ] Keep one integration per framework. Check that each adapter requires only its own framework and, for NestJS, its underlying HTTP platform.
 
 ### Keep the scope maintainable
 

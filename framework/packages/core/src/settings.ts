@@ -365,7 +365,7 @@ export const SETTINGS: readonly Setting[] = [
 export const CODE_KEYS: readonly string[] = ['openapi.file', 'db.location'];
 
 /**
- * Settings given in the code (`createBackend`'s `settings` and `defaults`, `where`): by key, as unobase.yaml writes
+ * Settings given in the code (`createUnobase`'s `settings` and `defaults`, `where`): by key, as unobase.yaml writes
  * them, with `UB_ENV` and `UB_DEV_MODE`. A problem for each key that isn't a setting.
  */
 export function codeSettingsProblems(where: string, settings: Record<string, unknown>): string[] {

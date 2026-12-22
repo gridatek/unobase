@@ -29,7 +29,6 @@ before(async () => {
       'auth.passkeys.rp-id': 'localhost',
       'auth.passkeys.rp-name': 'localhost',
     },
-    handleSignals: false,
   });
   withEmailLogin = await start({
     env: {
@@ -40,9 +39,8 @@ before(async () => {
       'auth.email-login.enabled': 'true',
       'auth.email-login.signup': 'true',
     },
-    handleSignals: false,
   });
-  off = await start({ env: db.env(), handleSignals: false });
+  off = await start({ env: db.env() });
 });
 
 after(async () => {

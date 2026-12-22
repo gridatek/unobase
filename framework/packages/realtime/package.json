@@ -1,6 +1,6 @@
 {
   "name": "@unobase/realtime",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Unobase realtime feature: events over SSE and live channels over WebSocket.",
   "license": "MIT",

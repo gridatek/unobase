@@ -35,7 +35,7 @@ The rest of this document describes the backend with every feature, as the examp
 
 | Package | What | The libraries it uses (peer dependencies: [their versions are the builder's](../get-started/backend.md#versions)) |
 |---|---|---|
-| `@unobase/core` | `createBackend()` with the features, `ApiError` and the types a backend uses; the framework's SQL. Its `internal` entry point, for the framework's packages only: settings, the database, the user of a request, CORS, and the small HTTP layer the features' routes are written on | `postgres` |
+| `@unobase/core` | `createUnobase()` with the features, `ApiError` and the types a backend uses; the framework's SQL. Its `internal` entry point, for the framework's packages only: settings, the database, the user of a request, CORS, and the small HTTP layer the features' routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
 | `@unobase/rpc` | `/rpc`: the exposed SQL functions | |
 | `@unobase/storage` | `/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
@@ -44,16 +44,18 @@ The rest of this document describes the backend with every feature, as the examp
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
 | `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase types`, the check of the project's routes' arguments ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml`, `ajv`, `ajv-formats` |
 | `@unobase/admin` | The admin API, and the admin frontend at `/admin/` ([admin.md](../features/admin.md)) | |
-| `@unobase/hono`, `@unobase/express`, `@unobase/fastify` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
+| `@unobase/hono`, `@unobase/express`, `@unobase/fastify`, `@unobase/nestjs` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 
 - **Flat folders** in `framework/packages/`: `core`, `auth`, … next to `client` and `cli`. The working apps are in `framework/apps/`.
-- **A feature** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Feature`): its open paths, its setup, middleware, routes, start and stop. `createBackend({ features: [auth(), rpc()] })` of `core` runs them in order. What a feature creates (`backend.jobs`, `backend.store`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `Backend` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
+- **A feature** is a function returning an object with hooks (`framework/packages/core/src/backend.ts`, `Feature`): its open paths, its setup, middleware, routes, start and stop. `createUnobase({ features: [auth(), rpc()] })` of `core` runs them in order. What a feature creates (`backend.jobs`, `backend.storage`, `backend.functions`…) is on the `backend` given to the others and to the project's code; each package adds its fields to core's `FeatureContext` type. Some need another before them: `email` needs `jobs`, `openapi` needs `rpc`.
 - **"Who is this request's user"** is a small interface in `core` (`Sessions`), which `realtime` reads; `auth` provides it, and reports the sessions that end. **A backend without `auth`** has no login: every request is anonymous, the access rule ("login required") is off, and the SQL functions and the project's routes decide.
 - **The framework's SQL stays in one piece**, in `core`: its tables reference each other (files and jobs belong to users). A backend without some features still has all of it: unused tables cost nothing.
 
+The application owns the server, and the adapter supplies the final routes and HTTP server to `start()`. A worker can run without HTTP. Features attach WebSockets in `listening`, start background work in `ready` and release resources in reverse order during `close()`. The [native startup guide](../get-started/backend.md#native-startup) shows each integration.
+
 **An adapter per framework.** The builder's backend is an app of their framework, with the features they choose ([backend.md](../get-started/backend.md#your-backend)):
 
-- **Hono, Express, Fastify or NestJS** (NestJS uses the Express adapter). The features don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](../get-started/backend.md#frameworks)). Another framework is another adapter, about 100 lines.
+- **Hono, Express, Fastify or NestJS** (the NestJS module supports native Node HTTP, Express and Fastify). The features don't depend on any of them: their routes are written on the web's standard `Request` and `Response`, with a small router of core's. An adapter per framework runs them in the project's app: a middleware (a plugin in Fastify) answers the framework's routes and puts the request's user on the framework's own request for the project's routes ([backend.md](../get-started/backend.md#frameworks)). Another framework is another adapter, about 100 lines.
 - **No generator:** the builder writes the few lines of their backend in their stack ([backend.md](../get-started/backend.md#your-backend)); a new version of the packages brings the fixes.
 
 **Publishing:** every package is released with the others, one version ([cli.md](../get-started/cli.md#publishing)).
@@ -83,7 +85,7 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 
 What stays in the database whichever language the logic is in:
 
-- **The data, and its second lock:** the backend runs SQL as the user (`db.asUser()`), so a query filters on `ub_auth.user_id()` in code as in SQL, and the tables' policies apply to both.
+- **The data, and its second lock:** the backend runs SQL as the user (`db.transaction()`), so a query filters on `ub_auth.user_id()` in code as in SQL, and the tables' policies apply to both.
 - **Transactional side effects:** events and jobs are rows written with the change. The backend publishes and enqueues through these SQL functions, in its own transaction, rather than through a separate API that could send an event for a change that rolled back.
 
 ### Moving an RPC function to code
@@ -96,7 +98,7 @@ A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name
 2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
-- **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.asUser`).
+- **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.transaction`).
 - **Dev mode:** a warning when such a route and the spec differ, as for custom endpoints.
 - **In the demo:** `hello` is answered by code (`backend/src/main.ts`), with the same answers as the SQL function, kept to show the route wins. It adds an `X-Demo-Implementation` header, so the E2E tests can tell the code answered.
 
@@ -110,10 +112,10 @@ unobase/                           (Nx workspace)
 ├── package.json
 ├── framework/                      ← the framework itself
 │   ├── packages/                   (the libraries, each an npm package: we update them through new versions)
-│   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, createBackend() with the features, see backend.md)
+│   │   ├── core/                   (backend library: @unobase/core — settings, database, the request's user, createUnobase() with the features, see backend.md)
 │   │   ├── auth/ rpc/ storage/ realtime/ jobs/ email/ openapi/ admin/
 │   │   │                           (the backend's features: @unobase/auth, … — see above)
-│   │   ├── hono/ express/ fastify/
+│   │   ├── hono/ express/ fastify/ nestjs/
 │   │   │                           (the adapters: the backend in the project's framework — see backend.md)
 │   │   ├── client/                 (TypeScript client: @unobase/client — see client.md)
 │   │   ├── cli/                    (the unobase command: @unobase/cli — see cli.md)
@@ -182,4 +184,4 @@ projects/
 ## Later
 
 - **Admin accounts apart from the app's users** ([admin.md](../features/admin.md#next-steps)), if the `admin` role proves too little.
-- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express and Fastify (NestJS on Express).
+- **Backends in other frameworks** (Koa…): [the adapters](#the-backend-split-into-packages-with-an-adapter-per-framework) are Hono, Express, Fastify and NestJS.

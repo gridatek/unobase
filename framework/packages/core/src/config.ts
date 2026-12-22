@@ -8,7 +8,7 @@ export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
 /**
  * Unobase settings (docs/get-started/configuration.md), by key, as unobase.yaml writes them (src/settings.ts).
- * createBackend gives the file's; from the environment, only UB_ENV and UB_DEV_MODE.
+ * createUnobase gives the file's; from the environment, only UB_ENV and UB_DEV_MODE.
  */
 /** A provider's OAuth application: from its console. */
 export interface OAuthClient {

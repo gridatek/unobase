@@ -34,7 +34,7 @@ before(async () => {
   db = await startDatabase();
   provider = new FakeOidcProvider();
   await provider.start();
-  server = await start({ env: externalEnv(), handleSignals: false });
+  server = await start({ env: externalEnv() });
 });
 
 after(async () => {
@@ -70,7 +70,7 @@ describe('tokens', () => {
       audience: AUDIENCE,
       scope: 'openid email profile',
     });
-    const plain = await start({ env: db.env(), handleSignals: false });
+    const plain = await start({ env: db.env() });
     try {
       const answer = await fetch(`http://localhost:${plain.port}/auth/config`);
       assert.deepEqual(await answer.json(), { mode: 'default' });
@@ -194,7 +194,6 @@ test("the backend doesn't start when the login server can't be reached", async (
   await assert.rejects(
     start({
       env: { ...externalEnv(), 'auth.external.issuer': 'http://127.0.0.1:9/realms/none' },
-      handleSignals: false,
     }),
     /can't read the login server's discovery document at http:\/\/127\.0\.0\.1:9\/realms\/none/,
   );

@@ -226,10 +226,10 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   CREATE POLICY moderators_see_all ON protected.posts FOR SELECT USING (ub_auth.has_role('moderator'));
   ```
 
-- **Checked in code** for custom endpoints: `requireRole(c, 'admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.
+- **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, which answers 401 when not logged in and 403 `forbidden` without the role.
 - **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
-- **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub_auth.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `db.asUser(user.id, work, sqlOptions(c))`.
+- **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub_auth.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
 - **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.
 
 ## Later

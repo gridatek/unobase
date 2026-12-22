@@ -116,6 +116,7 @@ export class LiveHub {
   readonly #byChannel = new Map<string, Set<Connection>>();
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
+  #detach?: () => void;
   #allowedOrigins = new Set<string>();
 
   constructor(db: Db, sessions: Sessions, cookieName: string, timing: LiveTiming = {}) {
@@ -136,16 +137,19 @@ export class LiveHub {
     this.#allowedOrigins = new Set(origins);
   }
 
-  /** Accepts WebSocket upgrades on `/realtime/socket`; other upgrade requests are refused. */
+  /** Accepts WebSocket upgrades on `/realtime/socket`; leave other paths to the application's upgrade listeners. */
   attach(server: Server): void {
-    server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
       const path = (request.url ?? '').split('?')[0];
       if (path !== SOCKET_PATH) {
+        if (server.listenerCount('upgrade') > 1) return;
         socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
         return;
       }
       this.#wss.handleUpgrade(request, socket, head, (ws) => this.#open(ws, request));
-    });
+    };
+    server.on('upgrade', upgrade);
+    this.#detach = () => server.off('upgrade', upgrade);
   }
 
   async start(): Promise<void> {
@@ -159,6 +163,8 @@ export class LiveHub {
 
   /** Removes this instance's presence members, closes every connection (1001: the backend is stopping) and stops. */
   async stop(): Promise<void> {
+    this.#detach?.();
+    this.#detach = undefined;
     for (const timer of this.#timers) clearInterval(timer);
     this.#timers = [];
     const tracked = [...this.#connections].flatMap((c) => [...c.tracked.keys()].map((stored) => ({ c, stored })));

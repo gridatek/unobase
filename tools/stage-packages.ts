@@ -37,6 +37,7 @@ const PACKAGES = [
   'hono',
   'express',
   'fastify',
+  'nestjs',
   'admin-backend',
   'cli',
   'nx',

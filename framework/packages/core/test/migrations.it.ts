@@ -224,7 +224,7 @@ describe('request roles', () => {
 
 describe('server', () => {
   test('starts on an up-to-date database and reports healthy', async () => {
-    const server = await start({ env: db.env(), handleSignals: false });
+    const server = await start({ env: db.env() });
     try {
       const response = await fetch(`http://localhost:${server.port}/actuator/health`);
       assert.equal(response.status, 200);
@@ -238,7 +238,7 @@ describe('server', () => {
     const folder = db.copyDb();
     writeFileSync(join(folder, 'migrations', 'V999__pending_change.sql'), 'SELECT 1;\n');
     await assert.rejects(
-      start({ env: { ...db.env(), 'db.location': folder }, handleSignals: false }),
+      start({ env: { ...db.env(), 'db.location': folder } }),
       /V999__pending_change\.sql/,
     );
   });

@@ -18,8 +18,8 @@ let strict: RunningServer;
 
 before(async () => {
   db = await startDatabase();
-  server = await start({ env: db.env(), handleSignals: false });
-  strict = await start({ env: { ...db.env(), 'auth.require-verified-email': 'true' }, handleSignals: false });
+  server = await start({ env: db.env() });
+  strict = await start({ env: { ...db.env(), 'auth.require-verified-email': 'true' } });
 });
 
 after(async () => {

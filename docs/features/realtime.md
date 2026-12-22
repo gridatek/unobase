@@ -230,7 +230,7 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V6__create_realt
 - **A proxy in front of the backend** (nginx, a CDN): `/realtime/events` needs buffering off and a long read timeout (the backend sends a comment every 25 seconds); `/realtime/socket` the WebSocket upgrade headers and `Host` with its port. The dev server (`proxy.conf.json`, `ws: true`) and CI's `tools/serve-frontend.ts` forward both.
 - **Angular dev server:** `/realtime` in `proxy.conf.json`, with `ws: true`.
 - **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /realtime/socket` is there too (the upgrade); its messages are described here.
-- **Live channels:** the `ws` library, on the same HTTP server as the app (`serve(app, backend)` of the adapter attaches it, in every framework).
+- **Live channels:** the `ws` library, on the same HTTP server as the app. Pass the server to `unobase.start(server)` on Hono or Express. Fastify and NestJS supply it automatically.
 - **A database without the realtime migration:** the backend logs a warning at startup and answer `404` on `/realtime/events`.
 
 ## Implementation order

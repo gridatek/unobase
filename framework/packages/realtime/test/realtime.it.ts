@@ -17,9 +17,9 @@ let other: RunningServer;
 
 before(async () => {
   database = await startDatabase();
-  server = await start({ env: database.env(), handleSignals: false });
+  server = await start({ env: database.env() });
   // A second instance on the same database: any instance delivers any event.
-  other = await start({ env: database.env(), handleSignals: false });
+  other = await start({ env: database.env() });
 });
 
 after(async () => {

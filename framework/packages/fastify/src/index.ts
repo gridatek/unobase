@@ -1,40 +1,33 @@
-/**
- * @unobase/fastify: a Unobase backend in a Fastify app (docs/get-started/backend.md, "Frameworks").
- *
- *   const backend = await createBackend({ defaults, features: [auth(), rpc()] });
- *   const app = Fastify();
- *   await app.register(unobase(backend));
- *   app.get('/custom/hello', async (request) => ({ hello: requireUser(request).email }));
- *   await serve(app, backend);
- */
-import type { Server as HttpServer } from 'node:http';
-
+/** Native Fastify integration. Install before application routes. */
+import type { UnobaseOptions, UnobaseRequestContext, Unobase } from '@unobase/core';
 import * as core from '@unobase/core/internal';
-import type { AsUserOptions, CurrentUser, RunningBackend, Unobase } from '@unobase/core';
-import type { RequestState, RouteInfo } from '@unobase/core/internal';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { RouteInfo } from '@unobase/core/internal';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
-const states = new WeakMap<FastifyRequest, RequestState>();
-const routes = new WeakMap<Unobase, RouteInfo[]>();
+declare module 'fastify' {
+  interface FastifyInstance {
+    unobase: Unobase;
+  }
+  interface FastifyRequest {
+    unobase: UnobaseRequestContext;
+  }
+}
 
-/**
- * The plugin, registered first (`await app.register(unobase(backend))`), on the whole app. The framework's routes
- * (`/auth`, `/rpc`, `/storage`…) answer in an `onRequest` hook, before Fastify reads the body; for the project's
- * routes it puts who is calling on the request (`requireUser(request)`) and the CORS headers on the reply. Errors and
- * unknown paths answer the framework's JSON (`{error, message}`).
- */
-export function unobase(backend: Unobase): FastifyPluginAsync {
-  const plugin: FastifyPluginAsync = async (app) => {
-    // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
-    // open it. The text for no route is the one of find-my-way, the router of Fastify: if a version changes it, every
-    // backend refuses to start, and the tests say so.
-    if (app.printRoutes() !== '(empty tree)') {
-      throw new Error(
-        `Unobase: \`await app.register(unobase(backend))\` must come before the routes, with its \`await\`. Added before it:\n${app.printRoutes()}`,
-      );
-    }
-    const list: RouteInfo[] = [];
-    routes.set(backend, list);
+/** Register once at the root. Fastify owns listen, shutdown and application errors. */
+export const unobasePlugin: FastifyPluginAsync<UnobaseOptions> = async (app, options) => {
+  // `onRoute` only tells the routes added from here: one added before would be unknown to `publicRoutes`, which could
+  // open it. The text for no route is the one of find-my-way, the router of Fastify: if a version changes it, every
+  // backend refuses to start, and the tests say so.
+  if (app.printRoutes() !== '(empty tree)') {
+    throw new Error(
+      `Unobase: \`await app.register(unobasePlugin, options)\` must come before the routes, with its \`await\`. Added before it:\n${app.printRoutes()}`,
+    );
+  }
+  const list: RouteInfo[] = [];
+  const backend = await core.createRuntime(options, () => list);
+  try {
+    app.decorate('unobase', backend);
+    app.decorateRequest('unobase');
     app.addHook('onRoute', (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       for (const method of methods) {
@@ -49,65 +42,41 @@ export function unobase(backend: Unobase): FastifyPluginAsync {
         void core.sendResponse(reply.raw, handled.response, request.method);
         return;
       }
-      states.set(request, handled.state);
+      request.unobase = core.requestContext(backend.db, handled.state);
       for (const [name, value] of handled.headers) reply.header(name, value);
     });
-    app.setErrorHandler((error, _request, reply) => {
-      const { status, body } = core.errorJson(error, backend.config.devMode);
-      return reply.status(status).send(body);
-    });
-    app.setNotFoundHandler((_request, reply) =>
-      reply.status(404).send({ error: 'not_found', message: 'Not found' } satisfies core.ErrorBody),
-    );
-  };
-  // Like fastify-plugin: the hooks apply to the whole app, not only inside the plugin.
-  (plugin as unknown as Record<symbol, boolean>)[Symbol.for('skip-override')] = true;
-  return plugin;
-}
+    app.addHook('onReady', async () => backend.start(app.server));
+    // Streams end before Fastify waits for the requests in progress, which keep the database until it has.
+    app.addHook('preClose', async () => backend.stop().catch(() => {})); // close() reports it
+    app.addHook('onClose', async () => backend.close());
+  } catch (error) {
+    await backend.close();
+    throw error;
+  }
+};
+// Apply the hooks to the whole app, including sibling plugins.
+Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
 
 /**
- * Serves the app on `backend.port`, after the project's routes, then the features start (WebSockets on the server,
- * workers).
+ * `app.setErrorHandler(unobaseErrorHandler(app.unobase))`: the project's errors as the framework's JSON,
+ * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc` (a constraint: 409
+ * `conflict`), Fastify's own client errors (a body it can't parse, too large, a schema's) theirs, a bug is a 500
+ * `internal_error`, logged, its message only in dev mode.
  */
-export async function serve(app: FastifyInstance, backend: Unobase): Promise<RunningBackend> {
-  // The routes its plugins add, before the backend looks at them.
-  await app.ready();
-  return backend.serve({
-    routes: () => routes.get(backend) ?? [],
-    listen: async (port) => {
-      // Every address, like Node's own server (Fastify's default is localhost only): IPv6 and IPv4, else IPv4.
-      await app.listen({ port, host: '::' }).catch((e: unknown) => {
-        if ((e as { code?: unknown }).code !== 'EAFNOSUPPORT') throw e;
-        return app.listen({ port, host: '0.0.0.0' });
-      });
-      return app.server as HttpServer;
-    },
-  });
+export function unobaseErrorHandler(unobase: Unobase) {
+  return (error: unknown, _request: FastifyRequest, reply: FastifyReply) => {
+    const { status, body } = core.errorJson(error, unobase.config.devMode);
+    return reply.status(status).send(body);
+  };
 }
 
-/** Who is calling (set by {@link unobase}). */
-export function stateOf(request: FastifyRequest): RequestState {
-  const state = states.get(request);
-  if (!state) throw new Error('Unobase: app.register(unobase(backend)) must come before the routes');
-  return state;
+/** `app.setNotFoundHandler(unobaseNotFoundHandler())`: an unknown path answers 404 `{"error": "not_found"}`. */
+export function unobaseNotFoundHandler() {
+  return (_request: FastifyRequest, reply: FastifyReply) => reply.status(404).send(core.NOT_FOUND_BODY);
 }
 
-/** The logged-in user, or null. */
-export function userOf(request: FastifyRequest): CurrentUser | null {
-  return stateOf(request).user;
-}
-
-/** The logged-in user, or a 401 `unauthorized` error. */
-export function requireUser(request: FastifyRequest): CurrentUser {
-  return core.requireUser(stateOf(request));
-}
-
-/** The logged-in user if they have this role: else 401 `unauthorized` or 403 `forbidden`. */
-export function requireRole(request: FastifyRequest, role: string): CurrentUser {
-  return core.requireRole(stateOf(request), role);
-}
-
-/** What SQL knows of the session besides its user, for `db.asUser(user.id, …, sqlOptions(request))`. */
-export function sqlOptions(request: FastifyRequest): AsUserOptions {
-  return core.sqlOptions(stateOf(request));
+export function roleGuard(role: string) {
+  return async (request: FastifyRequest) => {
+    request.unobase.requireRole(role);
+  };
 }

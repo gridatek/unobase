@@ -3,17 +3,17 @@
 Accounts and sessions (email and password, verification, password reset, roles, login providers, passkeys, two-factor), external mode and the login server, on Better Auth. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
-import { createBackend } from '@unobase/core';
-import { serve, unobase } from '@unobase/hono';
+import { serve } from '@hono/node-server';
+import { mountUnobase } from '@unobase/hono';
 import { auth } from '@unobase/auth';
 import { Hono } from 'hono';
 
-const backend = await createBackend({
+const app = new Hono();
+const unobase = await mountUnobase(app, {
   features: [auth()],
 });
-const app = new Hono();
-app.use(unobase(backend));
-await serve(app, backend);
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
-Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [authentication](https://github.com/gridatek/unobase/blob/main/docs/auth/authentication.md).
+On shutdown, call `server.close(() => void unobase.close())`, then `void unobase.stop()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [authentication](https://github.com/gridatek/unobase/blob/main/docs/auth/authentication.md).

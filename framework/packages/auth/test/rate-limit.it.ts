@@ -39,7 +39,6 @@ async function loginServer(settings: Record<string, string>): Promise<RunningSer
       'auth.rate-limit.userinfo': '60',
       ...settings,
     },
-    handleSignals: false,
   });
 }
 

@@ -34,9 +34,9 @@ before(async () => {
     'auth.passkeys.rp-id': 'localhost',
     'auth.passkeys.rp-name': 'localhost',
   };
-  server = await start({ env, handleSignals: false });
-  strict = await start({ env: { ...env, 'auth.two-factor.required-roles': 'admin' }, handleSignals: false });
-  off = await start({ env: db.env(), handleSignals: false });
+  server = await start({ env });
+  strict = await start({ env: { ...env, 'auth.two-factor.required-roles': 'admin' } });
+  off = await start({ env: db.env() });
 });
 
 after(async () => {

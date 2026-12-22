@@ -1,0 +1,44 @@
+# Changelog
+
+## 0.12.0 (unreleased)
+
+### Breaking changes for backend applications
+
+Upgrade the `@unobase/*` packages together. Each framework now owns its server, routing and shutdown. Pass your existing configuration and features directly to the integration. No database migration or client API change is required for this refactor.
+
+| Application | Entry point | Startup and shutdown |
+| --- | --- | --- |
+| Hono | `await mountUnobase(app, options)` from `@unobase/hono` | Register routes, call `await unobase.start()`, then listen with Hono's Node server. On shutdown: `server.close(() => void unobase.close())`, then `void unobase.stop()`. |
+| Express | `await mountUnobase(app, options)` from `@unobase/express` | Install before body parsers and routers. Call `await unobase.start()` before listening. On shutdown: `server.close(() => void unobase.close())`, then `void unobase.stop()`. |
+| Fastify | `await app.register(unobasePlugin, options)` from `@unobase/fastify` | Register before routes. Fastify runs the lifecycle through `app.listen()` and `app.close()`. |
+| NestJS on Node HTTP, Express or Fastify | `UnobaseModule.forRoot(options)` from `@unobase/nestjs` | Import once in the root module. Nest manages startup and shutdown. Enable shutdown hooks for process signals. |
+| Standalone worker or script | `await createUnobase(options)` from `@unobase/core` | Call `await unobase.start()` and `await unobase.close()`. |
+
+Use `UnobaseOptions` for configuration and `Unobase` for the running instance. Feature hooks receive a `FeatureContext`. Hono and Express return the instance directly, so use `unobase.config.port` to access the configured port.
+
+For NestJS on native Node HTTP, install `@nestjs/platform-node` and pass `new NodeAdapter()` to `NestFactory.create()`. The module has no Express or Fastify dependency. See the [NestJS example](docs/get-started/backend.md#nestjs).
+
+Remove calls to `createBackend()`, `unobase(backend)` and the Unobase adapters' `serve()`. The `handleSignals` option and the `RunningBackend`, `ServeOptions` and `NestExpressApp` types have been removed. Hono's own `serve` comes from `@hono/node-server`. For realtime in Hono or Express, create the HTTP server first and pass it to `await unobase.start(server)` before listening.
+
+The adapters' `serve()` no longer installs the JSON error and not-found handlers: install them yourself, after your routes. Hono: `app.onError(unobaseErrorHandler(unobase))` and `app.notFound(unobaseNotFoundHandler())`. Express: `app.use(unobaseNotFoundHandler())` then `app.use(unobaseErrorHandler(unobase))`. Fastify: `app.setErrorHandler(unobaseErrorHandler(app.unobase))` and `app.setNotFoundHandler(unobaseNotFoundHandler())`. The NestJS module answers `ApiError` and PostgreSQL errors itself; Nest's exceptions, unknown paths and bugs keep Nest's answers. Remove the Express adapter's `errorFilter`.
+
+In Hono and Express, a route added before `mountUnobase` now stops the startup, as it already did in Fastify: it would run without the access rule.
+
+### Request identity and SQL
+
+Use `c.var.unobase` in Hono, `req.unobase` in Express and `request.unobase` in Fastify. The table calls this object `caller`.
+
+| Removed helper or field | Replacement |
+| --- | --- |
+| `stateOf(req)` | `caller` |
+| `userOf(req)` | `caller.user` |
+| `requireUser(req)` | `caller.requireUser()` |
+| `requireRole(req, role)` | `caller.requireRole(role)` |
+| `db.asUser(user.id, work, sqlOptions(req))` in a route | `caller.db.transaction(work)` |
+| `backend.store` and `backend.mailer` | `backend.storage` and `backend.email` |
+
+For a route guard, import `roleGuard` from the Hono, Express or Fastify adapter and call `roleGuard('admin')` when declaring the route. Inside a handler, `caller.requireRole('admin')` checks the current user immediately.
+
+NestJS controllers can use `@CurrentUser()` and `@Roles('admin')`. Inject `UnobaseDb` into services. The request database carries the caller's ID, roles and two-factor status into each transaction. It requires a signed-in user even on public routes. Keep `auth()` in your features for the default login requirement. Existing `publicRoutes` rules still apply.
+
+See the [framework examples](docs/get-started/backend.md#frameworks) and [SQL migration guide](docs/get-started/sql-to-node.md).

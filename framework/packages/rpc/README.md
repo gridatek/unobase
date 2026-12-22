@@ -1,19 +1,20 @@
 # @unobase/rpc
 
-`POST /rpc/<name>` calls the PostgreSQL function `public.<name>` as the logged-in user; without a login it answers 401, unless the function's comment says `@public`. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+`POST /rpc/<name>` calls the PostgreSQL function `public.<name>` as the logged-in user; with `auth()` installed, anonymous calls get 401, unless the function's comment says `@public`. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
-import { createBackend } from '@unobase/core';
-import { serve, unobase } from '@unobase/hono';
+import { serve } from '@hono/node-server';
+import { mountUnobase } from '@unobase/hono';
+import { auth } from '@unobase/auth';
 import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
-const backend = await createBackend({
-  features: [rpc()],
-});
 const app = new Hono();
-app.use(unobase(backend));
-await serve(app, backend);
+const unobase = await mountUnobase(app, {
+  features: [auth(), rpc()],
+});
+await unobase.start();
+const server = serve({ fetch: app.fetch, port: unobase.config.port });
 ```
 
-Works in a Hono, Express, Fastify or NestJS backend, through its adapter (`@unobase/hono`, `@unobase/express`, `@unobase/fastify`). Needs Node 26 or later. Documentation: [where the logic lives](https://github.com/gridatek/unobase/blob/main/docs/contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible).
+On shutdown, call `server.close(() => void unobase.close())`, then `void unobase.stop()`. See the [Hono, Express, Fastify and NestJS integrations](https://github.com/gridatek/unobase/blob/main/docs/get-started/backend.md#frameworks). Needs Node 26 or later. Documentation: [where the logic lives](https://github.com/gridatek/unobase/blob/main/docs/contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible).

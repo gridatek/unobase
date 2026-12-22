@@ -126,7 +126,7 @@ They are framework files (`framework/packages/core/sql/callbacks/`), not copied 
 
 ## Startup check
 
-**Only when the code gives the backend the project's `db/` folder** (`createBackend({ settings: { 'db.location': … } })`, as the framework's own tests do). A backend that reads its `config.yaml` doesn't check: `unobase migrate`, and the migrate step before each deploy, keep the database current.
+**Only when the code gives the backend the project's `db/` folder** (`createUnobase({ settings: { 'db.location': … } })`, as the framework's own tests do). A backend that reads its `config.yaml` doesn't check: `unobase migrate`, and the migrate step before each deploy, keep the database current.
 
 Then the backend checks at startup, using the app login (read-only), and **refuses to start** if the database isn't up to date: the framework's SQL (the one the backend comes with) against `ub_flyway.schema_history`, and the project's `unobase/db/` against `protected.flyway_schema_history`. The error names the scripts (`framework SQL, …` for the framework's).
 

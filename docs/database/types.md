@@ -61,7 +61,7 @@ project.created_at; // Temporal.Instant
 
 // The backend: its own queries, typed with the same rows.
 import type { ProjectRow } from '../../shared/types.ts';
-const [row] = await db.asUser(user.id, (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
+const [row] = await c.var.unobase.db.transaction((sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`SELECT id, name FROM protected.projects …`);
 ```
 
 - **Every table, view, composite type and enum** of the project's schemas, used by a function or not; not the framework's (`ub_`), nor Flyway's history. A partitioned table gives one type, its partitions none.

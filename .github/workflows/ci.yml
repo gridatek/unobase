@@ -558,10 +558,43 @@ jobs:
           echo "127.0.0.1 registry.local" | sudo tee -a /etc/hosts
           (cd "$RUNNER_TEMP/verdaccio" && npx --yes --registry https://registry.npmjs.org verdaccio@6 --config ./unobase.yaml --listen 0.0.0.0:4873 > verdaccio.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://registry.local:4873/-/ping && break; sleep 2; done
-          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify admin-backend cli nx; do
+          for package in client core auth rpc storage realtime jobs email openapi admin hono express fastify nestjs admin-backend cli nx; do
             npm publish "./dist-packages/unobase-$package-$(node -p "require('./framework/packages/cli/package.json').version").tgz" \
               --//registry.local:4873/:_authToken=local
           done
+
+      - name: NestJS on native Node HTTP without Express or Fastify
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mkdir nest-node && cd nest-node
+          npm init -y > /dev/null
+          npm pkg set type=module
+          npm install --no-audit --no-fund @unobase/nestjs @nestjs/common@12.6.3 @nestjs/core@12.6.3 @nestjs/platform-node@12.6.3
+          cp "$GITHUB_WORKSPACE/framework/packages/testing/src/settings.ts" .
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { Module } from '@nestjs/common';
+          import { NestFactory } from '@nestjs/core';
+          import { NodeAdapter } from '@nestjs/platform-node';
+          import { UnobaseModule } from '@unobase/nestjs';
+          import { TEST_SETTINGS } from './settings.ts';
+
+          for (const name of ['express', 'fastify', '@nestjs/platform-express', '@nestjs/platform-fastify']) {
+            assert.throws(() => import.meta.resolve(name), { code: 'ERR_MODULE_NOT_FOUND' });
+          }
+          const feature = { name: 'example', routes({ app }) { app.get('/hello', c => c.json({ hello: 'Node' })); } };
+          class AppModule {}
+          Module({ imports: [UnobaseModule.forRoot({ settings: TEST_SETTINGS, features: [feature] })] })(AppModule);
+          const app = await NestFactory.create(AppModule, new NodeAdapter(), { logger: false, abortOnError: false });
+          try {
+            await app.listen(0, '127.0.0.1');
+            const response = await fetch((await app.getUrl()) + '/hello');
+            assert.deepEqual(await response.json(), { hello: 'Node' });
+          } finally {
+            await app.close();
+          }
+          JS
 
       - name: A builder's repository outside this one, its packages from the registry, then unobase init
         working-directory: ${{ runner.temp }}

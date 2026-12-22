@@ -6,11 +6,13 @@
  *
  *   node src/main.ts [feature,feature…]
  */
+import { createServer } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { createBackend, type Feature } from '@unobase/core';
+import type { Feature } from '@unobase/core';
 import { email } from '@unobase/email';
-import { requireUser, serve, unobase } from '@unobase/hono';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { openapi } from '@unobase/openapi';
 import { realtime } from '@unobase/realtime';
@@ -21,10 +23,22 @@ import { Hono } from 'hono';
 const FEATURES: Record<string, () => Feature> = { auth, rpc, storage, realtime, jobs, email, openapi, admin };
 const names = process.argv[2]?.split(',') ?? Object.keys(FEATURES);
 
-const backend = await createBackend({
+const app = new Hono();
+const unobase = await mountUnobase(app, {
   features: names.map((name) => FEATURES[name]!()),
 });
-const app = new Hono();
-app.use(unobase(backend));
-app.get('/custom/hello', (c) => c.json({ hello: requireUser(c).email }));
-await serve(app, backend);
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
+app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+const server = createServer(getRequestListener(app.fetch));
+await unobase.start(server);
+server.listen(unobase.config.port, () => {
+  unobase.log('listening on port ' + unobase.config.port);
+});
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    // The requests in progress are answered, then the database closes.
+    server.close(() => void unobase.close());
+    void unobase.stop();
+  });
+}

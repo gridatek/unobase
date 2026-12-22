@@ -13,10 +13,11 @@
  * one from the project's local environment (in data/admin/ of its Unobase folder), at its admin-backend address
  * (http://localhost:10108 for the demo).
  */
+import { createServer } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
 import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
-import { createBackend } from '@unobase/core';
-import { serve, unobase } from '@unobase/hono';
+import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { Hono } from 'hono';
 
 const file = process.argv[2];
@@ -27,14 +28,27 @@ if (!file) {
   process.exit(2);
 }
 
-const backend = await createBackend({
+const app = new Hono();
+const unobase = await mountUnobase(app, {
   config: file,
   features: [auth(), admin()],
+  // Its redirect to the page, open to all as the page is.
+  publicRoutes: ['/'],
 });
-
-const app = new Hono();
+app.onError(unobaseErrorHandler(unobase));
+app.notFound(unobaseNotFoundHandler());
 // Its own port: the page is the admin's, at /admin/ as in a project's backend with the admin feature.
 app.get('/', (c) => c.redirect('/admin/'));
-app.use(unobase(backend));
 
-await serve(app, backend);
+const server = createServer(getRequestListener(app.fetch));
+await unobase.start(server);
+server.listen(unobase.config.port, () => {
+  unobase.log('listening on port ' + unobase.config.port);
+});
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    // The requests in progress are answered, then the database closes.
+    server.close(() => void unobase.close());
+    void unobase.stop();
+  });
+}
