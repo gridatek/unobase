@@ -1,5 +1,5 @@
 -- Flyway callback: runs before every migrate, with the owner account. See docs/database/migrations.md.
--- Creates ub_role, the role of whoever makes a request, and the application's login role.
+-- Creates ub_caller, the role of whoever makes a request, and the application's login role.
 -- ${app_user} and ${app_password} are Flyway placeholders (from db.app-user / db.app-password);
 -- they are used only in callbacks, never in project SQL files.
 DO $$
@@ -14,16 +14,16 @@ BEGIN
     END IF;
 
     -- With or without a login: ub.user_id() says who is asking.
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ub_role') THEN
-        CREATE ROLE ub_role NOLOGIN;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ub_caller') THEN
+        CREATE ROLE ub_caller NOLOGIN;
     END IF;
 
-    -- The application's login: used by the connection pool, can only switch to ub_role.
+    -- The application's login: used by the connection pool, can only switch to ub_caller.
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${app_user}') THEN
         EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L', '${app_user}', '${app_password}');
     ELSE
         EXECUTE format('ALTER ROLE %I LOGIN PASSWORD %L', '${app_user}', '${app_password}');
     END IF;
-    EXECUTE format('GRANT ub_role TO %I', '${app_user}');
+    EXECUTE format('GRANT ub_caller TO %I', '${app_user}');
 END
 $$;

@@ -31,9 +31,9 @@ In this order: the hooks to `ub.`, then `public.` to `fn.`, then the other `prot
 
 ### Breaking: one database role for requests
 
-Every request runs as the PostgreSQL role `ub_role`, set by the framework, with or without a login. The roles `anon` and `authenticated` are gone: they had the same rights, and `ub.user_id()` says who is asking (null for an anonymous visitor).
+Every request runs as the PostgreSQL role `ub_caller`, set by the framework, with or without a login. The roles `anon` and `authenticated` are gone: they had the same rights, and `ub.user_id()` says who is asking (null for an anonymous visitor).
 
-- **In your SQL:** a policy or a grant that names one of them (`TO authenticated`) no longer works. In a policy, drop the `TO …` and check `ub.is_authenticated()` (or `ub.is_anonymous()`); in a grant, name `ub_role`.
+- **In your SQL:** a policy or a grant that names one of them (`TO authenticated`) no longer works. In a policy, drop the `TO …` and check `ub.is_authenticated()` (or `ub.is_anonymous()`); in a grant, name `ub_caller`.
 - **A job without a login** has `runAs: 'anonymous'` (was `'anon'`).
 
 ### The same login and role checks in SQL and in code

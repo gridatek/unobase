@@ -465,7 +465,7 @@ projects/demo/backend/           the demo app: the backend in a Hono app, plus c
 | What | Rule |
 |---|---|
 | **Passwords and sessions** | Better Auth's, in `ub` ([authentication.md](../auth/authentication.md#auth-tables)). Session tokens are read from `Authorization: Bearer` first, then the session cookie (`unobase_session`). |
-| **The caller's role** | Each request runs in a transaction with `SET LOCAL ROLE ub_role`, and `set_config('app.user_id', …, true)` when logged in. |
+| **The caller's role** | Each request runs in a transaction with `SET LOCAL ROLE ub_caller`, and `set_config('app.user_id', …, true)` when logged in. |
 | **RPC results** | Written as JSON by PostgreSQL, not by the backend. |
 
 ## Startup check rules
