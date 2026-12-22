@@ -4,9 +4,9 @@
 -- they are used only in callbacks, never in project SQL files.
 DO $$
 BEGIN
-    -- Before 0.13 the framework's tables were in ub_auth, ub_jobs, ...: new, empty ones would be created beside them.
-    IF to_regnamespace('ub_flyway') IS NOT NULL THEN
-        RAISE EXCEPTION 'This database was made with Unobase 0.12 or before, and can''t be upgraded: its tables have moved to other schemas. Create a new one (locally: unobase db-reset, which deletes its data). See CHANGELOG.md, 0.13.0';
+    -- No ub.users: Unobase was never installed here, so this history isn't the project's. Its run would take it for its own.
+    IF to_regclass('ub.users') IS NULL AND to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+        RAISE EXCEPTION 'This database can''t be used as it is: another app''s Flyway history is in public (public.flyway_schema_history), where the project''s goes. Give Unobase its own database, or move that history to another schema';
     END IF;
 
     IF '${app_user}' = current_user THEN

@@ -12,7 +12,7 @@
 
 A function created without a schema goes in `public`: until now it was exposed only if it said `public.`, now only if it says `fn.`. The addresses (`/rpc/<name>`) and the client don't change.
 
-**A database made with 0.12 or before can't be upgraded:** `unobase migrate` refuses it and leaves its tables untouched. Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.
+**A database made with 0.12 or before can't be upgraded.** Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.
 
 In your SQL, and in your backend's:
 

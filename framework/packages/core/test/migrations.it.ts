@@ -335,6 +335,32 @@ describe('the schemas (docs/database/database-structure.md)', () => {
     }
   });
 
+  test("another app's Flyway history in public: refused, untouched, whether the project has migrations or only functions", async () => {
+    const { owner, settings } = await otherDatabase('flyway_in_public');
+    try {
+      const withMigrations = db.copyDb();
+      const functionsOnly = db.copyDb();
+      for (const part of ['migrations', 'functions', 'seeds']) rmSync(join(functionsOnly, part), { recursive: true, force: true });
+      for (const part of ['migrations', 'functions', 'seeds/shared', `seeds/${ENVIRONMENT}`]) mkdirSync(join(functionsOnly, part), { recursive: true });
+      writeFileSync(join(functionsOnly, 'functions', 'R__2_010_one.sql'), 'CREATE OR REPLACE FUNCTION fn.one() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;\n');
+      await owner.unsafe(`
+        CREATE TABLE public.flyway_schema_history (installed_rank int PRIMARY KEY, version varchar(50), description varchar(200) NOT NULL,
+          type varchar(20) NOT NULL, script varchar(1000) NOT NULL, checksum int, installed_by varchar(100) NOT NULL,
+          installed_on timestamp NOT NULL DEFAULT now(), execution_time int NOT NULL, success boolean NOT NULL);
+        INSERT INTO public.flyway_schema_history VALUES (1, '1', 'spring', 'SQL', 'V1__spring.sql', 42, 'spring', '2026-01-01', 1, true)`);
+      const theirs = async () => JSON.stringify(await owner`SELECT * FROM public.flyway_schema_history ORDER BY installed_rank`);
+      const before = await theirs();
+      for (const project of [functionsOnly, withMigrations]) {
+        await assert.rejects(db.migrate(project, settings), /another app's Flyway history is in public/);
+        assert.equal(await theirs(), before);
+        const [row] = await owner`SELECT to_regclass('ub.users') AS made`;
+        assert.equal(row!.made, null);
+      }
+    } finally {
+      await owner.end();
+    }
+  });
+
   test('a hook outside ub, or a function meant for the API outside fn, is reported: nothing would call it', async () => {
     assert.deepEqual(await misplacedFunctions(db.app), []);
     await db.owner.unsafe(`
@@ -358,18 +384,6 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       ]);
     } finally {
       await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);
-    }
-  });
-
-  test('a database made with 0.12 or before is refused, its tables untouched: its users are in ub_auth', async () => {
-    const { owner, settings } = await otherDatabase('from_0_12');
-    try {
-      await owner.unsafe('CREATE SCHEMA ub_flyway; CREATE SCHEMA ub_auth; CREATE TABLE ub_auth.users (id int)');
-      await assert.rejects(db.migrate(DEMO_DB, settings), /made with Unobase 0\.12 or before/);
-      const [row] = await owner`SELECT to_regclass('ub.users') AS made, to_regclass('ub_auth.users') IS NOT NULL AS kept`;
-      assert.deepEqual({ ...row }, { made: null, kept: true });
-    } finally {
-      await owner.end();
     }
   });
 
