@@ -35,7 +35,7 @@ framework/packages/core/sql/
 └── functions/   R__2_001_table_comments.sql … R__2_025_auth_emails.sql
 ```
 
-- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub.flyway_schema_history`; then the project's `unobase/db/`, with `public.flyway_schema_history` (Flyway's default name for both). A database where another app's Flyway has its history in `public` is refused, untouched: the project's run would take it for its own. Give Unobase its own database, or move that history to another schema. Their version numbers never collide: a project's migrations start at `V1`.
+- **Two Flyway runs, two history tables.** The framework's SQL first, with its own history table `ub.flyway_schema_history`; then the project's `unobase/db/`, with `public.flyway_schema_history` (Flyway's default name for both). A database where another app's Flyway has its history in `public` is refused, that app's tables and history untouched: the project's run would take it for its own. Give Unobase its own database, or move that history to another schema. Their version numbers never collide: a project's migrations start at `V1`.
 - **Updating the framework updates its SQL.** A new release brings its new migrations; the next migrate step applies them, before the project's.
 - **Before 1.0, framework migrations are edited in place:** a change to a table of `ub` goes into the migration that creates the table, not into a new one. The framework has no users yet, so no database has to be upgraded: after updating, recreate it (`unobase db-reset`).
 - **From 1.0 on, released framework migrations are never edited**, only added to: a database migrated with an earlier release would refuse to start. CI checks it against the last release tag (`tools/check-framework-migrations.ts`; it checks nothing while the last tag is `v0.*`).
@@ -120,7 +120,7 @@ Flyway runs these files automatically around every `migrate` (both runs), even w
 | Callback | Does |
 |---|---|
 | `beforeMigrate.sql` | Creates the `anon` and `authenticated` roles (NOLOGIN), creates or updates the app login role (`${app_user}` / `${app_password}`), and grants it `anon` and `authenticated`. Fails if the app account is the owner account (owners bypass RLS), or if another app's Flyway history is in `public`. |
-| `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub`, which only the app login reaches). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `anon` and `authenticated`. **Fails if a table exists in `fn`**: a `DO` block raises an error naming the tables, so the migration fails. |
+| `afterMigrate.sql` | Grants USAGE on schemas and rights on tables (except the framework's `ub`, which only the app login reaches): those the migration account owns, not another app's. On `ub`'s tables, removes any right the database's default privileges gave `anon`, `authenticated` or everyone (`PUBLIC`). Gives the app login read-only access (`SELECT`) to both history tables (dev mode reloads the exposed functions when they change, and the startup check reads them), with no access for `anon` and `authenticated`. **Fails if a table exists in `fn`**: a `DO` block raises an error naming the tables, so the migration fails. |
 
 They are framework files (`framework/packages/core/sql/callbacks/`), not copied into projects.
 

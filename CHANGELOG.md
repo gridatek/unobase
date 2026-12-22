@@ -12,6 +12,8 @@
 
 A function created without a schema goes in `public`: until now it was exposed only if it said `public.`, now only if it says `fn.`. The addresses (`/rpc/<name>`) and the client don't change.
 
+Requests and your backend get rights only on the tables the migration account owns, no longer on every table outside `ub`: one given to another account (`ALTER TABLE … OWNER TO …`), or created with one, needs its own `GRANT` ([how](docs/database/database-structure.md#handled-by-the-framework)).
+
 **A database made with 0.12 or before can't be upgraded.** Create a new one: locally `unobase db-reset`, **which deletes its data**, then `unobase up`.
 
 In your SQL, and in your backend's:
