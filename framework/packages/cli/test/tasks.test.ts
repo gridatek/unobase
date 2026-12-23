@@ -184,7 +184,7 @@ test("docker run's arguments: the folders read-only, the settings by name; on Li
 });
 
 /** A project whose settings say migrate.runner (or nothing), and what migrate did with it. */
-function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = [], uncalled: string[] = []) {
+function migrating(runner: string | undefined, written: Config['settings'] = {}, orphans: string[] = [], uncalled: string[] = [], stillPublic: string[] = []) {
   const done: string[] = [];
   const project: Project = {
     dir: join('/p', 'shop'),
@@ -209,7 +209,7 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
     frameworkSql: () => '/fw/sql',
     functions: async (settings, _project, environment) => {
       if (orphans.length > 0) done.push(`orphans ${environment} ${settings['db.host']}:${settings['db.port']}/${settings['db.name']}`);
-      return { withoutFile: orphans, uncalled };
+      return { withoutFile: orphans, uncalled, stillPublic };
     },
     warn: (line) => void done.push(`warn ${line}`),
   };
@@ -581,4 +581,14 @@ test('migrate, then a warning for each function no SQL file creates anymore (its
       'warn public.auth_email: not called',
     ], runner);
   }
+});
+
+test('migrate, then a warning for each function visitors can still call, though no SQL file says @public anymore', async () => {
+  const m = migrating('download', {}, [], [], ['fn.list_products']);
+  await m.run();
+  assert.equal(
+    m.done.at(-1),
+    'warn fn.list_products: visitors can still call it: no SQL file says @public anymore, but its comment in the database does: ' +
+      'write the comment again without it (docs/get-started/backend.md#who-may-call-public)',
+  );
 });

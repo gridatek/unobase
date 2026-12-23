@@ -195,18 +195,49 @@ function identifier(part: string): string {
   return part.startsWith('"') ? part.slice(1, -1) : part.toLowerCase();
 }
 
+/** A function's name as SQL writes it, as `schema.name`: an unqualified one is in Flyway's default schema (public). */
+function qualifiedName(written: string): string {
+  const parts = written.split(/\s*\.\s*/);
+  const [schema, name] = parts.length === 2 ? parts : [DEFAULT_SCHEMA, parts[0]!];
+  return `${identifier(schema!)}.${identifier(name!)}`;
+}
+
 /**
  * The functions (and procedures) a SQL file creates, as `schema.name`: an unqualified name is in Flyway's default
  * schema (public). By name only, not arguments; a text search, so one in a comment counts too.
  */
 export function createdFunctions(sql: string): string[] {
-  const names = new Set<string>();
-  for (const match of sql.matchAll(CREATE_FUNCTION)) {
-    const parts = match[1]!.split(/\s*\.\s*/);
-    const [schema, name] = parts.length === 2 ? parts : [DEFAULT_SCHEMA, parts[0]!];
-    names.add(`${identifier(schema!)}.${identifier(name!)}`);
-  }
-  return [...names];
+  return [...new Set([...sql.matchAll(CREATE_FUNCTION)].map((match) => qualifiedName(match[1]!)))];
+}
+
+/**
+ * A string or a quoted name; a `$$…$$` string, which may hold code; or a comment: `-- …`, or a block, which may hold
+ * another. A string isn't matched by a loop of alternatives, which overflows on one of some megabytes (a seed's).
+ */
+const STRING_OR_COMMENT =
+  /(E'[^'\\]*(?:(?:''|\\.)[^'\\]*)*'|'[^']*'|"[^"]*")|(\$\w*\$)(.*?)\2|--[^\n]*|\/\*(?:\/\*.*?\*\/|.)*?\*\//gis;
+
+/** SQL without its comments, as PostgreSQL reads it: in a string (`'image/*'`), a comment mark is text. */
+function withoutComments(sql: string): string {
+  return sql.replace(STRING_OR_COMMENT, (_, string?: string, quote?: string, body?: string) =>
+    quote === undefined ? (string ?? ' ') : quote + withoutComments(body!) + quote,
+  );
+}
+
+/**
+ * `COMMENT ON FUNCTION [schema.]name … ;`: the name, and the rest up to its `;`, not one in a string (`E'…'`, `'…'`,
+ * `$$…$$`).
+ */
+const COMMENT_ON_FUNCTION =
+  /COMMENT\s+ON\s+(?:FUNCTION|ROUTINE)\s+((?:"[^"]+"|\w+)(?:\s*\.\s*(?:"[^"]+"|\w+))?)((?:E'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'|\$(\w*)\$.*?\$\3\$|[^;'$])*)/gis;
+
+/**
+ * The functions a SQL file opens to visitors, as `schema.name`: those whose comment says `@public`. By name only. One
+ * commented out says nothing.
+ */
+export function publicFunctions(sql: string): string[] {
+  const comments = [...withoutComments(sql).matchAll(COMMENT_ON_FUNCTION)].filter((match) => /@public\b/.test(match[2]!));
+  return [...new Set(comments.map((match) => qualifiedName(match[1]!)))];
 }
 
 /**
@@ -239,6 +270,28 @@ export async function functionsWithoutFile(
       )
     ORDER BY 1`;
   return rows.map((row) => row.name).filter((name) => !created.has(name));
+}
+
+/**
+ * The functions of fn visitors can still call, though no SQL file says `@public` of them anymore: PostgreSQL keeps a
+ * function's comment that is only deleted from its file, or commented out (docs/get-started/backend.md, "Who may call").
+ * Compared by name with the project's files. One that no file creates is functionsWithoutFile's to report.
+ *
+ * @param sql a connection pool (the catalogs are readable by any account)
+ * @returns `fn.name` of each, sorted
+ */
+export async function stillPublicFunctions(sql: Sql, dbLocation: string, environment: string): Promise<string[]> {
+  const files = findScripts(locations(dbLocation, environment)).map((script) => readFileSync(script.path, 'utf8'));
+  const created = new Set(files.flatMap(createdFunctions));
+  const open = new Set(files.flatMap(publicFunctions));
+  // The hint as the rpc feature reads it: alone on its line.
+  const rows = await sql<{ name: string }[]>`
+    SELECT DISTINCT n.nspname || '.' || p.proname AS name
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'fn' AND p.prokind = 'f' AND obj_description(p.oid, 'pg_proc') ~ '(^|\\n)@public[ \\t]*(\\r?\\n|$)'
+    ORDER BY 1`;
+  return rows.map((row) => row.name).filter((name) => created.has(name) && !open.has(name));
 }
 
 /** The project's hooks, in ub, with the arguments the framework calls each with (docs/database/migrations.md, "The framework's SQL"). */

@@ -20,7 +20,7 @@ import {
 } from '@unobase/testing';
 
 import { dbFor } from '../../core/src/db.ts';
-import { DatabaseNotUpToDateError, functionsWithoutFile, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
+import { DatabaseNotUpToDateError, functionsWithoutFile, stillPublicFunctions, uncalledFunctions, verifyDatabase } from '../../core/src/migrations/check.ts';
 import { findScripts, locations } from '../../core/src/migrations/scripts.ts';
 
 let db: Database;
@@ -176,6 +176,23 @@ describe('startup check', () => {
     const folder = db.copyDb();
     rmSync(join(folder, 'functions', 'R__2_020_hello.sql'));
     assert.deepEqual(await functionsWithoutFile(db.app, folder, ENVIRONMENT), ['fn.hello']);
+  });
+
+  test('functions still open to visitors though no file says @public anymore: none in the demo; its comment deleted leaves one', async () => {
+    assert.deepEqual(await stillPublicFunctions(db.app, DEMO_DB, ENVIRONMENT), []);
+    const folder = db.copyDb();
+    const file = join(folder, 'functions', 'R__2_020_hello.sql');
+    const hello = readFileSync(file, 'utf8');
+    const withoutComment = hello.replace(/COMMENT ON FUNCTION fn\.hello.*;/, '');
+    assert.notEqual(withoutComment, hello);
+    writeFileSync(file, withoutComment);
+    assert.deepEqual(await stillPublicFunctions(db.app, folder, ENVIRONMENT), ['fn.hello']);
+    // The comment without the hint, but not migrated yet: visitors can still call it.
+    writeFileSync(file, hello.replace('\\n@public', ''));
+    assert.deepEqual(await stillPublicFunctions(db.app, folder, ENVIRONMENT), ['fn.hello']);
+    // No file at all: functionsWithoutFile reports it.
+    rmSync(file);
+    assert.deepEqual(await stillPublicFunctions(db.app, folder, ENVIRONMENT), []);
   });
 
   test('a line ending change is not a change (like Flyway)', async () => {

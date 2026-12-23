@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { compareWithHistory, createdFunctions } from '../../core/src/migrations/check.ts';
+import { compareWithHistory, createdFunctions, publicFunctions } from '../../core/src/migrations/check.ts';
 
 // The comparison with Flyway's history is tested on real ones (migrations.it.ts), but for a failed row: Flyway 13 keeps
 // none on PostgreSQL, where a failed migration stays pending.
@@ -28,4 +28,34 @@ test("the functions a SQL file creates: schema.name, unqualified ones in public 
     'public.helper',
     'public.job_count_users',
   ]);
+});
+
+test('the functions whose comment in a SQL file says @public, however the string is written; a commented-out one is not said', () => {
+  const sql = [
+    '-- fn.none is not callable without a login (@public).',
+    "COMMENT ON FUNCTION fn.none(text) IS 'For users.';",
+    "COMMENT ON FUNCTION fn.escaped(text) IS E'It\\'s for visitors; too.\\n@public';",
+    "comment on function FN.Several_Lines() is 'The products; on sale.\n@public\n';",
+    "COMMENT ON FUNCTION fn.joined(numeric(10,2)) IS E'The products.\\n'\n  '@public';",
+    'COMMENT ON FUNCTION fn."Dollars"() IS $c$The shop\'s products.\n@public$c$;',
+    "COMMENT ON FUNCTION unqualified() IS E'In public.\\n@public';",
+    'COMMENT ON FUNCTION fn.closed() IS NULL; -- was @public',
+    "-- COMMENT ON FUNCTION fn.commented_out() IS E'The products.\\n@public';",
+    "-- The shop's products, closed for now:",
+    'SELECT name AS "the shop\'s" FROM public.shops;',
+    "/*\nCOMMENT ON FUNCTION fn.in_a_block() IS E'The products on sale.\\n@public';\n*/",
+    "/* It's closed. /* For visitors: */ COMMENT ON FUNCTION fn.in_a_nested_block() IS '@public'; */",
+    "DO $$ BEGIN /* COMMENT ON FUNCTION fn.in_a_body() IS '@public'; */ END $$;",
+    "COMMENT ON TABLE fn.a_table IS '@public';",
+  ].join('\n');
+  assert.deepEqual(publicFunctions(sql).sort(), ['fn.Dollars', 'fn.escaped', 'fn.joined', 'fn.several_lines', 'public.unqualified']);
+});
+
+test("the functions whose comment says @public: in a string ('image/*', a cron schedule), a comment mark comments nothing out", () => {
+  const sql = [
+    "INSERT INTO public.accepted_types (type) VALUES ('image/*');",
+    "COMMENT ON FUNCTION fn.search() IS E'The shop\\'s -- by name.'; COMMENT ON FUNCTION fn.list_products() IS '@public';",
+    "SELECT ub.schedule_job('report', '*/15 * * * *', 'rebuild_report');",
+  ].join('\n');
+  assert.deepEqual(publicFunctions(sql), ['fn.list_products']);
 });
