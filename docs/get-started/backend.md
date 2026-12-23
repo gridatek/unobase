@@ -96,7 +96,7 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 
 - **In a `@public` function**, `ub.is_anonymous()` is true for a visitor, and `ub.user_id()` is null.
 - **The backend's log lists them** at startup (`without a login: [list_products]`), and the API spec says it per function.
-- **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function.
+- **To close it again, write the comment again** without `@public` (or `COMMENT ON FUNCTION … IS NULL`), and migrate. **Deleting the comment from the file closes nothing:** PostgreSQL keeps a function's comment through `CREATE OR REPLACE FUNCTION`, so the file looks private while visitors can still call the function. `unobase migrate` warns about each one: open to visitors in the database, and no SQL file says `@public`.
 - **Anything else on that line** (`@public soon`, or spaces before it) isn't the hint: the function keeps needing a login, and the backend warns at startup.
 - **Roles** are the function's to check, with `PERFORM ub.require_role('admin')` ([roles](../auth/authentication.md#roles)); and so is whose rows it answers ([whose rows](../auth/authentication.md#whose-rows)).
 - **Your own routes** follow the same rule, with `publicRoutes` instead of a comment ([below](#your-routes-publicroutes)), functions moved to code included.

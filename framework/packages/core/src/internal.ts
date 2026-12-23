@@ -76,6 +76,7 @@ export {
   FRAMEWORK_HISTORY_TABLE,
   FRAMEWORK_SQL,
   functionsWithoutFile,
+  stillPublicFunctions,
   uncalledFunctions,
   verifyDatabase,
 } from './migrations/check.ts';

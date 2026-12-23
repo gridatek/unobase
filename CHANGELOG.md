@@ -49,6 +49,10 @@ Every request runs as the PostgreSQL role `ub_caller`, set by the framework, wit
 - **Outside a request** (the backend's own work, a migration), `ub.is_authenticated()` and `ub.is_anonymous()` are both false.
 - **`PERFORM ub.require_role('admin')`** refuses a caller without the role, with the 403 of `requireRole('admin')`. It replaces `IF NOT ub.has_role('admin') THEN RAISE … END IF`. `ub.has_role` stays, for policies and conditions.
 
+### A warning for a function left open to visitors
+
+Deleting a function's comment from its SQL file doesn't close the function: PostgreSQL keeps the comment, `@public` included, so visitors can still call it. `unobase migrate` now warns about it. To close the function, write the comment again without `@public` ([who may call](docs/get-started/backend.md#who-may-call-public)).
+
 ### Breaking: old forms removed
 
 - **The email hook has one form:** `ub.auth_email(kind text, link text, code text)`. One with only `(kind, link)` isn't called: add the third argument (the login code, null for the other emails). `unobase migrate` warns about it, as about any hook with other arguments than the framework's.
