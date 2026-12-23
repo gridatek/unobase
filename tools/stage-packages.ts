@@ -128,9 +128,9 @@ function buildAdminFrontend(): void {
 }
 
 /**
- * The released dependencies: the other @unobase packages, from this version on (`^`), so that one can be updated
- * without the others. The libraries a package uses are peer dependencies: their versions are the builder's
- * (docs/get-started/backend.md, "Versions"). The admin backend, an app, has its own: the ones tested here (the root's).
+ * The released dependencies: the other @unobase packages, from this version on (`^`). They are upgraded together
+ * (docs/get-started/backend.md, "Upgrading"). The libraries a package uses are peer dependencies: their versions are
+ * the builder's (same page, "Versions"). The admin backend, an app, has its own: the ones tested here (the root's).
  */
 function dependencies(deps: Record<string, string> = {}): Record<string, string> {
   return Object.fromEntries(
