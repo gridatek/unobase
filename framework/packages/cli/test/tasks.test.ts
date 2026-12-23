@@ -196,6 +196,10 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
     configFile: join('/p', 'shop', 'unobase', 'unobase.yaml'),
   };
   const steps: MigrateSteps = {
+    services: () => {
+      done.push('services');
+      return ['migrate-framework', 'migrate', 'postgres'];
+    },
     compose: (_project, ...args) => void done.push(`compose ${args.join(' ')}`),
     install: async () => {
       done.push('install');
@@ -213,13 +217,13 @@ function migrating(runner: string | undefined, written: Config['settings'] = {},
     },
     warn: (line) => void done.push(`warn ${line}`),
   };
-  return { done, project, run: () => migrate(project, ['migrate-framework', 'migrate', 'postgres'], steps) };
+  return { done, project, run: () => migrate(project, steps) };
 }
 
-test('migrate.runner: docker, the migrate services; download, Flyway installed if needed, then the same two runs', async () => {
+test('migrate.runner: docker, the migrate services; download, no Docker (nor its list of services): Flyway installed if needed, then the same two runs', async () => {
   const docker = migrating('docker');
   await docker.run();
-  assert.deepEqual(docker.done, ['compose run --rm --no-deps migrate-framework', 'compose run --rm --no-deps migrate']);
+  assert.deepEqual(docker.done, ['services', 'compose run --rm --no-deps migrate-framework', 'compose run --rm --no-deps migrate']);
   const download = migrating('download');
   await download.run();
   assert.deepEqual(download.done, [

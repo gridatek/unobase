@@ -103,7 +103,7 @@ export function composeAny(project: Project, args: string[]): number {
 export async function up(project: Project): Promise<void> {
   const all = services(project);
   compose(project, 'up', '-d', '--wait', ...all.filter((s) => !MIGRATE_STEPS.includes(s)));
-  await migrate(project, all);
+  await migrate(project, { ...STEPS, services: () => all });
 }
 
 /** The migrate step's services, in order: the framework's SQL, then the project's db/ (docs/database/migrations.md). */
@@ -111,6 +111,8 @@ const MIGRATE_STEPS = ['migrate-framework', 'migrate'];
 
 /** What `unobase migrate` does, apart from deciding which (tests give their own). */
 export interface MigrateSteps {
+  /** The project's services: Docker Compose lists them, so only when it runs the migrations. */
+  services: (project: Project) => string[];
   /** A Docker Compose command on the project's services. */
   compose: (project: Project, ...args: string[]) => void;
   /** Flyway's command line, downloaded if it isn't there yet (flyway.ts): its executable. */
@@ -129,6 +131,7 @@ export interface MigrateSteps {
 }
 
 const STEPS: MigrateSteps = {
+  services: (project) => services(project),
   compose: (project, ...args) => compose(project, ...args),
   install: () =>
     installFlyway({
@@ -148,7 +151,7 @@ const STEPS: MigrateSteps = {
  * Flyway's command line, downloaded once for the machine; docker, its image: the migrate services of compose.yaml
  * locally, else the image run with the same settings as the command line's (Linux on arm64, which has no download).
  */
-export async function migrate(project: Project, all = services(project), steps: MigrateSteps = STEPS): Promise<void> {
+export async function migrate(project: Project, steps: MigrateSteps = STEPS): Promise<void> {
   const { environment, settings } = migrationEnvironment(project);
   const runner = settings['migrate.runner'];
   if (!runner) {
@@ -158,6 +161,7 @@ export async function migrate(project: Project, all = services(project), steps: 
     );
   }
   if (runner === 'docker' && environment === 'local') {
+    const all = steps.services(project);
     for (const step of MIGRATE_STEPS.filter((s) => all.includes(s))) steps.compose(project, 'run', '--rm', '--no-deps', step);
   } else if (runner === 'docker') {
     // The folders as the container sees them, mounted read-only.
