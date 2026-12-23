@@ -441,14 +441,14 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 
 - **The @unobase packages fix none.** Every library a package uses is a **peer dependency**, at least the version we test with, without an upper bound: `postgres >=4.2.0` (core), `better-auth >=1.7.29` and its plugins, `jose`, `kysely-postgres-js` (auth), `aws4fetch` (storage), `ws` (realtime), `nodemailer` (email), `yaml`, `ajv` and `ajv-formats` (openapi), the framework (the adapters). It is installed once, at the backend's version.
 - **Your backend lists them**, in its `package.json` (or your monorepo's root, or its catalog: your choice). npm, pnpm and Bun install a package's missing peer dependencies themselves, at their newest version; Yarn doesn't (it warns): add them. The versions we test are the least each package accepts (`npm view @unobase/auth peerDependencies`).
-- **Between the @unobase packages:** `^` their version, so that one can be updated without the others.
+- **Between the @unobase packages:** `^` their version. Upgrade them together ([upgrading](#upgrading)).
 - **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.
 - **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](../auth/better-auth.md)).
 
 ### Upgrading
 
 1. **Read the [changelog](../../CHANGELOG.md)**, from your version to the new one: what to change in your SQL, your code and `unobase.yaml`.
-2. **Install every `@unobase/*` package at the new version, all at once**, the frontend's client too: they are released together, with one version. If one stays behind (0.12 beside 0.13), npm keeps two versions of `@unobase/core` and says nothing.
+2. **Install every `@unobase/*` package at the new version, all at once**, the frontend's client too: they are released together, with one version. If one stays behind (0.12 beside 0.13), npm keeps two versions of `@unobase/core` and says nothing: `npm ls @unobase/core` should show only one.
 3. **`npx unobase migrate`:** the framework's new SQL, then yours. Before 1.0, a version may need a new database instead, and the changelog says so ([why](../database/migrations.md#the-frameworks-sql)): locally `npx unobase db-reset`, **which deletes the data** (the database and the files), then `npx unobase up`.
 4. **`npx unobase backend-config`, then `npx unobase types`**, your type check and your tests.
 

@@ -1,5 +1,7 @@
 # Changelog
 
+To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
+
 ## 0.13.0 (unreleased)
 
 ### Breaking: the database's schemas
