@@ -37,11 +37,25 @@ test('the functions whose comment in a SQL file says @public, however the string
     "COMMENT ON FUNCTION fn.escaped(text) IS E'It\\'s for visitors; too.\\n@public';",
     "comment on function FN.Several_Lines() is 'The products; on sale.\n@public\n';",
     "COMMENT ON FUNCTION fn.joined(numeric(10,2)) IS E'The products.\\n'\n  '@public';",
-    'COMMENT ON FUNCTION fn."Dollars"() IS $c$The products.\n@public$c$;',
+    'COMMENT ON FUNCTION fn."Dollars"() IS $c$The shop\'s products.\n@public$c$;',
     "COMMENT ON FUNCTION unqualified() IS E'In public.\\n@public';",
     'COMMENT ON FUNCTION fn.closed() IS NULL; -- was @public',
     "-- COMMENT ON FUNCTION fn.commented_out() IS E'The products.\\n@public';",
+    "-- The shop's products, closed for now:",
+    'SELECT name AS "the shop\'s" FROM public.shops;',
+    "/*\nCOMMENT ON FUNCTION fn.in_a_block() IS E'The products on sale.\\n@public';\n*/",
+    "/* It's closed. /* For visitors: */ COMMENT ON FUNCTION fn.in_a_nested_block() IS '@public'; */",
+    "DO $$ BEGIN /* COMMENT ON FUNCTION fn.in_a_body() IS '@public'; */ END $$;",
     "COMMENT ON TABLE fn.a_table IS '@public';",
   ].join('\n');
   assert.deepEqual(publicFunctions(sql).sort(), ['fn.Dollars', 'fn.escaped', 'fn.joined', 'fn.several_lines', 'public.unqualified']);
+});
+
+test("the functions whose comment says @public: in a string ('image/*', a cron schedule), a comment mark comments nothing out", () => {
+  const sql = [
+    "INSERT INTO public.accepted_types (type) VALUES ('image/*');",
+    "COMMENT ON FUNCTION fn.search() IS E'The shop\\'s -- by name.'; COMMENT ON FUNCTION fn.list_products() IS '@public';",
+    "SELECT ub.schedule_job('report', '*/15 * * * *', 'rebuild_report');",
+  ].join('\n');
+  assert.deepEqual(publicFunctions(sql), ['fn.list_products']);
 });

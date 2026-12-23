@@ -211,15 +211,32 @@ export function createdFunctions(sql: string): string[] {
 }
 
 /**
+ * A string or a quoted name; a `$$…$$` string, which may hold code; or a comment: `-- …`, or a block, which may hold
+ * another. A string isn't matched by a loop of alternatives, which overflows on one of some megabytes (a seed's).
+ */
+const STRING_OR_COMMENT =
+  /(E'[^'\\]*(?:(?:''|\\.)[^'\\]*)*'|'[^']*'|"[^"]*")|(\$\w*\$)(.*?)\2|--[^\n]*|\/\*(?:\/\*.*?\*\/|.)*?\*\//gis;
+
+/** SQL without its comments, as PostgreSQL reads it: in a string (`'image/*'`), a comment mark is text. */
+function withoutComments(sql: string): string {
+  return sql.replace(STRING_OR_COMMENT, (_, string?: string, quote?: string, body?: string) =>
+    quote === undefined ? (string ?? ' ') : quote + withoutComments(body!) + quote,
+  );
+}
+
+/**
  * `COMMENT ON FUNCTION [schema.]name … ;`: the name, and the rest up to its `;`, not one in a string (`E'…'`, `'…'`,
- * `$$…$$`). Not after `--`: commented out, it says nothing.
+ * `$$…$$`).
  */
 const COMMENT_ON_FUNCTION =
-  /(?<!--[^\n]*)COMMENT\s+ON\s+(?:FUNCTION|ROUTINE)\s+((?:"[^"]+"|\w+)(?:\s*\.\s*(?:"[^"]+"|\w+))?)((?:E'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'|\$(\w*)\$.*?\$\3\$|[^;'$])*)/gis;
+  /COMMENT\s+ON\s+(?:FUNCTION|ROUTINE)\s+((?:"[^"]+"|\w+)(?:\s*\.\s*(?:"[^"]+"|\w+))?)((?:E'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'|\$(\w*)\$.*?\$\3\$|[^;'$])*)/gis;
 
-/** The functions a SQL file opens to visitors, as `schema.name`: those whose comment says `@public`. By name only. */
+/**
+ * The functions a SQL file opens to visitors, as `schema.name`: those whose comment says `@public`. By name only. One
+ * commented out says nothing.
+ */
 export function publicFunctions(sql: string): string[] {
-  const comments = [...sql.matchAll(COMMENT_ON_FUNCTION)].filter((match) => /@public\b/.test(match[2]!));
+  const comments = [...withoutComments(sql).matchAll(COMMENT_ON_FUNCTION)].filter((match) => /@public\b/.test(match[2]!));
   return [...new Set(comments.map((match) => qualifiedName(match[1]!)))];
 }
 
@@ -257,8 +274,8 @@ export async function functionsWithoutFile(
 
 /**
  * The functions of fn visitors can still call, though no SQL file says `@public` of them anymore: PostgreSQL keeps a
- * function's comment that is only deleted from its file (docs/get-started/backend.md, "Who may call"). Compared by name
- * with the project's files. One that no file creates is functionsWithoutFile's to report.
+ * function's comment that is only deleted from its file, or commented out (docs/get-started/backend.md, "Who may call").
+ * Compared by name with the project's files. One that no file creates is functionsWithoutFile's to report.
  *
  * @param sql a connection pool (the catalogs are readable by any account)
  * @returns `fn.name` of each, sorted

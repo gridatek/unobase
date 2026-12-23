@@ -51,7 +51,7 @@ Every request runs as the PostgreSQL role `ub_caller`, set by the framework, wit
 
 ### A warning for a function left open to visitors
 
-Deleting a function's comment from its SQL file doesn't close the function: PostgreSQL keeps the comment, `@public` included, so visitors can still call it. `unobase migrate` now warns about it. To close the function, write the comment again without `@public` ([who may call](docs/get-started/backend.md#who-may-call-public)).
+Deleting a function's comment from its SQL file, or commenting it out, doesn't close the function: PostgreSQL keeps the comment, `@public` included, so visitors can still call it. `unobase migrate` now warns about it. To close the function, write the comment again without `@public` ([who may call](docs/get-started/backend.md#who-may-call-public)).
 
 ### Breaking: old forms removed
 
