@@ -85,4 +85,6 @@ The tests (`website/e2e/`) run the built site as Cloudflare Pages serves it: eve
 
 A new doc needs two lines: its import in `website/src/app/docs/doc-files.ts`, and its link in `docs/README.md`. The build checks it: a doc missing from either, or a link to a doc or a heading that doesn't exist, fails it with the file and the link.
 
+`docs/` and the README belong to no Nx project, so the build names them in its `inputs` (`website/project.json`). Without that, Nx wouldn't see them change: it would give back an earlier site from its cache, and check nothing. Another file of that kind goes there too, and in the deploy workflow's `paths`.
+
 It is deployed on Cloudflare Pages (the project `unobase`, https://unobase.pages.dev) by `.github/workflows/deploy-website.yml`, on every push to `main` that changes `website/`, `docs/` or the README, once the tests pass. After the build, `node website/tools/pages.ts` writes each page as a file (`docs/quick-start.html`: Pages would serve a folder's `index.html` only behind a redirect to a trailing slash) and the 404 page as `404.html`. By hand: build, that script, then `npx wrangler pages deploy dist/website/browser --project-name unobase --branch main`.
