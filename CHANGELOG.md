@@ -2,7 +2,7 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
-## 0.13.0 (unreleased)
+## 0.13.0 (2026-12-23)
 
 ### Breaking: the database's schemas
 
