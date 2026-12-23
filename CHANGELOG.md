@@ -58,6 +58,10 @@ Deleting a function's comment from its SQL file, or commenting it out, doesn't c
 - **The email hook has one form:** `ub.auth_email(kind text, link text, code text)`. One with only `(kind, link)` isn't called: add the third argument (the login code, null for the other emails). `unobase migrate` warns about it, as about any hook with other arguments than the framework's.
 - **Old names are unknown, like any typo,** without a message naming the new one: the commands `api-types` and `db-types`, `migrate --flyway`, and the keys `api-types`, `db-types` and `ports` of `unobase.yaml`. Files in `db/policies/` are no longer refused: Flyway doesn't run them.
 
+### `unobase migrate` without Docker
+
+With `migrate.runner: download`, `unobase migrate` stopped on a machine without Docker: it asked Docker Compose for the project's services first. Now only `migrate.runner: docker` needs Docker, so a server without it can migrate its database ([the two runners](docs/database/migrations.md#two-runners-migraterunner)).
+
 ## 0.12.0 (2026-12-22)
 
 ### Breaking changes for backend applications
