@@ -26,22 +26,37 @@ npx unobase init</pre>
     </div>
 
     <div class="flex min-w-0 flex-[1_1_460px] flex-col gap-3">
-      <app-code-panel title="unobase/db/functions/R__1_010_hello.sql">
-        <pre><span class="kw">CREATE OR REPLACE FUNCTION</span> fn.hello(name text)
-<span class="kw">RETURNS</span> text <span class="kw">LANGUAGE</span> sql <span class="kw">STABLE</span>
+      <app-code-panel title="unobase/db/functions/R__2_010_orders.sql">
+        <pre><span class="kw">CREATE OR REPLACE FUNCTION</span> fn.place_order(product_id uuid)
+<span class="kw">RETURNS</span> public.orders <span class="kw">LANGUAGE</span> plpgsql
 <span class="kw">AS</span> $$
-    <span class="kw">SELECT</span> <span class="str">'Hello '</span> || name
+<span class="kw">DECLARE</span> placed public.orders;
+<span class="kw">BEGIN</span>
+    <span class="kw">INSERT INTO</span> public.orders (user_id, product_id)
+    <span class="kw">VALUES</span> (ub.user_id(), product_id)
+    <span class="kw">RETURNING</span> * <span class="kw">INTO</span> placed;
+    <span class="cm">-- Same transaction: if the order fails, no email.</span>
+    <span class="kw">PERFORM</span> ub.send_email_to_user(placed.user_id,
+        <span class="str">'Your order'</span>, <span class="str">'Thank you! It ships soon.'</span>);
+    <span class="kw">RETURN</span> placed;
+<span class="kw">END</span>;
 $$;</pre>
       </app-code-panel>
-      <p class="text-muted-foreground m-0 pl-5 text-[13px]">
-        <svg siArrowDownIcon class="me-2 inline size-4 align-[-3px]" aria-hidden="true"></svg>
-        served at <code class="text-foreground font-mono whitespace-nowrap">POST /rpc/hello</code>, as the logged-in
-        user
+      <p class="text-muted-foreground m-0 flex gap-3 pl-5 text-[13px]">
+        <svg siArrowDownIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>
+        <span>
+          served at <code class="text-foreground font-mono whitespace-nowrap">POST /rpc/place_order</code>, as the
+          logged-in user
+        </span>
       </p>
       <app-code-panel title="frontend">
-        <pre><span class="kw">const</span> greeting = <span class="kw">await</span> client.rpc(<span class="str">'hello'</span>, &#123; name: <span class="str">'Ada'</span> &#125;);
-<span class="cm">// "Hello Ada", typed from your database</span></pre>
+        <pre><span class="kw">const</span> order = <span class="kw">await</span> client.rpc(<span class="str">'place_order'</span>, &#123; product_id &#125;);
+<span class="cm">// order.status is 'placed', typed from your database</span></pre>
       </app-code-panel>
+      <p class="text-muted-foreground m-0 pl-5 text-[13px]">
+        Shortened from the
+        <a class="text-foreground underline underline-offset-4" [href]="links.shop">shop example</a>, an app you can run.
+      </p>
     </div>
   </section>
 
@@ -150,7 +165,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
         <app-code-panel title="backend/src/main.ts">
           <pre><span class="kw">const</span> app = <span class="kw">new</span> Hono();
 <span class="kw">const</span> unobase = <span class="kw">await</span> mountUnobase(app, &#123;
-  features: [auth(), rpc(), storage(), jobs()],
+  features: [auth(), rpc(), jobs(), email()],
 &#125;);
 app.get(<span class="str">'/custom/report'</span>, report);
 <span class="kw">await</span> unobase.start();

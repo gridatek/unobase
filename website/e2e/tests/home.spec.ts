@@ -53,6 +53,26 @@ test('the homepage, README and link previews introduce the same framework', asyn
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await page.title());
 });
 
+test("the example is the shop's place_order, shortened: the same function, called by its name, a backend that sends its email, and a link to the shop", async ({
+  page,
+}) => {
+  await page.goto('/');
+  const [sql, call, backend] = await page.locator('main .code-panel pre').allInnerTexts();
+  const shop = readFileSync(join(process.cwd(), 'projects/shop/unobase/db/functions/R__2_030_orders.sql'), 'utf8');
+  for (const part of ['FUNCTION fn.place_order(product_id uuid', 'INSERT INTO public.orders (user_id, product_id', 'ub.send_email_to_user(placed.user_id,']) {
+    expect(sql).toContain(part);
+    expect(shop).toContain(part);
+  }
+  await expect(page.getByText('POST /rpc/place_order')).toBeVisible();
+  expect(call).toContain("client.rpc('place_order', { product_id })");
+  // Without these two, the order is saved but its email stays in the database.
+  expect(backend).toMatch(/features: \[.*jobs\(\), email\(\)/);
+  await expect(page.getByRole('link', { name: 'shop example' })).toHaveAttribute(
+    'href',
+    'https://github.com/gridatek/unobase/tree/main/projects/shop',
+  );
+});
+
 test('the twelve homepage features link to their guides and fill every row', async ({ page }) => {
   await page.goto('/');
   const features = page.locator('main ul').filter({ hasText: 'SQL functions as an API' }).getByRole('listitem');

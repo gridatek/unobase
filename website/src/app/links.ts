@@ -11,5 +11,6 @@ export const LINKS = {
   deploy: docs('deploy'),
   contributing: docs('contributing/repository'),
   github: GITHUB,
+  shop: `${GITHUB}/tree/main/projects/shop`,
   npm: NPM,
 };
