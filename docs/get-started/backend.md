@@ -445,6 +445,15 @@ Import `NodeAdapter` or `FastifyAdapter` from its platform package. NestJS 12 de
 - **This repository:** its root `package.json` lists every library, at the version we test with. The examples' backends list everything they use at `*`; their `@unobase/*` packages are the repository's workspaces.
 - **What we test:** the versions in the repository's lockfile. A version past them is the builder's choice: a new minor version of Better Auth may expect tables the framework's migrations don't have yet ([better-auth.md](../auth/better-auth.md)).
 
+### Upgrading
+
+1. **Read the [changelog](../../CHANGELOG.md)**, from your version to the new one: what to change in your SQL, your code and `unobase.yaml`.
+2. **Install every `@unobase/*` package at the new version, all at once**, the frontend's client too: they are released together, with one version. If one stays behind (0.12 beside 0.13), npm keeps two versions of `@unobase/core` and says nothing.
+3. **`npx unobase migrate`:** the framework's new SQL, then yours. Before 1.0, a version may need a new database instead, and the changelog says so ([why](../database/migrations.md#the-frameworks-sql)): locally `npx unobase db-reset`, **which deletes the data** (the database and the files), then `npx unobase up`.
+4. **`npx unobase backend-config`, then `npx unobase types`**, your type check and your tests.
+
+In production, your [deploy workflow](../deploy/README.md) migrates the database, then deploys the backend and the frontend.
+
 ## Layout
 
 The framework's packages, and a small app in each project.
