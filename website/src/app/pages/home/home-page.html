@@ -35,7 +35,7 @@ npx unobase init</pre>
     <span class="kw">INSERT INTO</span> public.orders (user_id, product_id)
     <span class="kw">VALUES</span> (ub.user_id(), product_id)
     <span class="kw">RETURNING</span> * <span class="kw">INTO</span> placed;
-    <span class="cm">-- Same transaction: no order, no email.</span>
+    <span class="cm">-- Same transaction: if the order fails, no email.</span>
     <span class="kw">PERFORM</span> ub.send_email_to_user(placed.user_id,
         <span class="str">'Your order'</span>, <span class="str">'Thank you! It ships soon.'</span>);
     <span class="kw">RETURN</span> placed;
@@ -165,7 +165,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
         <app-code-panel title="backend/src/main.ts">
           <pre><span class="kw">const</span> app = <span class="kw">new</span> Hono();
 <span class="kw">const</span> unobase = <span class="kw">await</span> mountUnobase(app, &#123;
-  features: [auth(), rpc(), storage(), jobs()],
+  features: [auth(), rpc(), jobs(), email()],
 &#125;);
 app.get(<span class="str">'/custom/report'</span>, report);
 <span class="kw">await</span> unobase.start();
