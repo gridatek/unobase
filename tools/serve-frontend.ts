@@ -2,7 +2,7 @@
  * Serves a built frontend (CI, the E2E jobs): its files, index.html for the app's own paths, and config.json from
  * BACKEND_URL, STORAGE_URL and AUTH_CLIENT_ID (docs/deploy/README.md). With PROXY_URL, it also forwards the
  * backend's paths there, WebSocket too, as the Angular dev server does (proxy.conf.json): the backend on the same
- * origin.
+ * origin. PROXY_ADMIN=true: /admin too, the backend's admin page, for a frontend without an /admin of its own.
  *
  *   node tools/serve-frontend.ts <folder> <port>
  */
@@ -23,7 +23,10 @@ const config = JSON.stringify({
   authClientId: process.env['AUTH_CLIENT_ID'] ?? '',
 });
 const proxy = process.env['PROXY_URL'] ? new URL(process.env['PROXY_URL']) : null;
-const BACKEND_PATHS = /^\/(api\/auth|rpc|storage|custom|realtime|admin|docs|actuator)(\/|$)|^\/openapi\.json$/;
+const BACKEND_PATHS = /^\/(api\/auth|rpc|storage|custom|realtime|docs|actuator)(\/|$)|^\/openapi\.json$/;
+const ADMIN_PATHS = /^\/admin(\/|$)/;
+const isBackend = (path: string) =>
+  BACKEND_PATHS.test(path) || (process.env['PROXY_ADMIN'] === 'true' && ADMIN_PATHS.test(path));
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -39,7 +42,7 @@ const TYPES: Record<string, string> = {
 
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
-  if (proxy && BACKEND_PATHS.test(path)) {
+  if (proxy && isBackend(path)) {
     const forwarded = request(
       { host: proxy.hostname, port: proxy.port, method: req.method, path: req.url, headers: req.headers },
       (answer) => {

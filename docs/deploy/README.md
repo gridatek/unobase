@@ -61,7 +61,7 @@ The host serves the frontend and forwards the API paths to the backend: `https:/
 
 - `backendUrl` stays empty, and the backend needs no CORS.
 - The session cookie works as is (`SameSite=Lax`).
-- Paths to forward: `/api/auth`, `/rpc`, `/storage`, `/realtime` (WebSocket upgrade for `/realtime/socket`; no buffering for the SSE stream `/realtime/events`), the project's own prefixes (`/custom` in the demo), and `/admin` with the admin feature ([admin.md](../features/admin.md)). In dev mode also `/openapi.json` and `/docs`.
+- Paths to forward: `/api/auth`, `/rpc`, `/storage`, `/realtime` (WebSocket upgrade for `/realtime/socket`; no buffering for the SSE stream `/realtime/events`), the project's own prefixes (`/custom` in the demo), and `/admin` for the admin feature's page ([admin.md](../features/admin.md)), unless your app has its own there. In dev mode also `/openapi.json` and `/docs`.
 
 Most hosts can do it, for example:
 

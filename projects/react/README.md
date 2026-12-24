@@ -1,12 +1,15 @@
 # react
 
-A React app on Unobase, with **[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)**'s login and settings
-pages, unchanged: Unobase serves [Better Auth's own endpoints](../../docs/auth/better-auth.md), so what is made for Better
+A React app on Unobase, with **[Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)**'s login,
+settings and admin pages, unchanged: Unobase serves [Better Auth's own endpoints](../../docs/auth/better-auth.md), so what is made for Better
 Auth works on it. An example project.
 
 - **Its accounts:** sign up, log in, a forgotten password, a passkey, two-factor, and the settings (name, email, password,
   devices, deleting the account) are Better Auth UI's (`frontend/src/main.tsx`, its plugins; `app.tsx`, its pages at
   `/auth/*` and `/settings/*`).
+- **Its users' admin** at `/admin/users`, Better Auth UI's too: ban, roles, sessions, act as a user. For the `admin` role; on
+  this machine, log in as `admin@react.localhost`, password `correct-horse-battery`. The backend has the
+  `admin({ page: false })` feature: the endpoints, without Unobase's own page ([admin.md](../../docs/features/admin.md#the-users)).
 - **Its two clients, one session** (`frontend/src/clients.ts`): Better Auth's for the accounts, Unobase's for the rest
   ([client.md](../../docs/get-started/client.md#logging-in-better-auths-client)).
 - **Its SQL:** each user's notes, their own only (`unobase/db`).

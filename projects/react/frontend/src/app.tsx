@@ -1,4 +1,5 @@
 import { Auth, Settings, UserButton } from '@better-auth-ui/heroui';
+import { Admin } from '@better-auth-ui/heroui/plugins/admin';
 import { useSession } from '@better-auth-ui/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
@@ -7,18 +8,23 @@ import { Link, Navigate, Route, Routes, useParams } from 'react-router';
 import { authClient, unobase } from './clients';
 
 export function App() {
+  const { data } = useSession(authClient);
+  // To show the link only: the backend checks each call.
+  const isAdmin = data?.user.role?.split(',').includes('admin');
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <Link to="/" className="text-xl font-semibold">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+      <header className="flex items-center gap-6">
+        <Link to="/" className="mr-auto text-xl font-semibold">
           Unobase with React
         </Link>
+        {isAdmin && <Link to="/admin/users">Users</Link>}
         <UserButton />
       </header>
       <Routes>
         <Route path="/" element={<Notes />} />
         <Route path="/auth/:path" element={<AuthPage />} />
         <Route path="/settings/:path" element={<SettingsPage />} />
+        <Route path="/admin/:path" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
@@ -41,6 +47,16 @@ function SettingsPage() {
   return (
     <main>
       <Settings path={path!} />
+    </main>
+  );
+}
+
+/** Better Auth UI's admin page: the users, for one with the admin role. */
+function AdminPage() {
+  const { path } = useParams();
+  return (
+    <main>
+      <Admin path={path!} />
     </main>
   );
 }

@@ -160,7 +160,7 @@ jobs:
             auth.providers.oidc.client-id=demo auth.providers.oidc.client-secret=demo_keycloak_local_secret \
             auth.providers.oidc.name=Keycloak
           tools/start-backend.sh projects/demo
-          (BACKEND_URL=$E2E_BACKEND_URL STORAGE_URL=$E2E_STORAGE_URL PROXY_URL=http://localhost:10101 \
+          (BACKEND_URL=$E2E_BACKEND_URL STORAGE_URL=$E2E_STORAGE_URL PROXY_URL=http://localhost:10101 PROXY_ADMIN=true \
             nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10100/ && break; sleep 1; done
           # The frontend serves the deployment's config.json.
@@ -440,7 +440,7 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Sign up, log in, a forgotten password, two-factor, the settings
+      - name: Sign up, log in, a forgotten password, two-factor, the settings, the users' admin
         run: npx nx run react-e2e:e2e
         env:
           CI: 'true'

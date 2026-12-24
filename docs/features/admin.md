@@ -97,6 +97,7 @@ await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24
 | **Act as a user** | The admin's browser becomes that user, for SQL too, an hour at most; then back to the admin. Never as another admin. In `getSession()`, `session.impersonatedBy` is the admin's id: your app can show it |
 | **Roles** | `setRole`, by Better Auth's client; the same roles as `ub.grant_role` ([authentication.md](../auth/authentication.md#roles)) |
 
+- **A page of your own app for it:** Better Auth UI's, for React, as in `projects/react` (`/admin/users`). Your backend then has `admin({ page: false })`, the endpoints without our page.
 - **For a user with the `admin` role, logged in,** in dev mode too. With [two-factor required](../auth/two-factor.md#requiring-it) for admins, once they passed it.
 - **At `/api/auth/admin/*`, only where the admin feature is:** when the admin has its own backend, the app's answers 404 there.
 - **Acting as a user** needs the admin at the app's own backend (option 1): the browser's session there is the app's. With an admin backend at another address, only that address sees the user.

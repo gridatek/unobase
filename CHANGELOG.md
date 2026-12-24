@@ -39,7 +39,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), on the admin page and with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
 - **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/api/auth`, for Better Auth's own client.
 - **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.
-- **A React example** (`projects/react`), with Better Auth UI's login and settings pages.
+- **A React example** (`projects/react`), with Better Auth UI's login, settings and admin pages.
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 

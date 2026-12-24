@@ -1,6 +1,7 @@
 import './styles.css';
 
 import { AuthProvider } from '@better-auth-ui/heroui';
+import { adminPlugin } from '@better-auth-ui/heroui/plugins/admin';
 import { passkeyPlugin } from '@better-auth-ui/heroui/plugins/passkey';
 import { twoFactorPlugin } from '@better-auth-ui/heroui/plugins/two-factor';
 import { deleteUserPlugin } from '@better-auth-ui/heroui/plugins/delete-user';
@@ -14,7 +15,7 @@ import { authClient } from './clients';
 
 const queryClient = new QueryClient();
 
-/** Better Auth UI, with this app's router: its screens are at /auth/* and /settings/* (app.tsx). */
+/** Better Auth UI, with this app's router: its screens are at /auth/*, /settings/* and /admin/* (app.tsx). */
 function Root() {
   const navigate = useNavigate();
   return (
@@ -24,7 +25,12 @@ function Root() {
       baseURL={window.location.origin}
       redirectTo="/"
       navigate={({ to, replace }) => void navigate(to, { replace: replace ?? false })}
-      plugins={[twoFactorPlugin({ allowPasswordless: true }), passkeyPlugin(), deleteUserPlugin()]}
+      plugins={[
+        twoFactorPlugin({ allowPasswordless: true }),
+        passkeyPlugin(),
+        deleteUserPlugin(),
+        adminPlugin({ impersonationRedirectTo: '/' }),
+      ]}
     >
       <App />
       <Toast.Provider />

@@ -1,6 +1,6 @@
 import { passkeyClient } from '@better-auth/passkey/client';
 import { createClient } from '@unobase/client';
-import { twoFactorClient } from 'better-auth/client/plugins';
+import { adminClient, twoFactorClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 
 import { type ReactFunctions, values } from './types';
@@ -12,4 +12,7 @@ const { backendUrl } = (await (await fetch('/config.json')).json()) as { backend
 export const unobase = createClient<ReactFunctions>({ backendUrl, values });
 
 /** Accounts and logins: Better Auth's own client, on the same session. */
-export const authClient = createAuthClient({ ...unobase.authOptions, plugins: [twoFactorClient(), passkeyClient()] });
+export const authClient = createAuthClient({
+  ...unobase.authOptions,
+  plugins: [twoFactorClient(), passkeyClient(), adminClient()],
+});

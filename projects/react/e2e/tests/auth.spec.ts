@@ -1,45 +1,15 @@
-import { randomUUID } from 'node:crypto';
-
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { inbox, mailpitUrl } from '../../../demo/e2e/tests/mailpit';
 import { totp } from '../../../demo/e2e/tests/totp';
+import { addNote, button, field, PASSWORD, signIn, signOut, signUp } from './pages';
 
 /** Better Auth UI's own screens, unchanged, on an Unobase backend (docs/auth/better-auth.md). */
-const PASSWORD = 'correct-horse-battery';
 const NEW_PASSWORD = 'another-horse-battery';
-const uniqueEmail = () => `react-${randomUUID()}@example.com`;
-
-const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-
-async function signUp(page: Page): Promise<string> {
-  const email = uniqueEmail();
-  await page.goto('/auth/sign-up');
-  await field(page, 'Name').fill('Ada Lovelace');
-  await field(page, 'Email').fill(email);
-  await field(page, 'Password').fill(PASSWORD);
-  await button(page, 'Sign Up').click();
-  await expect(page.getByTestId('current-user')).toHaveText(email);
-  return email;
-}
-
-async function signIn(page: Page, email: string, password = PASSWORD): Promise<void> {
-  await page.goto('/auth/sign-in');
-  await field(page, 'Email').fill(email);
-  await field(page, 'Password').fill(password);
-  await button(page, 'Sign In').click();
-}
-
-async function signOut(page: Page): Promise<void> {
-  await page.goto('/auth/sign-out');
-  await expect(page).toHaveURL(/\/auth\/sign-in/);
-}
 
 test('sign up, notes of my own through SQL, sign out, sign in', async ({ page }) => {
   const email = await signUp(page);
-  await page.getByLabel('New note').fill('Follow Better Auth');
-  await button(page, 'Add').click();
+  await addNote(page, 'Follow Better Auth');
   await expect(page.getByTestId('notes').getByRole('listitem')).toHaveText(['Follow Better Auth']);
 
   await signOut(page);
