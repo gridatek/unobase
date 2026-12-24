@@ -1,9 +1,10 @@
 /**
- * Unobase TypeScript client: talks to a Unobase backend over HTTP (/auth, /rpc, /storage, /custom, /realtime).
+ * Unobase TypeScript client: talks to a Unobase backend over HTTP (/rpc, /storage, /custom, /realtime). Accounts and
+ * logins are Better Auth's own client's, on the same session ({@link UnobaseClient.authOptions}).
  *
  * Works in the browser and in Node (or any runtime with `fetch`):
  * - **cookie** mode (default in browsers): the backend sets an HttpOnly session cookie; no token is kept in JS.
- * - **token** mode (default elsewhere): the token returned by signup/login is kept in memory and sent as
+ * - **token** mode (default elsewhere): the session's token is kept in memory and sent as
  *   `Authorization: Bearer <token>`.
  *
  * It has no dependencies and knows nothing about a specific project: SQL functions are called by name,
@@ -14,106 +15,20 @@ import { endpointShape, readJson, type Values, type ValueShape, writeJson, write
 
 export type { Values, ValueShape } from './values.js';
 
+/** The user of a session: what Better Auth's `getSession()` answers here, with their roles. */
 export interface User {
   id: string;
   email: string;
   /** The user confirmed their email address (the link of the verification email). */
   emailVerified: boolean;
-  /** Theirs to change ({@link AuthApi.updateUser}), or a login provider's; empty when not given. */
+  /** Theirs to change, or a login provider's; empty when not given. */
   name: string;
   /** Their picture's address, or null. */
   image: string | null;
   /** The user's app roles (e.g. `admin`), sorted. Given from SQL only (docs/auth/authentication.md). */
   roles: string[];
   /** Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md). */
-  twoFactor: boolean;
-}
-
-export interface Session {
-  user: User;
-  token: string;
-}
-
-/**
- * A login waiting for its second step (docs/auth/two-factor.md): no session yet. Ask for a code from the authenticator
- * app (or a recovery code) and pass both to {@link AuthApi.verifyTwoFactor}. The ticket works once, for 5 minutes.
- */
-export interface TwoFactorChallenge {
-  twoFactorRequired: true;
-  ticket: string;
-}
-
-/** What a login answers: the session, or a two-factor challenge when two-factor is on for the account. */
-export type LoginResult = Session | TwoFactorChallenge;
-
-/** A code from the authenticator app, or one of the recovery codes. */
-export type SecondFactor = { code: string } | { recoveryCode: string };
-
-/** The ways to log in the backend offers (`GET /auth/providers`): the buttons to show. */
-export interface LoginProviders {
-  /** Email and password login is on (`auth.password-login`). */
-  password: boolean;
-  /** Login with a code sent by email is on (`auth.email-login.enabled`): {@link AuthApi.emailLogin}. */
-  emailLogin: boolean;
-  /** Passkeys are on (`auth.passkeys.enabled`): {@link PasskeysApi}. Check {@link PasskeysApi.supported} too. */
-  passkeys: boolean;
-  /** Two-factor authentication is on (`auth.two-factor.enabled`): {@link TwoFactorApi}. */
-  twoFactor: boolean;
-  /** The login providers that are on: `id` for {@link AuthApi.loginWith}, `name` for the button. */
-  providers: { id: string; name: string }[];
-}
-
-/** One way the logged-in user can log in: `credential` (the password) or a provider (`google`, `oidc`, …). */
-export interface LoginMethod {
-  id: string;
-  provider: string;
-  createdAt: Temporal.Instant;
-}
-
-/** A login server's consent page (docs/auth/login-server.md): the app of another company asking for the user's data. */
-export interface ConsentRequest {
-  clientId: string;
-  /** The app's name, as registered. */
-  name: string;
-  /** What it asks for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). */
-  scopes: string[];
-}
-
-/** Where the user is logged in (docs/auth/account.md). */
-export interface UserSession {
-  id: string;
-  /** This one. */
-  current: boolean;
-  createdAt: Temporal.Instant;
-  /** To the day. */
-  lastSeenAt: Temporal.Instant;
-  expiresAt: Temporal.Instant;
-  ipAddress: string | null;
-  /** The browser or app, as it names itself. */
-  userAgent: string | null;
-}
-
-/** An app of another company the user allowed on a login server's consent page. */
-export interface Consent {
-  clientId: string;
-  name: string;
-  scopes: string[];
-  allowedAt: Temporal.Instant;
-}
-
-/** One of the logged-in user's passkeys (docs/auth/passwordless.md). */
-export interface Passkey {
-  id: string;
-  /** Given when added, else the password manager or platform that made it, else "Passkey". */
-  name: string;
-  createdAt: Temporal.Instant;
-  lastUsedAt: Temporal.Instant | null;
-}
-
-/** A signup: no `token`, and no session, when the backend requires a confirmed address first. */
-export interface Signup {
-  user: User;
-  token?: string;
+  twoFactorEnabled?: boolean;
 }
 
 export interface StoredFile {
@@ -204,14 +119,26 @@ type EndpointBody<E extends Endpoints<E>, M extends HttpMethod, P extends string
 
 /**
  * - `cookie`, `token`: the backend's own sessions (default mode, docs/auth/authentication.md).
- * - `external`: the backend's login server (docs/auth/external-auth.md): {@link AuthApi.login} goes there and back; its
- *   access token is sent as a Bearer token and refreshed before it expires.
+ * - `external`: the backend's login server (docs/auth/external-auth.md): {@link ExternalLogin.login} goes there and
+ *   back; its access token is sent as a Bearer token and refreshed before it expires.
  */
 export type AuthMode = 'cookie' | 'token' | 'external';
 
-/** How to log in to the backend (`GET /auth/config`). */
+/** How to log in to the backend (`GET /auth/config`): the forms and buttons to show. */
 export type AuthConfig =
-  | { mode: 'default' }
+  | {
+      mode: 'default';
+      /** Email and password login is on (`auth.password-login`). */
+      password: boolean;
+      /** Login with a code sent by email is on (`auth.email-login.enabled`). */
+      emailLogin: boolean;
+      /** Passkeys are on (`auth.passkeys.enabled`). */
+      passkeys: boolean;
+      /** Two-factor authentication is on (`auth.two-factor.enabled`). */
+      twoFactor: boolean;
+      /** The login providers that are on: `id` for Better Auth's `signIn.social`, `name` for the button. */
+      providers: { id: string; name: string }[];
+    }
   | {
       mode: 'external';
       /** The login server's issuer, as browsers reach it. */
@@ -243,7 +170,7 @@ export interface ClientOptions {
   clientId?: string;
   /**
    * External mode: where the login server sends the browser back, registered at the login server. Default: the
-   * app's root, `<origin>/`; the client then goes back to the page that called {@link AuthApi.login}.
+   * app's root, `<origin>/`; the client then goes back to the page that called {@link ExternalLogin.login}.
    */
   redirectUri?: string;
   /** Custom `fetch` implementation. Default: the global `fetch`. */
@@ -253,7 +180,7 @@ export interface ClientOptions {
   /**
    * Where the results hold values JSON can't carry: the `values` map `unobase types` writes next to the types
    * (docs/database/types.md). With it, dates and times are Temporal values, bigint a number, numeric its exact text,
-   * as the types say. The framework's own results (files, passkeys…) are read so without it.
+   * as the types say. The framework's own results (files…) are read so without it.
    */
   values?: Values;
 }
@@ -262,12 +189,6 @@ export interface ClientOptions {
 const FRAMEWORK_VALUES: Values = {
   functions: {},
   endpoints: {
-    'GET /auth/passkeys': [{ createdAt: 'instant', lastUsedAt: 'instant' }],
-    'POST /auth/passkeys/register': { createdAt: 'instant', lastUsedAt: 'instant' },
-    'PATCH /auth/passkeys/{id}': { createdAt: 'instant', lastUsedAt: 'instant' },
-    'GET /auth/sessions': [{ createdAt: 'instant', lastSeenAt: 'instant', expiresAt: 'instant' }],
-    'GET /auth/consents': [{ allowedAt: 'instant' }],
-    'GET /auth/list-accounts': [{ createdAt: 'instant' }],
     'GET /storage/files': [{ createdAt: 'instant' }],
     'POST /storage/files': { createdAt: 'instant' },
   },
@@ -304,29 +225,37 @@ export interface RpcOptions {
 
 export type RequestBody = object | FormData | Blob | undefined;
 
-/** What AuthApi and StorageApi need from the client. */
+/** What StorageApi needs from the client. */
 interface Transport {
   /** Where public files are read from (ClientOptions.storageUrl). */
   readonly storageUrl: string;
-  /** The backend's URL (ClientOptions.backendUrl), for the pages the browser opens. */
-  readonly backendUrl: string;
-  readonly mode: AuthMode;
-  /** The session token (token mode). */
-  token: string | null;
   request<T>(method: string, path: string, body?: RequestBody, shape?: ValueShape): Promise<T>;
   send(method: string, path: string, body?: RequestBody): Promise<Response>;
-  setSession(session: Session | null): void;
-  /** External mode's login (docs/auth/external-auth.md); null in the other modes. */
-  readonly external: ExternalLogin | null;
-  /** A handler for a session that ends without logout(); returns a remover. */
-  onLoggedOut(handler: () => void): () => void;
+}
+
+/** External mode's login (docs/auth/external-auth.md): the backend's login server has the accounts. */
+export interface ExternalLogin {
+  /**
+   * The browser leaves for the login server's page and comes back logged in, to the current page or `redirect` (a path
+   * of the app). The login server knows the user already when another app logged them in: it sends the browser straight
+   * back. Never resolves: the page leaves.
+   */
+  login(options?: { redirect?: string }): Promise<never>;
+  /** Forgets the tokens and ends the login server's session (its page, then back to the app): logged out of every app. */
+  logout(): Promise<void>;
+  /**
+   * Why the last login came back without logging in, on the app's page it came back to (the user refused the consent
+   * page: `access_denied`), or null.
+   */
+  loginError(): Promise<{ code: string; message: string } | null>;
+  /** The logged-in user, their roles those of the token; null when not logged in. */
+  user(): Promise<User | null>;
 }
 
 export class UnobaseClient<
   F extends RpcFunctions<F> = AnyRpcFunctions,
   E extends Endpoints<E> = NoEndpoints,
 > implements Transport {
-  readonly auth: AuthApi;
   readonly storage: StorageApi;
   /** Realtime events (SSE): `client.realtime.on('user', 'project_created', handler)`. */
   readonly realtime: RealtimeApi;
@@ -338,8 +267,7 @@ export class UnobaseClient<
   private readonly values: Values | undefined;
   readonly mode: AuthMode;
   private sessionToken: string | null;
-  /** External mode's login and access token (docs/auth/external-auth.md); null in the other modes. */
-  readonly external: ExternalLogin | null;
+  readonly #external: ExternalSession | null;
 
   constructor(options: ClientOptions = {}) {
     this.backendUrl = (options.backendUrl ?? '').replace(/\/+$/, '');
@@ -350,14 +278,15 @@ export class UnobaseClient<
     const f = options.fetch ?? globalThis.fetch;
     if (!f) throw new Error('Unobase client: no fetch implementation available');
     this.fetchFn = f.bind(globalThis);
-    this.external =
+    this.#external =
       this.mode === 'external'
-        ? new ExternalLogin({
+        ? new ExternalSession({
             backendUrl: this.backendUrl,
             fetch: this.fetchFn,
             clientId: options.clientId,
             redirectUri: options.redirectUri,
             token: options.token ?? null,
+            session: () => this.request<{ user: User } | null>('GET', '/auth/get-session'),
             changed: (change) => {
               if (change === 'token') this.realtime.tokenChanged();
               else this.realtime.sessionChanged(change === 'login');
@@ -365,7 +294,6 @@ export class UnobaseClient<
             },
           })
         : null;
-    this.auth = new AuthApi(this);
     this.storage = new StorageApi(this);
     const WebSocketImpl = options.WebSocket ?? (globalThis as { WebSocket?: WebSocketFactory }).WebSocket;
     this.realtime = new RealtimeApi(
@@ -376,7 +304,7 @@ export class UnobaseClient<
           if (!WebSocketImpl) throw new Error('Unobase client: no WebSocket implementation available');
           return new WebSocketImpl(url);
         },
-        token: () => (this.external ? this.external.token : this.mode === 'token' ? this.sessionToken : null),
+        token: () => (this.#external ? this.#external.token : this.mode === 'token' ? this.sessionToken : null),
       },
     );
   }
@@ -385,11 +313,61 @@ export class UnobaseClient<
    * The current session token (token mode; always `null` in cookie mode), or external mode's access token.
    */
   get token(): string | null {
-    return this.external ? this.external.token : this.sessionToken;
+    return this.#external ? this.#external.token : this.sessionToken;
   }
 
   set token(value: string | null) {
     this.sessionToken = value;
+  }
+
+  /** External mode's login (docs/auth/external-auth.md); null in the other modes, whose login is Better Auth's client's. */
+  get external(): ExternalLogin | null {
+    return this.#external;
+  }
+
+  /** How to log in to the backend: its own accounts, with the ways that are on, or a login server. */
+  authConfig(): Promise<AuthConfig> {
+    return this.request<AuthConfig>('GET', '/auth/config');
+  }
+
+  /** The session Better Auth's client last got: another one is another login. */
+  #session: string | null = null;
+
+  /**
+   * For Better Auth's own client, which logs in, signs up and manages the account (docs/get-started/client.md): this
+   * backend, and one session for both clients.
+   *
+   * ```ts
+   * import { createAuthClient } from 'better-auth/client'; // or /react, /vue, /svelte, /solid
+   *
+   * const client = createClient({ backendUrl });
+   * const authClient = createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] });
+   * await authClient.signIn.email({ email, password });
+   * await client.rpc('list_my_projects'); // as that user
+   * ```
+   */
+  get authOptions() {
+    return {
+      ...(this.backendUrl && { baseURL: this.backendUrl }),
+      basePath: '/auth',
+      fetchOptions: {
+        customFetchImpl: this.fetchFn,
+        credentials: this.#credentials,
+        auth: { type: 'Bearer' as const, token: async () => (await this.bearer()) ?? undefined },
+        onSuccess: ({ request, response }: { request: { url: URL | string }; response: Response }): void => {
+          const path = new URL(request.url, 'http://localhost').pathname;
+          if (path.endsWith('/auth/sign-out') || path.endsWith('/auth/delete-user')) this.setSession(null);
+          // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
+          const token = response.headers.get('set-auth-token');
+          if (token) this.setSession(token);
+        },
+      },
+    };
+  }
+
+  /** The session's cookie, in cookie mode only. */
+  get #credentials(): 'include' | 'omit' {
+    return this.mode === 'cookie' ? 'include' : 'omit';
   }
 
   /**
@@ -493,13 +471,13 @@ export class UnobaseClient<
       method,
       headers,
       body: payload,
-      credentials: this.mode === 'cookie' ? 'include' : 'omit',
+      credentials: this.#credentials,
     });
     // The backend refused the token (expired, or its session ended: docs/auth/authentication.md). /auth/* answers 401 for
-    // other reasons (a wrong password, /auth/me logged out): not a refused token.
+    // other reasons: not a refused token.
     if (response.status === 401 && bearer && !path.startsWith('/auth/')) {
-      if (this.external) {
-        if (!retried && (await this.external.refused(bearer))) return this.send(method, path, body, true);
+      if (this.#external) {
+        if (!retried && (await this.#external.refused(bearer))) return this.send(method, path, body, true);
       } else if (this.sessionToken === bearer) {
         this.setSession(null);
         this.#ended();
@@ -511,7 +489,14 @@ export class UnobaseClient<
 
   readonly #loggedOutHandlers = new Set<() => void>();
 
-  /** Called when the session ends without logout(): see {@link AuthApi.onLoggedOut}. */
+  /**
+   * Called when the session ends without a logout: the backend refused the token (the user logged out on another
+   * device or, in external mode, on the login server: docs/auth/external-auth.md), or the refresh was refused. Show the
+   * login. Returns a remover.
+   *
+   * Token and external modes; in cookie mode the backend can't tell a stale cookie from no login, so calls just
+   * answer as for a visitor.
+   */
   onLoggedOut(handler: () => void): () => void {
     this.#loggedOutHandlers.add(handler);
     return () => this.#loggedOutHandlers.delete(handler);
@@ -529,14 +514,17 @@ export class UnobaseClient<
 
   /** The token to send: token mode's session token, or external mode's access token (refreshed when near expiry). */
   private async bearer(): Promise<string | null> {
-    if (this.external) return this.external.accessToken();
+    if (this.#external) return this.#external.accessToken();
     return this.mode === 'token' ? this.sessionToken : null;
   }
 
-  /** Called by {@link AuthApi} after signup/login/logout. */
-  setSession(session: Session | null): void {
-    this.sessionToken = this.mode === 'token' && session ? session.token : null;
-    this.realtime.sessionChanged(session !== null);
+  /** After a login or a logout: the token (token mode), and the realtime connections, which follow the session. */
+  private setSession(token: string | null): void {
+    if (this.mode === 'token') this.sessionToken = token;
+    // The same session given again (renewed, the name changed): the connections stay.
+    if (token !== null && token === this.#session) return;
+    this.#session = token;
+    this.realtime.sessionChanged(token !== null);
   }
 
   /** Opens a long-lived GET (the realtime stream) with the session; throws {@link UnobaseError} if it is not 2xx. */
@@ -547,523 +535,12 @@ export class UnobaseClient<
     const response = await this.fetchFn(this.backendUrl + path, {
       method: 'GET',
       headers,
-      credentials: this.mode === 'cookie' ? 'include' : 'omit',
+      credentials: this.#credentials,
       cache: 'no-store',
       signal,
     });
     if (!response.ok) throw await toError(response);
     return response;
-  }
-}
-
-/** The browser's WebAuthn, as the client uses it: its JSON helpers (Chrome 129, Safari 18, Firefox 119). */
-interface WebAuthnJson {
-  parseCreationOptionsFromJSON(options: unknown): PublicKeyCredentialCreationOptions;
-  parseRequestOptionsFromJSON(options: unknown): PublicKeyCredentialRequestOptions;
-}
-
-/**
- * Two-factor authentication (docs/auth/two-factor.md) for the logged-in user: codes from an authenticator app (Google
- * Authenticator, 1Password…), and 10 single-use recovery codes. The password is needed when the account has one;
- * without one, a login less than a day old (`session_not_fresh` otherwise).
- */
-export class TwoFactorApi {
-  constructor(private readonly client: Transport) {}
-
-  /**
-   * A new secret: `otpauthUrl` for a QR code, `secret` to type by hand. Nothing is on until {@link enable} gets a
-   * code from it.
-   */
-  setup(password?: string): Promise<{ otpauthUrl: string; secret: string }> {
-    return this.client.request('POST', '/auth/two-factor/setup', password === undefined ? {} : { password });
-  }
-
-  /** A code from the new secret turns it on. The 10 recovery codes: show them once, the user keeps them. */
-  async enable(code: string): Promise<string[]> {
-    const { recoveryCodes } = await this.client.request<{
-      recoveryCodes: string[];
-    }>('POST', '/auth/two-factor/enable', { code });
-    return recoveryCodes;
-  }
-
-  /** Turns it off, with a current code or a recovery code. */
-  disable(factor: SecondFactor, password?: string): Promise<void> {
-    return this.client.request<void>('POST', '/auth/two-factor/disable', {
-      ...factor,
-      ...(password === undefined ? {} : { password }),
-    });
-  }
-
-  /** 10 new recovery codes, with a current code; the old ones stop working. */
-  async recoveryCodes(code: string, password?: string): Promise<string[]> {
-    const { recoveryCodes } = await this.client.request<{
-      recoveryCodes: string[];
-    }>('POST', '/auth/two-factor/recovery-codes', {
-      code,
-      ...(password === undefined ? {} : { password }),
-    });
-    return recoveryCodes;
-  }
-}
-
-/**
- * Passkeys (docs/auth/passwordless.md): adding one to the logged-in user, logging in with one, and managing them. Uses the
- * browser's own WebAuthn API. The device asks for Face ID, a fingerprint or the PIN; a user who cancels gets the
- * browser's `NotAllowedError`.
- */
-export class PasskeysApi {
-  constructor(private readonly client: Transport) {}
-
-  /** False where the browser can't make or use passkeys (old browsers, outside a browser): hide the buttons. */
-  get supported(): boolean {
-    const credential = (globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }).PublicKeyCredential;
-    return (
-      typeof credential?.parseCreationOptionsFromJSON === 'function' &&
-      typeof globalThis.navigator?.credentials?.create === 'function'
-    );
-  }
-
-  /** Adds a passkey made by this device (or its password manager). Needs a confirmed address and a recent login. */
-  async add(options: { name?: string } = {}): Promise<Passkey> {
-    const start = await this.client.request<{ options: unknown; flow: string }>(
-      'POST',
-      '/auth/passkeys/register/options',
-      {},
-    );
-    const publicKey = webAuthn().parseCreationOptionsFromJSON(start.options);
-    const credential = await navigator.credentials.create({ publicKey });
-    return this.client.request<Passkey>('POST', '/auth/passkeys/register', {
-      response: toJson(credential),
-      flow: start.flow,
-      ...(options.name ? { name: options.name } : {}),
-    });
-  }
-
-  /** Logs in with a passkey: the device offers the ones it has for this app; no email to type. */
-  async login(): Promise<Session> {
-    const start = await this.client.request<{ options: unknown; flow: string }>(
-      'POST',
-      '/auth/passkeys/login/options',
-      {},
-    );
-    const publicKey = webAuthn().parseRequestOptionsFromJSON(start.options);
-    const credential = await navigator.credentials.get({ publicKey });
-    const session = await this.client.request<Session>('POST', '/auth/passkeys/login', {
-      response: toJson(credential),
-      flow: start.flow,
-    });
-    this.client.setSession(session);
-    return session;
-  }
-
-  /** The logged-in user's passkeys, oldest first. */
-  list(): Promise<Passkey[]> {
-    return this.client.request<Passkey[]>('GET', '/auth/passkeys');
-  }
-
-  rename(id: string, name: string): Promise<Passkey> {
-    return this.client.request<Passkey>('PATCH', `/auth/passkeys/${encodeURIComponent(id)}`, { name });
-  }
-
-  /** Removes a passkey. Never the user's only way to log in (`last_login_method`). */
-  remove(id: string): Promise<void> {
-    return this.client.request<void>('DELETE', `/auth/passkeys/${encodeURIComponent(id)}`);
-  }
-}
-
-function webAuthn(): WebAuthnJson {
-  const credential = (globalThis as { PublicKeyCredential?: Partial<WebAuthnJson> }).PublicKeyCredential;
-  if (typeof credential?.parseCreationOptionsFromJSON !== 'function') {
-    throw new Error('This browser does not support passkeys');
-  }
-  return credential as WebAuthnJson;
-}
-
-/** The credential as JSON, for the backend (the browser's PublicKeyCredential.toJSON()). */
-function toJson(credential: Credential | null): object {
-  if (!credential) throw new Error('No passkey was chosen');
-  return (credential as Credential & { toJSON(): object }).toJSON();
-}
-
-export class AuthApi {
-  /** Passkeys (docs/auth/passwordless.md): {@link PasskeysApi}. */
-  readonly passkeys: PasskeysApi;
-  readonly twoFactor: TwoFactorApi;
-
-  constructor(private readonly client: Transport) {
-    this.passkeys = new PasskeysApi(client);
-    this.twoFactor = new TwoFactorApi(client);
-  }
-
-  #loggedIn(result: LoginResult): LoginResult {
-    if (!('ticket' in result)) this.client.setSession(result);
-    return result;
-  }
-
-  /**
-   * Creates an account and logs in, and sends the verification email. When the backend requires a confirmed address
-   * (`auth.require-verified-email`), there is no session yet: no `token` in the answer.
-   */
-  async signup(email: string, password: string, options: { name?: string } = {}): Promise<Signup> {
-    const signup = await this.client.request<Signup>('POST', '/auth/signup', {
-      email,
-      password,
-      ...(options.name !== undefined && { name: options.name }),
-    });
-    if (signup.token !== undefined) {
-      this.client.setSession({ user: signup.user, token: signup.token });
-    }
-    return signup;
-  }
-
-  /**
-   * With two-factor on for the account: a {@link TwoFactorChallenge}, no session yet (then
-   * {@link verifyTwoFactor}).
-   */
-  login(email: string, password: string): Promise<LoginResult>;
-  /**
-   * External mode (docs/auth/external-auth.md): the browser leaves for the login server's page and comes back logged in,
-   * to the current page or `redirect` (a path of the app). The login server knows the user already when another app
-   * logged them in: it sends the browser straight back. Never resolves: the page leaves.
-   */
-  login(options?: { redirect?: string }): Promise<never>;
-  async login(emailOrOptions?: string | { redirect?: string }, password?: string): Promise<LoginResult> {
-    if (typeof emailOrOptions !== 'string') {
-      if (!this.client.external)
-        throw new Error('Unobase client: login() without a password is for external mode (auth: "external")');
-      return this.client.external.login(emailOrOptions?.redirect);
-    }
-    const email = emailOrOptions;
-    return this.#loggedIn(
-      await this.client.request<LoginResult>('POST', '/auth/login', {
-        email,
-        password,
-      }),
-    );
-  }
-
-  /**
-   * The second step (docs/auth/two-factor.md). With the ticket of a {@link TwoFactorChallenge}: the session. With
-   * `null`, on a logged-in session (when the user's role requires two-factor and the login skipped it): the same
-   * session, now allowed everywhere. Throws `invalid_code`, `invalid_ticket` (log in again) or
-   * `too_many_attempts`.
-   */
-  async verifyTwoFactor(ticket: string | null, factor: SecondFactor): Promise<Session> {
-    const session = await this.client.request<Session>('POST', '/auth/two-factor/verify', {
-      ...(ticket === null ? {} : { ticket }),
-      ...factor,
-    });
-    this.client.setSession(session);
-    return session;
-  }
-
-  /**
-   * Ends the session on the backend and forgets it locally. External mode: forgets the tokens and ends the login
-   * server's session (its page, then back to the app): logged out of every app.
-   */
-  async logout(): Promise<void> {
-    if (this.client.external) {
-      await this.client.external.logout();
-      return;
-    }
-    try {
-      await this.client.request<void>('POST', '/auth/logout');
-    } finally {
-      this.client.setSession(null);
-    }
-  }
-
-  /**
-   * Called when the session ends without {@link logout}: the backend refused the token (the user logged out on another
-   * device or, in external mode, on the login server: docs/auth/external-auth.md), or the refresh was refused. Show the
-   * login. Returns a remover.
-   *
-   * ```ts
-   * client.auth.onLoggedOut(() => user.set(null));
-   * ```
-   *
-   * Token and external modes; in cookie mode the backend can't tell a stale cookie from no login, so calls just
-   * answer as for a visitor.
-   */
-  onLoggedOut(handler: () => void): () => void {
-    return this.client.onLoggedOut(handler);
-  }
-
-  /** The logged-in user, or `null` when not logged in. */
-  async me(): Promise<User | null> {
-    try {
-      return await this.client.request<User>('GET', '/auth/me');
-    } catch (e) {
-      if (e instanceof UnobaseError && e.status === 401) return null;
-      throw e;
-    }
-  }
-
-  /**
-   * Confirms the email address, with the token of the verification email's link (the `token` query parameter of the
-   * app's `/verify-email` page). No login needed. Throws `invalid_token` for a used or expired link.
-   */
-  verifyEmail(token: string): Promise<User> {
-    return this.client.request<User>('POST', '/auth/verify-email', { token });
-  }
-
-  /** Changes the user's name, their picture (an http(s) address, or null), or both. Answers the user. */
-  updateUser(changes: { name?: string; image?: string | null }): Promise<User> {
-    return this.client.request<User>('PATCH', '/auth/me', changes);
-  }
-
-  /**
-   * Changes the password: the current one (`password`) and the new one. The user's other sessions end; an email tells
-   * them. A user without a password (a login provider's, a passkey's) sets one without `password`, with a login less
-   * than a day old. Throws `password_required`, `invalid_password`, `weak_password` or `session_not_fresh`.
-   */
-  changePassword(change: { password?: string; newPassword: string }): Promise<void> {
-    return this.client.request<void>('POST', '/auth/change-password', change);
-  }
-
-  /**
-   * Emails a link to the new address: opening it changes the address ({@link verifyEmail}, on the app's `/verify-email`
-   * page). `password`: as {@link changePassword}.
-   */
-  changeEmail(change: { email: string; password?: string }): Promise<void> {
-    return this.client.request<void>('POST', '/auth/change-email', change);
-  }
-
-  /** Where the user is logged in, the last seen first. */
-  sessions(): Promise<UserSession[]> {
-    return this.client.request<UserSession[]>('GET', '/auth/sessions');
-  }
-
-  /** Logs out one session, by its `id` from {@link sessions}. */
-  endSession(id: string): Promise<void> {
-    return this.client.request<void>('DELETE', `/auth/sessions/${encodeURIComponent(id)}`);
-  }
-
-  /** Logs out every session of the user but this one. */
-  endOtherSessions(): Promise<void> {
-    return this.client.request<void>('DELETE', '/auth/sessions');
-  }
-
-  /**
-   * Deletes the account and what belongs to it, for good: ask first. `password`: as {@link changePassword}; with
-   * two-factor on, a `code` (or `recoveryCode`) too. Throws `account_in_use` when the app must keep some of its data.
-   */
-  async deleteAccount(proof: { password?: string; code?: string; recoveryCode?: string } = {}): Promise<void> {
-    await this.client.request<void>('POST', '/auth/delete-account', proof);
-    this.client.setSession(null);
-  }
-
-  /** Sends the verification email again to the logged-in user (`too_many_requests` within a minute). */
-  resendVerification(): Promise<void> {
-    return this.client.request<void>('POST', '/auth/resend-verification');
-  }
-
-  /** Emails a password reset link, if an account has this address (it never says whether one does). */
-  forgotPassword(email: string): Promise<void> {
-    return this.client.request<void>('POST', '/auth/forgot-password', {
-      email,
-    });
-  }
-
-  /**
-   * Sends a login code by email (docs/auth/passwordless.md): 6 digits, valid 15 minutes, and a link to the app's
-   * `/email-login?email=…&code=…` page. Succeeds whether the address has an account or not; at most one email a
-   * minute per address.
-   */
-  emailLogin(email: string): Promise<void> {
-    return this.client.request<void>('POST', '/auth/email-login', { email });
-  }
-
-  /**
-   * Logs in with the code of the email, typed by the user or read from the link's page. An unknown address gets its
-   * account; the address is confirmed. Throws `invalid_code`, `code_expired` or `too_many_attempts` (5 wrong codes).
-   * With two-factor on for the account: a {@link TwoFactorChallenge}, as {@link login}.
-   */
-  async verifyEmailLogin(login: { email: string; code: string }): Promise<LoginResult> {
-    return this.#loggedIn(await this.client.request<LoginResult>('POST', '/auth/email-login/verify', login));
-  }
-
-  /** How to log in to the backend: its own accounts (`default`), or a login server (`external`, docs/auth/external-auth.md). */
-  config(): Promise<AuthConfig> {
-    return this.client.request<AuthConfig>('GET', '/auth/config');
-  }
-
-  /**
-   * A login server's login page (docs/auth/login-server.md): the app that sent the user here to log in (its client id), or
-   * null when the page wasn't opened by one.
-   */
-  loginRequest(): { clientId: string } | null {
-    if (onConsentPage()) return null;
-    return signedRequest();
-  }
-
-  /**
-   * A login server's consent page, `/consent` (docs/auth/login-server.md): an app of another company (registered as not
-   * trusted) asks for the user's data. Answers which app (its name) and what it asks for (`openid`, `profile`,
-   * `email`, `offline_access`), or null when the page wasn't opened by one. Needs the session cookie (cookie mode).
-   */
-  async consentRequest(): Promise<ConsentRequest | null> {
-    if (!onConsentPage()) return null;
-    const request = signedRequest();
-    if (!request) return null;
-    const app = await this.client.request<{ client_name?: string }>(
-      'GET',
-      `/auth/oauth2/public-client?${new URLSearchParams({ client_id: request.clientId })}`,
-    );
-    const scopes = (new URLSearchParams(browserLocation()?.search ?? '').get('scope') ?? '')
-      .split(' ')
-      .filter((scope) => scope !== '');
-    return {
-      clientId: request.clientId,
-      name: app.client_name ?? request.clientId,
-      scopes,
-    };
-  }
-
-  /**
-   * The consent page's answer: allowed, the browser goes on to the app, logged in (and the page isn't shown again for
-   * it); refused, back to the app, which isn't logged in (`loginError()` there: `access_denied`).
-   */
-  async consent(accept: boolean): Promise<void> {
-    const page = browserLocation();
-    if (!page) throw new Error('Unobase client: the consent page runs in a browser');
-    const answer = await this.client.request<{ url?: string }>('POST', '/auth/oauth2/consent', {
-      accept,
-      oauth_query: page.search.replace(/^\?/, ''),
-    });
-    if (typeof answer.url !== 'string') {
-      throw new UnobaseError(502, 'login_failed', 'The login server gave no address to go back to');
-    }
-    page.assign(answer.url);
-  }
-
-  /** A login server: the apps of other companies the user allowed on the consent page. */
-  consents(): Promise<Consent[]> {
-    return this.client.request<Consent[]>('GET', '/auth/consents');
-  }
-
-  /** A login server: takes back what the user allowed an app; it asks again at the next login. */
-  withdrawConsent(clientId: string): Promise<void> {
-    return this.client.request<void>('DELETE', `/auth/consents/${encodeURIComponent(clientId)}`);
-  }
-
-  /**
-   * External mode: why the last login came back without logging in, on the app's page it came back to (the user
-   * refused the consent page: `access_denied`), or null.
-   */
-  async loginError(): Promise<{ code: string; message: string } | null> {
-    return (await this.client.external?.loginError()) ?? null;
-  }
-
-  /**
-   * A login server's login page (docs/auth/login-server.md), once logged in (or already): back to the app that sent the
-   * user here, which gets its tokens. Answers false, doing nothing, when the page wasn't opened by an app. Needs a
-   * session cookie (cookie mode).
-   */
-  continueLogin(): boolean {
-    const page = browserLocation();
-    if (!page || !this.loginRequest()) return false;
-    const params = new URLSearchParams(page.search);
-    for (const name of [...params.keys()]) {
-      if (name === 'sig' || name === 'exp' || name.startsWith('ba_')) params.delete(name);
-    }
-    page.assign(`${this.client.backendUrl}/auth/oauth2/authorize?${params}`);
-    return true;
-  }
-
-  /** The ways to log in the backend offers: email and password, and the login providers (docs/auth/social-login.md). */
-  providers(): Promise<LoginProviders> {
-    return this.client.request<LoginProviders>('GET', '/auth/providers');
-  }
-
-  /**
-   * Logs in with a provider (`google`, `github`, `oidc`, … from {@link providers}): the browser leaves for the
-   * provider's page, then comes back to `redirect`, a path of the app (default `/`), logged in. On an error, back to
-   * the app's `/login?error=<code>` (e.g. `account_not_linked`: log in with the password, then link the provider).
-   * In token mode, the app's page gets `?login_code=`: call {@link completeLogin} there. Answers the URL it opens;
-   * without a browser (`location`), opening it is the caller's job (e.g. a mobile app's auth session).
-   */
-  loginWith(provider: string, options: { redirect?: string } = {}): string {
-    // On a login server's login page, back to it: continueLogin() then sends the user on to the app.
-    const page = browserLocation();
-    const back = this.loginRequest() && page ? page.pathname + page.search : '/';
-    const query = new URLSearchParams({ redirect: options.redirect ?? back });
-    if (this.client.mode === 'token') query.set('mode', 'token');
-    const url = `${this.client.backendUrl}/auth/providers/${encodeURIComponent(provider)}/login?${query}`;
-    browserLocation()?.assign(url);
-    return url;
-  }
-
-  /**
-   * Token mode: ends a provider login on the app's page it came back to. Exchanges the one-time `login_code` of the
-   * URL (default: the current page; valid one minute, once) for the session, and removes it from the address bar.
-   * Answers null when the URL has no code.
-   */
-  async completeLogin(url?: string): Promise<Session | null> {
-    const location = browserLocation();
-    const page = new URL(url ?? location?.href ?? '', 'http://localhost');
-    const code = page.searchParams.get('login_code');
-    if (!code) return null;
-    if (url === undefined && location && typeof history !== 'undefined') {
-      page.searchParams.delete('login_code');
-      history.replaceState(history.state, '', page.pathname + page.search + page.hash);
-    }
-    const { session } = await this.client.request<{
-      session: { token: string };
-    }>('POST', '/auth/one-time-token/verify', { token: code });
-    this.client.token = session.token;
-    const user = await this.client.request<User>('GET', '/auth/me');
-    const result = { user, token: session.token };
-    this.client.setSession(result);
-    return result;
-  }
-
-  /** The logged-in user's ways to log in: the password (`credential`) and the linked providers. */
-  async loginMethods(): Promise<LoginMethod[]> {
-    const accounts = await this.client.request<{ id: string; providerId: string; createdAt: Temporal.Instant }[]>(
-      'GET',
-      '/auth/list-accounts',
-    );
-    return accounts.map((a) => ({
-      id: a.id,
-      provider: a.providerId,
-      createdAt: a.createdAt,
-    }));
-  }
-
-  /**
-   * Links a provider to the logged-in user (cookie mode, in a browser): the browser leaves for the provider's page,
-   * then comes back to `redirect` (default: this page). The provider's email must be the user's; an account of that
-   * provider linked to someone else is refused (`?error=account_already_linked_to_different_user`).
-   */
-  async link(provider: string, options: { redirect?: string } = {}): Promise<string> {
-    const location = browserLocation();
-    const back = new URL(options.redirect ?? location?.href ?? '/', location?.href ?? 'http://localhost').toString();
-    const { url } = await this.client.request<{ url: string }>('POST', '/auth/link-social', {
-      provider,
-      callbackURL: back,
-      errorCallbackURL: back,
-    });
-    location?.assign(url);
-    return url;
-  }
-
-  /** Removes a way to log in, by its `id` from {@link loginMethods}. Never the last one (`failed_to_unlink_last_account`). */
-  async unlink(id: string): Promise<void> {
-    await this.client.request<unknown>('POST', '/auth/unlink-account', {
-      accountId: id,
-    });
-  }
-
-  /**
-   * Sets a new password, with the token of the reset email's link (the `token` query parameter of the app's
-   * `/reset-password` page). Every session of the account ends: log in again.
-   */
-  resetPassword(token: string, password: string): Promise<void> {
-    return this.client.request<void>('POST', '/auth/reset-password', {
-      token,
-      password,
-    });
   }
 }
 
@@ -1828,22 +1305,6 @@ function isNamed(file: Blob): file is Blob & { name: string } {
   return typeof name === 'string' && name !== '';
 }
 
-/** The browser's address, when there is one. */
-function browserLocation(): Location | null {
-  return typeof location === 'undefined' ? null : location;
-}
-
-/** A login server's page opened by an app: its signed query (`client_id`, …, `sig`). */
-function signedRequest(): { clientId: string } | null {
-  const params = new URLSearchParams(browserLocation()?.search ?? '');
-  const clientId = params.get('client_id');
-  return clientId && params.get('sig') ? { clientId } : null;
-}
-
-function onConsentPage(): boolean {
-  return /\/consent\/?$/.test(browserLocation()?.pathname ?? '');
-}
-
 async function toError(response: Response): Promise<UnobaseError> {
   let code = 'http_error';
   let message = `Request failed (${response.status})`;
@@ -1904,7 +1365,7 @@ const REFRESH_BEFORE_MS = 30_000;
  * (sessionStorage), the access token refreshed before it expires. A page load checks the login server's session with a
  * refresh: logged out of another app, logged out here.
  */
-class ExternalLogin {
+class ExternalSession implements ExternalLogin {
   #tokens: TokenSet | null = null;
   #server: Promise<LoginServer> | null = null;
   #refreshing: Promise<void> | null = null;
@@ -1919,6 +1380,8 @@ class ExternalLogin {
       clientId: string | undefined;
       redirectUri: string | undefined;
       token: string | null;
+      /** The backend's answer about the token: whose it is. */
+      session: () => Promise<{ user: User } | null>;
       /** 'ended': logged out without logout(): the login server's session ended, or the refresh was refused. */
       changed: (change: 'login' | 'token' | 'logout' | 'ended') => void;
     },
@@ -1937,7 +1400,10 @@ class ExternalLogin {
     }
   }
 
-  /** Why the login that came back on this page didn't log in, or null. */
+  async user(): Promise<User | null> {
+    return (await this.deps.session())?.user ?? null;
+  }
+
   async loginError(): Promise<{ code: string; message: string } | null> {
     await this.#ready;
     return this.#loginError;
@@ -1955,7 +1421,7 @@ class ExternalLogin {
     return this.#tokens?.accessToken ?? null;
   }
 
-  async login(returnTo: string | undefined): Promise<never> {
+  async login({ redirect }: { redirect?: string } = {}): Promise<never> {
     const storage = sessionStorageOrNull();
     if (!storage || typeof location === 'undefined') {
       throw new Error('Unobase client: external mode logs in from a browser (or give it an access token: token)');
@@ -1966,7 +1432,7 @@ class ExternalLogin {
       state: randomString(),
       verifier,
       redirectUri: this.#redirectUri(),
-      returnTo: returnTo ?? location.pathname + location.search + location.hash,
+      returnTo: redirect ?? location.pathname + location.search + location.hash,
     };
     storage.setItem(PENDING_KEY, JSON.stringify(pending));
     const url = new URL(server.authorizationEndpoint);

@@ -83,15 +83,17 @@ test('the same session given again is no change: the realtime connections stay',
   assert.deepEqual(sessions, [true]);
 });
 
-test('me(): the user of the session, or null', async () => {
-  const { client } = setup();
-  assert.deepEqual(await client.auth.me(), { id: '1', roles: ['admin'] });
-  const visitor = createClient({ backendUrl: 'https://api.example.com', fetch: async () => Response.json(null) });
-  assert.equal(await visitor.auth.me(), null);
+test("external mode: the login server's user, its login; in the other modes, Better Auth's client logs in", async () => {
+  const { client, calls } = setup({ auth: 'external', token: 'access-token' });
+  assert.deepEqual(await client.external!.user(), { id: '1', roles: ['admin'] });
+  assert.equal(calls[0]!.authorization, 'Bearer access-token');
+  assert.equal(await client.external!.loginError(), null);
+  await assert.rejects(client.external!.login(), /logs in from a browser/);
+  assert.equal(setup().client.external, null);
 });
 
-test("login() and logout() are external mode's: elsewhere, the error names Better Auth's client", async () => {
-  const { client } = setup();
-  await assert.rejects(client.auth.login(), /Better Auth's client/);
-  await assert.rejects(client.auth.logout(), /Better Auth's client/);
+test('authConfig(): the ways to log in', async () => {
+  const config = { mode: 'default', password: true, providers: [] };
+  const client = createClient({ fetch: async (input) => Response.json(input === '/auth/config' ? config : null) });
+  assert.deepEqual(await client.authConfig(), config);
 });

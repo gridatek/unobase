@@ -5,7 +5,6 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 
@@ -176,13 +175,11 @@ describe('another site', () => {
   test("the app's own pages, and clients that aren't browsers, can", async () => {
     const email = `user-${randomUUID()}@example.com`;
     await new Browser(base).signUp(email, PASSWORD);
-    // As curl: neither an Origin nor the headers of a browser (which Node's fetch adds).
-    const status = await new Promise((resolve, reject) => {
-      request(`${base}/auth/sign-in/email`, { method: 'POST', headers: { 'Content-Type': 'application/json' } }, (answer) =>
-        resolve(answer.resume().statusCode),
-      )
-        .on('error', reject)
-        .end(JSON.stringify({ email, password: PASSWORD }));
+    // A script of Node: no Origin, no cookie.
+    const { status } = await fetch(`${base}/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: PASSWORD }),
     });
     assert.equal(status, 200);
   });

@@ -176,6 +176,8 @@ function authFeatureRoutes(backend: FeatureContext): void {
     headers.delete(CLIENT_ADDRESS_HEADER);
     const address = clientAddress(c, config.clientAddressHeader);
     if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
+    // Node's fetch sends this one alone, a browser never does: Better Auth would want a page's Origin from a script.
+    if (!headers.has('sec-fetch-site')) headers.delete('sec-fetch-mode');
     return headers;
   };
   authRoutes(app, auth, config);
