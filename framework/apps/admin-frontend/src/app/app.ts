@@ -6,8 +6,8 @@ import { AdminApi } from './admin-api';
 import { Api } from './api';
 import { Login } from './login';
 
-/** What the backend says of this visitor: the admin, a login to do, an account without the admin role… */
-type Access = 'checking' | 'admin' | 'login' | 'forbidden' | 'unreachable';
+/** What the backend says of this visitor: the admin, one acting as a user, a login to do, no admin role… */
+type Access = 'checking' | 'admin' | 'acting' | 'login' | 'forbidden' | 'unreachable';
 
 /**
  * The framework's admin app (docs/features/admin.md): the state of one project's database, through the admin backend (or the
@@ -22,6 +22,8 @@ type Access = 'checking' | 'admin' | 'login' | 'forbidden' | 'unreachable';
       <span class="muted">{{ project() }}</span>
       @if (loggedIn()) {
         <button class="link" (click)="logout()">Log out</button>
+      } @else if (access() === 'admin' && !external) {
+        <button class="link" (click)="access.set('login')">Log in</button>
       }
     </header>
     @switch (access()) {
@@ -34,6 +36,12 @@ type Access = 'checking' | 'admin' | 'login' | 'forbidden' | 'unreachable';
           }
         </nav>
         <main><router-outlet /></main>
+      }
+      @case ('acting') {
+        <main>
+          <p>You are {{ actingAs() }} here, for an hour at most: open the app in this browser to see it as they do.</p>
+          <button class="action" (click)="stopActing()">Back to my account</button>
+        </main>
       }
       @case ('login') {
         <main><app-login (loggedIn)="check()" /></main>
@@ -59,8 +67,11 @@ export class App {
   protected readonly access = signal<Access>('checking');
   /** Logged in on this app (not just dev mode from this machine): the logout button. */
   protected readonly loggedIn = signal(false);
+  /** The user the admin acts as: their address. */
+  protected readonly actingAs = signal('');
+  protected readonly external = inject(Api).client.external;
   private readonly api = inject(AdminApi);
-  private readonly external = inject(Api).client.external;
+  private readonly manages = inject(Api).manages;
   private readonly auth = inject(Api).auth;
 
   constructor() {
@@ -69,10 +80,15 @@ export class App {
 
   protected async check(): Promise<void> {
     // First: back from the login server (external mode), the client takes its token; else, the session cookie's user.
-    const user = this.external
-      ? await this.external.user().catch(() => null)
-      : (await this.auth.getSession()).data?.user;
+    const own = this.external ? null : (await this.auth.getSession()).data;
+    const user = this.external ? await this.external.user().catch(() => null) : own?.user;
     this.loggedIn.set(!!user);
+    this.manages.set(!!own);
+    if (own?.session.impersonatedBy) {
+      this.actingAs.set(own.user.email);
+      this.access.set('acting');
+      return;
+    }
     try {
       this.project.set((await this.api.overview()).project);
       this.access.set('admin');
@@ -80,6 +96,11 @@ export class App {
       const status = e instanceof UnobaseError ? e.status : 0;
       this.access.set(status === 401 ? 'login' : status === 403 ? 'forbidden' : 'unreachable');
     }
+  }
+
+  protected async stopActing(): Promise<void> {
+    await this.auth.admin.stopImpersonating();
+    await this.check();
   }
 
   protected async logout(): Promise<void> {

@@ -49,6 +49,22 @@ export interface AuthEvents {
 
 type User = { id: string; email: string; emailVerified: boolean };
 
+/** A role's name (docs/auth/authentication.md, "Roles"): the same rule as ub.grant_role's. */
+const ROLE = /^[a-z][a-z0-9_]{0,62}$/;
+
+/** What is written of a user, its roles as SQL keeps them: sorted, each once. */
+function withRoles<T extends object>(user: T): { data: T } {
+  const { role } = user as { role?: string | null };
+  if (role === undefined) return { data: user };
+  const names = role ? role.split(',') : [];
+  for (const name of names) {
+    if (!ROLE.test(name)) {
+      throw refused('BAD_REQUEST', 'INVALID_ROLE', `A role is a lowercase word (letters, digits, _), not "${name}"`);
+    }
+  }
+  return { data: { ...user, role: [...new Set(names)].sort().join(',') } };
+}
+
 export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, context: () => Promise<AuthContext>) {
   const app = config.appUrl;
   /** A path is a page of the frontend, not of the backend that serves these endpoints. */
@@ -141,12 +157,18 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       if (e === works) return;
       const { code, constraint_name: constraint } = e as { code?: string; constraint_name?: string };
       if (code !== '23503' && code !== '23001') throw e;
-      console.warn(`Unobase: a user can't delete their account: ${constraint} keeps their rows (docs/auth/account.md)`);
-      throw refused('CONFLICT', 'ACCOUNT_IN_USE', 'Your account cannot be deleted: some of its data must be kept');
+      console.warn(`Unobase: an account can't be deleted: ${constraint} keeps its rows (docs/auth/account.md)`);
+      throw refused('CONFLICT', 'ACCOUNT_IN_USE', 'The account cannot be deleted: some of its data must be kept');
     }
   };
   /** What to do once a user is deleted, between Better Auth's two calls. */
   const deleting = new Map<string, () => Promise<void>>();
+
+  /** A new password, whoever set it: a reset link asked before (by someone else, maybe) no longer works. */
+  const passwordChanged = async (userId: string): Promise<void> => {
+    await db.sql`DELETE FROM ub.verifications WHERE value = ${userId} AND identifier LIKE 'reset-password:%'`;
+    await db.sql`SELECT ub.send_password_changed_email(u.email, ${app}) FROM ub.users u WHERE u.id = ${userId}`;
+  };
 
   return {
     emailAndPassword: {
@@ -155,11 +177,10 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url})`;
         }
       },
-      // The link proved that the user reads the address; the other links stop working.
+      // The link proved that the user reads the address.
       onPasswordReset: async ({ user }) => {
         await db.sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
-        await db.sql`DELETE FROM ub.verifications WHERE value = ${user.id} AND identifier LIKE 'reset-password:%'`;
-        await db.sql`SELECT ub.send_password_changed_email(${user.email}, ${app})`;
+        await passwordChanged(user.id);
       },
       onExistingUserSignUp: ({ user }, request) => signedUpAgain(user, request),
     },
@@ -181,23 +202,26 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           }
         },
       },
-      deleteUser: {
-        enabled: true,
-        beforeDelete: async (user) => {
-          await checkDeletable(user.id);
-          deleting.set(user.id, await events.userDelete(user.id));
-        },
-        afterDelete: async (user) => {
-          await deleting.get(user.id)?.();
-          deleting.delete(user.id);
-          await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
-        },
-      },
+      deleteUser: { enabled: true },
     },
     databaseHooks: {
       session: { delete: { after: async (session) => events.loggedOut(session.token) } },
       user: {
+        create: { before: async (user) => withRoles(user) },
+        // By the user or by an admin.
+        delete: {
+          before: async (user) => {
+            await checkDeletable(user.id);
+            deleting.set(user.id, await events.userDelete(user.id));
+          },
+          after: async (user) => {
+            await deleting.get(user.id)?.();
+            deleting.delete(user.id);
+            await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
+          },
+        },
         update: {
+          before: async (user) => withRoles(user),
           after: async (user, ctx) => {
             const on = (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true;
             if (ctx?.path === '/two-factor/verify-totp' && on) {
@@ -268,11 +292,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
             SELECT ub.send_passkey_added_email(u.email, ${app}, ${passkey.name ?? 'Passkey'})
             FROM ub.users u WHERE u.id = ${passkey.userId}`;
         }
-        if (ctx.path === '/change-password' && user) {
-          // A reset link asked before (by someone else, maybe) no longer works.
-          await db.sql`DELETE FROM ub.verifications WHERE value = ${user.id} AND identifier LIKE 'reset-password:%'`;
-          await db.sql`SELECT ub.send_password_changed_email(${user.email}, ${app})`;
-        }
+        if (ctx.path === '/change-password' && user) await passwordChanged(user.id);
+        if (ctx.path === '/admin/set-user-password') await passwordChanged((ctx.body as { userId: string }).userId);
         if (ctx.path === '/sign-in/email-otp') {
           // The code is used up: another may be asked at once.
           const { email } = ctx.body as { email: string };

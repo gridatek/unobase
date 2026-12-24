@@ -1,7 +1,7 @@
-import { inject, Injectable, InjectionToken } from '@angular/core';
+import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { createClient, UnobaseClient } from '@unobase/client';
 import { createAuthClient } from 'better-auth/client';
-import { twoFactorClient } from 'better-auth/client/plugins';
+import { adminClient, twoFactorClient } from 'better-auth/client/plugins';
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md): the admin backend's, or a project
@@ -37,5 +37,19 @@ export class Api {
     redirectUri: `${location.origin}/admin/`,
   });
   /** The backend's own accounts (not external mode): Better Auth's client logs in, on the same session. */
-  readonly auth = createAuthClient({ ...this.client.authOptions, plugins: [twoFactorClient()] });
+  readonly auth = createAuthClient({ ...this.client.authOptions, plugins: [twoFactorClient(), adminClient()] });
+  /**
+   * Logged in with one of these accounts: Better Auth's admin endpoints answer. Not in external mode, nor in dev mode
+   * without a login.
+   */
+  readonly manages = signal(false);
+}
+
+/** What Better Auth's client answers, or its error thrown. */
+export async function answer<T>(
+  call: Promise<{ data: T; error: { message?: string; statusText: string } | null }>,
+): Promise<NonNullable<T>> {
+  const { data, error } = await call;
+  if (error) throw new Error(error.message ?? error.statusText);
+  return data!;
 }

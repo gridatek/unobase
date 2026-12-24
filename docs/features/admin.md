@@ -71,10 +71,35 @@ Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev m
 | Page | Shows | Actions |
 |---|---|---|
 | **Overview** | Users (and the new ones of the last 7 days), failed jobs, emails not sent, files, schedules, the framework's version and its last migration, the project's last migration | |
-| **Users** | The newest 100, or a search by address or name: their roles (per app on a login server), verified address, two-factor, created, last seen | Give or take away a role (`ub.grant_role` / `revoke_role`). Not for the users of external mode: their roles come from the login server |
+| **Users** | The newest 100, or a search by address or name: their roles (per app on a login server), verified address, two-factor, banned or not, created, last seen; a user's sessions | Give or take away a role; create, ban or delete a user, end their sessions, set their password, act as them ([below](#the-users)). Not for the users of external mode: the login server has them |
 | **Jobs** | The newest 100, by status or kind, with their last error; the schedules | Retry a failed job (now, its attempts back to zero) |
 | **Emails** | The `send_email` jobs ([email.md](email.md)): recipient, subject, status, error. Not the body | Retry a failed one |
 | **Files** | The newest 100: name, type, size, owner, uploaded | |
+
+## The users
+
+What an admin does with them is Better Auth's [admin plugin](https://better-auth.com/docs/plugins/admin), on in every backend that has accounts. The page calls it with Better Auth's own client, and so can yours:
+
+```ts
+import { adminClient } from 'better-auth/client/plugins';
+
+const authClient = createAuthClient({ ...client.authOptions, plugins: [adminClient()] });
+await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24 * 60 * 60 });
+```
+
+| Action | What happens |
+|---|---|
+| **Ban**, for a time or until lifted | Logged out everywhere at once: open pages, live connections, the apps of a [login server](../auth/login-server.md) (those without back-channel logout: within 5 minutes). Every login is refused, on every backend of the project (`BANNED_USER`) |
+| **End a session**, or all | The same, without the ban |
+| **Create a user** | With a password, or without: they choose one with "forgot password" |
+| **Set a password** | The user gets the `password-changed` email; reset links asked before stop working. Their sessions stay: end them too if someone else has the account |
+| **Delete** | As when the user does it ([account.md](../auth/account.md#deleting-the-account)): refused with `ACCOUNT_IN_USE` while a table of yours keeps them; their files go; an email says it is done |
+| **Act as a user** | The admin's browser becomes that user, for SQL too, an hour at most; then back to the admin. Never as another admin. In `getSession()`, `session.impersonatedBy` is the admin's id: your app can show it |
+| **Roles** | `setRole`, by Better Auth's client; the same roles as `ub.grant_role` ([authentication.md](../auth/authentication.md#roles)) |
+
+- **For a user with the `admin` role, logged in,** in dev mode too. With [two-factor required](../auth/two-factor.md#requiring-it) for admins, once they passed it.
+- **At `/api/auth/admin/*`, only where the admin feature is:** when the admin has its own backend, the app's answers 404 there.
+- **Acting as a user** needs the admin at the app's own backend (option 1): the browser's session there is the app's. With an admin backend at another address, only that address sees the user.
 
 ## The admin API
 
@@ -88,6 +113,7 @@ all: it holds no data.
   `SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';`
 - **In dev mode on your machine, without logging in:** in the `local` environment (`UB_ENV`), requests from a loopback address (`127.0.0.1`, `::1`) that didn't come through a proxy (no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header: a proxy on the same machine, such as Caddy or nginx, connects from loopback whoever the browser is). Dev mode in another environment, to debug a deployment, still asks for a login.
   Dev mode's port may be reachable from the network: from there, the role is needed.
+- **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)). `users/{id}/roles` also gives a role in one app of a login server, and works in dev mode without a login.
 - **Reads the framework's tables directly** (the application account owns them): no SQL of its own.
 - **In the OpenAPI document** (`framework/packages/openapi/spec/openapi.yaml`, tag `admin`): the admin's integration test checks each answer against it.
 

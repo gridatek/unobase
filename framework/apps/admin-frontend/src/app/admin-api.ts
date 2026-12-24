@@ -38,6 +38,9 @@ export interface User {
   createdAt: string;
   external: boolean;
   lastSeenAt: string | null;
+  banned: boolean;
+  banReason: string | null;
+  banExpires: string | null;
   roles: Role[];
 }
 
@@ -127,7 +130,7 @@ export class AdminApi {
 }
 
 /** A date for a person, or a dash. */
-export function when(value: string | null): string {
+export function when(value: string | Date | null): string {
   return value ? new Date(value).toLocaleString() : '—';
 }
 

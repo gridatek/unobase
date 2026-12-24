@@ -33,6 +33,13 @@ export const CLIENT_ADDRESS_HEADER = 'x-unobase-client-address';
 const EMAIL_LOGIN_SECONDS = 15 * 60;
 const EMAIL_LOGIN_ATTEMPTS = 5;
 
+export interface BetterAuthParts {
+  /** The project's plugins (docs/auth/plugins.md). */
+  plugins?: readonly BetterAuthPlugin[];
+  /** Serve what an admin does with the users, `/admin/*`: where the admin feature is (docs/features/admin.md). */
+  admin?: boolean;
+}
+
 /**
  * Better Auth (docs/auth/better-auth.md), configured on Unobase's tables: `ub.users`, `sessions`, `accounts`,
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
@@ -44,16 +51,25 @@ export function createBetterAuth(
   config: UnobaseConfig,
   db: Db,
   events: AuthEvents,
-  plugins: readonly BetterAuthPlugin[] = [],
+  parts: BetterAuthParts = {},
 ) {
   const auth = config.auth;
   const providers = auth.providers;
   const context = async (): Promise<AuthContext> => (await instance.$context) as unknown as AuthContext;
   const rules = authRules(db, config, events, context);
   const { login, signup } = auth.rateLimit;
+  // The roles and bans, on every backend: a banned user logs in nowhere. No role by default.
+  const adminPlugin = admin({
+    defaultRole: '',
+    schema: {
+      user: { fields: { banReason: 'ban_reason', banExpires: 'ban_expires' } },
+      session: { fields: { impersonatedBy: 'impersonated_by' } },
+    },
+  });
+  const adminPaths = Object.values(adminPlugin.endpoints).map((endpoint) => endpoint.path);
   const instance = betterAuth({
     baseURL: config.backendUrl,
-    disabledPaths: NOT_SERVED,
+    disabledPaths: parts.admin ? NOT_SERVED : [...NOT_SERVED, ...adminPaths],
     secret: auth.secret,
     trustedOrigins: [
       config.appUrl,
@@ -155,15 +171,7 @@ export function createBetterAuth(
     hooks: rules.hooks,
     plugins: [
       bearer(),
-      // The roles, bans, and what an admin does with the users (docs/features/admin.md): its endpoints are served where the
-      // admin feature is (rules.ts). No role by default.
-      admin({
-        defaultRole: '',
-        schema: {
-          user: { fields: { banReason: 'ban_reason', banExpires: 'ban_expires' } },
-          session: { fields: { impersonatedBy: 'impersonated_by' } },
-        },
-      }),
+      adminPlugin,
       // The roles as a list (docs/auth/authentication.md, "Roles"), in `/api/auth/get-session` and for each request.
       customSession(async ({ user, session }) => ({ user: { ...user, roles: rolesIn((user as { role?: string | null }).role) }, session })),
       // Token mode (docs/auth/social-login.md): the callback's session becomes a one-time code, exchanged by the client.
@@ -261,7 +269,7 @@ export function createBetterAuth(
           ]
         : []),
       // The project's, last: they build on the others. Typed as none, for the types of the endpoints we call.
-      ...(plugins as []),
+      ...((parts.plugins ?? []) as []),
     ],
   });
   return instance;

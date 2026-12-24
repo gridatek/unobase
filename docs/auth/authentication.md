@@ -17,12 +17,12 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 
 | Table | Purpose |
 |---|---|
-| `ub.users` | Email, name, picture, `email_verified` (the address was confirmed), dates |
+| `ub.users` | Email, name, picture, `email_verified` (the address was confirmed), `role` (the [roles](#roles), e.g. `admin`), a [ban](../features/admin.md#the-users), dates |
 | `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
 | `ub.sessions` | Logged-in sessions — allows logout |
 | `ub.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
 | `ub.rate_limits` | Better Auth's rate limits, shared by every backend instance |
-| `ub.user_roles` | The users' app roles (`user_id`, `role`), e.g. `admin`: see [Roles](#roles) (`V4__create_roles.sql`) |
+| `ub.user_roles` | On a login server, the users' roles in each app ([login-server.md](login-server.md#roles-per-app)) |
 
 The first five are Better Auth's tables with our names ([better-auth.md](better-auth.md#database)); a test checks them against Better Auth's own schema.
 
@@ -237,9 +237,9 @@ $$;
 
 ## Roles
 
-App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user_roles`. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
+App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.users.role`, Better Auth's own field (`admin,moderator`). They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
 
-- **Given from SQL only**, never through an endpoint: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Requests can't write `ub.user_roles`.
+- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, on the [admin page](../features/admin.md#the-users) or with Better Auth's `authClient.admin.setRole`. Never by the user: requests can't write `ub.users`, and signing up with a role is refused.
 
   ```sql
   SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
@@ -266,7 +266,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   ```
 
 - **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, the same check: 401 when not logged in, 403 `forbidden` without the role. `c.var.unobase.hasRole('admin')` only answers, for a condition.
-- **Shown to the frontend:** `roles` in the session's user (`getSession()`), to show or hide parts of the page. That is only for display: the backend and SQL check again.
+- **Shown to the frontend:** `roles`, a list, in the session's user (`getSession()`), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
 - **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.

@@ -175,6 +175,18 @@ describe('login providers', () => {
     assert.equal(back.searchParams.get('error'), 'access_denied');
   });
 
+  test('a banned user: back to the login page, not logged in', async () => {
+    const user = person();
+    const first = newBrowser();
+    await loginWith(first, user);
+    await db.owner`UPDATE ub.users SET banned = true WHERE id = ${(await first.user())!.id}`;
+    const browser = newBrowser();
+    const back = await loginWith(browser, user);
+    assert.equal(back.origin + back.pathname, `${APP}/login`);
+    assert.equal(back.searchParams.get('error'), 'BANNED_USER');
+    assert.equal(await browser.user(), null);
+  });
+
   test('linking to an existing user: only when both emails are verified', async () => {
     // A password account that never confirmed its address: not linked (someone may have signed up with another
     // person's email).

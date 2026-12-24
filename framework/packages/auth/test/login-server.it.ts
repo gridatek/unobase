@@ -318,6 +318,20 @@ describe('the login server', () => {
     assert.equal(row!.n, 1);
   });
 
+  test('a banned user: out of every app at once, and no app logs them in again', async () => {
+    const user = await signup();
+    const tokens = await loginThroughApp(user.token);
+    assert.equal(await shopAccepts(tokens.access_token), 200);
+    const staff = await signup();
+    await db.owner`SELECT ub.grant_role(${staff.id}, 'admin')`;
+    assert.equal((await frontend('POST', '/api/auth/admin/ban-user', staff.token, { userId: user.id })).status, 200);
+    assert.equal(await shopAccepts(tokens.access_token), 401);
+    const refreshed = await token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: CLIENT });
+    assert.equal(refreshed.status, 400);
+    const page = await browse(authorizeUrl(randomBytes(32).toString('base64url')), user.token);
+    assert.equal(new URL(page.headers.get('location')!, base).pathname, '/login');
+  });
+
   test('back-channel logout: anything but a logout token for this app is refused', async () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);

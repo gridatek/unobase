@@ -63,12 +63,12 @@ $$;
 
 - **The plugin's endpoints** are under `/api/auth`, next to Better Auth's others, open to the backend's login check: Better Auth checks the session itself.
 - **A plugin that guards the login** ([captcha](https://better-auth.com/docs/plugins/captcha)) works as its documentation says; a frontend on another origin may send its header, `x-captcha-response`.
-- **A plugin's roles are its own.** The `admin` and `organization` plugins keep theirs in their tables: `ub.has_role()` doesn't read them, and `ub.grant_role()` doesn't write them.
+- **A plugin's roles are its own.** The `organization` plugin keeps its members' in its tables: `ub.has_role()` doesn't read them, and `ub.grant_role()` doesn't write them.
 - **With [two-factor](two-factor.md) on**, a login by a plugin's password (`signIn.username`, a phone number) waits for the code as an email's does. A magic link doesn't.
 
 ## Not these
 
-Unobase runs `twoFactor`, `passkey`, `emailOTP`, `oauthProvider`, `jwt`, `bearer`, `customSession` and `oneTimeToken` itself, by its settings: [two-factor](two-factor.md), [passkeys and codes by email](passwordless.md), [the login server](login-server.md). `auth()` refuses them.
+Unobase runs `admin`, `twoFactor`, `passkey`, `emailOTP`, `oauthProvider`, `jwt`, `bearer`, `customSession` and `oneTimeToken` itself: [the users' admin](../features/admin.md#the-users), and by its settings [two-factor](two-factor.md), [passkeys and codes by email](passwordless.md), [the login server](login-server.md). `auth()` refuses them.
 
 In [external mode](external-auth.md), the login server has the accounts: the plugins are off, and the log says so.
 

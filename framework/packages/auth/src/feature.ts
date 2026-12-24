@@ -23,6 +23,7 @@ const twoFactorPending = (path: string) =>
   path === '/api/auth/get-session' ||
   path === '/api/auth/sign-out' ||
   path === '/api/auth/config' ||
+  path === '/api/auth/admin/stop-impersonating' ||
   path.startsWith('/api/auth/two-factor/');
 
 /** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */
@@ -62,7 +63,7 @@ export function auth(options: AuthOptions = {}): Feature {
     setup(backend) {
       const { config, db, sessionEvents } = backend;
       const external = config.auth.external ? new ExternalAuth(db, config.auth.external) : null;
-      const service = external ? null : new AuthService(db, config, plugins);
+      const service = external ? null : new AuthService(db, config, { plugins, admin: backend.features.has('admin') });
       if (external && plugins.length > 0) {
         backend.log("auth({ plugins }): off in external mode, the login server has the accounts");
       }

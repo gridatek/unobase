@@ -1206,6 +1206,9 @@ components:
         createdAt: { type: string, format: date-time }
         external: { type: boolean, description: "A user of external mode: their roles come from the login server" }
         lastSeenAt: { type: [string, 'null'], format: date-time }
+        banned: { type: boolean, description: 'They are out, and every login is refused (Better Auth: /api/auth/admin/ban-user)' }
+        banReason: { type: [string, 'null'] }
+        banExpires: { type: [string, 'null'], format: date-time, description: 'Null: until an admin lifts it' }
         roles:
           type: array
           items:
@@ -1214,7 +1217,7 @@ components:
               role: { type: string }
               app: { type: [string, 'null'] }
             required: [role, app]
-      required: [id, email, name, emailVerified, twoFactorEnabled, createdAt, external, lastSeenAt, roles]
+      required: [id, email, name, emailVerified, twoFactorEnabled, createdAt, external, lastSeenAt, banned, banReason, banExpires, roles]
       additionalProperties: false
 
     AdminJob:

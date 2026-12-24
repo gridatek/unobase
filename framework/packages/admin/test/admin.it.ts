@@ -228,6 +228,23 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
 });
 
+test('users: who is banned, why and until when; over, it no longer shows', async () => {
+  const user = await signup();
+  const found = async () => {
+    const [{ banned, banReason, banExpires }] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
+    return { banned, banReason, banExpires };
+  };
+  assert.deepEqual(await found(), { banned: false, banReason: null, banExpires: null });
+  const ban = (until: string | null) =>
+    db.owner`UPDATE ub.users SET banned = true, ban_reason = 'Spam', ban_expires = ${until} WHERE id = ${user.id}`;
+  await ban(null);
+  assert.deepEqual(await found(), { banned: true, banReason: 'Spam', banExpires: null });
+  await ban('2100-01-01T00:00:00Z');
+  assert.equal(new Date((await found()).banExpires).getTime(), Date.UTC(2100, 0, 1));
+  await ban('2020-01-01T00:00:00Z');
+  assert.deepEqual(await found(), { banned: false, banReason: null, banExpires: null });
+});
+
 test('jobs and emails: listed apart, an email without its body; a failed job runs again', async () => {
   const [{ id: failed }] = await db.owner`
     INSERT INTO ub.jobs (kind, run_as, status, attempts, last_error, finished_at)
