@@ -90,6 +90,9 @@
         },
         "accounts": {
           "buildTarget": "admin-frontend:build:development"
+        },
+        "react": {
+          "buildTarget": "admin-frontend:build:development"
         }
       }
     }

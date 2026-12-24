@@ -1,4 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
+import { oauthProviderClient } from '@better-auth/oauth-provider/client';
+import { createAuthClient } from 'better-auth/client';
 
 import { answer, Api, RegisteredApp, User, UserAppRole } from './api';
 
@@ -28,7 +30,11 @@ const SCOPES: Record<string, string> = {
 })
 export class App implements OnInit {
   private readonly client = inject(Api).client;
-  private readonly auth = inject(Api).auth;
+  /**
+   * Better Auth's client, for the accounts. oauthProviderClient: on a page opened by an app, the app's request goes with
+   * the login (or the consent), and the browser then goes back to the app.
+   */
+  private readonly auth = createAuthClient({ ...this.client.authOptions, plugins: [oauthProviderClient()] });
   private readonly query = new URLSearchParams(location.search);
 
   protected readonly user = signal<User | null>(null);

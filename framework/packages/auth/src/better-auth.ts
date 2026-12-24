@@ -485,7 +485,7 @@ export function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): (
   return (url) => url.hostname === 'localhost' || url.hostname === '127.0.0.1';
 }
 
-/** The providers that are on, for the login buttons (`GET /auth/providers`): id and label. */
+/** The providers that are on, for the login buttons (`GET /auth/config`): id and label. */
 export function providerList(providers: LoginProviders): { id: string; name: string }[] {
   const names: [string, string][] = oauthProviders().map(([id, { name }]) => [id, name]);
   // Apple's guidelines want its button with the first ones.

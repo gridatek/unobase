@@ -9,7 +9,7 @@ import { environmentSettings, placeholders, type ProjectFile, readProjectFile } 
 const PROJECTS = resolve(import.meta.dirname, '../../../../projects');
 
 /** The example projects, and their variables' prefix. */
-const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts'].map((name) => ({
+const EXAMPLES = ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react'].map((name) => ({
   name,
   prefix: name.toUpperCase(),
   file: readProjectFile(resolve(PROJECTS, name, 'unobase', 'unobase.yaml')),
@@ -117,7 +117,7 @@ test("the examples' local CORS: their frontend allowed by itself (frontend.url),
 });
 
 test("the examples with accounts of their own: no limits per address on this machine, on elsewhere", () => {
-  for (const name of ['accounts', 'demo']) {
+  for (const name of ['accounts', 'demo', 'react']) {
     const local = readFileSync(join(PROJECTS, name, 'unobase', 'unobase-local.yaml'), 'utf8');
     assert.match(local, /^  rate-limit:[^\n]*\n    enabled: false\b/m, name);
     assert.match(readFileSync(join(PROJECTS, name, 'unobase', 'unobase.yaml'), 'utf8'), /^  rate-limit:[^\n]*\n    enabled: true\n    login: \d+[^\n]*\n    signup: \d+[^\n]*\n    authorize: \d+[^\n]*\n    token: \d+[^\n]*\n    userinfo: \d+/m, name);

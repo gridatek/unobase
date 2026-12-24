@@ -1,7 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { oauthProviderClient } from '@better-auth/oauth-provider/client';
 import { createClient, UnobaseClient } from '@unobase/client';
-import { createAuthClient } from 'better-auth/client';
 
 import { type AccountsFunctions, values } from './types';
 
@@ -26,8 +24,8 @@ export async function answer<A extends { data: unknown; error: { message?: strin
 }
 
 /**
- * The clients for the login server's own pages: Better Auth's for the accounts, Unobase's for the rest. Cookie mode: the login server's session is the cookie, which
- * its authorize endpoint reads when an app sends the user here (docs/auth/login-server.md).
+ * The client for the login server's own pages. Cookie mode: the login server's session is the cookie, which its
+ * authorize endpoint reads when an app sends the user here (docs/auth/login-server.md).
  */
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -37,9 +35,4 @@ export class Api {
     // Dates as Temporal values, as the types say (docs/database/types.md).
     values,
   });
-  /**
-   * oauthProviderClient: on a page opened by an app, the app's request goes with the login (or the consent), and the
-   * browser then goes back to the app.
-   */
-  readonly auth = createAuthClient({ ...this.client.authOptions, plugins: [oauthProviderClient()] });
 }
