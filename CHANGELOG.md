@@ -43,7 +43,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 ### Added
 
 - **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), on the admin page and with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
-- **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/api/auth`, for Better Auth's own client.
+- **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/api/auth`, for Better Auth's own client. An [API key](docs/auth/plugins.md#api-keys) of its plugin is its user in your SQL functions and routes too.
 - **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.
 - **A React example** (`projects/react`), with Better Auth UI's login, settings, organization and admin pages.
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
@@ -51,6 +51,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 
 ### Fixed
 
+- **A sign-up that failed halfway** left a user without a way to log in. Better Auth now writes in transactions.
 - **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.
 - **Two-factor couldn't be set up after a provider login** in a browser, nor its second step counted.
 - **Many email logins at once, or many wrong two-factor codes, froze the backend** until a restart: each waited for a database connection another one held.

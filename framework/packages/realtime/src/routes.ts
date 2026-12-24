@@ -33,7 +33,9 @@ export function realtimeRoutes(
     if (!hub.enabled) {
       throw ApiError.notFound('Realtime is not set up: the database has no ub.events table');
     }
-    const token = readToken(c, config.auth.cookieName) ?? '';
+    // Checked again while the stream is open: a session, not an API key.
+    const token = readToken(c, config.auth.cookieName);
+    if (!token) throw ApiError.unauthorized();
     // Client names (as sent back in each event) → stored names.
     const names = parseChannels(c.req.query('channels'));
     const stored = new Map<string, string>(names.map((name) => [storedChannel(name, user.id), name]));
