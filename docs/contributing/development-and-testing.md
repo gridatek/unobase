@@ -40,6 +40,8 @@ For daily development: apps reload instantly on code changes and can be debugged
 
 **No Docker for the apps:** no Dockerfiles, no full Docker mode. CI runs the same way: the services in Docker, the backend with Node (`tools/start-backend.sh`: `unobase backend-config`, then the backend) and the built frontend (`tools/serve-frontend.ts`, which serves `config.json` and, for the demo, forwards the API paths like the dev server). A deployment builds its own image ([deployment.md](../deploy/README.md)).
 
+**TypeScript's project references** (`references` in a `tsconfig.json`) are written by hand: Nx's sync of them is off (`sync` in `nx.json`). It expects every package to be built with `tsc --build`, and the references it adds break the website's build and the npm packages'.
+
 ## Docker
 
 **Unobase defines the local services** in one `compose.yaml` in `@unobase/cli` (`framework/packages/cli/compose/`), updated with it and never copied into a project. PostgreSQL, RustFS and Mailpit, and two migrate services (used with [`migrate.runner: docker`](../database/migrations.md#two-runners-migraterunner)): never the project's apps. The `unobase` command runs it for each project, with:
