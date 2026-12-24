@@ -1,20 +1,22 @@
 # @unobase/client
 
-TypeScript client for a [Unobase](https://github.com/gridatek/unobase) backend: auth, SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
+TypeScript client for a [Unobase](https://github.com/gridatek/unobase) backend: SQL functions (RPC), private file storage and custom endpoints. No dependencies; runs in the browser and in Node (anything with `fetch`).
 
 > Before 1.0: the API may change between versions.
 
 ```bash
-npm install @unobase/client
+npm install @unobase/client better-auth
 ```
 
 ```ts
 import { createClient, UnobaseError } from '@unobase/client';
+import { createAuthClient } from 'better-auth/client'; // or better-auth/react, /vue, /svelte, /solid
 
 const client = createClient(); // same origin, or createClient({ backendUrl: 'https://api.example.com' })
 
-await client.auth.signup('me@example.com', 'a-long-password');
-const user = await client.auth.me(); // null when not logged in
+// Accounts and logins: Better Auth's own client, on the same session
+const authClient = createAuthClient(client.authOptions);
+await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Me' });
 
 const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
 const file = await client.storage.upload(blob, 'notes.txt');

@@ -24,7 +24,7 @@ The demo (`projects/demo`) shows each feature on its own. Real companies have se
 - **Several projects side by side:** each project from `unobase init` has its own ports (`102xx`, `103xx`, `104xx`), so the stacks run at once.
 - **Single sign-on:** logged in to the shop, a user logging in to the helpdesk goes to accounts and straight back, without a form.
 - **Live channels, and logging out across apps:** a ticket's live channel shows who is there and who is typing, with no SQL besides `ub.realtime_authorize` and `ub.realtime_presence_state` ("an agent is here" from the role, not from the page). Logging out on accounts closed the customer's helpdesk WebSocket within the second (back-channel logout): the agent saw the customer leave, the customer's page got the `4401` and showed it was logged out, and the shop refused the token too. No code in either backend.
-- **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.auth.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
+- **An app of another company:** registered with `trusted => false`, the partner got the consent page with no code of its own; a refusal came back as `access_denied` (`client.external.loginError()`), an approval was remembered, and the account page listed it (and not the company's own apps) and took it back. The company's admin, an admin in the shop, has no roles at the partner.
 
 ## Limits found
 
@@ -32,7 +32,7 @@ Each with what the example does about it, and what would fix it.
 
 ### A stale session cookie is anonymous, not a 401
 
-A refused Bearer token is a **401** on every path but `/auth/*`, and the client ends its session and calls `client.auth.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)): the shop uses that. A stale session **cookie** stays anonymous (browsers send it to public files and the login page).
+A refused Bearer token is a **401** on every path but `/auth/*`, and the client ends its session and calls `client.onLoggedOut` ([authentication.md](../auth/authentication.md#a-refused-token)): the shop uses that. A stale session **cookie** stays anonymous (browsers send it to public files and the login page).
 
 - **What it costs now, little:** a SQL function answers it 401 too, as every caller without a login. Only a `@public` function sees a visitor; a page that shows one asks `auth.me()`.
 

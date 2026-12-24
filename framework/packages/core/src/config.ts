@@ -39,7 +39,7 @@ export interface TwoFactor {
   issuer: string;
   /**
    * `auth.two-factor.required-roles`: users with one of these roles must pass a second step; their sessions without
-   * one only reach /auth: setting up or passing two-factor, their account, logout.
+   * one only reach /auth/get-session, /auth/config, logout, and setting up or passing two-factor.
    */
   requiredRoles: string[];
 }
@@ -86,13 +86,13 @@ export interface UnobaseConfig {
   /** `backend.max-body-size-kb`: the largest body of the framework's routes and of the described ones, from 1 to 102400 KB. */
   maxBodySizeKb: number;
   /**
-   * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`, for the links in emails (`/verify-email`,
-   * `/reset-password`, docs/auth/authentication.md). Required.
+   * `frontend.url`: the frontend's URL, e.g. `https://app.example.com`: the pages logins and the links in emails go to
+   * (`/login`, `/reset-password`, docs/auth/authentication.md). Required.
    */
   appUrl: string;
   /**
    * `backend.url`: the API's public URL, where login providers send users back (`/auth/callback/<provider>`,
-   * docs/auth/social-login.md). Default: `frontend.url`, the frontend forwarding `/auth` to the backend (same origin).
+   * docs/auth/social-login.md) and the links in emails open. Default: `frontend.url`, the frontend forwarding `/auth` to the backend (same origin).
    */
   backendUrl: string;
   /**

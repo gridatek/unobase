@@ -99,14 +99,16 @@ npx unobase frontend-config     # frontend/public/config.json: backendUrl from b
 cd ..
 ```
 
-`backend.url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<backend.port>`, and write the file again.
+`backend.url` is the frontend's own address at first: its dev server forwards the API paths (`/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<backend.port>`, and write the file again. Then `npm install @unobase/client better-auth`:
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';
+import { createAuthClient } from 'better-auth/client';
 
 const { backendUrl, storageUrl } = await loadConfig(); // config.json, next to index.html
 const client = createClient({ backendUrl, storageUrl });
-await client.auth.signup('me@example.com', 'a-long-password');
+const authClient = createAuthClient(client.authOptions); // accounts and logins: Better Auth's own client
+await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Me' });
 const greeting = await client.rpc('hello', { name: 'Ada' }); // "Hello Ada"
 ```
 

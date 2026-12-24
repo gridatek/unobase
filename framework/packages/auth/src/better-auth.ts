@@ -310,9 +310,9 @@ function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
 /**
  * The login server (docs/auth/login-server.md): Better Auth's oauth-provider, for the apps registered with
  * `ub.register_client`, and jwt, which signs their tokens (RS256, read by any OpenID Connect library; the private
- * key encrypted with auth.secret in `ub.jwks`). The login page is the frontend's `/login`: once logged in, the
- * client sends the browser back to `/auth/oauth2/authorize` (`client.auth.continueLogin()`, docs/get-started/client.md). Apps not
- * trusted (another company's) then go through the frontend's `/consent` page (`client.auth.consent()`). When a session
+ * key encrypted with auth.secret in `ub.jwks`). The login page is the frontend's `/login`: once logged in, Better Auth's
+ * client (its oauthProviderClient plugin) sends the browser back to the app. Apps not
+ * trusted (another company's) then go through the frontend's `/consent` page. When a session
  * ends, the apps registered with a back-channel logout URI are told at once.
  */
 function loginServerPlugins(config: UnobaseConfig, db: Db) {

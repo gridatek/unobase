@@ -19,7 +19,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 ## How it works
 
 1. The app's frontend sends the user to the login app's `/auth/oauth2/authorize` (authorization code with PKCE, its client and its API as `resource`).
-2. Not logged in there: the login app sends the browser to its own frontend's **`/login`** page, with the request in the address (signed). The user logs in there, by any way the login app offers; the page then calls `client.auth.continueLogin()`, which sends the browser back to `/auth/oauth2/authorize`, now logged in.
+2. Not logged in there: the login app sends the browser to its own frontend's **`/login`** page, with the request in the address (signed). The user logs in there, by any way the login app offers; Better Auth's client then sends the browser on, back to the app.
 3. Logged in: back to the app with a code, which its frontend exchanges for tokens at `/auth/oauth2/token`. Already logged in at the login app (another app logged in before): straight back, no page shown. That is single sign-on. An app of another company goes through the [consent page](#apps-of-other-companies-the-consent-page) first, once.
 4. The app's backend checks the access token as any external mode token ([external-auth.md](external-auth.md#how-a-request-is-authenticated)).
 
@@ -31,8 +31,7 @@ The other apps don't know the difference: they run in external mode as with Keyc
 | `GET /auth/oauth2/userinfo` · `POST /auth/oauth2/revoke` | OpenID Connect's |
 | `GET /auth/oauth2/end-session` | Logging out (below) |
 | `GET /auth/jwks` | The public keys the apps check tokens with |
-| `POST /auth/oauth2/consent` · `GET /auth/oauth2/public-client` | The consent page's answer, and the app's name for it (the login app's frontend, with its session) |
-| `GET /auth/consents` · `DELETE /auth/consents/{clientId}` | The apps of other companies the user allowed, and taking that back |
+| `/auth/oauth2/continue` · `/auth/oauth2/public-client` · `/auth/oauth2/consent` · `/auth/oauth2/get-consents` · `/auth/oauth2/delete-consent` | For the login app's own pages, by Better Auth's client: [the login page](#the-login-page), [the consent page](#apps-of-other-companies-the-consent-page) |
 
 The endpoints the apps call from their own origin (discovery, token, userinfo, revoke, keys) answer any origin, without cookies. Dynamic client registration is off.
 
@@ -99,14 +98,15 @@ An app registered with `trusted => false` (a partner's site with "Log in with Yo
 2. The page shows which app asks and what for, and the user allows or refuses:
 
    ```ts
-   const request = await client.auth.consentRequest();   // { clientId, name, scopes } on /consent, else null
-   await client.auth.consent(true);                        // allowed: on to the app, logged in
-   await client.auth.consent(false);                       // refused: back to the app with error=access_denied
+   const query = new URLSearchParams(location.search); // client_id, scope, … signed
+   const { data: app } = await authClient.oauth2.publicClient({ query: { client_id: query.get('client_id')! } }); // client_name
+   await authClient.oauth2.consent({ accept: true });   // allowed: on to the app, logged in
+   await authClient.oauth2.consent({ accept: false });  // refused: back to the app with error=access_denied
    ```
 
-3. Allowed: remembered (`ub.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', … }`.
+3. Allowed: remembered (`ub.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.external.loginError()` answers `{ code: 'access_denied', … }`.
 
-The user's list of these apps, and taking access back: `client.auth.consents()` (`GET /auth/consents`) and `client.auth.withdrawConsent(clientId)` (`DELETE /auth/consents/{clientId}`). Withdrawn, the app asks again at the next login, and its refresh tokens stop working. An app with a back-channel logout URI is told at once: a logout token naming the user, whose tokens it refuses from then on ([logging out](#logging-out)). Any other app keeps its access token until it expires: 5 minutes, or its API's `access_token_seconds`. The company's own apps (trusted) aren't on the list: the user never chose them.
+The user's list of these apps, and taking access back: `authClient.oauth2.getConsents()` and `authClient.oauth2.deleteConsent({ id })`. Withdrawn, the app asks again at the next login, and its refresh tokens stop working. An app with a back-channel logout URI is told at once: a logout token naming the user, whose tokens it refuses from then on ([logging out](#logging-out)). Any other app keeps its access token until it expires: 5 minutes, or its API's `access_token_seconds`. The company's own apps (trusted) aren't on the list: the user never chose them.
 
 The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline_access` (staying logged in). Its tokens carry the roles given in it, usually none.
 
@@ -144,12 +144,12 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit (`too_many_requests` on the backend's own routes). The backend counts its own routes; Better Auth the requests it answers (the login server's endpoints, and login providers), in the same table (`ub.rate_limits`, the backend's keys starting with `unobase:`, each side clearing only its own), so every instance shares the counts. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
+Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit, with the seconds to wait in `X-Retry-After`. The counts are in `ub.rate_limits`, shared by every instance. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|
-| Login attempts: `/auth/login`, `/auth/email-login/verify`, `/auth/passkeys/login`, `/auth/two-factor/verify`; the password asked again: `/auth/change-password`, `/auth/delete-account`, `/auth/two-factor/setup`, `disable` and `recovery-codes` | `auth.rate-limit.login` | 10 |
-| Accounts made and emails asked: `/auth/signup`, `/auth/email-login`, `/auth/forgot-password`, `/auth/resend-verification`, `/auth/change-email` | `auth.rate-limit.signup` | 5 |
+| Login attempts: `/auth/sign-in/*`, `/auth/two-factor/*`, a passkey; the password asked again: `/auth/change-password`, `/auth/delete-user` | `auth.rate-limit.login` | 10 |
+| Accounts made and emails asked: `/auth/sign-up/*`, `/auth/request-password-reset`, `/auth/send-verification-email`, `/auth/email-otp/send-verification-otp`, `/auth/change-email` | `auth.rate-limit.signup` | 5 |
 | `/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
 | `/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
 | `/auth/oauth2/userinfo`: the user, read by an app | `auth.rate-limit.userinfo` | 60 |
@@ -181,15 +181,20 @@ Behind two proxies, the header of the one nearest the browser: Cloudflare's `cf-
 
 ## The login page
 
-Any login page of the login app's frontend works, with two calls of the client ([client.md](../get-started/client.md)):
+Any login page of the login app's frontend works, with one plugin of Better Auth's client ([client.md](../get-started/client.md#logging-in-better-auths-client)):
 
 ```ts
-const request = client.auth.loginRequest();   // { clientId } when an app sent the user here, else null
-// … after any login (password, code, passkey, two-factor), or when the page loads logged in:
-if (client.auth.continueLogin()) return;       // the browser goes back to the app
+// plugins: [oauthProviderClient()], from '@better-auth/oauth-provider/client'
+const authClient = createAuthClient({ ...client.authOptions, plugins: [oauthProviderClient()] });
 ```
 
-`loginWith(provider)` comes back to the same page when an app sent the user, so a provider login continues too. `projects/accounts` (`frontend/src/app/app.ts`) does it, and shows "To continue to shop". On `/consent`, `loginRequest()` answers null: that page is the [consent page](#apps-of-other-companies-the-consent-page).
+On a page an app opened, the app's request is in the address (signed), and the plugin sends it with every call: after any login (password, code, passkey, two-factor) or a signup, the browser goes back to the app by itself. A user already logged in when the page opens:
+
+```ts
+await authClient.oauth2.continue({ selected: true }); // back to the app
+```
+
+`projects/accounts` (`frontend/src/app/app.ts`) does it, and shows "To continue to shop" (`client_id` in the address).
 
 ## Development and tests
 
@@ -200,4 +205,4 @@ if (client.auth.continueLogin()) return;       // the browser goes back to the a
 
 ## Later
 
-- Choosing scopes on the consent page (allowing `email` but not `profile`): the client sends them all.
+- Choosing scopes on the consent page (allowing `email` but not `profile`): Better Auth's `consent({ accept: true, scope })` takes them, no example page does it.

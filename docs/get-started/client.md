@@ -2,7 +2,7 @@
 
 > Status: built, published on npm as `@unobase/client`, with the other packages and their version.
 
-See also: [backend.md](backend.md) · [authentication.md](../auth/authentication.md) · [storage.md](../features/storage.md)
+See also: [backend.md](backend.md) · [Logging in](#logging-in-better-auths-client) · [authentication.md](../auth/authentication.md) · [storage.md](../features/storage.md)
 
 `framework/packages/client` (`@unobase/client`) is a small TypeScript client for the Unobase HTTP API. Frontends use it instead of writing `fetch` calls by hand. It's optional: the API is plain HTTP, so any language or tool can call it directly.
 
@@ -13,13 +13,14 @@ See also: [backend.md](backend.md) · [authentication.md](../auth/authentication
 
 ## Usage
 
+```bash
+npm install @unobase/client better-auth
+```
+
 ```ts
 import { createClient, UnobaseError } from '@unobase/client';
 
 const client = createClient(); // same origin; or createClient({ backendUrl: 'https://api.example.com' })
-
-await client.auth.signup('me@example.com', 'a-long-password');
-const user = await client.auth.me(); // null when not logged in
 
 const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
 await client.rpc('create_project', { project_name: 'Hello' });
@@ -33,27 +34,18 @@ const src = client.storage.publicUrl(avatar.path); // <storageUrl>/<path>, for a
 const stats = await client.get('/custom/project-stats'); // custom endpoint, typed by the project spec
 
 try {
-  await client.auth.login('me@example.com', 'wrong');
+  await client.rpc('create_project', { project_name: '' });
 } catch (e) {
-  if (e instanceof UnobaseError) console.log(e.status, e.code, e.message); // 401 ...
+  if (e instanceof UnobaseError) console.log(e.status, e.code, e.message); // 400 invalid_input …
 }
 ```
 
 | API | Endpoint |
 |---|---|
-| `auth.signup(email, password, { name })` / `auth.login(...)` → `{ user, token }` (signup: no `token` when the backend requires a confirmed address) | `POST /auth/signup` / `POST /auth/login` |
-| `auth.logout()` | `POST /auth/logout` |
-| `auth.me()` → user (`{ id, email, emailVerified, name, image, roles, twoFactor }`) or `null` | `GET /auth/me` |
-| `auth.updateUser({ name, image })` → user | `PATCH /auth/me` |
-| `auth.changePassword({ password, newPassword })` | `POST /auth/change-password` ([account.md](../auth/account.md)) |
-| `auth.changeEmail({ email, password })` | `POST /auth/change-email` |
-| `auth.sessions()`, `auth.endSession(id)`, `auth.endOtherSessions()` | `/auth/sessions` |
-| `auth.deleteAccount({ password, code })` | `POST /auth/delete-account` |
-| `auth.onLoggedOut(handler)` → remover: the session ended without `logout()` (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
-| `auth.verifyEmail(token)` → user | `POST /auth/verify-email` |
-| `auth.resendVerification()` | `POST /auth/resend-verification` |
-| `auth.forgotPassword(email)` | `POST /auth/forgot-password` |
-| `auth.resetPassword(token, password)` | `POST /auth/reset-password` |
+| `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/auth/*` |
+| `authConfig()` → the ways to log in that are on, for the login page | `GET /auth/config` |
+| `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
+| `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
 | `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
 | `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |
@@ -71,6 +63,30 @@ try {
 ```
 
 A function's own error code is `code`: after `RAISE EXCEPTION 'Out of stock' USING ERRCODE = 'SH001'`, `e.code === 'SH001'`.
+
+## Logging in: Better Auth's client
+
+Accounts and logins are [Better Auth's](../auth/better-auth.md), with its own client. `client.authOptions` puts both clients on one session:
+
+```ts
+import { createClient } from '@unobase/client';
+import { createAuthClient } from 'better-auth/client'; // or better-auth/react, /vue, /svelte, /solid
+import { twoFactorClient } from 'better-auth/client/plugins';
+
+export const client = createClient({ backendUrl });
+export const authClient = createAuthClient({ ...client.authOptions, plugins: [twoFactorClient()] });
+
+await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Ada' });
+await client.rpc('list_my_projects'); // as that user
+const { data: session } = await authClient.getSession(); // session.user, or null when not logged in
+await authClient.signOut();
+```
+
+- It answers `{ data, error }` instead of throwing: `error.code`, `error.message`.
+- **A plugin per way to log in** that your backend has on: `emailOTPClient` and `passkeyClient` ([passwordless.md](../auth/passwordless.md)), `twoFactorClient` ([two-factor.md](../auth/two-factor.md)), `oauthProviderClient` ([login-server.md](../auth/login-server.md#the-login-page)), and [your backend's own](../auth/plugins.md).
+- **The user's roles** are in `session.user.roles`; Better Auth doesn't know their type: `session.user as User`, with `User` from `@unobase/client`.
+- **The pages ready made:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) for React, on this client (`projects/react`). Its pages are at `/auth/*` of your frontend: give the backend an address of its own then (`backend.url`), or a proxy forwarding `/auth` would take them.
+- Without cookies (token mode), a login that takes two calls needs a client that keeps cookies between them: two-factor and passkeys work in cookie mode.
 
 ## Runtime configuration (`config.json`)
 
@@ -99,15 +115,11 @@ const client = createClient({ backendUrl, storageUrl });
 | Mode | Default when | How it works |
 |---|---|---|
 | **`cookie`** | Running in a browser | The backend sets an HttpOnly session cookie. JavaScript never handles the token. |
-| **`token`** | Running elsewhere (Node, tests) | The client keeps the token from signup/login in memory and sends `Authorization: Bearer <token>`. |
+| **`token`** | Running elsewhere (Node, tests) | The client keeps the token of the signup or login in memory and sends `Authorization: Bearer <token>`. |
 
 To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token`.
 
-A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.auth.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.auth.config()` (`GET /auth/config`) tells which mode the backend is in.
-
-On a [login server](../auth/login-server.md#the-login-page)'s own login page (cookie mode): `client.auth.loginRequest()` tells which app sent the user (`{ clientId }`, or null), and `client.auth.continueLogin()`, after any login, sends the browser back to it.
-
-On its consent page, `/consent` ([login-server.md](../auth/login-server.md#apps-of-other-companies-the-consent-page)), for an app of another company: `await client.auth.consentRequest()` (`{ clientId, name, scopes }`, or null) and `client.auth.consent(true | false)`, which sends the browser on to the app. Elsewhere on the login server, `client.auth.consents()` lists the apps the user allowed and `client.auth.withdrawConsent(clientId)` takes access back. In the app, after a refusal: `await client.auth.loginError()` answers `{ code: 'access_denied', message }` (null when the last login didn't fail).
+A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.external.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.authConfig()` (`GET /auth/config`) tells which mode the backend is in.
 
 ## Typed functions
 
@@ -135,7 +147,7 @@ const client = createClient<DemoFunctions>({ values });
 const [project] = await client.rpc('list_my_projects'); // project.created_at: Temporal.Instant
 ```
 
-An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt`, a passkey's `createdAt` and `lastUsedAt`, a consent's `allowedAt` and a login method's `createdAt` are `Temporal.Instant`. Your TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
+An untyped client (`createClient()`) has no map: its results are what JSON gives (ISO strings, numbers). The client's own results are read so in any client: a file's `createdAt` is a `Temporal.Instant`. Your TypeScript needs Temporal's types: `"lib": [..., "esnext.temporal"]`.
 
 **Sent:** a Temporal value in the arguments or a body goes as the text PostgreSQL reads, as core's pool sends it: years before 1 as BC (`0044-03-15 BC`), a negative duration signed by part (`PT-2H`; PostgreSQL refuses `-PT2H`), a `ZonedDateTime` with its offset.
 

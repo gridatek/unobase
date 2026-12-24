@@ -17,7 +17,7 @@ In the frontend's folder (Wrangler, Cloudflare's command, as a dev dependency: `
   "assets": {
     // The build's output: the folder with index.html (Angular: dist/<project>/browser).
     "directory": "./dist/browser",
-    // Any path that isn't a file gets index.html: the app's own routes, and links in emails (/verify-email, …).
+    // Any path that isn't a file gets index.html: the app's own routes, and links in emails (/reset-password, …).
     "not_found_handling": "single-page-application"
   },
   "routes": [{ "pattern": "app.example.com", "custom_domain": true }]

@@ -1129,28 +1129,6 @@
                   "type": ["string", "number", "boolean"]
                 },
                 "text": {
-                  "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "html": {
-                  "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "html-file": {
-                  "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                  "type": ["string", "number", "boolean"]
-                }
-              }
-            },
-            "email-changed": {
-              "type": ["object", "null"],
-              "additionalProperties": false,
-              "properties": {
-                "subject": {
-                  "description": "Single-line subject without template variables.",
-                  "type": ["string", "number", "boolean"]
-                },
-                "text": {
                   "description": "Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}.",
                   "type": ["string", "number", "boolean"]
                 },
@@ -2494,28 +2472,6 @@
                       }
                     },
                     "email-change": {
-                      "type": ["object", "null"],
-                      "additionalProperties": false,
-                      "properties": {
-                        "subject": {
-                          "description": "Single-line subject without template variables.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "text": {
-                          "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html": {
-                          "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                          "type": ["string", "number", "boolean"]
-                        },
-                        "html-file": {
-                          "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                          "type": ["string", "number", "boolean"]
-                        }
-                      }
-                    },
-                    "email-changed": {
                       "type": ["object", "null"],
                       "additionalProperties": false,
                       "properties": {
@@ -3883,28 +3839,6 @@
                     }
                   },
                   "email-change": {
-                    "type": ["object", "null"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "subject": {
-                        "description": "Single-line subject without template variables.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "text": {
-                        "description": "Plain text body. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html": {
-                        "description": "Inline HTML. Supports {{ to }}, {{ link }}.",
-                        "type": ["string", "number", "boolean"]
-                      },
-                      "html-file": {
-                        "description": "An .html file in the Unobase folder, relative to unobase.yaml.",
-                        "type": ["string", "number", "boolean"]
-                      }
-                    }
-                  },
-                  "email-changed": {
                     "type": ["object", "null"],
                     "additionalProperties": false,
                     "properties": {
