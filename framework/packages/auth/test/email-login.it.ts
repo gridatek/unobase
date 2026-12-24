@@ -79,7 +79,7 @@ async function requestCode(email: string, target = server): Promise<{ code: stri
 /** Lets the next code be sent at once (one email a minute per address). */
 const aMinuteLater = (email: string) =>
   db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'
-           WHERE identifier = ${'sign-in-otp-' + email}`;
+           WHERE identifier = ${'sent:email-login:' + email}`;
 
 const verify = (email: string, code: string, target = server) =>
   call(target, '/auth/email-login/verify', { email, code });

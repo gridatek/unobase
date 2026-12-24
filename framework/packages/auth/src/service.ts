@@ -10,6 +10,7 @@ import {
   sessionKey,
   type Sessions,
 } from '@unobase/core/internal';
+import type { BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
 import {
@@ -19,6 +20,7 @@ import {
   TWO_FACTOR_TICKET_SECONDS,
   createBetterAuth,
 } from './better-auth.ts';
+import { checkTables } from './plugins.ts';
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -132,7 +134,7 @@ export class AuthService implements Sessions {
   readonly #logoutListeners: ((key: string) => void)[] = [];
   #userDelete: (userId: string) => Promise<() => Promise<void>> = async () => async () => {};
 
-  constructor(db: Db, config: UnobaseConfig) {
+  constructor(db: Db, config: UnobaseConfig, plugins: readonly BetterAuthPlugin[] = []) {
     this.#db = db;
     this.#requireVerifiedEmail = config.auth.requireVerifiedEmail;
     this.#appUrl = config.appUrl;
@@ -160,7 +162,17 @@ export class AuthService implements Sessions {
         const link = `${this.#appUrl}/email-login?${query}`;
         await db.sql`SELECT ub.send_email_login_email(${email}, ${link}, ${code})`;
       },
-    });
+    }, plugins);
+  }
+
+  /** No start without the tables of the project's plugins (docs/auth/plugins.md). */
+  async checkTables(): Promise<void> {
+    await checkTables(this.#auth.options);
+  }
+
+  /** The name of the cookie Better Auth sets when a login waits for its second step: a plugin's (a username's). */
+  async twoFactorCookie(): Promise<string> {
+    return (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET).name;
   }
 
   /** Closes Better Auth's pool (the feature's stop). */
@@ -477,9 +489,8 @@ export class AuthService implements Sessions {
     if (!FLOW.test(ticket)) {
       throw invalidTicket();
     }
-    const cookie = (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET);
     const headers = new Headers(device);
-    headers.set('cookie', `${cookie.name}=${ticket}`);
+    headers.set('cookie', `${await this.twoFactorCookie()}=${ticket}`);
     return headers;
   }
 
@@ -1002,7 +1013,7 @@ export class AuthService implements Sessions {
     }
     if ((answer as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
       // Better Auth deleted the session and set its two-factor cookie: its value is the ticket.
-      const name = (await this.#auth.$context).createAuthCookie(TWO_FACTOR_TICKET).name;
+      const name = await this.twoFactorCookie();
       return { twoFactorRequired: true, ticket: cookieValue(headers, name)! };
     }
     const result = answer as { token: string; user: { id: string } };

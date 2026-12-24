@@ -2,12 +2,15 @@ import { ApiError, type UnobaseConfig } from '@unobase/core';
 import {
   type Context,
   deleteSessionCookie,
+  getCookie,
+  type Handler,
   plainToken,
   readToken,
   requireUser,
   type Router,
   setSessionCookie,
 } from '@unobase/core/internal';
+import { APIError } from 'better-auth/api';
 
 import { clientAddress } from './address.ts';
 import { CLIENT_ADDRESS_HEADER, providerList } from './better-auth.ts';
@@ -19,7 +22,23 @@ import type { AuthService, LoginResult } from './service.ts';
  * Signup and login set an HttpOnly, SameSite=Lax session cookie (web apps) and also return the token in the body,
  * for clients that send `Authorization: Bearer <token>` (mobile and others).
  */
-export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfig): void {
+export function authRoutes(router: Router, auth: AuthService, unobase: UnobaseConfig): void {
+  // A refusal of one of the project's plugins (a banned user, a leaked password) is an answer of ours, not a 500.
+  const refusing =
+    (handler: Handler): Handler =>
+    async (c, next) => {
+      try {
+        return await handler(c, next);
+      } catch (e) {
+        throw e instanceof APIError ? refusal(e.statusCode, e.body, e) : e;
+      }
+    };
+  const app = {
+    get: (path: string, handler: Handler) => router.get(path, refusing(handler)),
+    post: (path: string, handler: Handler) => router.post(path, refusing(handler)),
+    patch: (path: string, handler: Handler) => router.patch(path, refusing(handler)),
+    delete: (path: string, handler: Handler) => router.delete(path, refusing(handler)),
+  };
   const config = unobase.auth;
   /** The logged-in user's session token, as `ub.sessions` has it. */
   const token = (c: Context) => plainToken(readToken(c, config.cookieName)!);
@@ -131,6 +150,9 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
       await limit(c, 'login');
       const input = await body(c, 'ticket and code or recoveryCode');
       const user = c.get('user');
+      // A login by a plugin (a username's) has its ticket in Better Auth's cookie.
+      const waiting = !user && input.ticket === undefined && getCookie(c, await auth.twoFactorCookie());
+      if (waiting) input.ticket = encodeURIComponent(waiting);
       return withCookie(c, await auth.twoFactorVerify(input, user && { user, token: token(c) }, device(c)), 200);
     });
 
@@ -272,6 +294,17 @@ export function authRoutes(app: Router, auth: AuthService, unobase: UnobaseConfi
     await auth.resetPassword(token, password);
     return c.body(null, 204);
   });
+}
+
+/** Better Auth's refusal, or its plugin's, as our error; what isn't one (a 5xx) as it was. */
+export function refusal(status: number, body: unknown, error?: unknown): unknown {
+  const { code, message } = (body ?? {}) as { code?: unknown; message?: unknown };
+  if (status < 400 || status > 499) return error ?? new Error(`Better Auth answered ${status}`);
+  return new ApiError(
+    status,
+    typeof code === 'string' ? code.toLowerCase() : 'refused',
+    typeof message === 'string' ? message : 'Refused',
+  );
 }
 
 /** Where to go back on the frontend: a path (`/projects`), else `/`. Never another site (no open redirect). */

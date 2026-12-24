@@ -3,7 +3,7 @@ import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import type { UnobaseConfig } from '@unobase/core';
 import type { DriverSql } from '@unobase/core/internal';
 import { type LoginProviders, oauthProviders } from '@unobase/core/internal';
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import type { SocialProviders } from 'better-auth/social-providers';
 import { bearer, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
@@ -82,9 +82,15 @@ export const EMAIL_LOGIN_ATTEMPTS = 5;
  * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
  * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. The email and password
  * endpoints (`/auth/signup`, …) call it on the server (auth.api); of its own HTTP endpoints, only the login providers'
- * (SOCIAL_PATHS, docs/auth/social-login.md) and the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) are served.
+ * (SOCIAL_PATHS, docs/auth/social-login.md), the login server's (LOGIN_SERVER_PATHS, docs/auth/login-server.md) and those of
+ * the project's plugins (docs/auth/plugins.md) are served.
  */
-export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callbacks: AuthCallbacks) {
+export function createBetterAuth(
+  sql: DriverSql,
+  config: UnobaseConfig,
+  callbacks: AuthCallbacks,
+  plugins: readonly BetterAuthPlugin[] = [],
+) {
   const auth = config.auth;
   const providers = auth.providers;
   return betterAuth({
@@ -187,7 +193,9 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
         create: {
           // Signup sends its own; a provider that doesn't vouch for the email gets the user the same email.
           after: async (user, context) => {
-            if (!user.emailVerified && context?.path !== '/sign-up/email') {
+            // The anonymous plugin's guests have a made-up address.
+            const guest = 'isAnonymous' in user && user.isAnonymous === true;
+            if (!user.emailVerified && !guest && context?.path !== '/sign-up/email') {
               await callbacks.sendVerification(user);
             }
           },
@@ -291,6 +299,8 @@ export function createBetterAuth(sql: DriverSql, config: UnobaseConfig, callback
             }),
           ]
         : []),
+      // The project's, last: they build on the others. Typed as none, for the types of the endpoints we call.
+      ...(plugins as []),
     ],
   });
 }

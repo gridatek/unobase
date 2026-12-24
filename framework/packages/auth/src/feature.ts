@@ -1,11 +1,13 @@
 import { ApiError, type FeatureContext, type Feature } from '@unobase/core';
-import { openCors, readToken, requireUser } from '@unobase/core/internal';
+import { checkOptions, type Context, openCors, readToken, requireUser } from '@unobase/core/internal';
+import type { AuthContext, BetterAuthPlugin } from 'better-auth';
 
 import { clientAddress } from './address.ts';
 import { CLIENT_ADDRESS_HEADER, LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
 import { fromAllowedOrigin } from './origin.ts';
-import { authRoutes } from './routes.ts';
+import { pluginPaths, projectPlugins } from './plugins.ts';
+import { authRoutes, refusal } from './routes.ts';
 import { AuthService } from './service.ts';
 
 declare module '@unobase/core' {
@@ -82,21 +84,43 @@ export function isAuthOpenPath(path: string): boolean {
   );
 }
 
+/** Our endpoints a plugin may guard (captcha), by the Better Auth endpoint each stands for. */
+const GUARDED_BY_PLUGINS: Record<string, string> = {
+  '/auth/signup': '/auth/sign-up/email',
+  '/auth/login': '/auth/sign-in/email',
+  '/auth/forgot-password': '/auth/request-password-reset',
+  '/auth/reset-password': '/auth/reset-password',
+  '/auth/email-login': '/auth/email-otp/send-verification-otp',
+  '/auth/email-login/verify': '/auth/sign-in/email-otp',
+};
+
+export interface AuthOptions {
+  /** Better Auth's plugins, its own or anyone's (docs/auth/plugins.md): organizations, usernames, API keys… */
+  plugins?: readonly BetterAuthPlugin[];
+}
+
 /**
  * The auth feature (docs/auth/authentication.md): accounts and sessions (default mode), or a login server's tokens (external
  * mode), and this app as a login server. It gives `backend.sessions`, which every request reads.
  */
-export function auth(): Feature {
+export function auth(options: AuthOptions = {}): Feature {
+  checkOptions('auth', options, { plugins: true });
+  const plugins = projectPlugins(options.plugins ?? []);
+  const isPluginPath = pluginPaths(plugins);
   return {
     name: 'auth',
-    isOpen: isAuthOpenPath,
+    // A plugin's endpoints check the session themselves.
+    isOpen: (path) => isAuthOpenPath(path) || isPluginPath(path),
     // Logging in again must work with a token that was refused.
     allowsRefusedToken: (path) => path.startsWith('/auth/'),
 
     setup(backend) {
       const { config, db, sessionEvents } = backend;
       const external = config.auth.external ? new ExternalAuth(db, config.auth.external) : null;
-      const service = external ? null : new AuthService(db, config);
+      const service = external ? null : new AuthService(db, config, plugins);
+      if (external && plugins.length > 0) {
+        backend.log("auth({ plugins }): off in external mode, the login server has the accounts");
+      }
       backend.sessions = external ?? service!;
       backend.auth = service;
       backend.external = external;
@@ -150,7 +174,7 @@ export function auth(): Feature {
       });
     },
 
-    routes: authFeatureRoutes,
+    routes: (backend) => authFeatureRoutes(backend, plugins, isPluginPath),
 
     async start({ auth, external, config, log }) {
       // External mode (docs/auth/external-auth.md): no start without the login server's keys.
@@ -158,6 +182,7 @@ export function auth(): Feature {
         await external.start();
         log(`auth = external, issuer ${external.issuer}`);
       }
+      await auth?.checkTables();
       // The login server (docs/auth/login-server.md): its signing key before the first token.
       if (auth && config.auth.loginServer) {
         await auth.startLoginServer();
@@ -175,7 +200,11 @@ export function auth(): Feature {
   };
 }
 
-function authFeatureRoutes(backend: FeatureContext): void {
+function authFeatureRoutes(
+  backend: FeatureContext,
+  plugins: readonly BetterAuthPlugin[],
+  isPluginPath: (path: string) => boolean,
+): void {
   const { app, config, external } = backend;
   const auth = backend.auth ?? null;
   if (external) {
@@ -193,14 +222,15 @@ function authFeatureRoutes(backend: FeatureContext): void {
     return;
   }
   if (!auth) return;
-  // Better Auth's own endpoints for login providers (docs/auth/social-login.md) and the login server, and only these.
+  // Better Auth's own endpoints for login providers (docs/auth/social-login.md), the login server and the project's plugins,
+  // and only these.
   const passed = new Set<string>([
     ...SOCIAL_PATHS.open,
     ...SOCIAL_PATHS.user,
     ...(config.auth.loginServer ? LOGIN_SERVER_PATHS : []),
   ]);
   const isPassed = (path: string) =>
-    passed.has(path) || SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix));
+    passed.has(path) || isPluginPath(path) || SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix));
   // Another site's page can't log a visitor into its own account, or act for a logged-in user. Better Auth checks the
   // endpoints it answers itself.
   const allowed = new Set([config.appUrl, config.backendUrl, ...config.cors.origins].map((url) => new URL(url).origin));
@@ -210,6 +240,33 @@ function authFeatureRoutes(backend: FeatureContext): void {
     }
     await next();
   });
+  // The request's headers for Better Auth, with the browser's address, for its limits: found here, whatever the browser
+  // sent in that header.
+  const headersOf = (c: Context) => {
+    const headers = new Headers(c.req.raw.headers);
+    headers.delete(CLIENT_ADDRESS_HEADER);
+    const address = clientAddress(c, config.clientAddressHeader);
+    if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
+    return headers;
+  };
+  // A plugin that stops requests before Better Auth's endpoints (captcha) does so before ours, which don't go through them.
+  const guards = plugins.filter((plugin) => plugin.onRequest);
+  if (guards.length > 0) {
+    app.use('/auth/*', async (c, next) => {
+      const path = c.req.method === 'POST' ? GUARDED_BY_PLUGINS[c.req.path] : undefined;
+      if (path) {
+        const request = new Request(`${config.backendUrl}${path}`, { method: 'POST', headers: headersOf(c) });
+        const context = (await auth.betterAuth.$context) as unknown as AuthContext;
+        for (const plugin of guards) {
+          const answer = await plugin.onRequest!(request, context);
+          if (answer && 'response' in answer) {
+            throw refusal(answer.response.status, await answer.response.json().catch(() => null));
+          }
+        }
+      }
+      await next();
+    });
+  }
   app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
   authRoutes(app, auth, config);
   // The login server's discovery document (docs/auth/login-server.md): Better Auth's, which it doesn't serve itself.
@@ -223,23 +280,20 @@ function authFeatureRoutes(backend: FeatureContext): void {
     });
   }
   const loginServerPaths = new Set<string>(LOGIN_SERVER_PATHS);
-  app.on(['GET', 'POST'], '/auth/*', async (c, next) => {
+  app.on(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/auth/*', async (c, next) => {
     if (!isPassed(c.req.path)) {
       return next();
     }
     // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token. Not on
     // the login server's endpoints for apps: their Bearer token is the app's.
     const token = readToken(c, config.auth.cookieName);
-    const headers = new Headers(c.req.raw.headers);
+    const headers = headersOf(c);
     const usesSession = !loginServerPaths.has(c.req.path) || LOGIN_SERVER_SESSION.has(c.req.path);
     if (token && usesSession && !c.req.header('Authorization')) headers.set('Authorization', `Bearer ${token}`);
-    // The browser's address, for Better Auth's limits: found here, whatever the browser sent in that header.
-    headers.delete(CLIENT_ADDRESS_HEADER);
-    const address = clientAddress(c, config.clientAddressHeader);
-    if (address) headers.set(CLIENT_ADDRESS_HEADER, address);
     // Read here, within the limit: Better Auth has none.
     const { url, method, signal } = c.req.raw;
-    const body = method === 'POST' ? ((await c.req.bytes()) as Uint8Array<ArrayBuffer>) : null;
+    const body =
+      method === 'GET' || method === 'HEAD' ? null : ((await c.req.bytes()) as Uint8Array<ArrayBuffer>);
     const response = await auth.betterAuth.handler(new Request(url, { method, headers, body, signal }));
     // The login server's pages are visited by the browser: its answer `{ redirect, url }` becomes the redirect itself,
     // with the cookies it sets (logging out clears the session's). The consent page's call keeps it: the client goes.
