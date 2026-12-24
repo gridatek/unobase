@@ -111,7 +111,7 @@ all: it holds no data.
 - **For a user of the project with the `admin` role**, logged in like any user: in the admin
   frontend (email and password, then two-factor if on; in external mode, at the login server), or with a token. Not logged in: 401; without the role: 403.
   Give the role like any other ([authentication.md](../auth/authentication.md#roles)):
-  `SELECT ub.grant_role(id, 'admin') FROM ub.user WHERE email = 'me@example.com';`
+  `SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';`
 - **In dev mode on your machine, without logging in:** in the `local` environment (`UB_ENV`), requests from a loopback address (`127.0.0.1`, `::1`) that didn't come through a proxy (no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header: a proxy on the same machine, such as Caddy or nginx, connects from loopback whoever the browser is). Dev mode in another environment, to debug a deployment, still asks for a login.
   Dev mode's port may be reachable from the network: from there, the role is needed.
 - **What is Better Auth's isn't there:** banning, sessions, passwords ([above](#the-users)). `users/{id}/roles` works in external mode too, and in dev mode without a login.

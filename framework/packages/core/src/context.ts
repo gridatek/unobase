@@ -12,7 +12,7 @@ export interface CurrentUser {
   name: string;
   /** The picture's address, or null. External mode: null. */
   image: string | null;
-  /** The user's app roles (ub.user.role, e.g. `admin`), sorted. Given in SQL or by an admin (docs/auth/authentication.md). */
+  /** The user's app roles (ub.users.role, e.g. `admin`), sorted. Given in SQL or by an admin (docs/auth/authentication.md). */
   roles: string[];
   /** Two-factor authentication is on for the account: logins ask for a code (docs/auth/two-factor.md). */
   twoFactor: boolean;

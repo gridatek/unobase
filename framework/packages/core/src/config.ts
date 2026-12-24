@@ -62,7 +62,7 @@ export interface ExternalAuthSettings {
   clientId: string;
   /**
    * `auth.external.roles-claim`: where the token has the user's roles, a dotted path (`realm_access.roles` for Keycloak's
-   * realm roles, or `groups`). Empty: the app's own roles, in `ub.user.role`.
+   * realm roles, or `groups`). Empty: the app's own roles, in `ub.users.role`.
    */
   rolesClaim: string;
   /**

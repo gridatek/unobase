@@ -1,6 +1,6 @@
 /**
  * The auth tables are Better Auth's own (docs/auth/better-auth.md, "Database"): in `ub`, migrated by Flyway, what its own
- * generator makes in an empty database. Upgrading Better Auth: bump its pinned version, run this test, write a framework
+ * generator makes in an empty database, with our names. Upgrading Better Auth: bump its pinned version, run this test, write a framework
  * migration for what it reports. Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -71,22 +71,27 @@ test("the auth tables are what Better Auth's generator makes", async () => {
     await empty.unsafe(await (await getMigrations(options, { throwOnUnsafe: false })).compileMigrations());
     const [ours, generated] = [await tables(db.owner), await tables(empty)];
     assert.equal(generated.size, 15);
-    for (const [table, parts] of generated) assert.deepEqual(ours.get(table), parts, table);
+    for (const [table, parts] of generated) {
+      assert.deepEqual(ours.get(table), parts, table);
+      // No name that needs quotes in SQL: tables, columns, indexes.
+      assert.match(table, /^[a-z_]+s$/);
+      for (const part of parts) assert.doesNotMatch(part, /"/, `${table}: ${part}`);
+    }
   } finally {
     await empty.end();
   }
 });
 
 test('a missing column is reported', async () => {
-  await db.owner`ALTER TABLE ub.session DROP COLUMN "userAgent"`;
+  await db.owner`ALTER TABLE ub.sessions DROP COLUMN user_agent`;
   try {
     const auth = createBetterAuth(db.app, loadConfig(db.env()), dbFor(db.app), NO_EVENTS);
     const plan = await getMigrations(auth.options, { throwOnUnsafe: false });
     assert.deepEqual(
       plan.toBeAdded.map((t) => [t.table, Object.keys(t.fields)]),
-      [['session', ['userAgent']]],
+      [['sessions', ['user_agent']]],
     );
   } finally {
-    await db.owner`ALTER TABLE ub.session ADD COLUMN "userAgent" text`;
+    await db.owner`ALTER TABLE ub.sessions ADD COLUMN user_agent text`;
   }
 });

@@ -2,7 +2,7 @@
  * External mode (docs/auth/external-auth.md): a login server (Keycloak, any OpenID Connect provider) has the accounts, and
  * the backend accepts its access tokens. Each token is checked here, without asking the login server: its signature
  * (the server's public keys, from its discovery document), issuer, audience and expiry. Its user gets a local copy in
- * `ub.user`, so the project's SQL (foreign keys, jobs, emails) works as in default mode.
+ * `ub.users`, so the project's SQL (foreign keys, jobs, emails) works as in default mode.
  *
  * Back-channel logout: the login server tells `POST /api/auth/backchannel-logout` when one of its sessions ends. The session
  * (`sid`) is kept in `ub.ended_sessions`, every instance hears of it (NOTIFY), and its tokens are refused at once.
@@ -13,7 +13,7 @@ import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose';
 
 import { rolesIn } from './better-auth.ts';
 
-/** The provider of the users' copies in `ub.account`; `accountId` is the token's `sub`. */
+/** The provider of the users' copies in `ub.accounts`; `accountId` is the token's `sub`. */
 export const EXTERNAL_PROVIDER = 'external';
 /** Users whose copy is known to be up to date, per backend instance. */
 const CACHED_USERS = 10_000;
@@ -279,7 +279,7 @@ export class ExternalAuth implements Sessions {
 
   /** The user's roles in this app, read on each request: a change applies at once. */
   async #roles(id: string): Promise<string[]> {
-    const [row] = await this.#db.sql<{ role: string | null }[]>`SELECT role FROM ub.user WHERE id = ${id}`;
+    const [row] = await this.#db.sql<{ role: string | null }[]>`SELECT role FROM ub.users WHERE id = ${id}`;
     return rolesIn(row?.role);
   }
 
@@ -300,25 +300,25 @@ export class ExternalAuth implements Sessions {
       // One request at a time per user: the first calls of a user may come together.
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`${EXTERNAL_PROVIDER}:${token.sub}`}))`;
       const [row] = await sql<Copy[]>`
-        SELECT u.id, u.email, u.name, u."emailVerified"
-        FROM ub.account a JOIN ub.user u ON u.id = a."userId"
-        WHERE a."providerId" = ${EXTERNAL_PROVIDER} AND a."accountId" = ${token.sub}`;
+        SELECT u.id, u.email, u.name, u.email_verified AS "emailVerified"
+        FROM ub.accounts a JOIN ub.users u ON u.id = a.user_id
+        WHERE a.provider_id = ${EXTERNAL_PROVIDER} AND a.account_id = ${token.sub}`;
       try {
         if (!row) {
           const [created] = await sql<{ id: string }[]>`
-            INSERT INTO ub.user (email, name, "emailVerified", role)
+            INSERT INTO ub.users (email, name, email_verified, role)
             VALUES (${token.email}, ${token.name}, ${token.emailVerified}, 'user')
             RETURNING id`;
           await sql`
-            INSERT INTO ub.account ("userId", "providerId", "accountId", "updatedAt")
+            INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at)
             VALUES (${created!.id}, ${EXTERNAL_PROVIDER}, ${token.sub}, now())`;
           return created!.id;
         }
         if (row.email !== token.email || row.name !== token.name || row.emailVerified !== token.emailVerified) {
           await sql`
-            UPDATE ub.user
-            SET email = ${token.email}, name = ${token.name}, "emailVerified" = ${token.emailVerified},
-                "updatedAt" = now()
+            UPDATE ub.users
+            SET email = ${token.email}, name = ${token.name}, email_verified = ${token.emailVerified},
+                updated_at = now()
             WHERE id = ${row.id}`;
         }
         return row.id;

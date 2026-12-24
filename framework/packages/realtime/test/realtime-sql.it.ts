@@ -33,7 +33,7 @@ interface EventRow {
 
 async function newUser(): Promise<string> {
   const id = randomUUID();
-  await database.owner`INSERT INTO ub.user (id, name, email, "emailVerified") VALUES (${id}, '', ${`${id}@example.com`}, false)`;
+  await database.owner`INSERT INTO ub.users (id, name, email, email_verified) VALUES (${id}, '', ${`${id}@example.com`}, false)`;
   return id;
 }
 

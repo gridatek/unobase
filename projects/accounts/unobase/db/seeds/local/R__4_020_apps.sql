@@ -50,11 +50,11 @@ SELECT ub.register_client(
 -- The partner's admin, for the E2E tests: made one by the partner's own seed, which knows this id. Log in as
 -- partner.admin@accounts.localhost with the company admin's password, correct-horse-battery.
 WITH made AS (
-    INSERT INTO ub.user (id, name, email, "emailVerified")
+    INSERT INTO ub.users (id, name, email, email_verified)
     VALUES ('00000000-0000-4000-8000-000000000002', 'Partner admin', 'partner.admin@accounts.localhost', true)
     ON CONFLICT (email) DO NOTHING RETURNING id
 )
-INSERT INTO ub.account ("userId", "providerId", "accountId", password, "updatedAt")
+INSERT INTO ub.accounts (user_id, provider_id, account_id, password, updated_at)
 SELECT made.id, 'credential', made.id::text, a.password, now()
-FROM made, ub.account a JOIN ub.user admin ON admin.id = a."userId"
-WHERE a."providerId" = 'credential' AND admin.email = 'admin@accounts.localhost';
+FROM made, ub.accounts a JOIN ub.users admin ON admin.id = a.user_id
+WHERE a.provider_id = 'credential' AND admin.email = 'admin@accounts.localhost';

@@ -70,11 +70,11 @@ export async function codeFor(db: Database, address: string): Promise<string> {
 
 /** Lets another email of a kind leave at once: one a minute per address. */
 export const aMinuteLater = (db: Database) =>
-  db.owner`UPDATE ub.verification SET "createdAt" = "createdAt" - interval '2 minutes'`;
+  db.owner`UPDATE ub.verifications SET created_at = created_at - interval '2 minutes'`;
 
 /** Each authenticator code works once, and only 3 are valid at a time: the tests forget the used ones. */
 export const forgetUsedCodes = (db: Database) =>
-  db.owner`DELETE FROM ub.verification WHERE identifier LIKE 'totp-used:%'`;
+  db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
 
 /** Turns two-factor on, with the user's password if they have one: the secret (for codes) and the backup codes. */
 export async function enableTwoFactor(

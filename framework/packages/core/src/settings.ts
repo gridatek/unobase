@@ -262,7 +262,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'auth.external.roles-claim',
     'string',
-    "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.user.role.",
+    "external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role.",
   ),
   s(
     'auth.external.scope',

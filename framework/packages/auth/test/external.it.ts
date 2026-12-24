@@ -82,7 +82,7 @@ describe('tokens', () => {
     }
   });
 
-  test('a valid token: the user, copied into ub.user with its account', async () => {
+  test('a valid token: the user, copied into ub.users with its account', async () => {
     const claims = person({ email: 'Ada.Lovelace@Example.com' });
     const user = await userOf(provider.accessToken(claims));
     assert.deepEqual(
@@ -98,8 +98,8 @@ describe('tokens', () => {
       },
     );
     const [row] = await db.owner`
-      SELECT u.email, u.name, u."emailVerified", a."providerId", a."accountId"
-      FROM ub.user u JOIN ub.account a ON a."userId" = u.id WHERE u.id = ${user.id}`;
+      SELECT u.email, u.name, u.email_verified AS "emailVerified", a.provider_id AS "providerId", a.account_id AS "accountId"
+      FROM ub.users u JOIN ub.accounts a ON a.user_id = u.id WHERE u.id = ${user.id}`;
     assert.deepEqual(
       { ...row },
       {
@@ -115,10 +115,10 @@ describe('tokens', () => {
     assert.equal((await userOf(provider.accessToken(claims))).id, user.id);
     const renamed = { ...claims, email: 'ada@example.org', name: 'Ada L.' };
     assert.equal((await userOf(provider.accessToken(renamed))).id, user.id);
-    const [updated] = await db.owner`SELECT email, name FROM ub.user WHERE id = ${user.id}`;
+    const [updated] = await db.owner`SELECT email, name FROM ub.users WHERE id = ${user.id}`;
     assert.deepEqual({ ...updated }, { email: 'ada@example.org', name: 'Ada L.' });
     const [count] =
-      await db.owner`SELECT count(*)::int AS n FROM ub.account WHERE "accountId" = ${claims['sub'] as string}`;
+      await db.owner`SELECT count(*)::int AS n FROM ub.accounts WHERE account_id = ${claims['sub'] as string}`;
     assert.equal(count!.n, 1);
   });
 
@@ -174,7 +174,7 @@ describe('roles from the token', () => {
 
 });
 
-test("without auth.external.roles-claim, the app's own roles, in ub.user.role: given and taken away at once", async () => {
+test("without auth.external.roles-claim, the app's own roles, in ub.users.role: given and taken away at once", async () => {
   const { 'auth.external.roles-claim': _, ...env } = externalEnv();
   const own = await start({ env });
   try {

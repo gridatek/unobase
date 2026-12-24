@@ -133,10 +133,10 @@ export class AuthService implements Sessions {
   async #consentWithdrawn(userId: string, clientId: string): Promise<void> {
     const [client] = await this.#db.asSystem(async (sql) => {
       await sql`
-        UPDATE ub."oauthRefreshToken" SET revoked = now()
-        WHERE "userId" = ${userId} AND "clientId" = ${clientId} AND revoked IS NULL`;
+        UPDATE ub.oauth_refresh_tokens SET revoked = now()
+        WHERE user_id = ${userId} AND client_id = ${clientId} AND revoked IS NULL`;
       return sql<{ uri: string | null }[]>`
-        SELECT "backchannelLogoutUri" AS uri FROM ub."oauthClient" WHERE "clientId" = ${clientId} AND NOT disabled`;
+        SELECT backchannel_logout_uri AS uri FROM ub.oauth_clients WHERE client_id = ${clientId} AND NOT disabled`;
     });
     if (client?.uri) await this.#backchannelLogout(client.uri, clientId, userId);
   }

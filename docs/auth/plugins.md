@@ -31,7 +31,7 @@ const unobase = await mountUnobase(app, {
 });
 ```
 
-**2. Start the backend.** When the plugin needs tables, it doesn't start, and prints the SQL that makes them. Put it in a new migration (`db/migrations/V7__organizations.sql`) and run `unobase migrate`. The tables are in `ub`, with Better Auth's names: `ub.organization`, `ub.member`, `ub.member."userId"` (quotes: a name with a capital letter).
+**2. Start the backend.** When the plugin needs tables, it doesn't start, and prints the SQL that makes them. Put it in a new migration (`db/migrations/V7__organizations.sql`) and run `unobase migrate`. The tables are in `ub`, named as the framework's: `ub.organizations`, `ub.members`, `ub.members.user_id`. A name you give in the plugin's own `schema` option is kept.
 
 **3. Add its client's plugin** to [your Better Auth client](../get-started/client.md#logging-in-better-auths-client):
 
@@ -51,9 +51,9 @@ Requests can't read the tables in `ub`. A function of yours can, for the user wh
 CREATE OR REPLACE FUNCTION fn.my_organizations() RETURNS SETOF text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
-    SELECT o.name FROM ub.organization o
-    JOIN ub.member m ON m."organizationId" = o.id
-    WHERE m."userId" = ub.user_id()
+    SELECT o.name FROM ub.organizations o
+    JOIN ub.members m ON m.organization_id = o.id
+    WHERE m.user_id = ub.user_id()
 $$;
 ```
 
@@ -65,8 +65,8 @@ $$;
 CREATE FUNCTION public.is_member(organization_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
-    SELECT EXISTS (SELECT 1 FROM ub.member m
-                   WHERE m."organizationId" = is_member.organization_id AND m."userId" = ub.user_id())
+    SELECT EXISTS (SELECT 1 FROM ub.members m
+                   WHERE m.organization_id = is_member.organization_id AND m.user_id = ub.user_id())
 $$;
 
 CREATE POLICY members_read ON public.organization_notes FOR SELECT

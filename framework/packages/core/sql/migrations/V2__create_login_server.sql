@@ -1,160 +1,160 @@
 create table "ub"."jwks" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "publicKey" text not null,
-    "privateKey" text not null,
-    "createdAt" timestamptz not null,
-    "expiresAt" timestamptz,
+    "public_key" text not null,
+    "private_key" text not null,
+    "created_at" timestamptz not null,
+    "expires_at" timestamptz,
     "alg" text,
     "crv" text
 );
 
-create table "ub"."oauthClient" (
+create table "ub"."oauth_clients" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "clientId" text not null unique,
-    "clientSecret" text,
-    "clientDiscoveryId" text,
+    "client_id" text not null unique,
+    "client_secret" text,
+    "client_discovery_id" text,
     "disabled" boolean,
-    "skipConsent" boolean,
-    "enableEndSession" boolean,
-    "subjectType" text,
+    "skip_consent" boolean,
+    "enable_end_session" boolean,
+    "subject_type" text,
     "scopes" jsonb,
-    "clientCredentialsScopes" jsonb,
-    "userId" uuid references "ub"."user" ("id") on delete cascade,
-    "createdAt" timestamptz,
-    "updatedAt" timestamptz,
+    "client_credentials_scopes" jsonb,
+    "user_id" uuid references "ub"."users" ("id") on delete cascade,
+    "created_at" timestamptz,
+    "updated_at" timestamptz,
     "name" text,
     "uri" text,
     "icon" text,
     "contacts" jsonb,
     "tos" text,
     "policy" text,
-    "softwareId" text,
-    "softwareVersion" text,
-    "softwareStatement" text,
-    "redirectUris" jsonb not null,
-    "postLogoutRedirectUris" jsonb,
-    "backchannelLogoutUri" text,
-    "backchannelLogoutSessionRequired" boolean,
-    "tokenEndpointAuthMethod" text,
-    "applicationType" text,
+    "software_id" text,
+    "software_version" text,
+    "software_statement" text,
+    "redirect_uris" jsonb not null,
+    "post_logout_redirect_uris" jsonb,
+    "backchannel_logout_uri" text,
+    "backchannel_logout_session_required" boolean,
+    "token_endpoint_auth_method" text,
+    "application_type" text,
     "jwks" text,
-    "jwksUri" text,
-    "grantTypes" jsonb,
-    "responseTypes" jsonb,
-    "requirePKCE" boolean,
-    "dpopBoundAccessTokens" boolean,
-    "referenceId" text,
+    "jwks_uri" text,
+    "grant_types" jsonb,
+    "response_types" jsonb,
+    "require_pkce" boolean,
+    "dpop_bound_access_tokens" boolean,
+    "reference_id" text,
     "metadata" jsonb
 );
 
-create table "ub"."oauthResource" (
+create table "ub"."oauth_resources" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "identifier" text not null unique,
     "name" text not null,
-    "accessTokenTtl" integer,
-    "refreshTokenTtl" integer,
-    "signingAlgorithm" text,
-    "signingKeyId" text,
-    "allowedScopes" jsonb,
-    "customClaims" jsonb,
-    "dpopBoundAccessTokensRequired" boolean,
+    "access_token_ttl" integer,
+    "refresh_token_ttl" integer,
+    "signing_algorithm" text,
+    "signing_key_id" text,
+    "allowed_scopes" jsonb,
+    "custom_claims" jsonb,
+    "dpop_bound_access_tokens_required" boolean,
     "disabled" boolean,
-    "createdAt" timestamptz,
-    "updatedAt" timestamptz,
-    "policyVersion" integer,
+    "created_at" timestamptz,
+    "updated_at" timestamptz,
+    "policy_version" integer,
     "metadata" jsonb
 );
 
-create table "ub"."oauthClientResource" (
+create table "ub"."oauth_client_resources" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "clientId" text not null references "ub"."oauthClient" ("clientId") on delete cascade,
-    "resourceId" text not null references "ub"."oauthResource" ("identifier") on delete cascade,
+    "client_id" text not null references "ub"."oauth_clients" ("client_id") on delete cascade,
+    "resource_id" text not null references "ub"."oauth_resources" ("identifier") on delete cascade,
     "metadata" jsonb,
-    "createdAt" timestamptz
+    "created_at" timestamptz
 );
 
-create table "ub"."oauthRefreshToken" (
+create table "ub"."oauth_refresh_tokens" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "token" text not null unique,
-    "clientId" text not null references "ub"."oauthClient" ("clientId") on delete cascade,
-    "sessionId" uuid references "ub"."session" ("id") on delete set null,
-    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
-    "referenceId" text,
-    "authorizationCodeId" text,
+    "client_id" text not null references "ub"."oauth_clients" ("client_id") on delete cascade,
+    "session_id" uuid references "ub"."sessions" ("id") on delete set null,
+    "user_id" uuid not null references "ub"."users" ("id") on delete cascade,
+    "reference_id" text,
+    "authorization_code_id" text,
     "resources" jsonb,
-    "requestedUserInfoClaims" jsonb,
-    "expiresAt" timestamptz not null,
-    "createdAt" timestamptz not null,
+    "requested_user_info_claims" jsonb,
+    "expires_at" timestamptz not null,
+    "created_at" timestamptz not null,
     "revoked" timestamptz,
-    "rotatedAt" timestamptz,
-    "rotationReplayResponse" text,
-    "rotationReplayExpiresAt" timestamptz,
-    "authTime" timestamptz,
+    "rotated_at" timestamptz,
+    "rotation_replay_response" text,
+    "rotation_replay_expires_at" timestamptz,
+    "auth_time" timestamptz,
     "confirmation" jsonb,
     "scopes" jsonb not null
 );
 
-create table "ub"."oauthAccessToken" (
+create table "ub"."oauth_access_tokens" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "token" text not null unique,
-    "clientId" text not null references "ub"."oauthClient" ("clientId") on delete cascade,
-    "sessionId" uuid references "ub"."session" ("id") on delete set null,
-    "userId" uuid references "ub"."user" ("id") on delete cascade,
-    "referenceId" text,
-    "authorizationCodeId" text,
+    "client_id" text not null references "ub"."oauth_clients" ("client_id") on delete cascade,
+    "session_id" uuid references "ub"."sessions" ("id") on delete set null,
+    "user_id" uuid references "ub"."users" ("id") on delete cascade,
+    "reference_id" text,
+    "authorization_code_id" text,
     "resources" jsonb,
-    "requestedUserInfoClaims" jsonb,
-    "refreshId" uuid references "ub"."oauthRefreshToken" ("id") on delete cascade,
-    "expiresAt" timestamptz not null,
-    "createdAt" timestamptz not null,
+    "requested_user_info_claims" jsonb,
+    "refresh_id" uuid references "ub"."oauth_refresh_tokens" ("id") on delete cascade,
+    "expires_at" timestamptz not null,
+    "created_at" timestamptz not null,
     "revoked" timestamptz,
     "confirmation" jsonb,
     "scopes" jsonb not null
 );
 
-create table "ub"."oauthConsent" (
+create table "ub"."oauth_consents" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "clientId" text not null references "ub"."oauthClient" ("clientId") on delete cascade,
-    "userId" uuid references "ub"."user" ("id") on delete cascade,
-    "referenceId" text,
+    "client_id" text not null references "ub"."oauth_clients" ("client_id") on delete cascade,
+    "user_id" uuid references "ub"."users" ("id") on delete cascade,
+    "reference_id" text,
     "resources" jsonb,
-    "requestedUserInfoClaims" jsonb,
+    "requested_user_info_claims" jsonb,
     "scopes" jsonb not null,
-    "createdAt" timestamptz not null,
-    "updatedAt" timestamptz not null
+    "created_at" timestamptz not null,
+    "updated_at" timestamptz not null
 );
 
-create table "ub"."oauthClientAssertion" (
+create table "ub"."oauth_client_assertions" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "expiresAt" timestamptz not null
+    "expires_at" timestamptz not null
 );
 
-create index "oauthClient_userId_idx" on "ub"."oauthClient" ("userId");
+create index "oauth_clients_user_id_idx" on "ub"."oauth_clients" ("user_id");
 
-create index "oauthClientResource_clientId_idx" on "ub"."oauthClientResource" ("clientId");
+create index "oauth_client_resources_client_id_idx" on "ub"."oauth_client_resources" ("client_id");
 
-create index "oauthClientResource_resourceId_idx" on "ub"."oauthClientResource" ("resourceId");
+create index "oauth_client_resources_resource_id_idx" on "ub"."oauth_client_resources" ("resource_id");
 
-create index "oauthRefreshToken_clientId_idx" on "ub"."oauthRefreshToken" ("clientId");
+create index "oauth_refresh_tokens_client_id_idx" on "ub"."oauth_refresh_tokens" ("client_id");
 
-create index "oauthRefreshToken_sessionId_idx" on "ub"."oauthRefreshToken" ("sessionId");
+create index "oauth_refresh_tokens_session_id_idx" on "ub"."oauth_refresh_tokens" ("session_id");
 
-create index "oauthRefreshToken_userId_idx" on "ub"."oauthRefreshToken" ("userId");
+create index "oauth_refresh_tokens_user_id_idx" on "ub"."oauth_refresh_tokens" ("user_id");
 
-create index "oauthRefreshToken_authorizationCodeId_idx" on "ub"."oauthRefreshToken" ("authorizationCodeId");
+create index "oauth_refresh_tokens_authorization_code_id_idx" on "ub"."oauth_refresh_tokens" ("authorization_code_id");
 
-create index "oauthAccessToken_clientId_idx" on "ub"."oauthAccessToken" ("clientId");
+create index "oauth_access_tokens_client_id_idx" on "ub"."oauth_access_tokens" ("client_id");
 
-create index "oauthAccessToken_sessionId_idx" on "ub"."oauthAccessToken" ("sessionId");
+create index "oauth_access_tokens_session_id_idx" on "ub"."oauth_access_tokens" ("session_id");
 
-create index "oauthAccessToken_userId_idx" on "ub"."oauthAccessToken" ("userId");
+create index "oauth_access_tokens_user_id_idx" on "ub"."oauth_access_tokens" ("user_id");
 
-create index "oauthAccessToken_authorizationCodeId_idx" on "ub"."oauthAccessToken" ("authorizationCodeId");
+create index "oauth_access_tokens_authorization_code_id_idx" on "ub"."oauth_access_tokens" ("authorization_code_id");
 
-create index "oauthAccessToken_refreshId_idx" on "ub"."oauthAccessToken" ("refreshId");
+create index "oauth_access_tokens_refresh_id_idx" on "ub"."oauth_access_tokens" ("refresh_id");
 
-create index "oauthConsent_clientId_idx" on "ub"."oauthConsent" ("clientId");
+create index "oauth_consents_client_id_idx" on "ub"."oauth_consents" ("client_id");
 
-create index "oauthConsent_userId_idx" on "ub"."oauthConsent" ("userId");
+create index "oauth_consents_user_id_idx" on "ub"."oauth_consents" ("user_id");
 
-create unique index "oauthClientResource_clientId_resourceId_uidx" on "ub"."oauthClientResource" ("clientId", "resourceId");
+create unique index "oauth_client_resources_client_id_resource_id_uidx" on "ub"."oauth_client_resources" ("client_id", "resource_id");

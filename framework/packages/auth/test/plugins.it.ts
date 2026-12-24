@@ -89,7 +89,7 @@ before(async () => {
   await db.owner.unsafe(callback.replaceAll('${app_user}', db.env()['db.app-user']!));
   await db.owner.unsafe(`
     CREATE FUNCTION fn.my_organizations() RETURNS SETOF text LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
-      SELECT o.name FROM ub.organization o JOIN ub.member m ON m."organizationId" = o.id WHERE m."userId" = ub.user_id()
+      SELECT o.name FROM ub.organizations o JOIN ub.members m ON m.organization_id = o.id WHERE m.user_id = ub.user_id()
     $$;
     REVOKE ALL ON FUNCTION fn.my_organizations() FROM PUBLIC;
     GRANT EXECUTE ON FUNCTION fn.my_organizations() TO ub_caller;`);
@@ -106,19 +106,19 @@ async function newUser(): Promise<{ id: string; email: string; browser: Browser;
   const email = `user-${randomUUID()}@example.com`;
   const browser = new Browser(base, base, APP);
   const { id, token } = await browser.signUp(email, PASSWORD);
-  await db.owner`UPDATE ub.user SET "emailVerified" = true WHERE id = ${id}`;
+  await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
   return { id, email, browser, token };
 }
 
 describe('the tables', () => {
-  test('missing: no start, and the whole SQL to add in a migration, as Better Auth writes it', async () => {
+  test('missing: no start, and the whole SQL to add in a migration, named as the framework names its own', async () => {
     assert.match(refusal, /db\/migrations/);
-    for (const table of ['organization', 'member', 'invitation']) {
+    for (const table of ['organizations', 'members', 'invitations']) {
       assert.match(refusal, new RegExp(`create table "ub"\\."${table}" \\(\\n`));
     }
-    assert.match(refusal, /"organizationId" uuid not null references "ub"\."organization" \("id"\) on delete cascade/);
-    assert.match(refusal, /alter table "ub"\."session" add column "activeOrganizationId" text;/);
-    assert.match(refusal, /alter table "ub"\."user" add column "username" text;/);
+    assert.match(refusal, /"organization_id" uuid not null references "ub"\."organizations" \("id"\) on delete cascade/);
+    assert.match(refusal, /alter table "ub"\."sessions" add column "active_organization_id" text;/);
+    assert.match(refusal, /alter table "ub"\."users" add column "username" text;/);
     assert.doesNotMatch(refusal, /create schema/i);
   });
 });
@@ -139,7 +139,7 @@ describe('the endpoints', () => {
     const accepted = await bob.browser.post('/api/auth/organization/accept-invitation', { invitationId: invitations.at(-1) });
     assert.equal(accepted.status, 200, await accepted.clone().text());
     assert.deepEqual(await (await bob.browser.post('/rpc/my_organizations', {})).json(), ['Acme']);
-    const [row] = await db.owner`SELECT role FROM ub.member WHERE "userId" = ${bob.id} AND "organizationId" = ${id}`;
+    const [row] = await db.owner`SELECT role FROM ub.members WHERE user_id = ${bob.id} AND organization_id = ${id}`;
     assert.equal(row!.role, 'member');
   });
 
@@ -191,7 +191,7 @@ describe('what they change on the other endpoints', () => {
     const { user } = (await browser.auth.getSession()).data!;
     const signedUp = await browser.auth.signUp.email({ email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '' });
     assert.equal(signedUp.error, null);
-    assert.equal((await db.owner`SELECT 1 FROM ub.user WHERE id = ${user.id}`).length, 0);
+    assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${user.id}`).length, 0);
     assert.deepEqual(await emailsTo(db, user.email), []);
   });
 
@@ -211,7 +211,7 @@ describe('what they change on the other endpoints', () => {
     for (const [cookie, value] of page.cookies) device.cookies.set(cookie, value);
     const { secret } = await enableTwoFactor(db, device, PASSWORD);
     const name = `ada_${randomUUID().slice(0, 8)}`;
-    await db.owner`UPDATE ub.user SET username = ${name} WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET username = ${name} WHERE id = ${id}`;
 
     const browser = new Browser(base, base, APP);
     const started = await browser.post('/api/auth/sign-in/username', { username: name, password: PASSWORD });

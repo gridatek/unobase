@@ -1,37 +1,37 @@
-alter table "ub"."session" add column "activeOrganizationId" text;
+alter table "ub"."sessions" add column "active_organization_id" text;
 
-create table "ub"."organization" (
+create table "ub"."organizations" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "name" text not null,
     "slug" text not null unique,
     "logo" text,
-    "createdAt" timestamptz not null,
+    "created_at" timestamptz not null,
     "metadata" text
 );
 
-create table "ub"."member" (
+create table "ub"."members" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "organizationId" uuid not null references "ub"."organization" ("id") on delete cascade,
-    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
+    "organization_id" uuid not null references "ub"."organizations" ("id") on delete cascade,
+    "user_id" uuid not null references "ub"."users" ("id") on delete cascade,
     "role" text not null,
-    "createdAt" timestamptz not null
+    "created_at" timestamptz not null
 );
 
-create table "ub"."invitation" (
+create table "ub"."invitations" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "organizationId" uuid not null references "ub"."organization" ("id") on delete cascade,
+    "organization_id" uuid not null references "ub"."organizations" ("id") on delete cascade,
     "email" text not null,
     "role" text,
     "status" text not null,
-    "expiresAt" timestamptz not null,
-    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
-    "inviterId" uuid not null references "ub"."user" ("id") on delete cascade
+    "expires_at" timestamptz not null,
+    "created_at" timestamptz default CURRENT_TIMESTAMP not null,
+    "inviter_id" uuid not null references "ub"."users" ("id") on delete cascade
 );
 
-create index "member_organizationId_idx" on "ub"."member" ("organizationId");
+create index "members_organization_id_idx" on "ub"."members" ("organization_id");
 
-create index "member_userId_idx" on "ub"."member" ("userId");
+create index "members_user_id_idx" on "ub"."members" ("user_id");
 
-create index "invitation_organizationId_idx" on "ub"."invitation" ("organizationId");
+create index "invitations_organization_id_idx" on "ub"."invitations" ("organization_id");
 
-create index "invitation_email_idx" on "ub"."invitation" ("email");
+create index "invitations_email_idx" on "ub"."invitations" ("email");

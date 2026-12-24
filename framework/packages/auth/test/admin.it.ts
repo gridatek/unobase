@@ -100,7 +100,7 @@ test('roles: several at once, read by SQL; a name that is no role is refused', a
   const update = admin.auth.admin.updateUser({ userId: id, data: { role: 'Admin' } });
   assert.equal(await code(update), 'INVALID_ROLE');
   assert.equal(await code(setRole([])), null, 'none');
-  assert.deepEqual([...(await db.owner`SELECT role FROM ub.user WHERE id = ${id}`)], [{ role: '' }]);
+  assert.deepEqual([...(await db.owner`SELECT role FROM ub.users WHERE id = ${id}`)], [{ role: '' }]);
 });
 
 describe('banning', () => {
@@ -137,7 +137,7 @@ describe('banning', () => {
     const { id, email } = await newUser();
     await admin.auth.admin.banUser({ userId: id, banExpiresIn: 3600 });
     assert.equal(await code(signIn(email)), 'BANNED_USER');
-    await db.owner`UPDATE ub.user SET "banExpires" = now() - interval '1 second' WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET ban_expires = now() - interval '1 second' WHERE id = ${id}`;
     assert.equal(await code(signIn(email)), null);
   });
 });
@@ -192,7 +192,7 @@ test('removing a user: refused while the project keeps rows of theirs; then thei
   form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
   assert.equal((await browser.fetch('/storage/files', { method: 'POST', body: form })).status, 201);
   const [file] = await db.owner<{ path: string }[]>`SELECT path FROM ub.files WHERE owner_id = ${id}`;
-  await db.owner`CREATE TABLE public.kept (user_id uuid NOT NULL REFERENCES ub.user (id))`;
+  await db.owner`CREATE TABLE public.kept (user_id uuid NOT NULL REFERENCES ub.users (id))`;
   await db.owner`INSERT INTO public.kept VALUES (${id})`;
 
   // Someone else learns nothing of it.

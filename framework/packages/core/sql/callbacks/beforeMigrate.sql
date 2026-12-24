@@ -4,8 +4,8 @@
 -- they are used only in callbacks, never in project SQL files.
 DO $$
 BEGIN
-    -- No ub.user: Unobase was never installed here, so this history isn't the project's. Its run would take it for its own.
-    IF to_regclass('ub.user') IS NULL AND to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+    -- No ub.users: Unobase was never installed here, so this history isn't the project's. Its run would take it for its own.
+    IF to_regclass('ub.users') IS NULL AND to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         RAISE EXCEPTION 'This database can''t be used as it is: another app''s Flyway history is in public (public.flyway_schema_history), where the project''s goes. Give Unobase its own database, or move that history to another schema';
     END IF;
 

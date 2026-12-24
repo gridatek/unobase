@@ -5,7 +5,7 @@
 COMMENT ON TYPE public.order_line IS
     E'An order, with its product.\n@not-null id, product_id, product_name, quantity, total_cents, status, created_at, updated_at';
 
--- The buyer's address, for the buyer or an admin: ub.user_email (requests cannot read ub.user).
+-- The buyer's address, for the buyer or an admin: ub.user_email (requests cannot read ub.users).
 CREATE OR REPLACE FUNCTION public.order_line(o public.orders)
 RETURNS public.order_line
 LANGUAGE sql

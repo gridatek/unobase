@@ -70,7 +70,7 @@ async function open(browser: Device, link: string): Promise<string> {
 }
 const aMinuteLater = () => later(db);
 const verified = async (id: string) =>
-  (await db.owner`SELECT "emailVerified" FROM ub.user WHERE id = ${id}`)[0]!['emailVerified'];
+  (await db.owner`SELECT email_verified FROM ub.users WHERE id = ${id}`)[0]!['email_verified'];
 
 describe('sign up, sign in, sign out', () => {
   test('a session in a cookie, for Better Auth and for SQL; the roles with the user', async () => {
@@ -176,7 +176,7 @@ describe('emails', () => {
   test('a user whose login provider gave no address: nothing is sent to the made-up one, and they give theirs', async () => {
     const { id, browser } = await newUser();
     const madeUp = `${id}@tiktok.placeholder.invalid`;
-    await db.owner`UPDATE ub.user SET email = ${madeUp} WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET email = ${madeUp} WHERE id = ${id}`;
     await aMinuteLater();
     await browser.auth.sendVerificationEmail({ email: madeUp });
     const email = uniqueEmail();
@@ -215,7 +215,7 @@ describe('emails', () => {
     const inSql = (user: string | null) =>
       server.db.asUser(user, async (sql) => (await sql<{ v: boolean }[]>`SELECT ub.email_verified() AS v`)[0]!.v);
     assert.equal(await inSql(id), false);
-    await db.owner`UPDATE ub.user SET "emailVerified" = true WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
     assert.deepEqual([await inSql(id), await inSql(null)], [true, false]);
   });
 
@@ -239,7 +239,7 @@ describe('auth.require-verified-email', () => {
 
   test("an address already used: the same answer, and its owner's email says so", async () => {
     const { id, email } = await newUser();
-    await db.owner`UPDATE ub.user SET "emailVerified" = true WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
     const again = await device(strict).auth.signUp.email({ email, password: NEW_PASSWORD, name: 'Eve' });
     assert.deepEqual([again.error, again.data?.token], [null, null]);
     assert.notEqual(again.data?.user.id, id);
@@ -274,7 +274,7 @@ describe('the account', () => {
 
   test('a new address: allowed from the old one, then confirmed from the new one', async () => {
     const { id, email, browser } = await newUser();
-    await db.owner`UPDATE ub.user SET "emailVerified" = true WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
     const newEmail = uniqueEmail();
     assert.equal((await browser.auth.changeEmail({ newEmail, callbackURL: '/settings' })).error, null);
     assert.deepEqual(await emailsTo(newEmail), []);
@@ -297,7 +297,7 @@ describe('the account', () => {
   test('deleting it: with the password; refused while the project keeps rows of the user', async () => {
     const { id, email, browser } = await newUser();
     assert.equal((await browser.auth.deleteUser({ password: 'wrong-password' })).error?.code, 'INVALID_PASSWORD');
-    await db.owner`CREATE TABLE IF NOT EXISTS public.invoices (user_id uuid NOT NULL REFERENCES ub.user (id))`;
+    await db.owner`CREATE TABLE IF NOT EXISTS public.invoices (user_id uuid NOT NULL REFERENCES ub.users (id))`;
     await db.owner`INSERT INTO public.invoices VALUES (${id})`;
     const kept = await browser.auth.deleteUser({ password: PASSWORD });
     assert.deepEqual([kept.error?.status, kept.error?.code], [409, 'ACCOUNT_IN_USE']);
@@ -312,7 +312,7 @@ describe('the account', () => {
     assert.equal((await browser.auth.deleteUser({ password: PASSWORD })).error, null);
     assert.equal(await server.storage.get(file!.path).catch(() => null), null, 'their files go too');
     assert.equal((await browser.post('/rpc/list_my_projects')).status, 401);
-    assert.equal((await db.owner`SELECT 1 FROM ub.user WHERE id = ${id}`).length, 0);
+    assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${id}`).length, 0);
     assert.equal((await subjects(email)).at(-1), 'Your account was deleted');
   });
 });
@@ -353,7 +353,7 @@ describe('two-factor', () => {
 
   test('a login by an emailed code asks for it too', async () => {
     const { id, email, secret } = await withTwoFactor();
-    await db.owner`UPDATE ub.user SET "emailVerified" = true WHERE id = ${id}`;
+    await db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
     const phone = device();
     await phone.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
     const otp = /\b\d{6}\b/.exec((await emailsTo(email)).at(-1)!.text)![0];
