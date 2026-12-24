@@ -27,13 +27,13 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | Where | What |
 |---|---|
 | Emails | One of each kind a minute per address; a user is told of a new password, a new passkey, two-factor on or off, a recovery code used, an account deleted |
-| Wrong passwords | 10 in a row lock that email's login by password for 15 minutes ([authentication.md](authentication.md#endpoints-and-sessions)) |
+| Wrong passwords | 10 in a row lock the account's login by password for 15 minutes, the `username` and `phoneNumber` plugins' too ([authentication.md](authentication.md#endpoints-and-sessions)) |
 | Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
 | The session's user | Their [roles](authentication.md#roles) as a list, `roles`, next to Better Auth's `role` |
 | A role | A lowercase word (`INVALID_ROLE`) |
 | An admin's actions | Served where the [admin feature](../features/admin.md#the-users) is; the user is told by email of a new password or a deleted account |
 | Signing up again with an address never confirmed | The new link gives the account the new password: whoever came first can't log in with theirs |
-| A password reset | Confirms the address; the other reset links stop working |
+| A password reset by its link | Confirms the address; the other reset links stop working |
 | Login providers | Linked by themselves to an account only when both emails are confirmed ([social-login.md](social-login.md#linking-accounts)) |
 | Two-factor | Asked after an emailed code too; a code works once; the session keeps that it passed it, for [`ub.two_factor()`](two-factor.md#requiring-it) |
 | A passkey | Needs a confirmed address to be added |

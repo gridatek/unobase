@@ -104,7 +104,8 @@ The key is its user everywhere: your SQL functions and policies, your routes, fi
 - **A plugin that guards the login** ([captcha](https://better-auth.com/docs/plugins/captcha)) works as its documentation says; a frontend on another origin may send its header, `x-captcha-response`.
 - **A plugin's roles are its own.** The `organization` plugin keeps its members' in its tables: `ub.has_role()` doesn't read them, and `ub.grant_role()` doesn't write them.
 - **With [two-factor](two-factor.md) on**, a login by a plugin's password (`signIn.username`, a phone number) waits for the code as an email's does. A magic link doesn't.
-- **A plugin's password isn't locked** after 10 wrong ones, as [an email's is](authentication.md#endpoints-and-sessions): only the limits per address apply.
+- **10 wrong passwords in a row lock the account** ([authentication.md](authentication.md#endpoints-and-sessions)), whether the user is named by email, `username` or `phoneNumber`: one count for the three.
+- **A password reset by phone** (`phoneNumber`) doesn't confirm the email address, as a reset link does.
 
 ## Not these
 

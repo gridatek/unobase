@@ -189,7 +189,7 @@ Without the client:
 An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase adds to these endpoints: [better-auth.md](better-auth.md#what-unobase-adds). What users change on their account: [account.md](account.md).
 
 - **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429` ([login-server.md](login-server.md#limits-per-address)).
-- **Wrong passwords:** 10 in a row lock the login by password of that email for 15 minutes, from any address: `429 ACCOUNT_TEMPORARILY_LOCKED`, the right password too. As Better Auth does for the [second step](two-factor.md#logging-in-with-it); on with `auth.rate-limit.enabled`.
+- **Wrong passwords:** 10 in a row lock the account's login by password for 15 minutes, from any address: `429 ACCOUNT_TEMPORARILY_LOCKED`, the right password too. As Better Auth does for the [second step](two-factor.md#logging-in-with-it); on with `auth.rate-limit.enabled`.
   - An email without an account is locked the same, so the answer doesn't tell which have one.
   - Only the password is locked: a code by email, a passkey and a login provider still work, and who is logged in stays so.
   - A right password starts the count again, and so do 15 minutes without a try. A new password (a reset link, an admin) ends the lock.
