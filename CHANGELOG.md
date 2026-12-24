@@ -32,14 +32,14 @@ const authClient = createAuthClient(client.authOptions); // from better-auth/cli
 
 ### Breaking: the roles are Better Auth's
 
-A user's roles are in `ub.users.role` (`admin,moderator`), the field of Better Auth's admin plugin, no longer in `ub.user_roles`, which keeps a login server's roles per app. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role`, `ub.revoke_role` and `roles` in the session are the same: only SQL that reads or writes `ub.user_roles` itself changes. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
+A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's admin plugin, where a new user has the role `user`, no longer in `ub.user_roles`, which keeps a login server's roles per app. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role`, `ub.revoke_role` and `roles` in the session are the same: only SQL that reads or writes `ub.user_roles` itself changes. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
 
 ### Added
 
 - **What an admin does with the users** ([admin.md](docs/features/admin.md#the-users)), on the admin page and with Better Auth's `adminClient()`: ban, for a time or not; end their sessions; create, delete; set a password; give roles; act as a user, an hour at most.
 - **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/api/auth`, for Better Auth's own client.
 - **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.
-- **A React example** (`projects/react`), with Better Auth UI's login and settings pages.
+- **A React example** (`projects/react`), with Better Auth UI's login, settings and admin pages.
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 

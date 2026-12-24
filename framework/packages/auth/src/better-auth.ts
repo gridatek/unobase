@@ -58,9 +58,8 @@ export function createBetterAuth(
   const context = async (): Promise<AuthContext> => (await instance.$context) as unknown as AuthContext;
   const rules = authRules(db, config, events, context);
   const { login, signup } = auth.rateLimit;
-  // The roles and bans, on every backend: a banned user logs in nowhere. No role by default.
+  // The roles and bans, on every backend: a banned user logs in nowhere.
   const adminPlugin = admin({
-    defaultRole: '',
     schema: {
       user: { fields: { banReason: 'ban_reason', banExpires: 'ban_expires' } },
       session: { fields: { impersonatedBy: 'impersonated_by' } },

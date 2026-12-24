@@ -266,7 +266,7 @@ describe('the login server', () => {
 
     // On the login server itself, only its own role.
     const own = await (await frontend('GET', '/api/auth/get-session', user.token)).json();
-    assert.deepEqual(own.user.roles, ['support']);
+    assert.deepEqual(own.user.roles, ['support', 'user']);
   });
 
   test('roles per app: each app gets its own, revoking one takes it away, an unknown app is refused', async () => {

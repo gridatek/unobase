@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@unobase/core": "*",
+    "@unobase/admin": "*",
     "@unobase/auth": "*",
     "@unobase/rpc": "*",
     "@unobase/jobs": "*",

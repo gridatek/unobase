@@ -7,6 +7,7 @@
 import { createServer } from 'node:http';
 
 import { getRequestListener } from '@hono/node-server';
+import { admin } from '@unobase/admin';
 import { auth } from '@unobase/auth';
 import { email } from '@unobase/email';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
@@ -15,7 +16,8 @@ import { rpc } from '@unobase/rpc';
 import { Hono } from 'hono';
 
 const app = new Hono();
-const unobase = await mountUnobase(app, { features: [auth(), rpc(), jobs(), email()] });
+// admin: Better Auth's admin endpoints. Its page isn't served: the frontend has Better Auth UI's.
+const unobase = await mountUnobase(app, { features: [auth(), rpc(), jobs(), email(), admin({ page: false })] });
 app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());
 
