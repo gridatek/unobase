@@ -359,6 +359,8 @@ export class UnobaseClient<
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
           const token = response.headers.get('set-auth-token');
           if (token) this.setSession(token);
+          // The second step may have been passed on the same session, which is no new login.
+          if (path.includes('/api/auth/two-factor/verify-')) this.realtime.reopen();
         },
       },
     };
@@ -716,6 +718,12 @@ export class RealtimeApi {
     this.socket.tokenChanged();
   }
 
+  /** Called by the client after the session's second step (two-factor): opens what the backend refused until then. */
+  reopen(): void {
+    if (!this.abort) this.queueReconnect();
+    this.socket.reopen();
+  }
+
   /** Called by the client after login and logout. */
   sessionChanged(loggedIn: boolean): void {
     // Another session (maybe another user): start from now, not from the old position.
@@ -1041,7 +1049,8 @@ class LiveSocket {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pongTimer: ReturnType<typeof setTimeout> | null = null;
-  private loggedOut = false;
+  /** The backend refused the session: no new try before it changes. */
+  private refused = false;
   /** `ready.connection`: this socket's presence key. */
   connectionId: string | null = null;
 
@@ -1065,7 +1074,7 @@ class LiveSocket {
     }
     channel = new LiveChannel(name, this);
     this.channels.set(name, channel);
-    this.loggedOut = false;
+    this.refused = false;
     if (this.ready) this.send({ type: 'join', channel: name });
     else if (!this.ws && !this.retryTimer) this.connect();
     return channel;
@@ -1097,14 +1106,18 @@ class LiveSocket {
     if (token && this.ws && this.ready) this.ws.send(JSON.stringify({ type: 'auth', token }));
   }
 
+  reopen(): void {
+    if (this.refused) this.sessionChanged(true);
+  }
+
   sessionChanged(loggedIn: boolean): void {
     this.disconnect();
-    this.loggedOut = !loggedIn;
+    this.refused = !loggedIn;
     if (loggedIn && this.channels.size > 0) this.connect();
   }
 
   private connect(): void {
-    if (this.loggedOut) return;
+    if (this.refused) return;
     const ws = this.transport.createSocket(this.transport.socketUrl());
     this.ws = ws;
     ws.onopen = () => {
@@ -1125,9 +1138,13 @@ class LiveSocket {
     ws.onclose = (event) => {
       if (this.ws !== ws) return;
       this.dropped();
-      if (event.code === 4401) {
-        this.loggedOut = true;
-        this.onError(new UnobaseError(401, 'unauthorized', event.reason || 'Not logged in'));
+      if (event.code === 4401 || event.code === 4403) {
+        this.refused = true;
+        this.onError(
+          event.code === 4401
+            ? new UnobaseError(401, 'unauthorized', event.reason || 'Not logged in')
+            : new UnobaseError(403, 'two_factor_required', event.reason),
+        );
         return;
       }
       this.scheduleReconnect();

@@ -106,7 +106,7 @@ test('stop() ends streams and workers and leaves the database, which close() clo
 test('the request database requires a user even on public routes', async () => {
   const ub = await createUnobase({ settings });
   try {
-    const caller = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false });
+    const caller = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false });
     await assert.rejects(
       caller.db.transaction(async () => 'never'),
       { status: 401 },
@@ -121,7 +121,7 @@ test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole
   const ub = await createUnobase({ settings });
   try {
     const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, name: 'Ada', image: null, roles: ['moderator'], twoFactor: false };
-    const ada = requestContext(ub.db, { user, tokenRoles: null, twoFactorPassed: false });
+    const ada = requestContext(ub.db, { user, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false });
     assert.deepEqual([ada.isAuthenticated(), ada.isAnonymous(), ada.hasRole('moderator'), ada.hasRole('admin')], [true, false, true, false]);
     // TypeScript knows it too: no `!` or `?.` on the user after isAuthenticated(), and still so after asking for roles.
     assert.equal(ada.isAuthenticated() && ada.user.id, user.id);
@@ -129,7 +129,7 @@ test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole
     assert.equal(ada.requireRole('moderator').id, user.id);
     assert.throws(() => ada.requireRole('admin'), { status: 403, message: 'This needs the admin role' });
 
-    const visitor = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false });
+    const visitor = requestContext(ub.db, { user: null, tokenRoles: null, twoFactorPassed: false, twoFactorMissing: false });
     assert.deepEqual([visitor.isAuthenticated(), visitor.isAnonymous(), visitor.hasRole('moderator')], [false, true, false]);
     assert.throws(() => visitor.requireRole('moderator'), { status: 401 });
   } finally {

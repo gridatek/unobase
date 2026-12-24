@@ -79,6 +79,10 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 
 ### Fixed
 
+- **Realtime lost events:** when their number gained a digit (from 99 to 100, from 999 to 1000), the later ones were sent first and the others dropped. They are read in the order of the numbers now, not of their texts.
+- **A role that requires two-factor** ([two-factor.md](docs/auth/two-factor.md#requiring-it)) didn't stop a session without its second step from using the live channels: the socket closes with `4403` now. Once the code is given, the client opens its connections again.
+- **A page that stopped reading its events** (a phone asleep, a stopped tab) was never disconnected, and the backend kept all it missed in memory. It is, after 1000 events, and gets the rest when it comes back.
+- **After the database was moved to another server, or restored to an earlier moment,** open pages received no more events, without knowing. They get `resync` now ([realtime.md](docs/features/realtime.md#delivery)).
 - **With a mail provider's login in `unobase.yaml`,** every `unobase` command stopped on the developer's machine, asking for its variables: `unobase init` now writes `username:` and `password:` empty in `unobase-local.yaml`. In a project you have already, add them under `email.smtp`.
 - **A sign-up that failed halfway** left a user without a way to log in. Better Auth now writes in transactions.
 - **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.

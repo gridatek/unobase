@@ -6,6 +6,11 @@ export interface FoundSession {
   /** The session passed a second step: a two-factor code or a passkey login (docs/auth/two-factor.md). */
   twoFactor: boolean;
   /**
+   * It hasn't, and one of its user's roles requires it (`auth.two-factor.required-roles`): it reaches nothing but what
+   * gets it there.
+   */
+  twoFactorMissing: boolean;
+  /**
    * External mode (docs/auth/external-auth.md): the roles of the token, which SQL reads instead of `ub.users.role`.
    * Null in default mode.
    */

@@ -11,6 +11,8 @@ export interface RequestState {
   user: CurrentUser | null;
   /** The request's session passed a second step: a two-factor code or a passkey (docs/auth/two-factor.md). */
   twoFactorPassed: boolean;
+  /** One of the user's roles requires a second step that the session hasn't passed. */
+  twoFactorMissing: boolean;
   /** External mode (docs/auth/external-auth.md): the token's roles, for SQL. Null in default mode. */
   tokenRoles: string[] | null;
 }
@@ -162,7 +164,7 @@ async function drop(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<vo
  */
 export class Context implements RequestState {
   readonly req: RequestReader;
-  readonly state: RequestState = { user: null, twoFactorPassed: false, tokenRoles: null };
+  readonly state: RequestState = { user: null, twoFactorPassed: false, twoFactorMissing: false, tokenRoles: null };
   /** The caller's IP address, as the adapter knows it. */
   readonly remoteAddress: string | undefined;
   /** Headers for the response, set before it exists (`c.header`): added to whichever response is returned. */
@@ -181,6 +183,10 @@ export class Context implements RequestState {
 
   get twoFactorPassed(): boolean {
     return this.state.twoFactorPassed;
+  }
+
+  get twoFactorMissing(): boolean {
+    return this.state.twoFactorMissing;
   }
 
   get tokenRoles(): string[] | null {

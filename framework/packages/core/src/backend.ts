@@ -400,6 +400,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
     }
     c.set('user', session?.user ?? null);
     c.set('twoFactorPassed', session?.twoFactor ?? false);
+    c.set('twoFactorMissing', session?.twoFactorMissing ?? false);
     c.set('tokenRoles', session?.tokenRoles ?? null);
     if (session?.renewed && token && !hasBearer(c)) setSessionCookie(c, config.auth, token);
     await next();

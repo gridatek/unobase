@@ -1034,7 +1034,8 @@ components:
     LiveErrorCode:
       description: |
         The codes of the live channels' `error` messages (GET /api/realtime/socket). The socket stays open, but after
-        `unauthorized` for a token: then it closes with 4401. It closes with 4408 when idle.
+        `unauthorized` for a token: then it closes with 4401. It closes with 4403 when the user's role requires two-factor
+        authentication and the session hasn't passed it, and with 4408 when idle.
       type: string
       enum:
         - channel_forbidden

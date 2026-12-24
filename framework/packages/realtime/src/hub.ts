@@ -4,6 +4,8 @@ import { comparePositions, type Position } from './position.ts';
 /** The notification `ub.publish()` sends at commit to wake the backends (it carries no data). */
 const WAKE_CHANNEL = 'unobase_realtime';
 const BATCH = 500;
+/** A client this many events behind is disconnected; it resumes from its last position. */
+export const MAX_BEHIND = 1000;
 
 /** A stored event, as read from `ub.events`. */
 export interface RealtimeEvent extends Position {
@@ -21,6 +23,8 @@ export interface Subscriber {
   readonly tokenHash: string;
   /** Called in delivery order, once per event after the subscriber's position. */
   deliver(event: RealtimeEvent): void;
+  /** Resolves when the client has read what was delivered, or is gone. */
+  drained(): Promise<void>;
   /** Ends the stream (the client reconnects, and gets 401 or 403 if it lost access). */
   close(): void;
   /** Checks now that the session is still valid, closing the stream if not (otherwise done every 30 seconds). */
@@ -63,6 +67,7 @@ export class RealtimeHub {
   readonly #byChannel = new Map<string, Set<Registration>>();
   #reading: Promise<void> | undefined;
   #readAgain = false;
+  #reconnected = false;
   #timers: NodeJS.Timeout[] = [];
   #unlisten: (() => Promise<void>) | undefined;
   #enabled = false;
@@ -91,7 +96,10 @@ export class RealtimeHub {
       WAKE_CHANNEL,
       () => this.wake(),
       // Also called after the dedicated connection reconnects: catch up on what was published meanwhile.
-      () => this.wake(),
+      () => {
+        this.#reconnected = true;
+        void this.wake();
+      },
     );
     this.#unlisten = () => listener.unlisten();
     this.#timers.push(setInterval(() => this.wake(), this.#pollMs));
@@ -147,6 +155,9 @@ export class RealtimeHub {
             subscriber.deliver(event);
             position = event;
           }
+          // At the client's pace: a long replay isn't falling behind.
+          await subscriber.drained();
+          if (!this.#registrations.has(registration)) return position; // closed meanwhile
           if (rows.length < BATCH) {
             break;
           }
@@ -236,6 +247,10 @@ export class RealtimeHub {
   }
 
   async #readNew(): Promise<void> {
+    if (this.#reconnected) {
+      await this.#checkPositions();
+      this.#reconnected = false;
+    }
     if (this.#registrations.size === 0) {
       // Nobody to deliver to: skip what is already finished. A new subscriber starts at or after this position.
       const xmin = await this.xmin();
@@ -258,9 +273,22 @@ export class RealtimeHub {
     }
   }
 
+  /**
+   * The database may have been restored to an earlier moment while it was away: its new events would then look like old
+   * ones. The streams ahead of it start again, with a `resync`.
+   */
+  async #checkPositions(): Promise<void> {
+    const xmin = await this.xmin();
+    if (this.#position.tx > xmin) this.#position = { tx: xmin, id: 0n };
+    for (const { position, subscriber } of [...this.#registrations]) {
+      if (!position || position.tx > xmin) subscriber.close();
+    }
+  }
+
   #send(registration: Registration, event: RealtimeEvent): void {
     if (registration.buffer) {
-      registration.buffer.push(event);
+      if (registration.buffer.length < MAX_BEHIND) registration.buffer.push(event);
+      else registration.subscriber.close();
       return;
     }
     if (registration.position && comparePositions(event, registration.position) <= 0) {
@@ -279,7 +307,7 @@ export class RealtimeHub {
         WHERE (tx, id) > (CAST(${after.tx.toString()} AS xid8), CAST(${after.id.toString()} AS bigint))
           AND tx < pg_snapshot_xmin(pg_current_snapshot())
           ${channels ? sql`AND channel = ANY(${channels})` : sql``}
-        ORDER BY tx, id
+        ORDER BY events.tx, events.id -- the numbers, not the texts selected above
         LIMIT ${BATCH}`,
     );
     return rows.map((row) => ({

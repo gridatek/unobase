@@ -74,6 +74,7 @@ PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('
 - **No event skipped, in order:** rows are read in `(tx, id)` order, and only from transactions that are finished (`tx` below the current snapshot's `xmin`). An event committed late by a slow transaction is still delivered, in its place, instead of being passed over. The cost: while a writing transaction runs, events of later transactions wait for it (usually milliseconds; keep long transactions out of the app's database).
 - **Resume after a disconnect:** each event's SSE `id:` is a position. On reconnect, the client sends it back as `Last-Event-ID`, and the backend first replays what was missed, then goes live. This covers network drops, backend restarts and deploys, and a client switching to another backend instance (any instance can resume any position).
 - **Retention:** events are kept `realtime.retention-hours` (24 in the files `unobase init` writes), then deleted by the backends (every hour, with one hour of margin). A client resuming from further back receives `resync`: reload your data.
+- **Another database:** positions count one database's transactions. A client whose position is ahead of the database receives `resync` too: the database was moved to another server by a dump, or restored to an earlier moment. Known limit: a page that comes back only once the new database has counted past its position gets the events after it, without `resync`.
 - **Heartbeat:** a comment line every 25 seconds keeps proxies from closing an idle stream, and finds closed connections.
 
 ### The stream
@@ -87,6 +88,7 @@ Last-Event-ID: 7301-118-1764930000            (on reconnect)
 |---|---|
 | `401 unauthorized` | Not logged in (the session cookie or `Authorization: Bearer`) |
 | `400 invalid_channel` | A channel name is malformed (same rule as `ub.publish`), or more than 20 channels |
+| `403 two_factor_required` | The user's role [requires two-factor](../auth/two-factor.md#requiring-it), and the session hasn't passed it |
 | `403 channel_forbidden` | `ub.realtime_authorize(channel)` didn't return true for one of the channels (or isn't defined), or `user:<id>` was asked directly |
 | `200 text/event-stream` | The stream, below |
 
@@ -103,7 +105,7 @@ event: ready                                   ← caught up: what follows is li
 id: 7301-118-1764930000
 data: {"channels":["user","project:42"]}
 
-event: resync                                  ← instead of the replay, when Last-Event-ID is too old or invalid
+event: resync                                  ← instead of the replay, when Last-Event-ID is too old, invalid or ahead of the database
 data: {}
 
 : ping                                         ← every 25 seconds
@@ -112,8 +114,8 @@ data: {}
 - **Positions** (`id:`) are opaque to clients: `<tx>-<id>-<unix seconds when sent>`. The time tells the backend whether the events after it may have been deleted (older than the retention: `resync`). A position of `<xmin>-0-…` means "everything not finished at that moment".
 - **One stream per tab**, for all its channels. Subscribing to another channel reconnects the stream with the new list, from the last position, so nothing is lost meanwhile.
 - **Login:** the session cookie or `Authorization: Bearer`. The browser's `EventSource` can't send headers, so the client reads the stream with `fetch` (both modes, one implementation) and handles reconnect and `Last-Event-ID` itself.
-- **Logout, expired session, lost access:** the backend closes the stream: right away on logout through the same instance, otherwise at its check every 30 seconds (session still valid, every channel still authorized). The client's reconnect then gets `401` or `403` and stops.
-- **Slow clients:** a client that falls more than 1000 events behind is disconnected; it reconnects and resumes from its last position.
+- **Logout, expired session, lost access:** the backend closes the stream: right away on logout through the same instance, otherwise at its check every 30 seconds (session still valid, with its second step if the role requires one, every channel still authorized). The client's reconnect then gets `401` or `403` and stops.
+- **Slow clients:** a client that falls more than 1000 events behind, or stopped reading, is disconnected; it reconnects and resumes from its last position. What it missed is sent at its own pace, however long.
 
 ## Live channels (WebSocket)
 
@@ -151,8 +153,8 @@ server → client
 - **Broadcasts** go to every other connection in the channel, on every instance, including the sender's other tabs and devices, but not back to the sending connection. Only a connection that joined the channel may broadcast to it. `event` follows the same rule as event names in SQL; `payload` is any JSON of at most 4 KB.
 - **The messages and their codes** are in the framework's OpenAPI document, as JSON Schemas: `LiveClientMessage`, `LiveServerMessage`, `LiveErrorCode` ([openapi.md](../database/openapi.md#the-fixed-spec-frameworkpackagesopenapispecopenapiyaml)).
 - **Errors** (the socket stays open): `unauthorized` (not logged in yet), `invalid_message`, `invalid_channel`, `channel_forbidden`, `not_joined`, `too_many_channels` (20 per socket), `payload_too_large`, `presence_forbidden` (the project's hook refused the state), `rate_limited` (more than 30 messages in a second: the message is dropped), `internal_error`.
-- **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client reconnects after anything but `4401`.
-- **Checks every 30 seconds:** the session is still valid (otherwise `4401`), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
+- **Closing codes:** `4401` the session ended (logout, expiry, bad token, or no login within 10 seconds), `4403` the user's role [requires two-factor](../auth/two-factor.md#requiring-it) and the session hasn't passed it, `4408` nothing received for 60 seconds, `1001` the backend is stopping. A client reconnects after anything but `4401` and `4403`.
+- **Checks every 30 seconds:** the session is still valid (otherwise `4401`, or `4403` without the second step its role requires), and each channel is still allowed (otherwise `error channel_forbidden` for that channel, which is left). Logout through the same instance closes the socket right away.
 - **Slow clients:** a connection that can't keep up (messages pile up) is closed; it reconnects.
 
 ### Presence
@@ -204,7 +206,8 @@ Events:
 Live channels:
 
 - **One socket** for all the channels; joined once the backend answers `ready`, and joined again after a reconnect (1 s, then doubling up to 30 s). A refused channel isn't joined again until `channel()` is called again.
-- **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. A `4401` close stops it and reaches `client.realtime.onError`.
+- **Login:** cookie mode relies on the cookie; token mode sends `auth` first. Logging out closes the socket; logging in reopens it. A `4401` or `4403` close stops it and reaches `client.realtime.onError` (`unauthorized`, `two_factor_required`).
+- **The second step:** once passed with Better Auth's client ([`client.authOptions`](../get-started/client.md#logging-in-better-auths-client)), what was refused for it opens, the socket and the stream.
 - **Heartbeat:** a `ping` every 25 seconds; no `pong` within 10 seconds means the connection is dead: it reconnects.
 - **Presence:** the members are replaced at each join and cleared while disconnected (`onPresence` is called with the empty list), so they are never stale.
 - **Outside a browser:** Node 22+ has a global `WebSocket`; otherwise pass one with `createClient({ WebSocket })`. `backendUrl` is required there.
@@ -244,6 +247,6 @@ The code is in `framework/packages/realtime/src/`: `hub.ts`, `routes.ts` and `po
 | | Integration (`framework/packages/realtime/test/`) | E2E (`projects/demo/e2e/tests/`) |
 |---|---|---|
 | **SQL** | `realtime-sql.it.ts` | |
-| **Events** | `realtime.it.ts`: delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention | `api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `client/realtime.spec.ts` (one stream, reconnect and replay, errors, logout) |
+| **Events** | `realtime.it.ts`: delivery, channels, resume on another instance, resync, a client that stops reading, order with a slow transaction, rollback, logout, retention | `api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `client/realtime.spec.ts` (one stream, reconnect and replay, errors, logout) |
 | **Live channels and presence** | `live.it.ts`: broadcast, relay between instances, authorization, errors, login by token and by cookie, logout, rate limit; members, their changes on both instances, ghosts removed | `client/live.spec.ts` (broadcast, refused channels, presence, reconnect, logout) |
 | **In the demo** | | `ui/demo.spec.ts`: the project list updates live, two users in the lobby |

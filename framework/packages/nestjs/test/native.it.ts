@@ -206,6 +206,7 @@ for (const [name, start] of Object.entries(apps)) {
                 return {
                   user: { id: token, email: 'test@example.com', emailVerified: true, name: '', image: null, roles, twoFactor: false },
                   twoFactor: token === admin,
+                  twoFactorMissing: false,
                   tokenRoles: roles,
                 };
               },

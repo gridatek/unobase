@@ -274,7 +274,7 @@ export class ExternalAuth implements Sessions {
       roles: tokenRoles ?? (await this.#roles(copy.id)),
       twoFactor: false,
     };
-    return { user, twoFactor: false, tokenRoles };
+    return { user, twoFactor: false, twoFactorMissing: false, tokenRoles };
   }
 
   /** The user's roles in this app, read on each request: a change applies at once. */

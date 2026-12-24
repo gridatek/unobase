@@ -22,6 +22,8 @@ export class AuthService implements Sessions {
   readonly #issuer: string;
   /** The project's plugins: one may find a request's user without a session (an API key). */
   readonly #hasPlugins: boolean;
+  /** The roles that require two-factor (docs/auth/two-factor.md). */
+  readonly #twoFactorRoles: readonly string[];
   readonly #logoutListeners: ((key: string) => void)[] = [];
   #userDelete: (userId: string) => Promise<() => Promise<void>> = async () => async () => {};
 
@@ -29,6 +31,7 @@ export class AuthService implements Sessions {
     this.#db = db;
     this.#issuer = `${config.backendUrl}/api/auth`;
     this.#hasPlugins = (parts.plugins ?? []).length > 0;
+    this.#twoFactorRoles = config.auth.twoFactor?.requiredRoles ?? [];
     this.#driver = createDriverPool(config.db);
     const events = {
       loggedOut: (token: string) => {
@@ -103,6 +106,8 @@ export class AuthService implements Sessions {
     };
     // A ban ends the sessions, not the API keys.
     if (isBanned(user)) return null;
+    const roles = rolesIn(user.role);
+    const twoFactor = session.twoFactor === true;
     return {
       user: {
         id: user.id,
@@ -110,10 +115,11 @@ export class AuthService implements Sessions {
         emailVerified: user.emailVerified,
         name: user.name,
         image: user.image ?? null,
-        roles: rolesIn(user.role),
+        roles,
         twoFactor: user.twoFactorEnabled === true,
       },
-      twoFactor: session.twoFactor === true,
+      twoFactor,
+      twoFactorMissing: !twoFactor && roles.some((role) => this.#twoFactorRoles.includes(role)),
       tokenRoles: null,
       // Better Auth sets its cookie again when it extends the session. No headers at all for a plugin's user.
       renewed: ((found.headers as Headers | undefined)?.getSetCookie().length ?? 0) > 0,
