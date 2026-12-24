@@ -72,8 +72,8 @@ Logging out on accounts, or a new password, ends the sessions there, not the ref
 
 Each app gives its own roles, as with Better Auth ([login-server.md](../auth/login-server.md#roles)): making someone an admin of the shop and an agent of the helpdesk is done in both, once they have logged in to each. The local seeds make the admin's copy in each app, with the id accounts' seed gives them.
 
-### Login attempts are limited per address, not per account
+### Anyone can lock someone's login by password
 
-The limits count per browser address (`auth.rate-limit.login`, [login-server.md](../auth/login-server.md#limits-per-address)): an attacker with many addresses can still try one account's password without limit.
+10 wrong passwords in a row lock that email's login by password for 15 minutes ([authentication.md](../auth/authentication.md#endpoints-and-sessions)): who knows the address can do it on purpose, again and again.
 
-- **Fix:** a limit per account too: failed logins counted per email, with a growing wait between attempts.
+- **Instead:** the other ways to log in aren't locked (a code by email, a passkey, a login provider), and a reset link ends the lock.

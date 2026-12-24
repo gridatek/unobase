@@ -11,7 +11,7 @@ import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import { appleClientSecret } from './apple.ts';
 import { named, withNames } from './names.ts';
-import { type AuthEvents, authRules, RESET_PASSWORD_SECONDS } from './rules.ts';
+import { type AuthEvents, authRules, PASSWORD_LOCK, RESET_PASSWORD_SECONDS } from './rules.ts';
 
 /** The generic OpenID Connect provider's id (`auth.providers.oidc.*`), used like the built-in ones: `provider: 'oidc'`. */
 const OIDC_PROVIDER = 'oidc';
@@ -121,6 +121,8 @@ export function createBetterAuth(
       customRules: Object.fromEntries([
         ...LOGIN_PATHS.map((path) => [path, { window: 60, max: login }]),
         ...SIGNUP_PATHS.map((path) => [path, { window: 60, max: signup }]),
+        // No path: Better Auth deletes the rows older than its longest rule, and the lock's (rules.ts) must last.
+        ['password-tries', PASSWORD_LOCK],
       ]),
     },
     socialProviders: socialProviders(providers),

@@ -145,7 +145,20 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuthError' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '429':
+          description: |
+            `ACCOUNT_TEMPORARILY_LOCKED`: 10 wrong passwords in a row for this email, wait 15 minutes or reset the
+            password. Without a `code`: past the logins a minute from this address (`auth.rate-limit.login`)
+          headers:
+            X-Retry-After:
+              description: The seconds to wait (the limit per address)
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { code: { type: string }, message: { type: string } }
+                required: [message]
 
   /api/auth/sign-out:
     post:

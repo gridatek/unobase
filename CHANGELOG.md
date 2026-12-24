@@ -63,6 +63,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.
 - **A React example** (`projects/react`), with Better Auth UI's login, settings, organization and admin pages.
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
+- **10 wrong passwords in a row lock that email's login by password for 15 minutes**, from any address ([authentication.md](docs/auth/authentication.md#endpoints-and-sessions)): `429 ACCOUNT_TEMPORARILY_LOCKED`. The limits per address let an attacker with many addresses try without end.
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 
 ### Changed

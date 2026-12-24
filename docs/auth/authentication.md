@@ -21,7 +21,7 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 | `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
 | `ub.sessions` | Logged-in sessions — allows logout |
 | `ub.verifications` | What works once and expires: password reset links, email login codes, logins in progress |
-| `ub.rate_limits` | Better Auth's rate limits, shared by every backend instance |
+| `ub.rate_limits` | Better Auth's rate limits and the wrong passwords per email, shared by every backend instance |
 
 They are Better Auth's own tables ([better-auth.md](better-auth.md#database)).
 
@@ -189,6 +189,10 @@ Without the client:
 An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase adds to these endpoints: [better-auth.md](better-auth.md#what-unobase-adds). What users change on their account: [account.md](account.md).
 
 - **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429` ([login-server.md](login-server.md#limits-per-address)).
+- **Wrong passwords:** 10 in a row lock the login by password of that email for 15 minutes, from any address: `429 ACCOUNT_TEMPORARILY_LOCKED`, the right password too. As Better Auth does for the [second step](two-factor.md#logging-in-with-it); on with `auth.rate-limit.enabled`.
+  - An email without an account is locked the same, so the answer doesn't tell which have one.
+  - Only the password is locked: a code by email, a passkey and a login provider still work, and who is logged in stays so.
+  - A right password starts the count again, and so do 15 minutes without a try. A new password (a reset link, an admin) ends the lock.
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
 - **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`. Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.

@@ -27,6 +27,7 @@ As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`),
 | Where | What |
 |---|---|
 | Emails | One of each kind a minute per address; a user is told of a new password, a new passkey, two-factor on or off, a recovery code used, an account deleted |
+| Wrong passwords | 10 in a row lock that email's login by password for 15 minutes ([authentication.md](authentication.md#endpoints-and-sessions)) |
 | Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
 | The session's user | Their [roles](authentication.md#roles) as a list, `roles`, next to Better Auth's `role` |
 | A role | A lowercase word (`INVALID_ROLE`) |
@@ -50,7 +51,7 @@ Not served: the `emailOTP` plugin's codes for anything but logging in, registeri
 | `ub.sessions` | `token`, `expires_at`, `ip_address`, `user_agent`, `user_id`, `impersonated_by` |
 | `ub.accounts` | One row per way to log in: `provider_id` (`credential` for the password, `google`, …), `account_id`, the password hash, the provider's tokens |
 | `ub.verifications` | Email codes, password reset links |
-| `ub.rate_limits` | Its rate limits, stored in the database so they hold across instances |
+| `ub.rate_limits` | Its rate limits, stored in the database so they hold across instances, and the wrong passwords per email |
 | `ub.passkeys`, `ub.two_factors`, `ub.oauth_clients`, … | Its plugins'. A project's own plugins: in its migrations ([plugins.md](plugins.md)) |
 
 - **Ours, in them:** `two_factor` in `ub.sessions`, a field added [with Better Auth's own option](https://better-auth.com/docs/concepts/database#extending-core-schema): the session passed a second step.
