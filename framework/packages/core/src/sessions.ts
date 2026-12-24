@@ -10,6 +10,8 @@ export interface FoundSession {
    * Null in default mode.
    */
   tokenRoles: string[] | null;
+  /** The session was extended just now ({@link Sessions.session}, `renew`): the browser's cookie must be too. */
+  renewed?: boolean;
 }
 
 /**
@@ -17,6 +19,9 @@ export interface FoundSession {
  * ({@link ExternalAuth}). Used by every request, and checked again by realtime connections while they stay open.
  */
 export interface Sessions {
-  /** The session of a token (Bearer header or session cookie), or null: none, expired or invalid. */
-  session(token: string | null): Promise<FoundSession | null>;
+  /**
+   * The session of a token (Bearer header or session cookie), or null: none, expired or invalid. An error when it can't
+   * tell (the database doesn't answer): never a logout. `renew`: an active session is extended, once a day.
+   */
+  session(token: string | null, options?: { renew?: boolean }): Promise<FoundSession | null>;
 }

@@ -15,7 +15,8 @@ AS $$
 $$;
 
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
--- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used'):
+-- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used', 'account_exists', 'password_changed',
+-- 'email_change', 'email_changed', 'account_deleted'):
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
 -- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null). It returns
 -- (subject text, body text, html text); html may be null. details: the template's other values.
@@ -149,6 +150,79 @@ AS $$
                'your account''s settings.\n\nIf it wasn''t you, log in and change your password:\n\n%s',
                codes_left, link),
         NULL, jsonb_build_object('codesLeft', codes_left))
+$$;
+
+-- Sent instead of the verification email when someone signs up with, or changes their address to, the address of an
+-- account (docs/auth/account.md): the page doesn't say that it exists. link: the frontend's login page.
+CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub.send_auth_email(
+        'account_exists',
+        recipient,
+        link,
+        'You already have an account',
+        format(E'Hello,\n\nSomeone just used this email address for a new account, but you already have one. If it was '
+               'you, log in, or choose a new password if you forgot yours:\n\n%s\n\nIf it wasn''t you, you can ignore '
+               'this email.', link))
+$$;
+
+-- Sent when the user changes their password, or sets a first one (docs/auth/account.md).
+CREATE OR REPLACE FUNCTION ub.send_password_changed_email(recipient text, link text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub.send_auth_email(
+        'password_changed',
+        recipient,
+        link,
+        'Your password was changed',
+        format(E'Hello,\n\nThe password of your account was just changed, and your other devices were logged out.\n\n'
+               'If it wasn''t you, choose a new one now ("forgot password"):\n\n%s', link))
+$$;
+
+-- Sent to the new address when the user changes theirs (docs/auth/account.md): the link opens the frontend's
+-- /verify-email page (frontend.url), and changes it. Valid 24 hours.
+CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub.send_auth_email(
+        'email_change',
+        recipient,
+        link,
+        'Confirm your new email address',
+        format(E'Hello,\n\nTo use this address for your account, open this link:\n\n%s\n\n'
+               'The link is valid for 24 hours. If you didn''t ask for it, you can ignore this email.', link))
+$$;
+
+-- Sent to the old address once it was changed.
+CREATE OR REPLACE FUNCTION ub.send_email_changed_email(recipient text, link text, new_email text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub.send_auth_email(
+        'email_changed',
+        recipient,
+        link,
+        'Your email address was changed',
+        format(E'Hello,\n\nThe email address of your account is now %s: this one no longer logs in.\n\n'
+               'If it wasn''t you, contact us:\n\n%s', new_email, link),
+        NULL, jsonb_build_object('newEmail', new_email))
+$$;
+
+-- Sent once the user deleted their account (docs/auth/account.md).
+CREATE OR REPLACE FUNCTION ub.send_account_deleted_email(recipient text, link text)
+RETURNS bigint
+LANGUAGE sql
+AS $$
+    SELECT ub.send_auth_email(
+        'account_deleted',
+        recipient,
+        link,
+        'Your account was deleted',
+        format(E'Hello,\n\nYour account and its data were deleted, as you asked.\n\n%s', link))
 $$;
 
 -- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From

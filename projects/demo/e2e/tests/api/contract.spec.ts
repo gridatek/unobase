@@ -20,6 +20,8 @@ const USER = {
   id: '5f0c3e9e-8a5b-4c1e-9d2a-3b6f7e8a9c0d',
   email: 'a@example.com',
   emailVerified: false,
+  name: '',
+  image: null,
   roles: [],
   twoFactor: false,
 };

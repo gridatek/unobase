@@ -106,6 +106,8 @@ describe('email verification', () => {
       id: user.id,
       email: user.email,
       emailVerified: true,
+      name: '',
+      image: null,
       roles: [],
       twoFactor: false,
     });
@@ -270,5 +272,37 @@ describe('auth.require-verified-email=true', () => {
     const login = await anon.post('/auth/login', { email, password: PASSWORD });
     assert.equal(login.status, 200);
     assert.ok((await login.json()).token);
+  });
+
+  test('signing up again before confirming: a new link, which works; one a minute', async () => {
+    const anon = new Client(strict);
+    const email = uniqueEmail();
+    await anon.post('/auth/signup', { email, password: PASSWORD });
+    const again = await anon.post('/auth/signup', { email, password: 'another-password' });
+    assert.equal(again.status, 201);
+    assert.equal((await emailsTo(email)).length, 1);
+
+    await db.owner`UPDATE ub.verifications SET created_at = now() - interval '2 minutes'`;
+    assert.equal((await anon.post('/auth/signup', { email, password: 'another-password' })).status, 201);
+    assert.equal((await emailsTo(email)).length, 2);
+    assert.equal((await anon.post('/auth/verify-email', { token: (await lastLink(email)).token })).status, 200);
+    assert.equal((await anon.post('/auth/login', { email, password: PASSWORD })).status, 200);
+  });
+
+  test("signing up with a confirmed account's address: the same answer, and an email that says so", async () => {
+    const anon = new Client(strict);
+    const email = uniqueEmail();
+    await anon.post('/auth/signup', { email, password: PASSWORD });
+    await anon.post('/auth/verify-email', { token: (await lastLink(email)).token });
+
+    const again = await anon.post('/auth/signup', { email, password: 'another-password' });
+    assert.equal(again.status, 201);
+    const { user } = await again.json();
+    assert.deepEqual([user.email, user.emailVerified], [email, false]);
+    await anon.post('/auth/signup', { email, password: 'another-password' });
+    const emails = await emailsTo(email);
+    assert.equal(emails.length, 2, 'one a minute');
+    assert.equal(emails[1]!.subject, 'You already have an account');
+    assert.match(emails[1]!.text, /http:\/\/localhost:10100\/login/);
   });
 });

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { type EmailTemplates, readEmailTemplates } from './email-templates.ts';
+import { type LoginProviders, oauthProviders, settingName } from './login-providers.ts';
 import { isOrigin } from './cors.ts';
 import { BODY_SIZE_KB, ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
 
@@ -11,24 +12,7 @@ export { ConfigError, type Env, ENVIRONMENT_NAME } from './settings.ts';
  * Unobase settings (docs/get-started/configuration.md), by key, as unobase.yaml writes them (src/settings.ts).
  * createUnobase gives the file's; from the environment, only UB_ENV and UB_DEV_MODE.
  */
-/** A provider's OAuth application: from its console. */
-export interface OAuthClient {
-  clientId: string;
-  clientSecret: string;
-}
-
-/** The login providers that are on (docs/auth/social-login.md). */
-export interface LoginProviders {
-  google?: OAuthClient;
-  /** `tenant`: `common` (default), `consumers`, `organizations` or a tenant id. */
-  microsoft?: OAuthClient & { tenant: string };
-  /** Apple's client secret is a JWT the backend signs with this key (`privateKey`: the .p8 file's PEM). */
-  apple?: { clientId: string; teamId: string; keyId: string; privateKey: string };
-  github?: OAuthClient;
-  facebook?: OAuthClient;
-  /** Any OpenID Connect provider, found from its issuer's discovery document; `name`: the button's label. */
-  oidc?: OAuthClient & { issuer: string; name: string };
-}
+export type { LoginProviders, OAuthClient } from './login-providers.ts';
 
 /**
  * The usual deployments, made by `unobase init` (a `db/seeds/<environment>` folder each, but production: seeds never run
@@ -438,16 +422,24 @@ export function loadConfig(
   const authBool = (name: string) => (accounts ? bool(name) : flag(name));
 
   const providers: LoginProviders = {};
-  const google = provider('google', oauth);
-  if (google) providers.google = google;
-  const microsoft = provider('microsoft', oauth);
-  if (microsoft) providers.microsoft = { ...microsoft, tenant: get('auth.providers.microsoft.tenant') };
+  for (const [id, { settings: more = [] }] of oauthProviders()) {
+    const client = provider(id, oauth);
+    if (!client) continue;
+    const own: Record<string, string> = {};
+    for (const { key, values, optional: notRequired } of more) {
+      const name = `auth.providers.${id}.${key}`;
+      const value = notRequired ? optional(name) : get(name);
+      if (value === '') continue;
+      if (values && !values.includes(value)) problems.push(`${name} must be one of ${values.join(', ')}, got: ${value}`);
+      if (key === 'issuer' && !APP_URL.test(value)) {
+        problems.push(`${name} must be an http(s) URL without a trailing slash, got: ${value}`);
+      }
+      own[settingName(key)] = value;
+    }
+    Object.assign(providers, { [id]: { ...client, ...own } });
+  }
   const apple = provider('apple', ['clientId', 'teamId', 'keyId', 'privateKey'] as const);
   if (apple) providers.apple = { ...apple, privateKey: apple.privateKey.replaceAll('\\n', '\n') };
-  const github = provider('github', oauth);
-  if (github) providers.github = github;
-  const facebook = provider('facebook', oauth);
-  if (facebook) providers.facebook = facebook;
   const oidc = provider('oidc', ['issuer', 'clientId', 'clientSecret'] as const);
   if (oidc) {
     if (oidc.issuer && !APP_URL.test(oidc.issuer)) {

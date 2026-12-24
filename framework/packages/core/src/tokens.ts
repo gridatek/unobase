@@ -19,13 +19,21 @@ export function hashToken(token: string): string {
  * at logout.
  */
 export function sessionKey(token: string): string {
+  return hashToken(plainToken(token));
+}
+
+/**
+ * The session's token as the database has it: Better Auth's own cookie (a social login's) holds `<token>.<signature>`,
+ * maybe URL-encoded; ours, and a Bearer token, the token.
+ */
+export function plainToken(token: string): string {
   let value = token;
   try {
     value = decodeURIComponent(token);
   } catch {
     // not encoded
   }
-  return hashToken(value.split('.')[0]!);
+  return value.split('.')[0]!;
 }
 
 /** Whether the request carries `Authorization: Bearer <token>`: a token the caller chose to send. */

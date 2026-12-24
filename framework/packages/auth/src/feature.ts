@@ -4,6 +4,7 @@ import { openCors, readToken, requireUser } from '@unobase/core/internal';
 import { clientAddress } from './address.ts';
 import { CLIENT_ADDRESS_HEADER, LOGIN_SERVER_PATHS, SOCIAL_PATHS } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
+import { fromAllowedOrigin } from './origin.ts';
 import { authRoutes } from './routes.ts';
 import { AuthService } from './service.ts';
 
@@ -100,6 +101,7 @@ export function auth(): Feature {
       backend.auth = service;
       backend.external = external;
       service?.onLogout((key) => sessionEvents.logout(key));
+      service?.onUserDelete((userId) => sessionEvents.userDelete(userId));
       // A session of the login server ended (back-channel logout, on any instance): its connections close now.
       external?.onSessionsEnded(() => sessionEvents.ended());
     },
@@ -134,7 +136,7 @@ export function auth(): Feature {
           user &&
           !c.get('twoFactorPassed') &&
           user.roles.some((role) => requiredRoles.includes(role)) &&
-          !TWO_FACTOR_PENDING_PATHS.has(c.req.path)
+          !(TWO_FACTOR_PENDING_PATHS.has(c.req.path) && (c.req.path !== '/auth/me' || c.req.method === 'GET'))
         ) {
           throw new ApiError(
             403,
@@ -191,6 +193,23 @@ function authFeatureRoutes(backend: FeatureContext): void {
     return;
   }
   if (!auth) return;
+  // Better Auth's own endpoints for login providers (docs/auth/social-login.md) and the login server, and only these.
+  const passed = new Set<string>([
+    ...SOCIAL_PATHS.open,
+    ...SOCIAL_PATHS.user,
+    ...(config.auth.loginServer ? LOGIN_SERVER_PATHS : []),
+  ]);
+  const isPassed = (path: string) =>
+    passed.has(path) || SOCIAL_PATHS.openPrefixes.some((prefix) => path.startsWith(prefix));
+  // Another site's page can't log a visitor into its own account, or act for a logged-in user. Better Auth checks the
+  // endpoints it answers itself.
+  const allowed = new Set([config.appUrl, config.backendUrl, ...config.cors.origins].map((url) => new URL(url).origin));
+  app.use('/auth/*', async (c, next) => {
+    if (c.req.method !== 'GET' && !isPassed(c.req.path) && !fromAllowedOrigin(c, allowed)) {
+      throw new ApiError(403, 'forbidden', 'Origin not allowed: another site called (cors-origins lists your other frontends)');
+    }
+    await next();
+  });
   app.get('/auth/config', (c) => c.json({ mode: 'default' as const }));
   authRoutes(app, auth, config);
   // The login server's discovery document (docs/auth/login-server.md): Better Auth's, which it doesn't serve itself.
@@ -203,15 +222,9 @@ function authFeatureRoutes(backend: FeatureContext): void {
       return c.body(null, 204);
     });
   }
-  // Better Auth's own endpoints for login providers (docs/auth/social-login.md) and the login server, and only these.
-  const passed = new Set<string>([
-    ...SOCIAL_PATHS.open,
-    ...SOCIAL_PATHS.user,
-    ...(config.auth.loginServer ? LOGIN_SERVER_PATHS : []),
-  ]);
   const loginServerPaths = new Set<string>(LOGIN_SERVER_PATHS);
   app.on(['GET', 'POST'], '/auth/*', async (c, next) => {
-    if (!passed.has(c.req.path) && !SOCIAL_PATHS.openPrefixes.some((prefix) => c.req.path.startsWith(prefix))) {
+    if (!isPassed(c.req.path)) {
       return next();
     }
     // The session cookie set by /auth/login holds the raw token, which Better Auth reads only as a Bearer token. Not on

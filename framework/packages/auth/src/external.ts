@@ -262,7 +262,15 @@ export class ExternalAuth implements Sessions {
       emailVerified: payload['email_verified'] === true,
     });
     const roles = rolesOf(payload, this.#settings.rolesClaim);
-    const user: CurrentUser = { id: copy.id, email, emailVerified: copy.emailVerified, roles, twoFactor: false };
+    const user: CurrentUser = {
+      id: copy.id,
+      email,
+      emailVerified: copy.emailVerified,
+      name: copy.name,
+      image: null,
+      roles,
+      twoFactor: false,
+    };
     return { user, twoFactor: false, tokenRoles: roles };
   }
 

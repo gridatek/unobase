@@ -23,6 +23,8 @@ export const SOCKET_PATH = '/realtime/socket';
 /** Closing codes (docs/features/realtime.md, "Live channels"). */
 export const CLOSE_UNAUTHORIZED = 4401;
 export const CLOSE_IDLE = 4408;
+/** Something failed on the server (WebSocket's own code): the client connects again. */
+const CLOSE_ERROR = 1011;
 
 const MAX_MESSAGE_BYTES = 16 * 1024;
 const MAX_MESSAGES_PER_SECOND = 30;
@@ -207,6 +209,10 @@ export class LiveHub {
       setTimeout(() => {
         if (!connection.user) connection.close(CLOSE_UNAUTHORIZED, 'Not logged in');
       }, this.#authMs).unref();
+    }).catch((e: unknown) => {
+      // The session couldn't be read (the database doesn't answer): the client connects again.
+      console.error('Unobase: realtime socket:', e);
+      connection.close(CLOSE_ERROR, 'Unexpected error');
     });
   }
 

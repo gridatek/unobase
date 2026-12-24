@@ -7,6 +7,11 @@ export const AUTH_EMAIL_VARIABLES = {
   'two-factor-enabled': ['to', 'link'],
   'two-factor-disabled': ['to', 'link'],
   'recovery-code-used': ['to', 'link', 'codesLeft'],
+  'account-exists': ['to', 'link'],
+  'password-changed': ['to', 'link'],
+  'email-change': ['to', 'link'],
+  'email-changed': ['to', 'link', 'newEmail'],
+  'account-deleted': ['to', 'link'],
 } as const;
 
 export type EmailTemplates = Partial<

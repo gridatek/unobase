@@ -204,7 +204,7 @@ for (const [name, start] of Object.entries(apps)) {
                 if (token !== buyer && token !== admin) return null;
                 const roles = token === admin ? ['admin'] : [];
                 return {
-                  user: { id: token, email: 'test@example.com', emailVerified: true, roles, twoFactor: false },
+                  user: { id: token, email: 'test@example.com', emailVerified: true, name: '', image: null, roles, twoFactor: false },
                   twoFactor: token === admin,
                   tokenRoles: roles,
                 };

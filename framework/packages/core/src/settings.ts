@@ -23,6 +23,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 
 import { AUTH_EMAIL_VARIABLES } from './email-templates.ts';
+import { oauthProviders } from './login-providers.ts';
 
 export { readEmailTemplates } from './email-templates.ts';
 
@@ -57,6 +58,8 @@ export interface Setting {
   description: string;
   /** Only in the local environment: a service on this machine, not the backend's. */
   local?: boolean;
+  /** One of many alike (a login provider's client id): the docs have one row for all of them. */
+  family?: { key: string; description: string };
 }
 
 const s = (key: string, type: Setting['type'], description: string, more: Partial<Setting> = {}): Setting => ({
@@ -98,13 +101,6 @@ const DEFAULT_MODE = { required: is('auth.mode', 'default') };
 const EXTERNAL_MODE = { required: is('auth.mode', 'external') };
 const SMTP = { required: written('email.smtp.host') };
 const S3 = { required: is('storage.type', 's3') };
-
-const PROVIDER_NAMES: Record<string, string> = {
-  google: 'Google',
-  microsoft: 'Microsoft',
-  github: 'GitHub',
-  facebook: 'Facebook',
-};
 
 /** Every setting, in the order of the docs. None has a value in the code: unobase.yaml gives it. */
 export const SETTINGS: readonly Setting[] = [
@@ -274,22 +270,26 @@ export const SETTINGS: readonly Setting[] = [
     'What the frontend asks the login server for, e.g. openid email profile.',
     EXTERNAL_MODE,
   ),
-  ...['google', 'microsoft', 'github', 'facebook'].flatMap((p) => [
-    s(`auth.providers.${p}.client-id`, 'string', `Login with ${PROVIDER_NAMES[p]}: the OAuth client's id.`),
-    s(
-      `auth.providers.${p}.client-secret`,
-      'string',
-      `Login with ${PROVIDER_NAMES[p]}: the OAuth client's secret: \${…}.`,
+  ...oauthProviders().flatMap(([id, { name, settings = [] }]) => [
+    s(`auth.providers.${id}.client-id`, 'string', `Login with ${name}: the OAuth client's id.`, {
+      family: {
+        key: 'auth.providers.<provider>.client-id',
+        description: "Login with a provider (docs/auth/social-login.md lists them, e.g. google): the OAuth client's id.",
+      },
+    }),
+    s(`auth.providers.${id}.client-secret`, 'string', `Login with ${name}: the OAuth client's secret: \${…}.`, {
+      family: {
+        key: 'auth.providers.<provider>.client-secret',
+        description: "Login with a provider: the OAuth client's secret: ${…}.",
+      },
+    }),
+    ...settings.map(({ key, description, values, optional }) =>
+      s(`auth.providers.${id}.${key}`, 'string', `Login with ${name}: ${description}`, {
+        ...(values && { values }),
+        ...(!optional && { required: written(`auth.providers.${id}.client-id`) }),
+      }),
     ),
   ]),
-  s(
-    'auth.providers.microsoft.tenant',
-    'string',
-    'Login with Microsoft: common, consumers, organizations or a tenant id.',
-    {
-      required: written('auth.providers.microsoft.client-id'),
-    },
-  ),
   s('auth.providers.apple.client-id', 'string', 'Login with Apple: the Services ID.'),
   s('auth.providers.apple.team-id', 'string', "Login with Apple: the team's id."),
   s('auth.providers.apple.key-id', 'string', "Login with Apple: the key's id."),
@@ -815,7 +815,14 @@ export function fileSettings(path: string, env: Env): Record<string, string> {
 /** Every setting as a Markdown table (docs/get-started/configuration.md, "Every setting"): key, when required, what. */
 export function settingsTable(): string {
   const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  const rows = SETTINGS.map((setting) => {
+  const families = new Set<string>();
+  const listed = SETTINGS.flatMap((setting) => {
+    if (!setting.family) return [setting];
+    if (families.has(setting.family.key)) return [];
+    families.add(setting.family.key);
+    return [{ ...setting, ...setting.family }];
+  });
+  const rows = listed.map((setting) => {
     const values = setting.values ? ` One of: ${setting.values.map((v) => `\`${v}\``).join(', ')}.` : '';
     const range =
       setting.minimum !== undefined && setting.maximum !== undefined

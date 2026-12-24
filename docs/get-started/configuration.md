@@ -243,15 +243,15 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.external.client-id` | When auth.mode is external | The frontend's public client at the login server. |
 | `auth.external.roles-claim` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: no roles. |
 | `auth.external.scope` | When auth.mode is external | What the frontend asks the login server for, e.g. openid email profile. |
-| `auth.providers.google.client-id` |  | Login with Google: the OAuth client's id. |
-| `auth.providers.google.client-secret` |  | Login with Google: the OAuth client's secret: ${…}. |
-| `auth.providers.microsoft.client-id` |  | Login with Microsoft: the OAuth client's id. |
-| `auth.providers.microsoft.client-secret` |  | Login with Microsoft: the OAuth client's secret: ${…}. |
-| `auth.providers.github.client-id` |  | Login with GitHub: the OAuth client's id. |
-| `auth.providers.github.client-secret` |  | Login with GitHub: the OAuth client's secret: ${…}. |
-| `auth.providers.facebook.client-id` |  | Login with Facebook: the OAuth client's id. |
-| `auth.providers.facebook.client-secret` |  | Login with Facebook: the OAuth client's secret: ${…}. |
+| `auth.providers.<provider>.client-id` |  | Login with a provider (docs/auth/social-login.md lists them, e.g. google): the OAuth client's id. |
+| `auth.providers.<provider>.client-secret` |  | Login with a provider: the OAuth client's secret: ${…}. |
 | `auth.providers.microsoft.tenant` | When auth.providers.microsoft.client-id is written | Login with Microsoft: common, consumers, organizations or a tenant id. |
+| `auth.providers.cognito.domain` | When auth.providers.cognito.client-id is written | Login with Amazon Cognito: the user pool's domain, e.g. shop.auth.eu-west-1.amazoncognito.com. |
+| `auth.providers.cognito.region` | When auth.providers.cognito.client-id is written | Login with Amazon Cognito: the user pool's region, e.g. eu-west-1. |
+| `auth.providers.cognito.user-pool-id` | When auth.providers.cognito.client-id is written | Login with Amazon Cognito: the user pool's id. |
+| `auth.providers.gitlab.issuer` |  | Login with GitLab: your own GitLab, e.g. https://git.example.com. Not written: gitlab.com. |
+| `auth.providers.paypal.environment` | When auth.providers.paypal.client-id is written | Login with PayPal: PayPal's test accounts, or the real ones. One of: `sandbox`, `live`. |
+| `auth.providers.salesforce.environment` | When auth.providers.salesforce.client-id is written | Login with Salesforce: Salesforce's test accounts, or the real ones. One of: `sandbox`, `production`. |
 | `auth.providers.apple.client-id` |  | Login with Apple: the Services ID. |
 | `auth.providers.apple.team-id` |  | Login with Apple: the team's id. |
 | `auth.providers.apple.key-id` |  | Login with Apple: the key's id. |
@@ -294,6 +294,26 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.templates.recovery-code-used.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ codesLeft }}. |
 | `email.templates.recovery-code-used.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ codesLeft }}. |
 | `email.templates.recovery-code-used.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.account-exists.subject` |  | Single-line subject without template variables. |
+| `email.templates.account-exists.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.account-exists.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.account-exists.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.password-changed.subject` |  | Single-line subject without template variables. |
+| `email.templates.password-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.password-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.password-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.email-change.subject` |  | Single-line subject without template variables. |
+| `email.templates.email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.email-change.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.email-changed.subject` |  | Single-line subject without template variables. |
+| `email.templates.email-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
+| `email.templates.email-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
+| `email.templates.email-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
+| `email.templates.account-deleted.subject` |  | Single-line subject without template variables. |
+| `email.templates.account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
+| `email.templates.account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.account-deleted.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
 | `storage.type` | Yes | Where files go: local (disk) or s3. One of: `local`, `s3`. |
 | `storage.max-file-size-mb` | Yes | The largest file accepted, in MB. From 1 to 1024. |
 | `storage.allowed-types` |  | The content types accepted, e.g. [image/*, application/pdf]. Not written: any. A list. |

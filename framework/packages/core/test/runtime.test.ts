@@ -120,7 +120,7 @@ test('the request database requires a user even on public routes', async () => {
 test('who is calling, in the words of SQL: isAuthenticated, isAnonymous, hasRole; requireRole refuses with the same answer', async () => {
   const ub = await createUnobase({ settings });
   try {
-    const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, roles: ['moderator'], twoFactor: false };
+    const user = { id: '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01', email: 'ada@example.com', emailVerified: true, name: 'Ada', image: null, roles: ['moderator'], twoFactor: false };
     const ada = requestContext(ub.db, { user, tokenRoles: null, twoFactorPassed: false });
     assert.deepEqual([ada.isAuthenticated(), ada.isAnonymous(), ada.hasRole('moderator'), ada.hasRole('admin')], [true, false, true, false]);
     // TypeScript knows it too: no `!` or `?.` on the user after isAuthenticated(), and still so after asking for roles.

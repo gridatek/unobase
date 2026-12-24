@@ -42,7 +42,7 @@ for (const platform of ['node', 'express', 'fastify']) {
               async session(token) {
                 if (!token) return null;
                 return {
-                  user: { id: token, email: 'user@example.com', emailVerified: true, roles: [token], twoFactor: false },
+                  user: { id: token, email: 'user@example.com', emailVerified: true, name: '', image: null, roles: [token], twoFactor: false },
                   twoFactor: false, tokenRoles: null,
                 };
               },
