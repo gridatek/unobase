@@ -440,7 +440,7 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Sign up, log in, a forgotten password, two-factor, the settings, organizations, the users' admin
+      - name: Sign up, log in, usernames, a forgotten password, two-factor, the settings, organizations, the users' admin
         run: npx nx run react-e2e:e2e
         env:
           CI: 'true'

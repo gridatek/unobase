@@ -6,6 +6,7 @@ import { organizationPlugin } from '@better-auth-ui/heroui/plugins/organization'
 import { passkeyPlugin } from '@better-auth-ui/heroui/plugins/passkey';
 import { twoFactorPlugin } from '@better-auth-ui/heroui/plugins/two-factor';
 import { deleteUserPlugin } from '@better-auth-ui/heroui/plugins/delete-user';
+import { usernamePlugin } from '@better-auth-ui/heroui/plugins/username';
 import { Toast } from '@heroui/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
@@ -15,7 +16,8 @@ import { App } from './app';
 import { authClient } from './clients';
 import { OrganizationNotes } from './notes';
 
-const queryClient = new QueryClient();
+/** As Better Auth UI's own: else each part of a page reads the session again, which resets a form being filled. */
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5000 } } });
 
 /** Better Auth UI, with this app's router: its screens are at /auth/*, /settings/*, /organization/* and /admin/* (app.tsx). */
 function Root() {
@@ -35,6 +37,7 @@ function Root() {
         deleteUserPlugin(),
         adminPlugin({ impersonationRedirectTo: '/' }),
         organizationPlugin({ slug }),
+        usernamePlugin(),
         // This app's own tab in the page of an organization.
         {
           id: 'notes',

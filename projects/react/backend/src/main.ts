@@ -13,14 +13,20 @@ import { email } from '@unobase/email';
 import { mountUnobase, unobaseErrorHandler, unobaseNotFoundHandler } from '@unobase/hono';
 import { jobs } from '@unobase/jobs';
 import { rpc } from '@unobase/rpc';
-import { organization } from 'better-auth/plugins';
+import { organization, username } from 'better-auth/plugins';
 import { Hono } from 'hono';
 
 const app = new Hono();
 const unobase = await mountUnobase(app, {
   features: [
-    // Better Auth's organizations (docs/auth/plugins.md): their tables are in unobase/db/migrations/V2__organizations.sql.
-    auth({ plugins: [organization({ sendInvitationEmail })] }),
+    // Better Auth's plugins (docs/auth/plugins.md): their tables and columns are in unobase/db/migrations, V2 and V4.
+    auth({
+      plugins: [
+        organization({ sendInvitationEmail }),
+        // One name to log in with. Its second one, to display, would keep the old username after a change.
+        username({ displayUsername: false }),
+      ],
+    }),
     rpc(),
     jobs(),
     email(),
