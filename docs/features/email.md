@@ -51,6 +51,11 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 | `two-factor-enabled` | `frontend.url` | — |
 | `two-factor-disabled` | `frontend.url` | — |
 | `recovery-code-used` | `frontend.url` | `{{ codesLeft }}` |
+| `account-exists` | `/login` | — |
+| `password-changed` | `frontend.url` | — |
+| `email-change` | `/verify-email` | — |
+| `email-changed` | `frontend.url` | `{{ newEmail }}` |
+| `account-deleted` | `frontend.url` | — |
 
 ### Apply and preview changes
 

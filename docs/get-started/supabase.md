@@ -54,8 +54,7 @@ Both use Docker on your machine for local development; Supabase has an experimen
 Both have email and password, social login, passwordless login, passkeys (in beta at Supabase), two-factor, and can be the login server of other apps (OAuth 2.1 / OpenID Connect).
 
 - **In Unobase:** [roles per app](../auth/login-server.md#roles-per-app) on a login server, and your users in an existing [Keycloak](../auth/external-auth.md).
-- **At Supabase, not in Unobase:** SAML single sign-on (on its paid plans), codes by SMS.
-- **Organizations** (teams whose members share data) aren't in Unobase: you write the tables yourself.
+- **With one of [Better Auth's plugins](../auth/plugins.md)** in Unobase: organizations (teams whose members share data), codes by SMS, SAML single sign-on. At Supabase, codes by SMS are built in, SAML is on its paid plans, and you write the organizations' tables yourself.
 
 ## What it costs
 

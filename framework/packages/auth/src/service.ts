@@ -697,9 +697,7 @@ export class AuthService implements Sessions {
     await this.endOtherSessions(user, token);
     // A reset link asked before (by someone else, maybe) no longer works.
     await this.#db.sql`DELETE FROM ub.verifications WHERE value = ${user.id} AND identifier LIKE 'reset-password:%'`;
-    if (!isPlaceholder(user.email)) {
-      await this.#db.sql`SELECT ub.send_password_changed_email(${user.email}, ${this.#appUrl})`;
-    }
+    await this.#db.sql`SELECT ub.send_password_changed_email(${user.email}, ${this.#appUrl})`;
   }
 
   /**
@@ -718,7 +716,7 @@ export class AuthService implements Sessions {
       await sql`SELECT 1 FROM ub.users WHERE id = ${user.id} FOR UPDATE`;
       const [recent] = await sql`
         SELECT 1 FROM ub.verifications
-        WHERE identifier LIKE 'change-email:%' AND value::jsonb ->> 'userId' = ${user.id}
+        WHERE identifier LIKE 'change-email:%' AND starts_with(value, ${linksOf(user.id)})
           AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
       if (recent) {
         throw new ApiError(429, 'too_many_requests', 'An email was just sent: wait a minute before asking again');
@@ -726,7 +724,7 @@ export class AuthService implements Sessions {
       // Only the last link works.
       await sql`
         DELETE FROM ub.verifications
-        WHERE identifier LIKE 'change-email:%' AND value::jsonb ->> 'userId' = ${user.id}`;
+        WHERE identifier LIKE 'change-email:%' AND starts_with(value, ${linksOf(user.id)})`;
       await sql`
         INSERT INTO ub.verifications (identifier, value, expires_at)
         VALUES (${CHANGE_EMAIL_PREFIX + hashToken(link)}, ${JSON.stringify({ userId: user.id, email: user.email, newEmail })},
@@ -798,9 +796,7 @@ export class AuthService implements Sessions {
     await this.#auth.api.deleteUser({ body, headers: bearer(token) });
     this.#loggedOut(sessions.map((session) => session.token));
     await after();
-    if (!isPlaceholder(user.email)) {
-      await this.#db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${this.#appUrl})`;
-    }
+    await this.#db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${this.#appUrl})`;
   }
 
   /**
@@ -985,7 +981,10 @@ export class AuthService implements Sessions {
     if (account?.email_verified) {
       await this.#sendAccountExists(user.email);
     } else if (account) {
-      await this.#db.asSystem((sql) => this.#sendVerification(sql, account.id, user.email));
+      // Signed up before, by them or by someone else, never confirmed: the link makes this password the account's.
+      const again = account.id !== user.id;
+      const hash = again ? await (await this.#auth.$context).password.hash(valid) : undefined;
+      await this.#db.asSystem((sql) => this.#sendVerification(sql, account.id, user.email, hash));
     }
     return { user, token: this.#requireVerifiedEmail ? null : result.token };
   }
@@ -1078,7 +1077,8 @@ export class AuthService implements Sessions {
     if (typeof token !== 'string' || token.trim() === '') {
       throw invalidLink();
     }
-    return this.#db.asSystem(async (sql) => {
+    let ended: { token: string }[] = [];
+    const user = await this.#db.asSystem(async (sql) => {
       const [link] = await sql<{ value: string; valid: boolean }[]>`
         DELETE FROM ub.verifications
         WHERE identifier IN (${VERIFY_PREFIX + hashToken(token)}, ${CHANGE_EMAIL_PREFIX + hashToken(token)})
@@ -1086,7 +1086,22 @@ export class AuthService implements Sessions {
       if (!link?.valid) {
         throw invalidLink();
       }
-      const { userId, email, newEmail } = JSON.parse(link.value) as { userId: string; email: string; newEmail?: string };
+      const { userId, email, newEmail, password } = JSON.parse(link.value) as {
+        userId: string;
+        email: string;
+        newEmail?: string;
+        password?: string;
+      };
+      const [before] = await sql`SELECT email_verified FROM ub.users WHERE id = ${userId} FOR UPDATE`;
+      if (password !== undefined && before?.email_verified === false) {
+        // A second signup's link: whoever made the account before didn't prove they read the email, so their password,
+        // other ways to log in and sessions go, as with an email login ({@link verifyEmailLogin}).
+        ended = await sql<{ token: string }[]>`DELETE FROM ub.sessions WHERE user_id = ${userId} RETURNING token`;
+        await sql`DELETE FROM ub.accounts WHERE user_id = ${userId}`;
+        await sql`
+          INSERT INTO ub.accounts (user_id, provider_id, account_id, password)
+          VALUES (${userId}, 'credential', ${userId}, ${password})`;
+      }
       if (newEmail !== undefined) {
         const [taken] = await sql`SELECT 1 FROM ub.users WHERE email = ${newEmail}`;
         if (taken) throw emailTaken();
@@ -1101,12 +1116,12 @@ export class AuthService implements Sessions {
       if (newEmail !== undefined) {
         // A reset link sent to the old address no longer opens the account.
         await sql`DELETE FROM ub.verifications WHERE value = ${userId} AND identifier LIKE 'reset-password:%'`;
-        if (!isPlaceholder(email)) {
-          await sql`SELECT ub.send_email_changed_email(${email}, ${this.#appUrl}, ${newEmail})`;
-        }
+        await sql`SELECT ub.send_email_changed_email(${email}, ${this.#appUrl}, ${newEmail})`;
       }
       return (await this.#currentUser(userId, sql))!;
     });
+    this.#loggedOut(ended.map((session) => session.token));
+    return user;
   }
 
   /** `POST /auth/resend-verification`: another verification email for the logged-in user. */
@@ -1223,17 +1238,18 @@ export class AuthService implements Sessions {
 
   /**
    * Creates a verification link and sends its email (SQL: ub.send_verification_email), in the caller's
-   * transaction. False, sending nothing, when one was sent less than a minute ago.
+   * transaction. False, sending nothing, when one was sent less than a minute ago. `password`: the hash the link gives
+   * the account ({@link verifyEmail}).
    */
-  async #sendVerification(sql: TransactionSql, userId: string, email: string): Promise<boolean> {
+  async #sendVerification(sql: TransactionSql, userId: string, email: string, password?: string): Promise<boolean> {
     // One link request at a time per user: two at once can't both pass the check below.
     await sql`SELECT 1 FROM ub.users WHERE id = ${userId} FOR UPDATE`;
     await sql`
       DELETE FROM ub.verifications
-      WHERE identifier LIKE 'verify-email:%' AND value::jsonb ->> 'userId' = ${userId} AND expires_at <= now()`;
+      WHERE identifier LIKE 'verify-email:%' AND starts_with(value, ${linksOf(userId)}) AND expires_at <= now()`;
     const [recent] = await sql`
       SELECT 1 FROM ub.verifications
-      WHERE identifier LIKE 'verify-email:%' AND value::jsonb ->> 'userId' = ${userId}
+      WHERE identifier LIKE 'verify-email:%' AND starts_with(value, ${linksOf(userId)})
         AND created_at > now() - make_interval(secs => ${EMAIL_INTERVAL_SECONDS})`;
     if (recent) {
       return false;
@@ -1241,7 +1257,7 @@ export class AuthService implements Sessions {
     const token = newToken();
     await sql`
       INSERT INTO ub.verifications (identifier, value, expires_at)
-      VALUES (${VERIFY_PREFIX + hashToken(token)}, ${JSON.stringify({ userId, email })},
+      VALUES (${VERIFY_PREFIX + hashToken(token)}, ${JSON.stringify({ userId, email, password })},
               now() + make_interval(hours => ${VERIFY_EMAIL_HOURS}))`;
     const link = `${this.#appUrl}/verify-email?token=${token}`;
     await sql`SELECT ub.send_verification_email(${userId}, ${email}, ${link})`;
@@ -1263,7 +1279,10 @@ function bearer(token: string, device: Headers = NO_DEVICE): Headers {
   return headers;
 }
 
-/** The address Better Auth makes up for a user whose provider gives none. */
+/** How the value of a user's links starts, in `ub.verifications` (JSON: the user's id first). */
+const linksOf = (userId: string) => `{"userId":"${userId}"`;
+
+/** The address Better Auth makes up for a user whose provider gives none: ub.send_auth_email sends nothing to it. */
 function isPlaceholder(email: string): boolean {
   return email.endsWith('.placeholder.invalid');
 }

@@ -11,6 +11,7 @@ import {
   ProjectRow,
   StoredFile,
   User,
+  UserSession,
 } from './api';
 
 /** What admin_overview returns (a jsonb, so its type isn't generated). */
@@ -92,6 +93,11 @@ export class App implements OnInit {
 
   protected readonly email = signal('');
   protected readonly password = signal('');
+
+  /** Where I am logged in (docs/auth/account.md). */
+  protected readonly sessions = signal<UserSession[]>([]);
+  protected readonly newEmail = signal('');
+  protected readonly newPassword = signal('');
 
   /** My profile picture's URL: read by the browser straight from the storage (docs/features/storage.md). */
   protected readonly avatarUrl = signal<string | null>(null);
@@ -433,21 +439,80 @@ export class App implements OnInit {
     });
   }
 
+  protected saveName(name: string): Promise<void> {
+    return this.run(async () => {
+      this.user.set(await this.client.auth.updateUser({ name }));
+      this.notice.set('Saved.');
+    });
+  }
+
+  /** The password when the account has one; else the backend asks for a recent login. */
+  private currentPassword(): string | undefined {
+    return this.loginMethodsHavePassword() ? this.password() : undefined;
+  }
+
+  protected changeEmail(): Promise<void> {
+    return this.run(async () => {
+      const email = this.newEmail().trim();
+      await this.client.auth.changeEmail({ email, password: this.currentPassword() });
+      this.newEmail.set('');
+      this.password.set('');
+      this.notice.set(`Open the link we sent to ${email} to use it.`);
+    });
+  }
+
+  protected changePassword(): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.changePassword({ password: this.currentPassword(), newPassword: this.newPassword() });
+      this.newPassword.set('');
+      this.password.set('');
+      this.notice.set('Your password is changed. Your other devices are logged out.');
+      await Promise.all([this.loadSessions(), this.loadLoginMethods()]);
+    });
+  }
+
+  protected endSession(session: UserSession): Promise<void> {
+    return this.run(async () => {
+      await this.client.auth.endSession(session.id);
+      await this.loadSessions();
+    });
+  }
+
+  protected deleteAccount(): Promise<void> {
+    if (!confirm('Delete your account and everything in it? This cannot be undone.')) return Promise.resolve();
+    return this.run(async () => {
+      this.lobbyChannel?.untrack();
+      await this.client.auth.deleteAccount({
+        password: this.currentPassword(),
+        ...(this.user()?.twoFactor && { code: this.twoFactorCode().trim() }),
+      });
+      this.forget();
+      this.notice.set('Your account is deleted.');
+    });
+  }
+
   protected logout(): Promise<void> {
     return this.run(async () => {
       // Out of the lobby's members (the next login may be someone else).
       this.lobbyChannel?.untrack();
       await this.client.auth.logout();
-      this.user.set(null);
-      this.lobby.set([]);
-      this.projects.set([]);
-      this.files.set([]);
-      this.avatarUrl.set(null);
-      this.adminOverview.set(null);
-      this.loginMethods.set([]);
-      this.twoFactorSetup.set(null);
-      this.recoveryCodes.set([]);
+      this.forget();
     });
+  }
+
+  /** Nothing of the user stays on the page. */
+  private forget(): void {
+    this.user.set(null);
+    this.sessions.set([]);
+    this.password.set('');
+    this.lobby.set([]);
+    this.projects.set([]);
+    this.files.set([]);
+    this.avatarUrl.set(null);
+    this.adminOverview.set(null);
+    this.loginMethods.set([]);
+    this.twoFactorSetup.set(null);
+    this.recoveryCodes.set([]);
   }
 
   /**
@@ -567,7 +632,13 @@ export class App implements OnInit {
       this.loadAdminOverview(),
       this.loadLoginMethods(),
       this.loadPasskeys(),
+      this.loadSessions(),
     ]);
+  }
+
+  private async loadSessions(): Promise<void> {
+    if (this.externalAuth) return; // the login server has them
+    this.sessions.set(await this.client.auth.sessions());
   }
 
   private async loadPasskeys(): Promise<void> {

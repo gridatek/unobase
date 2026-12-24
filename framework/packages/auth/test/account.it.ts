@@ -221,6 +221,19 @@ describe('changing the email address', () => {
   });
 });
 
+test('a user whose login provider gave no address: nothing is sent to the made-up one, and they give theirs', async () => {
+  const { api, id } = await newUser();
+  const madeUp = `${id}@tiktok.placeholder.invalid`;
+  await db.owner`UPDATE ub.users SET email = ${madeUp}, email_verified = false WHERE id = ${id}`;
+  await refused(await api.post('/auth/resend-verification'), 409, 'no_email');
+  assert.equal((await api.post('/auth/change-password', { password: PASSWORD, newPassword: NEW_PASSWORD })).status, 204);
+  const email = uniqueEmail();
+  assert.equal((await api.post('/auth/change-email', { email, password: NEW_PASSWORD })).status, 204);
+  const token = linkIn((await lastEmail(email))!.text).searchParams.get('token');
+  assert.equal((await (await new Api().post('/auth/verify-email', { token })).json()).email, email);
+  assert.deepEqual(await emailsTo(madeUp), []);
+});
+
 describe('sessions', () => {
   test('listed with their device, without their token', async () => {
     const { api, email } = await newUser();

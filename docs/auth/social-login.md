@@ -31,18 +31,25 @@ ub.accounts   user_id → users, provider_id ('credential' for the password, 'go
 | **Apple** | `apple` | Sends the user back by `POST`; its client secret is a JWT the backend signs with the app's Apple key at start (valid 150 days: restart at least that often); the name comes only on the first login; the email may be a relay address (`…@privaterelay.appleid.com`) |
 | **GitHub** | `github` | No ID token: the user and their verified primary email from GitHub's API |
 | **Facebook** | `facebook` | No ID token; gives no "verified" flag (see [Linking](#linking-accounts)) |
-| **Any OpenID Connect provider** | `oidc` | `auth.providers.oidc.*`: found from its issuer's discovery document (Keycloak, Auth0, GitLab, …) |
+| **Any OpenID Connect provider** | `oidc` | `auth.providers.oidc.*`: found from its issuer's discovery document (Keycloak, Auth0, Okta, …) |
+| Amazon Cognito | `cognito` | Also `auth.providers.cognito.domain`, `region` and `user-pool-id` |
+| GitLab | `gitlab` | `auth.providers.gitlab.issuer`: your own GitLab; not written, gitlab.com |
+| PayPal | `paypal` | Also `auth.providers.paypal.environment`: `sandbox` or `live` |
+| Salesforce | `salesforce` | Also `auth.providers.salesforce.environment`: `sandbox` or `production` |
+| TikTok | `tiktok` | `client-id` is TikTok's "client key" |
+| X | `twitter` | |
+| Atlassian, Cloudflare, Discord, Dropbox, Figma, Hugging Face, Kakao, Kick, LINE, Linear, LinkedIn, Naver, Notion, Paybin, Polar, Railway, Reddit, Roblox, Slack, Spotify, Twitch, Vercel, VK, WeChat, Zoom | `atlassian`, `cloudflare`, `discord`, `dropbox`, `figma`, `huggingface`, `kakao`, `kick`, `line`, `linear`, `linkedin`, `naver`, `notion`, `paybin`, `polar`, `railway`, `reddit`, `roblox`, `slack`, `spotify`, `twitch`, `vercel`, `vk`, `wechat`, `zoom` | |
+
+These are Better Auth's providers. Google, Microsoft, Apple, GitHub and Facebook are tried by hand before a release; for the others, the tests check only that a login starts at the right address.
 
 A provider is on when its settings are set; the backend refuses to start when some are missing, and names them.
 
 | Setting | |
 |---|---|
-| `auth.providers.google.client-id`, `_CLIENT_SECRET` | From Google Cloud's console |
-| `auth.providers.microsoft.client-id`, `_CLIENT_SECRET`, `_TENANT` | `_TENANT`: `common`, `consumers`, `organizations` or a tenant id |
-| `auth.providers.apple.client-id`, `_TEAM_ID`, `_KEY_ID`, `_PRIVATE_KEY` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
-| `auth.providers.github.client-id`, `_CLIENT_SECRET` | |
-| `auth.providers.facebook.client-id`, `_CLIENT_SECRET` | |
-| `auth.providers.oidc.issuer`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_NAME` | `_NAME`: the button's label, e.g. `Single sign-on` |
+| `auth.providers.<id>.client-id`, `client-secret` | From the provider's console, e.g. `auth.providers.google.client-id` |
+| `auth.providers.microsoft.tenant` | `common`, `consumers`, `organizations` or a tenant id |
+| `auth.providers.apple.client-id`, `team-id`, `key-id`, `private-key` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
+| `auth.providers.oidc.issuer`, `client-id`, `client-secret`, `name` | `name`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
 | `backend.url` | The API's public URL. Default `frontend.url` (the frontend forwards `/auth` to the backend) |
 
@@ -79,7 +86,11 @@ browser                                    backend                              
 3. **Unknown, no such user:** a new user, with the account.
    - The provider says the email is verified: the user starts verified.
    - It doesn't (Facebook): the user starts unverified and gets the verification email, as after signup ([authentication.md](authentication.md#email-verification-and-password-reset)).
-   - **No email at all:** refused with `email_not_found`. Every user has an email, so email features work for all.
+   - **No email at all:** refused with `email_not_found`, but for the providers below.
+
+### No email address
+
+TikTok, Roblox, X, WeChat and Reddit may give no address. The user is created with a made-up one that receives nothing (`…@tiktok.placeholder.invalid`), not verified. Ask them for theirs: `client.auth.changeEmail({ email })` ([account.md](account.md#the-email-address)).
 
 ## Linking accounts
 

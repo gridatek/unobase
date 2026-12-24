@@ -148,8 +148,8 @@ Logins, signups and the login server's endpoints are counted per browser address
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|
-| Login attempts: `/auth/login`, `/auth/email-login/verify`, `/auth/passkeys/login`, `/auth/two-factor/verify` | `auth.rate-limit.login` | 10 |
-| Accounts made and emails asked: `/auth/signup`, `/auth/email-login`, `/auth/forgot-password`, `/auth/resend-verification` | `auth.rate-limit.signup` | 5 |
+| Login attempts: `/auth/login`, `/auth/email-login/verify`, `/auth/passkeys/login`, `/auth/two-factor/verify`; the password asked again: `/auth/change-password`, `/auth/delete-account`, `/auth/two-factor/setup`, `disable` and `recovery-codes` | `auth.rate-limit.login` | 10 |
+| Accounts made and emails asked: `/auth/signup`, `/auth/email-login`, `/auth/forgot-password`, `/auth/resend-verification`, `/auth/change-email` | `auth.rate-limit.signup` | 5 |
 | `/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
 | `/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
 | `/auth/oauth2/userinfo`: the user, read by an app | `auth.rate-limit.userinfo` | 60 |

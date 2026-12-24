@@ -20,6 +20,7 @@ $$;
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
 -- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null). It returns
 -- (subject text, body text, html text); html may be null. details: the template's other values.
+-- Nothing to the address made up for a user whose login provider gave none (docs/auth/social-login.md): null.
 CREATE OR REPLACE FUNCTION ub.send_auth_email(
     kind text, recipient text, link text, subject text, body text, code text DEFAULT NULL,
     details jsonb DEFAULT '{}')
@@ -31,6 +32,9 @@ DECLARE
     custom_body text;
     custom_html text;
 BEGIN
+    IF recipient LIKE '%.placeholder.invalid' THEN
+        RETURN NULL;
+    END IF;
     IF to_regprocedure('ub.auth_email(text,text,text)') IS NOT NULL THEN
         EXECUTE 'SELECT subject, body, html FROM ub.auth_email($1, $2, $3)'
             INTO custom_subject, custom_body, custom_html USING kind, link, code;

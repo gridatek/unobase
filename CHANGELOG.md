@@ -2,6 +2,30 @@
 
 To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading).
 
+## Unreleased
+
+### Breaking
+
+- **The user has `name` and `image`** (`/auth/me`, signup, login, `CurrentUser`): your tests that compare the whole user need them.
+- **`/auth/*` refuses other sites' pages:** a frontend on another origin must be in `cors-origins`, as for the rest of the API.
+
+### Added
+
+- **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/auth`, for Better Auth's own client.
+- **The user's account** ([account.md](docs/auth/account.md)): change password, change email, name and picture, where they are logged in, delete account. In the client: `changePassword`, `changeEmail`, `updateUser`, `sessions`, `endSession`, `endOtherSessions`, `deleteAccount`.
+- **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
+- **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
+
+### Fixed
+
+- **Over HTTPS, a login with a provider didn't log in:** the browser came back as a visitor.
+- **Two-factor couldn't be set up after a provider login** in a browser, nor its second step counted.
+- **Many email logins at once, or many wrong two-factor codes, froze the backend** until a restart: each waited for a database connection another one held.
+- **With `auth.require-verified-email`, signing up with an address already used** emailed a link that didn't work, with no limit; a user who lost their link couldn't get another.
+- **A database error looked like a logout** (`401`): it is a `500` now, and the user stays logged in.
+- **Another site's page could log a visitor into its own account.**
+- **The cookie expired 30 days after the login,** even for a user active every day.
+
 ## 0.13.0 (2026-12-23)
 
 ### Breaking: the database's schemas

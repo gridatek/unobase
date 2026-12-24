@@ -12,7 +12,8 @@ import type { Handler } from './http/router.ts';
  */
 
 export const CORS_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE';
-export const CORS_HEADERS = 'Accept, Authorization, Content-Type, Last-Event-ID';
+// X-Captcha-Response: Better Auth's captcha plugin (docs/auth/plugins.md).
+export const CORS_HEADERS = 'Accept, Authorization, Content-Type, Last-Event-ID, X-Captcha-Response';
 export const CORS_MAX_AGE = '3600';
 
 /** `scheme://host[:port]`, as a browser sends it in `Origin`: no path, no trailing slash, no default port. */

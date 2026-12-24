@@ -6,11 +6,13 @@
 export const DOC_FILES: Record<string, () => Promise<{ default: string }>> = {
   'README.md': () => import('../../../../README.md'),
   'docs/README.md': () => import('../../../../docs/README.md'),
+  'docs/auth/account.md': () => import('../../../../docs/auth/account.md'),
   'docs/auth/authentication.md': () => import('../../../../docs/auth/authentication.md'),
   'docs/auth/better-auth.md': () => import('../../../../docs/auth/better-auth.md'),
   'docs/auth/external-auth.md': () => import('../../../../docs/auth/external-auth.md'),
   'docs/auth/login-server.md': () => import('../../../../docs/auth/login-server.md'),
   'docs/auth/passwordless.md': () => import('../../../../docs/auth/passwordless.md'),
+  'docs/auth/plugins.md': () => import('../../../../docs/auth/plugins.md'),
   'docs/auth/social-login.md': () => import('../../../../docs/auth/social-login.md'),
   'docs/auth/two-factor.md': () => import('../../../../docs/auth/two-factor.md'),
   'docs/contributing/architecture.md': () => import('../../../../docs/contributing/architecture.md'),
