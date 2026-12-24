@@ -241,7 +241,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.external.issuer` | When auth.mode is external | The login server's issuer, where its discovery document is. |
 | `auth.external.audience` | When auth.mode is external | The tokens must be made for this API. |
 | `auth.external.client-id` | When auth.mode is external | The frontend's public client at the login server. |
-| `auth.external.roles-claim` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.user.role. |
+| `auth.external.roles-claim` |  | external mode: where the token has the user's roles, e.g. realm_access.roles. Not written: the app's own, in ub.users.role. |
 | `auth.external.scope` | When auth.mode is external | What the frontend asks the login server for, e.g. openid email profile. |
 | `auth.providers.<provider>.client-id` |  | Login with a provider (docs/auth/social-login.md lists them, e.g. google): the OAuth client's id. |
 | `auth.providers.<provider>.client-secret` |  | Login with a provider: the OAuth client's secret: ${…}. |

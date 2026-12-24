@@ -10,6 +10,7 @@ import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken
 import { PostgresJSDialect } from 'kysely-postgres-js';
 
 import { appleClientSecret } from './apple.ts';
+import { named, withNames } from './names.ts';
 import { type AuthEvents, authRules, RESET_PASSWORD_SECONDS } from './rules.ts';
 
 /** The generic OpenID Connect provider's id (`auth.providers.oidc.*`), used like the built-in ones: `provider: 'oidc'`. */
@@ -42,8 +43,8 @@ export interface BetterAuthParts {
 }
 
 /**
- * Better Auth (docs/auth/better-auth.md), on its own tables, in the schema `ub` with uuid ids
- * (framework/packages/core/sql/migrations V1 and V2), through the app's own postgres.js pool. Its endpoints are served
+ * Better Auth (docs/auth/better-auth.md), on its own tables, in the schema `ub` with uuid ids and our names (names.ts;
+ * framework/packages/core/sql/migrations V1 and V2), through the app's own postgres.js pool. Its endpoints are served
  * as they are, for its own clients; what Unobase adds to them is in rules.ts.
  */
 export function createBetterAuth(
@@ -59,7 +60,7 @@ export function createBetterAuth(
   const rules = authRules(db, config, events, context);
   const { login, signup } = auth.rateLimit;
   // The roles and bans, on every backend: a banned user logs in nowhere.
-  const adminPlugin = admin();
+  const adminPlugin = withNames(admin());
   const adminPaths = Object.values(adminPlugin.endpoints).map((endpoint) => endpoint.path);
   const instance = betterAuth({
     baseURL: config.backendUrl,
@@ -93,21 +94,25 @@ export function createBetterAuth(
       },
     },
     session: {
+      ...named('session'),
       expiresIn: auth.sessionDays * 24 * 60 * 60,
       // The session passed a second step (docs/auth/two-factor.md): set by rules.ts, never by a request.
       additionalFields: {
-        twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false },
+        twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
       },
     },
-    user: rules.user,
+    user: { ...named('user'), ...rules.user },
     account: {
+      ...named('account'),
       // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
       // the user's own email is verified (docs/auth/social-login.md, "Linking accounts"). The last way to log in can't be
       // removed. The provider's tokens are encrypted with auth.secret.
       accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
       encryptOAuthTokens: true,
     },
+    verification: named('verification'),
     rateLimit: {
+      ...named('rateLimit'),
       // auth.rate-limit.enabled, outside the local environment: not Better Auth's default (NODE_ENV production).
       enabled: auth.rateLimit.enabled,
       storage: 'database',
@@ -160,7 +165,7 @@ export function createBetterAuth(
       // attestation.
       ...(auth.passkeys
         ? [
-            passkey({
+            withNames(passkey({
               rpID: auth.passkeys.rpId,
               rpName: auth.passkeys.rpName,
               origin: auth.passkeys.origins,
@@ -171,20 +176,20 @@ export function createBetterAuth(
                   name: getAuthenticatorName(verification.registrationInfo?.aaguid) ?? 'Passkey',
                 }),
               },
-            }),
+            })),
           ]
         : []),
       // Two-factor (docs/auth/two-factor.md): an authenticator app's codes (TOTP) and 10 recovery codes, both encrypted with
       // auth.secret. A login by password or by an emailed code waits for its second step.
       ...(auth.twoFactor
         ? [
-            alsoAfterEmailCode(twoFactor({
+            alsoAfterEmailCode(withNames(twoFactor({
               issuer: auth.twoFactor.issuer,
               allowPasswordless: true,
               twoFactorCookieMaxAge: TWO_FACTOR_TICKET_SECONDS,
               totpOptions: { digits: 6, period: 30 },
               backupCodeOptions: { amount: 10, length: 10 },
-            })),
+            }))),
           ]
         : []),
       ...(auth.loginServer ? loginServerPlugins(config) : []),
@@ -206,7 +211,7 @@ export function createBetterAuth(
           ]
         : []),
       // The project's, last: they build on the others. Typed as none, for the types of the endpoints we call.
-      ...((parts.plugins ?? []) as []),
+      ...((parts.plugins ?? []).map(withNames) as []),
     ],
   });
   return instance;
@@ -267,11 +272,11 @@ function alsoAfterEmailCode<T extends BetterAuthPlugin>(plugin: T): T {
 function loginServerPlugins(config: UnobaseConfig) {
   const insecureRedirectUri = localRedirectUris(config);
   return [
-    jwt({
+    withNames(jwt({
       disableSettingJwtHeader: true,
       jwks: { keyPairConfig: { alg: 'RS256', modulusLength: 2048 } },
-    }),
-    oauthProvider({
+    })),
+    withNames(oauthProvider({
       loginPage: `${config.appUrl}/login`,
       // Only for apps registered as not trusted (skipConsent false), once per user.
       consentPage: `${config.appUrl}/consent`,
@@ -297,7 +302,7 @@ function loginServerPlugins(config: UnobaseConfig) {
         if (user['banned'] && (!until || until > new Date())) throw new APIError('BAD_REQUEST', { error: 'invalid_grant' });
         return { email: user.email, email_verified: user.emailVerified, name: user.name };
       },
-    }),
+    })),
   ];
 }
 

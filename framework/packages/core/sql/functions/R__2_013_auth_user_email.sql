@@ -1,5 +1,5 @@
 -- A user's email address, for the project's functions (docs/auth/authentication.md, "A user's email address").
--- Requests can't read ub.user: without this, a function showing an address had to be SECURITY DEFINER.
+-- Requests can't read ub.users: without this, a function showing an address had to be SECURITY DEFINER.
 --
 -- Answers (otherwise null):
 --   - for the logged-in user themselves;
@@ -16,7 +16,7 @@ AS $$
     -- current_setting('role'): ub_caller in a request, 'none' outside one.
     -- A SECURITY DEFINER function changes current_user, not this setting.
     SELECT u.email
-    FROM ub.user u
+    FROM ub.users u
     WHERE u.id = user_email.user_id
       AND (u.id = ub.user_id()
            OR (role_name IS NOT NULL AND ub.has_role(role_name))

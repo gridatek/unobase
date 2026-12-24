@@ -5,14 +5,14 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-    SELECT EXISTS (SELECT 1 FROM ub.member m
-                   WHERE m."organizationId" = is_member.organization_id AND m."userId" = ub.user_id())
+    SELECT EXISTS (SELECT 1 FROM ub.members m
+                   WHERE m.organization_id = is_member.organization_id AND m.user_id = ub.user_id())
 $$;
 
 CREATE TABLE public.organization_notes (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    organization_id uuid        NOT NULL REFERENCES ub.organization (id) ON DELETE CASCADE,
-    user_id         uuid        REFERENCES ub.user (id) ON DELETE SET NULL,
+    organization_id uuid        NOT NULL REFERENCES ub.organizations (id) ON DELETE CASCADE,
+    user_id         uuid        REFERENCES ub.users (id) ON DELETE SET NULL,
     note            text        NOT NULL CHECK (length(trim(note)) BETWEEN 1 AND 200),
     created_at      timestamptz NOT NULL DEFAULT now()
 );

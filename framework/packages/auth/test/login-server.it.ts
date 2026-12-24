@@ -550,7 +550,7 @@ describe('the login server', () => {
       assert.ok(status >= 400 && status < 500, `${method} ${path}: ${status}`);
     }
     const [{ n }] = (await db.owner`
-      SELECT count(*)::int AS n FROM ub."oauthClient" WHERE "redirectUris" @> '["https://evil.example/"]'`) as unknown as [{ n: number }];
+      SELECT count(*)::int AS n FROM ub.oauth_clients WHERE redirect_uris @> '["https://evil.example/"]'`) as unknown as [{ n: number }];
     assert.equal(n, 0);
   });
 

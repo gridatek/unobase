@@ -1,100 +1,100 @@
 CREATE SCHEMA IF NOT EXISTS ub;
 CREATE SCHEMA IF NOT EXISTS fn;
 
-create table "ub"."user" (
+create table "ub"."users" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "name" text not null,
     "email" text not null unique,
-    "emailVerified" boolean not null,
+    "email_verified" boolean not null,
     "image" text,
-    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
-    "updatedAt" timestamptz default CURRENT_TIMESTAMP not null,
+    "created_at" timestamptz default CURRENT_TIMESTAMP not null,
+    "updated_at" timestamptz default CURRENT_TIMESTAMP not null,
     "role" text,
     "banned" boolean,
-    "banReason" text,
-    "banExpires" timestamptz,
-    "twoFactorEnabled" boolean
+    "ban_reason" text,
+    "ban_expires" timestamptz,
+    "two_factor_enabled" boolean
 );
 
-create table "ub"."session" (
+create table "ub"."sessions" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "expiresAt" timestamptz not null,
+    "expires_at" timestamptz not null,
     "token" text not null unique,
-    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
-    "updatedAt" timestamptz not null,
-    "ipAddress" text,
-    "userAgent" text,
-    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
-    "impersonatedBy" text,
-    "twoFactor" boolean
+    "created_at" timestamptz default CURRENT_TIMESTAMP not null,
+    "updated_at" timestamptz not null,
+    "ip_address" text,
+    "user_agent" text,
+    "user_id" uuid not null references "ub"."users" ("id") on delete cascade,
+    "impersonated_by" text,
+    "two_factor" boolean
 );
 
-create table "ub"."account" (
+create table "ub"."accounts" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
-    "accountId" text not null,
-    "providerId" text not null,
-    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
-    "accessToken" text,
-    "refreshToken" text,
-    "idToken" text,
-    "accessTokenExpiresAt" timestamptz,
-    "refreshTokenExpiresAt" timestamptz,
+    "account_id" text not null,
+    "provider_id" text not null,
+    "user_id" uuid not null references "ub"."users" ("id") on delete cascade,
+    "access_token" text,
+    "refresh_token" text,
+    "id_token" text,
+    "access_token_expires_at" timestamptz,
+    "refresh_token_expires_at" timestamptz,
     "scope" text,
     "password" text,
-    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
-    "updatedAt" timestamptz not null
+    "created_at" timestamptz default CURRENT_TIMESTAMP not null,
+    "updated_at" timestamptz not null
 );
 
-create table "ub"."verification" (
+create table "ub"."verifications" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "identifier" text not null,
     "value" text not null,
-    "expiresAt" timestamptz not null,
-    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
-    "updatedAt" timestamptz default CURRENT_TIMESTAMP not null
+    "expires_at" timestamptz not null,
+    "created_at" timestamptz default CURRENT_TIMESTAMP not null,
+    "updated_at" timestamptz default CURRENT_TIMESTAMP not null
 );
 
-create table "ub"."passkey" (
+create table "ub"."passkeys" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "name" text,
-    "publicKey" text not null,
-    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
-    "credentialID" text not null,
+    "public_key" text not null,
+    "user_id" uuid not null references "ub"."users" ("id") on delete cascade,
+    "credential_id" text not null,
     "counter" integer not null,
-    "deviceType" text not null,
-    "backedUp" boolean not null,
+    "device_type" text not null,
+    "backed_up" boolean not null,
     "transports" text,
-    "createdAt" timestamptz,
+    "created_at" timestamptz,
     "aaguid" text
 );
 
-create table "ub"."twoFactor" (
+create table "ub"."two_factors" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "secret" text not null,
-    "backupCodes" text not null,
-    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
+    "backup_codes" text not null,
+    "user_id" uuid not null references "ub"."users" ("id") on delete cascade,
     "verified" boolean,
-    "failedVerificationCount" integer,
-    "lockedUntil" timestamptz
+    "failed_verification_count" integer,
+    "locked_until" timestamptz
 );
 
-create table "ub"."rateLimit" (
+create table "ub"."rate_limits" (
     "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
     "key" text not null unique,
     "count" integer not null,
-    "lastRequest" bigint not null
+    "last_request" bigint not null
 );
 
-create index "session_userId_idx" on "ub"."session" ("userId");
+create index "sessions_user_id_idx" on "ub"."sessions" ("user_id");
 
-create index "account_userId_idx" on "ub"."account" ("userId");
+create index "accounts_user_id_idx" on "ub"."accounts" ("user_id");
 
-create index "verification_identifier_idx" on "ub"."verification" ("identifier");
+create index "verifications_identifier_idx" on "ub"."verifications" ("identifier");
 
-create index "passkey_userId_idx" on "ub"."passkey" ("userId");
+create index "passkeys_user_id_idx" on "ub"."passkeys" ("user_id");
 
-create index "passkey_credentialID_idx" on "ub"."passkey" ("credentialID");
+create index "passkeys_credential_id_idx" on "ub"."passkeys" ("credential_id");
 
-create index "twoFactor_secret_idx" on "ub"."twoFactor" ("secret");
+create index "two_factors_secret_idx" on "ub"."two_factors" ("secret");
 
-create index "twoFactor_userId_idx" on "ub"."twoFactor" ("userId");
+create index "two_factors_user_id_idx" on "ub"."two_factors" ("user_id");

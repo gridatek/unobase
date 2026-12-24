@@ -32,13 +32,13 @@ const authClient = createAuthClient(client.authOptions); // from better-auth/cli
 
 ### Breaking: the auth tables are Better Auth's
 
-With its own names, as its generator writes them ([better-auth.md](docs/auth/better-auth.md#database)): `ub.user`, `ub.session`, `ub.account`, `ub."oauthClient"`… instead of `ub.users`, `ub.sessions`…, and their columns, `"emailVerified"`, `"userId"` (in SQL, a name with a capital letter needs quotes). In your migrations, `REFERENCES ub.users (id)` is now `REFERENCES ub.user (id)`. Your plugins' tables too: `ub.organization`, `ub.member`.
+What its generator makes ([better-auth.md](docs/auth/better-auth.md#database)), with the names you know: `ub.users`, `ub.sessions`, `ub.oauth_clients`…, `user_id`, `email_verified`. Your plugins' tables too: `ub.organizations`, `ub.members`. In your SQL that adds a user, `name` and `email_verified` have no default anymore, nor has `updated_at` in `ub.accounts` and `ub.sessions`: give them. `two_factor_enabled` can be null, for a user who never turned it on.
 
 ### Breaking: the roles are Better Auth's
 
-A user's roles are in `ub.user.role` (`admin,user`), the field of Better Auth's admin plugin, where a new user has the role `user`. `ub.user_roles` is gone. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role(id, 'admin')`, `ub.revoke_role` and `roles` in the session are the same. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
+A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's admin plugin, where a new user has the role `user`. `ub.user_roles` is gone. `ub.has_role`, `ub.roles`, `ub.require_role`, `ub.grant_role(id, 'admin')`, `ub.revoke_role` and `roles` in the session are the same. A role for a user who isn't there is now an error, as is a name that is no role's in `ub.revoke_role`.
 
-**A login server no longer gives roles in its apps:** each app gives its own, in its own `ub.user.role` ([login-server.md](docs/auth/login-server.md#roles)). The third argument of `ub.grant_role` and `ub.revoke_role` and `app` in `ub.register_client` are gone, and so are the roles in its tokens: remove `auth.external.roles-claim` from the apps that log in there, then give the roles in each app. With another login server (Keycloak), `roles-claim` works as before.
+**A login server no longer gives roles in its apps:** each app gives its own, in its own `ub.users.role` ([login-server.md](docs/auth/login-server.md#roles)). The third argument of `ub.grant_role` and `ub.revoke_role` and `app` in `ub.register_client` are gone, and so are the roles in its tokens: remove `auth.external.roles-claim` from the apps that log in there, then give the roles in each app. With another login server (Keycloak), `roles-claim` works as before.
 
 ### Added
 

@@ -1,5 +1,5 @@
 CREATE TABLE public.profiles (
-    user_id        uuid        PRIMARY KEY REFERENCES ub.user (id) ON DELETE CASCADE,
+    user_id        uuid        PRIMARY KEY REFERENCES ub.users (id) ON DELETE CASCADE,
     avatar_file_id uuid        REFERENCES ub.files (id) ON DELETE SET NULL,
     updated_at     timestamptz NOT NULL DEFAULT now()
 );

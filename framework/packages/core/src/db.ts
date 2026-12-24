@@ -32,7 +32,7 @@ export interface AsUserOptions {
   twoFactor?: boolean;
   /**
    * External mode (docs/auth/external-auth.md): the token's roles, for `ub.has_role()` and `ub.roles()`
-   * (`app.roles`, a JSON array). Null or absent: the roles of `ub.user`.
+   * (`app.roles`, a JSON array). Null or absent: the roles of `ub.users`.
    */
   roles?: readonly string[] | null;
 }
