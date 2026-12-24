@@ -38,8 +38,18 @@ export interface FeatureContext {
   sessions: Sessions;
   /** Sessions that end: the auth feature reports them; features that keep connections open (realtime) close theirs. */
   sessionEvents: SessionEvents;
+  /** Better Auth's endpoints, for the API's documentation: the auth feature's. */
+  authEndpoints?: () => Promise<DescribedEndpoints>;
   /** Writes a line to the log, after `Unobase: `. */
   log(message: string): void;
+}
+
+/** Endpoints as OpenAPI describes them (docs/database/openapi.md). */
+export interface DescribedEndpoints {
+  /** Their sections. */
+  tags: string[];
+  paths: Record<string, unknown>;
+  schemas: Record<string, unknown>;
 }
 
 /**

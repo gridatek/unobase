@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import ajv2020 from 'ajv/dist/2020.js';
@@ -18,7 +18,10 @@ import { auth } from '@unobase/auth';
 import { CODE_KEYS } from '@unobase/core/settings';
 import { rpc } from '@unobase/rpc';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
+import { createAuthEndpoint } from 'better-auth/api';
+import { magicLink } from 'better-auth/plugins';
 import { stringify } from 'yaml';
+import { z } from 'zod';
 
 import { FakeOidcProvider } from '../../auth/test/fake-oidc.ts';
 import { openapi } from '../src/index.ts';
@@ -202,15 +205,89 @@ test('external mode: only the auth endpoints it has', async () => {
   let server: RunningServer | undefined;
   try {
     server = await start({ env: { ...db.env(), ...external, UB_DEV_MODE: 'true' } });
-    const { paths } = framework(await document(server));
     assert.deepEqual(
-      paths.filter((path) => path.startsWith('/api/auth/')),
+      Object.keys((await document(server)).paths).filter((path) => path.startsWith('/api/auth/')),
       ['/api/auth/get-session', '/api/auth/config', '/api/auth/backchannel-logout'],
     );
   } finally {
     await server?.close();
     await provider.stop();
   }
+});
+
+describe("Better Auth's endpoints, as it describes them", () => {
+  /** A plugin of the project's own. */
+  const house = {
+    id: 'house',
+    endpoints: {
+      paint: createAuthEndpoint('/house/:name', { method: 'PUT', body: z.object({ color: z.string() }) }, async (ctx) =>
+        ctx.json({ painted: ctx.params.name }),
+      ),
+    },
+  };
+  let server: RunningServer;
+  let doc: any;
+
+  before(async () => {
+    server = await start({
+      env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC },
+      features: [auth({ plugins: [magicLink({ sendMagicLink: () => {} }), house] }), rpc(), openapi()],
+    });
+    doc = await document(server);
+  });
+  after(async () => {
+    await server?.close();
+  });
+
+  test("a plugin's, the project's own included, in a section of its own after auth", () => {
+    assert.deepEqual(doc.paths['/api/auth/sign-in/magic-link'].post.tags, ['auth: magic-link']);
+    const { put } = doc.paths['/api/auth/house/{name}'];
+    assert.deepEqual(put.tags, ['auth: house']);
+    assert.deepEqual(put.parameters.map((parameter: any) => parameter.name), ['name']);
+    assert.deepEqual(put.requestBody.content['application/json'].schema.required, ['color']);
+    const tags = doc.tags.map((tag: { name: string }) => tag.name);
+    assert.equal(tags[tags.indexOf('auth: magic-link') - 1], 'auth: one-time-token', tags.join(', '));
+    assert.ok(tags.indexOf('auth') < tags.indexOf('auth: one-time-token') && tags.indexOf('auth: house') < tags.indexOf('rpc'));
+  });
+
+  test('its own are with ours, which stay as the fixed spec has them', () => {
+    assert.deepEqual(doc.paths['/api/auth/change-password'].post.tags, ['auth']);
+    for (const path of ['/api/auth/sign-in/email', '/api/auth/get-session']) assert.deepEqual(doc.paths[path], fixedSpec().paths![path]);
+  });
+
+  test("the users' admin is there with the admin feature only", async () => {
+    assert.equal(doc.paths['/api/auth/admin/list-users'], undefined);
+    assert.ok((await document()).paths['/api/auth/admin/list-users']);
+  });
+
+  test('each one is served', async () => {
+    const missing: string[] = [];
+    for (const [path, item] of Object.entries<any>(doc.paths)) {
+      if (!path.startsWith('/api/auth/')) continue;
+      for (const method of Object.keys(item)) {
+        const response = await fetch(url(server, path.replaceAll(/\{\w+\}/g, 'x')), {
+          method: method.toUpperCase(),
+          redirect: 'manual',
+          ...(method !== 'get' && { headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+        });
+        // Its router's own 404 says nothing; an endpoint's says what wasn't found.
+        if (response.status === 404 && (await response.text()) === '') missing.push(`${method} ${path}`);
+      }
+    }
+    assert.deepEqual(missing, []);
+  });
+
+  test('the document stays whole: known references and logins, and no operationId twice', () => {
+    const text = JSON.stringify(doc);
+    for (const [, kind, name] of text.matchAll(/"#\/components\/(\w+)\/([^"]+)"/g)) assert.ok(doc.components[kind!]?.[name!], `${kind} ${name}`);
+    assert.deepEqual(doc.components.schemas.User, fixedSpec().components!['schemas']!['User']);
+    assert.ok(doc.components.schemas['auth.User'].properties.emailVerified, "Better Auth's");
+    const operations = Object.values<any>(doc.paths).flatMap((item) => Object.values<any>(item));
+    const logins = operations.flatMap(({ security = [] }) => security.flatMap(Object.keys));
+    assert.deepEqual([...new Set(logins)].filter((login) => !doc.components.securitySchemes[login]), []);
+    const ids = operations.map(({ operationId }) => operationId).filter(Boolean);
+    assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
+  });
 });
 
 test('hints in comments: @not-null and @schema, removed from the descriptions', async () => {

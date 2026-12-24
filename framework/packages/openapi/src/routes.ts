@@ -25,8 +25,8 @@ export function fixedSpec(): Document {
   return parse(specFile('openapi.yaml')) as Document;
 }
 
-/** What a backend serves of the framework: its features, and how its users log in. */
-type Served = Pick<FeatureContext, 'features' | 'config'>;
+/** What a backend serves of the framework: its features, how its users log in, and Better Auth's endpoints. */
+type Served = Pick<FeatureContext, 'features' | 'config' | 'authEndpoints'>;
 
 /**
  * The API's document: the fixed spec (all of it, or what `served` has), a path per exposed function, and the project
@@ -41,7 +41,10 @@ export async function openApiDocument(
 ): Promise<Document> {
   const document = fixedSpec();
   const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
-  if (options.served) leaveOut(document, options.served);
+  if (options.served) {
+    leaveOut(document, options.served);
+    await addAuthEndpoints(document, options.served);
+  }
   // Each exposed function with its methods (@method), the main one first, and whether it is @public, its @max-body-size-kb.
   const exposed = Object.fromEntries(
     [...(await functions.all()).values()]
@@ -82,6 +85,16 @@ function leaveOut(document: Document, { features, config }: Served): void {
   );
 }
 
+/** Adds Better Auth's endpoints that the fixed spec doesn't have: its other ones, its plugins' and the project's. */
+async function addAuthEndpoints(document: Document, { authEndpoints }: Served): Promise<void> {
+  if (!authEndpoints) return;
+  const { tags, paths, schemas } = await authEndpoints();
+  document.tags = document.tags!.flatMap((tag) => (tag.name === 'auth' ? [tag, ...tags.map((name) => ({ name }))] : [tag]));
+  // The fixed spec's first, and as it has them.
+  document.paths = { ...document.paths, ...paths, ...document.paths };
+  document.components = { ...document.components, schemas: { ...document.components?.schemas, ...schemas } };
+}
+
 /** An operation of a path, or its `parameters`, which have neither. */
 interface Operation {
   tags?: string[];
@@ -93,8 +106,8 @@ interface Operation {
  * `GET /api/openapi.json` and `GET /api/docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
  * Built on every request: it always matches the current functions.
  */
-export function openApiRoutes({ app, db, functions, config, features }: FeatureContext): void {
-  const served = { features, config };
+export function openApiRoutes(served: FeatureContext): void {
+  const { app, db, functions, config } = served;
   app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions!, config.api.spec, { served })));
   app.get('/api/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

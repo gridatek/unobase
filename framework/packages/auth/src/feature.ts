@@ -70,6 +70,7 @@ export function auth(options: AuthOptions = {}): Feature {
       }
       backend.sessions = external ?? service!;
       backend.auth = service;
+      if (service) backend.authEndpoints = () => service.describeEndpoints();
       backend.external = external;
       service?.onLogout((key) => sessionEvents.logout(key));
       service?.onUserDelete((userId) => sessionEvents.userDelete(userId));
