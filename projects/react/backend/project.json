@@ -1,0 +1,51 @@
+{
+  "name": "react-backend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/react/backend/src",
+  "tags": ["project:react", "type:backend"],
+  "implicitDependencies": [
+    "core",
+    "auth",
+    "rpc",
+    "jobs",
+    "email",
+    "hono",
+    "react-unobase"
+  ],
+  "targets": {
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/react/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      },
+      "dependsOn": ["react-unobase:backend-config"]
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/react/backend"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["react-unobase:up", "react-unobase:backend-config"],
+      "options": {
+        "command": "node --watch src/main.ts",
+        "cwd": "projects/react/backend",
+        "env": {
+          "UB_DEV_MODE": "true"
+        }
+      }
+    }
+  }
+}

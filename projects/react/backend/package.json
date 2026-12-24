@@ -1,0 +1,28 @@
+{
+  "name": "react-backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The React demo's backend: Hono with the Unobase features it uses.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@unobase/core": "*",
+    "@unobase/auth": "*",
+    "@unobase/rpc": "*",
+    "@unobase/jobs": "*",
+    "@unobase/email": "*",
+    "@unobase/hono": "*",
+    "@better-auth/oauth-provider": "*",
+    "@better-auth/passkey": "*",
+    "@hono/node-server": "*",
+    "better-auth": "*",
+    "hono": "*",
+    "jose": "*",
+    "kysely-postgres-js": "*",
+    "nodemailer": "*",
+    "postgres": "*",
+    "yaml": "*"
+  }
+}
