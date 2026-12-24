@@ -22,7 +22,11 @@ export function rpcRoutes(
   app: Router,
   registry: FunctionRegistry,
   db: Db,
-  { projectRoutes, loginRequired }: { projectRoutes: () => RouteInfo[]; loginRequired: boolean },
+  { projectRoutes, loginRequired, checkResult }: {
+    projectRoutes: () => RouteInfo[];
+    loginRequired: boolean;
+    checkResult: ((name: string, json: string) => Promise<void>) | undefined;
+  },
 ): void {
   /** The functions already said to write on GET or QUERY: each once, not at every request a crawler repeats. */
   const warned = new Set<string>();
@@ -95,6 +99,7 @@ export function rpcRoutes(
       }
       return notAllowed(`${name} changes data: GET and QUERY only read; it answers ${allow(others) || 'nothing else'}`, others);
     }
+    if (result !== null) await checkResult?.(name, result);
 
     // A GET answer may be cached: never a user's by a shared cache, and apart by session.
     const headers: Record<string, string> = method === 'GET' ? { Vary: 'Cookie, Authorization' } : {};

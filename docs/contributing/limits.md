@@ -46,7 +46,7 @@ A function with OUT arguments isn't exposed at `/api/rpc` (a single OUT argument
 
 PostgreSQL has no `NOT NULL` on a composite type's fields, nor on `RETURNS TABLE` columns: `unobase types` types them `| null` unless a comment says `@not-null`, and `jsonb` as `unknown` unless it says `@schema` ([openapi.md](../database/openapi.md#hints)). The shop's and the helpdesk's types use them.
 
-- **Fix:** nothing checks that the function keeps the hint; a check in the tests, or at `unobase types`, would.
+- **Checked in dev mode only:** the backend's log says when a function's answer isn't what its types say. A function never called there isn't checked.
 
 ### Seeds can't read settings
 
