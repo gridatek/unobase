@@ -5,9 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# A new push stops its pull request's older run. On main, the run in progress finishes, and the newest push waits for it.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
