@@ -217,7 +217,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'auth.rate-limit.enabled',
     'boolean',
-    'Limits per address on logins, signups and the login server. false: on this machine and in tests only.',
+    'Limits per address on logins, signups and the login server, and the lock after 10 wrong passwords. false: on this machine and in tests only.',
     DEFAULT_MODE,
   ),
   s(

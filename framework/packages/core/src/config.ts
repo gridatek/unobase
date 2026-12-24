@@ -136,7 +136,8 @@ export interface UnobaseConfig {
      */
     loginServer: boolean;
     /**
-     * `auth.rate-limit`: the limits per address (docs/auth/login-server.md, "Limits per address"). `enabled`:
+     * `auth.rate-limit`: the limits per address (docs/auth/login-server.md, "Limits per address"), and the lock after
+     * wrong passwords (docs/auth/authentication.md, "Endpoints and sessions"). `enabled`:
      * `auth.rate-limit.enabled`, as written, whatever NODE_ENV (a local file turns it off: a machine's browsers share
      * one address). Then requests a minute per address and route: the backend's own login attempts and signups (with
      * the emails asked), counted by the backend; Better Auth's: an app's logins, tokens (made and refreshed), the user
@@ -537,7 +538,7 @@ export function loadConfig(
 
   const rateLimitOn = authBool('auth.rate-limit.enabled');
   if (accounts && !rateLimitOn && environment !== 'local') {
-    warnings.push(`auth.rate-limit.enabled false: no limit per address on logins, signups and the login server (for tests only)`);
+    warnings.push(`auth.rate-limit.enabled false: no limit per address on logins, signups and the login server, no lock after wrong passwords (for tests only)`);
   }
   // Written when the limits are on (no value in the code); off and not written: 0, unused.
   const perMinute = (name: string) => {
