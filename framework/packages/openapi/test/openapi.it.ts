@@ -1,5 +1,5 @@
 /**
- * GET /openapi.json and GET /docs (docs/database/openapi.md): served in dev mode only, with the demo project's functions
+ * GET /api/openapi.json and GET /api/docs (docs/database/openapi.md): served in dev mode only, with the demo project's functions
  * generated from PostgreSQL (framework/packages/openapi/spec/openapi-functions.sql). Needs Docker.
  */
 import assert from 'node:assert/strict';
@@ -101,14 +101,14 @@ const addFormats = ajvFormats.default;
 const url = (server: RunningServer, path: string) => `http://localhost:${server.port}${path}`;
 
 async function document(): Promise<any> {
-  const response = await fetch(url(dev, '/openapi.json'));
+  const response = await fetch(url(dev, '/api/openapi.json'));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
   return response.json();
 }
 
 test('dev mode off: no document and no Swagger UI (404, logged in or not)', async () => {
-  for (const path of ['/openapi.json', '/docs']) {
+  for (const path of ['/api/openapi.json', '/api/docs']) {
     const response = await fetch(url(prod, path));
     assert.equal(response.status, 404);
     assert.deepEqual(await response.json(), { error: 'not_found', message: 'Not found' });
@@ -116,45 +116,45 @@ test('dev mode off: no document and no Swagger UI (404, logged in or not)', asyn
 });
 
 test('dev mode: Swagger UI loads the document', async () => {
-  const response = await fetch(url(dev, '/docs'));
+  const response = await fetch(url(dev, '/api/docs'));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /^text\/html/);
   const html = await response.text();
   assert.match(html, /swagger-ui-dist@[\d.]+\/swagger-ui-bundle\.js/);
-  assert.match(html, /url: '\/openapi\.json'/);
+  assert.match(html, /url: '\/api\/openapi\.json'/);
 });
 
 test('the fixed spec plus one path per exposed function, and nothing else', async () => {
   const doc = await document();
   assert.equal(doc.openapi, '3.2.0');
   assert.ok(doc.paths['/api/auth/sign-in/email'], 'fixed spec');
-  const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/rpc/') && p !== '/rpc/{function}');
+  const functions = Object.keys(doc.paths).filter((p) => p.startsWith('/api/rpc/') && p !== '/api/rpc/{function}');
   assert.deepEqual(functions.sort(), [
-    '/rpc/admin_overview',
-    '/rpc/broken',
-    '/rpc/change_it',
-    '/rpc/create_project',
-    '/rpc/delete_project',
-    '/rpc/hello',
-    '/rpc/hinted',
-    '/rpc/list_my_projects',
-    '/rpc/mood_of',
-    '/rpc/my_profile',
-    '/rpc/nothing_of',
-    '/rpc/numbered',
-    '/rpc/numbers',
-    '/rpc/price_of',
-    '/rpc/read_tags',
-    '/rpc/search_it',
-    '/rpc/set_avatar',
-    '/rpc/settings',
-    '/rpc/tagged',
+    '/api/rpc/admin_overview',
+    '/api/rpc/broken',
+    '/api/rpc/change_it',
+    '/api/rpc/create_project',
+    '/api/rpc/delete_project',
+    '/api/rpc/hello',
+    '/api/rpc/hinted',
+    '/api/rpc/list_my_projects',
+    '/api/rpc/mood_of',
+    '/api/rpc/my_profile',
+    '/api/rpc/nothing_of',
+    '/api/rpc/numbered',
+    '/api/rpc/numbers',
+    '/api/rpc/price_of',
+    '/api/rpc/read_tags',
+    '/api/rpc/search_it',
+    '/api/rpc/set_avatar',
+    '/api/rpc/settings',
+    '/api/rpc/tagged',
   ]);
 });
 
 test('hints in comments: @not-null and @schema, removed from the descriptions', async () => {
   const doc = await document();
-  const operation = (name: string) => doc.paths[`/rpc/${name}`].post;
+  const operation = (name: string) => doc.paths[`/api/rpc/${name}`].post;
   const result = (name: string) => operation(name).responses['200'].content['application/json'].schema;
   const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
   const tags = { type: 'array', items: { type: 'string' } };
@@ -196,7 +196,7 @@ test('hints in comments: @not-null and @schema, removed from the descriptions', 
 
 test('RETURNS TABLE: an array of rows of its columns (each may be null), or of values for one column', async () => {
   const doc = await document();
-  const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
+  const result = (name: string) => doc.paths[`/api/rpc/${name}`].post.responses['200'].content['application/json'].schema;
   const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
   assert.deepEqual(result('numbered'), {
     type: 'array',
@@ -209,14 +209,14 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
   });
   // The table's columns are not arguments.
   assert.deepEqual(
-    Object.keys(doc.paths['/rpc/numbered'].post.requestBody.content['application/json'].schema.properties),
+    Object.keys(doc.paths['/api/rpc/numbered'].post.requestBody.content['application/json'].schema.properties),
     ['n'],
   );
   assert.deepEqual(result('numbers'), { type: 'array', items: nullable({ type: 'integer' }) });
 
   const call = async (name: string, args: object) =>
     (
-      await fetch(url(dev, `/rpc/${name}`), {
+      await fetch(url(dev, `/api/rpc/${name}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(args),
@@ -228,12 +228,12 @@ test('RETURNS TABLE: an array of rows of its columns (each may be null), or of v
     { num: 3, label: 'n3' },
   ]);
   assert.deepEqual(await call('numbers', {}), [1, 2]);
-  assert.equal((await fetch(url(dev, '/rpc/with_out'), { method: 'POST' })).status, 404);
+  assert.equal((await fetch(url(dev, '/api/rpc/with_out'), { method: 'POST' })).status, 404);
 });
 
 test("methods (@method): an operation for each, the first the function's operationId; GET's arguments in the query", async () => {
   const doc = await document();
-  const read = doc.paths['/rpc/read_tags'];
+  const read = doc.paths['/api/rpc/read_tags'];
   assert.deepEqual(Object.keys(read).sort(), ['get', 'post']);
   assert.equal(read.get.operationId, 'read_tags');
   // The others: <name>.<method>, which no SQL function's name can be (read_tags_post could).
@@ -246,13 +246,13 @@ test("methods (@method): an operation for each, the first the function's operati
   // The hint is not part of the description.
   assert.equal(read.get.description, 'Reads tags.');
   assert.ok(read.post.requestBody, 'POST keeps its body');
-  const change = doc.paths['/rpc/change_it'];
+  const change = doc.paths['/api/rpc/change_it'];
   assert.deepEqual(Object.keys(change).sort(), ['delete', 'put']);
   assert.equal(change.put.operationId, 'change_it');
   assert.equal(change.delete.operationId, 'change_it.delete');
   assert.ok(change.delete.requestBody, 'DELETE takes its arguments from its body');
   // QUERY: an operation of OpenAPI 3.2, its arguments in the body; the main one, so the function's operationId.
-  const search = doc.paths['/rpc/search_it'];
+  const search = doc.paths['/api/rpc/search_it'];
   assert.deepEqual(Object.keys(search).sort(), ['post', 'query']);
   assert.equal(search.query.operationId, 'search_it');
   assert.ok(search.query.requestBody, 'QUERY takes its arguments from its body');
@@ -261,12 +261,12 @@ test("methods (@method): an operation for each, the first the function's operati
 test('a function needs a login, with @public none: its security, and the hint not in its description', async () => {
   const doc = await document();
   const login = [{ session: [] }, { bearer: [] }];
-  for (const name of ['create_project', 'tagged']) assert.deepEqual(doc.paths[`/rpc/${name}`].post.security, login, name);
-  const { get, post } = doc.paths['/rpc/read_tags'];
+  for (const name of ['create_project', 'tagged']) assert.deepEqual(doc.paths[`/api/rpc/${name}`].post.security, login, name);
+  const { get, post } = doc.paths['/api/rpc/read_tags'];
   assert.deepEqual([get.security, post.security], [[{}, ...login], [{}, ...login]]);
   assert.equal(get.description, 'Reads tags.');
   // Both: a token may be refused.
-  for (const operation of [get, doc.paths['/rpc/create_project'].post]) {
+  for (const operation of [get, doc.paths['/api/rpc/create_project'].post]) {
     assert.deepEqual(operation.responses['401'], { $ref: '#/components/responses/Unauthorized' });
   }
 });
@@ -279,7 +279,7 @@ test('an enum: a named schema, with its values in order and its comment, referre
     description: 'How it feels.',
   });
   const ref = { $ref: '#/components/schemas/public.spec_mood' };
-  const op = doc.paths['/rpc/mood_of'].post;
+  const op = doc.paths['/api/rpc/mood_of'].post;
   assert.deepEqual(op.requestBody.content['application/json'].schema.properties.m, ref);
   assert.deepEqual(op.responses['200'].content['application/json'].schema, { anyOf: [ref, { type: 'null' }] });
   // Its description without the hint lines, as a table's; no values: an empty enum, nothing matches.
@@ -304,7 +304,7 @@ test("the public document's formats are all known to a strict Ajv with ajv-forma
   assert.ok(formats.has('integer int64'), 'bigint keeps int64');
   for (const [name, schema] of formats) assert.doesNotThrow(() => ajv.compile(schema), name);
   // numeric: a number, no format.
-  const price = doc.paths['/rpc/price_of'].post.responses['200'].content['application/json'].schema;
+  const price = doc.paths['/api/rpc/price_of'].post.responses['200'].content['application/json'].schema;
   assert.match(JSON.stringify(price), /"type":"number"/);
   assert.doesNotMatch(JSON.stringify(price), /format/);
 });
@@ -312,7 +312,7 @@ test("the public document's formats are all known to a strict Ajv with ajv-forma
 test('arguments: types, defaults and comments from PostgreSQL', async () => {
   const doc = await document();
 
-  const hello = doc.paths['/rpc/hello'].post;
+  const hello = doc.paths['/api/rpc/hello'].post;
   assert.equal(hello.operationId, 'hello');
   assert.deepEqual(hello.tags, ['functions']);
   assert.equal(hello.summary, 'Says hello. Callable without logging in.');
@@ -325,7 +325,7 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
     },
   });
 
-  const remove = doc.paths['/rpc/delete_project'].post;
+  const remove = doc.paths['/api/rpc/delete_project'].post;
   assert.equal(remove.summary, 'Deletes one of my projects.');
   assert.equal(
     remove.description,
@@ -345,16 +345,16 @@ test('arguments: types, defaults and comments from PostgreSQL', async () => {
   assert.deepEqual(remove.responses['413'], { $ref: '#/components/responses/PayloadTooLarge' });
   assert.ok(doc.components.responses.PayloadTooLarge);
   // Its own limit (@max-body-size-kb), as openapi.yaml writes it; not in its description.
-  const change = doc.paths['/rpc/change_it'].put;
+  const change = doc.paths['/api/rpc/change_it'].put;
   assert.deepEqual([change['x-max-body-size-kb'], change.description], [2048, 'Changes it.']);
-  const { get, post } = doc.paths['/rpc/read_tags'];
+  const { get, post } = doc.paths['/api/rpc/read_tags'];
   assert.deepEqual([post['x-max-body-size-kb'], 'x-max-body-size-kb' in get, 'x-max-body-size-kb' in remove], [3, false, false]);
   assert.ok(doc.components.responses.FunctionNotFound && doc.components.responses.FunctionConflict);
 });
 
 test('results: a value, a row, a set of rows; rows are shared schemas', async () => {
   const doc = await document();
-  const result = (name: string) => doc.paths[`/rpc/${name}`].post.responses['200'].content['application/json'].schema;
+  const result = (name: string) => doc.paths[`/api/rpc/${name}`].post.responses['200'].content['application/json'].schema;
   const projectRef = { $ref: '#/components/schemas/public.projects' };
 
   // hello is answered by code in the demo (docs/contributing/architecture.md, "Moving an RPC function to code"): its path is the
@@ -390,11 +390,11 @@ test('the generated schemas are valid and match what the functions return', asyn
   addFormats(ajv);
   ajv.addSchema(doc, 'openapi');
   const resultSchema = (name: string) =>
-    ajv.getSchema(`openapi#/paths/~1rpc~1${name}/post/responses/200/content/application~1json/schema`)!;
+    ajv.getSchema(`openapi#/paths/~1api~1rpc~1${name}/post/responses/200/content/application~1json/schema`)!;
 
   // A real user and real results, checked against the document.
   const call = async (name: string, args: object) => {
-    const response = await fetch(url(dev, `/rpc/${name}`), {
+    const response = await fetch(url(dev, `/api/rpc/${name}`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(args),
@@ -423,8 +423,8 @@ test('the generated schemas are valid and match what the functions return', asyn
 
 test("the project's own spec is merged: its paths, schemas, responses and tags", async () => {
   const doc = await document();
-  assert.ok(doc.paths['/custom/project-stats'].get);
-  assert.ok(doc.paths['/custom/projects/{id}'].get);
+  assert.ok(doc.paths['/api/project-stats'].get);
+  assert.ok(doc.paths['/api/projects/{id}'].get);
   assert.ok(doc.components.schemas.ProjectStats);
   assert.ok(doc.components.responses.ProjectNotFound);
   assert.ok(doc.components.responses.Unauthorized); // the framework's, still there

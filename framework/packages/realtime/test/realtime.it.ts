@@ -133,7 +133,7 @@ class User {
   }
 
   async rpc(name: string, args: object, on: RunningServer = server): Promise<any> {
-    const response = await fetch(`http://localhost:${on.port}/rpc/${name}`, {
+    const response = await fetch(`http://localhost:${on.port}/api/rpc/${name}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -146,7 +146,7 @@ class User {
     return text ? JSON.parse(text) : undefined;
   }
 
-  /** Opens `/realtime/events`; returns the response for a status other than 200. */
+  /** Opens `/api/realtime/events`; returns the response for a status other than 200. */
   async stream(
     options: {
       channels?: string;
@@ -161,7 +161,7 @@ class User {
       Accept: 'text/event-stream',
     };
     if (options.lastEventId !== undefined) headers['Last-Event-ID'] = options.lastEventId;
-    const response = await fetch(`http://localhost:${(options.on ?? server).port}/realtime/events${query}`, {
+    const response = await fetch(`http://localhost:${(options.on ?? server).port}/api/realtime/events${query}`, {
       headers,
       signal: abort.signal,
     });
@@ -307,7 +307,7 @@ test('channel names: the same rule as ub.publish, at most 20 in a stream', async
 });
 
 test('not logged in: 401', async () => {
-  const response = await fetch(`http://localhost:${server.port}/realtime/events`);
+  const response = await fetch(`http://localhost:${server.port}/api/realtime/events`);
   assert.equal(response.status, 401);
 });
 

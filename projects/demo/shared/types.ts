@@ -71,9 +71,9 @@ export interface DemoFunctions {
 /** The project's own endpoints (the backend's openapi.yaml), to type client.get/post/put/patch/delete. */
 export interface DemoEndpoints {
   /** How many projects I have */
-  'GET /custom/project-stats': { path: '/custom/project-stats'; body: never; returns: ProjectStats };
+  'GET /api/project-stats': { path: '/api/project-stats'; body: never; returns: ProjectStats };
   /** One of my projects */
-  'GET /custom/projects/{id}': { path: `/custom/projects/${string}`; body: never; returns: ProjectSummary };
+  'GET /api/projects/{id}': { path: `/api/projects/${string}`; body: never; returns: ProjectSummary };
 }
 
 /** Where the results hold values JSON can't carry (dates, bigint, numeric): for the client, createClient({ values }). */

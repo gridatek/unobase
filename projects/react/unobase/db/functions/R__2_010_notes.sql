@@ -1,6 +1,6 @@
 -- The notes.
 
--- Exposed at POST /rpc/add_note
+-- Exposed at POST /api/rpc/add_note
 CREATE OR REPLACE FUNCTION fn.add_note(note text)
 RETURNS public.notes
 LANGUAGE sql
@@ -10,7 +10,7 @@ $$;
 
 COMMENT ON FUNCTION fn.add_note(text) IS 'Adds a note of mine.';
 
--- Exposed at POST /rpc/my_notes
+-- Exposed at POST /api/rpc/my_notes
 CREATE OR REPLACE FUNCTION fn.my_notes()
 RETURNS SETOF public.notes
 LANGUAGE sql

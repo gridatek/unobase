@@ -102,7 +102,7 @@ Any other plugin is the project's to add: [plugins.md](plugins.md).
 | `auth.secret` | **Required:** signs cookies and encrypts secrets (at least 32 characters). `unobase init` writes a made-up one for this machine in `unobase-local.yaml`, and `${<PROJECT>_AUTH_SECRET}` for the others. Losing it logs everyone out and breaks two-factor |
 | The other auth settings | `auth.require-verified-email`, `auth.cookie-secure`, … ([configuration.md](../get-started/configuration.md#every-setting)) |
 | Per plugin | As in the design pages (`auth.providers.google.client-id`, …: [social-login.md](social-login.md#providers); `auth.passkeys.enabled`, …) |
-| `backend.url` | The API's public URL, where providers send users back: `frontend.url` when the frontend forwards the API paths |
+| `backend.url` | The API's public URL, where providers send users back: `frontend.url` when the frontend forwards `/api` |
 
 ## The client
 

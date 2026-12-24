@@ -33,7 +33,7 @@ test('dates and times: Temporal values where the shape says, nulls kept, everyth
   assert.equal(row!.span.toString(), 'P1DT2H');
 });
 
-test("numeric: its exact text, from /rpc's numbers or an endpoint's strings; bigint: a number, an error past 2^53", () => {
+test("numeric: its exact text, from /api/rpc's numbers or an endpoint's strings; bigint: a number, an error past 2^53", () => {
   const text = '{"amount": 12345678901234567.890, "price": 19.990, "text": "19.99", "big": 9007199254740991, "n": 1.5, "nested": [{"m": 2}]}';
   const read = readJson(text, { amount: 'decimal', price: 'decimal', text: 'decimal', big: 'bigint' }) as Record<string, unknown>;
   assert.deepEqual(read, { amount: '12345678901234567.890', price: '19.990', text: '19.99', big: 9007199254740991, n: 1.5, nested: [{ m: 2 }] });

@@ -692,14 +692,14 @@ test("createUnobase's options: an unknown one is refused; ignored, a backend wit
 
 test("createUnobase's publicRoutes: paths of the project's own routes, as they write them", async () => {
   for (const [publicRoutes, problem] of [
-    ['/custom/webhook', "publicRoutes: a list of paths, such as ['/custom/webhook']"],
+    ['/custom/webhook', "publicRoutes: a list of paths, such as ['/api/webhook']"],
     [['custom/webhook'], 'publicRoutes: "custom/webhook": a path starts with /'],
     [['/custom/*'], 'publicRoutes: "/custom/*": write each route, with :name for a part that varies'],
     [['/custom/:id{[0-9]+}'], 'publicRoutes: "/custom/:id{[0-9]+}": write each route, with :name for a part that varies'],
     [['/api/auth/get-session'], 'publicRoutes: "/api/auth/get-session" is a path of the framework'],
-    [['/storage/files'], 'publicRoutes: "/storage/files" is a path of the framework'],
-    [['/openapi.json'], 'publicRoutes: "/openapi.json" is a path of the framework'],
-    [['/rpc'], 'publicRoutes: "/rpc" is a path of the framework'],
+    [['/api/storage/files'], 'publicRoutes: "/api/storage/files" is a path of the framework'],
+    [['/api/openapi.json'], 'publicRoutes: "/api/openapi.json" is a path of the framework'],
+    [['/api/rpc'], 'publicRoutes: "/api/rpc" is a path of the framework'],
   ] as const) {
     await assert.rejects(createUnobase({ settings: REQUIRED, publicRoutes: publicRoutes as unknown as string[] }), (e: unknown) => {
       assert.ok(e instanceof ConfigError);

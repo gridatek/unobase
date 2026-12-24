@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Swagger UI for GET /openapi.json, served at GET /docs in dev mode by every backend (docs/database/openapi.md).
+<!-- Swagger UI for GET /api/openapi.json, served at GET /api/docs in dev mode by every backend (docs/database/openapi.md).
      The Swagger UI files come from a CDN, at a pinned version, so the backends need no dependency for it. -->
 <html lang="en">
   <head>
@@ -14,7 +14,7 @@
     <script>
       // Same origin as the API: logging in with POST /api/auth/sign-in/email sets the session cookie for the next requests.
       window.ui = SwaggerUIBundle({
-        url: '/openapi.json',
+        url: '/api/openapi.json',
         dom_id: '#swagger-ui',
         deepLinking: true,
         tryItOutEnabled: true,

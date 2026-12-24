@@ -51,7 +51,7 @@ A provider is on when its settings are set; the backend refuses to start when so
 | `auth.providers.apple.client-id`, `team-id`, `key-id`, `private-key` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
 | `auth.providers.oidc.issuer`, `client-id`, `client-secret`, `name` | `name`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
-| `backend.url` | The API's public URL. Default `frontend.url` (the frontend forwards `/api/auth` to the backend) |
+| `backend.url` | The API's public URL. Default `frontend.url` (the frontend forwards `/api` to the backend) |
 
 Each provider's redirect address is `backend.url` + `/api/auth/callback/<id>` (e.g. `https://api.example.com/api/auth/callback/google`), registered once in its console.
 

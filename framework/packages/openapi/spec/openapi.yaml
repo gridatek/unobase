@@ -9,7 +9,7 @@ info:
     (projects/demo/e2e/tests/api) check every response against it.
 
     The exposed SQL functions of a project are added to this document by the backend, in dev mode
-    (docs/database/openapi.md). Here, `POST /rpc/{function}` describes what every function has in common.
+    (docs/database/openapi.md). Here, `POST /api/rpc/{function}` describes what every function has in common.
 
     Errors are always `{"error": code, "message": text}`, where `code` is stable (clients branch on it) and
     `message` is for people. Better Auth's are `{"code": CODE, "message": text}`.
@@ -44,7 +44,7 @@ security:
   - bearer: []
 
 paths:
-  /actuator/health:
+  /api/health:
     get:
       tags: [health]
       operationId: health
@@ -294,7 +294,7 @@ paths:
             To the app's redirect path with ?login_code= (valid 1 minute, once), exchanged at `POST
             /api/auth/one-time-token/verify`; or to /login?error=no_session
 
-  /rpc/{function}:
+  /api/rpc/{function}:
     post:
       tags: [rpc]
       operationId: callFunction
@@ -438,7 +438,7 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
 
-  /realtime/events:
+  /api/realtime/events:
     get:
       tags: [realtime]
       operationId: realtimeEvents
@@ -485,7 +485,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-  /realtime/socket:
+  /api/realtime/socket:
     get:
       tags: [realtime]
       operationId: realtimeSocket
@@ -500,7 +500,7 @@ paths:
       responses:
         '101':
           description: Switching to the WebSocket protocol
-  /openapi.json:
+  /api/openapi.json:
     get:
       tags: [docs]
       operationId: openapi
@@ -518,7 +518,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /docs:
+  /api/docs:
     get:
       tags: [docs]
       operationId: swaggerUi
@@ -536,7 +536,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /storage/files:
+  /api/storage/files:
     get:
       tags: [storage]
       operationId: listFiles
@@ -557,7 +557,7 @@ paths:
       description: |
         At most `storage.max-file-size-mb` (10 MB by default), of a type `storage.allowed-types` lists (any by
         default). With `public=true`, the file goes to the public store: anyone can read it, straight from the storage
-        (`<storage URL>/<path>`) or at `GET /storage/public/{path}`.
+        (`<storage URL>/<path>`) or at `GET /api/storage/public/{path}`.
       requestBody:
         required: true
         content:
@@ -596,7 +596,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /storage/public/{path}:
+  /api/storage/public/{path}:
     parameters:
       - name: path
         in: path
@@ -623,7 +623,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /storage/files/{id}:
+  /api/storage/files/{id}:
     parameters:
       - name: id
         in: path
@@ -663,7 +663,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/FileNotFound' }
 
-  /admin/api/overview:
+  /api/admin/overview:
     get:
       tags: [admin]
       operationId: adminOverview
@@ -677,7 +677,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
 
-  /admin/api/users:
+  /api/admin/users:
     get:
       tags: [admin]
       operationId: adminUsers
@@ -696,7 +696,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
 
-  /admin/api/users/{id}/roles:
+  /api/admin/users/{id}/roles:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
@@ -729,7 +729,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
-  /admin/api/jobs:
+  /api/admin/jobs:
     get:
       tags: [admin]
       operationId: adminJobs
@@ -752,7 +752,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
 
-  /admin/api/jobs/{id}/retry:
+  /api/admin/jobs/{id}/retry:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     post:
@@ -774,7 +774,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /admin/api/schedules:
+  /api/admin/schedules:
     get:
       tags: [admin]
       operationId: adminSchedules
@@ -788,7 +788,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AdminForbidden' }
 
-  /admin/api/files:
+  /api/admin/files:
     get:
       tags: [admin]
       operationId: adminFiles
@@ -1012,7 +1012,7 @@ components:
 
     LiveErrorCode:
       description: |
-        The codes of the live channels' `error` messages (GET /realtime/socket). The socket stays open, but after
+        The codes of the live channels' `error` messages (GET /api/realtime/socket). The socket stays open, but after
         `unauthorized` for a token: then it closes with 4401. It closes with 4408 when idle.
       type: string
       enum:
@@ -1046,7 +1046,7 @@ components:
       required: [key, user, state]
 
     LiveClientMessage:
-      description: A JSON message the client sends on GET /realtime/socket (docs/features/realtime.md)
+      description: A JSON message the client sends on GET /api/realtime/socket (docs/features/realtime.md)
       oneOf:
         - type: object
           description: Logs in with a token (the first message, or a new token of the same user)
@@ -1091,7 +1091,7 @@ components:
           required: [type, channel]
 
     LiveServerMessage:
-      description: A JSON message the backend sends on GET /realtime/socket; an answer to a message with a `ref` carries it
+      description: A JSON message the backend sends on GET /api/realtime/socket; an answer to a message with a `ref` carries it
       oneOf:
         - type: object
           description: Logged in

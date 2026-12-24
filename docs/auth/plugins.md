@@ -88,7 +88,7 @@ auth({ plugins: [apiKey({ enableSessionForAPIKeys: true, rateLimit: { maxRequest
 ```
 
 ```bash
-curl -X POST https://api.example.com/rpc/list_my_projects -H 'x-api-key: <key>' -H 'Content-Type: application/json' -d '{}'
+curl -X POST https://api.example.com/api/rpc/list_my_projects -H 'x-api-key: <key>' -H 'Content-Type: application/json' -d '{}'
 ```
 
 The key is its user everywhere: your SQL functions and policies, your routes, files. Without `enableSessionForAPIKeys`, it is nobody.

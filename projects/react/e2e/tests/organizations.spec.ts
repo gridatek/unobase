@@ -36,7 +36,7 @@ async function open(page: Page, name: string): Promise<void> {
 const call = (page: Page, name: string, body: object) =>
   page.evaluate(
     async ([name, body]) => {
-      const response = await fetch(`/rpc/${name}`, {
+      const response = await fetch(`/api/rpc/${name}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

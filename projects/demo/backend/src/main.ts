@@ -54,7 +54,7 @@ const unobase = await mountUnobase(app, {
     admin(),
   ],
   // This backend's own routes visitors may call; any other needs a login.
-  publicRoutes: ['/rpc/hello'],
+  publicRoutes: ['/api/rpc/hello'],
 });
 
 app.onError(unobaseErrorHandler(unobase));
@@ -63,7 +63,7 @@ app.notFound((c) => c.json({ error: 'not_found', message: 'Not found' }, 404));
 // An RPC function moved to code (docs/contributing/architecture.md, "Where the logic lives"): it
 // replaces the SQL function fn.hello, with the same request and response (../openapi.yaml). Visitors
 // may call it (publicRoutes, above), as the function's @public said.
-app.post('/rpc/hello', async (c) => {
+app.post('/api/rpc/hello', async (c) => {
   // Checked against ../openapi.yaml before it gets here. Every argument has a default: the body may be empty.
   const { name = 'world' } = JSON.parse((await c.req.text()).trim() || '{}') as { name?: string };
   c.header('X-Demo-Implementation', 'node');
@@ -71,7 +71,7 @@ app.post('/rpc/hello', async (c) => {
 });
 
 // Requires a logged-in user, and runs as that user: their own projects only.
-app.get('/custom/project-stats', async (c) => {
+app.get('/api/project-stats', async (c) => {
   const [row] = await c.var.unobase.db.transaction(
     (sql) => sql`SELECT count(*) AS count FROM public.projects WHERE owner_id = ub.user_id()`,
   );
@@ -79,7 +79,7 @@ app.get('/custom/project-stats', async (c) => {
 });
 
 // A path parameter. Another user's project: the same 404 as a project that doesn't exist.
-app.get('/custom/projects/:id', async (c) => {
+app.get('/api/projects/:id', async (c) => {
   const [project] = await c.var.unobase.db.transaction(
     (sql) => sql<Pick<ProjectRow, 'id' | 'name'>[]>`
       SELECT id, name FROM public.projects

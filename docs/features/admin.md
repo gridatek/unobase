@@ -60,7 +60,7 @@ npx nx serve admin-frontend           # and the admin backend (unobase admin), o
 npx nx serve admin-frontend -c shop   # another example's: demo, shop, helpdesk, partner, accounts, react
 ```
 
-Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin/api` and `/api/auth` to that project's local `admin-backend.url`, else its `backend.url` (`framework/apps/admin-frontend/proxy.conf.mjs`, by the configuration it runs with), and starts its admin backend with the same configuration (`nx serve admin-backend -c shop` alone). No variable to set. `nx build admin-frontend` writes the build where the admin feature serves it from: `framework/packages/admin/app` (not in git).
+Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/api` to that project's local `admin-backend.url`, else its `backend.url` (`framework/apps/admin-frontend/proxy.conf.mjs`, by the configuration it runs with), and starts its admin backend with the same configuration (`nx serve admin-backend -c shop` alone). No variable to set. `nx build admin-frontend` writes the build where the admin feature serves it from: `framework/packages/admin/app` (not in git).
 
 - **The admin backend's settings are the project's,** in a `config.yaml` like a project's backend, never `unobase.yaml`: its argument names the file, and `unobase admin` writes it one from the project's local environment (in `admin-backend.config-dir`, else `data/admin/` of the Unobase folder); `nx serve admin-backend` runs `unobase admin` for the demo. Its address is the local `admin-backend`, its port ending in **08** (10108 for the demo, 10308 for the shop).
 - **The project's database must be up** (`unobase admin` runs `unobase up` first), with its migrations applied. The project's backend doesn't need to run.
@@ -104,7 +104,7 @@ await authClient.admin.banUser({ userId, banReason: 'Spam', banExpiresIn: 7 * 24
 
 ## The admin API
 
-The admin feature serves it (`framework/packages/admin/src/routes.ts`), under `/admin/api/`: `overview`, `users`,
+The admin feature serves it (`framework/packages/admin/src/routes.ts`), under `/api/admin/`: `overview`, `users`,
 `users/{id}/roles`, `jobs`, `jobs/{id}/retry`, `schedules`, `files`. The rest of `/admin/` is the page, open to
 all: it holds no data.
 

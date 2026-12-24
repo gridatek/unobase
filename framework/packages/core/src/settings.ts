@@ -118,7 +118,7 @@ export const SETTINGS: readonly Setting[] = [
   s(
     'backend.url',
     'string',
-    "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths.",
+    "The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api.",
     ALWAYS,
   ),
   s(

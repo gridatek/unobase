@@ -62,7 +62,7 @@ class Socket {
   members: any[] = [];
 
   constructor(on: RunningServer, headers: Record<string, string> = {}) {
-    this.ws = new WebSocket(`ws://localhost:${on.port}/realtime/socket`, { headers });
+    this.ws = new WebSocket(`ws://localhost:${on.port}/api/realtime/socket`, { headers });
     this.ws.on('message', (data) => {
       const message = JSON.parse(data.toString());
       const waiter = this.#waiting.shift();
@@ -182,7 +182,7 @@ test('joining runs ub.realtime_authorize; refused channels are errors, the socke
   const alice = await signup();
   const bob = await signup();
   const project = (await (
-    await fetch(`http://localhost:${server.port}/rpc/create_project`, {
+    await fetch(`http://localhost:${server.port}/api/rpc/create_project`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
       body: JSON.stringify({ project_name: 'Private' }),
@@ -278,7 +278,7 @@ test('too many messages in a second are dropped with rate_limited', async () => 
 });
 
 test('other upgrade paths are refused', async () => {
-  const ws = new WebSocket(`ws://localhost:${server.port}/rpc/hello`);
+  const ws = new WebSocket(`ws://localhost:${server.port}/api/rpc/hello`);
   const error = await new Promise<Error>((resolve) => ws.once('error', resolve));
   assert.match(error.message, /404/);
 });

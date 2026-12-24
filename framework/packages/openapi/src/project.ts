@@ -1,27 +1,25 @@
 import { existsSync, readFileSync } from 'node:fs';
 
+import { FRAMEWORK_PATHS } from '@unobase/core/internal';
 import { parse } from 'yaml';
 
 /**
  * The project's own spec (docs/database/openapi.md, "Custom endpoints"): the backend's `openapi.yaml` (`openapi.file`),
- * written by hand, describing its routes. Checked when the backend starts and merged into `/openapi.json`, with the
+ * written by hand, describing its routes. Checked when the backend starts and merged into `/api/openapi.json`, with the
  * rules below.
  */
 
 /**
- * `/rpc/<name>`: an RPC function moved to the backend's code (docs/contributing/architecture.md, "Where the logic lives"). The only
+ * `/api/rpc/<name>`: an RPC function moved to the backend's code (docs/contributing/architecture.md, "Where the logic lives"). The only
  * framework path a project's spec can describe: its route replaces the SQL function of that name.
  */
-const RPC_OVERRIDE = /^\/rpc\/([a-z_][a-z0-9_]*)$/;
+const RPC_OVERRIDE = /^\/api\/rpc\/([a-z_][a-z0-9_]*)$/;
 
-/** The function name of an `/rpc/<name>` path a project's route may take over, or null. */
+/** The function name of an `/api/rpc/<name>` path a project's route may take over, or null. */
 export function rpcOverrideName(path: string): string | null {
   return RPC_OVERRIDE.exec(path)?.[1] ?? null;
 }
 
-/** Paths of the framework: a project's spec can't describe them (except `/rpc/<name>`, see above). */
-const RESERVED_PREFIXES = ['/api/auth', '/rpc', '/storage', '/realtime', '/actuator'];
-const RESERVED_PATHS = ['/openapi.json', '/docs'];
 const ALLOWED_KEYS = ['paths', 'components', 'tags'];
 const ALLOWED_COMPONENTS = ['schemas', 'responses'];
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -51,8 +49,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A path of the framework: a project's spec can't describe it (except `/api/rpc/<name>`, see above). */
 function isReserved(path: string): boolean {
-  return RESERVED_PATHS.includes(path) || RESERVED_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
+  return FRAMEWORK_PATHS.some((p) => path === p || path.startsWith(p + '/'));
 }
 
 /** Every `$ref` in a value. */
@@ -106,7 +105,7 @@ export function loadProjectSpec(file: string, framework: Document): ProjectSpec 
     else if (rpcOverrideName(path)) {
       problems.push(...rpcOverrideProblems(path, rpcOverrideName(path)!, item));
     } else if (isReserved(path) || framework.paths?.[path] !== undefined) {
-      problems.push(`path "${path}" is the framework's (${[...RESERVED_PREFIXES, ...RESERVED_PATHS].join(', ')})`);
+      problems.push(`path "${path}" is the framework's (${FRAMEWORK_PATHS.join(', ')})`);
     }
     if (!isObject(item)) problems.push(`path "${path}" must be an object`);
     else {
@@ -153,7 +152,7 @@ export function loadProjectSpec(file: string, framework: Document): ProjectSpec 
 const RPC_OPERATIONS = ['get', 'query', 'post', 'put', 'patch', 'delete'];
 
 /**
- * An `/rpc/<name>` path describes one function, like the generated ones: operations of its methods, each tagged
+ * An `/api/rpc/<name>` path describes one function, like the generated ones: operations of its methods, each tagged
  * `functions`, one of them (its main method) with the function's name as operationId.
  */
 function rpcOverrideProblems(path: string, name: string, item: unknown): string[] {
@@ -188,14 +187,14 @@ export function mergeProjectSpec(document: Document, project: ProjectSpec): void
   if (project.tags.length > 0) document.tags = [...(document.tags ?? []), ...project.tags];
 }
 
-/** `/custom/projects/{id}` and `/custom/projects/:id` → `/custom/projects/{}`. */
+/** `/api/projects/{id}` and `/api/projects/:id` → `/api/projects/{}`. */
 function shape(path: string): string {
   return path.replace(/\{[^}]+\}/g, '{}').replace(/:[^/]+/g, '{}');
 }
 
 /**
  * The routes of the project that the spec doesn't describe, but whose calls another description would check:
- * `/custom/orders/export` next to a described `/custom/orders/{id}`.
+ * `/api/orders/export` next to a described `/api/orders/{id}`.
  */
 export function ambiguousRoutes(
   project: ProjectSpec,

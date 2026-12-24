@@ -97,14 +97,14 @@ before(async () => {
       END $$;`);
   server = await start({
     env: { ...db.env(), 'storage.local.path': storageDir },
-    publicRoutes: ['/rpc/moved_to_code', '/rpc/only_in_code'],
+    publicRoutes: ['/api/rpc/moved_to_code', '/api/rpc/only_in_code'],
     configure: (app) => {
       // RPC functions in code: one replaces a SQL function, one has none.
-      app.post('/rpc/moved_to_code', (c) => c.json('from code'));
-      app.post('/rpc/broken_in_code', () => {
+      app.post('/api/rpc/moved_to_code', (c) => c.json('from code'));
+      app.post('/api/rpc/broken_in_code', () => {
         throw new Error('connection lost');
       });
-      app.post('/rpc/only_in_code', async (c) => c.json({ user: c.var.unobase.user?.id ?? null, body: await c.req.json() }));
+      app.post('/api/rpc/only_in_code', async (c) => c.json({ user: c.var.unobase.user?.id ?? null, body: await c.req.json() }));
       // A project route: requires login (not an open path) and runs as the current user.
       app.get('/custom/whoami', async (c) => {
         const [row] = await c.var.unobase.db.transaction((sql) => sql`SELECT current_setting('app.user_id') AS id`);
@@ -209,20 +209,20 @@ describe('auth', () => {
   });
 
   test('requests without a session, or with an unknown cookie, are anonymous', async () => {
-    const files = await new Client().get('/storage/files');
+    const files = await new Client().get('/api/storage/files');
     assert.equal(files.status, 401);
     assert.deepEqual(await files.json(), { error: 'unauthorized', message: 'Not logged in' });
-    assert.equal((await new Client().post('/rpc/hello', {})).status, 200);
+    assert.equal((await new Client().post('/api/rpc/hello', {})).status, 200);
     // A stale session cookie, which browsers keep sending: still anonymous.
     const stale = new Client();
     stale.cookie = 'unobase_session=not-a-real-token.signature';
-    assert.equal((await stale.post('/rpc/hello', {})).status, 200);
-    assert.equal((await stale.get('/storage/files')).status, 401);
+    assert.equal((await stale.post('/api/rpc/hello', {})).status, 200);
+    assert.equal((await stale.get('/api/storage/files')).status, 401);
   });
 
   test('a refused Bearer token is a 401, not an anonymous call; /api/auth/* still works with it', async () => {
     const refused = new Client('not-a-real-token');
-    const hello = await refused.post('/rpc/hello', {});
+    const hello = await refused.post('/api/rpc/hello', {});
     assert.equal(hello.status, 401);
     assert.equal((await hello.json()).error, 'unauthorized');
     // Logging in again, with the old token still sent.
@@ -231,32 +231,32 @@ describe('auth', () => {
 
     // A token that worked, after logout: refused at once.
     const user = await signup();
-    assert.equal((await user.api.post('/rpc/hello', {})).status, 200);
+    assert.equal((await user.api.post('/api/rpc/hello', {})).status, 200);
     assert.equal((await user.api.post('/api/auth/sign-out')).status, 200);
-    assert.equal((await user.api.post('/rpc/hello', {})).status, 401);
+    assert.equal((await user.api.post('/api/rpc/hello', {})).status, 401);
   });
 });
 
 describe('rpc', () => {
   test('a function needs a login: 401 without one, before its arguments are read or any of its SQL runs', async () => {
     const calls = async () => (await db.owner`SELECT count(*)::int AS n FROM public.calls`)[0]!.n;
-    const refused = await new Client().post('/rpc/for_users', {});
+    const refused = await new Client().post('/api/rpc/for_users', {});
     assert.equal(refused.status, 401);
     assert.deepEqual(await refused.json(), { error: 'unauthorized', message: 'Not logged in' });
-    assert.equal((await new Client().post('/rpc/for_users', '{not json')).status, 401);
+    assert.equal((await new Client().post('/api/rpc/for_users', '{not json')).status, 401);
     // Whatever the method: a visitor isn't told which ones it answers.
-    assert.equal((await new Client().get('/rpc/for_users')).status, 401);
+    assert.equal((await new Client().get('/api/rpc/for_users')).status, 401);
     // A stale session cookie, which browsers keep sending: nobody is logged in.
     const stale = new Client();
     stale.cookie = 'unobase_session=not-a-real-token.signature';
-    assert.equal((await stale.post('/rpc/for_users', {})).status, 401);
+    assert.equal((await stale.post('/api/rpc/for_users', {})).status, 401);
     assert.equal(await calls(), 0);
 
-    assert.equal(await (await member.post('/rpc/for_users', {})).json(), 'users only');
+    assert.equal(await (await member.post('/api/rpc/for_users', {})).json(), 'users only');
     assert.equal(await calls(), 1);
   });
 
-  test('only the functions of fn are at /rpc: not public, ub nor another schema, even for a logged-in user', async () => {
+  test('only the functions of fn are at /api/rpc: not public, ub nor another schema, even for a logged-in user', async () => {
     await db.owner.unsafe(`
       CREATE SCHEMA billing;
       CREATE FUNCTION public.in_public() RETURNS text LANGUAGE sql AS $$ SELECT 'public' $$;
@@ -267,7 +267,7 @@ describe('rpc', () => {
     const own = await start({ env: db.env() });
     try {
       const call = (name: string) =>
-        fetch(`http://localhost:${own.port}/rpc/${name}`, {
+        fetch(`http://localhost:${own.port}/api/rpc/${name}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${member.token}` },
           body: '{}',
@@ -283,70 +283,70 @@ describe('rpc', () => {
   });
 
   test('@public in its comment, on a line of its own: visitors may call the function', async () => {
-    assert.equal(await (await new Client().post('/rpc/for_everyone', {})).json(), 'everyone');
-    assert.equal(await (await member.post('/rpc/for_everyone', {})).json(), 'everyone');
-    assert.equal((await new Client().post('/rpc/about_public', {})).status, 401);
+    assert.equal(await (await new Client().post('/api/rpc/for_everyone', {})).json(), 'everyone');
+    assert.equal(await (await member.post('/api/rpc/for_everyone', {})).json(), 'everyone');
+    assert.equal((await new Client().post('/api/rpc/about_public', {})).status, 401);
   });
 
-  test('a project route on /rpc/<name> replaces the SQL function; in publicRoutes, visitors may call it', async () => {
-    const moved = await new Client().post('/rpc/moved_to_code', {});
+  test('a project route on /api/rpc/<name> replaces the SQL function; in publicRoutes, visitors may call it', async () => {
+    const moved = await new Client().post('/api/rpc/moved_to_code', {});
     assert.equal(moved.status, 200);
     assert.equal(await moved.json(), 'from code');
 
-    assert.deepEqual(await (await new Client().post('/rpc/only_in_code', { a: 1 })).json(), {
+    assert.deepEqual(await (await new Client().post('/api/rpc/only_in_code', { a: 1 })).json(), {
       user: null,
       body: { a: 1 },
     });
     const user = await signup();
-    const asUser = await (await user.api.post('/rpc/only_in_code', {})).json();
+    const asUser = await (await user.api.post('/api/rpc/only_in_code', {})).json();
     assert.equal(typeof asUser.user, 'string');
 
     // The other functions still answer from SQL.
-    assert.equal(await (await new Client().post('/rpc/hello', {})).json(), 'Hello, world!');
+    assert.equal(await (await new Client().post('/api/rpc/hello', {})).json(), 'Hello, world!');
   });
 
   test('public functions are callable without logging in, with SQL defaults', async () => {
-    const withDefault = await new Client().post('/rpc/hello', {});
+    const withDefault = await new Client().post('/api/rpc/hello', {});
     assert.equal(withDefault.status, 200);
     assert.match(withDefault.headers.get('content-type')!, /^application\/json/);
     assert.equal(await withDefault.json(), 'Hello, world!');
 
-    assert.equal(await (await new Client().post('/rpc/hello', { name: 'Unobase' })).json(), 'Hello, Unobase!');
-    assert.equal(await (await new Client().post('/rpc/hello')).json(), 'Hello, world!');
+    assert.equal(await (await new Client().post('/api/rpc/hello', { name: 'Unobase' })).json(), 'Hello, Unobase!');
+    assert.equal(await (await new Client().post('/api/rpc/hello')).json(), 'Hello, world!');
   });
 
   test('unknown functions and functions outside public are not found', async () => {
-    const missing = await new Client().post('/rpc/does_not_exist', {});
+    const missing = await new Client().post('/api/rpc/does_not_exist', {});
     assert.equal(missing.status, 404);
     assert.deepEqual(await missing.json(), { error: 'not_found', message: 'Function not found: does_not_exist' });
-    assert.equal((await new Client().post('/rpc/user_id', {})).status, 404);
+    assert.equal((await new Client().post('/api/rpc/user_id', {})).status, 404);
   });
 
   test('unknown and missing arguments, and bodies that are not objects, are rejected', async () => {
     const user = await signup();
-    const unknown = await user.api.post('/rpc/hello', { nope: 1 });
+    const unknown = await user.api.post('/api/rpc/hello', { nope: 1 });
     assert.equal(unknown.status, 400);
     assert.deepEqual(await unknown.json(), { error: 'unknown_argument', message: 'Unknown argument(s): nope' });
 
-    const missing = await user.api.post('/rpc/create_project', {});
+    const missing = await user.api.post('/api/rpc/create_project', {});
     assert.deepEqual(await missing.json(), { error: 'missing_argument', message: 'Missing argument(s): project_name' });
 
     // Several: in order.
-    const two = await user.api.post('/rpc/two_arguments', {});
+    const two = await user.api.post('/api/rpc/two_arguments', {});
     assert.deepEqual(await two.json(), { error: 'missing_argument', message: 'Missing argument(s): a, b' });
-    const others = await user.api.post('/rpc/two_arguments', { z: 1, cc: 1, a: 'a' });
+    const others = await user.api.post('/api/rpc/two_arguments', { z: 1, cc: 1, a: 'a' });
     assert.deepEqual(await others.json(), { error: 'unknown_argument', message: 'Unknown argument(s): cc, z' });
 
-    const array = await user.api.post('/rpc/hello', [1]);
+    const array = await user.api.post('/api/rpc/hello', [1]);
     assert.equal((await array.json()).error, 'invalid_body');
 
-    const invalid = await user.api.post('/rpc/hello', '{not json');
+    const invalid = await user.api.post('/api/rpc/hello', '{not json');
     assert.equal(invalid.status, 400);
     assert.equal((await invalid.json()).error, 'invalid_input');
   });
 
   test('names with quotes, for the function and its arguments', async () => {
-    const path = `/rpc/${encodeURIComponent('it\'s "quoted"')}`;
+    const path = `/api/rpc/${encodeURIComponent('it\'s "quoted"')}`;
     const all = await member.post(path, { "it's": "it's", 'my"name': '"x"' });
     assert.equal(all.status, 200);
     assert.deepEqual(await all.json(), ["it's", '"x"']);
@@ -354,7 +354,7 @@ describe('rpc', () => {
   });
 
   test('arguments by type: arrays, JSON, a date; a default when not given, not when null', async () => {
-    const typed = async (args: object) => (await member.post('/rpc/typed', args)).json();
+    const typed = async (args: object) => (await member.post('/api/rpc/typed', args)).json();
     const given = { tags: ['a,b', '"c"', "d'"], counts: [1, -2], meta: { a: [1, null, { b: "it's" }] }, day: '2026-12-19' };
     assert.deepEqual(await typed(given), given);
     assert.deepEqual(await typed({}), { tags: ['none'], counts: [], meta: {}, day: null });
@@ -362,7 +362,7 @@ describe('rpc', () => {
   });
 
   test('results by type: a set is an array, of values or rows; void is a 204 without a body', async () => {
-    const call = (name: string) => member.post(`/rpc/${name}`, {});
+    const call = (name: string) => member.post(`/api/rpc/${name}`, {});
     assert.deepEqual(await (await call('numbers')).json(), [1, 2, 3]);
     assert.deepEqual(await (await call('pairs')).json(), [{ n: 1, label: 'a' }, { n: 2, label: null }]);
     const nothing = await call('nothing');
@@ -372,19 +372,19 @@ describe('rpc', () => {
 
   test('a function returning no row returns null, not an object of nulls', async () => {
     const user = await signup();
-    const none = await user.api.post('/rpc/project_or_none', { project_id: randomUUID() });
+    const none = await user.api.post('/api/rpc/project_or_none', { project_id: randomUUID() });
     assert.equal(none.status, 200);
     assert.equal(await none.text(), 'null');
 
-    const created = await (await user.api.post('/rpc/create_project', { project_name: 'found' })).json();
-    const found = await (await user.api.post('/rpc/project_or_none', { project_id: created.id })).json();
+    const created = await (await user.api.post('/api/rpc/create_project', { project_name: 'found' })).json();
+    const found = await (await user.api.post('/api/rpc/project_or_none', { project_id: created.id })).json();
     assert.equal(found.name, 'found');
   });
 
   test('a function returning a row returns a JSON object', async () => {
     const user = await signup();
     const name = `project-${randomUUID()}`;
-    const response = await user.api.post('/rpc/create_project', { project_name: name });
+    const response = await user.api.post('/api/rpc/create_project', { project_name: name });
     assert.equal(response.status, 200);
     const project = await response.json();
     assert.equal(project.name, name);
@@ -395,27 +395,27 @@ describe('rpc', () => {
     const alice = await signup();
     const bob = await signup();
 
-    const aliceProject = await (await alice.api.post('/rpc/create_project', { project_name: 'alice' })).json();
-    await bob.api.post('/rpc/create_project', { project_name: 'bob' });
+    const aliceProject = await (await alice.api.post('/api/rpc/create_project', { project_name: 'alice' })).json();
+    await bob.api.post('/api/rpc/create_project', { project_name: 'bob' });
 
-    const aliceList = await (await alice.api.post('/rpc/list_my_projects', {})).json();
+    const aliceList = await (await alice.api.post('/api/rpc/list_my_projects', {})).json();
     assert.deepEqual(
       aliceList.map((p: { name: string }) => p.name),
       ['alice'],
     );
-    const bobList = await (await bob.api.post('/rpc/list_my_projects', {})).json();
+    const bobList = await (await bob.api.post('/api/rpc/list_my_projects', {})).json();
     assert.deepEqual(
       bobList.map((p: { name: string }) => p.name),
       ['bob'],
     );
 
-    assert.equal(await (await bob.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), false);
-    assert.equal(await (await alice.api.post('/rpc/delete_project', { project_id: aliceProject.id })).json(), true);
+    assert.equal(await (await bob.api.post('/api/rpc/delete_project', { project_id: aliceProject.id })).json(), false);
+    assert.equal(await (await alice.api.post('/api/rpc/delete_project', { project_id: aliceProject.id })).json(), true);
   });
 
   test('a new user starts with no projects (empty set is [])', async () => {
     const user = await signup();
-    assert.deepEqual(await (await user.api.post('/rpc/list_my_projects', {})).json(), []);
+    assert.deepEqual(await (await user.api.post('/api/rpc/list_my_projects', {})).json(), []);
   });
 
   test('methods: @method in the comment; GET from the query string, the others from a JSON body; 405 otherwise', async () => {
@@ -426,43 +426,43 @@ describe('rpc', () => {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     // GET: the query string, an array as a repeated parameter; HEAD as GET, without the body.
-    const got = await call('GET', '/rpc/method_get?n=2&tags=a&tags=b');
+    const got = await call('GET', '/api/rpc/method_get?n=2&tags=a&tags=b');
     assert.equal(got.status, 200);
     assert.deepEqual(await got.json(), { n: 2, tags: ['a', 'b'] });
-    const head = await call('HEAD', '/rpc/method_get?n=2');
+    const head = await call('HEAD', '/api/rpc/method_get?n=2');
     assert.equal(head.status, 200);
     assert.equal(await head.text(), '');
-    assert.deepEqual(await (await call('GET', '/rpc/method_get?n=1&nope=1')).json(), {
+    assert.deepEqual(await (await call('GET', '/api/rpc/method_get?n=1&nope=1')).json(), {
       error: 'unknown_argument',
       message: 'Unknown argument(s): nope',
     });
     // Not one of its methods: 405, with the ones it answers.
-    const post = await call('POST', '/rpc/method_get', { n: 1 });
+    const post = await call('POST', '/api/rpc/method_get', { n: 1 });
     assert.equal(post.status, 405);
     assert.equal(post.headers.get('allow'), 'GET, HEAD');
     assert.equal(((await post.json()) as { error: string }).error, 'method_not_allowed');
     // QUERY: a read with a JSON body; and POST, the second method listed.
-    const queried = await call('QUERY', '/rpc/method_query', { filter: { status: 'open', tags: ['x'] } });
+    const queried = await call('QUERY', '/api/rpc/method_query', { filter: { status: 'open', tags: ['x'] } });
     assert.equal(queried.status, 200);
     assert.deepEqual(await queried.json(), { status: 'open', tags: ['x'] });
-    assert.equal((await call('POST', '/rpc/method_query', { filter: {} })).status, 200);
-    assert.equal((await call('GET', '/rpc/method_query')).headers.get('allow'), 'QUERY, POST');
+    assert.equal((await call('POST', '/api/rpc/method_query', { filter: {} })).status, 200);
+    assert.equal((await call('GET', '/api/rpc/method_query')).headers.get('allow'), 'QUERY, POST');
     // DELETE, from its body.
-    const deleted = await call('DELETE', '/rpc/method_delete', { id: 7 });
+    const deleted = await call('DELETE', '/api/rpc/method_delete', { id: 7 });
     assert.equal(deleted.status, 200);
     assert.equal(await deleted.json(), 7);
     // No hint: POST only.
-    const hello = await call('GET', '/rpc/hello');
+    const hello = await call('GET', '/api/rpc/hello');
     assert.equal(hello.status, 405);
     assert.equal(hello.headers.get('allow'), 'POST');
     // @method get on a function that may change data: refused, so it answers no method at all.
-    assert.equal((await call('GET', '/rpc/method_unsafe_get')).status, 404);
-    assert.equal((await call('POST', '/rpc/method_unsafe_get', {})).status, 404);
+    assert.equal((await call('GET', '/api/rpc/method_unsafe_get')).status, 404);
+    assert.equal((await call('POST', '/api/rpc/method_unsafe_get', {})).status, 404);
   });
 
   test('GET and QUERY run read-only: a STABLE function that still writes (through a VOLATILE one) is refused', async () => {
     const call = (method: string) =>
-      fetch(`${base}/rpc/sneaky_read`, {
+      fetch(`${base}/api/rpc/sneaky_read`, {
         method,
         headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
         body: method === 'GET' ? undefined : '{}',
@@ -499,17 +499,17 @@ describe('rpc', () => {
   });
 
   test("GET's answers: private when a session asked (a shared cache keeps none), Vary on the session's headers; [] as ?tags=", async () => {
-    const anonymous = await fetch(`${base}/rpc/method_get?n=1`);
+    const anonymous = await fetch(`${base}/api/rpc/method_get?n=1`);
     assert.equal(anonymous.status, 200);
     assert.equal(anonymous.headers.get('vary'), 'Cookie, Authorization');
     assert.equal(anonymous.headers.get('cache-control'), null);
     const user = await signup();
-    const mine = await fetch(`${base}/rpc/method_get?n=1`, { headers: { Authorization: `Bearer ${user.token}` } });
+    const mine = await fetch(`${base}/api/rpc/method_get?n=1`, { headers: { Authorization: `Bearer ${user.token}` } });
     assert.equal(mine.status, 200);
     assert.equal(mine.headers.get('cache-control'), 'private');
     assert.equal(mine.headers.get('vary'), 'Cookie, Authorization');
     // An empty array: the name with no value.
-    assert.deepEqual(await (await fetch(`${base}/rpc/method_get?n=1&tags=`)).json(), { n: 1, tags: [] });
+    assert.deepEqual(await (await fetch(`${base}/api/rpc/method_get?n=1&tags=`)).json(), { n: 1, tags: [] });
   });
 
   test("the client's Temporal arguments, in a body or the query string: PostgreSQL reads them (BC years, negative intervals)", async () => {
@@ -521,13 +521,13 @@ describe('rpc', () => {
     };
     const all = { day: true, far: true, span: true, at: true };
     const headers = { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' };
-    const post = await fetch(`${base}/rpc/dated`, { method: 'POST', headers, body: writeJson(args) });
+    const post = await fetch(`${base}/api/rpc/dated`, { method: 'POST', headers, body: writeJson(args) });
     assert.deepEqual(await post.json(), all);
     const query = new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(writeValue(v))]));
-    assert.deepEqual(await (await fetch(`${base}/rpc/dated?${query}`, { headers })).json(), all);
+    assert.deepEqual(await (await fetch(`${base}/api/rpc/dated?${query}`, { headers })).json(), all);
     // As JSON.stringify writes them (Temporal's ISO text), PostgreSQL refuses the BC year and the negative interval.
     for (const [name, value] of [['day', args.day], ['span', args.span]] as const) {
-      const raw = await fetch(`${base}/rpc/dated`, {
+      const raw = await fetch(`${base}/api/rpc/dated`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ ...JSON.parse(writeJson(args)), [name]: value }),
@@ -538,7 +538,7 @@ describe('rpc', () => {
 
   test("a function's errors: 404 for no data found, 409 for a value already taken, 400 for another constraint", async () => {
     const call = async (name: string, value: string | null) => {
-      const response = await member.post(`/rpc/${name}`, { name: value });
+      const response = await member.post(`/api/rpc/${name}`, { name: value });
       return [response.status, response.status === 204 ? null : await response.json()];
     };
     assert.deepEqual(await call('find_label', 'red'), [404, { error: 'not_found', message: 'No label red' }]);
@@ -555,7 +555,7 @@ describe('rpc', () => {
       },
     ]);
     // An exclusion constraint: an overlapping booking.
-    const book = (starts: number, ends: number) => member.post('/rpc/book', { starts, ends });
+    const book = (starts: number, ends: number) => member.post('/api/rpc/book', { starts, ends });
     assert.equal((await book(9, 11)).status, 204);
     assert.equal((await book(11, 12)).status, 204);
     const overlap = await book(10, 12);
@@ -581,7 +581,7 @@ describe('rpc', () => {
     const dev = await start({
       env: { ...db.env(), 'storage.local.path': storageDir, UB_DEV_MODE: 'true' },
       configure: (app) => {
-        app.post('/rpc/broken_in_code', () => {
+        app.post('/api/rpc/broken_in_code', () => {
           throw new Error('connection lost');
         });
       },
@@ -596,7 +596,7 @@ describe('rpc', () => {
     /** Status, code, message and constraint, and whether the backend logged it. */
     const answer = async (name: string, args: object, port = server.port) => {
       const before = logged;
-      const response = await fetch(`http://localhost:${port}/rpc/${name}`, {
+      const response = await fetch(`http://localhost:${port}/api/rpc/${name}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${member.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
@@ -638,7 +638,7 @@ describe('rpc', () => {
       assert.deepEqual(await answer('broken_in_code', {}, dev.port), { ...broken, message: 'connection lost' });
       // The connection really lost, in the middle of a call; the next one works.
       assert.deepEqual(await answer('hang_up', {}), broken);
-      assert.equal(await (await new Client().post('/rpc/hello')).json(), 'Hello, world!');
+      assert.equal(await (await new Client().post('/api/rpc/hello')).json(), 'Hello, world!');
     } finally {
       console.error = log;
       await dev.close();
@@ -646,7 +646,7 @@ describe('rpc', () => {
   });
 
   test("a function's own ERRCODE is the error's code, with its message", async () => {
-    const response = await member.post('/rpc/buy');
+    const response = await member.post('/api/rpc/buy');
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: 'SH001', message: 'Out of stock' });
   });
@@ -661,7 +661,7 @@ describe('rpc', () => {
 
   test('a bad value for a typed argument is invalid input', async () => {
     const user = await signup();
-    const response = await user.api.post('/rpc/delete_project', { project_id: 'not-a-uuid' });
+    const response = await user.api.post('/api/rpc/delete_project', { project_id: 'not-a-uuid' });
     assert.equal(response.status, 400);
     assert.equal((await response.json()).error, 'invalid_input');
   });
@@ -688,16 +688,15 @@ describe('access rules', () => {
       ['POST', '/api/auth/sign-in/email', 400],
       ['POST', '/api/auth/sign-out', 200],
       ['GET', '/api/auth/get-session', 200],
-      ['POST', '/rpc/hello', 200],
-      ['GET', '/actuator/health', 200],
-      ['GET', '/actuator/health/db', 404],
-      ['GET', '/storage/public/0b9f5c1e-1111-4222-8333-944455556666', 404],
+      ['POST', '/api/rpc/hello', 200],
+      ['GET', '/api/health', 200],
+      ['GET', '/api/storage/public/0b9f5c1e-1111-4222-8333-944455556666', 404],
     ];
     for (const [method, path, status] of open) {
       const response = await new Client().request(method, path, method === 'POST' ? {} : undefined);
       assert.equal(response.status, status, path);
     }
-    for (const path of ['/storage/files', '/custom/x', '/', '/rpcx', '/actuator/info']) {
+    for (const path of ['/api/storage/files', '/custom/x', '/', '/api/rpcx', '/api/health/db', '/rpc/hello']) {
       const response = await new Client().get(path);
       assert.equal(response.status, 401, path);
       assert.equal((await response.json()).error, 'unauthorized', path);
@@ -723,10 +722,10 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
   const request = (method: string, path: string, headers: Record<string, string>, port = cors.port) =>
     fetch(`http://localhost:${port}${path}`, { method, headers });
   const preflight = (origin: string, port?: number) =>
-    request('OPTIONS', '/rpc/hello', { Origin: origin, 'Access-Control-Request-Method': 'POST' }, port);
+    request('OPTIONS', '/api/rpc/hello', { Origin: origin, 'Access-Control-Request-Method': 'POST' }, port);
 
   test('an allowed origin: the headers on answers and errors', async () => {
-    for (const [method, path, status] of [['POST', '/rpc/hello', 200], ['GET', '/storage/files', 401], ['GET', '/api/auth/get-session', 200]] as const) {
+    for (const [method, path, status] of [['POST', '/api/rpc/hello', 200], ['GET', '/api/storage/files', 401], ['GET', '/api/auth/get-session', 200]] as const) {
       const response = await request(method, path, { Origin: APP });
       assert.equal(response.status, status);
       assert.equal(response.headers.get('access-control-allow-origin'), APP, path);
@@ -737,7 +736,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
 
   test('another origin, or none: the answer without the headers, but Vary', async () => {
     for (const headers of [{ Origin: OTHER }, {}] as Record<string, string>[]) {
-      const response = await request('POST', '/rpc/hello', headers);
+      const response = await request('POST', '/api/rpc/hello', headers);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('access-control-allow-origin'), null);
       assert.equal(response.headers.get('access-control-allow-credentials'), null);
@@ -760,7 +759,7 @@ describe('cross-origin requests (docs/deploy/README.md)', () => {
   });
 
   test('no allowed origins (everything on one): no CORS at all', async () => {
-    const response = await request('POST', '/rpc/hello', { Origin: APP }, server.port);
+    const response = await request('POST', '/api/rpc/hello', { Origin: APP }, server.port);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
     assert.doesNotMatch(response.headers.get('vary') ?? '', /Origin/);
@@ -781,7 +780,7 @@ describe('storage (local disk)', () => {
   test('upload, list, download and delete a private file', async () => {
     const user = await signup();
 
-    const upload = await user.api.post('/storage/files', file('hello unobase'));
+    const upload = await user.api.post('/api/storage/files', file('hello unobase'));
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.name, 'hello.txt');
@@ -792,25 +791,25 @@ describe('storage (local disk)', () => {
     assert.equal(stored.public, false);
     assert.match(stored.createdAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/);
 
-    const list = await (await user.api.get('/storage/files')).json();
+    const list = await (await user.api.get('/api/storage/files')).json();
     assert.deepEqual(list, [stored]);
 
-    const download = await user.api.get(`/storage/files/${stored.id}`);
+    const download = await user.api.get(`/api/storage/files/${stored.id}`);
     assert.equal(download.status, 200);
     assert.equal(download.headers.get('content-type'), 'text/plain');
     assert.equal(download.headers.get('content-length'), '13');
     assert.equal(download.headers.get('content-disposition'), 'attachment; filename="hello.txt"');
     assert.equal(await download.text(), 'hello unobase');
 
-    assert.equal((await user.api.delete(`/storage/files/${stored.id}`)).status, 204);
-    assert.equal((await user.api.get(`/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await user.api.delete(`/api/storage/files/${stored.id}`)).status, 204);
+    assert.equal((await user.api.get(`/api/storage/files/${stored.id}`)).status, 404);
   });
 
   test('non-ASCII names are kept and sent with an RFC 5987 file name', async () => {
     const user = await signup();
-    const stored = await (await user.api.post('/storage/files', file('x', 'résumé été.txt'))).json();
+    const stored = await (await user.api.post('/api/storage/files', file('x', 'résumé été.txt'))).json();
     assert.equal(stored.name, 'résumé été.txt');
-    const download = await user.api.get(`/storage/files/${stored.id}`);
+    const download = await user.api.get(`/api/storage/files/${stored.id}`);
     assert.equal(
       download.headers.get('content-disposition'),
       `attachment; filename="r_sum_ _t_.txt"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%C3%A9t%C3%A9.txt`,
@@ -820,24 +819,24 @@ describe('storage (local disk)', () => {
   test("users cannot see, download or delete another user's file", async () => {
     const alice = await signup();
     const bob = await signup();
-    const stored = await (await alice.api.post('/storage/files', file('secret'))).json();
+    const stored = await (await alice.api.post('/api/storage/files', file('secret'))).json();
 
-    assert.deepEqual(await (await bob.api.get('/storage/files')).json(), []);
-    assert.equal((await bob.api.get(`/storage/files/${stored.id}`)).status, 404);
-    assert.equal((await bob.api.delete(`/storage/files/${stored.id}`)).status, 404);
-    assert.equal((await alice.api.get(`/storage/files/${stored.id}`)).status, 200);
+    assert.deepEqual(await (await bob.api.get('/api/storage/files')).json(), []);
+    assert.equal((await bob.api.get(`/api/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await bob.api.delete(`/api/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await alice.api.get(`/api/storage/files/${stored.id}`)).status, 200);
   });
 
   test('storage requires login; empty and missing files are rejected; files over 10 MB too', async () => {
-    assert.equal((await new Client().get('/storage/files')).status, 401);
+    assert.equal((await new Client().get('/api/storage/files')).status, 401);
     const user = await signup();
-    const empty = await user.api.post('/storage/files', file(''));
+    const empty = await user.api.post('/api/storage/files', file(''));
     assert.equal(empty.status, 400);
     assert.equal((await empty.json()).error, 'empty_file');
-    const missing = await user.api.post('/storage/files', new FormData());
+    const missing = await user.api.post('/api/storage/files', new FormData());
     assert.equal(missing.status, 400);
     assert.equal((await missing.json()).error, 'missing_file');
-    const big = await user.api.post('/storage/files', file('x'.repeat(10 * 1024 * 1024 + 1)));
+    const big = await user.api.post('/api/storage/files', file('x'.repeat(10 * 1024 * 1024 + 1)));
     assert.equal(big.status, 413);
     assert.deepEqual(await big.json(), {
       error: 'payload_too_large',
@@ -845,13 +844,13 @@ describe('storage (local disk)', () => {
     });
   });
 
-  test('a public file: stored apart, readable by anyone at /storage/public/<path>, sandboxed', async () => {
+  test('a public file: stored apart, readable by anyone at /api/storage/public/<path>, sandboxed', async () => {
     const alice = await signup();
     const bob = await signup();
     const anon = new Client();
     const form = file('<svg xmlns="http://www.w3.org/2000/svg"/>', 'avatar.svg', 'image/svg+xml');
     form.append('public', 'true');
-    const upload = await alice.api.post('/storage/files', form);
+    const upload = await alice.api.post('/api/storage/files', form);
     assert.equal(upload.status, 201);
     const stored = await upload.json();
     assert.equal(stored.public, true);
@@ -859,7 +858,7 @@ describe('storage (local disk)', () => {
     assert.ok(existsSync(join(storageDir, 'public', stored.id)));
     assert.ok(!existsSync(join(storageDir, stored.id)));
 
-    const read = await anon.get(`/storage/public/${stored.path}`);
+    const read = await anon.get(`/api/storage/public/${stored.path}`);
     assert.equal(read.status, 200);
     assert.equal(read.headers.get('content-type'), 'image/svg+xml');
     assert.equal(read.headers.get('cache-control'), 'public, max-age=86400');
@@ -869,24 +868,24 @@ describe('storage (local disk)', () => {
     assert.equal(await read.text(), '<svg xmlns="http://www.w3.org/2000/svg"/>');
 
     // Still one of Alice's files: listed, downloaded and deleted by her only.
-    assert.deepEqual(await (await alice.api.get('/storage/files')).json(), [stored]);
-    assert.equal((await alice.api.get(`/storage/files/${stored.id}`)).status, 200);
-    assert.equal((await bob.api.get(`/storage/files/${stored.id}`)).status, 404);
-    assert.equal((await bob.api.delete(`/storage/files/${stored.id}`)).status, 404);
+    assert.deepEqual(await (await alice.api.get('/api/storage/files')).json(), [stored]);
+    assert.equal((await alice.api.get(`/api/storage/files/${stored.id}`)).status, 200);
+    assert.equal((await bob.api.get(`/api/storage/files/${stored.id}`)).status, 404);
+    assert.equal((await bob.api.delete(`/api/storage/files/${stored.id}`)).status, 404);
 
     // A private file is not public; nor an unknown id.
-    const secret = await (await alice.api.post('/storage/files', file('secret'))).json();
+    const secret = await (await alice.api.post('/api/storage/files', file('secret'))).json();
     assert.equal(secret.public, false);
-    assert.equal((await anon.get(`/storage/public/${secret.id}`)).status, 404);
-    assert.equal((await anon.get('/storage/public/not-a-uuid')).status, 404);
+    assert.equal((await anon.get(`/api/storage/public/${secret.id}`)).status, 404);
+    assert.equal((await anon.get('/api/storage/public/not-a-uuid')).status, 404);
 
-    assert.equal((await alice.api.delete(`/storage/files/${stored.id}`)).status, 204);
+    assert.equal((await alice.api.delete(`/api/storage/files/${stored.id}`)).status, 204);
     assert.ok(!existsSync(join(storageDir, 'public', stored.id)));
-    assert.equal((await anon.get(`/storage/public/${stored.id}`)).status, 404);
+    assert.equal((await anon.get(`/api/storage/public/${stored.id}`)).status, 404);
 
     const bad = file('x');
     bad.append('public', 'yes');
-    assert.equal((await (await alice.api.post('/storage/files', bad)).json()).error, 'invalid_input');
+    assert.equal((await (await alice.api.post('/api/storage/files', bad)).json()).error, 'invalid_input');
   });
 });
 
@@ -911,7 +910,7 @@ describe('storage limits (storage.max-file-size-mb, storage.allowed-types)', () 
       const upload = (size: number, type: string) => {
         const form = new FormData();
         form.append('file', new Blob(['x'.repeat(size)], { type }), 'file');
-        return fetch(`${url}/storage/files`, {
+        return fetch(`${url}/api/storage/files`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
           body: form,

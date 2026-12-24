@@ -180,7 +180,7 @@ export function createFileStore(storage: UnobaseConfig['storage']): FileStore {
 
 /**
  * The store of public files (docs/features/storage.md): a bucket browsers read straight from (`storage.s3.public-bucket`), or the
- * `public` folder of local storage, which the backend serves at `/storage/public/<id>`.
+ * `public` folder of local storage, which the backend serves at `/api/storage/public/<id>`.
  */
 export function createPublicFileStore(storage: UnobaseConfig['storage']): FileStore {
   return storage.type === 's3'

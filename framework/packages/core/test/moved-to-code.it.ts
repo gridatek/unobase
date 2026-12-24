@@ -25,7 +25,7 @@ let folder: string;
 /** Step 2 of the guide. */
 const SPEC = `
 paths:
-  /rpc/create_project:
+  /api/rpc/create_project:
     post:
       tags: [functions]
       operationId: create_project
@@ -52,7 +52,7 @@ before(async () => {
     env: { ...db.env(), 'openapi.file': join(folder, 'openapi.yaml') },
     features: [auth(), rpc(), openapi()],
     configure: (app, { db }) => {
-      app.post('/rpc/create_project', async (c) => {
+      app.post('/api/rpc/create_project', async (c) => {
         const { project_name } = await c.req.json();
 
         const [row] = await c.var.unobase.db.transaction(
@@ -64,7 +64,7 @@ before(async () => {
         return c.json(row!.project);
       });
       // With its events, jobs and emails, in the same transaction.
-      app.post('/rpc/announce', async (c) => {
+      app.post('/api/rpc/announce', async (c) => {
         const { fail } = await c.req.json();
         await c.var.unobase.db.transaction(async (sql) => {
           await sql`SELECT ub.enqueue_job('from_code', ${sql.json({ id: 1 })})`;
@@ -75,7 +75,7 @@ before(async () => {
         return c.json(true);
       });
       // Every user's rows, for an admin: SECURITY DEFINER in SQL.
-      app.post('/rpc/count_projects', async (c) => {
+      app.post('/api/rpc/count_projects', async (c) => {
         c.var.unobase.requireRole('admin');
         const [row] = await db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
         return c.json(row!.projects);
@@ -109,7 +109,7 @@ test('the moved function: the same project, the same errors', async () => {
     body: body.id ? { ...body, id: 'uuid', created_at: body.created_at.replace(/\d/g, '0').replace(/\.0+/, '') } : body,
   });
   const both = async (args: object | string, auth?: string) => {
-    const [fromSql, fromCode] = [await call(sqlSide, '/rpc/create_project', args, auth), await call(codeSide, '/rpc/create_project', args, auth)];
+    const [fromSql, fromCode] = [await call(sqlSide, '/api/rpc/create_project', args, auth), await call(codeSide, '/api/rpc/create_project', args, auth)];
     assert.deepEqual(shape(fromCode), shape(fromSql));
     return fromCode;
   };
@@ -124,7 +124,7 @@ test('the moved function: the same project, the same errors', async () => {
   assert.equal((await both([], token)).body.error, 'invalid_body');
   assert.equal((await both('{"project_name":', token)).body.error, 'invalid_input');
   // SQL would make a text of the number: the description says a text.
-  const number = await call(codeSide, '/rpc/create_project', { project_name: 5 }, token);
+  const number = await call(codeSide, '/api/rpc/create_project', { project_name: 5 }, token);
   assert.deepEqual(number, { status: 400, body: { error: 'invalid_input', message: 'project_name must be string' } });
 });
 
@@ -132,27 +132,27 @@ test('events, jobs and emails from code: sent with the change, or not at all', a
   const sent = async () =>
     (await db.owner`SELECT (SELECT count(*)::int FROM ub.jobs WHERE kind = 'from_code' OR payload ->> 'subject' = 'From code') AS jobs,
       (SELECT count(*)::int FROM ub.events WHERE event = 'from_code') AS events`)[0]!;
-  assert.deepEqual(await call(codeSide, '/rpc/announce', { fail: true }, token), {
+  assert.deepEqual(await call(codeSide, '/api/rpc/announce', { fail: true }, token), {
     status: 409,
     body: { error: 'sold_out', message: 'Nothing left' },
   });
   assert.deepEqual({ ...(await sent()) }, { jobs: 0, events: 0 });
-  assert.equal((await call(codeSide, '/rpc/announce', {}, token)).status, 200);
+  assert.equal((await call(codeSide, '/api/rpc/announce', {}, token)).status, 200);
   assert.deepEqual({ ...(await sent()) }, { jobs: 2, events: 1 });
 });
 
 test("every user's rows, for an admin: asSystem reads them only if the table's policy lets it", async () => {
   const login = await call(codeSide, '/api/auth/sign-in/email', { email: 'admin@demo.localhost', password: 'correct-horse-battery' });
   const admin = login.body.token;
-  assert.equal((await call(codeSide, '/rpc/count_projects', {}, token)).status, 403);
-  assert.ok((await call(sqlSide, '/rpc/admin_overview', {}, admin)).body.projects > 0);
+  assert.equal((await call(codeSide, '/api/rpc/count_projects', {}, token)).status, 403);
+  assert.ok((await call(sqlSide, '/api/rpc/admin_overview', {}, admin)).body.projects > 0);
   // The policy hides every row from the backend's own account too.
-  assert.equal((await call(codeSide, '/rpc/count_projects', {}, admin)).body, 0);
+  assert.equal((await call(codeSide, '/api/rpc/count_projects', {}, admin)).body, 0);
   await db.owner`CREATE POLICY backend_reads ON public.projects FOR SELECT TO demo_app USING (true)`;
-  assert.ok((await call(codeSide, '/rpc/count_projects', {}, admin)).body > 0);
+  assert.ok((await call(codeSide, '/api/rpc/count_projects', {}, admin)).body > 0);
   // Only for asSystem: a user still sees their own.
   const other = await call(codeSide, '/api/auth/sign-up/email', { email: `moved-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' });
-  assert.deepEqual((await call(codeSide, '/rpc/list_my_projects', {}, other.body.token)).body, []);
+  assert.deepEqual((await call(codeSide, '/api/rpc/list_my_projects', {}, other.body.token)).body, []);
   const [seen] = await codeSide.db.asUser(other.body.user.id, (sql) => sql`SELECT count(*)::int AS n FROM public.projects`);
   assert.equal(seen!.n, 0);
 });

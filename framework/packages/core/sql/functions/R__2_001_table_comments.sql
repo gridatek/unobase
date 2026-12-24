@@ -4,7 +4,7 @@
 COMMENT ON COLUMN ub.files.public IS 'In the public store: anyone can read it, without logging in.';
 
 COMMENT ON TABLE ub.events
-    IS 'Realtime events, delivered over SSE (GET /realtime/events). See docs/features/realtime.md.';
+    IS 'Realtime events, delivered over SSE (GET /api/realtime/events). See docs/features/realtime.md.';
 COMMENT ON COLUMN ub.events.tx
     IS 'The publishing transaction: delivery order, and only finished transactions are read.';
 

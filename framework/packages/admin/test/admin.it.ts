@@ -48,7 +48,7 @@ const escape = (part: string) => part.replaceAll('~', '~0').replaceAll('/', '~1'
 const pattern = (template: string) => new RegExp('^' + template.replace(/\{[^}]+\}/g, '[^/]+') + '$');
 
 async function followsSpec(method: string, path: string, response: Response): Promise<void> {
-  if (!path.startsWith('/admin/api/')) return;
+  if (!path.startsWith('/api/admin/')) return;
   const where = `${method} ${path} → ${response.status}`;
   const template = Object.keys(SPEC.paths).find((p) => pattern(p).test(path));
   assert.ok(template, `${where}: not in the spec`);
@@ -102,11 +102,11 @@ async function signup(): Promise<{ id: string; email: string }> {
 
 test('outside dev mode: a logged-in user with the admin role; in dev mode, this machine without logging in', async () => {
   const paths = [
-    '/admin/api/overview',
-    '/admin/api/users',
-    '/admin/api/jobs',
-    '/admin/api/schedules',
-    '/admin/api/files',
+    '/api/admin/overview',
+    '/api/admin/users',
+    '/api/admin/jobs',
+    '/api/admin/schedules',
+    '/api/admin/files',
   ];
   // A user of the project, logged in on the backend outside dev mode.
   const email = `staff-${randomUUID()}@example.com`;
@@ -135,13 +135,13 @@ test('dev mode, through a proxy on this machine: a login, as from anywhere else'
     { Forwarded: 'for=203.0.113.9' },
     { 'X-Real-IP': '203.0.113.9' },
   ] as Record<string, string>[]) {
-    const response = await checkedFetch(url(dev, '/admin/api/overview'), { headers });
+    const response = await checkedFetch(url(dev, '/api/admin/overview'), { headers });
     assert.equal(response.status, 401, JSON.stringify(headers));
   }
 });
 
 test('dev mode, without logging in: from this machine by its loopback addresses, not by its network address', async (t) => {
-  const path = '/admin/api/schedules';
+  const path = '/api/admin/schedules';
   for (const host of ['127.0.0.1', '[::1]']) {
     assert.equal((await checkedFetch(`http://${host}:${dev.port}${path}`)).status, 200, host);
   }
@@ -167,7 +167,7 @@ test('dev mode outside the local environment (debugging in production): a login,
       env: { ...db.env(), UB_DEV_MODE: 'true', UB_ENV: environment, 'db.location': folder, 'jobs.concurrency': '0' },
     });
     try {
-      assert.equal((await checkedFetch(url(server, '/admin/api/schedules'))).status, 401, environment);
+      assert.equal((await checkedFetch(url(server, '/api/admin/schedules'))).status, 401, environment);
     } finally {
       await server.close();
     }
@@ -183,7 +183,7 @@ test('from this machine only', () => {
 
 test('overview: the counts and the versions', async () => {
   await signup();
-  const o = await json('/admin/api/overview');
+  const o = await json('/api/admin/overview');
   assert.equal(o.project, db.env()['db.name']);
   assert.match(o.framework.version, /^\d+\.\d+\.\d+/);
   assert.match(o.framework.migration, /^\d+$/);
@@ -196,34 +196,34 @@ test('overview: the counts and the versions', async () => {
 
 test('users: search, and give and take away a role', async () => {
   const user = await signup();
-  const [found] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
+  const [found] = await json(`/api/admin/users?search=${encodeURIComponent(user.email)}`);
   assert.equal(found.id, user.id);
   assert.equal(found.emailVerified, false);
   assert.equal(found.external, false);
   assert.deepEqual(found.roles, ['user']);
   // A % in the search is a character, not a wildcard.
-  assert.deepEqual(await json('/admin/api/users?search=%25%25nobody%25%25'), []);
+  assert.deepEqual(await json('/api/admin/users?search=%25%25nobody%25%25'), []);
 
   const role = (body: unknown) =>
-    call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
+    call(`/api/admin/users/${user.id}/roles`, { method: 'POST', body: JSON.stringify(body) });
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
-  const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
+  const [granted] = await json(`/api/admin/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(granted.roles, ['moderator', 'user']);
   const [{ role: given }] = await db.owner`SELECT role FROM ub.users WHERE id = ${user.id}`;
   assert.equal(given, 'moderator,user');
   assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
-  const [revoked] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
+  const [revoked] = await json(`/api/admin/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(revoked.roles, ['user']);
 
   // Refused: a bad body, a role name SQL refuses, a user that doesn't exist.
   assert.equal((await role({ role: 'moderator' })).status, 400);
   assert.equal((await role({ role: 'Not A Role', granted: true })).status, 400);
-  const missing = await call(`/admin/api/users/${randomUUID()}/roles`, {
+  const missing = await call(`/api/admin/users/${randomUUID()}/roles`, {
     method: 'POST',
     body: JSON.stringify({ role: 'admin', granted: true }),
   });
   assert.equal(missing.status, 404);
-  assert.equal((await call('/admin/api/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
+  assert.equal((await call('/api/admin/users/nope/roles', { method: 'POST', body: '{}' })).status, 400);
   // Over backend.max-body-size-kb.
   assert.equal((await role({ role: 'x'.repeat(1024 * 1024), granted: true })).status, 413);
 });
@@ -233,7 +233,7 @@ test("users: one of external mode has roles here too, or null when the login ser
   await db.owner`
     WITH made AS (INSERT INTO ub.users (name, email, email_verified, role) VALUES ('', ${email}, true, 'user') RETURNING id)
     INSERT INTO ub.accounts (user_id, provider_id, account_id, updated_at) SELECT id, 'external', id::text, now() FROM made`;
-  const path = `/admin/api/users?search=${encodeURIComponent(email)}`;
+  const path = `/api/admin/users?search=${encodeURIComponent(email)}`;
   const [found] = await json(path);
   assert.deepEqual([found.external, found.roles], [true, ['user']]);
 
@@ -263,7 +263,7 @@ test("users: one of external mode has roles here too, or null when the login ser
 test('users: who is banned, why and until when; over, it no longer shows', async () => {
   const user = await signup();
   const found = async () => {
-    const [{ banned, banReason, banExpires }] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
+    const [{ banned, banReason, banExpires }] = await json(`/api/admin/users?search=${encodeURIComponent(user.email)}`);
     return { banned, banReason, banExpires };
   };
   assert.deepEqual(await found(), { banned: false, banReason: null, banExpires: null });
@@ -285,35 +285,35 @@ test('jobs and emails: listed apart, an email without its body; a failed job run
     INSERT INTO ub.jobs (kind, payload, run_as)
     VALUES ('send_email', '{"to": "a@example.com", "subject": "Hello", "text": "secret body"}', 'system') RETURNING id`;
 
-  const jobs = await json('/admin/api/jobs?exclude=send_email');
+  const jobs = await json('/api/admin/jobs?exclude=send_email');
   assert.ok(jobs.some((j: any) => j.id === Number(failed) && j.lastError === 'it broke'));
   assert.ok(!jobs.some((j: any) => j.kind === 'send_email'));
-  const emails = await json('/admin/api/jobs?kind=send_email');
+  const emails = await json('/api/admin/jobs?kind=send_email');
   const sent = emails.find((j: any) => j.id === Number(email));
   assert.deepEqual(sent.payload, { to: 'a@example.com', subject: 'Hello' });
   assert.deepEqual(
-    (await json('/admin/api/jobs?status=failed')).map((j: any) => j.status).filter((s: string) => s !== 'failed'),
+    (await json('/api/admin/jobs?status=failed')).map((j: any) => j.status).filter((s: string) => s !== 'failed'),
     [],
   );
-  assert.equal((await call('/admin/api/jobs?status=lost')).status, 400);
+  assert.equal((await call('/api/admin/jobs?status=lost')).status, 400);
 
-  assert.equal((await call(`/admin/api/jobs/${failed}/retry`, { method: 'POST' })).status, 204);
+  assert.equal((await call(`/api/admin/jobs/${failed}/retry`, { method: 'POST' })).status, 204);
   const [job] = await db.owner`SELECT status, attempts, finished_at FROM ub.jobs WHERE id = ${failed}`;
   assert.deepEqual({ ...job }, { status: 'pending', attempts: 0, finished_at: null });
   // Only a failed job.
-  assert.equal((await call(`/admin/api/jobs/${failed}/retry`, { method: 'POST' })).status, 404);
-  assert.equal((await call('/admin/api/jobs/abc/retry', { method: 'POST' })).status, 400);
+  assert.equal((await call(`/api/admin/jobs/${failed}/retry`, { method: 'POST' })).status, 404);
+  assert.equal((await call('/api/admin/jobs/abc/retry', { method: 'POST' })).status, 400);
 });
 
 test('schedules and files', async () => {
   await db.owner`SELECT ub.schedule_job('admin_nightly', '0 3 * * *', 'admin_test')`;
-  const schedules = await json('/admin/api/schedules');
+  const schedules = await json('/api/admin/schedules');
   assert.ok(schedules.some((s: any) => s.name === 'admin_nightly' && s.cron === '0 3 * * *'));
 
   const user = await signup();
   await db.owner`INSERT INTO ub.files (owner_id, name, path, size, content_type)
     VALUES (${user.id}, 'report.pdf', ${`${user.id}/report.pdf`}, 2048, 'application/pdf')`;
-  const files = await json('/admin/api/files');
+  const files = await json('/api/admin/files');
   const file = files.find((f: any) => f.ownerEmail === user.email);
   assert.equal(file.name, 'report.pdf');
   assert.equal(file.size, 2048);

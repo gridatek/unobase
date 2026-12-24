@@ -54,11 +54,19 @@ const LIVE = SOURCES.find((s) => s.file.endsWith(LIVE_FILE))!.text;
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
 
+// But the admin page (its files, open to all), which isn't the API.
+const ROUTES = SOURCES.flatMap(({ text }) => all(text, /\.(?:get|post|put|patch|delete)\(\s*['`](\/[^'`]+)['`]/g)).filter(
+  (route) => route !== '/admin' && route !== '/admin/*',
+);
+
+test('every route the features serve is under /api: one rule for a proxy, and the pages are the frontend\'s', () => {
+  assert.ok(ROUTES.includes('/api/health') && ROUTES.includes('/api/storage/files'), ROUTES.join(' '));
+  assert.deepEqual(ROUTES.filter((route) => !route.startsWith('/api/')), []);
+  assert.deepEqual(Object.keys(spec.paths).filter((path) => !path.startsWith('/api/')), []);
+});
+
 test('every route the features serve is a path of the spec', () => {
-  const routes = SOURCES.flatMap(({ text }) => all(text, /\.(?:get|post|put|patch|delete)\(\s*['`](\/[^'`]+)['`]/g))
-    // The admin page (its files, open to all), not the API.
-    .filter((route) => route !== '/admin' && route !== '/admin/*')
-    .map((route) => route.replace(/:([A-Za-z]+)/g, '{}'));
+  const routes = ROUTES.map((route) => route.replace(/:([A-Za-z]+)/g, '{}'));
   const paths = new Set(Object.keys(spec.paths).map((path) => path.replace(/\{[^}]+\}/g, '{}')));
   assert.deepEqual(sorted(routes.filter((route) => !paths.has(route))), []);
 });
@@ -128,12 +136,12 @@ test("every JSON property of the spec is camelCase (a standard's form fields, su
   assert.deepEqual(found, []);
 });
 
-test("OpenAPI 3.2, so QUERY is an operation: /rpc/{function} describes every method the rpc feature answers", async () => {
+test("OpenAPI 3.2, so QUERY is an operation: /api/rpc/{function} describes every method the rpc feature answers", async () => {
   const { RPC_METHODS } = await import('../../rpc/src/function.ts');
   const document = spec as unknown as { openapi: string; paths: Record<string, Record<string, unknown>> };
   assert.equal(document.openapi, '3.2.0');
   assert.deepEqual(
-    Object.keys(document.paths['/rpc/{function}']!).sort(),
+    Object.keys(document.paths['/api/rpc/{function}']!).sort(),
     RPC_METHODS.map((m) => m.toLowerCase()).sort(),
   );
 });

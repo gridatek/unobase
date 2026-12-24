@@ -69,10 +69,10 @@ export async function openApiDocument(
 }
 
 /**
- * `GET /openapi.json` and `GET /docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
+ * `GET /api/openapi.json` and `GET /api/docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
  * Built on every request: it always matches the current functions.
  */
 export function openApiRoutes(app: Router, db: Db, functions: FunctionRegistry, backendSpec: string): void {
-  app.get('/openapi.json', async (c) => c.json(await openApiDocument(db, functions, backendSpec)));
-  app.get('/docs', (c) => c.html(specFile('swagger-ui.html')));
+  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions, backendSpec)));
+  app.get('/api/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

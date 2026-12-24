@@ -248,7 +248,7 @@ describe('login providers', () => {
     assert.equal(exchanged.status, 200);
     const { session, user } = (await exchanged.json()) as { session: { token: string }; user: { email: string } };
     assert.equal(user.email, someone.email);
-    const mine = await fetch(`${base}/rpc/list_my_projects`, {
+    const mine = await fetch(`${base}/api/rpc/list_my_projects`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' },
       body: '{}',

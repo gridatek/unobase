@@ -51,9 +51,9 @@ export interface AdminOptions {
   tokenRoles: boolean;
 }
 
-/** `/admin/api/...`, for a user with the admin role, or in dev mode on the developer's machine. */
+/** `/api/admin/...`, for a user with the admin role, or in dev mode on the developer's machine. */
 export function adminRoutes(app: Router, { db, project, devMode, environment, tokenRoles }: AdminOptions): void {
-  app.use('/admin/api/*', async (c, next) => {
+  app.use('/api/admin/*', async (c, next) => {
     // Dev mode is the developer's, on their machine: its port may be reachable from the network, and a production
     // server debugged in dev mode is behind a proxy on its machine. Neither gets in without a login.
     if (!(devMode && environment === 'local' && fromThisMachine(c))) requireRole(c.state, ADMIN_ROLE);
@@ -61,7 +61,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
   });
 
   // Whether everything is fine, at a glance.
-  app.get('/admin/api/overview', async (c) => {
+  app.get('/api/admin/overview', async (c) => {
     const [row] = await db.sql<
       {
         framework_migration: string | null;
@@ -103,7 +103,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
   });
 
   // The users (the newest first; search: part of the address or the name), with their roles.
-  app.get('/admin/api/users', async (c) => {
+  app.get('/api/admin/users', async (c) => {
     const search = c.req.query('search')?.trim() ?? '';
     const pattern = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     const users = await db.sql`
@@ -123,7 +123,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
   });
 
   // Gives or takes away a role: ub.grant_role / revoke_role (docs/auth/authentication.md, "Roles").
-  app.post('/admin/api/users/:id/roles', async (c) => {
+  app.post('/api/admin/users/:id/roles', async (c) => {
     const id = uuid(c.req.param('id'));
     const body = await json(c);
     const role = body['role'];
@@ -139,7 +139,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
 
   // The jobs (the newest first), by status and kind, or all but one kind (exclude); emails are the jobs of kind
   // send_email (docs/features/email.md).
-  app.get('/admin/api/jobs', async (c) => {
+  app.get('/api/admin/jobs', async (c) => {
     const status = c.req.query('status') ?? '';
     const kind = c.req.query('kind') ?? '';
     const exclude = c.req.query('exclude') ?? '';
@@ -162,7 +162,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
   });
 
   // Runs a failed job again, now, with its attempts back to zero.
-  app.post('/admin/api/jobs/:id/retry', async (c) => {
+  app.post('/api/admin/jobs/:id/retry', async (c) => {
     const id = Number(c.req.param('id'));
     if (!Number.isSafeInteger(id) || id <= 0) throw ApiError.badRequest('invalid_id', 'The job id must be a number');
     const rows = await db.sql`
@@ -174,7 +174,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
     return c.body(null, 204);
   });
 
-  app.get('/admin/api/schedules', async (c) => {
+  app.get('/api/admin/schedules', async (c) => {
     return c.json(
       await db.sql`
       SELECT name, cron, kind, payload, next_run_at AS "nextRunAt", last_run_at AS "lastRunAt"
@@ -183,7 +183,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment, to
   });
 
   // The files (the newest first), with their owner's address: what the database knows, not their content.
-  app.get('/admin/api/files', async (c) => {
+  app.get('/api/admin/files', async (c) => {
     return c.json(
       await db.sql`
       SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size, f.created_at AS "createdAt",

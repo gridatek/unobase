@@ -5,7 +5,7 @@
 COMMENT ON TYPE public.product IS
     E'A product, with its picture''s path.\n@not-null id, name, description, price_cents, created_at';
 
--- Exposed at POST /rpc/list_products
+-- Exposed at POST /api/rpc/list_products
 CREATE OR REPLACE FUNCTION fn.list_products()
 RETURNS SETOF public.product
 LANGUAGE sql
@@ -18,7 +18,7 @@ $$;
 
 COMMENT ON FUNCTION fn.list_products() IS 'The products, newest first.';
 
--- Exposed at POST /rpc/create_product — admins only.
+-- Exposed at POST /api/rpc/create_product — admins only.
 CREATE OR REPLACE FUNCTION fn.create_product(
     product_name text,
     price_cents integer,

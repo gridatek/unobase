@@ -84,7 +84,7 @@ async function startHono(options: UnobaseOptions) {
   orders.get('/slow', async (c) => c.json(await twoTransactions(c.var.unobase.db)));
   orders.get('/admin', hono.roleGuard('admin'), (c) => c.json(c.var.unobase.requireUser().id));
   app.route('/orders', orders);
-  app.post('/rpc/hello', async (c) => c.json(await c.req.json()));
+  app.post('/api/rpc/hello', async (c) => c.json(await c.req.json()));
   return listen(createServer(getRequestListener(app.fetch)), runtime);
 }
 
@@ -97,7 +97,7 @@ async function startExpress(options: UnobaseOptions) {
   orders.get('/slow', async (req, res) => res.json(await twoTransactions(req.unobase.db)));
   orders.get('/admin', connect.roleGuard('admin'), (req, res) => res.json(req.unobase.requireUser().id));
   app.use('/orders', orders);
-  app.post('/rpc/hello', (req, res) => res.json(req.body));
+  app.post('/api/rpc/hello', (req, res) => res.json(req.body));
   app.use(((error, _req, res, _next) =>
     res.status(error.status).json({ message: error.message })) as express.ErrorRequestHandler);
   return listen(createServer(app), runtime);
@@ -114,7 +114,7 @@ async function startFastify(options: UnobaseOptions) {
     },
     { prefix: '/orders' },
   );
-  app.post('/rpc/hello', async (req) => req.body);
+  app.post('/api/rpc/hello', async (req) => req.body);
   await app.listen({ port: 0, host: '127.0.0.1' });
   return { server: app.server, close: () => app.close() };
 }
@@ -160,7 +160,7 @@ route('me', Get('orders/me'));
 route('slow', Get('orders/slow'));
 route('admin', Get('orders/admin'), Roles('admin'));
 CurrentUser()(controller, 'admin', 0);
-route('echo', Post('rpc/hello'));
+route('echo', Post('api/rpc/hello'));
 Body()(controller, 'echo', 0);
 Controller()(OrdersController);
 class OrdersModule {}
@@ -194,7 +194,7 @@ for (const [name, start] of Object.entries(apps)) {
     let last: Promise<Response> | undefined;
     const app = await start({
       settings: { ...database.env(), 'db.pool-size': '2' },
-      publicRoutes: ['/rpc/hello'],
+      publicRoutes: ['/api/rpc/hello'],
       features: [
         {
           name: 'test-sessions',
@@ -230,7 +230,7 @@ for (const [name, start] of Object.entries(apps)) {
       const adminReply = await call('/orders/admin', admin);
       assert.equal(adminReply.status, 200);
       assert.equal((await adminReply.text()).replaceAll('"', ''), admin);
-      const echo = await fetch(base + '/rpc/hello', {
+      const echo = await fetch(base + '/api/rpc/hello', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{"native":true}',

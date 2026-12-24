@@ -171,7 +171,7 @@ function shop(path: string, accessToken: string): Promise<TestResponse> {
 /** 200, or 401 once the shop refuses the token. */
 const shopAccepts = async (accessToken: string) =>
   (
-    await fetch(`http://localhost:${app.port}/rpc/list_my_projects`, {
+    await fetch(`http://localhost:${app.port}/api/rpc/list_my_projects`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: '{}',
@@ -269,7 +269,7 @@ describe('the login server', () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);
     assert.equal(await shopAccepts(tokens.access_token), 200);
-    const stream = await shop('/realtime/events', tokens.access_token);
+    const stream = await shop('/api/realtime/events', tokens.access_token);
     assert.equal(stream.status, 200);
     const reader = stream.body!.getReader();
     const ended = (async () => {

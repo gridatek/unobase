@@ -62,7 +62,7 @@ test('the log says which functions visitors may call, without a login', async ()
   } finally {
     console.log = log;
   }
-  assert.match(lines.join('\n'), /^Unobase: exposing \d+ function\(s\) at \/rpc: \[.*\]; without a login: \[hello\]$/m);
+  assert.match(lines.join('\n'), /^Unobase: exposing \d+ function\(s\) at \/api\/rpc: \[.*\]; without a login: \[hello\]$/m);
 });
 
 test('a @public that is not alone on its line: the function stays closed, with a warning', async () => {

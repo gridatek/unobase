@@ -6,13 +6,19 @@ import type { RouteInfo } from './http/router.ts';
  * call"). Every other one needs a login. Whatever is unclear stays closed.
  */
 
-/** The framework's paths: never the project's to open. `/rpc/<name>` may be: a SQL function moved to code. */
-const FRAMEWORK = ['/api/auth', '/rpc', '/storage', '/realtime', '/actuator', '/admin', '/openapi.json', '/docs'];
-const RPC_FUNCTION = /^\/rpc\/[^/]+$/;
+/**
+ * The framework's paths, and what is under them: all in `/api`, but the admin page. The rest of `/api` is the project's.
+ * Never the project's to open, but `/api/rpc/<name>`: a SQL function moved to code.
+ */
+export const FRAMEWORK_PATHS: readonly string[] = [
+  ...['/api/auth', '/api/rpc', '/api/storage', '/api/realtime', '/api/admin'],
+  ...['/api/health', '/api/openapi.json', '/api/docs', '/admin'],
+];
+const RPC_FUNCTION = /^\/api\/rpc\/[^/]+$/;
 
 /** Whether a path is the framework's: no route of the project answers visitors there. */
 export const isFrameworks = (path: string): boolean =>
-  !RPC_FUNCTION.test(path) && FRAMEWORK.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  !RPC_FUNCTION.test(path) && FRAMEWORK_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 
 const isParameter = (segment: string): boolean => /^:\w+$/.test(segment);
 const isPlain = (segment: string): boolean => /^[\w.~%-]*$/.test(segment);
@@ -21,7 +27,7 @@ const isPlain = (segment: string): boolean => /^[\w.~%-]*$/.test(segment);
 export function checkPublicRoutes(publicRoutes: unknown): void {
   if (publicRoutes === undefined) return;
   if (!Array.isArray(publicRoutes) || !publicRoutes.every((path) => typeof path === 'string')) {
-    throw new ConfigError(["publicRoutes: a list of paths, such as ['/custom/webhook']"]);
+    throw new ConfigError(["publicRoutes: a list of paths, such as ['/api/webhook']"]);
   }
   const problems: string[] = [];
   for (const path of publicRoutes as string[]) {

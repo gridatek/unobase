@@ -151,9 +151,9 @@ describe('roles', () => {
       email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '', role: 'admin',
     });
     assert.equal(signedUp.status, 400);
-    // Not exposed at /rpc either: only the fn schema is.
+    // Not exposed at /api/rpc either: only the fn schema is.
     assert.equal(
-      (await call('POST', '/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
+      (await call('POST', '/api/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
       404,
     );
     assert.deepEqual((await userOf(user.token)).roles, ['user']);
@@ -184,16 +184,16 @@ describe('roles', () => {
 
   test("the demo's admin-only function, and its local admin account", async () => {
     const user = await signup();
-    const refused = await call('POST', '/rpc/admin_overview', user.token, {});
+    const refused = await call('POST', '/api/rpc/admin_overview', user.token, {});
     assert.equal(refused.status, 403);
     assert.equal((await refused.json()).message, 'This needs the admin role');
     // A visitor isn't told it is for admins: like every function without @public, it needs a login.
-    assert.equal((await call('POST', '/rpc/admin_overview', undefined, {})).status, 401);
+    assert.equal((await call('POST', '/api/rpc/admin_overview', undefined, {})).status, 401);
 
     const admin = await login('admin@demo.localhost');
     const me = await userOf(admin);
     assert.deepEqual([me.roles, me.emailVerified], [['admin'], true]);
-    const overview = await call('POST', '/rpc/admin_overview', admin, {});
+    const overview = await call('POST', '/api/rpc/admin_overview', admin, {});
     assert.equal(overview.status, 200);
     const figures = await overview.json();
     const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub.users)::int AS users,

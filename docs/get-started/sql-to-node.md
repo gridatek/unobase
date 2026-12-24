@@ -1,6 +1,6 @@
 # Move a SQL function to Node
 
-Any function at `/rpc/<name>` can become TypeScript in your backend, on the same address: the frontend doesn't change, and you move one function at a time. [Where the logic lives](../contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible) says why; this page says how, with the demo's `create_project`.
+Any function at `/api/rpc/<name>` can become TypeScript in your backend, on the same address: the frontend doesn't change, and you move one function at a time. [Where the logic lives](../contributing/architecture.md#where-the-logic-lives-sql-to-start-code-always-possible) says why; this page says how, with the demo's `create_project`.
 
 **Move one when** it calls another service, needs an npm package, or grows past what is pleasant to write, test and debug in SQL. A function that reads or writes a few rows is fine where it is.
 
@@ -22,7 +22,7 @@ $$;
 In your backend's `main.ts`, between `await mountUnobase(app, options)` and `await unobase.start()` in [the Hono example](backend.md#your-backend), add the route below. Express and Fastify have the [same request API](backend.md#frameworks).
 
 ```ts
-app.post('/rpc/create_project', async (c) => {
+app.post('/api/rpc/create_project', async (c) => {
   const { project_name } = await c.req.json();
 
   const [row] = await c.var.unobase.db.transaction(
@@ -35,13 +35,13 @@ app.post('/rpc/create_project', async (c) => {
 });
 ```
 
-Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(unobase))` in Hono) to map database errors and `ApiError` from `@unobase/core` to the same responses as `/rpc`. The route replaces the SQL function, which can stay while you compare.
+Leave your adapter's error handler in place (`app.onError(unobaseErrorHandler(unobase))` in Hono) to map database errors and `ApiError` from `@unobase/core` to the same responses as `/api/rpc`. The route replaces the SQL function, which can stay while you compare.
 
 - **It needs a login, like the function:** without one, the call gets a 401 before your code runs, and `c.var.unobase.requireUser()` gives the user. For a public function, list the path in [publicRoutes](backend.md#your-routes-publicroutes). Anonymous callers can reach that route, but `db.transaction` still requires a login: query for them with `unobase.db.asUser(null, work)`.
 - **Its arguments are checked before it runs,** once they are described (step 2): don't skip it. Without the description, nothing checks them.
 - **If every argument is optional,** the call may have no body, and in Hono `c.req.json()` fails on it (a 500). Read it with `JSON.parse((await c.req.text()).trim() || '{}')`, as the demo's `hello` does.
 - **Keep the filter:** `ub.user_id()` works inside `c.var.unobase.db.transaction`, and every query keeps its `WHERE owner_id = ub.user_id()` ([whose rows](../auth/authentication.md#whose-rows)).
-- **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
+- **`to_json(…)`** lets PostgreSQL write the row, so the answer is the one `/api/rpc` gave. Without it, a `numeric` becomes a string and a date ends in `Z` instead of `+00:00` ([values](../database/types.md#values-in-javascript)).
 - **The table's own errors stay the same:** a refused constraint is still a 400 or a 409 with its name.
 
 ## 2. Describe it
@@ -50,7 +50,7 @@ With the `openapi` feature, add the function to your backend's `openapi.yaml`, s
 
 ```yaml
 paths:
-  /rpc/create_project:
+  /api/rpc/create_project:
     post:
       tags: [functions]              # required
       operationId: create_project    # required: the function's name
@@ -76,7 +76,7 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 ```
 
-The quickest way to get it right: before adding the route, open `/openapi.json` in dev mode and copy what it says of your function. Then run `unobase types` ([types.md](../database/types.md)).
+The quickest way to get it right: before adding the route, open `/api/openapi.json` in dev mode and copy what it says of your function. Then run `unobase types` ([types.md](../database/types.md)).
 
 ## 3. Compare
 
@@ -84,7 +84,7 @@ The calls are the same, so the tests you have for the function now test the rout
 
 ## 4. Remove the SQL function
 
-Once the route is deployed, not before, or `/rpc/create_project` would answer 404 in between: delete the function's file, and drop it in a migration ([removing a function](../database/database-structure.md#removing-a-function)):
+Once the route is deployed, not before, or `/api/rpc/create_project` would answer 404 in between: delete the function's file, and drop it in a migration ([removing a function](../database/database-structure.md#removing-a-function)):
 
 ```sql
 DROP FUNCTION IF EXISTS fn.create_project(text);
@@ -95,7 +95,7 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | In the SQL function | In Node |
 |---|---|
 | A login needed (the default) | The same; `const user = c.var.unobase.requireUser()` gives the user |
-| `@public` | `publicRoutes: ['/rpc/<name>']`; `c.var.unobase.user` is the user, or null for a visitor |
+| `@public` | `publicRoutes: ['/api/rpc/<name>']`; `c.var.unobase.user` is the user, or null for a visitor |
 | `ub.user_id()` | `user.id` in code, `ub.user_id()` in the queries of `c.var.unobase.db.transaction` |
 | `ub.is_authenticated()`, `ub.is_anonymous()` | `c.var.unobase.isAuthenticated()`, `c.var.unobase.isAnonymous()` |
 | `PERFORM ub.require_role('admin')` | `c.var.unobase.requireRole('admin')` |
@@ -106,7 +106,7 @@ DROP FUNCTION IF EXISTS fn.create_project(text);
 | The arguments' types | Their description in `openapi.yaml` (step 2): the same 400 for a missing or an unknown one |
 | An argument's `DEFAULT` | `const { quantity = 1 } = …`, and not in the description's `required` |
 | A list in a query string | `?ids=1&ids=2`; an empty one is `?ids=`: your route reads `''` and makes `[]` of it |
-| `@method get` | `app.get('/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
+| `@method get` | `app.get('/api/rpc/<name>', …)`, arguments from `c.req.query()`. It must only read: nothing checks it for you |
 | `@max-body-size-kb 10240` | `x-max-body-size-kb: 10240` in its description, and your framework's limit ([one route with a larger body](backend.md#frameworks)) |
 | One call, one transaction | One `c.var.unobase.db.transaction(…)`, one transaction: keep what belongs together in the same one |
 | `ub.job_<kind>(payload)` | A handler: `jobs({ handlers: { <kind>: async (job) => … } })` ([jobs](../features/jobs.md)) |
@@ -135,7 +135,7 @@ The table's triggers keep running whichever side writes the row.
 An admin function that reads every user's rows is `SECURITY DEFINER` in SQL. In Node it is `unobase.db.asSystem`, after checking the role:
 
 ```ts
-app.post('/rpc/count_projects', async (c) => {
+app.post('/api/rpc/count_projects', async (c) => {
   c.var.unobase.requireRole('admin'); // asSystem has no user: this line is the only check
   const [row] = await unobase.db.asSystem((sql) => sql`SELECT count(*)::int AS projects FROM public.projects`);
   return c.json(row!.projects);

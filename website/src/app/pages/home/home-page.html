@@ -45,7 +45,7 @@ $$;</pre>
       <p class="text-muted-foreground m-0 flex gap-3 pl-5 text-[13px]">
         <svg siArrowDownIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true"></svg>
         <span>
-          served at <code class="text-foreground font-mono whitespace-nowrap">POST /rpc/place_order</code>, as the
+          served at <code class="text-foreground font-mono whitespace-nowrap">POST /api/rpc/place_order</code>, as the
           logged-in user
         </span>
       </p>
@@ -167,7 +167,7 @@ client.rpc('hello', &#123; name &#125;)</pre>
 <span class="kw">const</span> unobase = <span class="kw">await</span> mountUnobase(app, &#123;
   features: [auth(), rpc(), jobs(), email()],
 &#125;);
-app.get(<span class="str">'/custom/report'</span>, report);
+app.get(<span class="str">'/api/report'</span>, report);
 <span class="kw">await</span> unobase.start();
 serve(&#123; fetch: app.fetch, port: unobase.config.port &#125;);</pre>
         </app-code-panel>

@@ -1,4 +1,4 @@
--- Exposed at POST, GET and QUERY /rpc/list_my_projects
+-- Exposed at POST, GET and QUERY /api/rpc/list_my_projects
 -- It says whose rows it reads; the table's policy is a second lock (docs/auth/authentication.md, "Whose rows").
 CREATE OR REPLACE FUNCTION fn.list_my_projects()
 RETURNS SETOF public.projects

@@ -146,8 +146,8 @@ export interface UnobaseOptions {
   /** The backend's features, e.g. `[auth(), rpc(), storage()]`. None: health and the project's routes only. */
   features?: readonly Feature[];
   /**
-   * The project's own routes visitors may call without a login, as their routes write them: `['/custom/webhook',
-   * '/custom/products/:id']`, every method of each. Any other route of the project answers them 401.
+   * The project's own routes visitors may call without a login, as their routes write them: `['/api/webhook',
+   * '/api/products/:id']`, every method of each. Any other route of the project answers them 401.
    */
   publicRoutes?: readonly string[];
 }
@@ -361,8 +361,8 @@ function checkFeatures(features: readonly Feature[]): void {
   }
 }
 
-/** Paths of the backend itself open without a session: health, as deployment tools call it. */
-const isHealthPath = (path: string) => path === '/actuator/health' || path.startsWith('/actuator/health/');
+/** Open without a session: deployment tools call it. */
+const HEALTH = '/api/health';
 
 /** Errors, CORS, who is calling, the access rule, health; then the features' routes. */
 function buildApp(backend: FeatureContext, features: readonly Feature[], publicRoutes: readonly string[]): void {
@@ -401,7 +401,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
       const path = c.req.path;
-      if (!c.get('user') && !isHealthPath(path) && !features.some((feature) => feature.isOpen?.(path)) && !isPublic(c)) {
+      if (!c.get('user') && path !== HEALTH && !features.some((feature) => feature.isOpen?.(path)) && !isPublic(c)) {
         throw ApiError.unauthorized();
       }
       await next();
@@ -409,8 +409,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   }
   for (const feature of features) feature.guard?.(backend);
 
-  // Spring Boot Actuator's path and body, which deployment tools know.
-  app.get('/actuator/health', async (c) => {
+  app.get('/api/health', async (c) => {
     try {
       await db.sql`SELECT 1`;
       return c.json({ status: 'UP' });
@@ -421,7 +420,7 @@ function buildApp(backend: FeatureContext, features: readonly Feature[], publicR
   for (const feature of features) feature.routes?.(backend);
 
   // No route of the framework answered: the project's. The rule again, for its routes on a feature's open paths (a SQL
-  // function moved to code, /rpc/<name>).
+  // function moved to code, /api/rpc/<name>).
   if (backend.sessions !== NO_SESSIONS) {
     app.use(async (c, next) => {
       if (!c.get('user') && !isPublic(c)) {

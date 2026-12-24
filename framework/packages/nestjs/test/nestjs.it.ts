@@ -96,8 +96,8 @@ function on(method: keyof ProjectController, ...decorators: MethodDecorator[]): 
 on('me', Get('/custom/me'));
 on('echo', Post('/custom/echo'), HttpCode(200));
 on('import_', Post('/custom/import'), HttpCode(200));
-on('hello', Post('/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
-on('closed', Post('/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
+on('hello', Post('/api/rpc/hello'), HttpCode(200), Header('Content-Type', 'application/json'));
+on('closed', Post('/api/rpc/closed'), HttpCode(200), Header('Content-Type', 'application/json'));
 on('private_', Get('/custom/open/private'), Header('Content-Type', 'application/json'));
 on('list', Get(['/custom/open/export', '/custom/open/all', '/custom/open/report-1']), Header('Content-Type', 'application/json'));
 on('pages', Get('/custom/open/pages{/*rest}'), Header('Content-Type', 'application/json'));

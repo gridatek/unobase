@@ -1,7 +1,7 @@
 -- The notes of an organization (Better Auth's, docs/auth/plugins.md): for its members, by the table's policies, which ask
 -- public.is_member. Requests can't read ub.members: that function is SECURITY DEFINER, run as the tables' owner.
 
--- Exposed at POST /rpc/add_organization_note
+-- Exposed at POST /api/rpc/add_organization_note
 CREATE OR REPLACE FUNCTION fn.add_organization_note(organization_id uuid, note text)
 RETURNS public.organization_notes
 LANGUAGE sql
@@ -12,7 +12,7 @@ $$;
 
 COMMENT ON FUNCTION fn.add_organization_note(uuid, text) IS 'Adds a note to an organization of mine.';
 
--- Exposed at POST /rpc/organization_notes
+-- Exposed at POST /api/rpc/organization_notes
 CREATE OR REPLACE FUNCTION fn.organization_notes(organization_id uuid)
 RETURNS SETOF public.organization_notes
 LANGUAGE sql

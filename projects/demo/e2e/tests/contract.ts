@@ -47,7 +47,7 @@ const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
 ajv.addSchema(spec, SPEC_ID);
 
-/** Spec paths with their pattern; literal paths first, so `/storage/files` wins over a template. */
+/** Spec paths with their pattern; literal paths first, so `/api/storage/files` wins over a template. */
 const paths = Object.keys(spec.paths)
   .sort((a, b) => Number(a.includes('{')) - Number(b.includes('{')))
   .map((path) => ({

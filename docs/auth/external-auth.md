@@ -68,7 +68,7 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 - `ub.users.role` is not used: a role given with `ub.grant_role` changes nothing.
 - A role change applies at the next token (within 5 minutes).
-- **Project routes** pass the request's roles to SQL with `c.var.unobase.db.transaction(work)`, as `/rpc` does.
+- **Project routes** pass the request's roles to SQL with `c.var.unobase.db.transaction(work)`, as `/api/rpc` does.
 - **Jobs** run as their user without a token: the token's roles aren't there.
 
 In both:
@@ -85,7 +85,7 @@ In both:
 | `GET /api/auth/get-session` | `{ user, session }`, as in the default mode: the user from the token (and its copy), `id`, `email`, `emailVerified`, `roles`; `null` without a token |
 | `POST /api/auth/backchannel-logout` | The login server says one of its sessions ended ([below](#logging-out)): `200`, or `400 invalid_request` for anything but a valid logout token |
 | Every other `/api/auth/*` (signup, login, logout, passwords, email login, passkeys, two-factor, providers…) | **404**: the login server does these |
-| `/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
+| `/api/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
 
 ## Realtime with short tokens
 

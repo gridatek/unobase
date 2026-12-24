@@ -29,7 +29,7 @@
       "additionalProperties": false,
       "properties": {
         "url": {
-          "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. Required.",
+          "description": "The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. Required.",
           "type": ["string", "number", "boolean"]
         },
         "port": {

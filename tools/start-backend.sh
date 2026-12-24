@@ -15,7 +15,7 @@ port=$(cd "$unobase" && npx unobase config --format json | jq -r '.settings["bac
 
 (cd "$project/$backend" && nohup node src/main.ts > "$log" 2>&1 &)
 for _ in $(seq 1 60); do
-  if curl -fsS -o /dev/null "http://localhost:$port/actuator/health"; then
+  if curl -fsS -o /dev/null "http://localhost:$port/api/health"; then
     echo "$name: http://localhost:$port (log: $log)"
     exit 0
   fi

@@ -270,7 +270,7 @@ function localYaml(p: NewProject, schema: string, downloads: boolean): string {
 frontend:
   url: http://localhost:${port(p, 0)}        # your frontend
 backend:
-  url: http://localhost:${port(p, 0)}    # the same: the frontend forwards the API paths
+  url: http://localhost:${port(p, 0)}    # the same: the frontend forwards /api
   port: ${port(p, 1)}
 admin-backend:                                # unobase admin: the admin apart from the backend, on this machine
   url: http://localhost:${port(p, 8)}

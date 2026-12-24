@@ -177,7 +177,7 @@ export async function migrate(project: Project, steps: MigrateSteps = STEPS): Pr
   // A function whose file was deleted stays in the database until a migration drops it: exposed, if in fn.
   const { withoutFile, stillPublic, uncalled } = await steps.functions(settings, project, environment);
   for (const name of withoutFile) {
-    const where = name.startsWith('fn.') ? 'still exposed at /rpc' : 'still in the database';
+    const where = name.startsWith('fn.') ? 'still exposed at /api/rpc' : 'still in the database';
     steps.warn(
       `${name}: no SQL file creates this function anymore, ${where}: drop it in a migration (docs/database/database-structure.md#removing-a-function)`,
     );

@@ -59,7 +59,7 @@ Object.assign(unobasePlugin, { [Symbol.for('skip-override')]: true });
 
 /**
  * `app.setErrorHandler(unobaseErrorHandler(app.unobase))`: the project's errors as the framework's JSON,
- * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc` (a constraint: 409
+ * `{error, message}`. An `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc` (a constraint: 409
  * `conflict`), Fastify's own client errors (a body it can't parse, too large, a schema's) theirs, a bug is a 500
  * `internal_error`, logged, its message only in dev mode.
  */

@@ -67,8 +67,9 @@ test('framework paths, names and unknown refs are refused, all problems at once'
 info: { title: nope }
 paths:
   /api/auth/get-session: { get: { responses: {} } }
-  /rpc/hello/more: { post: { responses: {} } }
-  /docs: { get: { responses: {} } }
+  /api/rpc/hello/more: { post: { responses: {} } }
+  /api/docs: { get: { responses: {} } }
+  /api/admin/users: { get: { responses: {} } }
   custom: { get: { responses: {} } }
   /custom/x: { fetch: {} }
 components:
@@ -82,8 +83,9 @@ components:
   for (const expected of [
     'unknown key "info"',
     'path "/api/auth/get-session" is the framework\'s',
-    'path "/rpc/hello/more" is the framework\'s',
-    'path "/docs" is the framework\'s',
+    'path "/api/rpc/hello/more" is the framework\'s',
+    'path "/api/docs" is the framework\'s',
+    'path "/api/admin/users" is the framework\'s',
     'path "custom" must start with /',
     'path "/custom/x": unknown method "fetch"',
     'schemas name "User" is the framework\'s',
@@ -95,11 +97,11 @@ components:
   }
 });
 
-test('/rpc/<name>: an RPC function moved to code, described like the generated ones', () => {
+test('/api/rpc/<name>: an RPC function moved to code, described like the generated ones', () => {
   const spec = loadProjectSpec(
     project(`
 paths:
-  /rpc/hello:
+  /api/rpc/hello:
     post:
       tags: [functions]
       operationId: hello
@@ -109,11 +111,11 @@ paths:
   )!;
   const document = fixedSpec();
   mergeProjectSpec(document, spec);
-  assert.ok(document.paths!['/rpc/hello'], 'it replaces the generated path of the SQL function');
+  assert.ok(document.paths!['/api/rpc/hello'], 'it replaces the generated path of the SQL function');
   loadProjectSpec(
     project(`
 paths:
-  /rpc/read_it:
+  /api/rpc/read_it:
     get: { tags: [functions], operationId: read_it, responses: {} }
     delete: { tags: [functions], operationId: read_it.delete, responses: {} }
     query: { tags: [functions], operationId: read_it.query, responses: {} }
@@ -123,32 +125,32 @@ paths:
 
   const message = problems(`
 paths:
-  /rpc/one: { get: { responses: {} } }
-  /rpc/two: { post: { operationId: other, responses: {} } }
-  /rpc/three: { post: { operationId: three, tags: [custom], responses: {} } }
-  /rpc/four: { head: { operationId: four, tags: [functions], responses: {} } }
-  /rpc/five: { summary: nothing }
+  /api/rpc/one: { get: { responses: {} } }
+  /api/rpc/two: { post: { operationId: other, responses: {} } }
+  /api/rpc/three: { post: { operationId: three, tags: [custom], responses: {} } }
+  /api/rpc/four: { head: { operationId: four, tags: [functions], responses: {} } }
+  /api/rpc/five: { summary: nothing }
 `);
   for (const expected of [
-    'path "/rpc/one": one operation, its main method, must have operationId "one"',
-    'path "/rpc/one": get: tags must include "functions"',
-    'path "/rpc/two": one operation, its main method, must have operationId "two"',
-    'path "/rpc/two": post: tags must include "functions"',
-    'path "/rpc/three": post: tags must include "functions"',
-    'path "/rpc/four" is an RPC function: its methods are get, query, post, put, patch, delete, not head',
-    'path "/rpc/five" is an RPC function: it needs an operation (get, query, post, put, patch, delete)',
+    'path "/api/rpc/one": one operation, its main method, must have operationId "one"',
+    'path "/api/rpc/one": get: tags must include "functions"',
+    'path "/api/rpc/two": one operation, its main method, must have operationId "two"',
+    'path "/api/rpc/two": post: tags must include "functions"',
+    'path "/api/rpc/three": post: tags must include "functions"',
+    'path "/api/rpc/four" is an RPC function: its methods are get, query, post, put, patch, delete, not head',
+    'path "/api/rpc/five" is an RPC function: it needs an operation (get, query, post, put, patch, delete)',
   ]) {
     assert.ok(message.includes(expected), `missing: ${expected}\n${message}`);
   }
 
-  // Dev mode: its route is compared with the spec, unlike the framework's generic /rpc/:name.
+  // Dev mode: its route is compared with the spec, unlike the framework's generic /api/rpc/:name.
   assert.deepEqual(
     compareRoutes(spec, [
-      { method: 'POST', path: '/rpc/:name' },
-      { method: 'POST', path: '/rpc/hello' },
-      { method: 'POST', path: '/rpc/goodbye' },
+      { method: 'POST', path: '/api/rpc/:name' },
+      { method: 'POST', path: '/api/rpc/hello' },
+      { method: 'POST', path: '/api/rpc/goodbye' },
     ]),
-    ['route POST /rpc/goodbye is not described in the project spec (openapi.yaml)'],
+    ['route POST /api/rpc/goodbye is not described in the project spec (openapi.yaml)'],
   );
 });
 

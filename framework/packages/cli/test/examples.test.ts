@@ -87,8 +87,7 @@ async function proxyTarget(configuration: string | undefined): Promise<string> {
   else process.env['NX_TASK_TARGET_CONFIGURATION'] = configuration;
   const url = `${pathToFileURL(join(ADMIN_FRONTEND, 'proxy.conf.mjs')).href}?${configuration}`;
   const proxy = (await import(url)).default as Record<string, { target: string }>;
-  assert.equal(proxy['/api/auth']!.target, proxy['/admin/api']!.target);
-  return proxy['/admin/api']!.target;
+  return proxy['/api']!.target;
 }
 
 test("the admin page's dev server: nx serve admin-frontend -c <example>, at that project's admin (no variable)", async () => {

@@ -57,21 +57,22 @@ The frontend is static files (`nx build demo-frontend` → `dist/projects/demo/f
 
 ### A. Same origin, through the host (recommended)
 
-The host serves the frontend and forwards the API paths to the backend: `https://app.example.com/rpc/...`. This is what the Angular dev server does locally (`proxy.conf.json`), and `tools/serve-frontend.ts` in CI.
+The host serves the frontend and forwards `/api` to the backend: `https://app.example.com/api/...`. This is what the Angular dev server does locally (`proxy.conf.json`), and `tools/serve-frontend.ts` in CI.
 
 - `backendUrl` stays empty, and the backend needs no CORS.
 - The session cookie works as is (`SameSite=Lax`).
-- Paths to forward: `/api/auth`, `/rpc`, `/storage`, `/realtime` (WebSocket upgrade for `/realtime/socket`; no buffering for the SSE stream `/realtime/events`), the project's own prefixes (`/custom` in the demo), and `/admin` for the admin feature's page ([admin.md](../features/admin.md)), unless your app has its own there. In dev mode also `/openapi.json` and `/docs`.
+- **One path to forward: `/api`**, with everything under it. The framework's endpoints are all there, and your own routes too if you put them there, as the examples do. It includes a WebSocket (`/api/realtime/socket`) and an SSE stream, which must not be buffered (`/api/realtime/events`).
+- Forward `/admin` too for the admin feature's page ([admin.md](../features/admin.md)), unless your app has its own there.
 
 Most hosts can do it, for example:
 
 | Host | How |
 |---|---|
-| Netlify | `_redirects`: `/rpc/*  https://api.example.com/rpc/:splat  200` (one line per path) |
-| Vercel | `vercel.json`: `"rewrites": [{ "source": "/rpc/:path*", "destination": "https://api.example.com/rpc/:path*" }]` |
-| CloudFront | A behavior per path (`/rpc/*`, …) with the backend as origin, caching disabled, all headers, cookies and query strings forwarded |
-| Cloudflare | A Worker or Origin Rules sending these paths to the backend |
-| Your own nginx or Caddy | `proxy_pass` (nginx) or `reverse_proxy` (Caddy) for these paths, with the WebSocket upgrade and no buffering |
+| Netlify | `_redirects`: `/api/*  https://api.example.com/api/:splat  200` |
+| Vercel | `vercel.json`: `"rewrites": [{ "source": "/api/:path*", "destination": "https://api.example.com/api/:path*" }]` |
+| CloudFront | A behavior for `/api/*` with the backend as origin, caching disabled, all headers, cookies and query strings forwarded |
+| Cloudflare | A Worker or Origin Rules sending `/api/*` to the backend |
+| Your own nginx or Caddy | `proxy_pass` (nginx) or `reverse_proxy` (Caddy) for `/api/`, the path kept as it is, with the WebSocket upgrade and no buffering |
 
 Check that the host forwards cookies, doesn't cache API answers, and supports WebSockets for live channels (otherwise they stay unavailable, while SSE events still work).
 
@@ -84,7 +85,7 @@ The frontend calls the backend directly: `https://app.example.com` → `https://
 - **Frontend:** `config.json` gives the backend's URL.
 - **Backend:** it allows `frontend.url`'s origin by itself when it differs from `backend.url`'s (and `admin-frontend.url`'s, [admin.md](../features/admin.md)): nothing to write for your frontend. `cors-origins` lists **other** frontends allowed to call it with the session cookie: `cors-origins: [https://other.example.com]`. Each entry is an origin exactly as browsers send it (`scheme://host[:port]`, no path, no trailing slash); anything else stops the backend at startup.
 - **Same site required for the cookie:** the session cookie is `SameSite=Lax`, so browsers send it with API calls only when the frontend and the API are on the **same site**: subdomains of one domain (`app.example.com` and `api.example.com`), or `localhost` with different ports. Fully different domains (`my-app.netlify.app` → `my-api.fly.dev`) can't use the cookie: use token mode there (`createClient({ auth: 'token' })`), where JavaScript holds the token.
-- **Live channels:** the backend accepts the session cookie on `/realtime/socket` from its own origin, `frontend.url`'s, `admin-frontend.url`'s and the origins of `cors-origins`, and from no other site.
+- **Live channels:** the backend accepts the session cookie on `/api/realtime/socket` from its own origin, `frontend.url`'s, `admin-frontend.url`'s and the origins of `cors-origins`, and from no other site.
 
 What the backend answers (`cors.ts`):
 

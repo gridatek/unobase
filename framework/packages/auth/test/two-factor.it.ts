@@ -54,7 +54,7 @@ async function newAdmin() {
   await db.owner`SELECT ub.grant_role(${admin.id}, 'admin')`;
   return admin;
 }
-const overview = (browser: Device) => browser.post('/rpc/admin_overview');
+const overview = (browser: Device) => browser.post('/api/rpc/admin_overview');
 
 describe('requiring it: auth.two-factor.required-roles', () => {
   test('an admin without it can only set it up; then everything', async () => {

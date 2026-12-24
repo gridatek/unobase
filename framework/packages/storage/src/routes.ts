@@ -16,7 +16,7 @@ export interface StorageLimits {
 export interface StorageOptions {
   /** Private files. */
   store: FileStore;
-  /** Public files: read by browsers straight from the storage, or from `/storage/public/<id>`. */
+  /** Public files: read by browsers straight from the storage, or from `/api/storage/public/<id>`. */
   publicStore: FileStore;
   limits: StorageLimits;
 }
@@ -38,11 +38,11 @@ const COLUMNS = `id, name, path, size, content_type, public,
  * File storage. Files are private to the user who uploaded them, unless uploaded as public:
  * then they go to the public store, where anyone can read them without the backend (docs/features/storage.md).
  *
- * - `POST /storage/files` (multipart, field `file`, optional field `public=true`): upload
- * - `GET /storage/files`: list my files
- * - `GET /storage/files/:id`: download one of my files
- * - `DELETE /storage/files/:id`: delete one of my files
- * - `GET /storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
+ * - `POST /api/storage/files` (multipart, field `file`, optional field `public=true`): upload
+ * - `GET /api/storage/files`: list my files
+ * - `GET /api/storage/files/:id`: download one of my files
+ * - `DELETE /api/storage/files/:id`: delete one of my files
+ * - `GET /api/storage/public/:path`: a public file, for anyone (open): for local storage, which has no web address
  *
  * Another user's file answers 404, so its existence is not revealed.
  */
@@ -54,7 +54,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
   const limit = bodyLimit(maxBytes + 1024 * 1024, tooLarge);
   const storeOf = (row: FileRow) => (row.public ? publicStore : store);
 
-  app.post('/storage/files', limit, async (c) => {
+  app.post('/api/storage/files', limit, async (c) => {
     const owner = requireUser(c).id;
     const body = await c.req.parseBody();
     const file = body['file'];
@@ -89,7 +89,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     }
   });
 
-  app.get('/storage/files', async (c) => {
+  app.get('/api/storage/files', async (c) => {
     const owner = requireUser(c).id;
     const rows = await db.sql.unsafe<FileRow[]>(
       `SELECT ${COLUMNS} FROM ub.files WHERE owner_id = $1 ORDER BY ub.files.created_at DESC`,
@@ -98,7 +98,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     return c.json(rows.map(view));
   });
 
-  app.get('/storage/files/:id', async (c) => {
+  app.get('/api/storage/files/:id', async (c) => {
     const row = await findOwned(db, requireUser(c).id, c.req.param('id'));
     return new Response(await storeOf(row).get(row.path), {
       status: 200,
@@ -112,7 +112,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
 
   // Open (the feature's isOpen). Shown in pages (<img src>), from the backend's origin: the file can't run scripts there.
   // By path, like the public store's own addresses (<storage URL>/<path>, client.storage.publicUrl).
-  app.get('/storage/public/:path', async (c) => {
+  app.get('/api/storage/public/:path', async (c) => {
     const [row] = await db.sql.unsafe<FileRow[]>(`SELECT ${COLUMNS} FROM ub.files WHERE path = $1 AND public`, [
       c.req.param('path'),
     ]);
@@ -125,7 +125,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
     });
   });
 
-  app.delete('/storage/files/:id', async (c) => {
+  app.delete('/api/storage/files/:id', async (c) => {
     const row = await findOwned(db, requireUser(c).id, c.req.param('id'));
     await db.sql`DELETE FROM ub.files WHERE id = ${row.id}`;
     await storeOf(row).delete(row.path);

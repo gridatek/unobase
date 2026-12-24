@@ -18,7 +18,7 @@ import {
 
 /** The notification that relays broadcasts between backend instances (it carries the message). */
 export const LIVE_CHANNEL = 'unobase_realtime_live';
-export const SOCKET_PATH = '/realtime/socket';
+export const SOCKET_PATH = '/api/realtime/socket';
 
 /** Closing codes (docs/features/realtime.md, "Live channels"). */
 export const CLOSE_UNAUTHORIZED = 4401;
@@ -139,7 +139,7 @@ export class LiveHub {
     this.#allowedOrigins = new Set(origins);
   }
 
-  /** Accepts WebSocket upgrades on `/realtime/socket`; leave other paths to the application's upgrade listeners. */
+  /** Accepts WebSocket upgrades on `/api/realtime/socket`; leave other paths to the application's upgrade listeners. */
   attach(server: Server): void {
     const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
       const path = (request.url ?? '').split('?')[0];

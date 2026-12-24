@@ -111,7 +111,7 @@ export class HomePage {
   protected readonly features: Feature[] = [
     {
       title: 'SQL functions as an API',
-      text: 'Define create_order in PostgreSQL. With authentication enabled, POST /rpc/create_order runs as the signed-in user.',
+      text: 'Define create_order in PostgreSQL. With authentication enabled, POST /api/rpc/create_order runs as the signed-in user.',
       icon: 'database',
       link: { label: 'Expose a function', href: docs('get-started/backend'), fragment: 'endpoints' },
     },

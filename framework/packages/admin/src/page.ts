@@ -45,9 +45,8 @@ export function readPage(dir = APP_DIR): Map<string, File> | null {
 }
 
 /**
- * `/admin/`: the page and its files. A path of the page (`/admin/users`) answers index.html, the app shows it; the API
- * (`/admin/api/...`) is not here. Open to all: the page holds no data, the API checks who calls. Its config.json is this
- * backend's, not the build's: the API here (backendUrl empty), the admin page's own client at the login server.
+ * `/admin/`: the page and its files. A path of the page (`/admin/users`) answers index.html, the app shows it. Open to
+ * all: the page holds no data, the API (`/api/admin/...`) checks who calls. Its config.json is this backend's, not the build's: the API here (backendUrl empty), the admin page's own client at the login server.
  */
 export function pageRoutes(app: Router, files: Map<string, File>, page: { authClientId: string }): void {
   const index = files.get('index.html')!;
@@ -59,7 +58,6 @@ export function pageRoutes(app: Router, files: Map<string, File>, page: { authCl
   app.get('/admin', () => new Response(null, { status: 308, headers: { Location: '/admin/' } }));
   app.get('/admin/*', (c, next) => {
     const path = c.req.path.slice('/admin/'.length);
-    if (path === 'api' || path.startsWith('api/')) return next();
     const file = files.get(path);
     if (file) {
       // The build's names change with their content (main-<hash>.js): cached for good. Not index.html, nor config.json,

@@ -17,7 +17,7 @@ AS $$
     WHERE p.id = o.product_id
 $$;
 
--- Exposed at POST /rpc/place_order
+-- Exposed at POST /api/rpc/place_order
 CREATE OR REPLACE FUNCTION fn.place_order(product_id uuid, quantity integer DEFAULT 1)
 RETURNS public.order_line
 LANGUAGE plpgsql
@@ -39,7 +39,7 @@ $$;
 
 COMMENT ON FUNCTION fn.place_order(uuid, integer) IS 'Orders a product; a confirmation email follows.';
 
--- Exposed at POST /rpc/my_orders
+-- Exposed at POST /api/rpc/my_orders
 CREATE OR REPLACE FUNCTION fn.my_orders()
 RETURNS SETOF public.order_line
 LANGUAGE sql
@@ -52,7 +52,7 @@ $$;
 
 COMMENT ON FUNCTION fn.my_orders() IS 'My orders, newest first.';
 
--- Exposed at POST /rpc/all_orders — admins only.
+-- Exposed at POST /api/rpc/all_orders — admins only.
 CREATE OR REPLACE FUNCTION fn.all_orders()
 RETURNS SETOF public.order_line
 LANGUAGE plpgsql
@@ -66,7 +66,7 @@ $$;
 
 COMMENT ON FUNCTION fn.all_orders() IS 'Admins: the last 200 orders, newest first.';
 
--- Exposed at POST /rpc/set_order_status — admins only.
+-- Exposed at POST /api/rpc/set_order_status — admins only.
 CREATE OR REPLACE FUNCTION fn.set_order_status(order_id uuid, status text)
 RETURNS public.order_line
 LANGUAGE plpgsql

@@ -3,7 +3,7 @@
 
   @if (devMode) {
     <!-- Dev builds only (nx run demo-frontend:serve): the backend serves its API docs in dev mode. -->
-    <p class="muted" data-testid="api-docs"><a href="/docs" target="_blank" rel="noopener">API documentation (Swagger UI)</a></p>
+    <p class="muted" data-testid="api-docs"><a href="/api/docs" target="_blank" rel="noopener">API documentation (Swagger UI)</a></p>
   }
 
   @if (error(); as message) {
@@ -315,7 +315,7 @@
       <ul data-testid="files">
         @for (file of files(); track file.id) {
           <li class="row spread">
-            <a [href]="'/storage/files/' + file.id">{{ file.name }}</a>
+            <a [href]="'/api/storage/files/' + file.id">{{ file.name }}</a>
             <span class="muted">{{ file.size }} bytes</span>
             <button type="button" (click)="deleteFile(file)">Delete</button>
           </li>

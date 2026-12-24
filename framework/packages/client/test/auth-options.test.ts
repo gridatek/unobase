@@ -53,7 +53,7 @@ test('token mode: a login gives this client its session, sent by both; a logout 
     calls.map((call) => [call.path, call.authorization, call.credentials]),
     [
       ['/api/auth/sign-in/email', null, 'omit'],
-      ['/rpc/hello', 'Bearer raw.signature', 'omit'],
+      ['/api/rpc/hello', 'Bearer raw.signature', 'omit'],
       ['/api/auth/change-password', 'Bearer raw.signature', 'omit'],
     ],
   );

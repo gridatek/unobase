@@ -76,7 +76,7 @@ test('several channels share one stream', async () => {
     backendUrl: baseURL(),
     token: client.token,
     fetch: (input, init) => {
-      if (String(input).includes('/realtime/')) requests.push(String(input));
+      if (String(input).includes('/api/realtime/')) requests.push(String(input));
       return fetch(input, init);
     },
   });
@@ -101,7 +101,7 @@ test('after a dropped connection, it reconnects and replays what was missed', as
   const cuts: (() => void)[] = [];
   const cuttable: typeof fetch = async (input, init) => {
     const response = await fetch(input, init);
-    if (!String(input).includes('/realtime/') || !response.body) return response;
+    if (!String(input).includes('/api/realtime/') || !response.body) return response;
     const reader = response.body.getReader();
     let cut!: () => void;
     const body = new ReadableStream<Uint8Array>({
