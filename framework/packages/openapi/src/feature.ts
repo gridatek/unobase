@@ -3,12 +3,13 @@ import '@unobase/rpc';
 
 import { argumentsCheck } from './arguments.ts';
 import { ambiguousRoutes, compareRoutes, loadProjectSpec, ProjectSpecError } from './project.ts';
+import { resultsCheck } from './results.ts';
 import { fixedSpec, openApiRoutes } from './routes.ts';
 
 /**
  * The openapi feature (docs/database/openapi.md): the project's spec checked at startup, and in dev mode `/api/openapi.json` and
- * `/api/docs`, with the SQL functions of the rpc feature. In both modes, the arguments of the project's routes are checked
- * against its spec before their code runs.
+ * `/api/docs`, with the SQL functions of the rpc feature, whose results are checked against their types. In both modes, the
+ * arguments of the project's routes are checked against its spec before their code runs.
  */
 export function openapi(): Feature {
   return {
@@ -16,9 +17,10 @@ export function openapi(): Feature {
     needs: ['rpc'],
     // Dev mode only; open so that outside dev mode it answers 404 to everyone.
     isOpen: (path) => path === '/api/openapi.json' || path === '/api/docs',
-    setup({ config }) {
+    setup(backend) {
       // The project's own spec: refuse to start when it breaks a rule, in both modes.
-      loadProjectSpec(config.api.spec, fixedSpec());
+      loadProjectSpec(backend.config.api.spec, fixedSpec());
+      if (backend.config.devMode) backend.checkResult = resultsCheck(backend.db, backend.functions!);
     },
     routes({ app, config, db, functions }) {
       if (config.devMode) openApiRoutes(app, db, functions!, config.api.spec);

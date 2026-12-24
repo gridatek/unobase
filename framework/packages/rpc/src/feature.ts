@@ -8,6 +8,8 @@ declare module '@unobase/core' {
   interface FeatureContext {
     /** The exposed SQL functions (the rpc feature). */
     functions?: FunctionRegistry;
+    /** Told each result of a function, its JSON: the openapi feature's, in dev mode. */
+    checkResult?: (name: string, json: string) => Promise<void>;
   }
 }
 
@@ -24,9 +26,9 @@ export function rpc(): Feature {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });
     },
-    routes({ app, db, functions, projectRoutes, sessions }) {
+    routes({ app, db, functions, checkResult, projectRoutes, sessions }) {
       // Without the auth feature nobody can log in: as for the access rule, each function decides.
-      rpcRoutes(app, functions!, db, { projectRoutes, loginRequired: sessions !== NO_SESSIONS });
+      rpcRoutes(app, functions!, db, { projectRoutes, loginRequired: sessions !== NO_SESSIONS, checkResult });
     },
   };
 }

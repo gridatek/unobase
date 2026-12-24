@@ -1,7 +1,7 @@
 import { ApiError } from '@unobase/core';
 import type { RequestReader } from '@unobase/core/internal';
 import { BODY_SIZE_KB, isBodySizeKb } from '@unobase/core/settings';
-import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
+import { Ajv2020, type ErrorObject, type Options, type ValidateFunction } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
 import { type ProjectSpec, ProjectSpecError, rpcOverrideName } from './project.ts';
@@ -60,7 +60,7 @@ export function argumentsCheck(
   };
   const json = schemas({ components });
   // Texts (the query string, the path) read as the types described: `2` for an integer.
-  const text = schemas({ components }, true);
+  const text = schemas({ components }, { coerceTypes: true });
   const problems: string[] = [];
   const compile = (ajv: Ajv2020, schema: unknown, what: string): ValidateFunction => {
     try {
@@ -117,9 +117,10 @@ export function argumentsCheck(
   };
 }
 
-function schemas(document: Json, coerceTypes = false): Ajv2020 {
+/** Checks by the schemas of a document's components, which {@link absolute} refers to. */
+export function schemas(document: Json, options: Options = {}): Ajv2020 {
   // The document has more than schemas (`strict`), and an error names the value it refused (`verbose`).
-  const ajv = new Ajv2020({ strict: false, verbose: true, coerceTypes });
+  const ajv = new Ajv2020({ strict: false, verbose: true, ...options });
   ajvFormats.default(ajv);
   for (const format of OWN_FORMATS) ajv.addFormat(format, true);
   ajv.addSchema(document, ID);
@@ -127,7 +128,7 @@ function schemas(document: Json, coerceTypes = false): Ajv2020 {
 }
 
 /** `#/components/schemas/Order`, as seen from a schema outside the document. */
-function absolute(value: unknown): unknown {
+export function absolute(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(absolute);
   if (!isObject(value)) return value;
   return Object.fromEntries(
@@ -341,13 +342,13 @@ function refuseMissing(names: string[]): void {
 }
 
 /** `/address/city` → `address`, `city`. */
-const pathOf = (error: ErrorObject): string[] =>
+export const pathOf = (error: ErrorObject): string[] =>
   error.instancePath
     .split('/')
     .slice(1)
     .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'));
 
-function messageOf(error: ErrorObject): string {
+export function messageOf(error: ErrorObject): string {
   const message = error.message ?? 'is not valid';
   if (error.keyword === 'enum') return `${message}: ${(error.schema as unknown[]).join(', ')}`;
   if (error.keyword === 'type') return `must be ${[error.schema].flat().join(' or ')}`;
