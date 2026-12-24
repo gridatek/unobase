@@ -942,7 +942,7 @@ components:
         roles:
           type: array
           items: { type: string }
-          description: The user's app roles (e.g. admin), sorted; given from SQL only
+          description: The user's app roles (e.g. admin), sorted; given in SQL or by an admin
         twoFactorEnabled: { type: ['boolean', 'null'], description: 'Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md)' }
       required: [id, email, emailVerified, name, image, roles]
 
