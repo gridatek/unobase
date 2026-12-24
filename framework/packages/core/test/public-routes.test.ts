@@ -79,7 +79,7 @@ test('an address not sent as it is checked stays closed: a framework may route t
 });
 
 test('the framework keeps its own paths, whatever the pattern', () => {
-  for (const path of ['/auth/me', '/storage/files', '/realtime/events', '/admin/api', '/actuator/health', '/rpc/a/b']) {
+  for (const path of ['/auth/get-session', '/storage/files', '/realtime/events', '/admin/api', '/actuator/health', '/rpc/a/b']) {
     assert.equal(open(path, ['/:a/:b', '/:a/:b/:c']), false, path);
   }
 });

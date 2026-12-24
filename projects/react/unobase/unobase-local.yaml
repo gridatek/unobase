@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../../framework/packages/cli/environment.schema.json
+# react on this machine (https://github.com/gridatek/unobase/blob/main/docs/get-started/configuration.md): unobase.yaml's settings, with what differs here on top: the
+# services' made-up accounts, never a deployment's. A key written empty is unset here. Its ports: unobase init chose
+# free ones, change any (two projects never share one).
+
+frontend:
+  url: http://localhost:10600        # your frontend
+backend:
+  url: http://localhost:10601    # the backend: the frontend calls it directly (no proxy)
+  port: 10601
+admin-backend:                                # unobase admin: the admin apart from the backend, on this machine
+  url: http://localhost:10608
+  port: 10608
+db:
+  host: localhost
+  port: 10602
+  app-password: react_app_local
+  migration-password: react_owner_local
+  ssl: disable
+auth:
+  secret: react_local_auth_secret_not_for_production
+  cookie-secure: false                      # plain HTTP here
+  rate-limit:
+    enabled: false                          # this machine's browsers share one address
+  passkeys:
+    rp-id: localhost
+email:
+  # Mailpit; a real SMTP server when its variables are set
+  from: ${REACT_EMAIL_FROM:React <no-reply@react.localhost>}
+  smtp:
+    host: ${REACT_SMTP_HOST:localhost}
+    port: ${REACT_SMTP_PORT:10606}
+    username: ${REACT_SMTP_USERNAME:}
+    password: ${REACT_SMTP_PASSWORD:}
+    security: ${REACT_SMTP_SECURITY:none}
+storage:
+  s3:                                       # with type: s3, here: RustFS
+    endpoint: http://localhost:10603
+    region: us-east-1
+    bucket: react
+    public-bucket: react-public
+    access-key: react_s3_local
+    secret-key: react_s3_local_secret
+    path-style: true
+    create-bucket: true
+services:                                   # this machine's other services
+  s3-console: 10604
+  mailpit: 10605                      # its page, the emails
+  mailpit-smtp: 10606                 # its SMTP server, email.smtp.port here
+  keycloak: 10607

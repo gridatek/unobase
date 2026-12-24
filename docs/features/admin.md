@@ -57,7 +57,7 @@ In this repository, to work on the admin:
 
 ```bash
 npx nx serve admin-frontend           # and the admin backend (unobase admin), on the demo's database
-npx nx serve admin-frontend -c shop   # another example's: demo, shop, helpdesk, partner, accounts
+npx nx serve admin-frontend -c shop   # another example's: demo, shop, helpdesk, partner, accounts, react
 ```
 
 Then open http://localhost:10090/admin/ (the page, rebuilt on changes): in dev mode, the admin opens without logging in; otherwise it asks for a login (a user with the `admin` role). The dev server forwards `/admin/api` and `/auth` to that project's local `admin-backend.url`, else its `backend.url` (`framework/apps/admin-frontend/proxy.conf.mjs`, by the configuration it runs with), and starts its admin backend with the same configuration (`nx serve admin-backend -c shop` alone). No variable to set. `nx build admin-frontend` writes the build where the admin feature serves it from: `framework/packages/admin/app` (not in git).

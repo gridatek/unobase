@@ -16,7 +16,7 @@ $$;
 
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
 -- 'two_factor_enabled', 'two_factor_disabled', 'recovery_code_used', 'account_exists', 'password_changed',
--- 'email_change', 'email_changed', 'account_deleted'):
+-- 'email_change', 'account_deleted'):
 -- The SQL hook supplies a finished message. Otherwise keep a complete default for workers without a template. The hook is
 -- ub.auth_email(kind text, link text, code text) (code: the email login's code, else null). It returns
 -- (subject text, body text, html text); html may be null. details: the template's other values.
@@ -47,8 +47,8 @@ BEGIN
 END
 $$;
 
--- Sent by the backend after signup, and on POST /auth/resend-verification: the link opens the frontend's
--- /verify-email page (frontend.url). Valid 24 hours.
+-- Sent by the backend after signup, to an account's new address, and when the user asks for another one: the link
+-- confirms the address, then goes to the frontend (frontend.url). Valid 24 hours.
 CREATE OR REPLACE FUNCTION ub.send_verification_email(user_id uuid, recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -62,7 +62,7 @@ AS $$
                'The link is valid for 24 hours. If you didn''t create an account, you can ignore this email.', link))
 $$;
 
--- Sent by the backend on POST /auth/forgot-password: the link opens the frontend's /reset-password page
+-- Sent by the backend to a user who forgot their password: the link opens the frontend's /reset-password page
 -- (frontend.url). Valid 1 hour.
 CREATE OR REPLACE FUNCTION ub.send_password_reset_email(user_id uuid, recipient text, link text)
 RETURNS bigint
@@ -78,7 +78,7 @@ AS $$
                'stays the same.', link))
 $$;
 
--- Sent by the backend on POST /auth/email-login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
+-- Sent by the backend for an email login (docs/auth/passwordless.md): the code to type, and a link to the frontend's
 -- /email-login page (frontend.url), which sends the same code. Valid 15 minutes, once.
 CREATE OR REPLACE FUNCTION ub.send_email_login_email(recipient text, link text, code text)
 RETURNS bigint
@@ -140,7 +140,7 @@ AS $$
                'for a code.\n\nIf it wasn''t you, log in, turn it on again and change your password:\n\n%s', link))
 $$;
 
--- Sent when a recovery code is used to log in or to turn two-factor off: how many are left.
+-- Sent when a recovery code is used to log in: how many are left.
 CREATE OR REPLACE FUNCTION ub.send_recovery_code_used_email(recipient text, link text, codes_left integer)
 RETURNS bigint
 LANGUAGE sql
@@ -156,8 +156,8 @@ AS $$
         NULL, jsonb_build_object('codesLeft', codes_left))
 $$;
 
--- Sent instead of the verification email when someone signs up with, or changes their address to, the address of an
--- account (docs/auth/account.md): the page doesn't say that it exists. link: the frontend's login page.
+-- Sent instead of the verification email when someone signs up with the address of an account, and the backend requires
+-- confirmed addresses (docs/auth/authentication.md): the page doesn't say that it exists. link: the frontend's login page.
 CREATE OR REPLACE FUNCTION ub.send_account_exists_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -186,9 +186,9 @@ AS $$
                'If it wasn''t you, choose a new one now ("forgot password"):\n\n%s', link))
 $$;
 
--- Sent to the new address when the user changes theirs (docs/auth/account.md): the link opens the frontend's
--- /verify-email page (frontend.url), and changes it. Valid 24 hours.
-CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text)
+-- Sent to the user's address when they ask for another (docs/auth/account.md): the link allows it, then the new address gets
+-- a verification email. Valid 24 hours.
+CREATE OR REPLACE FUNCTION ub.send_email_change_email(recipient text, link text, new_email text)
 RETURNS bigint
 LANGUAGE sql
 AS $$
@@ -196,23 +196,10 @@ AS $$
         'email_change',
         recipient,
         link,
-        'Confirm your new email address',
-        format(E'Hello,\n\nTo use this address for your account, open this link:\n\n%s\n\n'
-               'The link is valid for 24 hours. If you didn''t ask for it, you can ignore this email.', link))
-$$;
-
--- Sent to the old address once it was changed.
-CREATE OR REPLACE FUNCTION ub.send_email_changed_email(recipient text, link text, new_email text)
-RETURNS bigint
-LANGUAGE sql
-AS $$
-    SELECT ub.send_auth_email(
-        'email_changed',
-        recipient,
-        link,
-        'Your email address was changed',
-        format(E'Hello,\n\nThe email address of your account is now %s: this one no longer logs in.\n\n'
-               'If it wasn''t you, contact us:\n\n%s', new_email, link),
+        'Change your email address',
+        format(E'Hello,\n\nTo change the email address of your account to %s, open this link:\n\n%s\n\nThen confirm the new '
+               'address with the email we send there. The link is valid for 24 hours. If you didn''t ask for it, change '
+               'your password: someone is logged in to your account.', new_email, link),
         NULL, jsonb_build_object('newEmail', new_email))
 $$;
 

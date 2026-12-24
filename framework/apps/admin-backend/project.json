@@ -28,6 +28,9 @@
         },
         "accounts": {
           "cwd": "projects/accounts/unobase"
+        },
+        "react": {
+          "cwd": "projects/react/unobase"
         }
       }
     },

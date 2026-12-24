@@ -34,7 +34,7 @@ after(async () => {
 type TestResponse = Omit<Response, 'json'> & { json(): Promise<any> };
 
 function call(method: string, path: string, token?: string, body?: unknown): Promise<TestResponse> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { Origin: 'http://localhost:10100' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   return fetch(`http://localhost:${server.port}${path}`, {
@@ -45,35 +45,37 @@ function call(method: string, path: string, token?: string, body?: unknown): Pro
 }
 
 async function login(email: string): Promise<string> {
-  const response = await call('POST', '/auth/login', undefined, { email, password: PASSWORD });
+  const response = await call('POST', '/auth/sign-in/email', undefined, { email, password: PASSWORD });
   assert.equal(response.status, 200);
   return (await response.json()).token;
 }
 
 async function signup(): Promise<{ id: string; email: string; token: string }> {
   const email = `user-${randomUUID()}@example.com`;
-  const response = await call('POST', '/auth/signup', undefined, { email, password: PASSWORD });
-  assert.equal(response.status, 201);
+  const response = await call('POST', '/auth/sign-up/email', undefined, { email, password: PASSWORD, name: '' });
+  assert.equal(response.status, 200);
   const body = await response.json();
   return { id: body.user.id, email, token: body.token };
 }
 
+/** The user of a session, as Better Auth's client reads it. */
+const userOf = async (token: string) => (await (await call('GET', '/auth/get-session', token)).json()).user;
+
 const grant = (userId: string, role: string) => db.owner`SELECT ub.grant_role(${userId}, ${role})`;
 
 describe('roles', () => {
-  test('/auth/me lists the roles, given from SQL; a session sees a new role at once', async () => {
+  test('the session lists the roles, given from SQL; a session sees a new role at once', async () => {
     const user = await signup();
-    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, []);
+    assert.deepEqual((await userOf(user.token)).roles, []);
     await grant(user.id, 'moderator');
     await grant(user.id, 'editor');
     await grant(user.id, 'editor'); // already has it: nothing
-    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, ['editor', 'moderator']);
+    assert.deepEqual((await userOf(user.token)).roles, ['editor', 'moderator']);
 
-    const login = await call('POST', '/auth/login', undefined, { email: user.email, password: PASSWORD });
-    assert.deepEqual((await login.json()).user.roles, ['editor', 'moderator']);
+    assert.deepEqual((await userOf(await login(user.email))).roles, ['editor', 'moderator']);
 
     await db.owner`SELECT ub.revoke_role(${user.id}, 'editor')`;
-    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, ['moderator']);
+    assert.deepEqual((await userOf(user.token)).roles, ['moderator']);
   });
 
   test('ub.has_role() and ub.roles() in SQL, for the current user', async () => {
@@ -146,7 +148,7 @@ describe('roles', () => {
       (await call('POST', '/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
       404,
     );
-    assert.deepEqual((await (await call('GET', '/auth/me', user.token)).json()).roles, []);
+    assert.deepEqual((await userOf(user.token)).roles, []);
   });
 
   test('role names are lowercase words', async () => {
@@ -174,7 +176,7 @@ describe('roles', () => {
     assert.equal((await call('POST', '/rpc/admin_overview', undefined, {})).status, 401);
 
     const admin = await login('admin@demo.localhost');
-    const me = await (await call('GET', '/auth/me', admin)).json();
+    const me = await userOf(admin);
     assert.deepEqual([me.roles, me.emailVerified], [['admin'], true]);
     const overview = await call('POST', '/rpc/admin_overview', admin, {});
     assert.equal(overview.status, 200);

@@ -115,15 +115,16 @@ class User {
   }
 
   static async signup(on: RunningServer = server): Promise<User> {
-    const response = await fetch(`http://localhost:${on.port}/auth/signup`, {
+    const response = await fetch(`http://localhost:${on.port}/auth/sign-up/email`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: `user-${randomUUID()}@example.com`,
         password: PASSWORD,
+        name: '',
       }),
     });
-    assert.equal(response.status, 201);
+    assert.equal(response.status, 200);
     const body = (await response.json()) as {
       user: { id: string };
       token: string;
@@ -398,11 +399,11 @@ test('an event committed through one instance is delivered by the other', async 
 test('logout closes the streams of that session', async () => {
   const alice = await User.signup();
   const { stream } = await alice.ready();
-  const response = await fetch(`http://localhost:${server.port}/auth/logout`, {
+  const response = await fetch(`http://localhost:${server.port}/auth/sign-out`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${alice.token}` },
   });
-  assert.equal(response.status, 204);
+  assert.equal(response.status, 200);
   assert.equal(await stream.next(), null, 'the stream ends');
   const reconnect = (await alice.stream()) as Response;
   assert.equal(reconnect.status, 401);

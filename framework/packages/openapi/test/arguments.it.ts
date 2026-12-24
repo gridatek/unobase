@@ -93,10 +93,10 @@ before(async () => {
       app.get('/rpc/from_code', (c) => c.json(Number(c.req.query('n'))));
     },
   });
-  const signup = await fetch(`http://localhost:${server.port}/auth/signup`, {
+  const signup = await fetch(`http://localhost:${server.port}/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `arguments-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
+    body: JSON.stringify({ email: `arguments-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
   token = ((await signup.json()) as { token: string }).token;
 });

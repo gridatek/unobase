@@ -62,7 +62,7 @@ It uses the model of [social login](social-login.md#one-account-several-ways-to-
 
 ## Roles
 
-Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `/auth/me` shows them; `c.var.unobase.requireRole('admin')` checks them.
+Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `client.external.user()` shows them; `c.var.unobase.requireRole('admin')` checks them.
 
 - `ub.user_roles` is not used; `ub.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
@@ -75,8 +75,8 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 
 | Endpoint | External mode |
 |---|---|
-| `GET /auth/config` (both modes) | What the frontend needs: `{ "mode": "external", "issuer", "clientId", "audience", "scope" }`, or `{ "mode": "default" }` |
-| `GET /auth/me` | The user from the token (and its copy): `id`, `email`, `emailVerified`, `roles`, `twoFactor: false` |
+| `GET /auth/config` (both modes) | What the frontend needs: `{ "mode": "external", "issuer", "clientId", "audience", "scope" }`, or `{ "mode": "default", … }` |
+| `GET /auth/get-session` | `{ user, session }`, as in the default mode: the user from the token (and its copy), `id`, `email`, `emailVerified`, `roles`; `null` without a token |
 | `POST /auth/backchannel-logout` | The login server says one of its sessions ended ([below](#logging-out)): `200`, or `400 invalid_request` for anything but a valid logout token |
 | Every other `/auth/*` (signup, login, logout, passwords, email login, passkeys, two-factor, providers…) | **404**: the login server does these |
 | `/rpc/**`, storage, realtime, custom endpoints | Unchanged, with the Bearer token |
@@ -88,12 +88,12 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 
 ## Logging out
 
-`client.auth.logout()` forgets the tokens and ends the login server's session (its logout page, then back to the app): the user is logged out of **every** app. Another app open in a tab notices at its next token refresh, or at once on its next page load (the client checks the login server's session then). Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
+`client.external.logout()` forgets the tokens and ends the login server's session (its logout page, then back to the app): the user is logged out of **every** app. Another app open in a tab notices at its next token refresh, or at once on its next page load (the client checks the login server's session then). Tokens already issued stay valid until they expire (5 minutes at most): the price of not storing sessions.
 
 **Back-channel logout: at once.** When the login server knows the app's `/auth/backchannel-logout`, it posts there a **logout token** when one of its sessions ends (OpenID Connect Back-Channel Logout 1.0):
 
 - The backend checks it: signed by the login server (its keys), issuer, audience the app's client id (`auth.external.client-id`), at most 10 minutes old, the logout event, a session (`sid`) or a user (`sub`), no `nonce`.
-- It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.auth.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
+- It keeps the session in `ub.ended_sessions` for a day (longer than any access token lives), and every instance hears of it (NOTIFY): from then on, tokens with that `sid` get **401** on every call, and the session's event streams and live sockets close. The client then tries its refresh token, which the login server ended too, and calls `client.onLoggedOut` ([client.md](../get-started/client.md)). A token naming only the user ends every token of that user issued before it.
 - A new instance reads the ended sessions at startup.
 - **A Unobase login server:** `register_client(…, backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout')` ([login-server.md](login-server.md#logging-out)).
 - **Keycloak:** the client's "Backchannel logout URL" (Settings → Logout settings), with "Backchannel logout session required" on, so the token names the session.
@@ -118,16 +118,17 @@ Roles come **from the token**, read on each request: `auth.external.roles-claim`
 
 ```ts
 const client = createClient({ auth: 'external' });  // the login server from GET /auth/config
-await client.auth.login();             // to the login server and back (to this page, or { redirect: '/projects' })
-await client.auth.me();                // the user, once back
-await client.auth.logout();            // logs out of the login server: every app
+await client.external.login();         // to the login server and back (to this page, or { redirect: '/projects' })
+await client.external.user();          // the user, once back; null when not logged in
+await client.external.loginError();    // why the last login failed: { code: 'access_denied', message }, or null
+await client.external.logout();        // logs out of the login server: every app
 ```
 
 - The login request asks for `auth.external.scope` and, when `auth.external.audience` is an absolute URI, sends it as `resource` (RFC 8707): a Unobase login server makes the access token for that API. A plain name such as Keycloak's `demo-api` isn't sent (Keycloak refuses it as a resource).
 - On the page the login server sends the browser back to (`redirectUri`, default the app's root), the client finishes the login by itself (the code, the PKCE verifier) and goes back to the page that called `login()`. Calls made meanwhile wait for it.
 - The tokens are kept for the browser tab (sessionStorage), the access token refreshed 30 seconds before it expires. A page load checks the login server's session with a refresh.
 - `clientId`: a frontend with its own client at the login server (the demo's second app). `token`: an access token got elsewhere (a script), used as is.
-- Calls, storage and `client.realtime` don't change.
+- Calls, storage and `client.realtime` don't change. Better Auth's client has nothing to do here: `client.external` replaces it (it is `null` in the other modes).
 
 In the demo, `main.ts` reads `/auth/config` before starting, and the app shows a "Log in" button instead of the forms. A frontend's `config.json` may name its own client: `authClientId` ([deployment.md](../deploy/README.md)).
 

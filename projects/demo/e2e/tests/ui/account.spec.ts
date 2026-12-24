@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { PASSWORD, uniqueEmail } from '../helpers';
-import { linkToken, mailpitUrl } from '../mailpit';
+import { emailLink, mailpitUrl } from '../mailpit';
 
 /** The user's own account (docs/auth/account.md) in the demo: name, other devices, password, address, deletion. */
 async function login(page: Page, email: string, password = PASSWORD): Promise<void> {
@@ -52,15 +52,23 @@ test('name, another device logged out, a new password, the account deleted', asy
   await expect(page.getByTestId('error')).toContainText('Invalid email or password');
 });
 
-test('a new address, once its link is opened', async ({ page }) => {
+test('a new address: at once when the first was never confirmed, then with both agreeing', async ({ page }) => {
   test.skip(!mailpitUrl, 'needs Mailpit: set E2E_MAILPIT_URL');
-  const [email, next] = [uniqueEmail(), uniqueEmail()];
+  const [email, second, third] = [uniqueEmail(), uniqueEmail(), uniqueEmail()];
   await signup(page, email);
-  await page.getByTestId('new-email').fill(next);
-  await page.getByTestId('account-password').fill(PASSWORD);
+  await page.getByTestId('new-email').fill(second);
   await page.getByTestId('change-email').click();
-  await expect(page.getByTestId('notice')).toContainText(next);
-  await expect(page.getByTestId('current-user')).toContainText(email);
-  await page.goto(`/verify-email?token=${await linkToken(next, 'Confirm your new email address')}`);
-  await expect(page.getByTestId('current-user')).toContainText(next);
+  await expect(page.getByTestId('notice')).toContainText(second);
+  await expect(page.getByTestId('current-user')).toContainText(second);
+  await page.goto(await emailLink(second, 'Confirm your email address'));
+  await expect(page.getByTestId('unverified')).toBeHidden();
+
+  await page.getByTestId('new-email').fill(third);
+  await page.getByTestId('change-email').click();
+  await expect(page.getByTestId('notice')).toContainText(third);
+  await expect(page.getByTestId('current-user')).toContainText(second);
+  await page.goto(await emailLink(second, 'Change your email address', 2));
+  await expect(page.getByTestId('current-user')).toContainText(second);
+  await page.goto(await emailLink(third, 'Confirm your email address'));
+  await expect(page.getByTestId('current-user')).toContainText(third);
 });

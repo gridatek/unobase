@@ -54,7 +54,7 @@
           <p class="muted or">or with your email</p>
         }
       }
-      @if (twoFactorTicket()) {
+      @if (codeAsked()) {
         <!-- Two-factor (docs/auth/two-factor.md): the second step of the login. -->
         <form (submit)="$event.preventDefault(); verifyTwoFactor()">
           <label>
@@ -69,7 +69,7 @@
                     (click)="useRecoveryCode.set(!useRecoveryCode()); twoFactorCode.set('')">
               {{ useRecoveryCode() ? 'Use the app' : 'Use a recovery code' }}
             </button>
-            <button type="button" class="link" (click)="twoFactorTicket.set(null)">Cancel</button>
+            <button type="button" class="link" (click)="codeAsked.set(false)">Cancel</button>
           </div>
         </form>
       } @else if (codeSentTo(); as sentTo) {
@@ -159,11 +159,11 @@
         <h2>Ways to log in</h2>
         <ul data-testid="login-methods">
           @for (method of loginMethods(); track method.id) {
-            <li class="row spread" [attr.data-testid]="'login-method-' + method.provider">
-              <span>{{ methodName(method.provider) }}</span>
-              @if (method.provider !== 'credential') {
+            <li class="row spread" [attr.data-testid]="'login-method-' + method.providerId">
+              <span>{{ methodName(method.providerId) }}</span>
+              @if (method.providerId !== 'credential') {
                 <button type="button" [disabled]="loginMethods().length === 1"
-                        [attr.data-testid]="'unlink-' + method.provider" (click)="unlink(method)">Unlink</button>
+                        [attr.data-testid]="'unlink-' + method.providerId" (click)="unlink(method)">Unlink</button>
               }
             </li>
           }
@@ -182,9 +182,8 @@
           <ul data-testid="passkeys">
             @for (passkey of passkeys(); track passkey.id) {
               <li class="row spread" data-testid="passkey">
-                <input aria-label="Passkey name" data-testid="passkey-name" [value]="passkey.name"
+                <input aria-label="Passkey name" data-testid="passkey-name" placeholder="Passkey" [value]="passkey.name ?? ''"
                        (change)="renamePasskey(passkey, value($event))" />
-                <span class="muted">{{ passkey.lastUsedAt ? 'Used' : 'Not used yet' }}</span>
                 <button type="button" data-testid="remove-passkey" (click)="removePasskey(passkey)">Remove</button>
               </li>
             } @empty {
@@ -228,21 +227,18 @@
             <input type="password" data-testid="account-password" autocomplete="current-password"
                    placeholder="Your password" [value]="password()" (input)="password.set(value($event))" />
           }
-          <div class="row">
-            <input type="password" data-testid="account-new-password" autocomplete="new-password"
-                   placeholder="New password" [value]="newPassword()" (input)="newPassword.set(value($event))" />
-            <button type="button" data-testid="change-password" (click)="changePassword()">Change password</button>
-          </div>
+          @if (loginMethodsHavePassword()) {
+            <div class="row">
+              <input type="password" data-testid="account-new-password" autocomplete="new-password"
+                     placeholder="New password" [value]="newPassword()" (input)="newPassword.set(value($event))" />
+              <button type="button" data-testid="change-password" (click)="changePassword()">Change password</button>
+            </div>
+          }
           <div class="row">
             <input type="email" data-testid="new-email" autocomplete="email" placeholder="New email address"
                    [value]="newEmail()" (input)="newEmail.set(value($event))" />
             <button type="button" data-testid="change-email" (click)="changeEmail()">Change email</button>
           </div>
-          @if (user()?.twoFactor) {
-            <input data-testid="account-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
-                   placeholder="Code from your app, to delete" [value]="twoFactorCode()"
-                   (input)="twoFactorCode.set(value($event))" />
-          }
           <button type="button" data-testid="delete-account" (click)="deleteAccount()">Delete my account</button>
         </form>
       </section>
@@ -252,7 +248,7 @@
       <!-- Two-factor (docs/auth/two-factor.md): codes from an authenticator app at login, and recovery codes. -->
       <section class="card" data-testid="two-factor">
         <h2>Two-factor authentication</h2>
-        @if (user()?.twoFactor) {
+        @if (user()?.twoFactorEnabled) {
           <p data-testid="two-factor-status">On: logging in asks for a code from your authenticator app.</p>
         } @else if (!twoFactorSetup()) {
           <p class="muted" data-testid="two-factor-status">Off: add a code from an app (Google Authenticator, 1Password…) to your logins.</p>
@@ -277,17 +273,12 @@
           </form>
         } @else {
           <form (submit)="$event.preventDefault()">
-            @if (user()?.twoFactor) {
-              <input data-testid="two-factor-manage-code" inputmode="numeric" autocomplete="one-time-code"
-                     maxlength="6" placeholder="Code from your app"
-                     [value]="twoFactorCode()" (input)="twoFactorCode.set(value($event))" />
-            }
             @if (loginMethodsHavePassword()) {
               <input type="password" data-testid="two-factor-password" autocomplete="current-password"
                      placeholder="Your password" [value]="password()" (input)="password.set(value($event))" />
             }
             <div class="row">
-              @if (user()?.twoFactor) {
+              @if (user()?.twoFactorEnabled) {
                 <button type="button" data-testid="new-recovery-codes" (click)="newRecoveryCodes()">New recovery codes</button>
                 <button type="button" data-testid="disable-two-factor" (click)="disableTwoFactor()">Turn off</button>
               } @else {

@@ -170,7 +170,7 @@ jobs:
           grep "Unobase: storage = ${{ matrix.storage }}" "$log"
           grep -F "Unobase: email = smtp (localhost:10106, none)" "$log"
           # The login buttons: the password and Keycloak.
-          curl -fsS http://localhost:10101/auth/providers | tee /dev/stderr | grep -F '"providers":[{"id":"oidc","name":"Keycloak"}]'
+          curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"providers":[{"id":"oidc","name":"Keycloak"}]'
         env:
           NX_DAEMON: 'false'
 
@@ -267,7 +267,7 @@ jobs:
           grep -F "Unobase: auth = external, issuer http://localhost:10107/realms/demo" "$RUNNER_TEMP/demo-backend.log"
           curl -fsS http://localhost:10101/auth/config | tee /dev/stderr | grep -F '"clientId":"demo-web"'
           # Default mode's endpoints are off.
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:10101/auth/login)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:10101/auth/sign-in/email)" = 404
           # The app, and the same frontend as a second app of the company, with its own client at Keycloak (demo-two).
           (PROXY_URL=http://localhost:10101 nohup node tools/serve-frontend.ts dist/projects/demo/frontend/browser 10100 \
             > "$RUNNER_TEMP/demo-frontend.log" 2>&1 &)
@@ -401,6 +401,70 @@ jobs:
         if: always()
         run: for p in partner helpdesk shop accounts; do (cd projects/$p/unobase && npx unobase db-reset); done
 
+  e2e-react:
+    name: E2E (React, Better Auth UI's own pages on Unobase's endpoints)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Flyway's command line (migrate.runner download), from the cache, keyed by the CLI's flyway.ts (its version)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unobase/flyway
+          key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
+
+      - name: Start its services, its backend, then its built frontend, which calls the backend at its own address
+        run: |
+          (cd projects/react/unobase && npx unobase up)
+          tools/start-backend.sh projects/react
+          npx nx run react-frontend:build
+          (BACKEND_URL=http://localhost:10601 \
+            nohup node tools/serve-frontend.ts dist/projects/react/frontend 10600 > "$RUNNER_TEMP/react-frontend.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10600/ && break; sleep 1; done
+        env:
+          NX_DAEMON: 'false'
+
+      - name: The generated TypeScript types match the database's tables, types and functions
+        run: cd projects/react/unobase && npx unobase types --check
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Sign up, log in, a forgotten password, two-factor, the settings
+        run: npx nx run react-e2e:e2e
+        env:
+          CI: 'true'
+          NX_DAEMON: 'false'
+          E2E_MAILPIT_URL: http://localhost:10605
+
+      - name: Show the logs
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP"/react-*.log
+          cd projects/react/unobase && npx unobase compose logs --no-color
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-react
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop the services
+        if: always()
+        run: cd projects/react/unobase && npx unobase db-reset
+
   new-project:
     name: A new project from unobase init, with a builder's backend
     runs-on: ubuntu-latest
@@ -448,12 +512,12 @@ jobs:
           # The next free ports (the example projects have the first ones): backend.port in its unobase-local.yaml.
           base=http://localhost:$(cd projects/ci-app/unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
           echo "backend: $base"
-          signup=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
-            -d '{"email":"first@example.com","password":"correct-horse-battery"}')
+          signup=$(curl -fsS -X POST $base/auth/sign-up/email -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
           echo "$signup"
           token=$(echo "$signup" | jq -r .token)
-          curl -fsS $base/auth/me -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.email == "first@example.com" and .roles == []'
-          curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
+          curl -fsS $base/auth/get-session -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.user.email == "first@example.com" and .user.roles == []'
+          curl -fsS -X POST $base/auth/sign-in/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           curl -fsS $base/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
           # A file, where unobase.yaml's storage.local.path says (data/storage) from its folder, as backend-config wrote
@@ -496,7 +560,7 @@ jobs:
           # The SQL functions, anonymous: no auth feature, so no login (every request is anonymous) and a token is refused;
           # no storage feature.
           curl -fsS -X POST http://localhost:$port/rpc/hello_notes -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/auth/login)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/auth/sign-in/email)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/storage/files)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/rpc/hello_notes -H 'Authorization: Bearer x')" = 401
 
@@ -634,10 +698,10 @@ jobs:
         run: |
           set -euo pipefail
           base=http://localhost:$(cd unobase && npx unobase config --format json | jq -r '.settings["backend.port"]')
-          token=$(curl -fsS -X POST $base/auth/signup -H 'Content-Type: application/json' \
-            -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -r .token)
-          curl -fsS $base/auth/me -H "Authorization: Bearer $token" | jq -e '.email == "first@example.com"'
-          curl -fsS -X POST $base/auth/login -H 'Content-Type: application/json' \
+          token=$(curl -fsS -X POST $base/auth/sign-up/email -H 'Content-Type: application/json' \
+            -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}' | jq -r .token)
+          curl -fsS $base/auth/get-session -H "Authorization: Bearer $token" | jq -e '.user.email == "first@example.com"'
+          curl -fsS -X POST $base/auth/sign-in/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           (cd unobase && npx unobase new function hello && npx unobase migrate)
           sleep 3

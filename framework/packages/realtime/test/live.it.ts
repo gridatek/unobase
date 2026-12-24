@@ -33,17 +33,19 @@ after(async () => {
 interface User {
   id: string;
   token: string;
+  /** The session's cookie, as the backend set it. */
+  cookie: string;
 }
 
 async function signup(): Promise<User> {
-  const response = await fetch(`http://localhost:${server.port}/auth/signup`, {
+  const response = await fetch(`http://localhost:${server.port}/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: PASSWORD }),
+    body: JSON.stringify({ email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '' }),
   });
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 200);
   const body = (await response.json()) as { user: { id: string }; token: string };
-  return { id: body.user.id, token: body.token };
+  return { id: body.user.id, token: body.token, cookie: response.headers.get('set-cookie')!.split(';')[0]! };
 }
 
 const sockets: Socket[] = [];
@@ -242,13 +244,12 @@ test('before login: only auth and ping; a bad token closes with 4401', async () 
 
 test('the session cookie logs in, from the same origin only', async () => {
   const alice = await signup();
-  const cookie = `unobase_session=${alice.token}`;
-  const same = new Socket(server, { Cookie: cookie, Origin: `http://localhost:${server.port}` });
+  const same = new Socket(server, { Cookie: alice.cookie, Origin: `http://localhost:${server.port}` });
   await same.opened();
   assert.equal((await same.next()).type, 'ready');
 
   // Another site's page opening a socket to the backend: the cookie is ignored, it must log in itself.
-  const foreign = new Socket(server, { Cookie: cookie, Origin: 'https://evil.example' });
+  const foreign = new Socket(server, { Cookie: alice.cookie, Origin: 'https://evil.example' });
   await foreign.opened();
   foreign.send({ type: 'join', channel: 'user' });
   assert.equal((await foreign.next()).code, 'unauthorized');
@@ -257,11 +258,11 @@ test('the session cookie logs in, from the same origin only', async () => {
 test('logout closes the sockets of that session with 4401', async () => {
   const alice = await signup();
   const a = await connect(alice, ['user']);
-  const response = await fetch(`http://localhost:${server.port}/auth/logout`, {
+  const response = await fetch(`http://localhost:${server.port}/auth/sign-out`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${alice.token}` },
   });
-  assert.equal(response.status, 204);
+  assert.equal(response.status, 200);
   assert.equal((await a.closed).code, 4401);
 });
 

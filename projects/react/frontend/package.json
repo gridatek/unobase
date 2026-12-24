@@ -1,0 +1,29 @@
+{
+  "name": "react-frontend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The React demo's frontend: Better Auth's client and the screens of Better Auth UI, on an Unobase backend.",
+  "type": "module",
+  "dependencies": {
+    "@better-auth-ui/core": "^1.7.36",
+    "@better-auth-ui/heroui": "^1.7.36",
+    "@better-auth-ui/react": "^1.7.36",
+    "@better-auth/passkey": "*",
+    "@heroui/react": "^3.2.9",
+    "@heroui/styles": "^3.2.9",
+    "@tanstack/react-query": "^5.108.9",
+    "@unobase/client": "*",
+    "better-auth": "*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  }
+}

@@ -248,7 +248,7 @@ test("nx g @unobase/nx:project reads the path as Nx's own generators: from the f
 
 test("the example projects run their Unobase project's config targets the same way: <project>-unobase:<target>", () => {
   const projects = join(import.meta.dirname, '../../../../projects');
-  for (const p of ['demo', 'shop', 'helpdesk', 'partner', 'accounts']) {
+  for (const p of ['demo', 'shop', 'helpdesk', 'partner', 'accounts', 'react']) {
     for (const [app, target, names] of [
       ['frontend', 'frontend-config', ['serve', 'build']],
       ['backend', 'backend-config', ['serve', 'dev']],

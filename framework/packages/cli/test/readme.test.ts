@@ -106,7 +106,7 @@ test('the docs describe this version only: no upgrade notes from older ones, no 
 
 test("no createUnobase in the docs or the examples names ../config.yaml: it's where createUnobase looks by itself", () => {
   const found: string[] = [];
-  const files = [...allDocs(), ...['accounts', 'demo', 'helpdesk', 'partner', 'shop'].map((p) => `projects/${p}/backend/src/main.ts`), 'tools/builder-backend.ts'];
+  const files = [...allDocs(), ...['accounts', 'demo', 'helpdesk', 'partner', 'react', 'shop'].map((p) => `projects/${p}/backend/src/main.ts`), 'tools/builder-backend.ts'];
   for (const file of files) {
     readFileSync(resolve(REPO, file), 'utf8')
       .split('\n')

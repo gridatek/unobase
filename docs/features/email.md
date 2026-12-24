@@ -40,12 +40,12 @@ email:
         <a href="{{ link }}">Sign in to Acme</a>
 ```
 
-Each field is optional. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient and `{{ link }}` for the full frontend URL. Unobase escapes substituted values in HTML. Use quoted attributes for links.
+Each field is optional. Choose either `html` or `html-file` for one message. A subject is a single line of up to 998 characters without template variables. In `text` and HTML, use `{{ to }}` for the recipient and `{{ link }}` for the full URL. Unobase escapes substituted values in HTML. Use quoted attributes for links.
 
 | Key under `email.templates` | Destination of `{{ link }}` | Extra variable |
 | --- | --- | --- |
-| `verification` | `/verify-email` | — |
-| `password-reset` | `/reset-password` | — |
+| `verification` | the backend, then the page asked for (`callbackURL`) | — |
+| `password-reset` | the backend, then `/reset-password` | — |
 | `email-login` | `/email-login` | `{{ code }}` including leading zeros |
 | `passkey-added` | `frontend.url` | `{{ passkeyName }}` |
 | `two-factor-enabled` | `frontend.url` | — |
@@ -53,8 +53,7 @@ Each field is optional. Choose either `html` or `html-file` for one message. A s
 | `recovery-code-used` | `frontend.url` | `{{ codesLeft }}` |
 | `account-exists` | `/login` | — |
 | `password-changed` | `frontend.url` | — |
-| `email-change` | `/verify-email` | — |
-| `email-changed` | `frontend.url` | `{{ newEmail }}` |
+| `email-change` | the backend, then the page asked for (`callbackURL`) | `{{ newEmail }}` |
 | `account-deleted` | `frontend.url` | — |
 
 ### Apply and preview changes

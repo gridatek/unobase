@@ -74,11 +74,11 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 
 ### A refused token
 
-A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/auth/*` and public files (`/storage/public/*`). It does **not** run as `anon`: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
+A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/auth/*` and public files (`/storage/public/*`). It does **not** run as a visitor's: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
 
-- **`/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/auth/me` answers 401 anyway.
+- **`/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/auth/get-session` answers `null`.
 - **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). A function that needs a login answers it 401, as to any visitor.
-- **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.auth.onLoggedOut`.
+- **The client** ([client.md](../get-started/client.md)): on such a 401 it drops the token (external mode: tries its refresh token first, and calls again once with the new one), then calls `client.onLoggedOut`.
 
 ### A user's email address
 
@@ -168,32 +168,52 @@ CREATE POLICY own_projects ON public.projects
 
 ## Endpoints and sessions
 
+The endpoints under `/auth` are [Better Auth's](https://better-auth.com/docs/authentication/email-password), as they are: use its client ([how to make it](../get-started/client.md#logging-in-better-auths-client)), its documentation, and [the components made for it](https://github.com/better-auth-ui/better-auth-ui).
+
+```ts
+await authClient.signUp.email({ email, password, name: 'Ada' });
+await authClient.signIn.email({ email, password });
+const { data: session } = await authClient.getSession(); // { user, session }, or null
+await authClient.signOut();
+```
+
+Without the client:
+
 | Endpoint | Action |
 |---|---|
-| `POST /auth/signup` `{email, password, name}` | Create an account and log in (`name`: optional) |
-| `POST /auth/login` `{email, password}` | Log in |
-| `POST /auth/logout` | Log out (deletes the session) |
-| `GET /auth/me` | Current user: `{id, email, emailVerified, name, image, roles, twoFactor}` |
-| `POST /auth/verify-email` `{token}` | Confirm the email address (the link of the verification email) |
-| `POST /auth/resend-verification` | Send the verification email again (logged in) |
-| `POST /auth/forgot-password` `{email}` | Email a password reset link |
-| `POST /auth/reset-password` `{token, password}` | Choose a new password (the link of the reset email) |
+| `POST /auth/sign-up/email` `{email, password, name}` | Create an account and log in (`name`: `""` when you ask for none) |
+| `POST /auth/sign-in/email` `{email, password}` | Log in |
+| `POST /auth/sign-out` | Log out (deletes the session) |
+| `GET /auth/get-session` | `{user, session}`, or `null`. The user: `id, email, emailVerified, name, image, twoFactorEnabled`, and their [`roles`](#roles) |
+| `GET /auth/config` | The ways to log in that are on, for the login page (`client.authConfig()`) |
 
-Changing the password, the address, the name, the sessions, deleting the account: [account.md](account.md).
+An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase adds to these endpoints: [better-auth.md](better-auth.md#what-unobase-adds). What users change on their account: [account.md](account.md).
 
-- **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429 too_many_requests` ([login-server.md](login-server.md#limits-per-address)).
-- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token in the body, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
-- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 forbidden`. Clients that aren't browsers send none.
+- **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429` ([login-server.md](login-server.md#limits-per-address)).
+- Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
+- **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`. Clients that aren't browsers send none.
 - Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
-- Default rules: signup/login/logout, the three link endpoints (verify-email, forgot-password, reset-password), the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
+- Default rules: `/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
 
-Both are emails with a link to the **frontend**: `frontend.url` + `/verify-email?token=…` or `/reset-password?token=…`. The frontend's page reads the token and calls the backend (the demo's `app.ts` does both; the [client](../get-started/client.md) has `auth.verifyEmail(token)` and `auth.resetPassword(token, password)`). The emails go out as background jobs, like every [email](../features/email.md).
+Both are emails with a link: it opens the backend, which checks it and goes on to a page of your **frontend** (`frontend.url`).
 
-- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` (`/auth/me`) in the frontend and **`ub.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 email_not_verified`. Signing up again sends a new link, which gives the account the password typed with it. With an address that has a confirmed account, the answer is the same, and its owner gets an email that says so (`account_exists`).
-- **Password reset:** `forgot-password` always answers 204, whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
-- **Tokens:** random, single use, in `ub.verifications` (the verification link's as its SHA-256, the reset link's as Better Auth stores it). Verification links last **24 hours**, reset links **1 hour**. At most **one email of each kind a minute** per account (`resend-verification` answers `429 too_many_requests`; `forgot-password` silently sends nothing). A verification link counts only for the address it was sent to.
+```ts
+// The address is confirmed, then the browser is at /welcome (default: /)
+await authClient.signUp.email({ email, password, name, callbackURL: '/welcome' });
+await authClient.sendVerificationEmail({ email, callbackURL: '/welcome' }); // another link
+
+// "Forgot password?": the link goes to /reset-password?token=… (default), whose form sends the new one
+await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
+await authClient.resetPassword({ token, newPassword });
+```
+
+A path is a page of the frontend, on another origin than the backend too. A link that is wrong or too old goes to the same page with `?error=INVALID_TOKEN` or `TOKEN_EXPIRED`. The emails go out as background jobs, like every [email](../features/email.md).
+
+- **Verification:** signup sends it. By default the user can log in before confirming: the app decides what an unconfirmed user may do, with `emailVerified` in the frontend and **`ub.email_verified()`** in SQL (policies, functions). With `auth.require-verified-email: true`, there is no session before the address is confirmed: signup returns the user without a token (and sets no cookie), and login answers `403 EMAIL_NOT_VERIFIED`. Signing up again sends a new link, which gives the account the password typed with it. With an address that has a confirmed account, the answer is the same, and its owner gets an email that says so (`account_exists`).
+- **Password reset:** the answer is the same whether an account has the address or not, so it reveals nothing. A reset logs out every session of the account, and also confirms the address (the link proved the user reads it).
+- **The links:** verification links last **24 hours**, reset links **1 hour** and work once. At most **one email of each kind a minute** per address: within the minute, the same answer and no email.
 - [Customize the built-in emails](#email-texts) with your own wording, HTML or translations.
 
 ### Email texts
@@ -202,7 +222,7 @@ Set [authentication email templates](../features/email.md#authentication-email-t
 
 Projects that render in SQL can define `ub.auth_email(kind, link, code)` in `unobase/db/functions/`. Return one row with a subject, plain text body and optional HTML. That row takes precedence over the worker template. Return no row to let the worker handle a kind.
 
-The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled`, `recovery_code_used`, `account_exists`, `password_changed`, `email_change`, `email_changed` and `account_deleted`. `code` is the login code of `email_login`, and null for all other kinds.
+The SQL kinds are `verification`, `password_reset`, `email_login`, `passkey_added`, `two_factor_enabled`, `two_factor_disabled`, `recovery_code_used`, `account_exists`, `password_changed`, `email_change` and `account_deleted`. `code` is the login code of `email_login`, and null for all other kinds.
 
 ```sql
 -- unobase/db/functions/R__2_090_auth_email.sql
@@ -246,7 +266,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
   ```
 
 - **Checked in code** for custom endpoints: `c.var.unobase.requireRole('admin')`, the same check: 401 when not logged in, 403 `forbidden` without the role. `c.var.unobase.hasRole('admin')` only answers, for a condition.
-- **Shown to the frontend:** `roles` in `/auth/me` (and in the user of signup and login), to show or hide parts of the page. That is only for display: the backend and SQL check again.
+- **Shown to the frontend:** `roles` in the session's user (`getSession()`), to show or hide parts of the page. That is only for display: the backend and SQL check again.
 - Role names are lowercase words (`^[a-z][a-z0-9_]*$`). A new role is seen at once, even by sessions already open.
 - **In [external mode](external-auth.md#roles)**, the roles come from the access token instead (`auth.external.roles-claim`): the backend sets `app.roles` for the transaction, and the same `ub.has_role()` reads it. `grant_role` refuses those users. A project route passes them to SQL with `c.var.unobase.db.transaction(work)`.
 - **Demo:** `admin_overview` (`unobase/db/functions/R__2_100_admin.sql`) is for admins only, and the frontend shows an "Admin" card to admins. The local seed (`unobase/db/seeds/local/R__4_010_admin.sql`, `UB_ENV=local` only) creates `admin@demo.localhost` (password `correct-horse-battery`) with the `admin` role.

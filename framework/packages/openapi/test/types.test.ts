@@ -27,7 +27,7 @@ const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
 const document = {
   paths: {
-    '/auth/login': { post: { operationId: 'login', tags: ['auth'], responses: {} } },
+    '/auth/sign-out': { post: { operationId: 'signOut', tags: ['auth'], responses: {} } },
     ...fn(
       'list_things',
       { properties: { m: { type: 'string', enum: ['happy', "it's"] }, limit: { type: 'integer' } }, required: ['m'] },

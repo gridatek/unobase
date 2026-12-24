@@ -60,12 +60,12 @@ export class App implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     // A call refused with 401: the session ended (logged out on the login server, back-channel logout).
-    this.client.auth.onLoggedOut(() => this.loggedOut());
+    this.client.onLoggedOut(() => this.loggedOut());
     try {
       // Back from the login server without logging in (the user refused, for example).
-      const refused = await this.client.auth.loginError();
+      const refused = await this.client.external!.loginError();
       if (refused) this.error.set(refused.message);
-      const user = await this.client.auth.me();
+      const user = await this.client.external!.user();
       this.user.set(user);
       if (user) await this.load();
     } catch (e) {
@@ -88,13 +88,13 @@ export class App implements OnInit, OnDestroy {
   }
 
   protected async login(): Promise<void> {
-    await this.client.auth.login();
+    await this.client.external!.login();
   }
 
   protected async logout(): Promise<void> {
     await this.run(async () => {
       this.stopAll();
-      await this.client.auth.logout();
+      await this.client.external!.logout();
     });
   }
 
@@ -241,7 +241,7 @@ export class App implements OnInit, OnDestroy {
       // A refused call: onLoggedOut (above) shows it.
       if (this.user() === null) return;
       // The live connection closed (4401) without a call: ask who is logged in.
-      if ((await this.client.auth.me().catch(() => this.user())) === null) {
+      if ((await this.client.external!.user().catch(() => this.user())) === null) {
         this.loggedOut();
         return;
       }

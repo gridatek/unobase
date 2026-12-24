@@ -41,11 +41,12 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
         return { status: response.status, body: (await response.json()) as any };
       };
       await run(async () => {
-        const { status, body } = await post('/auth/signup', {
+        const { status, body } = await post('/auth/sign-up/email', {
           email: `rows-${randomUUID()}@example.com`,
           password: 'correct-horse-battery',
+          name: '',
         });
-        assert.equal(status, 201);
+        assert.equal(status, 200);
         const id = body.user.id as string;
         return {
           id,

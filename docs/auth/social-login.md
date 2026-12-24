@@ -57,27 +57,55 @@ Each provider's redirect address is `backend.url` + `/auth/callback/<id>` (e.g. 
 
 ## The login flow
 
-The backend runs it (the app owns the accounts: the provider's tokens never reach the frontend; they are stored encrypted with `auth.secret`):
+```ts
+await authClient.signIn.social({ provider: 'google', callbackURL: '/projects', errorCallbackURL: '/login' });
+```
+
+The browser leaves the page, and comes back logged in. The backend runs the flow (the app owns the accounts: the provider's tokens never reach the frontend; they are stored encrypted with `auth.secret`):
 
 ```text
 browser                                    backend                                Google
-   │  GET /auth/providers/google/login?redirect=/projects
+   │  POST /auth/sign-in/social { provider, callbackURL }
    │ ─────────────────────────────────────▶ │  saves the flow, sets the state cookie
-   │ ◀───── 302 ─────────────────────────── │
+   │ ◀───── { url } ─────────────────────── │
    │  ──────────────────────────────────────────────────────────────────────────▶ │  log in, agree
    │  GET /auth/callback/google?code=…&state=…                                    │
    │ ─────────────────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
    │                                        │  checks the ID token, finds or creates the user,
    │                                        │  opens a session
-   │ ◀── 302 <frontend.url>/projects ─────────── │  (session cookie; token mode: through /auth/providers/finish)
+   │ ◀── 302 <frontend.url>/projects ─────────── │  (session cookie)
 ```
 
 - **Bound to the browser that started it:** the state cookie. A callback without it is refused, so nobody can log a victim into the attacker's account (login CSRF).
 - **Checked:** state (single use, 10 minutes), PKCE, the ID token's signature, issuer, audience, expiry and nonce.
-- **Back to the frontend:** `redirect` must be a path (`/projects`), joined to `frontend.url`; anything else gives `/` (no open redirect).
-- **Cookie mode (browsers):** the callback sets the session cookie.
-- **Token mode (mobile, other clients):** `?mode=token`. The callback goes through `/auth/providers/finish`, which turns the session into a one-time code (single use, 1 minute), removes the cookie from that browser, and sends it on to `frontend.url/<redirect>?login_code=…`. The client exchanges it at `POST /auth/one-time-token/verify` for the session token. Tokens never go in a URL.
-- **Errors** go back to `frontend.url/login?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, `no_session`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
+- **Back to the frontend:** a path (`/projects`) is a page of `frontend.url`; an address must be the app's (`frontend.url`, `cors-origins`), or the login is refused (no open redirect).
+- **Errors** come back to `errorCallbackURL` (default `/login`) as `?error=<code>`: `access_denied` (cancelled at the provider), `account_not_linked` (see below), `email_not_found`, and Better Auth's others (`state_mismatch`, `invalid_code`, …).
+
+### Without cookies: a mobile app
+
+A client that keeps a token instead of the cookie opens this address in a browser:
+
+```text
+GET /auth/providers/google/login?redirect=/projects
+```
+
+The login ends at `frontend.url/projects?login_code=…`: a one-time code (single use, 1 minute), and no session left in that browser. The client exchanges it for its token, which never goes in a URL:
+
+```ts
+const { session } = await client.post<{ session: { token: string } }>('/auth/one-time-token/verify', { token: code });
+client.token = session.token;
+```
+
+`redirect` is a path; anything else gives `/`. A native sign-in (Google's or Apple's own dialog on the phone) sends its `idToken` to `signIn.social` instead.
+
+### Logging out
+
+Better Auth logs out of the provider too, when it has an address for that (Keycloak and most OpenID Connect servers; not Google or GitHub): `signOut()` sends the browser there. Choose:
+
+```ts
+await authClient.signOut({ callbackURL: '/' });         // there, then back here: register this address at the provider
+await authClient.signOut({ disableRedirect: true });    // out of this app only
+```
 
 ## Finding or creating the user
 
@@ -90,7 +118,7 @@ browser                                    backend                              
 
 ### No email address
 
-TikTok, Roblox, X, WeChat and Reddit may give no address. The user is created with a made-up one that receives nothing (`…@tiktok.placeholder.invalid`), not verified. Ask them for theirs: `client.auth.changeEmail({ email })` ([account.md](account.md#the-email-address)).
+TikTok, Roblox, X, WeChat and Reddit may give no address. The user is created with a made-up one that receives nothing (`…@tiktok.placeholder.invalid`), not verified. Ask them for theirs: `authClient.changeEmail({ newEmail })` ([account.md](account.md#the-email-address)).
 
 ## Linking accounts
 
@@ -99,40 +127,23 @@ TikTok, Roblox, X, WeChat and Reddit may give no address. The user is created wi
 - Without the first rule, someone could create a Facebook account with another person's email and take over their account here.
 - Without the second, someone could sign up here with another person's email and a password, never confirm it, and keep a way in once the real owner logs in with Google.
 
-**From the settings, while logged in** (Better Auth's endpoints):
+**From the settings, while logged in:**
 
-| Endpoint | |
-|---|---|
-| `GET /auth/list-accounts` | The user's ways to log in: `[{ id, providerId, accountId, createdAt, … }]`; `credential` is the password |
-| `POST /auth/link-social` `{ provider, callbackURL }` | Answers `{ url }`: the browser goes there and comes back linked. The provider's email must be the user's; linked to another user: `account_already_linked_to_different_user` |
-| `POST /auth/unlink-account` `{ accountId }` | Removes one (`accountId`: its `id` in the list). **Never the last way to log in** (400 `FAILED_TO_UNLINK_LAST_ACCOUNT`) |
+```ts
+const { data: accounts } = await authClient.listAccounts(); // [{ id, providerId: 'credential' (the password) | 'google' | …, createdAt }]
+await authClient.linkSocial({ provider: 'github', callbackURL: '/settings' }); // leaves the page, comes back linked
+await authClient.unlinkAccount({ accountId: accounts[1].id });
+```
+
+- The provider's email must be the user's; an account linked to another user is refused (`account_already_linked_to_different_user`).
+- **Never the last way to log in:** removing it is refused (`FAILED_TO_UNLINK_LAST_ACCOUNT`).
 
 A user with no password can set one with the forgot-password flow, which proves they read the email.
 
-## Endpoints
-
-| Endpoint | |
-|---|---|
-| `GET /auth/providers` | `{ password: true, providers: [{ id: "google", name: "Google" }, …] }`: the buttons to show |
-| `GET /auth/providers/<id>/login?redirect=…[&mode=token]` | Starts a login in the browser that opens it |
-| `GET` or `POST /auth/callback/<id>` | Ends it (`POST`: Apple) |
-| `GET /auth/providers/finish` | Token mode: the session becomes `?login_code=` |
-| `POST /auth/one-time-token/verify` `{ token }` | Token mode: the code → `{ session: { token }, user }` |
-| `POST /auth/sign-in/social` `{ provider, callbackURL }` | Better Auth's own start (answers `{ url }`); with `idToken`, a native mobile sign-in |
-| `GET /auth/list-accounts`, `POST /auth/link-social`, `/auth/unlink-account` | [Linking](#linking-accounts), login required |
-
-Of Better Auth's endpoints, only these are served; the others answer 404.
-
-## The client
+## The buttons to show
 
 ```ts
-const { password, providers } = await client.auth.providers();
-client.auth.loginWith('google', { redirect: '/projects' }); // leaves the page
-// Token mode, on the page it came back to:
-await client.auth.completeLogin(); // exchanges ?login_code= and removes it from the URL
-await client.auth.loginMethods(); // [{ id, provider: 'credential' | 'google' | …, createdAt }]
-await client.auth.link('github'); // cookie mode: leaves the page, comes back linked
-await client.auth.unlink(method.id); // a method from loginMethods()
+const config = await client.authConfig(); // { mode: 'default', password: true, providers: [{ id: 'google', name: 'Google' }], … }
 ```
 
 ## The demo
@@ -145,7 +156,7 @@ await client.auth.unlink(method.id); // a method from loginMethods()
 
 Real providers can't log in from CI. So:
 
-- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, the `redirect` rule, token mode's code (once), linking from the settings, never removing the last way, Better Auth's other endpoints not served, `auth.password-login: false`.
+- **Integration tests** (`social.it.ts`): a **fake OpenID Connect provider** inside the tests (`fake-oidc.ts`: discovery, keys, authorize, token, userinfo), set up as the `oidc` provider. They cover a new user (verified, unverified, no email), the known account, linking only with both emails verified, cancelling, the state cookie (another browser), the trusted callback addresses, a login without cookies and its code (once), linking from the settings, never removing the last way, `auth.password-login: false`.
 - **E2E (CI):** Keycloak as the `oidc` provider (`tests/ui/social.spec.ts`; users created through Keycloak's admin API, `E2E_KEYCLOAK_URL`): sign up through its login page, log out, log in again; link it to a password account and unlink it; an unconfirmed password account with the same email not linked.
 - **Before a release, by hand:** Google, Facebook, Apple, Microsoft and GitHub with real test apps (a checklist in [development-and-testing.md](../contributing/development-and-testing.md)). Their settings never go into the repository.
 
@@ -153,4 +164,3 @@ Real providers can't log in from CI. So:
 
 - A SQL hook when a user signs up (`ub.on_signup(user_id, provider)`), for example to create a profile.
 - The provider's picture (`image` is stored) shown by the demo.
-- Linking in token mode (today: cookie mode, in a browser).

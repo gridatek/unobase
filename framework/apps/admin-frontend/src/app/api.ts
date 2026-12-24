@@ -1,5 +1,7 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createClient, UnobaseClient } from '@unobase/client';
+import { createAuthClient } from 'better-auth/client';
+import { twoFactorClient } from 'better-auth/client/plugins';
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md): the admin backend's, or a project
@@ -34,4 +36,6 @@ export class Api {
     // The login server must know it: the admin's URL + /admin/ (docs/features/admin.md).
     redirectUri: `${location.origin}/admin/`,
   });
+  /** The backend's own accounts (not external mode): Better Auth's client logs in, on the same session. */
+  readonly auth = createAuthClient({ ...this.client.authOptions, plugins: [twoFactorClient()] });
 }

@@ -1,8 +1,8 @@
 # Authentication on Better Auth (Node)
 
-> Status: **built**: the core, under Unobase's `/auth/*` endpoints; social login ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)); external mode, for apps whose accounts are on a login server such as Keycloak ([external-auth.md](external-auth.md)); a Unobase app as that login server ([login-server.md](login-server.md)); any other plugin of Better Auth ([plugins.md](plugins.md)).
+> Status: **built**: Better Auth's own endpoints, under `/auth`: email and password ([authentication.md](authentication.md)); login providers ([social-login.md](social-login.md)); email login and passkeys ([passwordless.md](passwordless.md)); two-factor ([two-factor.md](two-factor.md)); a Unobase app as the company's login server ([login-server.md](login-server.md)); any other plugin of Better Auth ([plugins.md](plugins.md)). External mode, for apps whose accounts are on a login server such as Keycloak, doesn't use it ([external-auth.md](external-auth.md)).
 
-See also: [authentication.md](authentication.md) (the endpoints and rules, built on this) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
+See also: [authentication.md](authentication.md) (the rules, and the user in PostgreSQL) · [social-login.md](social-login.md) · [passwordless.md](passwordless.md) · [two-factor.md](two-factor.md) · [external-auth.md](external-auth.md)
 
 ## The decision
 
@@ -10,17 +10,33 @@ The backend's authentication runs on **[Better Auth](https://better-auth.com)**,
 
 **Why:** these features are security-sensitive and large; written ourselves, they would take months. Better Auth is maintained by a team that does only auth.
 
+**Its endpoints are served as they are**, with its own names, answers and errors: its client, its documentation and the interfaces made for it ([Better Auth UI](https://github.com/better-auth-ui/better-auth-ui)) work with your backend, and what you learn or write is about Better Auth, not Unobase. `projects/react` is an example: the login, account and security pages are Better Auth UI's.
+
 **What stays Unobase's:**
 - The database: Better Auth's tables live in `ub`, created by **our** framework migrations ([migrations.md](../database/migrations.md#the-frameworks-sql)), with UUID ids; project tables reference `ub.users (id)`.
 - The request flow: the session gives the user, the backend sets `app.user_id`, which the functions and the policies read ([authentication.md](authentication.md#passing-the-user-to-postgresql)). `ub.user_id()`, `email_verified()`, roles and `has_role()` are Unobase's.
-- Better Auth queues emails through SQL. The worker supports [custom templates](../features/email.md#authentication-email-templates).
-- The API the client sees (see [Endpoints](#endpoints)).
+- The settings, in `unobase.yaml`: a plugin is on or off there, no code to write.
+- The emails, sent from SQL with your [templates](../features/email.md#authentication-email-templates).
 
 **Rejected:** our own implementation on libraries (much more work and security risk); Better Auth as a separate service (a sidecar: only useful for a backend not in Node); Supabase's auth server (its own schema and sessions, a Go service).
 
-## The rules
+## What Unobase adds
 
-The auth pages ([authentication.md](authentication.md), [social-login.md](social-login.md), [passwordless.md](passwordless.md), [two-factor.md](two-factor.md)) are **the rules**, and Better Auth is configured to follow them: linking accounts only with a verified email, an email always required, the last way to log in never removed, two-factor not asked after a passkey, the secrets and limits.
+As Better Auth's own options and hooks (`framework/packages/auth/src/rules.ts`), so its clients see nothing new:
+
+| Where | What |
+|---|---|
+| Emails | One of each kind a minute per address; a user is told of a new password, a new passkey, two-factor on or off, a recovery code used, an account deleted |
+| Links | A path (`callbackURL: '/welcome'`) is a page of `frontend.url`, not of the backend |
+| The session's user | Their [roles](authentication.md#roles) |
+| Signing up again with an address never confirmed | The new link gives the account the new password: whoever came first can't log in with theirs |
+| A password reset | Confirms the address; the other reset links stop working |
+| Login providers | Linked by themselves to an account only when both emails are confirmed ([social-login.md](social-login.md#linking-accounts)) |
+| Two-factor | Asked after an emailed code too; a code works once; the session keeps that it passed it, for [`ub.two_factor()`](two-factor.md#requiring-it) |
+| A passkey | Needs a confirmed address to be added |
+| Deleting an account | Refused whole when a table of yours keeps the user ([account.md](account.md#deleting-the-account)); the files go too |
+
+Not served: the `emailOTP` plugin's codes for anything but logging in, registering a login server's apps (SQL does it: [login-server.md](login-server.md#registering-an-app)), and `/auth/token`.
 
 ## Database
 
@@ -31,7 +47,7 @@ Better Auth's core tables, in `ub`, with our names (`modelName` and `fields` map
 | `user` | `ub.users` | `id uuid`; `email`, `name`, `email_verified` (boolean), `image`, `created_at`, `updated_at`. `ub.email_verified()` reads the boolean |
 | `session` | `ub.sessions` | `token`, `expires_at`, `ip_address`, `user_agent`, `user_id` |
 | `account` | `ub.accounts` | One row per way to log in: `provider_id` (`credential` for the password, `google`, …), `account_id`, the password hash, the provider's tokens |
-| `verification` | `ub.verifications` | Email links and codes, password reset |
+| `verification` | `ub.verifications` | Email codes, password reset links |
 | Plugins | `ub.passkeys`, `ub.two_factors`, … | Added with each plugin, in the auth migrations (in place before 1.0). A project's own plugins: in its migrations ([plugins.md](plugins.md)) |
 | — | `ub.user_roles` | **Ours**: app roles are a Unobase feature (`grant_role`, `has_role`) |
 | — | `ub.rate_limits` | Better Auth's rate limits stored in the database, so they hold across instances |
@@ -43,7 +59,7 @@ Better Auth's core tables, in `ub`, with our names (`modelName` and `fields` map
 
 ## Sessions and requests
 
-- **Browsers:** an httpOnly cookie with the session token: as it is when our endpoints log in, signed with `auth.secret` when Better Auth's do (a login provider). Both are read. **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>` (the client's token mode).
+- **Browsers:** an httpOnly cookie with the session token, signed with `auth.secret`. **Other clients:** its `bearer` plugin, `Authorization: Bearer <token>` (the client's token mode).
 - **Each request:** the backend asks Better Auth for the session (`auth.api.getSession({ headers })`), then runs the request as that user. Read from the database each time: a session that ended stops at once.
 - **Realtime:** the same check when a stream or socket opens, and the `{"type": "auth"}` message for token clients ([realtime.md](../features/realtime.md)).
 - **CORS and cookies:** Better Auth's trusted origins = `frontend.url`, `admin-frontend.url` and `cors-origins` (the backend's CORS origins); the cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `auth.cookie-secure` says so.
@@ -52,28 +68,28 @@ Better Auth's core tables, in `ub`, with our names (`modelName` and `fields` map
 
 | Path | What |
 |---|---|
-| `POST /auth/signup`, `/auth/login`, `/auth/logout`, `GET /auth/me`, `POST /auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` | **Unobase's endpoints**, implemented by calling Better Auth on the server (`auth.api.signInEmail(…)`, …) |
-| `/auth/*` (Better Auth's own paths: `/auth/sign-in/social`, `/auth/callback/<provider>`, `/auth/list-accounts`, …) | **The other features**, served by Better Auth directly (its handler, after ours). Only the paths Unobase uses are served (`SOCIAL_PATHS` in `framework/packages/auth/src/better-auth.ts`), and those of the [project's plugins](plugins.md); the others answer 404. A session cookie set by `/auth/login` (the raw token) is passed to them as a Bearer token |
+| `/auth/*` | **Better Auth's**: `/auth/sign-in/email`, `/auth/get-session`, `/auth/list-sessions`, … and those of the [project's plugins](plugins.md) |
+| `GET /auth/config` | Unobase's: the ways to log in that are on, or the login server of external mode (`client.authConfig()`) |
+| `GET /auth/providers/<id>/login`, `/auth/providers/finish` | Unobase's: a login provider for clients without cookies ([social-login.md](social-login.md#without-cookies-a-mobile-app)) |
 
-The paths don't collide: Better Auth's are `sign-in/email`, ours `login`. Ours appear in the API document ([openapi.md](../database/openapi.md)); Better Auth's are described in their feature's page ([social-login.md](social-login.md#endpoints)).
+The [API document](../database/openapi.md) has the main ones; Better Auth's documentation has them all.
 
 ## Emails
 
-Better Auth’s callbacks call `ub.send_auth_email` to enqueue a `send_email` job. Links point to the frontend pages under `frontend.url`. [Custom templates](../features/email.md#authentication-email-templates) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
+Better Auth’s callbacks call `ub.send_auth_email` to enqueue a `send_email` job. [Custom templates](../features/email.md#authentication-email-templates) render in the worker unless the project already supplied a message through the [SQL hook](authentication.md#email-texts).
 
 ## Plugins
 
-| Step | Plugin | Rules from |
+| Plugin | On with | Rules |
 |---|---|---|
-| 1 | Core: email and password, verification, reset; `bearer`; rate limits in the database | [authentication.md](authentication.md) |
-| 2 | Social providers (every one of Better Auth's) and `genericOAuth` (any OpenID Connect provider); account linking only with a verified email | [social-login.md](social-login.md) |
-| 3 | `emailOTP` (the email's link carries the code to a frontend page; no `magicLink`, which logs in on a `GET`) | [passwordless.md](passwordless.md#email-link-or-code) |
-| 4 | `passkey` (`@better-auth/passkey`), behind our `/auth/passkeys/*` endpoints; the challenge travels in the body | [passwordless.md](passwordless.md#passkeys) |
-| 5 | `twoFactor` (TOTP, backup codes), behind our `/auth/two-factor/*` endpoints; the login's ticket travels in the body; `ub.two_factor()` for SQL | [two-factor.md](two-factor.md#how-it-is-built) |
-| 6 | The company apps on Keycloak (or any OpenID Connect provider): external mode, the backend checks its access tokens (`jose`), without Better Auth | [external-auth.md](external-auth.md) |
-| 7 | One Unobase app as the company's login server instead of Keycloak: `@better-auth/oauth-provider` (the old `oidcProvider` plugin left Better Auth's core in 1.7) and its `jwt` plugin; the frontend's login page, apps registered from SQL | [login-server.md](login-server.md) |
+| `bearer`, `customSession` (the roles), `oneTimeToken` | Always | [authentication.md](authentication.md) |
+| Login providers (every one of Better Auth's), and `genericOAuth` (any OpenID Connect provider) | `auth.providers.<id>` | [social-login.md](social-login.md) |
+| `emailOTP` | `auth.email-login.enabled` | [passwordless.md](passwordless.md#email-link-or-code) |
+| `passkey` (`@better-auth/passkey`) | `auth.passkeys.enabled` | [passwordless.md](passwordless.md#passkeys) |
+| `twoFactor` | `auth.two-factor.enabled` | [two-factor.md](two-factor.md) |
+| `oauthProvider` (`@better-auth/oauth-provider`) and `jwt` | `auth.login-server` | [login-server.md](login-server.md) |
 
-The other pages name these steps ("step 3"). Any other plugin is the project's to add: [plugins.md](plugins.md).
+Any other plugin is the project's to add: [plugins.md](plugins.md).
 
 ## Settings
 
@@ -86,11 +102,11 @@ The other pages name these steps ("step 3"). Any other plugin is the project's t
 
 ## The client
 
-`client.auth` has a method per feature (`login`, `signup`, `loginWith('google')`, `loginMethods`, `link`, `changePassword`, `sessions`, `emailLogin`, `passkeys`, `twoFactor`, …) that calls these endpoints directly, without Better Auth's client library: the client stays without dependencies. Better Auth's client is for the [project's plugins](plugins.md).
+Better Auth's own, on the Unobase client's session: `createAuthClient(client.authOptions)` ([client.md](../get-started/client.md#logging-in-better-auths-client)).
 
 ## Choices
 
 - **Session tokens are stored as given to the client**, as Better Auth does: it has no option to hash them. Accepted: the app's database account can already read and change every table.
 - **The session cookie is `SameSite=Lax`**, not `Strict`: after a social login provider's redirect, the first page load of the app is cross-site and wouldn't send a `Strict` cookie.
 - **Password reset logs out everywhere** (`revokeSessionsOnPasswordReset: true`).
-- **The verification link is ours**, not Better Auth's (a JWT that works again until it expires): random, stored as its SHA-256, single use, valid 24 hours.
+- **The verification link is Better Auth's**, a signed token valid 24 hours: opened twice, it confirms the same address again, and logs nobody in.

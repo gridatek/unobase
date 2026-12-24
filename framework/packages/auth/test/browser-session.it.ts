@@ -12,6 +12,7 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 
 import { Browser } from './browser.ts';
 import { FakeOidcProvider, type FakeUser } from './fake-oidc.ts';
+import { Device, enableTwoFactor } from './device.ts';
 import { totp } from './totp.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -74,10 +75,8 @@ describe('a social login over HTTPS', () => {
   test('logs the browser in', async () => {
     const browser = deployed();
     const user = person();
-    assert.equal(await browser.loginWith(provider, user, 'redirect=/projects'), `${PUBLIC}/projects`);
-    const me = await browser.get('/auth/me');
-    assert.equal(me.status, 200);
-    assert.equal((await me.json()).email, user.email);
+    assert.equal(await browser.loginWith(provider, user, '/projects'), `${PUBLIC}/projects`);
+    assert.equal((await browser.user())?.email, user.email);
   });
 
   test('every cookie it sets is Secure', async () => {
@@ -87,24 +86,20 @@ describe('a social login over HTTPS', () => {
     for (const cookie of cookies) assert.match(cookie, /;\s*Secure/i, cookie);
   });
 
-  test('token mode: comes back with a code', async () => {
-    const back = await deployed().loginWith(provider, person(), 'redirect=/&mode=token');
-    // Better Auth sends it on to our /finish, on the public address.
-    assert.equal(new URL(back).pathname, '/auth/providers/finish');
-  });
-
-  test('token mode: /finish finds the session', async () => {
+  test('without cookies (a mobile app): a code in the URL, no session left in the browser', async () => {
     const browser = deployed();
-    const back = await browser.loginWith(provider, person(), 'redirect=/&mode=token');
+    // Better Auth sends it on to our /finish, on the public address.
+    const back = await browser.openLogin(provider, person());
+    assert.equal(new URL(back).pathname, '/auth/providers/finish');
     const finished = await browser.request('GET', back);
     assert.ok(new URL(finished.headers.get('location')!).searchParams.get('login_code'));
-    assert.equal((await browser.get('/auth/me')).status, 401);
+    assert.equal(await browser.user(), null);
   });
 
   test('logging out clears the cookie', async () => {
     const browser = deployed();
     await browser.loginWith(provider, person());
-    await browser.post('/auth/logout');
+    await browser.post('/auth/sign-out');
     assert.deepEqual([...browser.cookies.keys()].filter((name) => name.includes('unobase_session')), []);
   });
 });
@@ -114,22 +109,19 @@ describe('two-factor after a social login, in the browser', () => {
     const browser = new Browser(base);
     const user = person();
     await browser.loginWith(provider, user);
-    const { id } = await (await browser.get('/auth/me')).json();
+    const { id } = (await browser.user())!;
     await db.owner`SELECT ub.grant_role(${id}, 'admin')`;
     assert.equal((await browser.post('/rpc/admin_overview')).status, 403);
 
-    const setup = await browser.post('/auth/two-factor/setup');
-    assert.equal(setup.status, 200, await setup.clone().text());
-    const { secret } = await setup.json();
-    const enabled = await browser.post('/auth/two-factor/enable', { code: totp(secret) });
-    assert.equal(enabled.status, 200, await enabled.clone().text());
-    assert.equal((await browser.post('/rpc/admin_overview')).status, 200);
+    const page = new Device(base, base);
+    for (const [name, value] of browser.cookies) page.cookies.set(name, value);
+    const { secret } = await enableTwoFactor(db, page);
+    assert.equal((await page.post('/rpc/admin_overview')).status, 200);
 
-    await db.owner`DELETE FROM ub.verifications WHERE identifier LIKE 'totp-used:%'`;
     const again = new Browser(base);
     await again.loginWith(provider, user);
     assert.equal((await (await again.post('/rpc/admin_overview')).json()).error, 'two_factor_required');
-    assert.equal((await again.post('/auth/two-factor/verify', { code: totp(secret) })).status, 200);
+    assert.equal((await again.post('/auth/two-factor/verify-totp', { code: totp(secret) })).status, 200);
     assert.equal((await again.post('/rpc/admin_overview')).status, 200);
   });
 });
@@ -138,26 +130,27 @@ describe('the cookie', () => {
   test('is renewed with the session: an active user stays logged in', async () => {
     const browser = new Browser(base);
     const email = `user-${randomUUID()}@example.com`;
-    const signup = await browser.post('/auth/signup', { email, password: PASSWORD });
-    const { token } = await signup.json();
-    assert.deepEqual((await browser.get('/auth/me')).headers.getSetCookie(), [], 'a new session: nothing to renew');
+    const { token } = await browser.signUp(email, PASSWORD);
+    assert.deepEqual((await browser.post('/rpc/hello')).headers.getSetCookie(), [], 'a new session: nothing to renew');
 
     // Two days later.
     await db.owner`
       UPDATE ub.sessions SET expires_at = expires_at - interval '2 days', updated_at = updated_at - interval '2 days'
       WHERE token = ${token}`;
-    const [cookie] = (await browser.get('/auth/me')).headers.getSetCookie();
+    const [cookie] = (await browser.post('/rpc/hello')).headers.getSetCookie();
     assert.match(cookie ?? '', /^unobase_session=/);
     assert.match(cookie!, /Max-Age=2592000/);
     assert.match(cookie!, /HttpOnly/i);
-    assert.deepEqual((await browser.get('/auth/me')).headers.getSetCookie(), [], 'once a day');
+    assert.deepEqual((await browser.post('/rpc/hello')).headers.getSetCookie(), [], 'once a day');
+    // Still one Better Auth reads.
+    assert.equal((await browser.user())?.email, email);
   });
 
   test('is not set for a client that sends a Bearer token', async () => {
     const email = `user-${randomUUID()}@example.com`;
-    const { token } = await (await new Browser(base).post('/auth/signup', { email, password: PASSWORD })).json();
+    const { token } = await new Browser(base).signUp(email, PASSWORD);
     await db.owner`UPDATE ub.sessions SET expires_at = expires_at - interval '2 days' WHERE token = ${token}`;
-    const me = await new Browser(base).request('GET', '/auth/me', undefined, { Authorization: `Bearer ${token}` });
+    const me = await new Browser(base).request('POST', '/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
     assert.equal(me.status, 200);
     assert.deepEqual(me.headers.getSetCookie(), []);
   });
@@ -167,30 +160,35 @@ describe('another site', () => {
   test("can't log a visitor in, sign them up or act for them", async () => {
     const email = `user-${randomUUID()}@example.com`;
     const browser = new Browser(base);
-    await browser.post('/auth/signup', { email, password: PASSWORD });
+    await browser.signUp(email, PASSWORD);
     // A form of another site: the browser sends its text as it is.
     const form = { 'Content-Type': 'text/plain', Origin: 'https://evil.example' };
     const credentials = JSON.stringify({ email, password: PASSWORD });
-    for (const path of ['/auth/login', '/auth/signup', '/auth/logout']) {
+    for (const path of ['/auth/sign-in/email', '/auth/sign-up/email', '/auth/sign-out']) {
       const answer = await browser.request('POST', path, credentials, form);
-      assert.equal(answer.status, 403, path);
-      assert.equal((await answer.json()).error, 'forbidden');
+      assert.ok(answer.status === 403 || answer.status === 415, `${path}: ${answer.status}`);
       assert.deepEqual(answer.headers.getSetCookie(), []);
     }
-    assert.equal((await browser.get('/auth/me')).status, 200);
+    assert.equal((await browser.user())?.email, email);
   });
 
   test("the app's own pages, and clients that aren't browsers, can", async () => {
     const email = `user-${randomUUID()}@example.com`;
-    assert.equal((await new Browser(base).post('/auth/signup', { email, password: PASSWORD }, { Origin: base })).status, 201);
-    assert.equal((await new Browser(base).post('/auth/login', { email, password: PASSWORD })).status, 200);
+    await new Browser(base).signUp(email, PASSWORD);
+    // A script of Node: no Origin, no cookie.
+    const { status } = await fetch(`${base}/auth/sign-in/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: PASSWORD }),
+    });
+    assert.equal(status, 200);
   });
 });
 
 test("a database that doesn't answer is an error, not a logout", async () => {
   const email = `user-${randomUUID()}@example.com`;
-  const { token } = await (await new Browser(base).post('/auth/signup', { email, password: PASSWORD })).json();
-  const me = () => new Browser(base).request('GET', '/auth/me', undefined, { Authorization: `Bearer ${token}` });
+  const { token } = await new Browser(base).signUp(email, PASSWORD);
+  const me = () => new Browser(base).request('POST', '/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
   await db.owner`ALTER TABLE ub.sessions RENAME TO sessions_away`;
   try {
     assert.equal((await me()).status, 500);

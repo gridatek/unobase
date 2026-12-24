@@ -147,8 +147,8 @@ test('auth templates render in the worker, including SQL-only notifications and 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-  const signup = await post('signup', { email: address(), password: 'correct-horse-battery' });
-  assert.equal(signup.status, 201);
+  const signup = await post('sign-up/email', { email: address(), password: 'correct-horse-battery', name: '' });
+  assert.equal(signup.status, 200);
   const { user } = (await signup.json()) as { user: { id: string; email: string } };
   const link = 'https://example.com/account';
   await db.asSystem(async (sql) => {
@@ -172,9 +172,9 @@ test('auth templates render in the worker, including SQL-only notifications and 
     Export: 'Ready',
   });
   const html = messages.find((m) => m.Subject === 'Welcome')!.HTML.trim();
-  const match = /^<a href="http:\/\/localhost:10100\/verify-email\?token=([^"]+)">Verify<\/a>$/.exec(html);
+  const match = /^<a href="(http:\/\/localhost:10100\/auth\/verify-email\?token=[^"]+)">Verify<\/a>$/.exec(html);
   assert.ok(match);
-  assert.equal((await post('verify-email', { token: match[1] })).status, 200);
+  assert.equal(new URL(match[1]!.replaceAll('&amp;', '&')).searchParams.get('callbackURL'), 'http://localhost:10100/');
 
   await database.owner`
     CREATE FUNCTION ub.auth_email(kind text, link text, code text) RETURNS TABLE(subject text, body text, html text)

@@ -1,9 +1,12 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
+import { passkeyClient } from '@better-auth/passkey/client';
 import { createClient, UnobaseClient } from '@unobase/client';
+import { createAuthClient } from 'better-auth/client';
+import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
 import { type DemoEndpoints, type DemoFunctions, values } from '../../../shared/types';
 
-export type { LoginMethod, Passkey, StoredFile, User, UserSession } from '@unobase/client';
+export type { StoredFile, User } from '@unobase/client';
 // The project's types, shared with the backend (shared/types.ts): unobase types, from the database and the backend's
 // spec (backend/openapi.yaml).
 export type {
@@ -41,8 +44,17 @@ export const AUTH_CLIENT_ID = new InjectionToken<string>('AUTH_CLIENT_ID', {
   factory: () => '',
 });
 
+/** Better Auth's client answers `{ data, error }`: the data, or the error thrown. */
+export async function answer<A extends { data: unknown; error: { message?: string; statusText: string } | null }>(
+  call: Promise<A>,
+): Promise<Extract<A, { error: null }>['data']> {
+  const { data, error } = await call;
+  if (error) throw new Error(error.message ?? error.statusText);
+  return data;
+}
+
 /**
- * The Unobase client for this app. Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is
+ * The clients for this app: Better Auth's for accounts and logins, Unobase's for the rest, on one session. Cookie mode: the session is an HttpOnly cookie set by the backend, so no token is
  * handled here (a backend on another origin must be on the same site, e.g. api.example.com for app.example.com).
  * External mode: the login server's access token, kept for the tab and refreshed by the client.
  */
@@ -59,4 +71,25 @@ export class Api {
     // Dates as Temporal values, as the types say (docs/database/types.md).
     values,
   });
+  readonly auth = createAuthClient({
+    ...this.client.authOptions,
+    plugins: [twoFactorClient(), emailOTPClient(), passkeyClient()],
+  });
+}
+
+/** What the account's page shows of Better Auth's answers (docs/auth/account.md). */
+export interface LoginMethod {
+  id: string;
+  /** `credential` (the password), or the login provider's id. */
+  providerId: string;
+}
+export interface UserSession {
+  id: string;
+  token: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+}
+export interface Passkey {
+  id: string;
+  name?: string;
 }

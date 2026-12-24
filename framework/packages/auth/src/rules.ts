@@ -1,0 +1,318 @@
+/**
+ * What Unobase adds to Better Auth (docs/auth/better-auth.md, "What Unobase adds"), as Better Auth's own options and hooks: its
+ * endpoints stay as they are, for its own clients. The emails are sent from SQL, at most one a minute; links go back to
+ * the frontend; a used authenticator code, an unconfirmed address and an old login are refused where they matter.
+ */
+import type { Db, UnobaseConfig } from '@unobase/core';
+import { hashToken, plainToken } from '@unobase/core/internal';
+import type { AuthContext, BetterAuthOptions, GenericEndpointContext } from 'better-auth';
+import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
+import { deleteSessionCookie } from 'better-auth/cookies';
+
+/** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
+export const VERIFY_EMAIL_SECONDS = 24 * 60 * 60;
+export const RESET_PASSWORD_SECONDS = 60 * 60;
+/** At most one email of each kind per address in this time: no flooding someone's inbox. */
+const EMAIL_INTERVAL_SECONDS = 60;
+/** An accepted authenticator code is refused again for this long: it covers the clock drift allowed. */
+const USED_CODE_SECONDS = 120;
+/** Without a password, a session older than this can't change two-factor: log in again (Better Auth's fresh age). */
+const FRESH_SESSION_SECONDS = 24 * 60 * 60;
+
+/** The fields of a request that hold a page to go to afterwards. */
+const PAGE_FIELDS = ['callbackURL', 'redirectTo', 'errorCallbackURL', 'newUserCallbackURL'];
+/** The page when the request names none. */
+const DEFAULT_PAGES: Record<string, readonly [field: string, page: string]> = {
+  '/sign-up/email': ['callbackURL', '/'],
+  '/sign-in/social': ['callbackURL', '/'],
+  '/send-verification-email': ['callbackURL', '/'],
+  '/change-email': ['callbackURL', '/'],
+  '/request-password-reset': ['redirectTo', '/reset-password'],
+};
+/** What needs the password, or a recent login of a user who has none. */
+const TWO_FACTOR_CHANGES = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
+/** The session passed a second step: a code, or a passkey (docs/auth/two-factor.md). */
+const SECOND_STEPS = new Set([
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+  '/passkey/verify-authentication',
+]);
+
+/** What the rest of the backend does when a session ends or a user is deleted. */
+export interface AuthEvents {
+  loggedOut(token: string): void;
+  /** Before the user is deleted; what it answers runs after. */
+  userDelete(userId: string): Promise<() => Promise<void>>;
+  /** The login server: the user takes back what they allowed an app. */
+  consentWithdrawn(userId: string, clientId: string): Promise<void>;
+}
+
+type User = { id: string; email: string; emailVerified: boolean };
+
+export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, context: () => Promise<AuthContext>) {
+  const app = config.appUrl;
+  /** A path is a page of the frontend, not of the backend that serves these endpoints. */
+  const page = (value: string) => (/^\/(?![/\\])/.test(value) ? app + value : value);
+
+  /** Whether to send this now: true once in a minute per key, on every instance. */
+  const onceAMinute = (key: string): Promise<boolean> => claim(`sent:${key}`, EMAIL_INTERVAL_SECONDS);
+
+  /** True for the first to ask, until `seconds` passed. */
+  const claim = (identifier: string, seconds: number): Promise<boolean> =>
+    db.asSystem(async (sql) => {
+      // One request at a time per key: two at once can't both pass the check below.
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${identifier}))`;
+      const [recent] = await sql`
+        SELECT 1 FROM ub.verifications
+        WHERE identifier = ${identifier} AND created_at > now() - make_interval(secs => ${seconds})`;
+      if (recent) return false;
+      await sql`DELETE FROM ub.verifications WHERE identifier = ${identifier}`;
+      await sql`
+        INSERT INTO ub.verifications (identifier, value, expires_at)
+        VALUES (${identifier}, '', now() + make_interval(secs => ${seconds}))`;
+      return true;
+    });
+
+  const sendVerification = async (user: User, url: string): Promise<void> => {
+    if (await onceAMinute(`verification:${user.email}`)) {
+      await db.sql`SELECT ub.send_verification_email(${user.id}, ${user.email}, ${url})`;
+    }
+  };
+
+  /**
+   * Signed up again with an address in use (auth.require-verified-email: the page's answer doesn't tell). A confirmed
+   * account's owner is told by email. One never confirmed was made by them, or by someone else: this signup's link gives
+   * the account its password ({@link confirmed}), so whoever came first can't log in with theirs.
+   */
+  const signedUpAgain = async (user: User, request: Request | undefined): Promise<void> => {
+    if (user.emailVerified) {
+      if (await onceAMinute(`account-exists:${user.email}`)) {
+        await db.sql`SELECT ub.send_account_exists_email(${user.email}, ${`${app}/login`})`;
+      }
+      return;
+    }
+    const body = (await request?.json().catch(() => null)) as { password?: unknown; callbackURL?: unknown } | null;
+    if (typeof body?.password !== 'string') return;
+    const { secret, baseURL, password } = await context();
+    // `jti`: each link its own, even two of the same second.
+    const token = await createEmailVerificationToken(secret, user.email, undefined, VERIFY_EMAIL_SECONDS, {
+      userId: user.id,
+      jti: crypto.randomUUID(),
+    });
+    await db.sql`
+      INSERT INTO ub.verifications (identifier, value, expires_at)
+      VALUES (${`signup-password:${hashToken(token)}`}, ${await password.hash(body.password)},
+              now() + make_interval(secs => ${VERIFY_EMAIL_SECONDS}))`;
+    const back = page(typeof body.callbackURL === 'string' ? body.callbackURL : '/');
+    await sendVerification(user, `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(back)}`);
+  };
+
+  /** The link of a verification email is opened, before the address counts as confirmed. */
+  const confirmed = async (user: User, request: Request | undefined): Promise<void> => {
+    const token = request && new URL(request.url).searchParams.get('token');
+    if (!token) return;
+    const ended = await db.asSystem(async (sql) => {
+      const [signup] = await sql<{ password: string }[]>`
+        DELETE FROM ub.verifications WHERE identifier = ${`signup-password:${hashToken(token)}`} RETURNING value AS password`;
+      if (!signup) return [];
+      const sessions = await sql<{ token: string }[]>`DELETE FROM ub.sessions WHERE user_id = ${user.id} RETURNING token`;
+      await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id}`;
+      await sql`
+        INSERT INTO ub.accounts (user_id, provider_id, account_id, password)
+        VALUES (${user.id}, 'credential', ${user.id}, ${signup.password})`;
+      return sessions;
+    });
+    for (const session of ended) events.loggedOut(session.token);
+  };
+
+  /**
+   * Better Auth deletes the sessions, the ways to log in, then the user, each on its own: a project's row that keeps the
+   * user would leave an account nobody can log in to. So deleted once here first, and rolled back.
+   */
+  const checkDeletable = async (userId: string): Promise<void> => {
+    const works = new Error('It can be deleted');
+    try {
+      await db.asSystem(async (sql) => {
+        await sql`SET CONSTRAINTS ALL IMMEDIATE`;
+        await sql`DELETE FROM ub.users WHERE id = ${userId}`;
+        throw works;
+      });
+    } catch (e) {
+      if (e === works) return;
+      const { code, constraint_name: constraint } = e as { code?: string; constraint_name?: string };
+      if (code !== '23503' && code !== '23001') throw e;
+      console.warn(`Unobase: a user can't delete their account: ${constraint} keeps their rows (docs/auth/account.md)`);
+      throw refused('CONFLICT', 'ACCOUNT_IN_USE', 'Your account cannot be deleted: some of its data must be kept');
+    }
+  };
+  /** What to do once a user is deleted, between Better Auth's two calls. */
+  const deleting = new Map<string, () => Promise<void>>();
+
+  return {
+    emailAndPassword: {
+      sendResetPassword: async ({ user, url }) => {
+        if (await onceAMinute(`reset:${user.email}`)) {
+          await db.sql`SELECT ub.send_password_reset_email(${user.id}, ${user.email}, ${url})`;
+        }
+      },
+      // The link proved that the user reads the address; the other links stop working.
+      onPasswordReset: async ({ user }) => {
+        await db.sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
+        await db.sql`DELETE FROM ub.verifications WHERE value = ${user.id} AND identifier LIKE 'reset-password:%'`;
+        await db.sql`SELECT ub.send_password_changed_email(${user.email}, ${app})`;
+      },
+      onExistingUserSignUp: ({ user }, request) => signedUpAgain(user, request),
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: VERIFY_EMAIL_SECONDS,
+      sendVerificationEmail: ({ user, url }) => sendVerification(user, url),
+      beforeEmailVerification: confirmed,
+    },
+    user: {
+      changeEmail: {
+        enabled: true,
+        // Never confirmed (a typo at signup, a login provider that gave none): changed at once, then confirmed.
+        updateEmailWithoutVerification: true,
+        // From a confirmed address, that one allows it first; then the new one confirms it (sendVerificationEmail).
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+          if (await onceAMinute(`change-email:${user.email}`)) {
+            await db.sql`SELECT ub.send_email_change_email(${user.email}, ${url}, ${newEmail})`;
+          }
+        },
+      },
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (user) => {
+          await checkDeletable(user.id);
+          deleting.set(user.id, await events.userDelete(user.id));
+        },
+        afterDelete: async (user) => {
+          await deleting.get(user.id)?.();
+          deleting.delete(user.id);
+          await db.sql`SELECT ub.send_account_deleted_email(${user.email}, ${app})`;
+        },
+      },
+    },
+    databaseHooks: {
+      session: { delete: { after: async (session) => events.loggedOut(session.token) } },
+      user: {
+        update: {
+          after: async (user, ctx) => {
+            const on = (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true;
+            if (ctx?.path === '/two-factor/verify-totp' && on) {
+              await db.sql`SELECT ub.send_two_factor_enabled_email(${user.email}, ${app})`;
+            }
+            if (ctx?.path === '/two-factor/disable' && !on) {
+              await db.sql`SELECT ub.send_two_factor_disabled_email(${user.email}, ${app})`;
+            }
+          },
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (TWO_FACTOR_CHANGES.has(ctx.path)) await requireRecentLogin(ctx);
+        if (ctx.path === '/passkey/generate-register-options') {
+          // An account someone else may have opened with this address can't get a passkey that would outlive the owner
+          // taking it back.
+          const session = await sessionOf(ctx);
+          if (session && !session.user.emailVerified) {
+            throw refused('FORBIDDEN', 'EMAIL_NOT_VERIFIED', 'Confirm your email address before adding a passkey');
+          }
+        }
+        const input = ctx.body as Record<string, unknown> | undefined;
+        if (ctx.path === '/oauth2/delete-consent' && typeof input?.['id'] === 'string') {
+          const session = await sessionOf(ctx);
+          const [consent] = await db.sql<{ user_id: string; client_id: string }[]>`
+            SELECT user_id, client_id FROM ub.oauth_consents
+            WHERE id::text = ${input['id']} AND user_id::text = ${session?.user.id ?? ''}`;
+          if (consent) await events.consentWithdrawn(consent.user_id, consent.client_id);
+        }
+        if (ctx.path === '/email-otp/send-verification-otp' && typeof input?.['email'] === 'string') {
+          if (input['type'] !== 'sign-in') {
+            throw refused('BAD_REQUEST', 'OTP_TYPE_NOT_SUPPORTED', 'Codes by email are for logging in');
+          }
+          // A new code replaces the previous one: none is made that isn't sent.
+          if (!(await onceAMinute(`email-login:${input['email'].toLowerCase()}`))) return ctx.json({ success: true });
+        }
+        const [field, given] = DEFAULT_PAGES[ctx.path] ?? [];
+        const body: Record<string, unknown> = { ...(field && { [field]: given }), ...input };
+        const pages = PAGE_FIELDS.filter((name) => typeof body[name] === 'string');
+        if (pages.length === 0) return;
+        for (const name of pages) body[name] = page(body[name] as string);
+        return { context: { body } };
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        const returned = ctx.context.returned as { token?: string; user?: User } | Error | undefined;
+        if (!returned || returned instanceof Error) return;
+        const { user } = returned;
+        if (SECOND_STEPS.has(ctx.path)) {
+          const token = ctx.context.newSession?.session.token ?? returned.token;
+          if (ctx.path === '/two-factor/verify-totp' && user && !(await claim(usedCode(user.id, ctx.body), USED_CODE_SECONDS))) {
+            if (ctx.context.newSession) {
+              await ctx.context.internalAdapter.deleteSession(token!);
+              deleteSessionCookie(ctx);
+            }
+            throw refused('UNAUTHORIZED', 'INVALID_CODE', 'Invalid code');
+          }
+          if (token) await db.sql`UPDATE ub.sessions SET two_factor = true WHERE token = ${token}`;
+        }
+        if (ctx.path === '/two-factor/verify-backup-code' && user) {
+          const left = await backupCodesLeft(ctx, user.id);
+          await db.sql`SELECT ub.send_recovery_code_used_email(${user.email}, ${app}, ${left})`;
+        }
+        if (ctx.path === '/passkey/verify-registration') {
+          const passkey = returned as unknown as { userId: string; name?: string };
+          await db.sql`
+            SELECT ub.send_passkey_added_email(u.email, ${app}, ${passkey.name ?? 'Passkey'})
+            FROM ub.users u WHERE u.id = ${passkey.userId}`;
+        }
+        if (ctx.path === '/change-password' && user) {
+          // A reset link asked before (by someone else, maybe) no longer works.
+          await db.sql`DELETE FROM ub.verifications WHERE value = ${user.id} AND identifier LIKE 'reset-password:%'`;
+          await db.sql`SELECT ub.send_password_changed_email(${user.email}, ${app})`;
+        }
+        if (ctx.path === '/sign-in/email-otp') {
+          // The code is used up: another may be asked at once.
+          const { email } = ctx.body as { email: string };
+          await db.sql`DELETE FROM ub.verifications WHERE identifier = ${`sent:email-login:${email.toLowerCase()}`}`;
+        }
+      }),
+    },
+  } satisfies Omit<BetterAuthOptions, 'emailAndPassword'> & {
+    emailAndPassword: Partial<BetterAuthOptions['emailAndPassword']>;
+  };
+}
+
+const refused = (status: ConstructorParameters<typeof APIError>[0], code: string, message: string): APIError =>
+  new APIError(status, { code, message });
+
+const usedCode = (userId: string, body: unknown): string => `totp-used:${userId}:${(body as { code: string }).code}`;
+
+async function backupCodesLeft(ctx: GenericEndpointContext, userId: string): Promise<number> {
+  const plugin = ctx.context.getPlugin('two-factor') as unknown as {
+    endpoints: { viewBackupCodes(input: object): Promise<{ backupCodes: string[] }> };
+  };
+  const { backupCodes } = await plugin.endpoints.viewBackupCodes({ body: { userId }, context: ctx.context });
+  return backupCodes.length;
+}
+
+/** The request's session, by its Bearer token or its cookie: Better Auth's hooks run before it looks for it. */
+async function sessionOf(ctx: GenericEndpointContext) {
+  const bearer = /^bearer\s+(\S+)$/i.exec(ctx.headers?.get('authorization') ?? '')?.[1];
+  const cookie = ctx.context.authCookies.sessionToken.name;
+  const token = bearer ? plainToken(bearer) : await ctx.getSignedCookie(cookie, ctx.context.secret);
+  return token ? ctx.context.internalAdapter.findSession(token) : null;
+}
+
+/** Two-factor changes ask for the password (Better Auth); a user without one must have logged in less than a day ago. */
+async function requireRecentLogin(ctx: GenericEndpointContext): Promise<void> {
+  const session = await sessionOf(ctx);
+  if (!session) return; // Better Auth answers
+  const account = await ctx.context.internalAdapter.findCredentialAccount(session.user.id);
+  if (account?.password) return;
+  if (Date.now() - new Date(session.session.createdAt).getTime() > FRESH_SESSION_SECONDS * 1000) {
+    throw refused('FORBIDDEN', 'SESSION_NOT_FRESH', 'Log in again to change two-factor authentication');
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "react-frontend",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "projects/react/frontend/src",
+  "tags": ["project:react", "type:frontend"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["^build", "react-unobase:frontend-config"],
+      "inputs": ["production", "^production"],
+      "outputs": ["{workspaceRoot}/dist/projects/react/frontend"],
+      "options": {
+        "command": "vite build",
+        "cwd": "projects/react/frontend"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["^build", "react-unobase:frontend-config"],
+      "options": {
+        "command": "vite",
+        "cwd": "projects/react/frontend"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "projects/react/frontend"
+      }
+    }
+  }
+}

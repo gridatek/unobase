@@ -1,6 +1,7 @@
 /**
  * A browser for the tests: it keeps the backend's cookies and follows no redirect by itself. `base` is where the backend
- * listens; `address` (default the same) the public URL it is configured with (`backend.url`), e.g. https behind a proxy.
+ * listens; `address` (default the same) the public URL it is configured with (`backend.url`), e.g. https behind a proxy;
+ * `page` (default the same) the frontend's address: a browser says where a POST comes from (Origin).
  */
 import type { FakeOidcProvider, FakeUser } from './fake-oidc.ts';
 
@@ -10,16 +11,18 @@ export class Browser {
   readonly cookies = new Map<string, string>();
   readonly base: string;
   readonly address: string;
+  readonly page: string;
 
-  constructor(base: string, address = base) {
+  constructor(base: string, address = base, page = address) {
     this.base = base;
     this.address = address;
+    this.page = page;
   }
 
   async request(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<TestResponse> {
     const ours = url.startsWith('/') || url.startsWith(this.address);
     const target = url.startsWith('/') ? this.base + url : ours ? this.base + url.slice(this.address.length) : url;
-    const all: Record<string, string> = { ...headers };
+    const all: Record<string, string> = { ...(method === 'GET' ? {} : { Origin: this.page }), ...headers };
     if (ours && this.cookies.size > 0) {
       all['Cookie'] = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
     }
@@ -46,12 +49,39 @@ export class Browser {
   patch = (path: string, body: unknown) => this.request('PATCH', path, body);
   delete = (path: string, body?: unknown) => this.request('DELETE', path, body);
 
-  /** A login with the test provider, by a link as the client does it. Answers where the backend sends the browser back. */
-  async loginWith(provider: FakeOidcProvider, user: FakeUser, query = 'redirect=/'): Promise<string> {
-    provider.next(user);
-    const started = await this.get(`/auth/providers/oidc/login?${query}`);
+  /** The user of the session, or null. */
+  async user(): Promise<{ id: string; email: string; emailVerified: boolean; roles: string[] } | null> {
+    return (await (await this.get('/auth/get-session')).json())?.user ?? null;
+  }
+
+  async signUp(email: string, password: string): Promise<{ id: string; token: string }> {
+    const answer = await this.post('/auth/sign-up/email', { email, password, name: '' });
+    if (answer.status !== 200) throw new Error(`signup: ${answer.status} ${await answer.text()}`);
+    const { user, token } = await answer.json();
+    return { id: user.id, token };
+  }
+
+  /** A login with the test provider, as a page starts it (Better Auth's signIn.social). Answers where it comes back. */
+  async loginWith(provider: FakeOidcProvider, user: FakeUser | null, page = '/'): Promise<string> {
+    const started = await this.post('/auth/sign-in/social', {
+      provider: 'oidc',
+      callbackURL: page,
+      errorCallbackURL: '/login',
+    });
+    if (started.status !== 200) throw new Error(`login: ${started.status} ${await started.text()}`);
+    return this.#throughProvider(provider, user, (await started.json()).url);
+  }
+
+  /** The same without cookies: the link a mobile app opens. Answers the backend's page it comes back to. */
+  async openLogin(provider: FakeOidcProvider, user: FakeUser, page = '/'): Promise<string> {
+    const started = await this.get(`/auth/providers/oidc/login?redirect=${encodeURIComponent(page)}`);
     if (started.status !== 302) throw new Error(`login: ${started.status} ${await started.text()}`);
-    const authorized = await this.request('GET', started.headers.get('location')!);
+    return this.#throughProvider(provider, user, started.headers.get('location')!);
+  }
+
+  async #throughProvider(provider: FakeOidcProvider, user: FakeUser | null, url: string): Promise<string> {
+    provider.next(user);
+    const authorized = await this.request('GET', url);
     const callback = await this.request('GET', authorized.headers.get('location')!);
     if (callback.status !== 302) throw new Error(`callback: ${callback.status} ${await callback.text()}`);
     return callback.headers.get('location')!;

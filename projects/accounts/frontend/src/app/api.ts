@@ -3,7 +3,7 @@ import { createClient, UnobaseClient } from '@unobase/client';
 
 import { type AccountsFunctions, values } from './types';
 
-export type { Consent, ConsentRequest, User } from '@unobase/client';
+export type { User } from '@unobase/client';
 // The project's types, from its database: unobase types (docs/database/types.md). Their rows (RETURNS TABLE) are typed inline.
 export type { AccountsFunctions } from './types';
 export type RegisteredApp = AccountsFunctions['admin_apps']['returns'][number];
@@ -14,9 +14,18 @@ export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
   factory: () => '',
 });
 
+/** Better Auth's client answers `{ data, error }`: the data, or the error thrown. */
+export async function answer<A extends { data: unknown; error: { message?: string; statusText: string } | null }>(
+  call: Promise<A>,
+): Promise<Extract<A, { error: null }>['data']> {
+  const { data, error } = await call;
+  if (error) throw new Error(error.message ?? error.statusText);
+  return data;
+}
+
 /**
- * The Unobase client for the login server's own pages. Cookie mode: the login server's session is the cookie, which
- * its authorize endpoint reads when an app sends the user here (docs/auth/login-server.md).
+ * The client for the login server's own pages. Cookie mode: the login server's session is the cookie, which its
+ * authorize endpoint reads when an app sends the user here (docs/auth/login-server.md).
  */
 @Injectable({ providedIn: 'root' })
 export class Api {

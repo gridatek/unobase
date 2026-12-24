@@ -65,7 +65,7 @@ test('without auth: every request is anonymous, the routes decide', async () => 
   assert.equal(await (await call(rpcOnly, '/custom/ping')).json(), 'pong');
   assert.equal((await call(rpcOnly, '/custom/me')).status, 401);
   // No other feature: their paths don't exist.
-  for (const path of ['/auth/login', '/auth/me', '/storage/files', '/realtime/events', '/admin/api/overview']) {
+  for (const path of ['/auth/sign-in/email', '/auth/get-session', '/storage/files', '/realtime/events', '/admin/api/overview']) {
     assert.equal((await call(rpcOnly, path)).status, 404, path);
   }
   // A token means nothing without auth: refused, so a client knows.
@@ -80,12 +80,12 @@ test('with auth: the access rule, and only the chosen features', async () => {
   assert.equal((await call(withAuth, '/custom/ping')).status, 401);
   assert.equal((await call(withAuth, '/rpc/list_my_projects', { method: 'POST' })).status, 401);
   assert.equal((await rpcCall(withAuth)).status, 200);
-  const signup = await call(withAuth, '/auth/signup', {
+  const signup = await call(withAuth, '/auth/sign-up/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `features-${randomUUID()}@example.com`, password: 'correct-horse-battery' }),
+    body: JSON.stringify({ email: `features-${randomUUID()}@example.com`, password: 'correct-horse-battery', name: '' }),
   });
-  assert.equal(signup.status, 201);
+  assert.equal(signup.status, 200);
   const { token } = (await signup.json()) as { token: string };
   const headers = { Authorization: `Bearer ${token}` };
   assert.equal(await (await call(withAuth, '/custom/ping', { headers })).json(), 'pong');
@@ -125,7 +125,7 @@ test('publicRoutes: each must be a route of the project, never one of the framew
   try {
     assert.ok(lines.includes('Unobase: routes without a login: [/:area/:name]'), lines.join('\n'));
     assert.equal(await (await call(server, '/shop/tea')).json(), 'tea');
-    for (const path of ['/auth/sessions', '/storage/files', '/realtime/events', '/rpc/list_my_projects']) {
+    for (const path of ['/storage/files', '/realtime/events', '/rpc/list_my_projects']) {
       assert.equal((await call(server, path)).status, 401, path);
     }
   } finally {

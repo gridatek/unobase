@@ -74,16 +74,17 @@ after(async () => {
 
 type TestResponse = Omit<Response, 'json'> & { json(): Promise<any> };
 
+/** A new user, and their session as Better Auth signs it: for the cookie, or as a Bearer token. */
 async function signup(): Promise<{ id: string; email: string; token: string }> {
   const email = `login-${randomUUID()}@example.com`;
-  const response = await fetch(`${base}/auth/signup`, {
+  const response = await fetch(`${base}/auth/sign-up/email`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: PASSWORD }),
+    headers: { 'Content-Type': 'application/json', Origin: LOGIN_APP },
+    body: JSON.stringify({ email, password: PASSWORD, name: '' }),
   });
-  assert.equal(response.status, 201);
-  const body = (await response.json()) as { user: { id: string }; token: string };
-  return { id: body.user.id, email, token: body.token };
+  assert.equal(response.status, 200);
+  const { user } = (await response.json()) as { user: { id: string } };
+  return { id: user.id, email, token: response.headers.get('set-auth-token')! };
 }
 
 /** An authorization request, as the app's client makes it (authorization code with PKCE). */
@@ -168,6 +169,27 @@ function shop(path: string, accessToken: string): Promise<TestResponse> {
     headers: { Authorization: `Bearer ${accessToken}` },
   }) as Promise<TestResponse>;
 }
+/** 200, or 401 once the shop refuses the token. */
+const shopAccepts = async (accessToken: string) =>
+  (
+    await fetch(`http://localhost:${app.port}/rpc/list_my_projects`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+  ).status;
+
+/** What the user allowed, as Better Auth's client lists it. */
+const consentsOf = async (session: string) =>
+  (await (await frontend('GET', '/auth/oauth2/get-consents', session)).json()) as {
+    id: string;
+    clientId: string;
+    scopes: string[];
+  }[];
+async function takeBack(session: string, client: string): Promise<void> {
+  const consent = (await consentsOf(session)).find((c) => c.clientId === client)!;
+  assert.equal((await frontend('POST', '/auth/oauth2/delete-consent', session, { id: consent.id })).status, 200);
+}
 
 describe('the login server', () => {
   test('its signing key exists from startup: logins at once all get tokens signed with it', async () => {
@@ -219,11 +241,7 @@ describe('the login server', () => {
     assert.ok(access.exp - access.iat <= 300);
 
     // The shop's backend: its own copy of the user, the role from the token.
-    const me = await fetch(`http://localhost:${app.port}/auth/me`, {
-      headers: { Authorization: `Bearer ${tokens.access_token}` },
-    });
-    assert.equal(me.status, 200);
-    const shopUser = (await me.json()) as { email: string; roles: string[] };
+    const { user: shopUser } = await (await shop('/auth/get-session', tokens.access_token)).json();
     assert.equal(shopUser.email, user.email);
     assert.deepEqual(shopUser.roles, ['admin']);
     assert.equal(
@@ -247,8 +265,8 @@ describe('the login server', () => {
     assert.equal(claims((await refreshed.json()).access_token).email, user.email);
 
     // On the login server itself, only its own role.
-    const own = await fetch(`${base}/auth/me`, { headers: { Authorization: `Bearer ${user.token}` } });
-    assert.deepEqual(((await own.json()) as { roles: string[] }).roles, ['support']);
+    const own = await (await frontend('GET', '/auth/get-session', user.token)).json();
+    assert.deepEqual(own.user.roles, ['support']);
   });
 
   test('roles per app: each app gets its own, revoking one takes it away, an unknown app is refused', async () => {
@@ -282,7 +300,7 @@ describe('the login server', () => {
   test('back-channel logout: logging out at the login server cuts the app at once, open streams included', async () => {
     const user = await signup();
     const tokens = await loginThroughApp(user.token);
-    assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
+    assert.equal(await shopAccepts(tokens.access_token), 200);
     const stream = await shop('/realtime/events', tokens.access_token);
     assert.equal(stream.status, 200);
     const reader = stream.body!.getReader();
@@ -290,9 +308,9 @@ describe('the login server', () => {
       for (;;) if ((await reader.read()).done) return true;
     })();
 
-    assert.equal((await frontend('POST', '/auth/logout', user.token)).status, 204);
+    assert.equal((await frontend('POST', '/auth/sign-out', user.token, {})).status, 200);
     // Long before the token expires (5 minutes) or the stream's next check (30 seconds).
-    assert.equal((await shop('/auth/me', tokens.access_token)).status, 401);
+    assert.equal(await shopAccepts(tokens.access_token), 401);
     const closed = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 5000))]);
     assert.equal(closed, true);
     const [row] =
@@ -316,7 +334,7 @@ describe('the login server', () => {
       const response = await fetch(url, { method: 'POST', body: new URLSearchParams({ logout_token: 'x'.repeat(1024 * 1024) }) });
       assert.deepEqual([response.status, ((await response.json()) as { error: string }).error], [413, 'payload_too_large'], url);
     }
-    assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
+    assert.equal(await shopAccepts(tokens.access_token), 200);
   });
 
   test("an app of another company: the consent page once, the user's list, taking it back", async () => {
@@ -351,18 +369,15 @@ describe('the login server', () => {
     assert.ok(new URL(again.headers.get('location')!).searchParams.get('code'));
 
     // The user's list, then taken back: asked again, the refresh token dead.
-    const list = (await (await frontend('GET', '/auth/consents', user.token)).json()) as {
-      clientId: string;
-      name: string;
-      scopes: string[];
-    }[];
-    assert.deepEqual(
-      list.map((c) => [c.clientId, c.name]),
-      [[PARTNER, 'Partner']],
-    );
+    const list = await consentsOf(user.token);
+    assert.deepEqual(list.map((c) => c.clientId), [PARTNER]);
     assert.deepEqual([...list[0]!.scopes].sort(), ['email', 'offline_access', 'openid']);
-    assert.equal((await frontend('DELETE', `/auth/consents/${PARTNER}`, user.token)).status, 204);
-    assert.equal((await frontend('DELETE', `/auth/consents/${PARTNER}`, user.token)).status, 404);
+    // Only by the user who gave it.
+    const other = await signup();
+    assert.notEqual((await frontend('POST', '/auth/oauth2/delete-consent', other.token, { id: list[0]!.id })).status, 200);
+    assert.equal((await token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: PARTNER })).status, 200);
+    await takeBack(user.token, PARTNER);
+    assert.deepEqual(await consentsOf(user.token), []);
     const asksAgain = await browse(partnerUrl(randomBytes(32).toString('base64url')), user.token);
     assert.equal(new URL(asksAgain.headers.get('location')!).pathname, '/consent');
     const refreshed = await token({
@@ -389,13 +404,13 @@ describe('the login server', () => {
         oauth_query: page.search.slice(1),
       });
       const tokens = await exchange((await allowed.json()).url, verifier);
-      assert.equal((await shop('/auth/me', tokens.access_token)).status, 200);
+      assert.equal(await shopAccepts(tokens.access_token), 200);
 
-      assert.equal((await frontend('DELETE', `/auth/consents/${CLIENT}`, user.token)).status, 204);
+      await takeBack(user.token, CLIENT);
       // At once, not when its token expires: the shop refuses it.
-      assert.equal((await shop('/auth/me', tokens.access_token)).status, 401);
+      assert.equal(await shopAccepts(tokens.access_token), 401);
       // The user's session on the login server goes on.
-      assert.equal((await frontend('GET', '/auth/me', user.token)).status, 200);
+      assert.equal((await (await frontend('GET', '/auth/get-session', user.token)).json()).user.id, user.id);
     } finally {
       await register(true);
     }
@@ -435,13 +450,13 @@ describe('the login server', () => {
     assert.equal(`${back.origin}${back.pathname}`, REDIRECT);
     assert.equal(back.searchParams.get('error'), 'access_denied');
     assert.equal(back.searchParams.get('code'), null);
-    assert.deepEqual(await (await frontend('GET', '/auth/consents', user.token)).json(), []);
+    assert.deepEqual(await consentsOf(user.token), []);
   });
 
   test("the company's own apps aren't on the consent list", async () => {
     const user = await signup();
     await loginThroughApp(user.token);
-    assert.deepEqual(await (await frontend('GET', '/auth/consents', user.token)).json(), []);
+    assert.deepEqual(await consentsOf(user.token), []);
   });
 
   test('refused: another redirect URI, a wrong PKCE verifier, an API the app is not registered for', async () => {
@@ -523,14 +538,36 @@ describe('the login server', () => {
     assert.equal(out.status, 302);
     assert.equal(out.headers.get('location'), REDIRECT);
 
-    const me = await fetch(`${base}/auth/me`, { headers: { Authorization: `Bearer ${user.token}` } });
-    assert.equal(me.status, 401);
+    assert.equal(await (await frontend('GET', '/auth/get-session', user.token)).json(), null);
     const refreshed = await token({
       grant_type: 'refresh_token',
       refresh_token: tokens.refresh_token,
       client_id: CLIENT,
     });
     assert.equal(refreshed.status, 400);
+  });
+
+  test('the apps are the company\'s: a user can neither register one, nor read, change or delete them, nor sign a token', async () => {
+    const { token: session } = await signup();
+    const refused: [string, string, unknown?][] = [
+      ['POST', '/auth/oauth2/create-client', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
+      ['GET', '/auth/oauth2/get-clients'],
+      ['GET', `/auth/oauth2/get-client?client_id=${CLIENT}`],
+      ['POST', '/auth/oauth2/update-client', { client_id: CLIENT, update: { redirect_uris: ['https://evil.example/'] } }],
+      ['POST', '/auth/oauth2/client/rotate-secret', { client_id: CLIENT }],
+      ['POST', '/auth/oauth2/delete-client', { client_id: CLIENT }],
+      ['POST', '/auth/oauth2/register', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
+      ['POST', '/auth/admin/oauth2/create-client', { redirect_uris: ['https://evil.example/'], client_name: 'Evil' }],
+      ['GET', '/auth/admin/oauth2/resources'],
+      ['GET', '/auth/token'],
+    ];
+    for (const [method, path, body] of refused) {
+      const { status } = await frontend(method, path, session, body);
+      assert.ok(status >= 400 && status < 500, `${method} ${path}: ${status}`);
+    }
+    const [{ n }] = (await db.owner`
+      SELECT count(*)::int AS n FROM ub.oauth_clients WHERE redirect_uris @> '["https://evil.example/"]'`) as unknown as [{ n: number }];
+    assert.equal(n, 0);
   });
 
   test('ub.disable_client: no more logins or refreshes for that app', async () => {

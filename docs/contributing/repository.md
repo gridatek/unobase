@@ -40,6 +40,7 @@ projects/shop/                   One of the company's apps, logging in on accoun
 projects/helpdesk/               Another app logging in on accounts: tickets, live channels, its agents (backend in Fastify)
 projects/partner/                An app of another company, allowed by each user on accounts' consent page (backend in Express)
 projects/company-e2e/            Playwright tests of them together
+projects/react/                  A React app with Better Auth UI's login and settings pages, unchanged
 website/                         unobase.dev: the home page and these docs, prerendered (Angular)
 ```
 
@@ -51,6 +52,7 @@ Tests run in **GitHub Actions** on every push and pull request ([`.github/workfl
 - **Backend:** every project's unit tests, and integration tests (the migration checksums, endpoints, S3) against a real PostgreSQL migrated by the Flyway image and a real RustFS.
 - **E2E:** the services in Docker, the backend and the built frontend on the runner, then Playwright API, client and browser tests, with local storage and with S3 (2 jobs); external mode with Keycloak.
 - **Company apps:** `accounts`, `shop`, `helpdesk` and `partner`, each its own stack, then the browser through them: login on the login server, orders and their emails, a product picture, live order status, roles per app given on the login server's page, back-channel logout.
+- **React:** `projects/react`, its backend and built frontend: Better Auth UI's pages in the browser, on Unobase's endpoints.
 - **New project:** `unobase init`, its services in Docker and a builder's backend on the runner; signup, login, and a migration and function added with `unobase new`.
 - **Standalone project:** the npm packages as published, from a local registry: a builder's repository outside this one, `unobase init` and a backend on the packages, started, then used.
 

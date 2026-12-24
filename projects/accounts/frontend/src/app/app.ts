@@ -1,7 +1,14 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { UnobaseError } from '@unobase/client';
+import { oauthProviderClient } from '@better-auth/oauth-provider/client';
+import { createAuthClient } from 'better-auth/client';
 
-import { Api, Consent, ConsentRequest, RegisteredApp, User, UserAppRole } from './api';
+import { answer, Api, RegisteredApp, User, UserAppRole } from './api';
+
+/** An app of another company, and what it asks for or was allowed (its scopes). */
+interface AskingApp {
+  name: string;
+  scopes: string[];
+}
 
 /** What the scopes on the consent page mean to the user. */
 const SCOPES: Record<string, string> = {
@@ -23,6 +30,12 @@ const SCOPES: Record<string, string> = {
 })
 export class App implements OnInit {
   private readonly client = inject(Api).client;
+  /**
+   * Better Auth's client, for the accounts. oauthProviderClient: on a page opened by an app, the app's request goes with
+   * the login (or the consent), and the browser then goes back to the app.
+   */
+  private readonly auth = createAuthClient({ ...this.client.authOptions, plugins: [oauthProviderClient()] });
+  private readonly query = new URLSearchParams(location.search);
 
   protected readonly user = signal<User | null>(null);
   protected readonly loading = signal(true);
@@ -30,12 +43,12 @@ export class App implements OnInit {
   protected readonly email = signal('');
   protected readonly password = signal('');
 
-  /** The app that sent the user to log in (its client id), or null. */
-  protected readonly loginRequest = this.client.auth.loginRequest();
+  /** The app that sent the user here (its client id), with a request the login server signed; or null. */
+  protected readonly sentBy = this.query.has('sig') ? this.query.get('client_id') : null;
   /** On /consent: the app asking for the user's data. */
-  protected readonly consentRequest = signal<ConsentRequest | null>(null);
+  protected readonly consentRequest = signal<AskingApp | null>(null);
   /** The apps of other companies the user allowed. */
-  protected readonly consents = signal<Consent[]>([]);
+  protected readonly consents = signal<{ id: string; clientId: string; name: string }[]>([]);
 
   /** Admins: the apps, the users, and a search in them. */
   protected readonly apps = signal<RegisteredApp[]>([]);
@@ -44,11 +57,7 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const user = await this.client.auth.me();
-      // Already logged in when an app sends the user here: straight back to it.
-      if (user && this.client.auth.continueLogin()) return;
-      this.user.set(user);
-      if (user) await this.loadAccount(user);
+      await this.loadUser();
     } catch (e) {
       this.showError(e);
     } finally {
@@ -74,24 +83,21 @@ export class App implements OnInit {
 
   protected async login(): Promise<void> {
     await this.run(async () => {
-      const result = await this.client.auth.login(this.email(), this.password());
-      if ('twoFactorRequired' in result) {
-        throw new Error('Two-factor authentication is not set up on this page yet.');
-      }
-      await this.afterLogin(result.user);
+      await answer(this.auth.signIn.email({ email: this.email(), password: this.password() }));
+      await this.afterLogin();
     });
   }
 
   protected async signup(): Promise<void> {
     await this.run(async () => {
-      const result = await this.client.auth.signup(this.email(), this.password());
-      await this.afterLogin(result.user);
+      await answer(this.auth.signUp.email({ email: this.email(), password: this.password(), name: '' }));
+      await this.afterLogin();
     });
   }
 
   protected async logout(): Promise<void> {
     await this.run(async () => {
-      await this.client.auth.logout();
+      await answer(this.auth.signOut());
       this.user.set(null);
       this.consents.set([]);
       this.apps.set([]);
@@ -100,13 +106,14 @@ export class App implements OnInit {
   }
 
   protected async consent(accept: boolean): Promise<void> {
-    await this.run(() => this.client.auth.consent(accept));
+    // The browser goes back to the app: logged in, or told that the user refused.
+    await this.run(() => answer(this.auth.oauth2.consent({ accept })));
   }
 
-  protected async withdraw(clientId: string): Promise<void> {
+  protected async withdraw(id: string): Promise<void> {
     await this.run(async () => {
-      await this.client.auth.withdrawConsent(clientId);
-      this.consents.set(await this.client.auth.consents());
+      await answer(this.auth.oauth2.deleteConsent({ id }));
+      await this.loadConsents();
     });
   }
 
@@ -123,18 +130,44 @@ export class App implements OnInit {
     });
   }
 
-  /** Logged in: back to the app that sent the user here, or the account page. */
-  private async afterLogin(user: User): Promise<void> {
-    if (this.client.auth.continueLogin()) return;
+  /** Logged in: the account page, unless an app sent the user here (Better Auth's client goes back to it). */
+  private async afterLogin(): Promise<void> {
+    if (this.sentBy) return;
     this.password.set('');
-    this.user.set(user);
-    await this.loadAccount(user);
+    await this.loadUser();
+  }
+
+  private async loadUser(): Promise<void> {
+    const user = (await answer(this.auth.getSession()))?.user as User | undefined;
+    if (user && this.sentBy) {
+      if (location.pathname !== '/consent') {
+        // Already logged in when an app sends the user here: straight back to it.
+        await answer(this.auth.oauth2.continue({ selected: true }));
+        return;
+      }
+      const scopes = (this.query.get('scope') ?? '').split(' ').filter((scope) => scope !== '');
+      this.consentRequest.set({ name: await this.appName(this.sentBy), scopes });
+    }
+    this.user.set(user ?? null);
+    if (user && !this.sentBy) await this.loadAccount(user);
+  }
+
+  private async appName(clientId: string): Promise<string> {
+    const app = await answer(this.auth.oauth2.publicClient({ query: { client_id: clientId } }));
+    return app.client_name ?? clientId;
+  }
+
+  private async loadConsents(): Promise<void> {
+    const consents = await answer(this.auth.oauth2.getConsents());
+    this.consents.set(
+      await Promise.all(
+        consents.map(async ({ id, clientId }) => ({ id, clientId, name: await this.appName(clientId) })),
+      ),
+    );
   }
 
   private async loadAccount(user: User): Promise<void> {
-    this.consentRequest.set(await this.client.auth.consentRequest());
-    if (this.consentRequest()) return;
-    this.consents.set(await this.client.auth.consents());
+    await this.loadConsents();
     if (user.roles.includes('admin')) {
       this.apps.set(await this.client.rpc('admin_apps'));
       await this.findUsers();
@@ -151,6 +184,6 @@ export class App implements OnInit {
   }
 
   private showError(e: unknown): void {
-    this.error.set(e instanceof UnobaseError || e instanceof Error ? e.message : String(e));
+    this.error.set(e instanceof Error ? e.message : String(e));
   }
 }

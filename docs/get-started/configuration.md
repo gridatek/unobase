@@ -303,13 +303,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `email.templates.password-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
 | `email.templates.password-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
 | `email.templates.email-change.subject` |  | Single-line subject without template variables. |
-| `email.templates.email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
-| `email.templates.email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |
+| `email.templates.email-change.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
+| `email.templates.email-change.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
 | `email.templates.email-change.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
-| `email.templates.email-changed.subject` |  | Single-line subject without template variables. |
-| `email.templates.email-changed.text` |  | Plain text body. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
-| `email.templates.email-changed.html` |  | Inline HTML. Supports {{ to }}, {{ link }}, {{ newEmail }}. |
-| `email.templates.email-changed.html-file` |  | An .html file in the Unobase folder, relative to unobase.yaml. |
 | `email.templates.account-deleted.subject` |  | Single-line subject without template variables. |
 | `email.templates.account-deleted.text` |  | Plain text body. Supports {{ to }}, {{ link }}. |
 | `email.templates.account-deleted.html` |  | Inline HTML. Supports {{ to }}, {{ link }}. |

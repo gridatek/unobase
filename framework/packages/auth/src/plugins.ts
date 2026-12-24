@@ -15,6 +15,7 @@ const OURS: Record<string, string> = {
   'oauth-provider': 'auth.login-server',
   jwt: 'auth.login-server',
   bearer: 'always on',
+  'custom-session': "always on: add to the session with your plugin's hooks",
   'one-time-token': 'always on',
 };
 
@@ -55,26 +56,6 @@ export function plural(name: string): string {
   if (/(ss|x|ch|sh)$/.test(name)) return `${name}es`;
   if (name.endsWith('s')) return name;
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`;
-}
-
-/**
- * Whether a path is one of the plugins' endpoints, which Better Auth answers itself. With plugins, `/auth/get-session` too:
- * their client asks it who is logged in. The rest of Better Auth's own endpoints stay closed: ours are the one way.
- */
-export function pluginPaths(plugins: readonly BetterAuthPlugin[]): (path: string) => boolean {
-  if (plugins.length === 0) return () => false;
-  const paths = plugins
-    .flatMap((plugin) => Object.values(plugin.endpoints ?? {}))
-    .map((endpoint) => (endpoint as { path?: string }).path)
-    .filter((path) => typeof path === 'string');
-  const patterns = ['/get-session', ...paths].map((path) => {
-    const parts = path.split('/').map((part) => {
-      if (part.startsWith('**')) return '.+';
-      return part.startsWith(':') || part === '*' ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    });
-    return new RegExp(`^/auth${parts.join('/')}$`);
-  });
-  return (path) => patterns.some((pattern) => pattern.test(path));
 }
 
 /**

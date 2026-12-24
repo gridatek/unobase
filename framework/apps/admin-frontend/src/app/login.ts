@@ -1,8 +1,7 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { LoginResult } from '@unobase/client';
 
-import { Api, EXTERNAL_AUTH } from './api';
+import { Api } from './api';
 
 /**
  * The login of a project's user with the admin role (docs/features/admin.md): email and password, then two-factor if on; in
@@ -15,9 +14,9 @@ import { Api, EXTERNAL_AUTH } from './api';
     <form class="login" (ngSubmit)="submit()">
       <h2>Log in</h2>
       <p class="muted">A user of the project with the admin role.</p>
-      @if (externalAuth) {
+      @if (external) {
         <!-- The login server's page, then back here. -->
-      } @else if (ticket()) {
+      } @else if (codeAsked()) {
         <label
           >Code from the authenticator app <input name="code" [(ngModel)]="code" autocomplete="one-time-code"
         /></label>
@@ -36,33 +35,29 @@ import { Api, EXTERNAL_AUTH } from './api';
 })
 export class Login {
   readonly loggedIn = output<void>();
-  protected readonly externalAuth = inject(EXTERNAL_AUTH);
+  protected readonly external = inject(Api).client.external;
   protected email = '';
   protected password = '';
   protected code = '';
-  protected readonly ticket = signal<string | null>(null);
+  /** The password was right, and two-factor is on: the code is asked. */
+  protected readonly codeAsked = signal(false);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
-  private readonly auth = inject(Api).client.auth;
+  private readonly auth = inject(Api).auth;
 
   protected async submit(): Promise<void> {
     this.busy.set(true);
     this.error.set('');
     try {
-      if (this.externalAuth) {
-        // The page leaves for the login server, and comes back logged in.
-        await this.auth.login();
+      // The page leaves for the login server, and comes back logged in.
+      if (this.external) return await this.external.login();
+      const { data, error } = this.codeAsked()
+        ? await this.auth.twoFactor.verifyTotp({ code: this.code.trim() })
+        : await this.auth.signIn.email({ email: this.email.trim(), password: this.password });
+      if (error) throw new Error(error.message ?? error.statusText);
+      if ('twoFactorRedirect' in data) {
+        this.codeAsked.set(true);
         return;
-      }
-      const ticket = this.ticket();
-      if (ticket) {
-        await this.auth.verifyTwoFactor(ticket, { code: this.code.trim() });
-      } else {
-        const result: LoginResult = await this.auth.login(this.email.trim(), this.password);
-        if ('ticket' in result) {
-          this.ticket.set(result.ticket);
-          return;
-        }
       }
       this.loggedIn.emit();
     } catch (e) {

@@ -22,20 +22,17 @@ const USER = {
   emailVerified: false,
   name: '',
   image: null,
-  roles: [],
-  twoFactor: false,
 };
+const SIGNED_IN = { redirect: false, token: 'a-token', user: USER };
+const REFUSED = { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' };
+const FILE = '/storage/files/5f0c3e9e-8a5b-4c1e-9d2a-3b6f7e8a9c0d';
 
 test('accepts responses that follow the spec', async () => {
-  await checkResponse('GET', '/auth/me', response(200, USER));
-  await checkResponse(
-    'GET',
-    'http://localhost:10100/auth/me',
-    response(401, { error: 'unauthorized', message: 'Not logged in' }),
-  );
-  await checkResponse('POST', '/auth/logout', response(204));
+  await checkResponse('POST', '/auth/sign-in/email', response(200, SIGNED_IN));
+  await checkResponse('POST', 'http://localhost:10100/auth/sign-in/email', response(401, REFUSED));
+  await checkResponse('DELETE', FILE, response(204));
   await checkResponse('POST', '/rpc/anything', response(200, [1, 2, 3]));
-  await checkResponse('GET', `/storage/files/${USER.id}`, response(200, 'raw bytes', 'text/plain'));
+  await checkResponse('GET', FILE, response(200, 'raw bytes', 'text/plain'));
   await checkResponse('GET', '/custom/project-stats', response(200, { projectCount: 3 }));
   await checkResponse(
     'GET',
@@ -44,22 +41,25 @@ test('accepts responses that follow the spec', async () => {
   );
   await checkResponse('GET', '/custom/whatever', response(404, { error: 'not_found', message: 'Not found' }));
   await checkResponse('GET', '/nowhere', response(404, { error: 'not_found', message: 'Not found' }));
+  // Better Auth's other endpoints: described by its own documentation.
+  await checkResponse('GET', '/auth/list-sessions', response(200, []));
 });
 
 test('rejects responses that break it', async () => {
   const rejects = (method: string, url: string, r: APIResponse, why: RegExp) =>
     expect(checkResponse(method, url, r)).rejects.toThrow(why);
 
-  await rejects('GET', '/auth/me', response(200, { ...USER, extra: 1 }), /must NOT have additional properties/);
-  await rejects('GET', '/auth/me', response(200, { id: 'not-a-uuid', email: USER.email }), /must match format "uuid"/);
-  await rejects('GET', '/auth/me', response(418, {}), /status 418 is not documented/);
+  const LOGIN = '/auth/sign-in/email';
+  await rejects('POST', LOGIN, response(401, { message: 1 }), /must be string/);
+  await rejects('POST', LOGIN, response(200, { ...SIGNED_IN, user: { ...USER, id: 'not-a-uuid' } }), /match format "uuid"/);
+  await rejects('POST', LOGIN, response(418, {}), /status 418 is not documented/);
   // The demo's own endpoints are checked too (projects/demo/backend/openapi.yaml).
   await rejects('GET', '/custom/project-stats', response(200, { projectCount: 'three' }), /must be integer/);
   await rejects('GET', '/custom/project-stats', response(200, { projectCount: 1, extra: 1 }), /additional properties/);
   await rejects('GET', '/custom/whatever', response(200, { free: 'form' }), /must answer 401 or 404/);
-  await rejects('GET', '/auth/me', response(401, { status: 401, error: 'Unauthorized' }), /must/);
-  await rejects('GET', '/auth/me', response(200, USER, 'text/html'), /expected a JSON body/);
-  await rejects('POST', '/auth/logout', response(204, { unexpected: true }), /expected no body/);
-  await rejects('PUT', '/auth/me', response(200, USER), /the spec has no PUT/);
+  await rejects('GET', '/storage/files', response(401, { status: 401, error: 'Unauthorized' }), /must/);
+  await rejects('POST', LOGIN, response(200, SIGNED_IN, 'text/html'), /expected a JSON body/);
+  await rejects('DELETE', FILE, response(204, { unexpected: true }), /expected no body/);
+  await rejects('PUT', LOGIN, response(200, SIGNED_IN), /the spec has no PUT/);
   await rejects('GET', '/nowhere', response(200, 'index.html', 'text/html'), /must answer 401 or 404/);
 });

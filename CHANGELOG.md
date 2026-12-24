@@ -4,15 +4,36 @@ To upgrade a project, follow [these steps](docs/get-started/backend.md#upgrading
 
 ## Unreleased
 
-### Breaking
+### Breaking: Better Auth's own endpoints
 
-- **The user has `name` and `image`** (`/auth/me`, signup, login, `CurrentUser`): your tests that compare the whole user need them.
+The accounts and logins are Better Auth's, as they are: its endpoints under `/auth`, its client, its documentation, and the pages made for it ([Better Auth UI](https://github.com/better-auth-ui/better-auth-ui), in the new React example). Unobase's own endpoints and `client.auth` are gone. How to call them: [client.md](docs/get-started/client.md#logging-in-better-auths-client).
+
+```ts
+const client = createClient({ backendUrl });
+const authClient = createAuthClient(client.authOptions); // from better-auth/client, or /react, /vue…
+```
+
+| Before | Now |
+| --- | --- |
+| `client.auth.signup(email, password)` | `authClient.signUp.email({ email, password, name })` |
+| `client.auth.login(email, password)` | `authClient.signIn.email({ email, password })` |
+| `client.auth.me()` | `authClient.getSession()`: `{ user, session }`, the roles in `user.roles` |
+| `client.auth.logout()` | `authClient.signOut()` |
+| `client.auth.providers()` | `client.authConfig()` |
+| `client.auth.onLoggedOut(…)` | `client.onLoggedOut(…)` |
+| `client.auth.login()`, `logout()`, `me()`, `loginError()` in external mode | `client.external.login()`, `logout()`, `user()`, `loginError()` |
+| Passkeys, two-factor, codes by email, the consent page | Better Auth's plugins: [passwordless.md](docs/auth/passwordless.md), [two-factor.md](docs/auth/two-factor.md), [login-server.md](docs/auth/login-server.md) |
+
+- **Errors under `/auth`** are Better Auth's: `{ code, message }`, the code in capitals (`INVALID_EMAIL_OR_PASSWORD`).
+- **The links in emails** open the backend, which goes on to your page: `/verify-email` is no longer needed, `/reset-password?token=…` stays.
+- **The `email-changed` email** is gone: the old address is asked first instead.
 - **`/auth/*` refuses other sites' pages:** a frontend on another origin must be in `cors-origins`, as for the rest of the API.
 
 ### Added
 
 - **Better Auth's plugins:** `auth({ plugins: [organization()] })` ([plugins.md](docs/auth/plugins.md)). Their tables are made by your migrations, with the SQL the backend gives you; their endpoints are under `/auth`, for Better Auth's own client.
-- **The user's account** ([account.md](docs/auth/account.md)): change password, change email, name and picture, where they are logged in, delete account. In the client: `changePassword`, `changeEmail`, `updateUser`, `sessions`, `endSession`, `endOtherSessions`, `deleteAccount`.
+- **The user's account** ([account.md](docs/auth/account.md)): change password, email, name and picture, where they are logged in, delete account.
+- **A React example** (`projects/react`), with Better Auth UI's login and settings pages.
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 

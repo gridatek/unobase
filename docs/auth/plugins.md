@@ -33,21 +33,15 @@ const unobase = await mountUnobase(app, {
 
 **2. Start the backend.** When the plugin needs tables, it doesn't start, and prints the SQL that makes them. Put it in a new migration (`db/migrations/V7__organizations.sql`) and run `unobase migrate`. The tables are in `ub`, named as the framework's: `ub.organizations`, `ub.members`, `ub.members.user_id`.
 
-**3. Call it from the frontend,** with Better Auth's own client next to Unobase's:
+**3. Add its client's plugin** to [your Better Auth client](../get-started/client.md#logging-in-better-auths-client):
 
 ```ts
 import { createAuthClient } from 'better-auth/client';
 import { organizationClient } from 'better-auth/client/plugins';
 
-const authClient = createAuthClient({
-  baseURL: `${backendUrl}/auth`,
-  plugins: [organizationClient()],
-  fetchOptions: { credentials: 'include' }, // or auth: { type: 'Bearer', token: () => client.token ?? '' }
-});
+const authClient = createAuthClient({ ...client.authOptions, plugins: [organizationClient()] });
 await authClient.organization.create({ name: 'Acme', slug: 'acme' });
 ```
-
-It uses the same session: log in with `client.auth.login`, as before.
 
 ## In your SQL
 
@@ -67,18 +61,14 @@ $$;
 
 ## What changes in your app
 
-- **The plugin's endpoints** are under `/auth`, open to the backend's login check: Better Auth checks the session itself. `/auth/get-session` is served too, for its client. The rest of Better Auth's own endpoints stay closed: `/auth/login`, `/auth/signup` and the others are the one way in.
-- **A plugin's refusal** on Unobase's endpoints (a banned user, a leaked password) is an error like the others: `{"error": "banned_user", "message": …}`.
-- **A plugin that guards the login** ([captcha](https://better-auth.com/docs/plugins/captcha)) guards Unobase's signup, login, password reset and email login too. The page sends its answer in the header `x-captcha-response`, with the client's `fetch` option.
+- **The plugin's endpoints** are under `/auth`, next to Better Auth's others, open to the backend's login check: Better Auth checks the session itself.
+- **A plugin that guards the login** ([captcha](https://better-auth.com/docs/plugins/captcha)) works as its documentation says; a frontend on another origin may send its header, `x-captcha-response`.
 - **A plugin's roles are its own.** The `admin` and `organization` plugins keep theirs in their tables: `ub.has_role()` doesn't read them, and `ub.grant_role()` doesn't write them.
-- **A login by a plugin** (`/auth/sign-in/username`) with [two-factor](two-factor.md) on answers `twoFactorRedirect`: then `client.auth.verifyTwoFactor(null, { code })`, in the same browser. Better Auth asks for the second step after a password (email, username, phone number), not after a magic link.
+- **With [two-factor](two-factor.md) on**, a login by a plugin's password (`signIn.username`, a phone number) waits for the code as an email's does. A magic link doesn't.
 
 ## Not these
 
-| Plugin | Instead |
-|---|---|
-| `twoFactor`, `passkey`, `emailOTP`, `oauthProvider`, `jwt`, `bearer`, `oneTimeToken` | Unobase runs them: [two-factor](two-factor.md), [passkeys and codes by email](passwordless.md), [the login server](login-server.md). `auth()` refuses them |
-| `multiSession`, `lastLoginMethod` | They follow Better Auth's own login endpoints, not Unobase's: they see provider logins only |
+Unobase runs `twoFactor`, `passkey`, `emailOTP`, `oauthProvider`, `jwt`, `bearer`, `customSession` and `oneTimeToken` itself, by its settings: [two-factor](two-factor.md), [passkeys and codes by email](passwordless.md), [the login server](login-server.md). `auth()` refuses them.
 
 In [external mode](external-auth.md), the login server has the accounts: the plugins are off, and the log says so.
 

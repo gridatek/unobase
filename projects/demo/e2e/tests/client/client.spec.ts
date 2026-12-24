@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createClient, UnobaseClient, UnobaseError } from '@unobase/client';
 import { type DemoEndpoints, type DemoFunctions, type ProjectStats, values } from '../../../shared/types';
-import { baseURL, PASSWORD, uniqueEmail } from '../helpers';
+import { authClient, baseURL, loginWith, PASSWORD, signupWith } from '../helpers';
 
 /**
  * The TypeScript client (framework/packages/client) against the real backend, in Node (token mode).
@@ -14,7 +14,7 @@ function newClient(): UnobaseClient<DemoFunctions, DemoEndpoints> {
 
 async function loggedIn(): Promise<UnobaseClient<DemoFunctions, DemoEndpoints>> {
   const client = newClient();
-  await client.auth.signup(uniqueEmail(), PASSWORD);
+  await signupWith(client);
   return client;
 }
 
@@ -25,12 +25,12 @@ test('defaults to token mode outside a browser', () => {
 test('a session ended elsewhere: the next call is a 401, onLoggedOut fires, the token is dropped', async () => {
   const client = await loggedIn();
   let loggedOut = 0;
-  client.auth.onLoggedOut(() => loggedOut++);
+  client.onLoggedOut(() => loggedOut++);
   expect(await client.rpc('hello', {})).toBe('Hello, world!');
 
   // The same session, logged out from another device.
   const elsewhere = createClient({ backendUrl: baseURL(), token: client.token! });
-  await elsewhere.auth.logout();
+  await authClient(elsewhere).signOut();
 
   const refused = await client.rpc('hello', {}).catch((e: unknown) => e);
   expect(refused).toBeInstanceOf(UnobaseError);
@@ -41,90 +41,61 @@ test('a session ended elsewhere: the next call is a 401, onLoggedOut fires, the 
   expect(await client.rpc('hello', {})).toBe('Hello, world!');
 });
 
-test('signup, me, logout, login', async () => {
+test("Better Auth's client on this client's session: signup, logout, login", async () => {
   const client = newClient();
-  const email = uniqueEmail();
+  const auth = authClient(client);
+  expect((await auth.getSession()).data).toBeNull();
 
-  expect(await client.auth.me()).toBeNull();
+  const email = await signupWith(client);
+  expect(client.token).toBeTruthy();
+  expect((await auth.getSession()).data!.user.email).toBe(email);
+  expect(await client.rpc('list_my_projects', {})).toEqual([]);
 
-  const session = await client.auth.signup(email, PASSWORD);
-  expect(session.user.email).toBe(email);
-  expect(client.token).toBe(session.token);
-  expect(await client.auth.me()).toEqual(session.user);
-
-  await client.auth.logout();
+  await auth.signOut();
   expect(client.token).toBeNull();
-  expect(await client.auth.me()).toBeNull();
+  expect((await auth.getSession()).data).toBeNull();
 
-  const again = await client.auth.login(email, PASSWORD);
-  expect('user' in again && again.user.id).toBe(session.user.id);
-  expect(await client.auth.me()).toEqual(session.user);
+  await loginWith(client, email);
+  expect((await auth.getSession()).data!.user.email).toBe(email);
 });
 
 test("the user's account: name, sessions, password, deletion (docs/auth/account.md)", async () => {
   const [client, other] = [newClient(), newClient()];
-  const email = uniqueEmail();
-  const { user } = await client.auth.signup(email, PASSWORD, { name: 'Ada' });
-  expect([user.name, user.image]).toEqual(['Ada', null]);
-  expect((await client.auth.updateUser({ name: 'Ada Lovelace' })).name).toBe('Ada Lovelace');
+  const [auth, otherAuth] = [authClient(client), authClient(other)];
+  const email = await signupWith(client);
+  await auth.updateUser({ name: 'Ada Lovelace' });
+  expect((await auth.getSession()).data!.user.name).toBe('Ada Lovelace');
 
-  await other.auth.login(email, PASSWORD);
-  const sessions = await client.auth.sessions();
-  expect(sessions).toHaveLength(2);
-  expect(sessions[0]!.lastSeenAt).toBeInstanceOf(Temporal.Instant);
-  await client.auth.endSession(sessions.find((s) => !s.current)!.id);
-  expect(await other.auth.me()).toBeNull();
-  await other.auth.login(email, PASSWORD);
-  await client.auth.endOtherSessions();
-  expect(await other.auth.me()).toBeNull();
+  await loginWith(other, email);
+  expect((await auth.listSessions()).data).toHaveLength(2);
+  await auth.revokeOtherSessions();
+  expect((await otherAuth.getSession()).data).toBeNull();
 
   const newPassword = 'another-horse-battery';
-  await client.auth.changePassword({ password: PASSWORD, newPassword });
-  const refused = await client.auth.deleteAccount().catch((e: unknown) => e);
-  expect((refused as UnobaseError).code).toBe('password_required');
-  await client.auth.deleteAccount({ password: newPassword });
+  expect((await auth.changePassword({ currentPassword: PASSWORD, newPassword })).error).toBeNull();
+  expect((await auth.deleteUser({ password: PASSWORD })).error!.code).toBe('INVALID_PASSWORD');
+  expect((await auth.deleteUser({ password: newPassword })).error).toBeNull();
   expect(client.token).toBeNull();
-  expect(await client.auth.me()).toBeNull();
+  expect((await auth.getSession()).data).toBeNull();
 });
 
-test('the ways to log in: the password (and Keycloak when it runs); the login methods of a user', async () => {
-  const client = await loggedIn();
-  const { password, passkeys, twoFactor, providers } = await client.auth.providers();
-  expect(password).toBe(true);
-  expect(twoFactor).toBe(true);
-  // Passkeys are on in the demo, but outside a browser the client can't make or use one.
-  expect(passkeys).toBe(true);
-  expect(client.auth.passkeys.supported).toBe(false);
-  expect(await client.auth.passkeys.list()).toEqual([]);
+test('the ways to log in: the password (and Keycloak when it runs)', async () => {
+  const config = await newClient().authConfig();
+  expect(config).toMatchObject({ mode: 'default', password: true, passkeys: true, twoFactor: true });
+  const providers = config.mode === 'default' ? config.providers : [];
   for (const provider of providers) expect(provider).toEqual({ id: 'oidc', name: 'Keycloak' });
-  const methods = await client.auth.loginMethods();
-  expect(methods.map((m) => m.provider)).toEqual(['credential']);
-  // Token mode, outside a browser: the URL to open, coming back through the backend with a one-time code.
-  const url = new URL(client.auth.loginWith('google', { redirect: '/projects' }));
-  expect(url.pathname).toBe('/auth/providers/google/login');
-  expect(Object.fromEntries(url.searchParams)).toEqual({ redirect: '/projects', mode: 'token' });
-  expect(await client.auth.completeLogin('http://localhost/projects')).toBeNull();
-  await expect(client.auth.unlink(methods[0]!.id)).rejects.toMatchObject({
-    status: 400,
-    code: 'failed_to_unlink_last_account',
-  });
 });
 
 test('a saved token can be reused by a new client', async () => {
   const first = newClient();
-  const { user, token } = await first.auth.signup(uniqueEmail(), PASSWORD);
+  const email = await signupWith(first);
 
-  const second = createClient({ backendUrl: baseURL(), token });
-  expect(await second.auth.me()).toEqual(user);
+  const second = createClient({ backendUrl: baseURL(), token: first.token! });
+  expect((await authClient(second).getSession()).data!.user.email).toBe(email);
 });
 
 test('errors are thrown as UnobaseError with status and code', async () => {
-  const client = newClient();
-  const error = await client.auth.login(uniqueEmail(), PASSWORD).catch((e: unknown) => e);
-  expect(error).toBeInstanceOf(UnobaseError);
-  expect((error as UnobaseError).status).toBe(401);
-
-  const refused = await client.rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
+  const refused = await newClient().rpc('create_project', { project_name: 'x' }).catch((e: unknown) => e);
   expect(refused).toBeInstanceOf(UnobaseError);
   expect((refused as UnobaseError).status).toBe(401);
   expect((refused as UnobaseError).code).toBe('unauthorized');
@@ -182,7 +153,7 @@ test('rpc calls typed SQL functions', async () => {
 
 test('values as the types say (docs/database/types.md): dates are Temporal values, with the generated map and in the framework\'s results', async () => {
   const client = createClient<DemoFunctions, DemoEndpoints>({ backendUrl: baseURL(), values });
-  await client.auth.signup(uniqueEmail(), PASSWORD);
+  await signupWith(client);
   const created = await client.rpc('create_project', { project_name: 'Dated' });
   expect(created.created_at).toBeInstanceOf(Temporal.Instant);
   const [listed] = await client.rpc('list_my_projects', {});
@@ -226,8 +197,8 @@ test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async
   expect((other as UnobaseError).code).toBe('not_found');
 
   // Paths not in the map: untyped, as before (a path the frontend's proxy forwards, as the tests may go through it).
-  const untyped = await client.get<{ email: string }>('/auth/me');
-  expect(untyped.email).toBe((await client.auth.me())!.email);
+  const untyped = await client.get<{ user: { email: string } }>('/auth/get-session');
+  expect(untyped.user.email).toBe((await authClient(client).getSession()).data!.user.email);
 });
 
 test('typed endpoint calls are checked by the compiler', () => {
