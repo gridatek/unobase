@@ -65,7 +65,7 @@ A user's roles are in `ub.users.role` (`admin,user`), the field of Better Auth's
 - **Every login provider of Better Auth**, 36 instead of 5 ([social-login.md](docs/auth/social-login.md#providers)).
 - **10 wrong passwords in a row lock the account's login by password for 15 minutes**, from any address, with the `username` and `phoneNumber` plugins too ([authentication.md](docs/auth/authentication.md#endpoints-and-sessions)): `429 ACCOUNT_TEMPORARILY_LOCKED`. The limits per address let an attacker with many addresses try without end.
 - **A function that doesn't keep its types is said in dev mode** ([openapi.md](docs/database/openapi.md#hints)): the backend's log names the function and the field, when a `@not-null` one is null or a `jsonb` isn't its `@schema`.
-- **The API's documentation** (`/api/docs`, in dev mode) shows only the endpoints of the features your backend has ([openapi.md](docs/database/openapi.md#served-in-dev-mode-only)).
+- **The API's documentation** (`/api/docs`, in dev mode) shows only the endpoints of the features your backend has, and all of Better Auth's, your plugins' included ([openapi.md](docs/database/openapi.md#served-in-dev-mode-only)).
 - **A newer Better Auth that needs a column more:** the backend says so when it starts, with the SQL to add.
 
 ### Changed

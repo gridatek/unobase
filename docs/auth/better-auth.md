@@ -76,7 +76,7 @@ Not served: the `emailOTP` plugin's codes for anything but logging in, registeri
 | `GET /api/auth/config` | Unobase's: the ways to log in that are on, or the login server of external mode (`client.authConfig()`) |
 | `GET /api/auth/providers/<id>/login`, `/api/auth/providers/finish` | Unobase's: a login provider for clients without cookies ([social-login.md](social-login.md#without-cookies-a-mobile-app)) |
 
-The [API document](../database/openapi.md) has the main ones; Better Auth's documentation has them all.
+In dev mode, the [API's documentation](../database/openapi.md#served-in-dev-mode-only) (`/api/docs`) lists all of them.
 
 ## Emails
 

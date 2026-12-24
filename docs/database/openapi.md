@@ -19,6 +19,7 @@ The API comes from places that are not route code, so the document comes from th
 | Part | Endpoints | Source |
 |---|---|---|
 | **Fixed** | `/api/auth/*`, `/api/storage/*`, `/api/realtime/*`, `/api/admin/*`, `/api/health` | A hand-written spec in the framework: `framework/packages/openapi/spec/openapi.yaml` |
+| **Better Auth's others** | The rest of `/api/auth/*`: passkeys, two-factor, sessions… and your [plugins](../auth/plugins.md)' | Better Auth's own description of them |
 | **Functions** | `POST /api/rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
 | **Custom endpoints** | The project's own routes, e.g. `/api/...` | A hand-written spec in the backend: `backend/openapi.yaml` |
 
@@ -132,11 +133,12 @@ COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object",
 
 | | Dev mode on | Dev mode off |
 |---|---|---|
-| `GET /api/openapi.json` | The fixed spec of the backend's features, plus the function spec | 404 `not_found`, logged in or not |
+| `GET /api/openapi.json` | The fixed spec of the backend's features, Better Auth's other endpoints and the function spec | 404 `not_found`, logged in or not |
 | `GET /api/docs` | Swagger UI | 404 `not_found`, logged in or not |
 
 - **Why not in prod:** the list of functions and their arguments tells an attacker what to try. The API is still documented: in the repository (the fixed spec, the SQL files) and in dev.
 - **Only what the backend has:** the endpoints of a feature that isn't in its `features` are left out, and so are the auth endpoints of the other `auth.mode`.
+- **Better Auth's endpoints:** each plugin has its section, `auth: organization`, and Better Auth's schemas start with `auth.` (`auth.User`). Those the fixed spec has stay as it describes them.
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `unobase migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
 - **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /api/auth/sign-in/email` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).

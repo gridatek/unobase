@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
 import { ApiError, type CurrentUser, type Db, type UnobaseConfig } from '@unobase/core';
-import { createDriverPool, type DriverSql, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
+import { createDriverPool, type DescribedEndpoints, type DriverSql, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
+import type { AuthContext } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
 import { type BetterAuth, type BetterAuthParts, createBetterAuth, isBanned, rolesIn } from './better-auth.ts';
+import { describeEndpoints } from './endpoints.ts';
 import { checkTables } from './plugins.ts';
 
 /**
@@ -41,6 +43,11 @@ export class AuthService implements Sessions {
   /** No start without the tables of the project's plugins (docs/auth/plugins.md). */
   async checkTables(): Promise<void> {
     await checkTables(this.#auth.options);
+  }
+
+  /** Better Auth's endpoints, for the API's documentation. */
+  async describeEndpoints(): Promise<DescribedEndpoints> {
+    return describeEndpoints((await this.#auth.$context) as unknown as AuthContext);
   }
 
   /** Closes Better Auth's pool (the feature's stop). */

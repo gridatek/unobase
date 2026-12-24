@@ -100,7 +100,7 @@ The key is its user everywhere: your SQL functions and policies, your routes, fi
 
 ## What changes in your app
 
-- **The plugin's endpoints** are under `/api/auth`, next to Better Auth's others, open to the backend's login check: Better Auth checks the session itself.
+- **The plugin's endpoints** are under `/api/auth`, next to Better Auth's others, open to the backend's login check: Better Auth checks the session itself. In dev mode, `/api/docs` lists them, a section a plugin ([openapi.md](../database/openapi.md#served-in-dev-mode-only)).
 - **A plugin that guards the login** ([captcha](https://better-auth.com/docs/plugins/captcha)) works as its documentation says; a frontend on another origin may send its header, `x-captcha-response`.
 - **A plugin's roles are its own.** The `organization` plugin keeps its members' in its tables: `ub.has_role()` doesn't read them, and `ub.grant_role()` doesn't write them.
 - **With [two-factor](two-factor.md) on**, a login by a plugin's password (`signIn.username`, a phone number) waits for the code as an email's does. A magic link doesn't.
