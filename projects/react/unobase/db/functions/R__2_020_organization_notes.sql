@@ -1,4 +1,5 @@
--- The notes of an organization (Better Auth's, docs/auth/plugins.md): for its members, by the table's policies.
+-- The notes of an organization (Better Auth's, docs/auth/plugins.md): for its members, by the table's policies, which ask
+-- public.is_member. Requests can't read ub.member: that function is SECURITY DEFINER, run as the tables' owner.
 
 -- Exposed at POST /rpc/add_organization_note
 CREATE OR REPLACE FUNCTION fn.add_organization_note(organization_id uuid, note text)

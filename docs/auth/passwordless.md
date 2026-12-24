@@ -37,7 +37,7 @@ One email, with a **6-digit code** and a **link** to your frontend's `/email-log
 | Emails | At most one a minute per address: within the minute, the same answer and no email |
 | Unknown email | `auth.email-login.signup: true`: the code creates the account, confirmed, without a password; `false`: no email is sent, the same answer |
 | An unconfirmed account | Logging in by code to an account that never confirmed its address **removes its password, its linked providers and its sessions**, then confirms it: whoever set them didn't prove they read the email (someone may have signed up with another person's address). Better Auth's own protection |
-| Storage | `ub.verifications`, the code hashed |
+| Storage | `ub.verification`, the code hashed |
 
 With [two-factor](two-factor.md) on for the account, the email code is followed by the second step, as a password.
 

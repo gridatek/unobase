@@ -5,7 +5,7 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { clientAddress } from './address.ts';
 import { CLIENT_ADDRESS_HEADER } from './better-auth.ts';
 import { ExternalAuth } from './external.ts';
-import { projectPlugins } from './plugins.ts';
+import { checkPlugins } from './plugins.ts';
 import { authRoutes, OPENID_CONFIGURATION } from './routes.ts';
 import { AuthService } from './service.ts';
 
@@ -52,7 +52,8 @@ export interface AuthOptions {
  */
 export function auth(options: AuthOptions = {}): Feature {
   checkOptions('auth', options, { plugins: true });
-  const plugins = projectPlugins(options.plugins ?? []);
+  const plugins = options.plugins ?? [];
+  checkPlugins(plugins);
   return {
     name: 'auth',
     // Better Auth's endpoints check the session themselves; ours, with requireUser.

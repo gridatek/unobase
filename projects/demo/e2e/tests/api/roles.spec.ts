@@ -19,7 +19,7 @@ test('the admin sees their role and the admin overview', async () => {
   const anon = await anonymousClient();
   const login = await anon.post('/api/auth/sign-in/email', { data: { email: ADMIN, password: PASSWORD } });
   expect(login.status()).toBe(200);
-  expect((await (await anon.get('/api/auth/get-session')).json()).user.roles).toEqual(['admin', 'user']);
+  expect((await (await anon.get('/api/auth/get-session')).json()).user.roles).toEqual(['admin']);
 
   const overview = await anon.post('/rpc/admin_overview', { data: {} });
   expect(overview.status()).toBe(200);

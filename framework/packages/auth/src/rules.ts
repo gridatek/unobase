@@ -79,12 +79,12 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       // One request at a time per key: two at once can't both pass the check below.
       await sql`SELECT pg_advisory_xact_lock(hashtext(${identifier}))`;
       const [recent] = await sql`
-        SELECT 1 FROM ub.verifications
-        WHERE identifier = ${identifier} AND created_at > now() - make_interval(secs => ${seconds})`;
+        SELECT 1 FROM ub.verification
+        WHERE identifier = ${identifier} AND "createdAt" > now() - make_interval(secs => ${seconds})`;
       if (recent) return false;
-      await sql`DELETE FROM ub.verifications WHERE identifier = ${identifier}`;
+      await sql`DELETE FROM ub.verification WHERE identifier = ${identifier}`;
       await sql`
-        INSERT INTO ub.verifications (identifier, value, expires_at)
+        INSERT INTO ub.verification (identifier, value, "expiresAt")
         VALUES (${identifier}, '', now() + make_interval(secs => ${seconds}))`;
       return true;
     });
@@ -116,7 +116,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       jti: crypto.randomUUID(),
     });
     await db.sql`
-      INSERT INTO ub.verifications (identifier, value, expires_at)
+      INSERT INTO ub.verification (identifier, value, "expiresAt")
       VALUES (${`signup-password:${hashToken(token)}`}, ${await password.hash(body.password)},
               now() + make_interval(secs => ${VERIFY_EMAIL_SECONDS}))`;
     const back = page(typeof body.callbackURL === 'string' ? body.callbackURL : '/');
@@ -129,13 +129,13 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     if (!token) return;
     const ended = await db.asSystem(async (sql) => {
       const [signup] = await sql<{ password: string }[]>`
-        DELETE FROM ub.verifications WHERE identifier = ${`signup-password:${hashToken(token)}`} RETURNING value AS password`;
+        DELETE FROM ub.verification WHERE identifier = ${`signup-password:${hashToken(token)}`} RETURNING value AS password`;
       if (!signup) return [];
-      const sessions = await sql<{ token: string }[]>`DELETE FROM ub.sessions WHERE user_id = ${user.id} RETURNING token`;
-      await sql`DELETE FROM ub.accounts WHERE user_id = ${user.id}`;
+      const sessions = await sql<{ token: string }[]>`DELETE FROM ub.session WHERE "userId" = ${user.id} RETURNING token`;
+      await sql`DELETE FROM ub.account WHERE "userId" = ${user.id}`;
       await sql`
-        INSERT INTO ub.accounts (user_id, provider_id, account_id, password)
-        VALUES (${user.id}, 'credential', ${user.id}, ${signup.password})`;
+        INSERT INTO ub.account ("userId", "providerId", "accountId", password, "updatedAt")
+        VALUES (${user.id}, 'credential', ${user.id}, ${signup.password}, now())`;
       return sessions;
     });
     for (const session of ended) events.loggedOut(session.token);
@@ -150,7 +150,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
     try {
       await db.asSystem(async (sql) => {
         await sql`SET CONSTRAINTS ALL IMMEDIATE`;
-        await sql`DELETE FROM ub.users WHERE id = ${userId}`;
+        await sql`DELETE FROM ub.user WHERE id = ${userId}`;
         throw works;
       });
     } catch (e) {
@@ -166,8 +166,8 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
 
   /** A new password, whoever set it: a reset link asked before (by someone else, maybe) no longer works. */
   const passwordChanged = async (userId: string): Promise<void> => {
-    await db.sql`DELETE FROM ub.verifications WHERE value = ${userId} AND identifier LIKE 'reset-password:%'`;
-    await db.sql`SELECT ub.send_password_changed_email(u.email, ${app}) FROM ub.users u WHERE u.id = ${userId}`;
+    await db.sql`DELETE FROM ub.verification WHERE value = ${userId} AND identifier LIKE 'reset-password:%'`;
+    await db.sql`SELECT ub.send_password_changed_email(u.email, ${app}) FROM ub.user u WHERE u.id = ${userId}`;
   };
 
   return {
@@ -179,7 +179,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
       },
       // The link proved that the user reads the address.
       onPasswordReset: async ({ user }) => {
-        await db.sql`UPDATE ub.users SET email_verified = true, updated_at = now() WHERE id = ${user.id}`;
+        await db.sql`UPDATE ub.user SET "emailVerified" = true, "updatedAt" = now() WHERE id = ${user.id}`;
         await passwordChanged(user.id);
       },
       onExistingUserSignUp: ({ user }, request) => signedUpAgain(user, request),
@@ -248,10 +248,10 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
         const input = ctx.body as Record<string, unknown> | undefined;
         if (ctx.path === '/oauth2/delete-consent' && typeof input?.['id'] === 'string') {
           const session = await sessionOf(ctx);
-          const [consent] = await db.sql<{ user_id: string; client_id: string }[]>`
-            SELECT user_id, client_id FROM ub.oauth_consents
-            WHERE id::text = ${input['id']} AND user_id::text = ${session?.user.id ?? ''}`;
-          if (consent) await events.consentWithdrawn(consent.user_id, consent.client_id);
+          const [consent] = await db.sql<{ userId: string; clientId: string }[]>`
+            SELECT "userId", "clientId" FROM ub."oauthConsent"
+            WHERE id::text = ${input['id']} AND "userId"::text = ${session?.user.id ?? ''}`;
+          if (consent) await events.consentWithdrawn(consent.userId, consent.clientId);
         }
         if (ctx.path === '/email-otp/send-verification-otp' && typeof input?.['email'] === 'string') {
           if (input['type'] !== 'sign-in') {
@@ -280,7 +280,7 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
             }
             throw refused('UNAUTHORIZED', 'INVALID_CODE', 'Invalid code');
           }
-          if (token) await db.sql`UPDATE ub.sessions SET two_factor = true WHERE token = ${token}`;
+          if (token) await db.sql`UPDATE ub.session SET "twoFactor" = true WHERE token = ${token}`;
         }
         if (ctx.path === '/two-factor/verify-backup-code' && user) {
           const left = await backupCodesLeft(ctx, user.id);
@@ -290,14 +290,14 @@ export function authRules(db: Db, config: UnobaseConfig, events: AuthEvents, con
           const passkey = returned as unknown as { userId: string; name?: string };
           await db.sql`
             SELECT ub.send_passkey_added_email(u.email, ${app}, ${passkey.name ?? 'Passkey'})
-            FROM ub.users u WHERE u.id = ${passkey.userId}`;
+            FROM ub.user u WHERE u.id = ${passkey.userId}`;
         }
         if (ctx.path === '/change-password' && user) await passwordChanged(user.id);
         if (ctx.path === '/admin/set-user-password') await passwordChanged((ctx.body as { userId: string }).userId);
         if (ctx.path === '/sign-in/email-otp') {
           // The code is used up: another may be asked at once.
           const { email } = ctx.body as { email: string };
-          await db.sql`DELETE FROM ub.verifications WHERE identifier = ${`sent:email-login:${email.toLowerCase()}`}`;
+          await db.sql`DELETE FROM ub.verification WHERE identifier = ${`sent:email-login:${email.toLowerCase()}`}`;
         }
       }),
     },

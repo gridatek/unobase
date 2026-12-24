@@ -44,7 +44,7 @@ async function newUser(emailVerified = true): Promise<{ id: string; email: strin
   const browser = device();
   const email = `user-${randomUUID()}@example.com`;
   const { data } = await browser.auth.signUp.email({ email, password: PASSWORD, name: 'Ada' });
-  await db.owner`UPDATE ub.users SET email_verified = ${emailVerified} WHERE id = ${data!.user.id}`;
+  await db.owner`UPDATE ub.user SET "emailVerified" = ${emailVerified} WHERE id = ${data!.user.id}`;
   return { id: data!.user.id, email, browser };
 }
 
@@ -83,7 +83,7 @@ test('adding one needs a confirmed address, and a login less than a day old', as
   const unverified = await add((await newUser(false)).browser, new SoftAuthenticator(APP));
   assert.deepEqual([unverified.status, (await unverified.json()).code], [403, 'EMAIL_NOT_VERIFIED']);
   const { id, browser } = await newUser();
-  await db.owner`UPDATE ub.sessions SET created_at = now() - interval '2 days' WHERE user_id = ${id}`;
+  await db.owner`UPDATE ub.session SET "createdAt" = now() - interval '2 days' WHERE "userId" = ${id}`;
   assert.equal((await add(browser, new SoftAuthenticator(APP))).status, 403);
 });
 

@@ -17,19 +17,19 @@ The auth tables come with the framework's SQL (`framework/packages/core/sql/migr
 
 | Table | Purpose |
 |---|---|
-| `ub.users` | Email, name, picture, `email_verified` (the address was confirmed), `role` (the [roles](#roles), e.g. `admin`), a [ban](../features/admin.md#the-users), dates |
-| `ub.accounts` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
-| `ub.sessions` | Logged-in sessions — allows logout |
-| `ub.verifications` | The links sent by email (verification, password reset): single use, with an expiry |
-| `ub.rate_limits` | Better Auth's rate limits, shared by every backend instance |
+| `ub.user` | Email, name, picture, `"emailVerified"` (the address was confirmed), `role` (the [roles](#roles), e.g. `admin`), a [ban](../features/admin.md#the-users), dates |
+| `ub.account` | The ways each user logs in: `credential` holds the password hash (scrypt); the login providers ([social-login.md](social-login.md)) |
+| `ub.session` | Logged-in sessions — allows logout |
+| `ub.verification` | The links sent by email (verification, password reset): single use, with an expiry |
+| `ub."rateLimit"` | Better Auth's rate limits, shared by every backend instance |
 | `ub.user_roles` | On a login server, the users' roles in each app ([login-server.md](login-server.md#roles-per-app)) |
 
-The first five are Better Auth's tables with our names ([better-auth.md](better-auth.md#database)); a test checks them against Better Auth's own schema.
+The first five are Better Auth's own tables ([better-auth.md](better-auth.md#database)).
 
 Project tables can reference users:
 
 ```text
-public.projects.owner_id  →  ub.users.id
+public.projects.owner_id  →  ub.user.id
 ```
 
 ## Passing the user to PostgreSQL
@@ -82,7 +82,7 @@ A request that sends `Authorization: Bearer <token>` the backend refuses (an unk
 
 ### A user's email address
 
-Requests can't read `ub.users`. To show an address (the buyer of an order, the author of a comment), use `ub.user_email`. Your function doesn't need `SECURITY DEFINER`:
+Requests can't read `ub.user`. To show an address (the buyer of an order, the author of a comment), use `ub.user_email`. Your function doesn't need `SECURITY DEFINER`:
 
 ```sql
 ub.user_email(user_id)            -- the logged-in user's own address; null for anyone else
@@ -192,7 +192,7 @@ An error is `{code, message}`: `401 INVALID_EMAIL_OR_PASSWORD`. What Unobase add
 - **Limits per address:** login attempts (`auth.rate-limit.login`) and accounts made or emails asked (`auth.rate-limit.signup`), a minute per address and route; past them, `429` ([login-server.md](login-server.md#limits-per-address)).
 - Signup and login set an **`HttpOnly`, `SameSite=Lax` session cookie** (web apps) and also return the token, for clients that send **`Authorization: Bearer <token>`** (mobile and others). The session lasts 30 days after its last use, and so does the cookie.
 - **Another site's page can't log a visitor in** or act for them: a request with an `Origin` that is not the app's (`frontend.url`, `backend.url`, `cors-origins`) gets `403 INVALID_ORIGIN`. Clients that aren't browsers send none.
-- Session tokens are random (Better Auth's), stored in `ub.sessions` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
+- Session tokens are random (Better Auth's), stored in `ub.session` as given to the client ([why](better-auth.md#choices)). Passwords are hashed with **scrypt**: 8 to 128 characters.
 - Default rules: `/api/auth/*`, the [`@public`](../get-started/backend.md#who-may-call-public) SQL functions, the [`publicRoutes`](../get-started/backend.md#your-routes-publicroutes) of your backend, public files and health are open; **everything else — the other SQL functions and custom endpoints included — requires login**.
 
 ## Email verification and password reset
@@ -237,13 +237,13 @@ $$;
 
 ## Roles
 
-App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.users.role`, Better Auth's own field (`admin,user`). A new user has one, `user`, Better Auth's default. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
+App roles, such as `admin` or `moderator`: a user has any number of them, in `ub.user.role`, Better Auth's own field (`admin,user`). A new user has one, `user`, Better Auth's default. They are **not PostgreSQL roles**: every request still runs as `ub_caller`, and the functions and policies check the app role.
 
-- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, on the [admin page](../features/admin.md#the-users) or with Better Auth's `authClient.admin.setRole`. Never by the user: requests can't write `ub.users`, and signing up with a role is refused.
+- **Given in SQL**: a seed, a migration, psql, or a `SECURITY DEFINER` function of the project that checks who may call it. Or by an admin, on the [admin page](../features/admin.md#the-users) or with Better Auth's `authClient.admin.setRole`. Never by the user: requests can't write `ub.user`, and signing up with a role is refused.
 
   ```sql
-  SELECT ub.grant_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
-  SELECT ub.revoke_role(id, 'admin') FROM ub.users WHERE email = 'me@example.com';
+  SELECT ub.grant_role(id, 'admin') FROM ub.user WHERE email = 'me@example.com';
+  SELECT ub.revoke_role(id, 'admin') FROM ub.user WHERE email = 'me@example.com';
   ```
 
 - **On a login server**, a third argument gives the role in one of its apps instead (`grant_role(id, 'admin', 'shop')`): carried by that app's tokens, not checked here ([login-server.md](login-server.md#roles-per-app)).

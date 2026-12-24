@@ -142,7 +142,7 @@ describe('roles', () => {
       /permission denied/,
     );
     await assert.rejects(
-      server.db.asUser(user.id, (sql) => sql`UPDATE ub.users SET role = 'admin' WHERE id = ${user.id}`),
+      server.db.asUser(user.id, (sql) => sql`UPDATE ub.user SET role = 'admin' WHERE id = ${user.id}`),
       /permission denied/,
     );
     // Nor through Better Auth's endpoints: the field isn't theirs to give.
@@ -192,11 +192,11 @@ describe('roles', () => {
 
     const admin = await login('admin@demo.localhost');
     const me = await userOf(admin);
-    assert.deepEqual([me.roles, me.emailVerified], [['admin', 'user'], true]);
+    assert.deepEqual([me.roles, me.emailVerified], [['admin'], true]);
     const overview = await call('POST', '/rpc/admin_overview', admin, {});
     assert.equal(overview.status, 200);
     const figures = await overview.json();
-    const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub.users)::int AS users,
+    const [counts] = await db.owner`SELECT (SELECT count(*) FROM ub.user)::int AS users,
       (SELECT count(*) FROM public.projects)::int AS projects`;
     assert.deepEqual(figures, { users: counts!.users, projects: counts!.projects });
   });

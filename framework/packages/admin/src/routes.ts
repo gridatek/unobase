@@ -77,8 +77,8 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
               ORDER BY installed_rank DESC LIMIT 1) AS framework_migration,
              (SELECT version FROM public.flyway_schema_history WHERE success AND version <> '0'
               ORDER BY installed_rank DESC LIMIT 1) AS project_migration,
-             (SELECT count(*)::int FROM ub.users) AS users,
-             (SELECT count(*)::int FROM ub.users WHERE created_at > now() - interval '7 days') AS new_users,
+             (SELECT count(*)::int FROM ub.user) AS users,
+             (SELECT count(*)::int FROM ub.user WHERE "createdAt" > now() - interval '7 days') AS new_users,
              (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub.jobs
               WHERE kind <> 'send_email' GROUP BY status) j) AS jobs,
              (SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*)::int AS n FROM ub.jobs
@@ -105,21 +105,19 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
     const search = c.req.query('search')?.trim() ?? '';
     const pattern = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     const users = await db.sql`
-      SELECT u.id, u.email, u.name, u.email_verified AS "emailVerified", u.two_factor_enabled AS "twoFactorEnabled",
-             u.created_at AS "createdAt", b.banned, CASE WHEN b.banned THEN u.ban_reason END AS "banReason",
-             CASE WHEN b.banned THEN u.ban_expires END AS "banExpires",
-             e.external,
-             (SELECT max(s.updated_at) FROM ub.sessions s WHERE s.user_id = u.id) AS "lastSeenAt",
+      SELECT u.id, u.email, u.name, u."emailVerified", coalesce(u."twoFactorEnabled", false) AS "twoFactorEnabled",
+             u."createdAt", b.banned, CASE WHEN b.banned THEN u."banReason" END AS "banReason",
+             CASE WHEN b.banned THEN u."banExpires" END AS "banExpires",
+             EXISTS (SELECT 1 FROM ub.account a WHERE a."userId" = u.id AND a."providerId" = 'external') AS external,
+             (SELECT max(s."updatedAt") FROM ub.session s WHERE s."userId" = u.id) AS "lastSeenAt",
              coalesce((SELECT jsonb_agg(jsonb_build_object('role', r.role, 'app', r.app) ORDER BY r.app NULLS FIRST, r.role)
-                       FROM (SELECT unnest(string_to_array(u.role, ',')) AS role, NULL AS app WHERE NOT e.external
+                       FROM (SELECT unnest(string_to_array(u.role, ',')) AS role, NULL AS app
                              UNION ALL SELECT ur.role, ur.app FROM ub.user_roles ur WHERE ur.user_id = u.id) r), '[]') AS roles
-      FROM ub.users u
-      CROSS JOIN LATERAL (
-        SELECT EXISTS (SELECT 1 FROM ub.accounts a WHERE a.user_id = u.id AND a.provider_id = 'external') AS external) e
+      FROM ub.user u
       -- Over, a ban is lifted at the user's next login: Better Auth's.
-      CROSS JOIN LATERAL (SELECT u.banned AND coalesce(u.ban_expires > now(), true) AS banned) b
+      CROSS JOIN LATERAL (SELECT coalesce(u.banned AND coalesce(u."banExpires" > now(), true), false) AS banned) b
       WHERE ${search} = '' OR u.email ILIKE ${pattern} OR u.name ILIKE ${pattern}
-      ORDER BY u.created_at DESC, u.email
+      ORDER BY u."createdAt" DESC, u.email
       LIMIT ${LIMIT}`;
     return c.json(users);
   });
@@ -160,7 +158,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
              CASE WHEN j.kind = 'send_email' THEN jsonb_build_object('to', j.payload -> 'to', 'subject', j.payload -> 'subject')
                   ELSE j.payload END AS payload
       FROM ub.jobs j
-      LEFT JOIN ub.users u ON u.id = j.user_id
+      LEFT JOIN ub.user u ON u.id = j.user_id
       WHERE (${status} = '' OR j.status = ${status}) AND (${kind} = '' OR j.kind = ${kind}) AND j.kind <> ${exclude}
       ORDER BY j.id DESC
       LIMIT ${LIMIT}`;
@@ -195,7 +193,7 @@ export function adminRoutes(app: Router, { db, project, devMode, environment }: 
       SELECT f.id, f.name, f.content_type AS "contentType", f.size::float8 AS size, f.created_at AS "createdAt",
              u.email AS "ownerEmail"
       FROM ub.files f
-      JOIN ub.users u ON u.id = f.owner_id
+      JOIN ub.user u ON u.id = f.owner_id
       ORDER BY f.created_at DESC
       LIMIT ${LIMIT}`,
     );
@@ -210,7 +208,7 @@ function uuid(value: string): string {
 }
 
 async function exists(db: Db, id: string): Promise<void> {
-  const [row] = await db.sql`SELECT 1 FROM ub.users WHERE id = ${id}`;
+  const [row] = await db.sql`SELECT 1 FROM ub.user WHERE id = ${id}`;
   if (!row) throw ApiError.notFound('No user with this id');
 }
 

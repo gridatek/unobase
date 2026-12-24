@@ -74,7 +74,7 @@ describe('requiring it: auth.two-factor.required-roles', () => {
   test('a session that skipped it (a social login, a trusted device) passes it with a code', async () => {
     const { id, browser } = await newAdmin();
     const { secret } = await enableTwoFactor(db, browser, PASSWORD);
-    await db.owner`UPDATE ub.sessions SET two_factor = false WHERE user_id = ${id}`;
+    await db.owner`UPDATE ub.session SET "twoFactor" = false WHERE "userId" = ${id}`;
     assert.equal((await overview(browser)).status, 403);
     assert.equal((await browser.auth.twoFactor.verifyTotp({ code: totp(secret) })).error, null);
     assert.equal((await overview(browser)).status, 200);
@@ -91,7 +91,7 @@ test('without a password: turned on and off with a login less than a day old', a
   await browser.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
   const { data } = await browser.auth.signIn.emailOtp({ email, otp: await codeFor(db, email) });
   const older = (days: number) =>
-    db.owner`UPDATE ub.sessions SET created_at = now() - make_interval(days => ${days}) WHERE user_id = ${data!.user.id}`;
+    db.owner`UPDATE ub.session SET "createdAt" = now() - make_interval(days => ${days}) WHERE "userId" = ${data!.user.id}`;
   await older(2);
   const stale = await browser.auth.twoFactor.enable({} as { password: string });
   assert.deepEqual([stale.error?.status, stale.error?.code], [403, 'SESSION_NOT_FRESH']);

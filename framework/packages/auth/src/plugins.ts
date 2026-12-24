@@ -1,7 +1,7 @@
 /**
  * Better Auth's plugins in a Unobase app (docs/auth/plugins.md): `auth({ plugins: [organization()] })`. Their tables are in
- * `ub`, named as the framework names its own, made by a migration of the project; their endpoints are under `/api/auth`, for
- * Better Auth's own client.
+ * `ub`, next to Better Auth's own, made by a migration of the project; their endpoints are under `/api/auth`, for Better
+ * Auth's own client.
  */
 import { ConfigError } from '@unobase/core/internal';
 import type { BetterAuthOptions, BetterAuthPlugin } from 'better-auth';
@@ -20,11 +20,8 @@ const OURS: Record<string, string> = {
   'one-time-token': 'always on',
 };
 
-/** Better Auth's own tables: ours have their names already; a plugin only adds columns to them. */
-const CORE_TABLES = new Set(['user', 'session', 'account', 'verification', 'rateLimit']);
-
-/** The plugins given to `auth()`, checked, on tables and columns named as the framework's. */
-export function projectPlugins(plugins: readonly BetterAuthPlugin[]): BetterAuthPlugin[] {
+/** Refuses a plugin given to `auth()` that Unobase runs itself, or given twice. */
+export function checkPlugins(plugins: readonly BetterAuthPlugin[]): void {
   const problems: string[] = [];
   const ids = new Set<string>();
   for (const { id } of plugins) {
@@ -33,30 +30,6 @@ export function projectPlugins(plugins: readonly BetterAuthPlugin[]): BetterAuth
     ids.add(id);
   }
   if (problems.length > 0) throw new ConfigError(problems);
-  return plugins.map(inSnakeCase);
-}
-
-/** `teamMember.userId` is `ub.team_members.user_id`, unless the plugin was given another name. */
-function inSnakeCase(plugin: BetterAuthPlugin): BetterAuthPlugin {
-  if (!plugin.schema) return plugin;
-  const schema = Object.entries(plugin.schema).map(([model, table]) => {
-    const fields = Object.entries(table.fields).map(([name, field]) => {
-      const given = field.fieldName && field.fieldName !== name;
-      return [name, given ? field : { ...field, fieldName: snakeCase(name) }];
-    });
-    const given = table.modelName && table.modelName !== model;
-    const modelName = CORE_TABLES.has(model) || given ? {} : { modelName: plural(snakeCase(model)) };
-    return [model, { ...table, ...modelName, fields: Object.fromEntries(fields) }];
-  });
-  return { ...plugin, schema: Object.fromEntries(schema) };
-}
-
-export const snakeCase = (name: string): string => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-
-export function plural(name: string): string {
-  if (/(ss|x|ch|sh)$/.test(name)) return `${name}es`;
-  if (name.endsWith('s')) return name;
-  return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`;
 }
 
 /**

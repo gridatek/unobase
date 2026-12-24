@@ -71,7 +71,7 @@ A [SQL hook](../auth/authentication.md#email-texts) that returns a subject suppl
 PERFORM ub.send_email('ana@example.com', 'Your export is ready', 'Hello Ana, ...');
 PERFORM ub.send_email('ana@example.com', 'Your export is ready', 'Hello Ana, ...', '<p>Hello <b>Ana</b>, ...</p>');
 
--- To a user, by id (requests can't read ub.users: this looks the address up).
+-- To a user, by id (requests can't read ub.user: this looks the address up).
 PERFORM ub.send_email_to_user(project.owner_id, 'Your project is ready', 'Hello, ...');
 ```
 

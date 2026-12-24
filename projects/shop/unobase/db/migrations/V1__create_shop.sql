@@ -9,7 +9,7 @@ CREATE TABLE public.products (
 
 CREATE TABLE public.orders (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id    uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
+    user_id    uuid        NOT NULL REFERENCES ub.user (id) ON DELETE CASCADE,
     product_id uuid        NOT NULL REFERENCES public.products (id),
     quantity   integer     NOT NULL CHECK (quantity BETWEEN 1 AND 99),
     status     text        NOT NULL DEFAULT 'placed' CHECK (status IN ('placed', 'shipped', 'delivered', 'cancelled')),

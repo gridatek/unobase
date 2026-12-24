@@ -74,16 +74,16 @@ The backend sets it per request from the session (`app.two_factor`, as `app.user
 ## Lost phone
 
 - **A recovery code**, then the user turns two-factor off and on again with the new phone.
-- **No recovery code left:** an administrator, in SQL: `SELECT ub.disable_two_factor(id, 'https://app.example.com') FROM ub.users WHERE email = '…'` (the second argument is the email's link; like `grant_role`: SQL only, never an endpoint). The user is told by email.
+- **No recovery code left:** an administrator, in SQL: `SELECT ub.disable_two_factor(id, 'https://app.example.com') FROM ub.user WHERE email = '…'` (the second argument is the email's link; like `grant_role`: SQL only, never an endpoint). The user is told by email.
 - **A password reset doesn't turn it off:** after the reset, logging in still asks for the code. Otherwise anyone with the user's email account would get in.
 
 ## Storage and secrets
 
 | Data | Stored as |
 |---|---|
-| The secret shared with the app, the recovery codes | **Encrypted** with `auth.secret`, in `ub.two_factors`: the backend must read them to check codes, so they can't be hashes; a database leak alone gives nothing |
-| Whether a session passed the second step | `ub.sessions.two_factor` |
-| Used codes | `ub.verifications`, 2 minutes |
+| The secret shared with the app, the recovery codes | **Encrypted** with `auth.secret`, in `ub."twoFactor"`: the backend must read them to check codes, so they can't be hashes; a database leak alone gives nothing |
+| Whether a session passed the second step | `ub.session."twoFactor"` |
+| Used codes | `ub.verification`, 2 minutes |
 
 **Changing `auth.secret` makes every user's two-factor unusable** (the secrets can't be read): it already logs everyone out; with two-factor on, keep it with the database's backups.
 

@@ -3,7 +3,7 @@
 -- Runs after R__2_019_email.sql.
 
 -- True when the logged-in user confirmed their email address; false otherwise (or not logged in). For RLS policies
--- and functions, e.g. "only verified users may publish". SECURITY DEFINER: requests can't read ub.users.
+-- and functions, e.g. "only verified users may publish". SECURITY DEFINER: requests can't read ub.user.
 CREATE OR REPLACE FUNCTION ub.email_verified()
 RETURNS boolean
 LANGUAGE sql
@@ -11,7 +11,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
-    SELECT coalesce((SELECT u.email_verified FROM ub.users u WHERE u.id = ub.user_id()), false)
+    SELECT coalesce((SELECT u."emailVerified" FROM ub.user u WHERE u.id = ub.user_id()), false)
 $$;
 
 -- Sends an authentication email of the given kind ('verification', 'password_reset', 'email_login', 'passkey_added',
@@ -219,7 +219,7 @@ $$;
 
 -- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From
 -- SQL only, like ub.grant_role; the user is told by email. link: the frontend, for the email.
---   SELECT ub.disable_two_factor(id, 'https://app.example.com') FROM ub.users WHERE email = 'me@example.com';
+--   SELECT ub.disable_two_factor(id, 'https://app.example.com') FROM ub.user WHERE email = 'me@example.com';
 CREATE OR REPLACE FUNCTION ub.disable_two_factor(user_id uuid, link text)
 RETURNS void
 LANGUAGE plpgsql
@@ -227,9 +227,9 @@ AS $$
 DECLARE
     address text;
 BEGIN
-    DELETE FROM ub.two_factors t WHERE t.user_id = disable_two_factor.user_id;
-    UPDATE ub.users u SET two_factor_enabled = false, updated_at = now()
-    WHERE u.id = disable_two_factor.user_id AND u.two_factor_enabled
+    DELETE FROM ub."twoFactor" t WHERE t."userId" = disable_two_factor.user_id;
+    UPDATE ub.user u SET "twoFactorEnabled" = false, "updatedAt" = now()
+    WHERE u.id = disable_two_factor.user_id AND u."twoFactorEnabled"
     RETURNING u.email INTO address;
     IF address IS NOT NULL THEN
         PERFORM ub.send_two_factor_disabled_email(address, link);

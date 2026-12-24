@@ -87,7 +87,7 @@ Policies go in `migrations/`, in a versioned or a repeatable file, as you choose
 ```sql
 CREATE TABLE public.projects (
     id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id uuid NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
+    owner_id uuid NOT NULL REFERENCES ub.user (id) ON DELETE CASCADE,
     name     text NOT NULL
 );
 
@@ -151,7 +151,7 @@ What `ub` holds:
 
 | Feature | Tables | For your SQL |
 |---|---|---|
-| [Auth](../auth/authentication.md) | `users`, `sessions`, `user_roles`… | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `require_role()`, `email_verified()`, `user_email()`, `grant_role()` |
+| [Auth](../auth/authentication.md) | Better Auth's `user`, `session`…; `user_roles` | `user_id()`, `is_authenticated()`, `is_anonymous()`, `has_role()`, `require_role()`, `email_verified()`, `user_email()`, `grant_role()` |
 | [Storage](../features/storage.md) | `files` | `is_my_public_file()`, `public_path()` |
 | [Realtime](../features/realtime.md) | `events`, `presence` | `publish()`, `notify_user()` |
 | [Jobs](../features/jobs.md) | `jobs`, `schedules` | `enqueue_job()`, `schedule_job()`, `unschedule_job()` |
@@ -168,7 +168,7 @@ database
 │     ├── public.some_helper()        (a helper)
 │     └── public.flyway_schema_history  (the project's migration history)
 └── ub
-      ├── ub.users, ub.files, ub.jobs…  (the framework's tables)
+      ├── ub.user, ub.files, ub.jobs…  (the framework's tables)
       ├── ub.user_id(), ub.send_email()…  (the framework's functions)
       └── ub.realtime_authorize()     (a hook, written by the project)
 ```
@@ -196,7 +196,7 @@ RLS policies have no schema of their own: a policy is attached to its table, so 
 
 ### Names reserved by the framework: `fn` and `ub`
 
-Every other schema name is the project's, and any table name is free in it: `public.users` or `public.jobs` don't clash with `ub.users` and `ub.jobs`. In `ub`, a later release may add tables and functions, so create only the hooks there.
+Every other schema name is the project's, and any table name is free in it: `public.users` or `public.jobs` don't clash with `ub.user` and `ub.jobs`. In `ub`, a later release may add tables and functions, so create only the hooks there.
 
 ## Where Flyway runs
 

@@ -208,7 +208,7 @@ test('users: search, and give and take away a role', async () => {
   assert.equal((await role({ role: 'moderator', granted: true })).status, 204);
   const [granted] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
   assert.deepEqual(granted.roles, [{ role: 'moderator', app: null }, { role: 'user', app: null }]);
-  const [{ role: given }] = await db.owner`SELECT role FROM ub.users WHERE id = ${user.id}`;
+  const [{ role: given }] = await db.owner`SELECT role FROM ub.user WHERE id = ${user.id}`;
   assert.equal(given, 'moderator,user');
   assert.equal((await role({ role: 'moderator', granted: false })).status, 204);
   const [revoked] = await json(`/admin/api/users?search=${encodeURIComponent(user.email)}`);
@@ -231,8 +231,8 @@ test('users: search, and give and take away a role', async () => {
 test("users: one of external mode has no roles here, the login server's tokens have them", async () => {
   const email = `external-${randomUUID()}@example.com`;
   await db.owner`
-    WITH made AS (INSERT INTO ub.users (email) VALUES (${email}) RETURNING id)
-    INSERT INTO ub.accounts (user_id, provider_id, account_id) SELECT id, 'external', id::text FROM made`;
+    WITH made AS (INSERT INTO ub.user (name, email, "emailVerified") VALUES ('', ${email}, true) RETURNING id)
+    INSERT INTO ub.account ("userId", "providerId", "accountId", "updatedAt") SELECT id, 'external', id::text, now() FROM made`;
   const [found] = await json(`/admin/api/users?search=${encodeURIComponent(email)}`);
   assert.deepEqual([found.external, found.roles], [true, []]);
 });
@@ -245,7 +245,7 @@ test('users: who is banned, why and until when; over, it no longer shows', async
   };
   assert.deepEqual(await found(), { banned: false, banReason: null, banExpires: null });
   const ban = (until: string | null) =>
-    db.owner`UPDATE ub.users SET banned = true, ban_reason = 'Spam', ban_expires = ${until} WHERE id = ${user.id}`;
+    db.owner`UPDATE ub.user SET banned = true, "banReason" = 'Spam', "banExpires" = ${until} WHERE id = ${user.id}`;
   await ban(null);
   assert.deepEqual(await found(), { banned: true, banReason: 'Spam', banExpires: null });
   await ban('2100-01-01T00:00:00Z');

@@ -15,31 +15,24 @@ const migrations = () => files('migrations').sort((a, b) => Number(/^V(\d+)/.exe
 
 /** The tables each migration creates. */
 function tables(file: string): string[] {
-  return [...read('migrations', file).matchAll(/CREATE TABLE (\w+\.\w+)/g)].map((m) => m[1]!);
+  // Better Auth's are written by its generator: lowercase, each name quoted.
+  return [...read('migrations', file).matchAll(/create table (\S+)/gi)].map((m) => m[1]!.replaceAll('"', ''));
 }
 
 test('one migration per area, in the order their tables reference each other', () => {
   assert.deepEqual(
     Object.fromEntries(migrations().map((file) => [file, tables(file)])),
     {
-      'V1__create_auth.sql': [
-        'ub.users',
-        'ub.sessions',
-        'ub.accounts',
-        'ub.verifications',
-        'ub.rate_limits',
-        'ub.passkeys',
-        'ub.two_factors',
-      ],
+      'V1__create_auth.sql': ['ub.user', 'ub.session', 'ub.account', 'ub.verification', 'ub.passkey', 'ub.twoFactor', 'ub.rateLimit'],
       'V2__create_login_server.sql': [
         'ub.jwks',
-        'ub.oauth_clients',
-        'ub.oauth_resources',
-        'ub.oauth_client_resources',
-        'ub.oauth_refresh_tokens',
-        'ub.oauth_access_tokens',
-        'ub.oauth_consents',
-        'ub.oauth_client_assertions',
+        'ub.oauthClient',
+        'ub.oauthResource',
+        'ub.oauthClientResource',
+        'ub.oauthRefreshToken',
+        'ub.oauthAccessToken',
+        'ub.oauthConsent',
+        'ub.oauthClientAssertion',
       ],
       'V3__create_external_auth.sql': ['ub.ended_sessions'],
       'V4__create_roles.sql': ['ub.user_roles'],
@@ -53,7 +46,7 @@ test('one migration per area, in the order their tables reference each other', (
 test('each table created whole, and no comment frozen in a migration (COMMENT ON is in a repeatable file)', () => {
   for (const file of migrations()) {
     const text = read('migrations', file);
-    assert.doesNotMatch(text, /\bALTER TABLE\b/, `${file}: a table is created whole, in its area's migration`);
+    assert.doesNotMatch(text, /\balter table\b/i, `${file}: a table is created whole, in its area's migration`);
     assert.doesNotMatch(text, /\bCOMMENT ON\b/, `${file}: a comment goes in a repeatable file, where it can be corrected`);
     assert.doesNotMatch(text, /--/, `${file}: no SQL comment either`);
   }

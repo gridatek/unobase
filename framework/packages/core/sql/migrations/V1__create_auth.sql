@@ -1,95 +1,100 @@
 CREATE SCHEMA IF NOT EXISTS ub;
 CREATE SCHEMA IF NOT EXISTS fn;
 
-CREATE TABLE ub.users (
-    id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    name           text        NOT NULL DEFAULT '',
-    email          text        NOT NULL UNIQUE,
-    email_verified boolean     NOT NULL DEFAULT false,
-    image          text,
-    two_factor_enabled boolean NOT NULL DEFAULT false,
-    role           text        NOT NULL DEFAULT 'user' CHECK (role ~ '^([a-z][a-z0-9_]{0,62}(,[a-z][a-z0-9_]{0,62})*)?$'),
-    banned         boolean     NOT NULL DEFAULT false,
-    ban_reason     text,
-    ban_expires    timestamptz,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    updated_at     timestamptz NOT NULL DEFAULT now()
+create table "ub"."user" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "name" text not null,
+    "email" text not null unique,
+    "emailVerified" boolean not null,
+    "image" text,
+    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
+    "updatedAt" timestamptz default CURRENT_TIMESTAMP not null,
+    "role" text,
+    "banned" boolean,
+    "banReason" text,
+    "banExpires" timestamptz,
+    "twoFactorEnabled" boolean
 );
 
-CREATE TABLE ub.sessions (
-    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id    uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
-    token      text        NOT NULL UNIQUE,
-    expires_at timestamptz NOT NULL,
-    ip_address text,
-    user_agent text,
-    two_factor boolean     NOT NULL DEFAULT false,
-    impersonated_by uuid   REFERENCES ub.users (id) ON DELETE CASCADE,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now()
+create table "ub"."session" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "expiresAt" timestamptz not null,
+    "token" text not null unique,
+    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
+    "updatedAt" timestamptz not null,
+    "ipAddress" text,
+    "userAgent" text,
+    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
+    "impersonatedBy" text,
+    "twoFactor" boolean
 );
 
-CREATE INDEX sessions_user_id_idx ON ub.sessions (user_id);
-
-CREATE TABLE ub.accounts (
-    id                       uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id                  uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
-    provider_id              text        NOT NULL,
-    account_id               text        NOT NULL,
-    password                 text,
-    access_token             text,
-    refresh_token            text,
-    id_token                 text,
-    access_token_expires_at  timestamptz,
-    refresh_token_expires_at timestamptz,
-    scope                    text,
-    created_at               timestamptz NOT NULL DEFAULT now(),
-    updated_at               timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (provider_id, account_id)
+create table "ub"."account" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "accountId" text not null,
+    "providerId" text not null,
+    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
+    "accessToken" text,
+    "refreshToken" text,
+    "idToken" text,
+    "accessTokenExpiresAt" timestamptz,
+    "refreshTokenExpiresAt" timestamptz,
+    "scope" text,
+    "password" text,
+    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
+    "updatedAt" timestamptz not null
 );
 
-CREATE INDEX accounts_user_id_idx ON ub.accounts (user_id);
-
-CREATE TABLE ub.verifications (
-    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    identifier text        NOT NULL,
-    value      text        NOT NULL,
-    expires_at timestamptz NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now()
+create table "ub"."verification" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "identifier" text not null,
+    "value" text not null,
+    "expiresAt" timestamptz not null,
+    "createdAt" timestamptz default CURRENT_TIMESTAMP not null,
+    "updatedAt" timestamptz default CURRENT_TIMESTAMP not null
 );
 
-CREATE INDEX verifications_identifier_idx ON ub.verifications (identifier);
-
-CREATE TABLE ub.rate_limits (
-    id           uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
-    key          text    NOT NULL UNIQUE,
-    count        integer NOT NULL,
-    last_request bigint  NOT NULL
+create table "ub"."passkey" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "name" text,
+    "publicKey" text not null,
+    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
+    "credentialID" text not null,
+    "counter" integer not null,
+    "deviceType" text not null,
+    "backedUp" boolean not null,
+    "transports" text,
+    "createdAt" timestamptz,
+    "aaguid" text
 );
 
-CREATE TABLE ub.passkeys (
-    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id       uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
-    credential_id text        NOT NULL UNIQUE,
-    public_key    text        NOT NULL,
-    counter       bigint      NOT NULL DEFAULT 0,
-    device_type   text        NOT NULL,
-    backed_up     boolean     NOT NULL DEFAULT false,
-    transports    text,
-    name          text,
-    aaguid        text,
-    created_at    timestamptz NOT NULL DEFAULT now()
+create table "ub"."twoFactor" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "secret" text not null,
+    "backupCodes" text not null,
+    "userId" uuid not null references "ub"."user" ("id") on delete cascade,
+    "verified" boolean,
+    "failedVerificationCount" integer,
+    "lockedUntil" timestamptz
 );
 
-CREATE INDEX passkeys_user_id_idx ON ub.passkeys (user_id);
-
-CREATE TABLE ub.two_factors (
-    id                        uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id                   uuid        NOT NULL UNIQUE REFERENCES ub.users (id) ON DELETE CASCADE,
-    secret                    text        NOT NULL,
-    backup_codes              text        NOT NULL,
-    verified                  boolean     NOT NULL DEFAULT false,
-    failed_verification_count integer     NOT NULL DEFAULT 0,
-    locked_until              timestamptz
+create table "ub"."rateLimit" (
+    "id" uuid default pg_catalog.gen_random_uuid() not null primary key,
+    "key" text not null unique,
+    "count" integer not null,
+    "lastRequest" bigint not null
 );
+
+create index "session_userId_idx" on "ub"."session" ("userId");
+
+create index "account_userId_idx" on "ub"."account" ("userId");
+
+create index "verification_identifier_idx" on "ub"."verification" ("identifier");
+
+create index "passkey_userId_idx" on "ub"."passkey" ("userId");
+
+create index "passkey_credentialID_idx" on "ub"."passkey" ("credentialID");
+
+create index "twoFactor_secret_idx" on "ub"."twoFactor" ("secret");
+
+create index "twoFactor_userId_idx" on "ub"."twoFactor" ("userId");
