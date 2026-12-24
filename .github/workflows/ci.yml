@@ -517,7 +517,7 @@ jobs:
             -d '{"email":"first@example.com","password":"correct-horse-battery","name":""}')
           echo "$signup"
           token=$(echo "$signup" | jq -r .token)
-          curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.user.email == "first@example.com" and .user.roles == []'
+          curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.user.email == "first@example.com" and .user.roles == ["user"]'
           curl -fsS -X POST $base/api/auth/sign-in/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           curl -fsS $base/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
