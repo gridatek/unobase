@@ -19,7 +19,7 @@ test('signup returns the user, a token and an HttpOnly session cookie', async ()
   // The cookie alone authenticates the next request.
   const session = await anon.get('/api/auth/get-session');
   expect((await session.json()).user.email).toBe(user.email);
-  expect((await anon.post('/rpc/list_my_projects', { data: {} })).status()).toBe(200);
+  expect((await anon.post('/api/rpc/list_my_projects', { data: {} })).status()).toBe(200);
   await anon.dispose();
 });
 
@@ -55,15 +55,15 @@ test('login works with the right password only', async () => {
 
 test('a bearer token authenticates, and logout revokes it', async () => {
   const user = await signup();
-  expect((await user.api.post('/rpc/list_my_projects', { data: {} })).status()).toBe(200);
+  expect((await user.api.post('/api/rpc/list_my_projects', { data: {} })).status()).toBe(200);
 
   expect((await user.api.post('/api/auth/sign-out')).status()).toBe(200);
-  expect((await user.api.post('/rpc/list_my_projects', { data: {} })).status()).toBe(401);
+  expect((await user.api.post('/api/rpc/list_my_projects', { data: {} })).status()).toBe(401);
 });
 
 test('requests without a session are anonymous', async () => {
   const anon = await anonymousClient();
   expect(await (await anon.get('/api/auth/get-session')).json()).toBeNull();
-  expect((await anon.post('/rpc/list_my_projects', { data: {} })).status()).toBe(401);
+  expect((await anon.post('/api/rpc/list_my_projects', { data: {} })).status()).toBe(401);
   await anon.dispose();
 });

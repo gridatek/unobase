@@ -66,10 +66,10 @@ DROP FUNCTION IF EXISTS fn.hello(text);
 - **`IF EXISTS`:** a new database never had it (its file is gone, and migrations run before the files).
 - **The argument types, exactly:** `hello(name text DEFAULT 'world')` is `hello(text)`. With other types, the statement names another function, and `IF EXISTS` hides the mistake: nothing is dropped, without an error. Check with `\df fn.hello` in psql.
 
-- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/rpc`. `unobase migrate` warns about each function in `fn` or `ub` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
+- **Deleting the file alone doesn't drop the function:** Flyway never removes what a file created. An exposed function would stay callable at `/api/rpc`. `unobase migrate` warns about each function in `fn` or `ub` that no SQL file creates anymore (the project's and the framework's: migrations, functions, seeds), until a migration drops it:
 
   ```text
-  unobase: warning: fn.hello: no SQL file creates this function anymore, still exposed at /rpc: drop it in a migration (…)
+  unobase: warning: fn.hello: no SQL file creates this function anymore, still exposed at /api/rpc: drop it in a migration (…)
   ```
 
   It compares names, not arguments: an old overload left behind (`hello()` after `hello(text)`) isn't caught.
@@ -138,7 +138,7 @@ CREATE POLICY own_projects ON public.projects
 
 | Schema | Contains | Created by | Reachable by clients |
 |---|---|---|---|
-| `fn` | The API's functions, and nothing else (written in the project's `functions/` folder, as the hooks) | The framework | Yes, as `POST /rpc/<function_name>` |
+| `fn` | The API's functions, and nothing else (written in the project's `functions/` folder, as the hooks) | The framework | Yes, as `POST /api/rpc/<function_name>` |
 | `ub` | The framework's tables and functions, and the project's hooks and SQL job handlers | The framework | **Never** |
 | `public`, and any other | The project's tables and helper functions, organized as you want: all in `public`, or in your own schemas (`billing`, `catalog`…) | PostgreSQL, or you | **Never** |
 
@@ -161,8 +161,8 @@ What `ub` holds:
 ```text
 database
 ├── fn
-│     ├── fn.create_project()      → POST /rpc/create_project
-│     └── fn.list_my_projects()    → POST /rpc/list_my_projects
+│     ├── fn.create_project()      → POST /api/rpc/create_project
+│     └── fn.list_my_projects()    → POST /api/rpc/list_my_projects
 ├── public
 │     ├── public.projects             (a table)
 │     ├── public.some_helper()        (a helper)
@@ -176,7 +176,7 @@ database
 ### Handled by the framework
 
 - Creates `fn` and `ub` before the project's first migration runs.
-- Exposes **only** the functions of `fn` at `/rpc/*`, but never one that belongs to a PostgreSQL extension. New schemas need no configuration.
+- Exposes **only** the functions of `fn` at `/api/rpc/*`, but never one that belongs to a PostgreSQL extension. New schemas need no configuration.
 - Gives requests access to the project's tables, in every schema (your policies still filter the rows), and none to the framework's.
 - **Only to tables the migration account owns**, as every table a migration creates. In a database shared with another app, give that app an account of its own: requests (the role `ub_caller`) and the backend's account get no rights on its tables. If both apps use the same account, they can read and change its tables too, its users' included (visitors reach none of them directly: only your functions and your backend's code do).
 - **A table of another account gets no rights:** one a migration gives away (`ALTER TABLE … OWNER TO …`), or one created by hand with another account. Grant them yourself, in that migration or with that account: `GRANT SELECT, INSERT, UPDATE, DELETE ON … TO ub_caller` (the backend's account has its rights too), and `USAGE` on the sequence of a `serial` column.

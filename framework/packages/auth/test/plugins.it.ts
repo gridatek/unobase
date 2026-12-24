@@ -146,10 +146,10 @@ describe('the endpoints', () => {
       organizationId: id,
     });
     assert.equal(invited.status, 200, await invited.clone().text());
-    assert.equal((await bob.browser.post('/rpc/my_organizations', {})).status, 200);
+    assert.equal((await bob.browser.post('/api/rpc/my_organizations', {})).status, 200);
     const accepted = await bob.browser.post('/api/auth/organization/accept-invitation', { invitationId: invitations.at(-1) });
     assert.equal(accepted.status, 200, await accepted.clone().text());
-    assert.deepEqual(await (await bob.browser.post('/rpc/my_organizations', {})).json(), ['Acme']);
+    assert.deepEqual(await (await bob.browser.post('/api/rpc/my_organizations', {})).json(), ['Acme']);
     const [row] = await db.owner`SELECT role FROM ub.members WHERE user_id = ${bob.id} AND organization_id = ${id}`;
     assert.equal(row!.role, 'member');
   });
@@ -203,7 +203,7 @@ describe('an API key', () => {
   test('its user, in SQL functions as in Better Auth; each call counted once', async () => {
     const { browser, key, keyId } = await withKey();
     await browser.post('/api/auth/organization/create', { name: 'Keys', slug: `keys-${randomUUID()}` });
-    const answer = await call('/rpc/my_organizations', key);
+    const answer = await call('/api/rpc/my_organizations', key);
     assert.equal(answer.status, 200, await answer.clone().text());
     assert.deepEqual(await answer.json(), ['Keys']);
     assert.equal((await call('/api/auth/get-session', key, 'GET')).status, 200);
@@ -213,27 +213,27 @@ describe('an API key', () => {
 
   test('refused: an error, not a visitor, on a public function too', async () => {
     const { key, keyId } = await withKey();
-    for (const path of ['/rpc/my_organizations', '/rpc/hello']) {
+    for (const path of ['/api/rpc/my_organizations', '/api/rpc/hello']) {
       const answer = await call(path, 'x'.repeat(64));
       assert.deepEqual([answer.status, (await answer.json()).error], [401, 'invalid_api_key'], path);
     }
     await db.owner`UPDATE ub.apikeys SET rate_limit_max = 1 WHERE id = ${keyId}`;
-    assert.equal((await call('/rpc/my_organizations', key)).status, 200);
-    const tooMany = await call('/rpc/my_organizations', key);
+    assert.equal((await call('/api/rpc/my_organizations', key)).status, 200);
+    const tooMany = await call('/api/rpc/my_organizations', key);
     assert.deepEqual([tooMany.status, (await tooMany.json()).error], [429, 'rate_limited']);
   });
 
   test("a banned user's: nobody's", async () => {
     const { id, key } = await withKey();
     await db.owner`UPDATE ub.users SET banned = true WHERE id = ${id}`;
-    assert.equal((await call('/rpc/my_organizations', key)).status, 401);
+    assert.equal((await call('/api/rpc/my_organizations', key)).status, 401);
     await db.owner`UPDATE ub.users SET ban_expires = now() - interval '1 second' WHERE id = ${id}`;
-    assert.equal((await call('/rpc/my_organizations', key)).status, 200);
+    assert.equal((await call('/api/rpc/my_organizations', key)).status, 200);
   });
 
   test('no stream of events: that needs a session', async () => {
     const { key } = await withKey();
-    const answer = await call('/realtime/events?channels=user', key, 'GET');
+    const answer = await call('/api/realtime/events?channels=user', key, 'GET');
     await answer.body?.cancel();
     assert.equal(answer.status, 401);
   });

@@ -13,7 +13,7 @@ test.skip(!ALLOWED, 'E2E_CORS_ORIGIN is not set');
 
 test('preflight: 204 with methods and headers for an allowed origin, 403 otherwise', async ({ request }) => {
   const preflight = (origin: string) =>
-    request.fetch('/rpc/hello', {
+    request.fetch('/api/rpc/hello', {
       method: 'OPTIONS',
       headers: {
         Origin: origin,
@@ -35,7 +35,7 @@ test('preflight: 204 with methods and headers for an allowed origin, 403 otherwi
 });
 
 test('answers carry the CORS headers for an allowed origin, errors included', async ({ request }) => {
-  const refused = await request.post('/rpc/list_my_projects', { headers: { Origin: ALLOWED! }, data: {} });
+  const refused = await request.post('/api/rpc/list_my_projects', { headers: { Origin: ALLOWED! }, data: {} });
   expect(refused.status()).toBe(401);
   expect(refused.headers()['access-control-allow-origin']).toBe(ALLOWED);
   expect(refused.headers()['access-control-allow-credentials']).toBe('true');
@@ -47,13 +47,13 @@ test('answers carry the CORS headers for an allowed origin, errors included', as
   expect(login.headers()['access-control-allow-origin']).toBe(ALLOWED);
   expect(login.headers()['access-control-expose-headers']).toContain('set-auth-token');
 
-  const hello = await request.post('/rpc/hello', { headers: { Origin: ALLOWED! }, data: { name: 'cors' } });
+  const hello = await request.post('/api/rpc/hello', { headers: { Origin: ALLOWED! }, data: { name: 'cors' } });
   expect(hello.status()).toBe(200);
   expect(hello.headers()['access-control-allow-origin']).toBe(ALLOWED);
 });
 
 test('another origin gets no CORS headers, and the request itself is unchanged', async ({ request }) => {
-  const hello = await request.post('/rpc/hello', { headers: { Origin: OTHER }, data: { name: 'cors' } });
+  const hello = await request.post('/api/rpc/hello', { headers: { Origin: OTHER }, data: { name: 'cors' } });
   expect(hello.status()).toBe(200);
   expect(hello.headers()['access-control-allow-origin']).toBeUndefined();
 });

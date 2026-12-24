@@ -10,7 +10,7 @@ Write SQL functions, get a typed API, and add authentication, storage, realtime 
 
 ## What you get
 
-- **SQL functions as an API:** a function in your database is callable at `POST /rpc/<name>`, as the logged-in user. It needs a login unless its comment says `@public`.
+- **SQL functions as an API:** a function in your database is callable at `POST /api/rpc/<name>`, as the logged-in user. It needs a login unless its comment says `@public`.
 - **[Multiple environments by design](docs/get-started/configuration.md#environments)** — Share settings in `unobase.yaml` and override only what changes for local development, staging or production. Run the same migrations everywhere. Production skips all seed files.
 - **Authentication:** email and password, email verification and password reset, social login (Google, GitHub, Microsoft, Apple…), passwordless codes and passkeys, two-factor, roles; or an external login server (Keycloak, or another Unobase app).
 - **Storage:** private and public files, on local disk or any S3-compatible storage.
@@ -76,7 +76,7 @@ const app = new Hono();
 const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
 app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());
-app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
 await unobase.start();
 const server = serve({ fetch: app.fetch, port: unobase.config.port });
@@ -99,7 +99,7 @@ npx unobase frontend-config     # frontend/public/config.json: backendUrl from b
 cd ..
 ```
 
-`backend.url` is the frontend's own address at first: its dev server forwards the API paths (`/api/auth`, `/rpc`…) to the backend. Without that, set it to the backend's, `http://localhost:<backend.port>`, and write the file again. Then `npm install @unobase/client better-auth`:
+`backend.url` is the frontend's own address at first: its dev server forwards `/api` to the backend. Without that, set it to the backend's, `http://localhost:<backend.port>`, and write the file again. Then `npm install @unobase/client better-auth`:
 
 ```ts
 import { createClient, loadConfig } from '@unobase/client';

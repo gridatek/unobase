@@ -73,7 +73,7 @@ export class RealtimeHub {
     this.#pollMs = options.pollMs ?? 1000;
   }
 
-  /** False when the database has no `ub.events` table (no realtime migration): `/realtime/events` answers 404. */
+  /** False when the database has no `ub.events` table (no realtime migration): `/api/realtime/events` answers 404. */
   get enabled(): boolean {
     return this.#enabled;
   }

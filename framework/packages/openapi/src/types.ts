@@ -383,13 +383,13 @@ function json(content: Content | undefined): Schema | undefined {
  * functions, the project spec's endpoints, and the values map the client reads its results with.
  */
 export function generateTypes(document: ApiDocument, options: TypesOptions): string {
-  // A function (`/rpc/<name>`) answers one or more methods (@method): its main operation (operationId: its name) types
+  // A function (`/api/rpc/<name>`) answers one or more methods (@method): its main operation (operationId: its name) types
   // it, else its first one; GET's arguments are query parameters, the others' a JSON body.
   const operations = Object.entries(document.paths)
     .flatMap(([path, item]) => {
       const found = METHODS.map((method) => item[method]).filter((op): op is Operation => !!op?.tags?.includes('functions'));
       if (found.length === 0) return [];
-      const name = path.startsWith('/rpc/') ? path.slice('/rpc/'.length) : found[0]!.operationId;
+      const name = path.startsWith('/api/rpc/') ? path.slice('/api/rpc/'.length) : found[0]!.operationId;
       const main = found.find((op) => op.operationId === name) ?? found[0]!;
       return [{ ...main, operationId: name, requestBody: main.requestBody ?? queryArguments(main) }];
     })

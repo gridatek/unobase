@@ -10,7 +10,7 @@ paths:
   # fn.hello (kept in db/functions to show that the code wins). The same request and response as the function, so
   # client.rpc('hello') and the generated DemoFunctions don't change. Written in backend/src/main.ts,
   # which adds X-Demo-Implementation, so the E2E tests can tell the code answered.
-  /rpc/hello:
+  /api/rpc/hello:
     post:
       tags: [functions]
       operationId: hello
@@ -35,7 +35,7 @@ paths:
         '400': { $ref: '#/components/responses/FunctionBadRequest' }
         '500': { $ref: '#/components/responses/InternalError' }
 
-  /custom/project-stats:
+  /api/project-stats:
     get:
       tags: [custom]
       operationId: projectStats
@@ -49,7 +49,7 @@ paths:
               schema: { $ref: '#/components/schemas/ProjectStats' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
-  /custom/projects/{id}:
+  /api/projects/{id}:
     get:
       tags: [custom]
       operationId: projectSummary

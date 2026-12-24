@@ -1,4 +1,4 @@
--- Exposed at POST /rpc/create_project — body: {"project_name": "..."}
+-- Exposed at POST /api/rpc/create_project — body: {"project_name": "..."}
 CREATE OR REPLACE FUNCTION fn.create_project(project_name text)
 RETURNS public.projects
 LANGUAGE sql

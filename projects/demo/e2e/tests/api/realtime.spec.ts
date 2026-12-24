@@ -2,14 +2,14 @@ import { expect, test } from '@playwright/test';
 import { anonymousClient, baseURL, signup } from '../helpers';
 
 /**
- * GET /realtime/events (docs/features/realtime.md) through the same entry point as the app (the frontend's server): the answers
+ * GET /api/realtime/events (docs/features/realtime.md) through the same entry point as the app (the frontend's server): the answers
  * before the stream starts, checked against the spec, and the raw stream. The TypeScript client's realtime API is
  * tested in tests/client/realtime.spec.ts.
  */
 
 test('not logged in: 401', async () => {
   const anon = await anonymousClient();
-  expect((await anon.get('/realtime/events')).status()).toBe(401);
+  expect((await anon.get('/api/realtime/events')).status()).toBe(401);
   await anon.dispose();
 });
 
@@ -17,17 +17,17 @@ test('malformed or forbidden channels: 400 invalid_channel, 403 channel_forbidde
   const alice = await signup();
   const bob = await signup();
   const project = await (
-    await alice.api.post('/rpc/create_project', {
+    await alice.api.post('/api/rpc/create_project', {
       data: { project_name: 'Mine' },
     })
   ).json();
 
-  const invalid = await bob.api.get('/realtime/events?channels=bad%20channel');
+  const invalid = await bob.api.get('/api/realtime/events?channels=bad%20channel');
   expect(invalid.status()).toBe(400);
   expect((await invalid.json()).error).toBe('invalid_channel');
 
   for (const channels of [`project:${project.id}`, 'user:someone', 'room:general']) {
-    const forbidden = await bob.api.get(`/realtime/events?channels=${encodeURIComponent(channels)}`);
+    const forbidden = await bob.api.get(`/api/realtime/events?channels=${encodeURIComponent(channels)}`);
     expect(forbidden.status(), channels).toBe(403);
     expect((await forbidden.json()).error).toBe('channel_forbidden');
   }
@@ -66,7 +66,7 @@ async function* messages(response: Response): AsyncGenerator<{ event: string; id
 test('the stream: ready, then each event as it is committed, not buffered by the proxy', async () => {
   const alice = await signup();
   const abort = new AbortController();
-  const response = await fetch(`${baseURL()}/realtime/events?channels=user`, {
+  const response = await fetch(`${baseURL()}/api/realtime/events?channels=user`, {
     headers: {
       Authorization: `Bearer ${alice.token}`,
       Accept: 'text/event-stream',
@@ -83,7 +83,7 @@ test('the stream: ready, then each event as it is committed, not buffered by the
     expect(ready.data).toEqual({ channels: ['user'] });
 
     const project = await (
-      await alice.api.post('/rpc/create_project', {
+      await alice.api.post('/api/rpc/create_project', {
         data: { project_name: 'Live' },
       })
     ).json();

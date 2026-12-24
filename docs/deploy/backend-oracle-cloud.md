@@ -185,14 +185,14 @@ The second job of `.github/workflows/deploy.yml`, after the database's migrate j
 ```
 
 - **The Dockerfile** is the backend's own (`backend/Dockerfile`), built from the project's folder; it copies `backend/` with the `config.yaml` the step before wrote (don't list it in `.dockerignore`). Inside a monorepo like this one, build from the repository's root with `-f projects/<name>/backend/Dockerfile`.
-- **`--wait`** waits for the image's health check (`/actuator/health`): a backend that refuses to start, for example because a secret its `config.yaml` names isn't set, fails the job.
+- **`--wait`** waits for the image's health check (`/api/health`): a backend that refuses to start, for example because a secret its `config.yaml` names isn't set, fails the job.
 - **A few seconds without a backend** while the container restarts: clients reconnect by themselves, and realtime events resume where they stopped ([realtime.md](../features/realtime.md)).
 - **Going back:** every image is also tagged with its commit. On the VM, set `image: …-backend:<commit>` and run `docker compose up -d backend`, as long as the database's migrations stay compatible with it.
 
 ## 5. Check
 
 ```bash
-curl https://api.example.com/actuator/health     # {"status":"UP"}
+curl https://api.example.com/api/health     # {"status":"UP"}
 ssh ubuntu@<VM> 'cd /opt/myapp && docker compose logs --tail 50 backend'
 ```
 

@@ -1,6 +1,6 @@
 # @unobase/storage
 
-`/storage`: files on local disk or S3, their rights in SQL. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+`/api/storage`: files on local disk or S3, their rights in SQL. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { serve } from '@hono/node-server';

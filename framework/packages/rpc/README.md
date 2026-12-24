@@ -1,6 +1,6 @@
 # @unobase/rpc
 
-`POST /rpc/<name>` calls the PostgreSQL function `fn.<name>` as the logged-in user; with `auth()` installed, anonymous calls get 401, unless the function's comment says `@public`. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
+`POST /api/rpc/<name>` calls the PostgreSQL function `fn.<name>` as the logged-in user; with `auth()` installed, anonymous calls get 401, unless the function's comment says `@public`. A feature of a [Unobase](https://github.com/gridatek/unobase) backend: with `@unobase/core`, a backend uses only the features it needs.
 
 ```ts
 import { serve } from '@hono/node-server';

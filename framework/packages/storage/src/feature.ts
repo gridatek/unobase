@@ -12,9 +12,9 @@ declare module '@unobase/core' {
   }
 }
 
-const isPublicFile = (path: string) => path.startsWith('/storage/public/');
+const isPublicFile = (path: string) => path.startsWith('/api/storage/public/');
 
-/** The storage feature (docs/features/storage.md): `/storage`, files on local disk or S3, with their rights in SQL. */
+/** The storage feature (docs/features/storage.md): `/api/storage`, files on local disk or S3, with their rights in SQL. */
 export function storage(): Feature {
   return {
     name: 'storage',

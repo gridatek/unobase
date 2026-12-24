@@ -51,7 +51,7 @@ async function startAdminBackend(port: number, devMode: boolean, settings: Recor
   servers.push(server);
   for (const stream of [server.stdout!, server.stderr!]) stream.on('data', (chunk) => (output += chunk));
   for (let i = 0; i < 100; i++) {
-    const up = await fetch(`http://127.0.0.1:${port}/actuator/health`).then(
+    const up = await fetch(`http://127.0.0.1:${port}/api/health`).then(
       (r) => r.ok,
       () => false,
     );
@@ -85,7 +85,7 @@ after(async () => {
 const at = (port: number, path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${path}`, init);
 
 test('dev mode: the admin API, on its own port, from this machine without logging in', async () => {
-  const response = await at(DEV, '/admin/api/overview');
+  const response = await at(DEV, '/api/admin/overview');
   assert.equal(response.status, 200, await response.clone().text());
   const overview = (await response.json()) as { project: string; framework: { migration: string | null } };
   // The project is its database's name: the test database's, which wins over the demo's settings.
@@ -94,7 +94,7 @@ test('dev mode: the admin API, on its own port, from this machine without loggin
 });
 
 test('outside dev mode: a user of the project who logs in on it, with the admin role', async () => {
-  assert.equal((await at(PROD, '/admin/api/overview')).status, 401);
+  assert.equal((await at(PROD, '/api/admin/overview')).status, 401);
   const signedUp = await at(PROD, '/api/auth/sign-up/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -103,9 +103,9 @@ test('outside dev mode: a user of the project who logs in on it, with the admin 
   assert.equal(signedUp.status, 200);
   const { token, user } = (await signedUp.json()) as { token: string; user: { id: string } };
   const headers = { Authorization: `Bearer ${token}` };
-  assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 403);
+  assert.equal((await at(PROD, '/api/admin/overview', { headers })).status, 403);
   await db.owner`SELECT ub.grant_role(${user.id}::uuid, 'admin')`;
-  assert.equal((await at(PROD, '/admin/api/overview', { headers })).status, 200);
+  assert.equal((await at(PROD, '/api/admin/overview', { headers })).status, 200);
 });
 
 test('the admin frontend at /admin/, open to all: its build (nx build admin-frontend, before this test)', async () => {
@@ -156,7 +156,7 @@ test('under /admin/: a page of the app is index.html; a missing file or API path
   const redirect = await at(DEV, '/admin', { redirect: 'manual' });
   assert.equal(redirect.status, 308);
   assert.equal(redirect.headers.get('Location'), '/admin/');
-  for (const path of ['/admin/missing.js', '/admin/api/nothing']) {
+  for (const path of ['/admin/missing.js', '/api/admin/nothing']) {
     const missing = await at(DEV, path);
     assert.equal(missing.status, 404, path);
     assert.deepEqual(await missing.json(), { error: 'not_found', message: 'Not found' });
@@ -179,9 +179,9 @@ test('under /admin/: a page of the app is index.html; a missing file or API path
 
 test('only the auth and admin features: no other route of the framework', async () => {
   for (const [method, path] of [
-    ['POST', '/rpc/hello'],
-    ['GET', '/storage/files'],
-    ['GET', '/realtime/events'],
+    ['POST', '/api/rpc/hello'],
+    ['GET', '/api/storage/files'],
+    ['GET', '/api/realtime/events'],
   ] as const) {
     // No feature answers it: the access rule asks for a login (401), then the backend has no route (404).
     assert.ok([401, 404].includes((await at(DEV, path, { method })).status), path);

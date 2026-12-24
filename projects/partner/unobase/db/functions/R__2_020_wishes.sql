@@ -1,6 +1,6 @@
 -- The wishlist.
 
--- Exposed at POST /rpc/add_wish
+-- Exposed at POST /api/rpc/add_wish
 CREATE OR REPLACE FUNCTION fn.add_wish(wish text)
 RETURNS public.wishes
 LANGUAGE sql
@@ -10,7 +10,7 @@ $$;
 
 COMMENT ON FUNCTION fn.add_wish(text) IS 'Adds a wish to my list.';
 
--- Exposed at POST /rpc/my_wishes
+-- Exposed at POST /api/rpc/my_wishes
 CREATE OR REPLACE FUNCTION fn.my_wishes()
 RETURNS SETOF public.wishes
 LANGUAGE sql

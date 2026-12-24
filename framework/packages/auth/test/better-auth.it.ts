@@ -84,22 +84,22 @@ describe('sign up, sign in, sign out', () => {
         role: 'editor,user', roles: ['editor', 'user'], banned: false, banReason: null, banExpires: null, createdAt: 0, updatedAt: 0,
       },
     );
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200);
 
     await browser.auth.signOut();
     assert.equal((await browser.auth.getSession()).data, null);
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 401);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 401);
 
     const wrong = await browser.auth.signIn.email({ email, password: 'not-the-password' });
     assert.deepEqual([wrong.error?.status, wrong.error?.code], [401, 'INVALID_EMAIL_OR_PASSWORD']);
     assert.equal((await browser.auth.signIn.email({ email, password: PASSWORD })).data?.user.id, id);
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200);
   });
 
   test('without cookies: the answer\'s token as a Bearer token', async () => {
     const { email } = await newUser();
     const { data } = await device().auth.signIn.email({ email, password: PASSWORD });
-    const response = await fetch(`http://localhost:${server.port}/rpc/list_my_projects`, {
+    const response = await fetch(`http://localhost:${server.port}/api/rpc/list_my_projects`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${data!.token}`, 'Content-Type': 'application/json' },
       body: '{}',
@@ -164,7 +164,7 @@ describe('emails', () => {
     const token = page.searchParams.get('token')!;
     assert.equal((await visitor.auth.resetPassword({ token, newPassword: NEW_PASSWORD })).error, null);
     assert.equal((await visitor.auth.resetPassword({ token, newPassword: PASSWORD })).error?.code, 'INVALID_TOKEN');
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 401);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 401);
     assert.equal((await visitor.auth.signIn.email({ email, password: NEW_PASSWORD })).error, null);
     assert.equal((await subjects(email)).at(-1), 'Your password was changed');
     // An address without an account: the same answer, no email.
@@ -269,7 +269,7 @@ describe('the account', () => {
     await browser.auth.changePassword({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD, revokeOtherSessions: true });
     assert.equal((await subjects(email)).at(-1), 'Your password was changed');
     assert.equal((await phone.auth.getSession()).data, null);
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200);
   });
 
   test('a new address: allowed from the old one, then confirmed from the new one', async () => {
@@ -301,17 +301,17 @@ describe('the account', () => {
     await db.owner`INSERT INTO public.invoices VALUES (${id})`;
     const kept = await browser.auth.deleteUser({ password: PASSWORD });
     assert.deepEqual([kept.error?.status, kept.error?.code], [409, 'ACCOUNT_IN_USE']);
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 200);
     await db.owner`DELETE FROM public.invoices WHERE user_id = ${id}`;
     const form = new FormData();
     form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
-    assert.equal((await browser.fetch('/storage/files', { method: 'POST', body: form })).status, 201);
+    assert.equal((await browser.fetch('/api/storage/files', { method: 'POST', body: form })).status, 201);
     const [file] = await db.owner<{ path: string }[]>`SELECT path FROM ub.files WHERE owner_id = ${id}`;
     assert.ok(await server.storage.get(file!.path));
 
     assert.equal((await browser.auth.deleteUser({ password: PASSWORD })).error, null);
     assert.equal(await server.storage.get(file!.path).catch(() => null), null, 'their files go too');
-    assert.equal((await browser.post('/rpc/list_my_projects')).status, 401);
+    assert.equal((await browser.post('/api/rpc/list_my_projects')).status, 401);
     assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${id}`).length, 0);
     assert.equal((await subjects(email)).at(-1), 'Your account was deleted');
   });

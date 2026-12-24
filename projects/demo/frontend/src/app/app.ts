@@ -55,7 +55,7 @@ export class App implements OnInit {
   /** External mode (docs/auth/external-auth.md): users log in at the login server (Keycloak); no forms here. */
   protected readonly externalAuth = inject(EXTERNAL_AUTH);
 
-  /** A development build (nx run demo-frontend:serve), where the backend runs in dev mode and serves /docs. */
+  /** A development build (nx run demo-frontend:serve), where the backend runs in dev mode and serves /api/docs. */
   protected readonly devMode = isDevMode();
 
   protected readonly user = signal<User | null>(null);

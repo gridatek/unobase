@@ -138,27 +138,27 @@ describe('tokens', () => {
     };
     for (const [what, token] of Object.entries(tokens)) {
       // Not an anonymous call: the client knows it must log in again.
-      assert.equal((await call('/rpc/hello', { token, body: {} })).status, 401, what);
+      assert.equal((await call('/api/rpc/hello', { token, body: {} })).status, 401, what);
     }
     // A few seconds of clock difference are allowed.
     const late = provider.accessToken({ ...claims, exp: now - 2 });
-    assert.equal((await call('/rpc/list_my_projects', { token: late, body: {} })).status, 200);
+    assert.equal((await call('/api/rpc/list_my_projects', { token: late, body: {} })).status, 200);
   });
 
   test("an address already another user's here: 409 email_taken", async () => {
     const first = person();
     assert.equal((await userOf(provider.accessToken(first))).email, first['email']);
     const second = person({ email: first['email'] });
-    const answer = await call('/rpc/list_my_projects', { token: provider.accessToken(second), body: {} });
+    const answer = await call('/api/rpc/list_my_projects', { token: provider.accessToken(second), body: {} });
     assert.equal(answer.status, 409);
     assert.equal((await answer.json()).error, 'email_taken');
   });
 
   test('no token: anonymous, as in default mode', async () => {
     assert.equal(await userOf(), null);
-    assert.equal(await (await call('/rpc/hello', { body: { name: 'anon' } })).json(), 'Hello, anon!');
+    assert.equal(await (await call('/api/rpc/hello', { body: { name: 'anon' } })).json(), 'Hello, anon!');
     // Without @public in its comment, a function needs a login.
-    assert.equal((await call('/rpc/list_my_projects', { body: {} })).status, 401);
+    assert.equal((await call('/api/rpc/list_my_projects', { body: {} })).status, 401);
   });
 });
 
@@ -166,10 +166,10 @@ describe('roles from the token', () => {
   test('ub.has_role() reads the token: admin_overview for an admin only; the user has them', async () => {
     const admin = provider.accessToken(person({ realm_access: { roles: ['offline_access', 'admin', 'admin'] } }));
     assert.deepEqual((await userOf(admin)).roles, ['admin', 'offline_access']);
-    assert.equal((await call('/rpc/admin_overview', { token: admin, body: {} })).status, 200);
+    assert.equal((await call('/api/rpc/admin_overview', { token: admin, body: {} })).status, 200);
 
     const user = provider.accessToken(person());
-    assert.equal((await call('/rpc/admin_overview', { token: user, body: {} })).status, 403);
+    assert.equal((await call('/api/rpc/admin_overview', { token: user, body: {} })).status, 403);
   });
 
 });
@@ -186,7 +186,7 @@ test("without auth.external.roles-claim, the app's own roles, in ub.users.role: 
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       });
     const user = async () => ((await (await get('/api/auth/get-session')).json()) as any).user;
-    const overview = async () => (await get('/rpc/admin_overview', { method: 'POST', body: '{}' })).status;
+    const overview = async () => (await get('/api/rpc/admin_overview', { method: 'POST', body: '{}' })).status;
 
     const { id, roles } = await user();
     assert.deepEqual(roles, ['user'], "a new user's, Better Auth's default");
@@ -230,7 +230,7 @@ test("the backend doesn't start when the login server can't be reached", async (
 describe('realtime with short tokens', () => {
   test('a socket takes a new token of the same user and keeps going; another user’s closes it', async () => {
     const claims = person();
-    const ws = new WebSocket(`ws://localhost:${server.port}/realtime/socket`);
+    const ws = new WebSocket(`ws://localhost:${server.port}/api/realtime/socket`);
     const messages: any[] = [];
     const next = () =>
       new Promise<any>((resolve) => {
@@ -255,7 +255,7 @@ describe('realtime with short tokens', () => {
 
   test('the event stream opens with an access token', async () => {
     const abort = new AbortController();
-    const response = await fetch(`http://localhost:${server.port}/realtime/events`, {
+    const response = await fetch(`http://localhost:${server.port}/api/realtime/events`, {
       headers: { Authorization: `Bearer ${provider.accessToken(person())}`, Accept: 'text/event-stream' },
       signal: abort.signal,
     });

@@ -1,4 +1,4 @@
--- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /openapi.json in dev mode.
+-- The exposed SQL functions as OpenAPI 3.2 (docs/database/openapi.md), for GET /api/openapi.json in dev mode.
 -- Every backend runs this same query, so they all serve the same document.
 --
 -- Two parameters. $1: a JSON object of the exposed functions, each with the methods it answers, its main one first,
@@ -9,7 +9,7 @@
 -- the others <name>.<method>, which no function's name can be; QUERY too (OpenAPI 3.2), with its arguments in the body.
 -- $2: true for unobase types (docs/database/types.md): every table, view, composite type and enum
 -- of the project's schemas is described too, used by a function or not.
--- Returns one row, one column, as text: {"paths": {"/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
+-- Returns one row, one column, as text: {"paths": {"/api/rpc/<name>": ...}, "schemas": {"<schema>.<type>": ...}}.
 --
 -- Types (PostgreSQL to JSON Schema, as the backends send them with to_jsonb):
 --   text, varchar, char, name -> string; uuid -> string uuid; timestamp(tz) -> string date-time; date -> string date;
@@ -332,7 +332,7 @@ WITH RECURSIVE
   )
 SELECT CAST(jsonb_build_object(
          'paths', coalesce(
-           (SELECT jsonb_object_agg('/rpc/' || o.name, methods.operations)
+           (SELECT jsonb_object_agg('/api/rpc/' || o.name, methods.operations)
             FROM operations o
             CROSS JOIN LATERAL (
               SELECT jsonb_object_agg(

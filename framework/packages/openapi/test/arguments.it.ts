@@ -51,7 +51,7 @@ paths:
       operationId: upload
       requestBody: { content: { multipart/form-data: { schema: { type: object } } } }
       responses: { '200': { description: ok } }
-  /rpc/from_code:
+  /api/rpc/from_code:
     get:
       tags: [functions]
       operationId: from_code
@@ -90,7 +90,7 @@ before(async () => {
       app.put('/custom/note', async (c) => c.json(await c.req.text()));
       app.post('/custom/upload', async (c) => c.json(await c.req.text()));
       app.post('/custom/undescribed', async (c) => c.json(await c.req.json()));
-      app.get('/rpc/from_code', (c) => c.json(Number(c.req.query('n'))));
+      app.get('/api/rpc/from_code', (c) => c.json(Number(c.req.query('n'))));
     },
   });
   const signup = await fetch(`http://localhost:${server.port}/api/auth/sign-up/email`, {
@@ -160,10 +160,10 @@ test('the query string: its texts read as the described types', async () => {
   assert.equal((await call('GET /custom/orders?shop=a&page=2&paid=true&tags=new&tags=paid'))[0], 200);
   // One value of a list; a parameter the spec doesn't have is ignored (a link's utm_source).
   assert.equal((await call('GET /custom/orders?shop=a&tags=new&utm_source=x'))[0], 200);
-  // An empty list, as /rpc reads it.
+  // An empty list, as /api/rpc reads it.
   assert.equal((await call('GET /custom/orders?shop=a&tags='))[0], 200);
-  assert.equal((await call('GET /rpc/from_code?n=2&ids='))[0], 200);
-  assert.equal((await call('GET /rpc/from_code?n=2&ids=1&ids='))[0], 400);
+  assert.equal((await call('GET /api/rpc/from_code?n=2&ids='))[0], 200);
+  assert.equal((await call('GET /api/rpc/from_code?n=2&ids=1&ids='))[0], 400);
   const cases: [string, string, string][] = [
     ['', 'missing_argument', 'Missing argument(s): shop'],
     ['?shop=a&page=x', 'invalid_input', 'page must be integer'],
@@ -232,9 +232,9 @@ test('a route not described, whose calls another description would check, stops 
 });
 
 test('a function moved to code refuses an unknown argument of its query string, as SQL does', async () => {
-  assert.deepEqual(await call('GET /rpc/from_code?n=2'), [200, 2]);
-  assert.deepEqual(await call('GET /rpc/from_code?n=2&zz=1'), refused('unknown_argument', 'Unknown argument(s): zz'));
-  assert.deepEqual(await call('GET /rpc/from_code'), refused('missing_argument', 'Missing argument(s): n'));
+  assert.deepEqual(await call('GET /api/rpc/from_code?n=2'), [200, 2]);
+  assert.deepEqual(await call('GET /api/rpc/from_code?n=2&zz=1'), refused('unknown_argument', 'Unknown argument(s): zz'));
+  assert.deepEqual(await call('GET /api/rpc/from_code'), refused('missing_argument', 'Missing argument(s): n'));
 });
 
 test('a login first: a visitor learns nothing of the arguments', async () => {

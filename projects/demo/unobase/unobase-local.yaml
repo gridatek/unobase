@@ -6,7 +6,7 @@
 frontend:
   url: http://localhost:10100 # the frontend
 backend:
-  url: http://localhost:10100 # the same: the frontend forwards the API paths
+  url: http://localhost:10100 # the same: the frontend forwards /api
   port: 10101
 admin-backend: # unobase admin: the admin apart from the backend (deployed, it is in the backend)
   url: http://localhost:10108

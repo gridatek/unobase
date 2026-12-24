@@ -1,4 +1,4 @@
--- Exposed at POST /rpc/delete_project — body: {"project_id": "..."}
+-- Exposed at POST /api/rpc/delete_project — body: {"project_id": "..."}
 -- Returns true if a project was deleted. The id comes from the browser, so the owner is checked with it.
 CREATE OR REPLACE FUNCTION fn.delete_project(project_id uuid)
 RETURNS boolean

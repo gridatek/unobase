@@ -196,7 +196,7 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `frontend.url` | Yes | The frontend's URL, e.g. https://app.example.com: the links in emails, passkeys. |
 | `frontend.config-dir` |  | Where unobase frontend-config writes the frontend's config.json, from unobase.yaml's folder, e.g. ../frontend/public. |
 | `frontend.auth-client-id` |  | External mode: the frontend's own client at the login server, when it isn't the backend's; config.json's authClientId. |
-| `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards the API paths. |
+| `backend.url` | Yes | The API's public URL, where login providers send users back: frontend.url when the frontend forwards /api. |
 | `backend.port` | Yes | The port the backend listens on, on its machine or in its container (backend.url is its public address). From 0 to 65535. |
 | `backend.max-body-size-kb` | Yes | The largest request body accepted, in KB (1024 is 1 MB): on the framework's routes, and for the JSON body of your routes that openapi.yaml describes. Your other routes have only your framework's limit; files, storage.max-file-size-mb. From 1 to 102400. |
 | `backend.client-address-header` |  | Behind a proxy: the header where it puts the browser's address (cf-connecting-ip, x-real-ip…), for the limits per address. Not written: the connection's. |
@@ -367,8 +367,8 @@ There is no "dev" environment, by design: dev mode is a switch, not a place. The
 |---|---|---|
 | Exposed functions | Re-checked at most once a second: after `migrate`, new and changed functions are picked up without a restart | Read once at startup: a deploy restarts the backend |
 | Unexpected errors (500) | The message is the real error, to help debugging | `Internal error`: no internals sent to the client |
-| API documentation (`/openapi.json`, `/docs`) | Served ([openapi.md](../database/openapi.md)) | 404 |
-| Admin API (`/admin/api/...`, for the admin frontend) | Without a login from this machine, in the `local` environment only, never through a proxy; elsewhere, a user with the `admin` role ([admin.md](../features/admin.md)) | A user with the `admin` role |
+| API documentation (`/api/openapi.json`, `/api/docs`) | Served ([openapi.md](../database/openapi.md)) | 404 |
+| Admin API (`/api/admin/...`, for the admin frontend) | Without a login from this machine, in the `local` environment only, never through a proxy; elsewhere, a user with the `admin` role ([admin.md](../features/admin.md)) | A user with the `admin` role |
 | The login server's `http://localhost` redirect URIs | In the `local` environment, dev mode or not | The same |
 
 Off when unset, so a server that forgets the variable is safe. Only the dev tools (the Nx serve targets) turn it on. **Debugging a deployment:** `UB_DEV_MODE=true` works in any environment, for the error details and the API docs; the backend then warns at startup that they are public, and its shortcuts for the developer's machine (the admin without a login, the `http://localhost` redirects) stay off. Turn it off when you are done. The session cookie is not dev mode's: `auth.cookie-secure` says it, in each environment (`false` locally, on plain HTTP).

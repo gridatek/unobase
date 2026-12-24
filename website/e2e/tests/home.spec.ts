@@ -63,7 +63,7 @@ test("the example is the shop's place_order, shortened: the same function, calle
     expect(sql).toContain(part);
     expect(shop).toContain(part);
   }
-  await expect(page.getByText('POST /rpc/place_order')).toBeVisible();
+  await expect(page.getByText('POST /api/rpc/place_order')).toBeVisible();
   expect(call).toContain("client.rpc('place_order', { product_id })");
   // Without these two, the order is saved but its email stays in the database.
   expect(backend).toMatch(/features: \[.*jobs\(\), email\(\)/);

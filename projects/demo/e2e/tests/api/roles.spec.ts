@@ -10,7 +10,7 @@ const ADMIN = 'admin@demo.localhost';
 test('a new user has the role user only: the admin function refuses them', async () => {
   const user = await signup();
   expect((await (await user.api.get('/api/auth/get-session')).json()).user.roles).toEqual(['user']);
-  const refused = await user.api.post('/rpc/admin_overview', { data: {} });
+  const refused = await user.api.post('/api/rpc/admin_overview', { data: {} });
   expect(refused.status()).toBe(403);
   expect(await refused.json()).toEqual({ error: 'forbidden', message: 'This needs the admin role' });
 });
@@ -21,7 +21,7 @@ test('the admin sees their role and the admin overview', async () => {
   expect(login.status()).toBe(200);
   expect((await (await anon.get('/api/auth/get-session')).json()).user.roles).toEqual(['admin']);
 
-  const overview = await anon.post('/rpc/admin_overview', { data: {} });
+  const overview = await anon.post('/api/rpc/admin_overview', { data: {} });
   expect(overview.status()).toBe(200);
   const figures = await overview.json();
   expect(figures.users).toBeGreaterThanOrEqual(1);

@@ -20,7 +20,7 @@ export type {
 
 /**
  * The backend's URL, from `config.json` (read in main.ts, docs/deploy/README.md). Empty: the same origin, where nginx,
- * the dev server or the CDN forwards the API paths to the backend.
+ * the dev server or the CDN forwards /api to the backend.
  */
 export const BACKEND_URL = new InjectionToken<string>('BACKEND_URL', {
   factory: () => '',

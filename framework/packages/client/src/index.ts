@@ -1,5 +1,5 @@
 /**
- * Unobase TypeScript client: talks to a Unobase backend over HTTP (/rpc, /storage, /custom, /realtime). Accounts and
+ * Unobase TypeScript client: talks to a Unobase backend over HTTP (/api/rpc, /api/storage, /api/realtime, the project's own endpoints). Accounts and
  * logins are Better Auth's own client's, on the same session ({@link UnobaseClient.authOptions}).
  *
  * Works in the browser and in Node (or any runtime with `fetch`):
@@ -74,7 +74,7 @@ export type AnyRpcFunctions = Record<string, { args: object; returns: unknown }>
  *
  * ```ts
  * interface Endpoints {
- *   'GET /custom/project-stats': { path: '/custom/project-stats'; body: never; returns: ProjectStats };
+ *   'GET /api/project-stats': { path: '/api/project-stats'; body: never; returns: ProjectStats };
  * }
  * const client = createClient<Functions, Endpoints>();
  * ```
@@ -156,7 +156,7 @@ export interface ClientOptions {
   backendUrl?: string;
   /**
    * Where public files are read from, e.g. `https://files.example.com` (the public bucket, or a CDN in front of it):
-   * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<backendUrl>/storage/public`.
+   * `publicUrl(path)` is `<storageUrl>/<path>`. Default: the backend, `<backendUrl>/api/storage/public`.
    */
   storageUrl?: string;
   /** Default: `cookie` in a browser, `token` elsewhere. `external` for a backend in external mode. */
@@ -189,8 +189,8 @@ export interface ClientOptions {
 const FRAMEWORK_VALUES: Values = {
   functions: {},
   endpoints: {
-    'GET /storage/files': [{ createdAt: 'instant' }],
-    'POST /storage/files': { createdAt: 'instant' },
+    'GET /api/storage/files': [{ createdAt: 'instant' }],
+    'POST /api/storage/files': { createdAt: 'instant' },
   },
 };
 
@@ -271,7 +271,7 @@ export class UnobaseClient<
 
   constructor(options: ClientOptions = {}) {
     this.backendUrl = (options.backendUrl ?? '').replace(/\/+$/, '');
-    this.storageUrl = (options.storageUrl || `${this.backendUrl}/storage/public`).replace(/\/+$/, '');
+    this.storageUrl = (options.storageUrl || `${this.backendUrl}/api/storage/public`).replace(/\/+$/, '');
     this.mode = options.auth ?? (typeof document === 'undefined' ? 'token' : 'cookie');
     this.sessionToken = options.token ?? null;
     this.values = options.values;
@@ -370,11 +370,11 @@ export class UnobaseClient<
   }
 
   /**
-   * Calls an exposed SQL function (a function in the `fn` schema): `POST /rpc/<name>`, or another of the methods it
+   * Calls an exposed SQL function (a function in the `fn` schema): `POST /api/rpc/<name>`, or another of the methods it
    * answers (`{ method: 'GET' }`, the function's `@method`).
    */
   rpc<K extends keyof F & string>(name: K, ...[args, options]: RpcArgs<F, K>): Promise<F[K]['returns']> {
-    const path = `/rpc/${encodeURIComponent(name)}`;
+    const path = `/api/rpc/${encodeURIComponent(name)}`;
     const method = options?.method ?? 'POST';
     // Its result's dates, bigint and numeric, as the generated map says.
     const shape = this.values?.functions[name];
@@ -392,7 +392,7 @@ export class UnobaseClient<
   }
 
   /**
-   * GET on a backend path, e.g. a custom endpoint: `client.get('/custom/project-stats')`. Typed by the endpoint map
+   * GET on a backend path, e.g. a custom endpoint: `client.get('/api/project-stats')`. Typed by the endpoint map
    * (createClient<Functions, Endpoints>); any other path: `client.get<T>(path)`.
    */
   get<P extends EndpointPath<E, 'GET'>>(path: P): Promise<EndpointResult<E, 'GET', P>>;
@@ -556,7 +556,7 @@ export class StorageApi {
     const fileName = name ?? (isNamed(file) ? file.name : 'file');
     form.append('file', file, fileName);
     if (isPublic) form.append('public', 'true');
-    return this.client.request<StoredFile>('POST', '/storage/files', form);
+    return this.client.request<StoredFile>('POST', '/api/storage/files', form);
   }
 
   /**
@@ -569,16 +569,16 @@ export class StorageApi {
 
   /** My files, newest first. */
   list(): Promise<StoredFile[]> {
-    return this.client.request<StoredFile[]>('GET', '/storage/files');
+    return this.client.request<StoredFile[]>('GET', '/api/storage/files');
   }
 
   /** Downloads one of my files (public or not). */
   async download(id: string): Promise<Blob> {
-    return (await this.client.send('GET', `/storage/files/${encodeURIComponent(id)}`)).blob();
+    return (await this.client.send('GET', `/api/storage/files/${encodeURIComponent(id)}`)).blob();
   }
 
   delete(id: string): Promise<void> {
-    return this.client.request<void>('DELETE', `/storage/files/${encodeURIComponent(id)}`);
+    return this.client.request<void>('DELETE', `/api/storage/files/${encodeURIComponent(id)}`);
   }
 }
 
@@ -598,7 +598,7 @@ interface StreamTransport {
 }
 
 /**
- * Realtime events over Server-Sent Events (`GET /realtime/events`, docs/features/realtime.md): one stream for all the
+ * Realtime events over Server-Sent Events (`GET /api/realtime/events`, docs/features/realtime.md): one stream for all the
  * subscribed channels, opened on first use, reconnected after a network error and resumed from the last event
  * received, so nothing is missed. When the backend can't resume (too long away), {@link onResync} handlers run:
  * reload your data.
@@ -750,7 +750,7 @@ export class RealtimeApi {
     this.abort = abort;
     const headers: Record<string, string> = { Accept: 'text/event-stream' };
     if (this.lastEventId) headers['Last-Event-ID'] = this.lastEventId;
-    const path = `/realtime/events?channels=${encodeURIComponent(this.channels.join(','))}`;
+    const path = `/api/realtime/events?channels=${encodeURIComponent(this.channels.join(','))}`;
     try {
       const response = await this.transport.open(path, headers, abort.signal);
       await this.read(response, abort.signal);
@@ -868,7 +868,7 @@ export type WebSocketFactory = new (url: string) => WebSocketLike;
 
 /** What the live channels need from the client. */
 interface SocketTransport {
-  /** `ws(s)://…/realtime/socket`. */
+  /** `ws(s)://…/api/realtime/socket`. */
   socketUrl(): string;
   createSocket(url: string): WebSocketLike;
   /** The token to send in an `auth` message (token mode), or null (cookie mode: the cookie logs in). */
@@ -1292,11 +1292,11 @@ export function createClient<F extends RpcFunctions<F> = AnyRpcFunctions, E exte
   return new UnobaseClient<F, E>(options);
 }
 
-/** `ws(s)://<host>/realtime/socket` from the backend URL (same origin when it is empty). */
+/** `ws(s)://<host>/api/realtime/socket` from the backend URL (same origin when it is empty). */
 function socketUrl(backendUrl: string): string {
   const base = backendUrl || (typeof location === 'undefined' ? '' : location.origin);
   if (!base) throw new Error('Unobase client: backendUrl is required for live channels outside a browser');
-  return base.replace(/^http/, 'ws') + '/realtime/socket';
+  return base.replace(/^http/, 'ws') + '/api/realtime/socket';
 }
 
 function isNamed(file: Blob): file is Blob & { name: string } {

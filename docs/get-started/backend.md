@@ -30,7 +30,7 @@ See also: [architecture.md](../contributing/architecture.md) · [database-struct
    const unobase = await mountUnobase(app, { features: [auth(), rpc()] });
    app.onError(unobaseErrorHandler(unobase));
    app.notFound(unobaseNotFoundHandler());
-   app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+   app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
    await unobase.start();
    const server = serve({ fetch: app.fetch, port: unobase.config.port });
@@ -62,27 +62,29 @@ backend:
 
 ### Endpoints provided by the framework
 
+All under `/api`, so a proxy has one path to forward, and your frontend's pages can have any other address. Your own routes can be there too, or anywhere else: `/api/orders` is yours, only the names below are taken, with `/api/admin` and `/admin` (the [admin page](../features/admin.md)).
+
 | Endpoint | Purpose |
 |---|---|
-| `POST /rpc/<name>` | Call `fn.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
+| `POST /api/rpc/<name>` | Call `fn.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
 | `/api/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
-| `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
-| `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
-| `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
-| `/actuator/health` | Health check (`{"status":"UP"}`, the path and body deployment tools know from Spring Boot) |
+| `/api/storage/files`, `/api/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
+| `GET /api/realtime/events`, `GET /api/realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
+| `GET /api/openapi.json`, `GET /api/docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
+| `GET /api/health` | Health check, for deployment tools: `{"status":"UP"}`, or a `503` when the database doesn't answer |
 
 ### Names: your SQL's names are your API's
 
-**The names in your SQL are the names in your API.** `/rpc` renames nothing; the framework's own endpoints answer in camelCase.
+**The names in your SQL are the names in your API.** `/api/rpc` renames nothing; the framework's own endpoints answer in camelCase.
 
 | | Names | Example |
 |---|---|---|
-| `/rpc`, your SQL functions | As your SQL writes them: the arguments, the columns | `{"project_name": "Website"}` → `{"id": …, "owner_id": …, "created_at": …}` |
-| The framework's endpoints (`/api/auth`, `/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
-| Your custom endpoints | As your code writes them | `c.json(rows)` answers your columns' names, as `/rpc` does |
+| `/api/rpc`, your SQL functions | As your SQL writes them: the arguments, the columns | `{"project_name": "Website"}` → `{"id": …, "owner_id": …, "created_at": …}` |
+| The framework's endpoints (`/api/auth`, `/api/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
+| Your custom endpoints | As your code writes them | `c.json(rows)` answers your columns' names, as `/api/rpc` does |
 
 - **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `ProjectRow`, serves them all ([types.md](../database/types.md)).
-- **Moving a function to the backend keeps the names:** its query's rows have the same ones. One value differs: a `numeric` is a number in `/rpc`'s JSON, a string in a row ([values](../database/types.md#values-in-javascript)).
+- **Moving a function to the backend keeps the names:** its query's rows have the same ones. One value differs: a `numeric` is a number in `/api/rpc`'s JSON, a string in a row ([values](../database/types.md#values-in-javascript)).
 
 ### Who may call: `@public`
 
@@ -109,16 +111,16 @@ COMMENT ON FUNCTION fn.list_products() IS E'The products on sale.\n@public';
 ```ts
 const unobase = await mountUnobase(app, {
   features: [auth(), rpc()],
-  publicRoutes: ['/rpc/hello', '/custom/stripe-webhook', '/custom/products/:id'],
+  publicRoutes: ['/api/rpc/hello', '/api/stripe-webhook', '/api/products/:id'],
 });
 ```
 
 - **As the route writes it**, `:id` included. A path no route has stops the backend at startup, and the log lists the open ones (`routes without a login: […]`).
 - **Every method of the path is open.** To open only one, give the other its own path, or start it with `requireUser`.
-- **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
+- **Two routes for one address must both be listed:** with `/api/products/export` not in the list, it keeps needing a login, although `/api/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
 - **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `mountUnobase(app, options)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
-- **Only your routes.** The framework's paths (`/api/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
+- **Only your routes.** The framework's paths (`/api/auth`, `/api/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **An `express.Router`** (or another app mounted in yours) hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
 - **Routes added before `mountUnobase(app, options)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify they stop the backend at startup: `await app.register(unobasePlugin, options)` comes first, with its `await`, and only plugins without routes may come before.
@@ -156,11 +158,11 @@ COMMENT ON FUNCTION fn.import_orders(jsonb) IS E'Imports orders.\n@max-body-size
 - **To take it away, write the comment again** without it: like `@public`, it stays in the database when the comment is only deleted from the file.
 - **A route of yours** has the same in `openapi.yaml`, functions moved to code included ([openapi.md](../database/openapi.md#arguments-checked)).
 
-**`/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`).
+**`/api/rpc` rules:** SQL defaults apply to omitted arguments; unknown or missing arguments → `400`; unknown function → `404`. The result is serialized to JSON by PostgreSQL (a row → object, or `null` when there is none, `SETOF` → array, `RETURNS TABLE (…)` → array of objects of its columns, or of values for one column, scalar → value, `void` → `204`).
 
 Not exposed (logged as a warning): overloaded function names, unnamed / `OUT` / `INOUT` / `VARIADIC` arguments, functions returning `trigger` or other pseudo-types. `RETURNS TABLE (…)` is exposed: a few columns without a type of their own (no migration needed).
 
-A function can move to code at any time: a route on the same `/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
+A function can move to code at any time: a route on the same `/api/rpc/<name>` path replaces it, and the frontend doesn't notice (see [Move a SQL function to Node](sql-to-node.md)).
 
 Background jobs run inside the backend, on every instance (see [jobs.md](../features/jobs.md)), and so do emails: SQL calls `ub.send_email()`, the backend sends over SMTP (see [email.md](../features/email.md)).
 
@@ -172,7 +174,7 @@ Background jobs run inside the backend, on every instance (see [jobs.md](../feat
 
 ### SQL errors
 
-They are HTTP errors, with their message (`{"error", "message"}`), from `/rpc` and from your own routes, through your adapter's error handler ([frameworks](#native-startup)) or the NestJS module:
+They are HTTP errors, with their message (`{"error", "message"}`), from `/api/rpc` and from your own routes, through your adapter's error handler ([frameworks](#native-startup)) or the NestJS module:
 
 | In SQL | SQLSTATE | Response |
 |---|---|---|
@@ -194,7 +196,7 @@ A constraint's error also has its name, `{"error": "conflict", "message": …, "
 The [native startup](#native-startup) examples use the same request API as the demo in `projects/demo/backend/src/main.ts`. After installing the Hono middleware, add application routes in Hono.
 
 ```ts
-app.get('/custom/project-stats', async (c) => {
+app.get('/api/project-stats', async (c) => {
   const [stats] = await c.var.unobase.db.transaction(sql =>
     sql`SELECT count(*) AS count FROM public.projects WHERE owner_id = ub.user_id()`,
   );
@@ -204,7 +206,7 @@ app.get('/custom/project-stats', async (c) => {
 
 - Use `c.var.unobase.db.transaction(work)` for a transaction as the signed-in user. SQL receives the caller's ID, two-factor status and external roles. Use `unobase.db.asSystem(work)` only for explicitly privileged work.
 - `c.var.unobase.requireUser()` requires a login (401). `c.var.unobase.requireRole('admin')` also checks the [role](../auth/authentication.md#roles) (403). To ask without refusing: `isAuthenticated()`, `isAnonymous()` and `hasRole('admin')`, the same words as [in SQL](../auth/authentication.md#passing-the-user-to-postgresql). Express uses `req.unobase` and Fastify uses `request.unobase`.
-- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
+- Describe each custom endpoint in the backend's spec, `openapi.yaml` next to its `src/` (`openapi.file`; each backend of a project has its own): **the calls are checked against it before your code runs** ([arguments, checked](../database/openapi.md#arguments-checked)), and it is merged into `/api/openapi.json` and typed in the client. In dev mode, the backend warns about routes the spec doesn't describe, and operations it describes that no route answers. See [openapi.md](../database/openapi.md#custom-endpoints-the-projects-own-spec).
 
 ### Typed queries: `types`
 
@@ -252,7 +254,7 @@ const unobase = await mountUnobase(app, {
 });
 app.onError(unobaseErrorHandler(unobase));
 app.notFound(unobaseNotFoundHandler());
-app.get('/custom/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
+app.get('/api/hello', (c) => c.json({ hello: c.var.unobase.requireUser().email }));
 
 await unobase.start();
 const server = serve({ fetch: app.fetch, port: unobase.config.port });
@@ -346,16 +348,16 @@ await app.listen({ port: app.unobase.config.port });
 
 **Request identity.** The examples use the shop's `fn.all_orders()`. A request exposes `user` (possibly null), `isAuthenticated()`, `isAnonymous()`, `hasRole(role)`, `requireUser()`, `requireRole(role)` and `db.transaction(work)`. Each transaction requires a signed-in user and carries the caller's user ID, external roles and two-factor status. A route in `publicRoutes` that queries for a visitor uses `unobase.db.asUser(null, work)`. Keep related statements in one callback for atomicity. A service can accept a `RequestDb` from `@unobase/core` without importing a web framework.
 
-**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
+**Lifecycle.** Pass options directly to the framework integration. It creates one runtime per app. The host handles process signals. Unobase answers errors from its own endpoints; your routes' errors and unknown paths get the same JSON through the adapter's handlers: `unobaseErrorHandler` (an `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc`, a bug is a 500 `internal_error`, its message only in dev mode) and `unobaseNotFoundHandler`. The NestJS module answers `ApiError` and PostgreSQL errors itself, and leaves the others to Nest.
 
 **Workers and scripts.** For a standalone worker, import `createUnobase` from `@unobase/core` and `jobs` from `@unobase/jobs`. Run `const unobase = await createUnobase({ features: [jobs()] })`, then `await unobase.start()` and `await unobase.close()` on shutdown. Only pass the request database to services acting on a user's behalf.
 
 ### Request handling
 
-- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
+- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/api/rpc`, `/api/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
-- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
+- **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/api/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/api/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.
 - **Express and Fastify** run on Node's HTTP server: core turns their requests into standard ones and writes the standard responses back, streaming (`toRequest`, `sendResponse`). Hono's requests are standard already.
 - **Tests:** one scenario across all four integrations (`frameworkTests()` of `@unobase/testing`: signup, the user in a project route, its body, a replaced function, errors, CORS, a file, the events stream), run by `framework/packages/{hono,express,fastify,nestjs}/test`. The native startup tests in `framework/packages/nestjs/test/native.it.ts` run all four frameworks with concurrent SQL transactions. The company's E2E tests run helpdesk in Fastify and partner in Express; CI also starts a builder's backend in a new project (`tools/builder-backend.ts`, Hono), with every feature and with `rpc` only.
 
@@ -417,7 +419,7 @@ async function bootstrap() {
 void bootstrap();
 ```
 
-`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/rpc` (`{"error", "message"}`), on the three platforms. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs, or your own exception filters. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
+`@Roles()` includes the guard and requires every listed role. `@CurrentUser()` requires a login. The module answers an `ApiError` and a PostgreSQL error as in `/api/rpc` (`{"error", "message"}`), on the three platforms. Everything else stays Nest's: its exceptions, a `ValidationPipe`'s messages, unknown paths and bugs, or your own exception filters. Controllers in other modules can inject the same request-scoped provider. For application-level work, inject the singleton with `@Inject(UNOBASE)` using the token exported by `@unobase/nestjs`. Nest guards, pipes and interceptors apply to controllers. SQL endpoints run in middleware and use the [RPC access rule](#who-may-call-public). Call `await app.close()` when testing.
 
 Use the NestJS TypeScript compiler settings for decorators and emitted metadata.
 

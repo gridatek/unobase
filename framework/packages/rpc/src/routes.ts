@@ -5,7 +5,7 @@ import { argumentProblem, isVoid, querySql, RPC_METHODS, type RpcFunction } from
 import type { FunctionRegistry } from './registry.ts';
 
 /**
- * `POST /rpc/<name>`: calls the exposed SQL function `fn.<name>`; with `@method` in its comment, the methods it
+ * `POST /api/rpc/<name>`: calls the exposed SQL function `fn.<name>`; with `@method` in its comment, the methods it
  * lists (docs/get-started/backend.md, "Endpoints"): another one is a 405 naming them.
  *
  * The caller must be logged in (401), unless the comment says `@public`; not when nobody can be (`loginRequired` false).
@@ -15,7 +15,7 @@ import type { FunctionRegistry } from './registry.ts';
  * the function says whose rows it answers, and the tables' policies apply too. PostgreSQL parses the body and writes the result as JSON, so both
  * backends answer byte for byte the same.
  *
- * A project route on `/rpc/<name>`, for a method, replaces the function of that name for it (docs/contributing/architecture.md, "Where the logic
+ * A project route on `/api/rpc/<name>`, for a method, replaces the function of that name for it (docs/contributing/architecture.md, "Where the logic
  * lives"): this route then lets it answer.
  */
 export function rpcRoutes(
@@ -26,11 +26,11 @@ export function rpcRoutes(
 ): void {
   /** The functions already said to write on GET or QUERY: each once, not at every request a crawler repeats. */
   const warned = new Set<string>();
-  app.on([...RPC_METHODS], '/rpc/:name', async (c, next) => {
+  app.on([...RPC_METHODS], '/api/rpc/:name', async (c, next) => {
     const name = c.req.param('name');
     // HEAD is answered as GET, without its body.
     const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
-    if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/rpc/${name}`)) {
+    if (projectRoutes().some((r) => (r.method === method || r.method === 'ALL') && r.path === `/api/rpc/${name}`)) {
       await next();
       return undefined;
     }

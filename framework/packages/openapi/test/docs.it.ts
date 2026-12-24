@@ -1,5 +1,5 @@
 /**
- * Swagger UI at /docs (dev mode, docs/database/openapi.md) in a real browser: it renders the document, OpenAPI 3.2, its
+ * Swagger UI at /api/docs (dev mode, docs/database/openapi.md) in a real browser: it renders the document, OpenAPI 3.2, its
  * QUERY operations too. No other test opens the page (the demo's E2E runs outside dev mode), so a change of Swagger UI's
  * version (spec/swagger-ui.html, from jsDelivr) or of the spec's can't break it silently. Needs Docker, Chromium
  * (npx playwright install chromium) and the network (jsDelivr).
@@ -30,11 +30,11 @@ after(async () => {
   await db?.stop();
 });
 
-test('/docs: Swagger UI renders the OpenAPI 3.2 document, a function\'s QUERY operation included', async () => {
+test('/api/docs: Swagger UI renders the OpenAPI 3.2 document, a function\'s QUERY operation included', async () => {
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://localhost:${dev.port}/docs`);
+  await page.goto(`http://localhost:${dev.port}/api/docs`);
   // Rendered: its operations, not an error about the document.
   await page.locator('.swagger-ui .opblock').first().waitFor({ timeout: 60_000 });
   const text = await page.locator('.swagger-ui').innerText();

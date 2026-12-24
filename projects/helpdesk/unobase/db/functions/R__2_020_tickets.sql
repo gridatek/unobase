@@ -25,7 +25,7 @@ AS $$
                m.created_at)::public.message
 $$;
 
--- Exposed at POST /rpc/open_ticket
+-- Exposed at POST /api/rpc/open_ticket
 CREATE OR REPLACE FUNCTION fn.open_ticket(subject text, body text)
 RETURNS public.ticket
 LANGUAGE plpgsql
@@ -43,7 +43,7 @@ $$;
 
 COMMENT ON FUNCTION fn.open_ticket(text, text) IS 'Opens a ticket with its first message; the agents see it at once.';
 
--- Exposed at POST /rpc/my_tickets
+-- Exposed at POST /api/rpc/my_tickets
 CREATE OR REPLACE FUNCTION fn.my_tickets()
 RETURNS SETOF public.ticket
 LANGUAGE sql
@@ -56,7 +56,7 @@ $$;
 
 COMMENT ON FUNCTION fn.my_tickets() IS 'My tickets, the last updated first.';
 
--- Exposed at POST /rpc/all_tickets — agents only.
+-- Exposed at POST /api/rpc/all_tickets — agents only.
 CREATE OR REPLACE FUNCTION fn.all_tickets()
 RETURNS SETOF public.ticket
 LANGUAGE plpgsql
@@ -73,7 +73,7 @@ $$;
 
 COMMENT ON FUNCTION fn.all_tickets() IS 'Agents: the last 200 tickets, open ones first.';
 
--- Exposed at POST /rpc/ticket_messages
+-- Exposed at POST /api/rpc/ticket_messages
 CREATE OR REPLACE FUNCTION fn.ticket_messages(ticket_id uuid)
 RETURNS SETOF public.message
 LANGUAGE plpgsql
@@ -96,7 +96,7 @@ $$;
 
 COMMENT ON FUNCTION fn.ticket_messages(uuid) IS 'The messages of a ticket, oldest first.';
 
--- Exposed at POST /rpc/reply
+-- Exposed at POST /api/rpc/reply
 CREATE OR REPLACE FUNCTION fn.reply(ticket_id uuid, body text)
 RETURNS public.message
 LANGUAGE plpgsql
@@ -125,7 +125,7 @@ $$;
 
 COMMENT ON FUNCTION fn.reply(uuid, text) IS 'Writes on a ticket: its open pages show the message at once.';
 
--- Exposed at POST /rpc/close_ticket
+-- Exposed at POST /api/rpc/close_ticket
 CREATE OR REPLACE FUNCTION fn.close_ticket(ticket_id uuid)
 RETURNS public.ticket
 LANGUAGE plpgsql

@@ -21,10 +21,10 @@ frameworkTests('Express', startDatabase, async (options) => {
   app.post('/custom/import', (req, res) => {
     res.json({ length: (req.body as { text: string }).text.length });
   });
-  app.post('/rpc/hello', (_req, res) => {
+  app.post('/api/rpc/hello', (_req, res) => {
     res.json('Hello from Express');
   });
-  app.post('/rpc/closed', (_req, res) => {
+  app.post('/api/rpc/closed', (_req, res) => {
     res.json('closed');
   });
   app.get('/custom/open/private', (_req, res) => {

@@ -65,7 +65,7 @@ class DatabaseError {
 }
 
 /**
- * Unobase's own errors as in `/rpc`, `{error, message}`: an `ApiError`, and PostgreSQL's (a constraint: 409
+ * Unobase's own errors as in `/api/rpc`, `{error, message}`: an `ApiError`, and PostgreSQL's (a constraint: 409
  * `conflict`). The application's are Nest's: its exceptions, unknown paths and bugs keep Nest's answers.
  */
 class UnobaseFilter implements ExceptionFilter {

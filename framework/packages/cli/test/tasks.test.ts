@@ -581,7 +581,7 @@ test('migrate, then a warning for each function no SQL file creates anymore (its
     assert.deepEqual(m.done.slice(-4), [
       'orphans local localhost:10302/shop',
       `warn ub.job_old: no SQL file creates this function anymore, still in the database: ${drop}`,
-      `warn fn.hello: no SQL file creates this function anymore, still exposed at /rpc: ${drop}`,
+      `warn fn.hello: no SQL file creates this function anymore, still exposed at /api/rpc: ${drop}`,
       'warn public.auth_email: not called',
     ], runner);
   }

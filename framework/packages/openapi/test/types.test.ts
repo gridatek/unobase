@@ -6,7 +6,7 @@ import { type ApiDocument, generateTypes } from '../../openapi/src/types.ts';
 /** A path as framework/packages/openapi/spec/openapi-functions.sql writes it. */
 function fn(name: string, args: object, result: object | null, description?: string) {
   return {
-    [`/rpc/${name}`]: {
+    [`/api/rpc/${name}`]: {
       post: {
         operationId: name,
         tags: ['functions'],
@@ -259,7 +259,7 @@ export type NoteOrError = Note | { error: string; message: string };
 });
 
 test('an RPC function moved to code is typed with the functions, not the endpoints', () => {
-  // The project spec describes /rpc/ping (docs/contributing/architecture.md, "Where the logic lives"); merged, it replaces the
+  // The project spec describes /api/rpc/ping (docs/contributing/architecture.md, "Where the logic lives"); merged, it replaces the
   // generated path of the SQL function.
   const paths = fn('ping', { properties: { loud: { type: 'boolean' } } }, { type: 'string' });
   const merged = { ...document, paths: { ...document.paths, ...paths } } as unknown as ApiDocument;
@@ -322,7 +322,7 @@ test("a function's methods (@method): typed from its main operation; GET's argum
   const doc = {
     paths: {
       // GET first: its arguments are query parameters; POST, its second method, has the body.
-      '/rpc/read_tags': {
+      '/api/rpc/read_tags': {
         get: op('read_tags', {
           parameters: [
             { name: 'n', in: 'query', required: true, schema: { type: 'integer' } },
@@ -332,7 +332,7 @@ test("a function's methods (@method): typed from its main operation; GET's argum
         post: op('read_tags.post', body),
       },
       // Main method QUERY (OpenAPI 3.2), its body the arguments; POST its second.
-      '/rpc/search_it': {
+      '/api/rpc/search_it': {
         query: op('search_it', { requestBody: { content: { 'application/json': { schema: { properties: { q: { type: 'string' } }, required: ['q'] } } } } }),
         post: op('search_it.post', body),
       },
@@ -349,7 +349,7 @@ test('a PostgreSQL enum: a named type, written once, used by the rows and the fu
   const statusRef = { $ref: '#/components/schemas/public.order_status' };
   const doc = {
     paths: {
-      '/rpc/set_status': {
+      '/api/rpc/set_status': {
         post: {
           operationId: 'set_status',
           tags: ['functions'],
@@ -375,7 +375,7 @@ test('a PostgreSQL enum: a named type, written once, used by the rows and the fu
 test("enum names: as written (not singular), next to a table or a type of the same name; two types that still clash stop the generator", () => {
   const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
   const fn = (name: string, returns: object) => ({
-    [`/rpc/${name}`]: {
+    [`/api/rpc/${name}`]: {
       post: { operationId: name, tags: ['functions'], responses: { '200': { content: { 'application/json': { schema: returns } } } } },
     },
   });

@@ -37,12 +37,12 @@ The rest of this document describes the backend with every feature, as the examp
 |---|---|---|
 | `@unobase/core` | `createUnobase()` with the features, `ApiError` and the types a backend uses; the framework's SQL. Its `internal` entry point, for the framework's packages only: settings, the database, the user of a request, CORS, and the small HTTP layer the features' routes are written on | `postgres` |
 | `@unobase/auth` | Accounts and sessions, external mode, the login server ([authentication.md](../auth/authentication.md)) | `better-auth` and its plugins, `jose` |
-| `@unobase/rpc` | `/rpc`: the exposed SQL functions | |
-| `@unobase/storage` | `/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
+| `@unobase/rpc` | `/api/rpc`: the exposed SQL functions | |
+| `@unobase/storage` | `/api/storage`: local disk or S3 ([storage.md](../features/storage.md)) | `aws4fetch` |
 | `@unobase/realtime` | Events (SSE) and live channels (WebSocket) ([realtime.md](../features/realtime.md)) | `ws` |
 | `@unobase/jobs` | The job worker and schedules ([jobs.md](../features/jobs.md)) | |
 | `@unobase/email` | Sending the `send_email` jobs ([email.md](../features/email.md)) | `nodemailer` |
-| `@unobase/openapi` | `/openapi.json`, `/docs`, `unobase types`, the check of the project's routes' arguments ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml`, `ajv`, `ajv-formats` |
+| `@unobase/openapi` | `/api/openapi.json`, `/api/docs`, `unobase types`, the check of the project's routes' arguments ([openapi.md](../database/openapi.md), [types.md](../database/types.md)) | `yaml`, `ajv`, `ajv-formats` |
 | `@unobase/admin` | The admin API, and the admin frontend at `/admin/` ([admin.md](../features/admin.md)) | |
 | `@unobase/hono`, `@unobase/express`, `@unobase/fastify`, `@unobase/nestjs` | The adapters: the backend in the project's framework ([backend.md](../get-started/backend.md#frameworks)) | the framework (a peer dependency) |
 
@@ -78,7 +78,7 @@ The rule: **any piece of SQL logic can move to backend code without the frontend
 
 | Piece | In SQL | Moved to code |
 |---|---|---|
-| An endpoint | `fn.<name>()` at `/rpc/<name>` | A route in the backend on the same `/rpc/<name>` path (see below), or a custom endpoint |
+| An endpoint | `fn.<name>()` at `/api/rpc/<name>` | A route in the backend on the same `/api/rpc/<name>` path (see below), or a custom endpoint |
 | A background job | `ub.job_<kind>()` | A code handler of the same kind: it wins over the SQL one ([jobs.md](../features/jobs.md)) |
 | A realtime event | `ub.publish()` in a function or trigger | The backend calls `ub.publish()` itself, in the **same transaction** as its change ([realtime.md](../features/realtime.md)) |
 | A job | `ub.enqueue_job()` in a function or trigger | The backend calls `ub.enqueue_job()` in the same transaction as its change |
@@ -92,10 +92,10 @@ What stays in the database whichever language the logic is in:
 
 > Step by step, with an example: [sql-to-node.md](../get-started/sql-to-node.md).
 
-A backend route on `POST /rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
+A backend route on `POST /api/rpc/<name>` **replaces** the SQL function of that name: same path, so the frontend doesn't change.
 
-1. Write the route: `app.post('/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
-2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
+1. Write the route: `app.post('/api/rpc/<name>', …)` in the backend's app (the framework's route then lets it answer).
+2. Describe it in the backend's `openapi.yaml` like the generated function: only `post`, `operationId: <name>`, `tags: [functions]`, and the same request and response. It replaces the generated path in `/api/openapi.json`, and `unobase types` keeps typing it with the functions (`client.rpc('<name>', …)`): nothing changes for the client. The backend refuses to start if one of these rules is broken.
 3. Drop the SQL function once the code is live (a `DROP FUNCTION` migration), or keep it and call it from the route.
 
 - **It needs a login, like the function**, unless its path is in `publicRoutes` ([backend.md](../get-started/backend.md#your-routes-publicroutes)): the function's `@public` doesn't carry over. It runs its SQL as the caller (`db.transaction`).

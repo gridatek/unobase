@@ -16,7 +16,7 @@ export interface RealtimeTiming {
 }
 
 /**
- * `GET /realtime/events`: stored events over Server-Sent Events, docs/features/realtime.md.
+ * `GET /api/realtime/events`: stored events over Server-Sent Events, docs/features/realtime.md.
  * Login required; `?channels=user,project:42` (default `user`); `Last-Event-ID` resumes.
  */
 export function realtimeRoutes(
@@ -28,7 +28,7 @@ export function realtimeRoutes(
   const heartbeatMs = timing.heartbeatMs ?? HEARTBEAT_MS;
   const checkMs = timing.checkMs ?? CHECK_MS;
 
-  app.get('/realtime/events', async (c) => {
+  app.get('/api/realtime/events', async (c) => {
     const user = requireUser(c);
     if (!hub.enabled) {
       throw ApiError.notFound('Realtime is not set up: the database has no ub.events table');

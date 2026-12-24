@@ -82,4 +82,4 @@ The Worker also answers on `myapp.<account>.workers.dev`. From there the API is 
 
 ## The API on the same origin instead
 
-To serve the API at `https://app.example.com/rpc/…`, a Worker in front of the static files forwards the API's paths (`/api/auth`, `/rpc`, `/storage`, `/realtime`, the project's own) to the backend ([deployment.md](README.md#a-same-origin-through-the-host-recommended)). No CORS then, but one more piece of code to keep: the two subdomains above need none.
+To serve the API at `https://app.example.com/api/…`, a Worker in front of the static files forwards `/api` to the backend ([deployment.md](README.md#a-same-origin-through-the-host-recommended)). No CORS then, but one more piece of code to keep: the two subdomains above need none.

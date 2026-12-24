@@ -68,7 +68,7 @@ const code = async (call: Promise<{ error: { code?: string; status: number } | n
 const me = async (browser: Device) => (await browser.auth.getSession()).data?.user.id;
 const signIn = (email: string, password = PASSWORD, browser = device()) => browser.auth.signIn.email({ email, password });
 /** The status of a SQL function's call: 200 as a user, 401 without a session. */
-const rpc = async (browser: Device) => (await browser.post('/rpc/list_my_projects')).status;
+const rpc = async (browser: Device) => (await browser.post('/api/rpc/list_my_projects')).status;
 
 test('for a user with the admin role only', async () => {
   const user = await newUser();
@@ -108,7 +108,7 @@ describe('banning', () => {
     const { id, email, browser } = await newUser();
     // Confirmed: else the code below, the first proof of the address, would take the password away.
     await admin.auth.admin.updateUser({ userId: id, data: { emailVerified: true } });
-    const stream = await browser.fetch('/realtime/events');
+    const stream = await browser.fetch('/api/realtime/events');
     assert.equal(stream.status, 200);
     const reader = stream.body!.getReader();
     const closed = (async () => {
@@ -190,7 +190,7 @@ test('removing a user: refused while the project keeps rows of theirs; then thei
   const { id, email, browser } = await newUser();
   const form = new FormData();
   form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
-  assert.equal((await browser.fetch('/storage/files', { method: 'POST', body: form })).status, 201);
+  assert.equal((await browser.fetch('/api/storage/files', { method: 'POST', body: form })).status, 201);
   const [file] = await db.owner<{ path: string }[]>`SELECT path FROM ub.files WHERE owner_id = ${id}`;
   await db.owner`CREATE TABLE public.kept (user_id uuid NOT NULL REFERENCES ub.users (id))`;
   await db.owner`INSERT INTO public.kept VALUES (${id})`;

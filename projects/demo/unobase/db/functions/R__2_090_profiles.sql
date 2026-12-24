@@ -1,7 +1,7 @@
 -- The demo's profile picture (docs/features/storage.md, "Example: a profile picture"): the frontend uploads a public file,
 -- saves its id here, and shows it with client.storage.publicUrl(avatar_path), straight from the storage.
 
--- Exposed at POST /rpc/my_profile
+-- Exposed at POST /api/rpc/my_profile
 CREATE OR REPLACE FUNCTION fn.my_profile()
 RETURNS public.profile
 LANGUAGE plpgsql
@@ -24,7 +24,7 @@ $$;
 
 COMMENT ON FUNCTION fn.my_profile() IS 'The logged-in user''s profile (no picture until they set one).';
 
--- Exposed at POST /rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
+-- Exposed at POST /api/rpc/set_avatar — body: {"file_id": "<a public file of mine>"}, or null to remove the picture.
 CREATE OR REPLACE FUNCTION fn.set_avatar(file_id uuid)
 RETURNS public.profile
 LANGUAGE plpgsql

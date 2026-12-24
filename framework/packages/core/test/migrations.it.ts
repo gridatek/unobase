@@ -260,7 +260,7 @@ describe('server', () => {
   test('starts on an up-to-date database and reports healthy', async () => {
     const server = await start({ env: db.env() });
     try {
-      const response = await fetch(`http://localhost:${server.port}/actuator/health`);
+      const response = await fetch(`http://localhost:${server.port}/api/health`);
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { status: 'UP' });
     } finally {
@@ -473,7 +473,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         hook('fn', 'auth_email'),
         hook('lost', 'job_report'),
         hook('lost', 'realtime_presence_state'),
-        'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /rpc, create it as fn.meant_for_all (docs/database/database-structure.md#the-rule)',
+        'public.meant_for_all: its comment has @public, but it is not exposed: only functions of fn are at /api/rpc, create it as fn.meant_for_all (docs/database/database-structure.md#the-rule)',
       ]);
     } finally {
       await db.owner.unsafe(`DROP SCHEMA lost CASCADE; DROP FUNCTION fn.auth_email(text, text, text), fn.job_search(jsonb), public.meant_for_all(), public.not_meant()`);

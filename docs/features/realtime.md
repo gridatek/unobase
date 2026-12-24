@@ -10,9 +10,9 @@ Clients receive changes as they happen, without polling. Two transports, each fo
 | Stored | Yes: nothing is lost, even after a disconnect or a deploy | No: delivered to whoever is connected now |
 | Sent by | SQL: a trigger or a function, in the same transaction as the change | Clients (and the backend) |
 | For | Data changes, notifications ("your export is ready", "new comment") | Chat messages in flight, typing, cursors, who's online (presence) |
-| Endpoint | `GET /realtime/events` | `GET /realtime/socket` |
+| Endpoint | `GET /api/realtime/events` | `GET /api/realtime/socket` |
 
-Requests and answers stay plain HTTP (`/rpc`, `/api/auth`, `/storage`): status codes, the OpenAPI spec and its contract tests, uploads. Realtime only carries realtime traffic.
+Requests and answers stay plain HTTP (`/api/rpc`, `/api/auth`, `/api/storage`): status codes, the OpenAPI spec and its contract tests, uploads. Realtime only carries realtime traffic.
 
 See also: [architecture.md](../contributing/architecture.md) · [authentication.md](../auth/authentication.md) · [backend.md](../get-started/backend.md) · [openapi.md](../database/openapi.md) · [client.md](../get-started/client.md)
 
@@ -51,7 +51,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/rpc`. `unobase init` doesn't write one: add it when the project has channels of its own. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
+Without this function, only `user` is allowed. It is a hook of the project ([migrations.md](../database/migrations.md#the-frameworks-sql)): it lives in `ub`, so it is never exposed at `/api/rpc`. `unobase init` doesn't write one: add it when the project has channels of its own. A subscription is checked when it starts; a refused channel answers an error, the others keep working.
 
 ## Events (SSE)
 
@@ -79,7 +79,7 @@ PERFORM ub.publish('project:' || NEW.id, 'project_renamed', jsonb_build_object('
 ### The stream
 
 ```
-GET /realtime/events?channels=user,project:42
+GET /api/realtime/events?channels=user,project:42
 Last-Event-ID: 7301-118-1764930000            (on reconnect)
 ```
 
@@ -119,7 +119,7 @@ data: {}
 
 For messages that only matter now (typing, cursors, a chat message in flight): not stored, delivered to whoever is in the channel at that moment. A client that is disconnected misses them; for anything that must not be lost, use events.
 
-- **One WebSocket per tab** (`GET /realtime/socket`), for all its channels, opened on first use.
+- **One WebSocket per tab** (`GET /api/realtime/socket`), for all its channels, opened on first use.
 - **Same channels, same rule:** joining runs `ub.realtime_authorize(channel)` as the user, like an event subscription; `user` (all my connections, on all my devices) is always allowed.
 - **Across backend instances:** a broadcast is delivered right away to the instance's own sockets in that channel, and relayed to the other instances through `NOTIFY unobase_realtime_live` (it carries the message, so it is limited to a few KB, below PostgreSQL's 8 KB).
 - **Login required.** Browsers: the session cookie, sent when the socket opens (only from the backend's own origin, `frontend.url`'s, `admin-frontend.url`'s or a frontend of `cors-origins`, [deployment.md](../deploy/README.md#b-the-api-on-its-own-origin): the `Origin` header must match). Other clients: `{"type": "auth", "token": "…"}` as the first message. Never in the URL, which ends up in logs.
@@ -227,16 +227,16 @@ In the framework's SQL: `framework/packages/core/sql/migrations/V5__create_realt
 
 ## Infrastructure
 
-- **A proxy in front of the backend** (nginx, a CDN): `/realtime/events` needs buffering off and a long read timeout (the backend sends a comment every 25 seconds); `/realtime/socket` the WebSocket upgrade headers and `Host` with its port. The dev server (`proxy.conf.json`, `ws: true`) and CI's `tools/serve-frontend.ts` forward both.
-- **Angular dev server:** `/realtime` in `proxy.conf.json`, with `ws: true`.
-- **OpenAPI:** `GET /realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /realtime/socket` is there too (the upgrade); its messages are described here.
+- **A proxy in front of the backend** (nginx, a CDN): `/api/realtime/events` needs buffering off and a long read timeout (the backend sends a comment every 25 seconds); `/api/realtime/socket` the WebSocket upgrade headers and `Host` with its port. The dev server (`proxy.conf.json`, `ws: true`) and CI's `tools/serve-frontend.ts` forward both.
+- **Angular dev server:** `/api` in `proxy.conf.json`, with `ws: true`.
+- **OpenAPI:** `GET /api/realtime/events` is in the fixed spec (`text/event-stream`, and its error answers); the messages are described here. `GET /api/realtime/socket` is there too (the upgrade); its messages are described here.
 - **Live channels:** the `ws` library, on the same HTTP server as the app. Pass the server to `unobase.start(server)` on Hono or Express. Fastify and NestJS supply it automatically.
-- **A database without the realtime migration:** the backend logs a warning at startup and answer `404` on `/realtime/events`.
+- **A database without the realtime migration:** the backend logs a warning at startup and answer `404` on `/api/realtime/events`.
 
 ## Implementation order
 
 1. ✅ **SQL foundation:** realtime's migration (events, presence, publish, notify_user), and in the demo, triggers that notify a project's owner when it is created or deleted, plus `ub.realtime_authorize` for `project:<id>`.
-2. ✅ **Events (SSE):** `GET /realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
+2. ✅ **Events (SSE):** `GET /api/realtime/events`, the `LISTEN` connection, ordered reading and resume, retention, heartbeats, session checks; the dev proxy; `client.realtime.on`; tests. The demo's project list updates live.
    - Code: `framework/packages/realtime/src/` (hub, route, positions).
    - Tests: `framework/packages/realtime/test/realtime.test.ts` and `realtime.it.ts` (delivery, channels, resume on another instance, resync, order with a slow transaction, rollback, logout, retention); E2E in `projects/demo/e2e/tests/api/realtime.spec.ts` (statuses checked against the spec, the raw stream through the frontend's server), `tests/client/realtime.spec.ts` (the client: one stream, reconnect and replay, errors, logout) and `tests/ui/demo.spec.ts` (the project list updates live).
 3. ✅ **Live channels (WebSocket):** join, leave, broadcast relayed between instances; `client.realtime.channel`; tests. The demo has a lobby (`room:lobby`).

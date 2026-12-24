@@ -24,11 +24,27 @@ const authClient = createAuthClient(client.authOptions); // from better-auth/cli
 | `client.auth.login()`, `logout()`, `me()`, `loginError()` in external mode | `client.external.login()`, `logout()`, `user()`, `loginError()` |
 | Passkeys, two-factor, codes by email, the consent page | Better Auth's plugins: [passwordless.md](docs/auth/passwordless.md), [two-factor.md](docs/auth/two-factor.md), [login-server.md](docs/auth/login-server.md) |
 
-- **`/auth` is now `/api/auth`.** What you give others changes with it: each login provider's return address (`/api/auth/callback/<provider>`), `auth.external.issuer` when it is a Unobase login server (`https://login.example.com/api/auth`), an app's back-channel logout address, and the paths your proxy forwards. `/auth` and the rest of `/api` are your own.
+- **`/auth` is now `/api/auth`**, as [every path of the backend](#breaking-everything-is-under-api). What you give others changes with it: each login provider's return address (`/api/auth/callback/<provider>`), `auth.external.issuer` when it is a Unobase login server (`https://login.example.com/api/auth`), and an app's back-channel logout address.
 - **Errors under `/api/auth`** are Better Auth's: `{ code, message }`, the code in capitals (`INVALID_EMAIL_OR_PASSWORD`).
 - **The links in emails** open the backend, which goes on to your page: `/verify-email` is no longer needed, `/reset-password?token=…` stays.
 - **The `email-changed` email** is gone: the old address is asked first instead.
 - **`/api/auth/*` refuses other sites' pages:** a frontend on another origin must be in `cors-origins`, as for the rest of the API.
+
+### Breaking: everything is under `/api`
+
+A proxy now has one path to forward to the backend, `/api`, and your frontend's pages can have any other address. With Unobase's client, your calls don't change.
+
+| Before | Now |
+| --- | --- |
+| `/rpc/<name>` | `/api/rpc/<name>` |
+| `/storage/…` | `/api/storage/…` |
+| `/realtime/…` | `/api/realtime/…` |
+| `/actuator/health` | `/api/health` |
+| `/admin/api/…` | `/api/admin/…`; the admin page stays at `/admin` |
+| `/openapi.json`, `/docs` (dev mode) | `/api/openapi.json`, `/api/docs` |
+
+- **To change in your project:** your proxies, your host's health check, and the `/rpc/<name>` paths written in your code: `publicRoutes`, `openapi.yaml`, the routes that replace a SQL function. Then run `unobase types`.
+- **Your own routes stay where they are.** They can be under `/api` too, but for the names above, `/api/auth` and `/api/admin`.
 
 ### Breaking: the auth tables are Better Auth's
 

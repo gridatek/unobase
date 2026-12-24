@@ -93,7 +93,7 @@ jobs:
         env:
           NX_DAEMON: 'false'
 
-      # Swagger UI at /docs, opened in a browser (framework/packages/openapi/test/docs.it.ts).
+      # Swagger UI at /api/docs, opened in a browser (framework/packages/openapi/test/docs.it.ts).
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
@@ -114,7 +114,7 @@ jobs:
     env:
       # The frontend on another origin than the backend in the S3 jobs (docs/deploy/README.md): the browser calls
       # http://localhost:10101 directly, with CORS and the session cookie (same site: only the port differs).
-      # Elsewhere the same origin: the frontend's server forwards the API paths (tools/serve-frontend.ts).
+      # Elsewhere the same origin: the frontend's server forwards /api (tools/serve-frontend.ts).
       E2E_BACKEND_URL: "${{ matrix.storage == 's3' && 'http://localhost:10101' || '' }}"
       # Public files (profile pictures, docs/features/storage.md): in the S3 jobs the browser reads them straight from the public
       # bucket, without the backend; elsewhere from the backend (local storage has no web address).
@@ -364,7 +364,7 @@ jobs:
           # admin-frontend's build, which it serves at /admin/.
           (cd projects/partner/unobase && npx unobase backend-config --admin)
           (cd projects/partner/admin-backend && nohup node src/main.ts > "$RUNNER_TEMP/partner-admin-backend.log" 2>&1 &)
-          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:10508/actuator/health && break; sleep 1; done
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:10508/api/health && break; sleep 1; done
           curl -fsS http://localhost:10508/admin/ | grep -q '<app-root'
         env:
           NX_DAEMON: 'false'
@@ -423,7 +423,7 @@ jobs:
           path: ~/.cache/unobase/flyway
           key: flyway-${{ runner.os }}-${{ hashFiles('framework/packages/cli/src/flyway.ts') }}
 
-      - name: Start its services, its backend, then its built frontend, which forwards the API paths to it
+      - name: Start its services, its backend, then its built frontend, which forwards /api to it
         run: |
           (cd projects/react/unobase && npx unobase up)
           tools/start-backend.sh projects/react
@@ -520,15 +520,15 @@ jobs:
           curl -fsS $base/api/auth/get-session -H "Authorization: Bearer $token" | tee /dev/stderr | jq -e '.user.email == "first@example.com" and .user.roles == ["user"]'
           curl -fsS -X POST $base/api/auth/sign-in/email -H 'Content-Type: application/json' \
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
-          curl -fsS $base/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
+          curl -fsS $base/api/storage/files -H "Authorization: Bearer $token" | jq -e '. == []'
           # A file, where unobase.yaml's storage.local.path says (data/storage) from its folder, as backend-config wrote
           # it in the backend's config.yaml: not from the folder the backend started in (backend/).
-          curl -fsS -X POST $base/storage/files -H "Authorization: Bearer $token" -F 'file=@README.md;type=text/plain' | jq -e '.id'
+          curl -fsS -X POST $base/api/storage/files -H "Authorization: Bearer $token" -F 'file=@README.md;type=text/plain' | jq -e '.id'
           test -n "$(find projects/ci-app/unobase/data/storage -type f)"
           test ! -e projects/ci-app/backend/data
           # The builder's own route, behind the access rule.
-          curl -fsS $base/custom/hello -H "Authorization: Bearer $token" | jq -e '.hello == "first@example.com"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' $base/custom/hello)" = 401
+          curl -fsS $base/api/hello -H "Authorization: Bearer $token" | jq -e '.hello == "first@example.com"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' $base/api/hello)" = 401
           # The SQL files a new project can add: a migration and a function, exposed once migrated.
           cd projects/ci-app/unobase
           npx unobase new migration create_notes
@@ -542,8 +542,8 @@ jobs:
           npx unobase migrate
           # Dev mode: the backend reloads the exposed functions within a second of a migration.
           sleep 3
-          curl -fsS -X POST $base/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
-          curl -fsS -X POST $base/rpc/bye_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+          curl -fsS -X POST $base/api/rpc/hello_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+          curl -fsS -X POST $base/api/rpc/bye_notes -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
 
       - name: The same backend with only the rpc feature, on the same database
         run: |
@@ -555,15 +555,15 @@ jobs:
           port=$(( main + 50 ))
           (cd projects/ci-app/unobase && npx unobase backend-config)
           (cd projects/ci-app/backend && CI_APP_BACKEND_PORT=$port UB_DEV_MODE=true node src/main.ts rpc > "$RUNNER_TEMP/backend-rpc.log" 2>&1 &)
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/actuator/health && break; sleep 1; done
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:$port/api/health && break; sleep 1; done
           cat "$RUNNER_TEMP/backend-rpc.log"
           grep -q 'features: rpc' "$RUNNER_TEMP/backend-rpc.log"
           # The SQL functions, anonymous: no auth feature, so no login (every request is anonymous) and a token is refused;
           # no storage feature.
-          curl -fsS -X POST http://localhost:$port/rpc/hello_notes -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+          curl -fsS -X POST http://localhost:$port/api/rpc/hello_notes -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/api/auth/sign-in/email)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/storage/files)" = 404
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/rpc/hello_notes -H 'Authorization: Bearer x')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$port/api/storage/files)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:$port/api/rpc/hello_notes -H 'Authorization: Bearer x')" = 401
 
       - name: Show the logs
         if: failure()
@@ -706,7 +706,7 @@ jobs:
             -d '{"email":"first@example.com","password":"correct-horse-battery"}' | jq -e '.token | length > 0'
           (cd unobase && npx unobase new function hello && npx unobase migrate)
           sleep 3
-          curl -fsS -X POST $base/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
+          curl -fsS -X POST $base/api/rpc/hello -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' | jq -e '. == "TODO"'
           # Its paths from where it runs, unobase/: the file in the project's folder.
           (cd unobase && npx unobase types --out ../types.ts --name AppFunctions)
           grep -q '  hello: { args' types.ts
@@ -717,12 +717,12 @@ jobs:
         run: |
           set -euo pipefail
           (cd unobase && npx unobase admin > ../admin.log 2>&1 &)
-          for i in $(seq 1 90); do curl -fsS -o /dev/null http://localhost:10108/actuator/health && break; sleep 2; done
+          for i in $(seq 1 90); do curl -fsS -o /dev/null http://localhost:10108/api/health && break; sleep 2; done
           curl -fsS http://localhost:10108/admin/ | grep -q '<app-root'
           curl -fsS http://localhost:10108/admin/config.json | jq -e '.backendUrl == ""'
           curl -fsS -o /dev/null -w '%{redirect_url}' http://localhost:10108/ | grep -q '/admin/$'
           # Dev mode, from this machine: no login; the user signed up above.
-          curl -fsS http://localhost:10108/admin/api/overview | jq -e '.users.total >= 1'
+          curl -fsS http://localhost:10108/api/admin/overview | jq -e '.users.total >= 1'
 
       - name: Show the logs
         if: failure()

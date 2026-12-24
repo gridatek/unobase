@@ -8,13 +8,13 @@ import { signup } from '../helpers';
 
 test("a new project's summary is filled in the background, as its owner", async () => {
   const user = await signup();
-  const created = await user.api.post('/rpc/create_project', { data: { project_name: 'Background job' } });
+  const created = await user.api.post('/api/rpc/create_project', { data: { project_name: 'Background job' } });
   expect(created.status()).toBe(200);
   const project = (await created.json()) as { id: string; summary: string | null };
   expect(project.summary).toBeNull(); // not yet: the job runs after the request
 
   await expect(async () => {
-    const list = (await (await user.api.post('/rpc/list_my_projects', { data: {} })).json()) as {
+    const list = (await (await user.api.post('/api/rpc/list_my_projects', { data: {} })).json()) as {
       id: string;
       summary: string | null;
     }[];

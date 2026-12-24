@@ -65,7 +65,7 @@ The frontend's `config.json` ([frontend-cloudflare.md](frontend-cloudflare.md)):
 ```
 
 - The key is a secret, like the database password: in the server's `.env` file (readable only by you), or in GitHub's secrets. Never in the repository.
-- Without `storageUrl`, public files are read through the backend (`/storage/public/<path>`): it works, just not as cheaply.
+- Without `storageUrl`, public files are read through the backend (`/api/storage/public/<path>`): it works, just not as cheaply.
 - The database keeps each file's id and path, never its URL: moving to another domain or adding a CDN later changes `storageUrl` only.
 
 ## 5. Check

@@ -24,15 +24,15 @@ before(async () => {
     env: { ...env, 'backend.port': '0' },
     features: [rpc()],
     configure: (app) => {
-      app.get('/custom/ping', (c) => c.json('pong'));
-      app.get('/custom/me', (c) => c.json(c.var.unobase.requireUser().email));
+      app.get('/api/ping', (c) => c.json('pong'));
+      app.get('/api/me', (c) => c.json(c.var.unobase.requireUser().email));
     },
   });
   withAuth = await start({
     env: { ...db.env(), 'backend.port': '0' },
     features: [auth(), rpc()],
     configure: (app) => {
-      app.get('/custom/ping', (c) => c.json('pong'));
+      app.get('/api/ping', (c) => c.json('pong'));
     },
   });
 });
@@ -46,26 +46,26 @@ after(async () => {
 const call = (server: RunningServer, path: string, init: RequestInit = {}) =>
   fetch(`http://localhost:${server.port}${path}`, init);
 const rpcCall = (server: RunningServer, headers: Record<string, string> = {}) =>
-  call(server, '/rpc/hello', {
+  call(server, '/api/rpc/hello', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ name: 'features' }),
   });
 
 test('without auth: every request is anonymous, the routes decide', async () => {
-  assert.equal((await call(rpcOnly, '/actuator/health')).status, 200);
+  assert.equal((await call(rpcOnly, '/api/health')).status, 200);
   const hello = await rpcCall(rpcOnly);
   assert.equal(hello.status, 200);
   assert.equal(await hello.json(), 'Hello, features!');
   // Nobody can log in, so no function asks for it: each decides.
-  const projects = await call(rpcOnly, '/rpc/list_my_projects', { method: 'POST' });
+  const projects = await call(rpcOnly, '/api/rpc/list_my_projects', { method: 'POST' });
   assert.equal(projects.status, 200);
   assert.deepEqual(await projects.json(), []);
   // No access rule: a project route is reached anonymously, and requireUser still refuses.
-  assert.equal(await (await call(rpcOnly, '/custom/ping')).json(), 'pong');
-  assert.equal((await call(rpcOnly, '/custom/me')).status, 401);
+  assert.equal(await (await call(rpcOnly, '/api/ping')).json(), 'pong');
+  assert.equal((await call(rpcOnly, '/api/me')).status, 401);
   // No other feature: their paths don't exist.
-  for (const path of ['/api/auth/sign-in/email', '/api/auth/get-session', '/storage/files', '/realtime/events', '/admin/api/overview']) {
+  for (const path of ['/api/auth/sign-in/email', '/api/auth/get-session', '/api/storage/files', '/api/realtime/events', '/api/admin/overview']) {
     assert.equal((await call(rpcOnly, path)).status, 404, path);
   }
   // A token means nothing without auth: refused, so a client knows.
@@ -77,8 +77,8 @@ test('without auth: every request is anonymous, the routes decide', async () => 
 });
 
 test('with auth: the access rule, and only the chosen features', async () => {
-  assert.equal((await call(withAuth, '/custom/ping')).status, 401);
-  assert.equal((await call(withAuth, '/rpc/list_my_projects', { method: 'POST' })).status, 401);
+  assert.equal((await call(withAuth, '/api/ping')).status, 401);
+  assert.equal((await call(withAuth, '/api/rpc/list_my_projects', { method: 'POST' })).status, 401);
   assert.equal((await rpcCall(withAuth)).status, 200);
   const signup = await call(withAuth, '/api/auth/sign-up/email', {
     method: 'POST',
@@ -88,28 +88,28 @@ test('with auth: the access rule, and only the chosen features', async () => {
   assert.equal(signup.status, 200);
   const { token } = (await signup.json()) as { token: string };
   const headers = { Authorization: `Bearer ${token}` };
-  assert.equal(await (await call(withAuth, '/custom/ping', { headers })).json(), 'pong');
-  assert.equal((await call(withAuth, '/storage/files', { headers })).status, 404);
+  assert.equal(await (await call(withAuth, '/api/ping', { headers })).json(), 'pong');
+  assert.equal((await call(withAuth, '/api/storage/files', { headers })).status, 404);
   assert.equal((await rpcCall(withAuth, headers)).status, 200);
 });
 
 test('publicRoutes: each must be a route of the project, never one of the framework; said in the log', async () => {
   const run = (publicRoutes: string[], configure?: StartOptions['configure']) =>
     start({ env: db.env(), features: [auth(), rpc()], publicRoutes, configure });
-  await assert.rejects(run(['/rpc/nothing']), /publicRoutes: "\/rpc\/nothing" is no route of this backend/);
+  await assert.rejects(run(['/api/rpc/nothing']), /publicRoutes: "\/api\/rpc\/nothing" is no route of this backend/);
   // As its route writes it.
   await assert.rejects(
-    run(['/custom/items/:id'], (app) => void app.get('/custom/items/:item', (c) => c.json(1))),
-    /publicRoutes: "\/custom\/items\/:id" is no route of this backend \(its routes: \/custom\/items\/:item\)/,
+    run(['/api/items/:id'], (app) => void app.get('/api/items/:item', (c) => c.json(1))),
+    /publicRoutes: "\/api\/items\/:id" is no route of this backend \(its routes: \/api\/items\/:item\)/,
   );
 
   // A route for every address, not listed, would answer in its place: visitors would get a 401, and the log would lie.
   await assert.rejects(
-    run(['/custom/items/:id'], (app) => {
-      app.get('/custom/items/:id', (c) => c.json(1));
+    run(['/api/items/:id'], (app) => {
+      app.get('/api/items/:id', (c) => c.json(1));
       app.get('*', (c) => c.json('page'));
     }),
-    /publicRoutes: "\/custom\/items\/:id" would stay closed: GET \/\* answers it too, and needs a login/,
+    /publicRoutes: "\/api\/items\/:id" would stay closed: GET \/\* answers it too, and needs a login/,
   );
 
   const lines: string[] = [];
@@ -125,7 +125,7 @@ test('publicRoutes: each must be a route of the project, never one of the framew
   try {
     assert.ok(lines.includes('Unobase: routes without a login: [/:area/:name]'), lines.join('\n'));
     assert.equal(await (await call(server, '/shop/tea')).json(), 'tea');
-    for (const path of ['/storage/files', '/realtime/events', '/rpc/list_my_projects']) {
+    for (const path of ['/api/storage/files', '/api/realtime/events', '/api/rpc/list_my_projects']) {
       assert.equal((await call(server, path)).status, 401, path);
     }
   } finally {
@@ -138,15 +138,15 @@ test('publicRoutes without auth: nobody can log in, so no route closes another',
   const server = await start({
     env: { ...env, 'backend.port': '0' },
     features: [rpc()],
-    publicRoutes: ['/custom/items'],
+    publicRoutes: ['/api/items'],
     configure: (app) => {
-      app.get('/custom/items', (c) => c.json('items'));
+      app.get('/api/items', (c) => c.json('items'));
       app.get('*', (c) => c.json('page'));
     },
   });
   try {
-    assert.equal(await (await call(server, '/custom/items')).json(), 'items');
-    assert.equal(await (await call(server, '/custom/other')).json(), 'page');
+    assert.equal(await (await call(server, '/api/items')).json(), 'items');
+    assert.equal(await (await call(server, '/api/other')).json(), 'page');
   } finally {
     await server.close();
   }
@@ -156,20 +156,20 @@ test('publicRoutes by method: a GET route for every address leaves a POST open; 
   const server = await start({
     env: db.env(),
     features: [auth(), rpc()],
-    publicRoutes: ['/custom/webhook', '/rpc/hello'],
+    publicRoutes: ['/api/webhook', '/api/rpc/hello'],
     configure: (app) => {
-      app.post('/custom/webhook', (c) => c.json('received'));
-      app.all('/rpc/hello', (c) => c.json('from code'));
+      app.post('/api/webhook', (c) => c.json('received'));
+      app.all('/api/rpc/hello', (c) => c.json('from code'));
       app.get('/pages/*', (c) => c.json('page'));
-      app.get('/custom/*', (c) => c.json('page'));
+      app.get('/api/*', (c) => c.json('page'));
     },
   });
   try {
     const post = { method: 'POST' };
-    assert.equal(await (await call(server, '/custom/webhook', post)).json(), 'received');
-    assert.equal((await call(server, '/custom/webhook')).status, 401);
-    assert.equal((await call(server, '/custom/webhook', { method: 'HEAD' })).status, 401);
-    assert.equal(await (await call(server, '/rpc/hello', post)).json(), 'from code');
+    assert.equal(await (await call(server, '/api/webhook', post)).json(), 'received');
+    assert.equal((await call(server, '/api/webhook')).status, 401);
+    assert.equal((await call(server, '/api/webhook', { method: 'HEAD' })).status, 401);
+    assert.equal(await (await call(server, '/api/rpc/hello', post)).json(), 'from code');
   } finally {
     await server.close();
   }

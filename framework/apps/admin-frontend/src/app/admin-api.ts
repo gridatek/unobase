@@ -4,7 +4,7 @@ import { Api } from './api';
 
 /**
  * The admin API (docs/features/admin.md): the admin backend's, or a project backend's with the admin feature, at the backend of
- * config.json. In development the dev server forwards /admin and /api/auth to it (proxy.conf.mjs).
+ * config.json. In development the dev server forwards /api to it (proxy.conf.mjs).
  */
 export interface Overview {
   project: string;
@@ -92,32 +92,32 @@ export class AdminApi {
   private readonly client = inject(Api).client;
 
   overview(): Promise<Overview> {
-    return this.call('/admin/api/overview');
+    return this.call('/api/admin/overview');
   }
 
   users(search = ''): Promise<User[]> {
-    return this.call(`/admin/api/users?${new URLSearchParams({ search })}`);
+    return this.call(`/api/admin/users?${new URLSearchParams({ search })}`);
   }
 
   setRole(user: User, role: string, granted: boolean): Promise<void> {
-    return this.call(`/admin/api/users/${user.id}/roles`, { method: 'POST', body: { role, granted } });
+    return this.call(`/api/admin/users/${user.id}/roles`, { method: 'POST', body: { role, granted } });
   }
 
   jobs(filter: JobFilter): Promise<Job[]> {
     const query = Object.fromEntries(Object.entries(filter).filter(([, value]) => value)) as Record<string, string>;
-    return this.call(`/admin/api/jobs?${new URLSearchParams(query)}`);
+    return this.call(`/api/admin/jobs?${new URLSearchParams(query)}`);
   }
 
   retry(job: Job): Promise<void> {
-    return this.call(`/admin/api/jobs/${job.id}/retry`, { method: 'POST' });
+    return this.call(`/api/admin/jobs/${job.id}/retry`, { method: 'POST' });
   }
 
   schedules(): Promise<Schedule[]> {
-    return this.call('/admin/api/schedules');
+    return this.call('/api/admin/schedules');
   }
 
   files(): Promise<StoredFile[]> {
-    return this.call('/admin/api/files');
+    return this.call('/api/admin/files');
   }
 
   private call<T>(path: string, options: { method?: 'GET' | 'POST'; body?: object } = {}): Promise<T> {

@@ -101,7 +101,7 @@ test("a customer's page that says it's an agent: the others still see the custom
   const email = uniqueEmail();
   const customer = await (await browser.newContext()).newPage();
   // A page that lies: every presence state it sends says agent.
-  await customer.routeWebSocket(/\/realtime\/socket/, (page) => {
+  await customer.routeWebSocket(/\/api\/realtime\/socket/, (page) => {
     const server = page.connectToServer();
     page.onMessage((text) => {
       const message = JSON.parse(String(text)) as { type?: string; state?: Record<string, unknown> };

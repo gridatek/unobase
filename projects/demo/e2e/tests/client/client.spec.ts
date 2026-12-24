@@ -186,13 +186,13 @@ test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async
   await client.rpc('create_project', { project_name: 'two' });
 
   // Typed: the result is ProjectStats, without a type argument.
-  const stats: ProjectStats = await client.get('/custom/project-stats');
+  const stats: ProjectStats = await client.get('/api/project-stats');
   expect(stats).toEqual({ projectCount: 2 });
 
   // A path parameter: any string in its place.
-  const project = await client.get(`/custom/projects/${one.id}`);
+  const project = await client.get(`/api/projects/${one.id}`);
   expect(project).toEqual({ id: one.id, name: 'one' });
-  const other = await (await loggedIn()).get(`/custom/projects/${one.id}`).catch((e: unknown) => e);
+  const other = await (await loggedIn()).get(`/api/projects/${one.id}`).catch((e: unknown) => e);
   expect((other as UnobaseError).status).toBe(404);
   expect((other as UnobaseError).code).toBe('not_found');
 
@@ -204,20 +204,20 @@ test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async
 test('typed endpoint calls are checked by the compiler', () => {
   // Compile-time only (CI typecheck): never called.
   type Extra = DemoEndpoints & {
-    'POST /custom/notes': {
-      path: '/custom/notes';
+    'POST /api/notes': {
+      path: '/api/notes';
       body: { text: string };
       returns: { id: string };
     };
   };
   const checks = async (client: UnobaseClient<DemoFunctions, Extra>) => {
     // @ts-expect-error projectCount is a number
-    const wrong: string = (await client.get('/custom/project-stats')).projectCount;
+    const wrong: string = (await client.get('/api/project-stats')).projectCount;
     // @ts-expect-error the body must be { text: string }
-    await client.post('/custom/notes', { text: 1 });
+    await client.post('/api/notes', { text: 1 });
     // @ts-expect-error a body is required
-    await client.post('/custom/notes');
-    const created: { id: string } = await client.post('/custom/notes', {
+    await client.post('/api/notes');
+    const created: { id: string } = await client.post('/api/notes', {
       text: 'hi',
     });
     // An explicit type still works for any path.
@@ -260,7 +260,7 @@ test('storage: a public file, read from its public URL without logging in', asyn
   expect(picture.path).toBe(picture.id);
   // No storageUrl given: from the backend.
   const url = client.storage.publicUrl(picture.path);
-  expect(url).toBe(`${baseURL()}/storage/public/${picture.path}`);
+  expect(url).toBe(`${baseURL()}/api/storage/public/${picture.path}`);
   expect(await (await fetch(url)).text()).toBe('a picture');
   expect(
     createClient({

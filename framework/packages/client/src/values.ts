@@ -127,7 +127,7 @@ function duration(text: string): Temporal.Duration {
   throw new RangeError(`interval ${text}: its parts have different signs, which no Temporal.Duration holds. Cast it to text in SQL`);
 }
 
-/** An endpoint's result shape, by its method and path (`/custom/projects/42?x=1` matches `GET /custom/projects/{id}`). */
+/** An endpoint's result shape, by its method and path (`/api/projects/42?x=1` matches `GET /api/projects/{id}`). */
 export function endpointShape(values: Values | undefined, method: string, path: string): ValueShape | undefined {
   if (!values) return undefined;
   const bare = path.split('?')[0]!;

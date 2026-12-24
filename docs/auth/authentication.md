@@ -73,7 +73,7 @@ SQL functions are **exposed automatically**, to logged-in users: without a login
 
 ### A refused token
 
-A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/api/auth/*` and public files (`/storage/public/*`). It does **not** run as a visitor's: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
+A request that sends `Authorization: Bearer <token>` the backend refuses (an unknown or expired session token, a session that was logged out; in external mode an invalid access token or one of a session that ended) gets **401** `unauthorized` ("Your session ended or the token is invalid: log in again"), on every path but `/api/auth/*` and public files (`/api/storage/public/*`). It does **not** run as a visitor's: otherwise a logged-out user would get a visitor's answer from a `@public` function, and the app couldn't tell.
 
 - **`/api/auth/*` is the exception:** logging in or signing up again works even while the client still sends the old token; `/api/auth/get-session` answers `null`.
 - **A stale session cookie stays anonymous:** browsers keep sending a cookie after its session ended, to every request on the site (public files, the login page). A function that needs a login answers it 401, as to any visitor.
@@ -93,7 +93,7 @@ It also answers outside a request (the backend's own account, a [job](../feature
 ### Request flow
 
 ```text
-POST /rpc/list_my_projects
+POST /api/rpc/list_my_projects
   1. Check the session: 401 without one      ← framework (but for @public)
   2. Take a connection from the pool         ← framework
   3. BEGIN                                   ← framework
@@ -254,7 +254,7 @@ App roles, such as `admin` or `moderator`: a user has any number of them, in `ub
 
   **Always a statement of its own**, never inside a `WITH`: PostgreSQL doesn't run a `WITH` that nothing reads, and the function would be open to every logged-in user.
 
-  It is checked whoever calls the function: `/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too. In a `@public` function, a visitor gets the 403 as well (`requireRole` in code answers them 401).
+  It is checked whoever calls the function: `/api/rpc`, your backend or another function. Your backend's own account (`asSystem`) has no roles: it is refused too. In a `@public` function, a visitor gets the 403 as well (`requireRole` in code answers them 401).
 
 - **A condition or a policy** uses `ub.has_role` (`ub.roles()` gives the list):
 

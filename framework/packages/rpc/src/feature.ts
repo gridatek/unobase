@@ -12,14 +12,14 @@ declare module '@unobase/core' {
 }
 
 /**
- * The rpc feature (docs/contributing/architecture.md, "Where the logic lives"): `POST /rpc/<name>` calls the SQL function
+ * The rpc feature (docs/contributing/architecture.md, "Where the logic lives"): `POST /api/rpc/<name>` calls the SQL function
  * `fn.<name>` as the user, who must be logged in, except with `@public` in its comment.
  */
 export function rpc(): Feature {
   return {
     name: 'rpc',
-    // The routes check it, per function; for a project's route on /rpc/<name>, core does (publicRoutes).
-    isOpen: (path) => path === '/rpc' || path.startsWith('/rpc/'),
+    // The routes check it, per function; for a project's route on /api/rpc/<name>, core does (publicRoutes).
+    isOpen: (path) => path === '/api/rpc' || path.startsWith('/api/rpc/'),
     setup(backend) {
       // Dev: pick up new and changed functions after a migrate. Prod: read once, a deploy restarts the backend.
       backend.functions = new FunctionRegistry(backend.db, { checkIntervalMs: backend.config.devMode ? 1000 : null });

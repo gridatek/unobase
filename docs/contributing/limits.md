@@ -38,7 +38,7 @@ A refused Bearer token is a **401** on every path but `/api/auth/*`, and the cli
 
 ### OUT arguments aren't exposed
 
-A function with OUT arguments isn't exposed at `/rpc` (a single OUT argument returns a bare value, several a record).
+A function with OUT arguments isn't exposed at `/api/rpc` (a single OUT argument returns a bare value, several a record).
 
 - **Instead:** `RETURNS TABLE (…)` (exposed: an array of objects of its columns, typed inline in the OpenAPI document and by `unobase types`), or a row type. accounts' admin functions use `RETURNS TABLE`.
 

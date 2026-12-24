@@ -337,7 +337,7 @@ export async function uncalledFunctions(sql: Sql): Promise<string[]> {
   const misplaced = rows.map(({ schema, name, hook, hint }) =>
     hook
       ? `${schema}.${name}: the framework calls this hook only in ub: create it as ub.${name} ${docs}`
-      : `${schema}.${name}: its comment has ${hint}, but it is not exposed: only functions of fn are at /rpc, create it as fn.${name} ${docs}`,
+      : `${schema}.${name}: its comment has ${hint}, but it is not exposed: only functions of fn are at /api/rpc, create it as fn.${name} ${docs}`,
   );
   const others = hooks.flatMap(({ name, types }) => {
     const right = HOOK_ARGUMENTS[name] ?? JOB_ARGUMENTS;

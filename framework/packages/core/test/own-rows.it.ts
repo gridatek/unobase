@@ -50,7 +50,7 @@ async function withoutPolicies(folder: string, run: (signup: () => Promise<User>
         const id = body.user.id as string;
         return {
           id,
-          rpc: (name, args = {}) => post(`/rpc/${name}`, args, body.token),
+          rpc: (name, args = {}) => post(`/api/rpc/${name}`, args, body.token),
           mayListen: async (channel) => {
             const [row] = await dbFor(db.app).asUser(id, (sql) => sql`SELECT ub.realtime_authorize(${channel}) AS ok`);
             return row!.ok;

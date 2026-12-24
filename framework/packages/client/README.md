@@ -18,9 +18,9 @@ const client = createClient(); // same origin, or createClient({ backendUrl: 'ht
 const authClient = createAuthClient(client.authOptions);
 await authClient.signUp.email({ email: 'me@example.com', password: 'a-long-password', name: 'Me' });
 
-const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
+const projects = await client.rpc('list_my_projects'); // POST /api/rpc/list_my_projects
 const file = await client.storage.upload(blob, 'notes.txt');
-const stats = await client.get('/custom/project-stats');
+const stats = await client.get('/api/project-stats');
 ```
 
 - **Session:** `cookie` mode in browsers (HttpOnly cookie, no token in JS), `token` mode elsewhere (Bearer token kept in memory). Force with `createClient({ auth: 'cookie' | 'token' })`.

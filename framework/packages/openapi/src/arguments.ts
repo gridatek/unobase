@@ -9,7 +9,7 @@ import { type ProjectSpec, ProjectSpecError, rpcOverrideName } from './project.t
 /**
  * The arguments of the project's routes, checked against its openapi.yaml before their code runs
  * (docs/database/openapi.md, "Arguments, checked"): the JSON body, the query string and the parts of the path. A wrong
- * one is a 400, with the codes and messages of `/rpc` where it has the same error.
+ * one is a 400, with the codes and messages of `/api/rpc` where it has the same error.
  */
 
 type Json = Record<string, unknown>;
@@ -268,7 +268,7 @@ function checkTexts(inputs: readonly Input[], valuesOf: (name: string) => string
     const values = valuesOf(name);
     if (values.length === 0) continue;
     if (!list && values.length > 1) throw invalid(`${name} must be given once`);
-    // `?tags=` is an empty list, as /rpc reads it.
+    // `?tags=` is an empty list, as /api/rpc reads it.
     const texts = values.length === 1 && values[0] === '' ? [] : [...values];
     if (!check({ value: list ? texts : values[0] })) {
       const error = check.errors![0]!;
@@ -300,7 +300,7 @@ async function checkBody(body: NonNullable<Operation['body']>, request: RequestR
     try {
       value = JSON.parse(text);
     } catch {
-      throw invalid('invalid input syntax for type json'); // PostgreSQL's words, as /rpc answers
+      throw invalid('invalid input syntax for type json'); // PostgreSQL's words, as /api/rpc answers
     }
   }
   if (body.check(value)) {
@@ -331,7 +331,7 @@ async function checkBody(body: NonNullable<Operation['body']>, request: RequestR
 const invalid = (message: string): ApiError => ApiError.badRequest('invalid_input', message);
 const unsupported = (message: string): ApiError => new ApiError(415, 'unsupported_type', message);
 
-/** As `/rpc` says it (`argumentProblem` of the rpc feature). */
+/** As `/api/rpc` says it (`argumentProblem` of the rpc feature). */
 function refuseUnknown(names: string[]): void {
   if (names.length > 0) throw ApiError.badRequest('unknown_argument', `Unknown argument(s): ${names.sort().join(', ')}`);
 }

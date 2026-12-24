@@ -6,8 +6,8 @@
  * - `GET /custom/me`: `{ email }` of `requireUser`;
  * - `POST /custom/echo`: `{ email, body }`, the JSON body read by the framework itself;
  * - `POST /custom/import`: `{ length }` of the body's `text`, whose framework's limit is raised to 200 KB;
- * - `POST /rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
- * - `POST /rpc/closed`: `"closed"`, not in `publicRoutes`;
+ * - `POST /api/rpc/hello`: `"Hello from <framework>"`, replacing the SQL function;
+ * - `POST /api/rpc/closed`: `"closed"`, not in `publicRoutes`;
  * - `GET /custom/open/private`: `"private"`, not in `publicRoutes`, though `/custom/open/:name` matches it too;
  * - `GET /custom/open/:name`: `{ name }`, in `publicRoutes`;
  * - `GET /custom/open/:group/:item` and `DELETE /custom/:kind/:id`: `"private"`, not in `publicRoutes`;
@@ -63,7 +63,7 @@ paths:
       x-max-body-size-kb: 200
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string } } } } } }
       responses: { '200': { description: ok } }
-  /rpc/closed:
+  /api/rpc/closed:
     post:
       tags: [functions]
       operationId: closed
@@ -119,7 +119,7 @@ export function frameworkTests(
         'openapi.file': join(storageDir, 'openapi.yaml'),
       },
       features: [auth(), rpc(), storage(), realtime(), openapi()],
-      publicRoutes: ['/rpc/hello', '/custom/open/:name'],
+      publicRoutes: ['/api/rpc/hello', '/custom/open/:name'],
     });
   });
 
@@ -209,7 +209,7 @@ export function frameworkTests(
     });
 
   test(`${framework}: health, and the access rule on the project's routes`, async () => {
-    assert.deepEqual(await json(await call('/actuator/health')), { status: 'UP' });
+    assert.deepEqual(await json(await call('/api/health')), { status: 'UP' });
     const anonymous = await call('/custom/me', { auth: false });
     assert.equal(anonymous.status, 401);
     assert.equal((await json(anonymous)).error, 'unauthorized');
@@ -343,10 +343,10 @@ export function frameworkTests(
     const tooLarge = { error: 'payload_too_large', message: 'The request body is too large (at most 80 KB)' };
     for (const chunked of [false, true]) {
       // The same in SQL (echo_filter) and in Node (echo).
-      const [node, sql] = [await send('/custom/echo', 'text', max, { chunked }), await send('/rpc/echo_filter', 'filter', max, { chunked })];
+      const [node, sql] = [await send('/custom/echo', 'text', max, { chunked }), await send('/api/rpc/echo_filter', 'filter', max, { chunked })];
       assert.deepEqual([node.status, node.body.body.text.length], [200, max - 11], `chunked: ${chunked}`);
       assert.deepEqual([sql.status, sql.body.filter.length], [200, max - 13], `chunked: ${chunked}`);
-      for (const [path, field] of [['/custom/echo', 'text'], ['/rpc/echo_filter', 'filter']] as const) {
+      for (const [path, field] of [['/custom/echo', 'text'], ['/api/rpc/echo_filter', 'filter']] as const) {
         assert.deepEqual(await send(path, field, max + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
         // A visitor: the login first.
         assert.equal((await send(path, field, max + 1, { chunked, login: false })).status, 401, path);
@@ -357,20 +357,20 @@ export function frameworkTests(
       }
     }
     // Answered without waiting for the end of the body.
-    for (const path of ['/custom/echo', '/rpc/echo_filter', '/api/auth/sign-in/email', '/api/auth/sign-in/social']) {
+    for (const path of ['/custom/echo', '/api/rpc/echo_filter', '/api/auth/sign-in/email', '/api/auth/sign-in/social']) {
       for (const headers of [['Content-Type: application/json'], ['Content-Type: application/json', 'Content-Length: 1000000000']]) {
         assert.deepEqual(await neverWhole(path, headers), { status: 413, body: tooLarge }, `${path} ${headers.join(', ')}`);
       }
     }
     const form = 'Content-Type: multipart/form-data; boundary=x';
     const file = { status: 413, body: { error: 'payload_too_large', message: 'The file is too large (at most 1 MB)' } };
-    assert.deepEqual(await neverWhole('/storage/files', [form]), file);
-    assert.deepEqual(await neverWhole('/storage/files', [form, 'Content-Length: 1000000000']), file);
+    assert.deepEqual(await neverWhole('/api/storage/files', [form]), file);
+    assert.deepEqual(await neverWhole('/api/storage/files', [form, 'Content-Length: 1000000000']), file);
     // The connection can be used again.
     const agent = new Agent({ keepAlive: true, maxSockets: 1 });
     const post = { method: 'POST', agent, headers: { ...jsonType, Authorization: `Bearer ${token}` } };
     try {
-      for (const path of ['/custom/echo', '/rpc/echo_filter', '/api/auth/sign-in/email']) {
+      for (const path of ['/custom/echo', '/api/rpc/echo_filter', '/api/auth/sign-in/email']) {
         const chunkedPost = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
         assert.equal((await sentAsIs(path, post, 'x'.repeat(1_000_000))).status, 413, path);
         assert.equal((await sentAsIs(path, chunkedPost, 'x'.repeat(1_000_000))).status, 413, path);
@@ -384,16 +384,16 @@ export function frameworkTests(
   test(`${framework}: a limit of its own, larger or smaller: @max-body-size-kb in SQL, x-max-body-size-kb in openapi.yaml`, async () => {
     const routes = [
       ['/custom/import', 'text', 200],
-      ['/rpc/import_filter', 'filter', 200],
-      ['/rpc/closed', 'text', 1],
-      ['/rpc/small_filter', 'filter', 1],
+      ['/api/rpc/import_filter', 'filter', 200],
+      ['/api/rpc/closed', 'text', 1],
+      ['/api/rpc/small_filter', 'filter', 1],
     ] as const;
     for (const [path, field, kb] of routes) {
       const tooLarge = { error: 'payload_too_large', message: `The request body is too large (at most ${kb} KB)` };
       for (const chunked of [false, true]) {
         const { status, body } = await send(path, field, kb * 1024, { chunked });
         assert.equal(status, 200, `${path}, chunked: ${chunked}: ${JSON.stringify(body)}`);
-        if (path !== '/rpc/closed') assert.deepEqual(body, { length: kb * 1024 - field.length - 7 }, path);
+        if (path !== '/api/rpc/closed') assert.deepEqual(body, { length: kb * 1024 - field.length - 7 }, path);
         assert.deepEqual(await send(path, field, kb * 1024 + 1, { chunked }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
       }
       assert.equal((await send(path, field, kb * 1024 + 1, { login: false })).status, 401, path);
@@ -402,13 +402,13 @@ export function frameworkTests(
   });
 
   test(`${framework}: a project route replaces an SQL function; other functions are the rpc feature's`, async () => {
-    const hello = await call('/rpc/hello', {
+    const hello = await call('/api/rpc/hello', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{"name":"x"}',
     });
     assert.equal(await json(hello), `Hello from ${framework}`);
-    const missing = await call('/rpc/no_such_function', { method: 'POST' });
+    const missing = await call('/api/rpc/no_such_function', { method: 'POST' });
     assert.equal(missing.status, 404);
     assert.match((await json(missing)).message, /Function not found/);
   });
@@ -419,9 +419,9 @@ export function frameworkTests(
       return [response.status, await json(response)];
     };
     const refused = [401, { error: 'unauthorized', message: 'Not logged in' }];
-    assert.deepEqual(await visit('/rpc/hello', 'POST'), [200, `Hello from ${framework}`]);
+    assert.deepEqual(await visit('/api/rpc/hello', 'POST'), [200, `Hello from ${framework}`]);
     assert.deepEqual(await visit('/custom/open/tea'), [200, { name: 'tea' }]);
-    assert.deepEqual(await visit('/rpc/closed', 'POST'), refused);
+    assert.deepEqual(await visit('/api/rpc/closed', 'POST'), refused);
     // Two routes match: both must be listed. However the address is written.
     for (const path of ['/custom/open/private', '/custom/open/PRIVATE', '/custom/open/priv%61te']) {
       assert.deepEqual(await visit(path), refused, path);
@@ -444,7 +444,7 @@ export function frameworkTests(
       assert.doesNotMatch(answer.body, /private/, path);
     }
 
-    assert.equal(await json(await call('/rpc/closed', { method: 'POST' })), 'closed');
+    assert.equal(await json(await call('/api/rpc/closed', { method: 'POST' })), 'closed');
     assert.equal(await json(await call('/custom/open/private')), 'private');
     assert.equal(await json(await call('/custom/open/a/b')), 'private');
     assert.equal(await json(await call('/custom/open/pages')), 'private');
@@ -456,17 +456,17 @@ export function frameworkTests(
   });
 
   test(`${framework}: a function's methods (@method): QUERY with its JSON body, GET with its query string, 405 otherwise`, async () => {
-    const queried = await call('/rpc/echo_filter', {
+    const queried = await call('/api/rpc/echo_filter', {
       method: 'QUERY',
       headers: { 'Content-Type': 'application/json' },
       body: '{"filter":{"open":true}}',
     });
     assert.equal(queried.status, 200);
     assert.deepEqual(await json(queried), { filter: { open: true }, n: 0 });
-    const got = await call('/rpc/echo_n?n=3');
+    const got = await call('/api/rpc/echo_n?n=3');
     assert.equal(got.status, 200);
     assert.equal(await json(got), 3);
-    const refused = await call('/rpc/echo_n', { method: 'POST' });
+    const refused = await call('/api/rpc/echo_n', { method: 'POST' });
     assert.equal(refused.status, 405);
     assert.equal(refused.headers.get('allow'), 'GET, HEAD');
   });
@@ -477,7 +477,7 @@ export function frameworkTests(
       return [response.status, await json(response)];
     };
     assert.deepEqual(await answer('/custom/boom'), [409, { error: 'conflict', message: 'Boom' }]);
-    // A SQL error in the project's own route: as /rpc answers it, the constraint's name with it.
+    // A SQL error in the project's own route: as /api/rpc answers it, the constraint's name with it.
     assert.deepEqual(await answer('/custom/taken'), [409, { error: 'conflict', message: 'Name taken', constraint: 'things_name_key' }]);
     const [status, refused] = await answer('/custom/admin');
     assert.deepEqual([status, refused.error], [403, 'forbidden']);
@@ -513,17 +513,17 @@ export function frameworkTests(
   test(`${framework}: a file up and down`, async () => {
     const form = new FormData();
     form.set('file', new File(['hello file'], 'hello.txt', { type: 'text/plain' }));
-    const upload = await call('/storage/files', { method: 'POST', body: form });
+    const upload = await call('/api/storage/files', { method: 'POST', body: form });
     assert.equal(upload.status, 201);
     const { id } = await json(upload);
-    const download = await call(`/storage/files/${id}`);
+    const download = await call(`/api/storage/files/${id}`);
     assert.equal(download.status, 200);
     assert.equal(await download.text(), 'hello file');
   });
 
   test(`${framework}: realtime events stream (Server-Sent Events)`, async () => {
     const aborts = new AbortController();
-    const response = await call('/realtime/events', { signal: aborts.signal });
+    const response = await call('/api/realtime/events', { signal: aborts.signal });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('Content-Type') ?? '', /text\/event-stream/);
     const reader = response.body!.getReader();
@@ -540,7 +540,7 @@ export function frameworkTests(
   });
 
   test(`${framework}: live channels (WebSocket on the framework's server)`, async () => {
-    const socket = new WebSocket(`ws://localhost:${server.port}/realtime/socket`);
+    const socket = new WebSocket(`ws://localhost:${server.port}/api/realtime/socket`);
     const first = await new Promise<unknown>((resolve, reject) => {
       socket.addEventListener('open', () => socket.send(JSON.stringify({ type: 'auth', token })));
       socket.addEventListener('message', (event) => resolve(JSON.parse(String(event.data))));

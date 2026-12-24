@@ -13,7 +13,7 @@ declare module 'hono' {
 }
 
 /**
- * The middleware, first in the app: the framework's routes (`/api/auth`, `/rpc`, `/storage`…) answer here; for the
+ * The middleware, first in the app: the framework's routes (`/api/auth`, `/api/rpc`, `/api/storage`…) answer here; for the
  * project's routes it puts who is calling on the context (`c.var.unobase.requireUser()`) and the CORS headers on the response.
  */
 function middleware(backend: Unobase): MiddlewareHandler {
@@ -29,7 +29,7 @@ function middleware(backend: Unobase): MiddlewareHandler {
 
 /**
  * `app.onError(unobaseErrorHandler(unobase))`: the project's errors as the framework's JSON, `{error, message}`. An
- * `ApiError` keeps its status, a PostgreSQL error is mapped as in `/rpc` (a constraint: 409 `conflict`), a bug is a
+ * `ApiError` keeps its status, a PostgreSQL error is mapped as in `/api/rpc` (a constraint: 409 `conflict`), a bug is a
  * 500 `internal_error`, logged, its message only in dev mode.
  */
 export function unobaseErrorHandler(backend: Unobase): ErrorHandler {

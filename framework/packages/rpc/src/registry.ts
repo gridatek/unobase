@@ -48,7 +48,7 @@ interface CatalogRow {
 }
 
 /**
- * The functions exposed at `POST /rpc/<name>`: every function in the `fn` schema, except
+ * The functions exposed at `POST /api/rpc/<name>`: every function in the `fn` schema, except
  * functions that belong to an extension.
  *
  * Not exposed (with a warning): overloaded names, unnamed / OUT / INOUT / VARIADIC arguments, and functions returning
@@ -138,7 +138,7 @@ export class FunctionRegistry {
     const names = (functions: RpcFunction[]) => `[${functions.map((fn) => fn.name).sort().join(', ')}]`;
     const all = [...result.values()];
     const open = names(all.filter((fn) => fn.public));
-    console.log(`Unobase: exposing ${result.size} function(s) at /rpc: ${names(all)}; without a login: ${open}`);
+    console.log(`Unobase: exposing ${result.size} function(s) at /api/rpc: ${names(all)}; without a login: ${open}`);
     return result;
   }
 }

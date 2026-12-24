@@ -18,7 +18,7 @@ Auth works on it. An example project.
 - **Its two clients, one session** (`frontend/src/clients.ts`): Better Auth's for the accounts, Unobase's for the rest
   ([client.md](../../docs/get-started/client.md#logging-in-better-auths-client)).
 - **Its SQL:** each user's notes, their own only (`unobase/db`).
-- **One address:** the frontend's dev server forwards `/api/auth` and `/rpc` to the backend (`frontend/vite.config.ts`).
+- **One address:** the frontend's dev server forwards `/api` to the backend (`frontend/vite.config.ts`).
 
 ## Run it
 

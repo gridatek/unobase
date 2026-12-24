@@ -22,10 +22,10 @@ frameworkTests('Fastify', startDatabase, async (options) => {
   app.post('/custom/echo', async (request) => ({ email: request.unobase.requireUser().email, body: request.body }));
   app.post('/custom/import', { bodyLimit: 200 * 1024 }, async (request) => ({ length: (request.body as { text: string }).text.length }));
   // A string is sent as text by Fastify: the JSON of the string, like the SQL function's answer.
-  app.post('/rpc/hello', async (_request, reply) =>
+  app.post('/api/rpc/hello', async (_request, reply) =>
     reply.type('application/json').send(JSON.stringify('Hello from Fastify')),
   );
-  app.post('/rpc/closed', async (_request, reply) => reply.type('application/json').send(JSON.stringify('closed')));
+  app.post('/api/rpc/closed', async (_request, reply) => reply.type('application/json').send(JSON.stringify('closed')));
   // In a plugin: Fastify adds its routes when the app is ready.
   app.register(async (child) => {
     child.get('/custom/open/private', async (_request, reply) => reply.type('application/json').send(JSON.stringify('private')));

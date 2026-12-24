@@ -38,7 +38,7 @@ test('a forgotten password: a reset link by email, then every session ends', asy
 
   const newPassword = 'a-brand-new-password';
   expect((await anon.post('/api/auth/reset-password', { data: { token, newPassword } })).status()).toBe(200);
-  expect((await user.api.post('/rpc/list_my_projects', { data: {} })).status()).toBe(401);
+  expect((await user.api.post('/api/rpc/list_my_projects', { data: {} })).status()).toBe(401);
   const login = (password: string) => anon.post('/api/auth/sign-in/email', { data: { email: user.email, password } });
   expect((await login(PASSWORD)).status()).toBe(401);
   expect((await login(newPassword)).status()).toBe(200);

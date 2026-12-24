@@ -30,7 +30,7 @@ test('a profile picture, from upload to the page, read straight from the storage
   await expect(avatar).toBeVisible();
   // Loaded by the browser, from the public bucket in CI's S3 jobs (E2E_STORAGE_URL), else from the backend.
   const expected =
-    process.env['E2E_STORAGE_URL'] || `${process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin}/storage/public`;
+    process.env['E2E_STORAGE_URL'] || `${process.env['E2E_BACKEND_URL'] || new URL(baseURL()).origin}/api/storage/public`;
   const src = await avatar.evaluate((img: HTMLImageElement) => img.src);
   expect(src.startsWith(`${expected}/`)).toBe(true);
   await expect.poll(() => avatar.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1);
@@ -85,7 +85,7 @@ test('a wrong password shows an error', async ({ page }) => {
 });
 
 test('the API documentation link is only in development builds', async ({ page }) => {
-  // The stack under test runs the production build (nginx) and the backend outside dev mode, which serves no /docs.
+  // The stack under test runs the production build (nginx) and the backend outside dev mode, which serves no /api/docs.
   await page.goto('/');
   await expect(page.getByTestId('email')).toBeVisible();
   await expect(page.getByTestId('api-docs')).toHaveCount(0);

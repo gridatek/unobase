@@ -22,16 +22,16 @@ import { createClient, UnobaseError } from '@unobase/client';
 
 const client = createClient(); // same origin; or createClient({ backendUrl: 'https://api.example.com' })
 
-const projects = await client.rpc('list_my_projects'); // POST /rpc/list_my_projects
+const projects = await client.rpc('list_my_projects'); // POST /api/rpc/list_my_projects
 await client.rpc('create_project', { project_name: 'Hello' });
 await client.rpc('list_my_projects', {}, { method: 'GET' }); // another method the function answers (@method)
 
-const file = await client.storage.upload(input.files[0]); // POST /storage/files
+const file = await client.storage.upload(input.files[0]); // POST /api/storage/files
 const blob = await client.storage.download(file.id);
 const avatar = await client.storage.upload(photo, { public: true }); // public: read straight from the storage
 const src = client.storage.publicUrl(avatar.path); // <storageUrl>/<path>, for an <img src>
 
-const stats = await client.get('/custom/project-stats'); // custom endpoint, typed by the project spec
+const stats = await client.get('/api/project-stats'); // custom endpoint, typed by the project spec
 
 try {
   await client.rpc('create_project', { project_name: '' });
@@ -46,10 +46,10 @@ try {
 | `authConfig()` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
 | `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
-| `rpc(name, args?)` | `POST /rpc/<name>` |
-| `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/storage/files` |
-| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/storage/public/<path>` |
-| `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/custom/...` (typed when the project spec describes it, see below) |
+| `rpc(name, args?)` | `POST /api/rpc/<name>` |
+| `storage.upload(blob, name?)` or `upload(blob, { name?, public? })` / `list()` / `download(id)` / `delete(id)` | `/api/storage/files` |
+| `storage.publicUrl(path)`: a public file's URL, from its `path` ([storage.md](../features/storage.md#example-a-profile-picture)) | `<storageUrl>/<path>`, or the backend's `/api/storage/public/<path>` |
+| `get(path)` / `post(path, body?)` / `put` / `patch` / `delete` / `request(method, path, body?)` | Any path, e.g. `/api/...` (typed when the project spec describes it, see below) |
 
 Errors come back as `UnobaseError` with `status` (HTTP), `code` (e.g. `forbidden`, `function_error`) and `message`. Which SQL error gives which: [backend.md](backend.md#sql-errors). When a SQL constraint refused the value, `constraint` is its name:
 
@@ -167,13 +167,13 @@ A second map types `get`, `post`, `put`, `patch` and `delete` for the project's 
 
 ```ts
 const client = createClient<DemoFunctions, DemoEndpoints>({ values });
-const stats = await client.get('/custom/project-stats'); // ProjectStats
-const project = await client.get(`/custom/projects/${id}`); // ProjectSummary: path parameters accept any string
-client.post('/custom/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string
+const stats = await client.get('/api/project-stats'); // ProjectStats
+const project = await client.get(`/api/projects/${id}`); // ProjectSummary: path parameters accept any string
+client.post('/api/notes', { text: 1 }); // ✗ compile error, when the spec says text is a string
 ```
 
 - A path in the map gets its body and result types; the untyped form (`get<T>(path)`) refuses it, so a wrong type can't slip through.
-- A path that isn't in the map works as before: `client.get<{ status: string }>('/actuator/health')`.
+- A path that isn't in the map works as before: `client.get<{ status: string }>('/api/health')`.
 - Without the second type argument, every path is untyped.
 
 ## Realtime

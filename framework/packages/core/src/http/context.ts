@@ -32,7 +32,7 @@ export class BodyTooLargeError extends ApiError {
 export class RequestReader {
   readonly raw: Request;
   readonly url: URL;
-  /** The path, as sent (not decoded): `/rpc/hello`. */
+  /** The path, as sent (not decoded): `/api/rpc/hello`. */
   readonly path: string;
   readonly method: string;
   /** The address as it was sent, before `URL` cleaned it (`/a/./b`), when the adapter gives it. */
@@ -53,7 +53,7 @@ export class RequestReader {
     this.method = raw.method.toUpperCase();
   }
 
-  /** A route parameter, decoded: `c.req.param('id')` for `/storage/files/:id`. */
+  /** A route parameter, decoded: `c.req.param('id')` for `/api/storage/files/:id`. */
   param(name: string): string {
     return this.params[name] ?? '';
   }

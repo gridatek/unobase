@@ -111,18 +111,18 @@ describe('two-factor after a social login, in the browser', () => {
     await browser.loginWith(provider, user);
     const { id } = (await browser.user())!;
     await db.owner`SELECT ub.grant_role(${id}, 'admin')`;
-    assert.equal((await browser.post('/rpc/admin_overview')).status, 403);
+    assert.equal((await browser.post('/api/rpc/admin_overview')).status, 403);
 
     const page = new Device(base, base);
     for (const [name, value] of browser.cookies) page.cookies.set(name, value);
     const { secret } = await enableTwoFactor(db, page);
-    assert.equal((await page.post('/rpc/admin_overview')).status, 200);
+    assert.equal((await page.post('/api/rpc/admin_overview')).status, 200);
 
     const again = new Browser(base);
     await again.loginWith(provider, user);
-    assert.equal((await (await again.post('/rpc/admin_overview')).json()).error, 'two_factor_required');
+    assert.equal((await (await again.post('/api/rpc/admin_overview')).json()).error, 'two_factor_required');
     assert.equal((await again.post('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status, 200);
-    assert.equal((await again.post('/rpc/admin_overview')).status, 200);
+    assert.equal((await again.post('/api/rpc/admin_overview')).status, 200);
   });
 });
 
@@ -131,17 +131,17 @@ describe('the cookie', () => {
     const browser = new Browser(base);
     const email = `user-${randomUUID()}@example.com`;
     const { token } = await browser.signUp(email, PASSWORD);
-    assert.deepEqual((await browser.post('/rpc/hello')).headers.getSetCookie(), [], 'a new session: nothing to renew');
+    assert.deepEqual((await browser.post('/api/rpc/hello')).headers.getSetCookie(), [], 'a new session: nothing to renew');
 
     // Two days later.
     await db.owner`
       UPDATE ub.sessions SET expires_at = expires_at - interval '2 days', updated_at = updated_at - interval '2 days'
       WHERE token = ${token}`;
-    const [cookie] = (await browser.post('/rpc/hello')).headers.getSetCookie();
+    const [cookie] = (await browser.post('/api/rpc/hello')).headers.getSetCookie();
     assert.match(cookie ?? '', /^unobase_session=/);
     assert.match(cookie!, /Max-Age=2592000/);
     assert.match(cookie!, /HttpOnly/i);
-    assert.deepEqual((await browser.post('/rpc/hello')).headers.getSetCookie(), [], 'once a day');
+    assert.deepEqual((await browser.post('/api/rpc/hello')).headers.getSetCookie(), [], 'once a day');
     // Still one Better Auth reads.
     assert.equal((await browser.user())?.email, email);
   });
@@ -150,7 +150,7 @@ describe('the cookie', () => {
     const email = `user-${randomUUID()}@example.com`;
     const { token } = await new Browser(base).signUp(email, PASSWORD);
     await db.owner`UPDATE ub.sessions SET expires_at = expires_at - interval '2 days' WHERE token = ${token}`;
-    const me = await new Browser(base).request('POST', '/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
+    const me = await new Browser(base).request('POST', '/api/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
     assert.equal(me.status, 200);
     assert.deepEqual(me.headers.getSetCookie(), []);
   });
@@ -188,7 +188,7 @@ describe('another site', () => {
 test("a database that doesn't answer is an error, not a logout", async () => {
   const email = `user-${randomUUID()}@example.com`;
   const { token } = await new Browser(base).signUp(email, PASSWORD);
-  const me = () => new Browser(base).request('POST', '/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
+  const me = () => new Browser(base).request('POST', '/api/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
   await db.owner`ALTER TABLE ub.sessions RENAME TO sessions_away`;
   try {
     assert.equal((await me()).status, 500);

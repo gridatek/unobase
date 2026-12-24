@@ -36,7 +36,7 @@ Docker:  PostgreSQL · migrate (Flyway, runs then exits) · RustFS · Mailpit
 Local:   backend · frontend   (hot reload, debugger)
 ```
 
-For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards the API paths to the backend (`proxy.conf.json`: `/api/auth`, `/rpc`, `/storage`, `/custom`, `/openapi.json`, `/docs`). After changing a SQL file, run `unobase migrate`: the backend doesn't need a restart. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/docs** (Swagger UI, see [openapi.md](../database/openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](../features/admin.md)). When a table or a function changes, also run `unobase types` to update the project's TypeScript types (CI checks they are up to date).
+For daily development: apps reload instantly on code changes and can be debugged in the IDE. The frontend dev server (http://localhost:10100) forwards `/api` and `/admin` to the backend (`proxy.conf.json`). After changing a SQL file, run `unobase migrate`: the backend doesn't need a restart. The serve targets run the backend with **dev mode** on; CI runs it with it off (see [Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)). In dev mode the API documentation is at **http://localhost:10101/api/docs** (Swagger UI, see [openapi.md](../database/openapi.md)), also linked from the demo app in dev builds; add `COMMENT ON FUNCTION` / `COMMENT ON COLUMN` in SQL files to describe functions and fields there. The **admin frontend** (`npx nx serve admin-frontend`, then http://localhost:10090) shows the project's users and roles, jobs, emails and files ([admin.md](../features/admin.md)). When a table or a function changes, also run `unobase types` to update the project's TypeScript types (CI checks they are up to date).
 
 **No Docker for the apps:** no Dockerfiles, no full Docker mode. CI runs the same way: the services in Docker, the backend with Node (`tools/start-backend.sh`: `unobase backend-config`, then the backend) and the built frontend (`tools/serve-frontend.ts`, which serves `config.json` and, for the demo, forwards the API paths like the dev server). A deployment builds its own image ([deployment.md](../deploy/README.md)).
 
@@ -98,14 +98,14 @@ Tests run in **GitHub Actions** (`.github/workflows/ci.yml`), on every push to `
 |---|---|---|
 | **Unit** | Files, text and values: the settings, what `unobase init` writes, the generated types, the repository's own rules | Nothing |
 | **Database** | SQL functions and RLS policies (e.g. "user A cannot read user B's projects") | PostgreSQL |
-| **API** | Real HTTP calls to `backend` (signup, login, `/rpc/...`, storage) | `backend` + PostgreSQL |
+| **API** | Real HTTP calls to `backend` (signup, login, `/api/rpc/...`, storage) | `backend` + PostgreSQL |
 | **E2E** | A real browser clicking through the real app | `frontend` + `backend` + PostgreSQL |
 
 ## Test data
 
 - The database is migrated by the `migrate` step (see [migrations.md](../database/migrations.md)) and **reused across runs** — no reset by default.
 - **Backend integration tests** (Testcontainers) start PostgreSQL, then a Flyway container with the project's `unobase/db/` folder, then the app: the same Flyway image and settings as Compose.
-- **The openapi package's integration tests also need a browser and the network:** `docs.it.ts` opens Swagger UI (`/docs`) in Chromium, which loads its files from jsDelivr. Install it once with `npx playwright install chromium`; CI's backend job does.
+- **The openapi package's integration tests also need a browser and the network:** `docs.it.ts` opens Swagger UI (`/api/docs`) in Chromium, which loads its files from jsDelivr. Install it once with `npx playwright install chromium`; CI's backend job does.
 - **Reset is optional**, if the developer wants a clean database: `unobase db-reset` (deletes the Docker volumes), then `unobase up`.
 - Each test **creates its own data** (e.g. a unique user `test-<random>@example.com`) and reads only that data.
 - Tests never assume global state: ❌ "there are exactly 3 projects" — ✅ "*my* user has the 3 projects *I* created".

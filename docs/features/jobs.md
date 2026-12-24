@@ -45,7 +45,7 @@ A request can never create a system job. If the user is deleted, their pending j
 
 A job's `kind` names its handler. Two kinds of handler:
 
-**SQL**: a function `ub.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `ub`, it is never exposed at `/rpc`.
+**SQL**: a function `ub.job_<kind>(payload jsonb)`, in the project's `unobase/db/functions/`. Nothing to write in code. In `ub`, it is never exposed at `/api/rpc`.
 
 ```sql
 CREATE OR REPLACE FUNCTION ub.job_rebuild_report(payload jsonb)
