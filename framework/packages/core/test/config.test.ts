@@ -576,7 +576,7 @@ test('external mode (docs/auth/external-auth.md): its settings required; default
   const external = {
     ...base,
     'auth.mode': 'external',
-    'auth.external.issuer': 'https://login.example.com/auth',
+    'auth.external.issuer': 'https://login.example.com/api/auth',
     'auth.external.audience': 'shop-api',
     'auth.external.client-id': 'shop',
   };
@@ -696,7 +696,7 @@ test("createUnobase's publicRoutes: paths of the project's own routes, as they w
     [['custom/webhook'], 'publicRoutes: "custom/webhook": a path starts with /'],
     [['/custom/*'], 'publicRoutes: "/custom/*": write each route, with :name for a part that varies'],
     [['/custom/:id{[0-9]+}'], 'publicRoutes: "/custom/:id{[0-9]+}": write each route, with :name for a part that varies'],
-    [['/auth/get-session'], 'publicRoutes: "/auth/get-session" is a path of the framework'],
+    [['/api/auth/get-session'], 'publicRoutes: "/api/auth/get-session" is a path of the framework'],
     [['/storage/files'], 'publicRoutes: "/storage/files" is a path of the framework'],
     [['/openapi.json'], 'publicRoutes: "/openapi.json" is a path of the framework'],
     [['/rpc'], 'publicRoutes: "/rpc" is a path of the framework'],

@@ -27,5 +27,5 @@ npx nx serve helpdesk-frontend  # the frontend, in another terminal
 - The page: http://localhost:10400 (the company's admin, `admin@accounts.localhost`, is an agent)
 - API: http://localhost:10401
 
-The backend reaches accounts at its local address (`http://localhost:10201/auth`), as another company app would through
+The backend reaches accounts at its local address (`http://localhost:10201/api/auth`), as another company app would through
 its public address.

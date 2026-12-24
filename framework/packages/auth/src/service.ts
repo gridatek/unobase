@@ -17,14 +17,14 @@ export class AuthService implements Sessions {
   /** Better Auth's own pool: postgres.js' own types (Date), which it expects; the project's values are Temporal. */
   readonly #driver: DriverSql;
   readonly #auth: BetterAuth;
-  /** The login server's issuer, as in its tokens and discovery document: the backend's URL + /auth. */
+  /** The login server's issuer, as in its tokens and discovery document: the backend's URL + /api/auth. */
   readonly #issuer: string;
   readonly #logoutListeners: ((key: string) => void)[] = [];
   #userDelete: (userId: string) => Promise<() => Promise<void>> = async () => async () => {};
 
   constructor(db: Db, config: UnobaseConfig, plugins: readonly BetterAuthPlugin[] = []) {
     this.#db = db;
-    this.#issuer = `${config.backendUrl}/auth`;
+    this.#issuer = `${config.backendUrl}/api/auth`;
     this.#driver = createDriverPool(config.db);
     const events = {
       loggedOut: (token: string) => {
@@ -95,7 +95,7 @@ export class AuthService implements Sessions {
 
   /**
    * Token mode's one-time code (docs/auth/social-login.md): for the session a provider login just opened (its token, from
-   * the session cookie), a code valid one minute, exchanged by the client at `POST /auth/one-time-token/verify`.
+   * the session cookie), a code valid one minute, exchanged by the client at `POST /api/auth/one-time-token/verify`.
    * Null without a valid session.
    */
   async oneTimeCode(token: string | null): Promise<string | null> {

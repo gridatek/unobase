@@ -65,7 +65,7 @@ backend:
 | Endpoint | Purpose |
 |---|---|
 | `POST /rpc/<name>` | Call `fn.<name>` — body: JSON object of named arguments, e.g. `{"project_name": "Website"}`. Other methods with `@method` ([below](#methods-method)) |
-| `/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
+| `/api/auth/*` | Signup, login, logout, current user (see [authentication.md](../auth/authentication.md)) |
 | `/storage/files`, `/storage/public` | Private and public files (see [storage.md](../features/storage.md)) |
 | `GET /realtime/events`, `GET /realtime/socket` | Events over SSE, live channels over WebSocket (see [realtime.md](../features/realtime.md)) |
 | `GET /openapi.json`, `GET /docs` | The API spec and Swagger UI, in dev mode only (see [openapi.md](../database/openapi.md)) |
@@ -78,7 +78,7 @@ backend:
 | | Names | Example |
 |---|---|---|
 | `/rpc`, your SQL functions | As your SQL writes them: the arguments, the columns | `{"project_name": "Website"}` → `{"id": …, "owner_id": …, "created_at": …}` |
-| The framework's endpoints (`/auth`, `/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
+| The framework's endpoints (`/api/auth`, `/storage`…) | camelCase | `{"id": …, "contentType": …, "createdAt": …}` |
 | Your custom endpoints | As your code writes them | `c.json(rows)` answers your columns' names, as `/rpc` does |
 
 - **One name from the table to the frontend:** a column `created_at` is `project.created_at` in the backend's queries and in the frontend, so one generated type, `ProjectRow`, serves them all ([types.md](../database/types.md)).
@@ -118,7 +118,7 @@ const unobase = await mountUnobase(app, {
 - **Two routes for one address must both be listed:** with `/custom/products/export` not in the list, it keeps needing a login, although `/custom/products/:id` matches it. A route for every address (`app.get('*', …)`, to serve pages) answers all your `GET` routes too: a listed one stops the backend at startup, with the name of both. Your `POST` routes aren't concerned.
 - **To serve a frontend too,** the simplest is a static host in front of both, on one address ([deployment](../deploy/README.md#a-same-origin-through-the-host-recommended)). From the same backend, in Hono and Express, add its files before `mountUnobase(app, options)`: `app.use(express.static('dist'))`. They are open, and an address that is no file goes on to your routes.
 - **In Hono, `app.all('/shop/*', …)`** can't be told from a middleware (`app.use`): it doesn't close a listed route it matches. Start it with `requireUser`, or write `app.get`, `app.post`…
-- **Only your routes.** The framework's paths (`/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
+- **Only your routes.** The framework's paths (`/api/auth`, `/storage`…) can't be listed; a SQL function says `@public` itself, and moving it to code doesn't carry that over.
 - **Check who calls a webhook yourself** (its signature). One that sends its secret as `Authorization: Bearer …` is refused: the backend takes it for a session token.
 - **An `express.Router`** (or another app mounted in yours) hides its routes: they need a login as well, but a misspelled path isn't caught, and a listed `:name` also opens the Router's routes it matches. Put visitors' routes on the app itself.
 - **Routes added before `mountUnobase(app, options)`** are outside all this in Hono and Express: open, and without `requireUser`. In Fastify they stop the backend at startup: `await app.register(unobasePlugin, options)` comes first, with its `await`, and only plugins without routes may come before.
@@ -352,7 +352,7 @@ await app.listen({ port: app.unobase.config.port });
 
 ### Request handling
 
-- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
+- **How a request goes:** the adapter hands it to the backend (`backend.handle(request)`): CORS, who is calling, the access rule, then the features' routes. One of them answers (`/api/auth`, `/rpc`, `/storage`…), or the request is the project's: the adapter puts who is calling on the framework's request, the CORS headers on its response, and lets the framework route it.
 - **Bodies:** the framework's routes read their own body, only when they answer; the project's routes read theirs with the framework as usual. In Express, `mountUnobase(app, options)` comes before the body parsers; in Fastify it answers in an `onRequest` hook, before Fastify reads the body.
 - **Body limits.** Configure your framework's limit for application routes separately from `backend.max-body-size-kb`. For example, use `express.json({ limit: unobase.config.maxBodySizeKb * 1024 })` after installation. Set `bodyLimit` on Fastify, use `app.useBodyParser` in NestJS, or add Hono's `bodyLimit` middleware.
 - **One route with a larger body** (`x-max-body-size-kb` in `openapi.yaml`) needs your framework's limit raised for it too. In Hono, nothing to do. In Fastify, on the route: `app.post('/custom/import', { bodyLimit: 10240 * 1024 }, …)`. In Express, its own parser, before the one for all: `app.use('/custom/import', express.json({ limit: 10240 * 1024 }))`. In NestJS on Express use the same line, with `json` from `express`, then `app.useBodyParser('json', …)`: Nest adds no JSON parser of its own once there is one, and your other routes would get no JSON body.

@@ -74,8 +74,8 @@ const signup = (email: string, browser = newBrowser()) => browser.signUp(email, 
 const verify = (id: string) => db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
 
 describe('login providers', () => {
-  test('GET /auth/config: the buttons to show', async () => {
-    const response = await newBrowser().get('/auth/config');
+  test('GET /api/auth/config: the buttons to show', async () => {
+    const response = await newBrowser().get('/api/auth/config');
     assert.deepEqual(await response.json(), {
       mode: 'default',
       password: true,
@@ -90,7 +90,7 @@ describe('login providers', () => {
     const buttons = async (settings: Record<string, string>) => {
       const other = await start({ env: { ...db.env(), ...settings } });
       try {
-        const response = await fetch(`http://localhost:${other.port}/auth/config`);
+        const response = await fetch(`http://localhost:${other.port}/api/auth/config`);
         return ((await response.json()) as { providers: unknown }).providers;
       } finally {
         await other.close();
@@ -200,7 +200,7 @@ describe('login providers', () => {
   test('the login is bound to the browser that started it', async () => {
     const browser = newBrowser();
     provider.next(person());
-    const started = await browser.post('/auth/sign-in/social', { provider: 'oidc' });
+    const started = await browser.post('/api/auth/sign-in/social', { provider: 'oidc' });
     const authorized = await browser.request('GET', (await started.json()).url);
     // Another browser (no state cookie) opens the callback: no session.
     const elsewhere = newBrowser();
@@ -211,7 +211,7 @@ describe('login providers', () => {
   });
 
   test('the frontend address must be trusted (no open redirect)', async () => {
-    const response = await newBrowser().post('/auth/sign-in/social', {
+    const response = await newBrowser().post('/api/auth/sign-in/social', {
       provider: 'oidc',
       callbackURL: 'https://evil.example/steal',
     });
@@ -222,7 +222,7 @@ describe('login providers', () => {
     const browser = newBrowser();
     const someone = person();
     const finish = new URL(await browser.openLogin(provider, someone, '/projects'));
-    assert.equal(finish.origin + finish.pathname, `${base}/auth/providers/finish`);
+    assert.equal(finish.origin + finish.pathname, `${base}/api/auth/providers/finish`);
     const finished = await browser.request('GET', finish.toString());
     assert.equal(finished.status, 302);
     assert.ok(!browser.cookies.has('unobase_session'), 'no session stays in the browser');
@@ -232,7 +232,7 @@ describe('login providers', () => {
     assert.ok(code);
 
     const app = newBrowser();
-    const exchanged = await app.post('/auth/one-time-token/verify', { token: code });
+    const exchanged = await app.post('/api/auth/one-time-token/verify', { token: code });
     assert.equal(exchanged.status, 200);
     const { session, user } = (await exchanged.json()) as { session: { token: string }; user: { email: string } };
     assert.equal(user.email, someone.email);
@@ -243,10 +243,10 @@ describe('login providers', () => {
     });
     assert.equal(mine.status, 200);
 
-    const twice = await newBrowser().post('/auth/one-time-token/verify', { token: code });
+    const twice = await newBrowser().post('/api/auth/one-time-token/verify', { token: code });
     assert.notEqual(twice.status, 200);
     // Without a session, finish sends the browser to the login page; another site is never the target.
-    const lost = await newBrowser().get('/auth/providers/finish?redirect=//evil.example');
+    const lost = await newBrowser().get('/api/auth/providers/finish?redirect=//evil.example');
     assert.equal(lost.headers.get('location'), `${APP}/login?error=no_session`);
   });
 
@@ -257,9 +257,9 @@ describe('login providers', () => {
     // Another site is never the target; nor a provider that isn't on.
     const evil = new URL(await newBrowser().openLogin(provider, person(), '//evil.example/x'));
     assert.equal(evil.searchParams.get('redirect'), '/');
-    assert.equal((await newBrowser().get('/auth/providers/myspace/login')).status, 404);
+    assert.equal((await newBrowser().get('/api/auth/providers/myspace/login')).status, 404);
 
-    const listed = await settings.request('GET', `${base}/auth/list-accounts`, undefined, { Origin: APP });
+    const listed = await settings.request('GET', `${base}/api/auth/list-accounts`, undefined, { Origin: APP });
     assert.equal(listed.headers.get('access-control-allow-origin'), APP);
     assert.equal(listed.headers.get('access-control-allow-credentials'), 'true');
     let list = await listed.json();
@@ -270,19 +270,19 @@ describe('login providers', () => {
 
     // Link the provider while logged in (its email may differ: here the same).
     provider.next(person({ email }));
-    const started = await settings.post('/auth/link-social', { provider: 'oidc', callbackURL: '/settings' });
+    const started = await settings.post('/api/auth/link-social', { provider: 'oidc', callbackURL: '/settings' });
     assert.equal(started.status, 200, await started.clone().text());
     const authorized = await settings.request('GET', (await started.json()).url);
     const callback = await settings.request('GET', authorized.headers.get('location')!);
     assert.equal(callback.headers.get('location'), `${APP}/settings`);
-    list = await (await settings.get('/auth/list-accounts')).json();
+    list = await (await settings.get('/api/auth/list-accounts')).json();
     assert.deepEqual(list.map((a: { providerId: string }) => a.providerId).sort(), ['credential', 'oidc']);
 
     // Unlinked again: the password stays.
     const linked = list.find((a: { providerId: string }) => a.providerId === 'oidc');
-    const unlinked = await settings.post('/auth/unlink-account', { accountId: linked.id });
+    const unlinked = await settings.post('/api/auth/unlink-account', { accountId: linked.id });
     assert.equal(unlinked.status, 200, await unlinked.clone().text());
-    list = await (await settings.get('/auth/list-accounts')).json();
+    list = await (await settings.get('/api/auth/list-accounts')).json();
     assert.deepEqual(
       list.map((a: { providerId: string }) => a.providerId),
       ['credential'],
@@ -291,8 +291,8 @@ describe('login providers', () => {
     // A provider-only user can't remove their only way to log in.
     const only = newBrowser();
     await loginWith(only, person());
-    const [onlyAccount] = await (await only.get('/auth/list-accounts')).json();
-    const removed = await only.post('/auth/unlink-account', { accountId: onlyAccount.id });
+    const [onlyAccount] = await (await only.get('/api/auth/list-accounts')).json();
+    const removed = await only.post('/api/auth/unlink-account', { accountId: onlyAccount.id });
     assert.equal(removed.status, 400);
     assert.equal((await removed.json()).code, 'FAILED_TO_UNLINK_LAST_ACCOUNT');
   });
@@ -320,10 +320,10 @@ describe('auth.password-login=false', () => {
           headers: { 'Content-Type': 'application/json', Origin: APP },
           body: method === 'POST' ? JSON.stringify({ email: 'a@example.com', password: PASSWORD, name: '' }) : undefined,
         });
-      for (const path of ['/auth/sign-up/email', '/auth/sign-in/email']) {
+      for (const path of ['/api/auth/sign-up/email', '/api/auth/sign-in/email']) {
         assert.equal((await call('POST', path)).status, 400, path);
       }
-      const providers = await (await call('GET', '/auth/config')).json();
+      const providers = await (await call('GET', '/api/auth/config')).json();
       assert.deepEqual(providers, {
         mode: 'default',
         password: false,

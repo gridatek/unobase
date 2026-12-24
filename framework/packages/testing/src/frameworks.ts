@@ -217,7 +217,7 @@ export function frameworkTests(
 
   test(`${framework}: signup through the adapter, then the user in a project route`, async () => {
     const email = `frameworks-${randomUUID()}@example.com`;
-    const signup = await call('/auth/sign-up/email', {
+    const signup = await call('/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password: 'correct-horse-battery', name: '' }),
@@ -352,12 +352,12 @@ export function frameworkTests(
         assert.equal((await send(path, field, max + 1, { chunked, login: false })).status, 401, path);
       }
       // Open to everyone: the framework's own, and the login library's.
-      for (const path of ['/auth/sign-in/email', '/auth/sign-up/email', '/auth/sign-in/social']) {
+      for (const path of ['/api/auth/sign-in/email', '/api/auth/sign-up/email', '/api/auth/sign-in/social']) {
         assert.deepEqual(await send(path, 'email', max + 1, { chunked, login: false }), { status: 413, body: tooLarge }, `${path}, chunked: ${chunked}`);
       }
     }
     // Answered without waiting for the end of the body.
-    for (const path of ['/custom/echo', '/rpc/echo_filter', '/auth/sign-in/email', '/auth/sign-in/social']) {
+    for (const path of ['/custom/echo', '/rpc/echo_filter', '/api/auth/sign-in/email', '/api/auth/sign-in/social']) {
       for (const headers of [['Content-Type: application/json'], ['Content-Type: application/json', 'Content-Length: 1000000000']]) {
         assert.deepEqual(await neverWhole(path, headers), { status: 413, body: tooLarge }, `${path} ${headers.join(', ')}`);
       }
@@ -370,7 +370,7 @@ export function frameworkTests(
     const agent = new Agent({ keepAlive: true, maxSockets: 1 });
     const post = { method: 'POST', agent, headers: { ...jsonType, Authorization: `Bearer ${token}` } };
     try {
-      for (const path of ['/custom/echo', '/rpc/echo_filter', '/auth/sign-in/email']) {
+      for (const path of ['/custom/echo', '/rpc/echo_filter', '/api/auth/sign-in/email']) {
         const chunkedPost = { ...post, headers: { ...post.headers, 'Transfer-Encoding': 'chunked' } };
         assert.equal((await sentAsIs(path, post, 'x'.repeat(1_000_000))).status, 413, path);
         assert.equal((await sentAsIs(path, chunkedPost, 'x'.repeat(1_000_000))).status, 413, path);
@@ -495,7 +495,7 @@ export function frameworkTests(
   });
 
   test(`${framework}: CORS on the framework's and the project's routes`, async () => {
-    for (const path of ['/custom/me', '/auth/get-session']) {
+    for (const path of ['/custom/me', '/api/auth/get-session']) {
       const response = await call(path, { headers: { Origin: ORIGIN } });
       assert.equal(response.status, 200, path);
       assert.equal(response.headers.get('Access-Control-Allow-Origin'), ORIGIN, path);

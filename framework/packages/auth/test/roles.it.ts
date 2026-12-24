@@ -45,21 +45,21 @@ function call(method: string, path: string, token?: string, body?: unknown): Pro
 }
 
 async function login(email: string): Promise<string> {
-  const response = await call('POST', '/auth/sign-in/email', undefined, { email, password: PASSWORD });
+  const response = await call('POST', '/api/auth/sign-in/email', undefined, { email, password: PASSWORD });
   assert.equal(response.status, 200);
   return (await response.json()).token;
 }
 
 async function signup(): Promise<{ id: string; email: string; token: string }> {
   const email = `user-${randomUUID()}@example.com`;
-  const response = await call('POST', '/auth/sign-up/email', undefined, { email, password: PASSWORD, name: '' });
+  const response = await call('POST', '/api/auth/sign-up/email', undefined, { email, password: PASSWORD, name: '' });
   assert.equal(response.status, 200);
   const body = await response.json();
   return { id: body.user.id, email, token: body.token };
 }
 
 /** The user of a session, as Better Auth's client reads it. */
-const userOf = async (token: string) => (await (await call('GET', '/auth/get-session', token)).json()).user;
+const userOf = async (token: string) => (await (await call('GET', '/api/auth/get-session', token)).json()).user;
 
 const grant = (userId: string, role: string) => db.owner`SELECT ub.grant_role(${userId}, ${role})`;
 

@@ -3,11 +3,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { RouteInfo } from '../src/http/router.ts';
-import { checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from '../src/public-routes.ts';
+import { checkPublicRoutes, checkPublicRoutesExist, checkPublicRoutesOpen, isPublicRoute } from '../src/public-routes.ts';
 
 const get = (...paths: string[]) => paths.map((path) => ({ method: 'GET', path }));
 const open = (path: string, publicRoutes: string[], others: RouteInfo[] = [], sent = path) =>
   isPublicRoute({ method: 'GET', path, sent }, publicRoutes, () => [...get(...publicRoutes), ...others]);
+
+test("/api/auth is the framework's; the rest of /api, and /auth, are the project's", () => {
+  assert.throws(() => checkPublicRoutes(['/api/auth']), /"\/api\/auth" is a path of the framework/);
+  assert.throws(() => checkPublicRoutes(['/api/auth/hello']), /is a path of the framework/);
+  checkPublicRoutes(['/api', '/api/orders', '/api/authors', '/auth/sign-in']);
+});
 
 test('a listed route is open, as it is written; :name stands for one part', () => {
   assert.equal(open('/rpc/hello', ['/rpc/hello']), true);
@@ -79,7 +85,7 @@ test('an address not sent as it is checked stays closed: a framework may route t
 });
 
 test('the framework keeps its own paths, whatever the pattern', () => {
-  for (const path of ['/auth/get-session', '/storage/files', '/realtime/events', '/admin/api', '/actuator/health', '/rpc/a/b']) {
+  for (const path of ['/api/auth/get-session', '/storage/files', '/realtime/events', '/admin/api', '/actuator/health', '/rpc/a/b']) {
     assert.equal(open(path, ['/:a/:b', '/:a/:b/:c']), false, path);
   }
 });

@@ -66,7 +66,7 @@ environments:
       email-login:
         enabled: no
       external:
-        issuer: https://accounts.example.com/auth
+        issuer: https://accounts.example.com/api/auth
     storage:
       allowed-types: [image/*, application/pdf]
       s3:
@@ -80,7 +80,7 @@ environments:
     'db.ssl': 'verify-full',
     'auth.mode': 'external',
     'auth.email-login.enabled': 'no',
-    'auth.external.issuer': 'https://accounts.example.com/auth',
+    'auth.external.issuer': 'https://accounts.example.com/api/auth',
     'storage.allowed-types': 'image/*,application/pdf',
   });
 });

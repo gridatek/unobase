@@ -51,11 +51,11 @@ export class Browser {
 
   /** The user of the session, or null. */
   async user(): Promise<{ id: string; email: string; emailVerified: boolean; roles: string[] } | null> {
-    return (await (await this.get('/auth/get-session')).json())?.user ?? null;
+    return (await (await this.get('/api/auth/get-session')).json())?.user ?? null;
   }
 
   async signUp(email: string, password: string): Promise<{ id: string; token: string }> {
-    const answer = await this.post('/auth/sign-up/email', { email, password, name: '' });
+    const answer = await this.post('/api/auth/sign-up/email', { email, password, name: '' });
     if (answer.status !== 200) throw new Error(`signup: ${answer.status} ${await answer.text()}`);
     const { user, token } = await answer.json();
     return { id: user.id, token };
@@ -63,7 +63,7 @@ export class Browser {
 
   /** A login with the test provider, as a page starts it (Better Auth's signIn.social). Answers where it comes back. */
   async loginWith(provider: FakeOidcProvider, user: FakeUser | null, page = '/'): Promise<string> {
-    const started = await this.post('/auth/sign-in/social', {
+    const started = await this.post('/api/auth/sign-in/social', {
       provider: 'oidc',
       callbackURL: page,
       errorCallbackURL: '/login',
@@ -74,7 +74,7 @@ export class Browser {
 
   /** The same without cookies: the link a mobile app opens. Answers the backend's page it comes back to. */
   async openLogin(provider: FakeOidcProvider, user: FakeUser, page = '/'): Promise<string> {
-    const started = await this.get(`/auth/providers/oidc/login?redirect=${encodeURIComponent(page)}`);
+    const started = await this.get(`/api/auth/providers/oidc/login?redirect=${encodeURIComponent(page)}`);
     if (started.status !== 302) throw new Error(`login: ${started.status} ${await started.text()}`);
     return this.#throughProvider(provider, user, started.headers.get('location')!);
   }

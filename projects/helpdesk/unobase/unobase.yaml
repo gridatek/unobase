@@ -30,7 +30,7 @@ migrate:
 auth:
   mode: external
   external:
-    issuer: https://accounts.company.com/auth
+    issuer: https://accounts.company.com/api/auth
     audience: https://helpdesk.company.com
     client-id: helpdesk
     roles-claim: roles

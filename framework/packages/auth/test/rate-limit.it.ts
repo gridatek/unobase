@@ -56,7 +56,7 @@ after(async () => {
 
 /** An app's login, as a browser opens it (the client needn't exist: the limit comes first). */
 const authorize = (server: RunningServer, headers: Record<string, string> = {}) =>
-  fetch(`http://localhost:${server.port}/auth/oauth2/authorize?client_id=nobody&response_type=code`, {
+  fetch(`http://localhost:${server.port}/api/auth/oauth2/authorize?client_id=nobody&response_type=code`, {
     headers,
     redirect: 'manual',
   }).then((response) => response.status);
@@ -67,7 +67,7 @@ test("each endpoint's limit is a setting: auth.rate-limit.authorize, auth.rate-l
   assert.equal(await authorize(direct), 429);
 
   const token = () =>
-    fetch(`http://localhost:${direct.port}/auth/oauth2/token`, {
+    fetch(`http://localhost:${direct.port}/api/auth/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'grant_type=authorization_code&code=nothing&client_id=nobody',
@@ -99,7 +99,7 @@ test("a request without the proxy's header: counted per the connection's address
         {
           host: '127.0.0.1',
           port: proxied.port,
-          path: '/auth/oauth2/authorize?client_id=nobody&response_type=code',
+          path: '/api/auth/oauth2/authorize?client_id=nobody&response_type=code',
           localAddress,
           headers,
         },
@@ -129,21 +129,21 @@ test("the backend's own logins: auth.rate-limit.login a minute per address, what
   const from = { 'X-Real-IP': '198.51.100.20' };
   const email = `limit-${Date.now()}@example.com`;
   // Made from another address (signups count apart).
-  assert.equal((await post(proxied, '/auth/sign-up/email', { email, password: 'correct-horse-battery', name: '' }, { 'X-Real-IP': '198.51.100.21' })).status, 200);
+  assert.equal((await post(proxied, '/api/auth/sign-up/email', { email, password: 'correct-horse-battery', name: '' }, { 'X-Real-IP': '198.51.100.21' })).status, 200);
 
-  assert.equal((await post(proxied, '/auth/sign-in/email', { email, password: 'wrong-password-1' }, from)).status, 401);
-  assert.equal((await post(proxied, '/auth/sign-in/email', { email: 'other@example.com', password: 'wrong-password-2' }, from)).status, 401);
-  const refused = await post(proxied, '/auth/sign-in/email', { email, password: 'correct-horse-battery' }, from);
+  assert.equal((await post(proxied, '/api/auth/sign-in/email', { email, password: 'wrong-password-1' }, from)).status, 401);
+  assert.equal((await post(proxied, '/api/auth/sign-in/email', { email: 'other@example.com', password: 'wrong-password-2' }, from)).status, 401);
+  const refused = await post(proxied, '/api/auth/sign-in/email', { email, password: 'correct-horse-battery' }, from);
   assert.equal(refused.status, 429);
   // Another browser: its own count, so it logs in.
-  assert.equal((await post(proxied, '/auth/sign-in/email', { email, password: 'correct-horse-battery' }, { 'X-Real-IP': '198.51.100.22' })).status, 200);
+  assert.equal((await post(proxied, '/api/auth/sign-in/email', { email, password: 'correct-horse-battery' }, { 'X-Real-IP': '198.51.100.22' })).status, 200);
 });
 
 test('accounts made and emails asked: auth.rate-limit.signup a minute per address, each route its own count', async () => {
   const from = { 'X-Real-IP': '198.51.100.30' };
   const email = () => `signup-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  assert.equal((await post(proxied, '/auth/sign-up/email', { email: email(), password: 'correct-horse-battery', name: '' }, from)).status, 200);
-  assert.equal((await post(proxied, '/auth/sign-up/email', { email: email(), password: 'correct-horse-battery', name: '' }, from)).status, 429);
-  assert.equal((await post(proxied, '/auth/request-password-reset', { email: email() }, from)).status, 200);
-  assert.equal((await post(proxied, '/auth/request-password-reset', { email: email() }, from)).status, 429);
+  assert.equal((await post(proxied, '/api/auth/sign-up/email', { email: email(), password: 'correct-horse-battery', name: '' }, from)).status, 200);
+  assert.equal((await post(proxied, '/api/auth/sign-up/email', { email: email(), password: 'correct-horse-battery', name: '' }, from)).status, 429);
+  assert.equal((await post(proxied, '/api/auth/request-password-reset', { email: email() }, from)).status, 200);
+  assert.equal((await post(proxied, '/api/auth/request-password-reset', { email: email() }, from)).status, 429);
 });

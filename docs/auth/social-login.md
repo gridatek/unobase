@@ -51,9 +51,9 @@ A provider is on when its settings are set; the backend refuses to start when so
 | `auth.providers.apple.client-id`, `team-id`, `key-id`, `private-key` | The Services ID, and the key (the `.p8` file's PEM; `\n` for line breaks) that signs the client secret |
 | `auth.providers.oidc.issuer`, `client-id`, `client-secret`, `name` | `name`: the button's label, e.g. `Single sign-on` |
 | `auth.password-login` | `false`: no email and password (signup, login and the password endpoints answer 404); needs a provider. Default `true` |
-| `backend.url` | The API's public URL. Default `frontend.url` (the frontend forwards `/auth` to the backend) |
+| `backend.url` | The API's public URL. Default `frontend.url` (the frontend forwards `/api/auth` to the backend) |
 
-Each provider's redirect address is `backend.url` + `/auth/callback/<id>` (e.g. `https://api.example.com/auth/callback/google`), registered once in its console.
+Each provider's redirect address is `backend.url` + `/api/auth/callback/<id>` (e.g. `https://api.example.com/api/auth/callback/google`), registered once in its console.
 
 ## The login flow
 
@@ -65,11 +65,11 @@ The browser leaves the page, and comes back logged in. The backend runs the flow
 
 ```text
 browser                                    backend                                Google
-   │  POST /auth/sign-in/social { provider, callbackURL }
+   │  POST /api/auth/sign-in/social { provider, callbackURL }
    │ ─────────────────────────────────────▶ │  saves the flow, sets the state cookie
    │ ◀───── { url } ─────────────────────── │
    │  ──────────────────────────────────────────────────────────────────────────▶ │  log in, agree
-   │  GET /auth/callback/google?code=…&state=…                                    │
+   │  GET /api/auth/callback/google?code=…&state=…                                    │
    │ ─────────────────────────────────────▶ │  checks state + cookie, exchanges the code (PKCE),
    │                                        │  checks the ID token, finds or creates the user,
    │                                        │  opens a session
@@ -86,13 +86,13 @@ browser                                    backend                              
 A client that keeps a token instead of the cookie opens this address in a browser:
 
 ```text
-GET /auth/providers/google/login?redirect=/projects
+GET /api/auth/providers/google/login?redirect=/projects
 ```
 
 The login ends at `frontend.url/projects?login_code=…`: a one-time code (single use, 1 minute), and no session left in that browser. The client exchanges it for its token, which never goes in a URL:
 
 ```ts
-const { session } = await client.post<{ session: { token: string } }>('/auth/one-time-token/verify', { token: code });
+const { session } = await client.post<{ session: { token: string } }>('/api/auth/one-time-token/verify', { token: code });
 client.token = session.token;
 ```
 

@@ -49,7 +49,7 @@ export async function loginWith(client: UnobaseClient<any, any>, email: string, 
 export async function signup(): Promise<TestUser> {
   const email = uniqueEmail();
   const anon = await anonymousClient();
-  const response = await anon.post('/auth/sign-up/email', { data: { email, password: PASSWORD, name: '' } });
+  const response = await anon.post('/api/auth/sign-up/email', { data: { email, password: PASSWORD, name: '' } });
   expect(response.status()).toBe(200);
   const { token } = (await response.json()) as { token: string };
   await anon.dispose();

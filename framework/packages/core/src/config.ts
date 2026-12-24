@@ -39,7 +39,7 @@ export interface TwoFactor {
   issuer: string;
   /**
    * `auth.two-factor.required-roles`: users with one of these roles must pass a second step; their sessions without
-   * one only reach /auth/get-session, /auth/config, logout, and setting up or passing two-factor.
+   * one only reach /api/auth/get-session, /api/auth/config, logout, and setting up or passing two-factor.
    */
   requiredRoles: string[];
 }
@@ -58,7 +58,7 @@ export interface ExternalAuthSettings {
   issuer: string;
   /** `auth.external.audience`: the tokens must be made for this API (`aud`); tokens for another app are refused. */
   audience: string;
-  /** `auth.external.client-id`: the frontend's public client at the login server, given to it by `GET /auth/config`. */
+  /** `auth.external.client-id`: the frontend's public client at the login server, given to it by `GET /api/auth/config`. */
   clientId: string;
   /**
    * `auth.external.roles-claim`: where the token has the user's roles, a dotted path (`realm_access.roles` for Keycloak's
@@ -66,7 +66,7 @@ export interface ExternalAuthSettings {
    */
   rolesClaim: string;
   /**
-   * `auth.external.scope`: what the frontend asks the login server for, given to it by `GET /auth/config`. Default
+   * `auth.external.scope`: what the frontend asks the login server for, given to it by `GET /api/auth/config`. Default
    * `openid email profile`; a Unobase login server also needs `offline_access` to give refresh tokens
    * (docs/auth/login-server.md).
    */
@@ -91,8 +91,8 @@ export interface UnobaseConfig {
    */
   appUrl: string;
   /**
-   * `backend.url`: the API's public URL, where login providers send users back (`/auth/callback/<provider>`,
-   * docs/auth/social-login.md) and the links in emails open. Default: `frontend.url`, the frontend forwarding `/auth` to the backend (same origin).
+   * `backend.url`: the API's public URL, where login providers send users back (`/api/auth/callback/<provider>`,
+   * docs/auth/social-login.md) and the links in emails open. Default: `frontend.url`, the frontend forwarding `/api/auth` to the backend (same origin).
    */
   backendUrl: string;
   /**
@@ -125,7 +125,7 @@ export interface UnobaseConfig {
     /**
      * `auth.mode`: `default`, the app has its accounts (docs/auth/authentication.md); `external`, a login server has
      * them and the backend accepts its access tokens (docs/auth/external-auth.md). In external mode, the settings below are
-     * off and the auth endpoints but `/auth/get-session` and `/auth/config` answer 404.
+     * off and the auth endpoints but `/api/auth/get-session` and `/api/auth/config` answer 404.
      */
     mode: AuthMode;
     /** External mode's settings; null in default mode. */

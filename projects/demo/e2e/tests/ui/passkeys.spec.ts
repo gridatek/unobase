@@ -58,7 +58,7 @@ test('add a passkey, log out, log in with it; rename and remove it', async ({ pa
 
   await page.getByTestId('passkey-name').fill('My laptop');
   await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/auth/passkey/update-passkey')),
+    page.waitForResponse((r) => r.url().endsWith('/api/auth/passkey/update-passkey')),
     page.getByTestId('passkey-name').press('Enter'),
   ]);
   await page.reload();

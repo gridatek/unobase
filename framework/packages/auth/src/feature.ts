@@ -20,25 +20,25 @@ declare module '@unobase/core' {
 
 /** What a session that must still pass two-factor can reach (docs/auth/two-factor.md, "Requiring it"). */
 const twoFactorPending = (path: string) =>
-  path === '/auth/get-session' ||
-  path === '/auth/sign-out' ||
-  path === '/auth/config' ||
-  path.startsWith('/auth/two-factor/');
+  path === '/api/auth/get-session' ||
+  path === '/api/auth/sign-out' ||
+  path === '/api/auth/config' ||
+  path.startsWith('/api/auth/two-factor/');
 
 /** The login server's endpoints that apps call from their own origin (with a code or a token, never a cookie). */
 const LOGIN_SERVER_CORS = [
   OPENID_CONFIGURATION,
-  '/auth/oauth2/token',
-  '/auth/oauth2/userinfo',
-  '/auth/oauth2/revoke',
-  '/auth/jwks',
+  '/api/auth/oauth2/token',
+  '/api/auth/oauth2/userinfo',
+  '/api/auth/oauth2/revoke',
+  '/api/auth/jwks',
 ];
 
 /** The login server's pages the browser visits: their answer `{ redirect, url }` becomes the redirect itself. */
-const LOGIN_SERVER_PAGES = new Set(['/auth/oauth2/authorize', '/auth/oauth2/end-session']);
+const LOGIN_SERVER_PAGES = new Set(['/api/auth/oauth2/authorize', '/api/auth/oauth2/end-session']);
 
 /** External mode (docs/auth/external-auth.md): where the login server says a session ended (back-channel logout). */
-const BACKCHANNEL_LOGOUT = '/auth/backchannel-logout';
+const BACKCHANNEL_LOGOUT = '/api/auth/backchannel-logout';
 
 export interface AuthOptions {
   /** Better Auth's plugins, its own or anyone's (docs/auth/plugins.md): organizations, usernames, API keys… */
@@ -55,9 +55,9 @@ export function auth(options: AuthOptions = {}): Feature {
   return {
     name: 'auth',
     // Better Auth's endpoints check the session themselves; ours, with requireUser.
-    isOpen: (path) => path.startsWith('/auth/'),
+    isOpen: (path) => path.startsWith('/api/auth/'),
     // Logging in again must work with a token that was refused.
-    allowsRefusedToken: (path) => path.startsWith('/auth/'),
+    allowsRefusedToken: (path) => path.startsWith('/api/auth/'),
 
     setup(backend) {
       const { config, db, sessionEvents } = backend;
@@ -85,8 +85,8 @@ export function auth(options: AuthOptions = {}): Feature {
     before({ app, external }) {
       // External mode: the login server has the accounts, so the auth endpoints but these are not served (404).
       if (external) {
-        app.use('/auth/*', async (c, next) => {
-          if (c.req.path !== '/auth/get-session' && c.req.path !== '/auth/config' && c.req.path !== BACKCHANNEL_LOGOUT) {
+        app.use('/api/auth/*', async (c, next) => {
+          if (c.req.path !== '/api/auth/get-session' && c.req.path !== '/api/auth/config' && c.req.path !== BACKCHANNEL_LOGOUT) {
             throw ApiError.notFound('Not found: the login server has the accounts (docs/auth/external-auth.md)');
           }
           await next();
@@ -131,7 +131,7 @@ export function auth(options: AuthOptions = {}): Feature {
       // The login server (docs/auth/login-server.md): its signing key before the first token.
       if (auth && config.auth.loginServer) {
         await auth.startLoginServer();
-        log(`login server = on, issuer ${config.backendUrl}/auth`);
+        log(`login server = on, issuer ${config.backendUrl}/api/auth`);
       }
     },
 
@@ -149,9 +149,9 @@ function authFeatureRoutes(backend: FeatureContext): void {
   const { app, config, external } = backend;
   const auth = backend.auth ?? null;
   if (external) {
-    app.get('/auth/config', (c) => c.json(external.frontendConfig));
+    app.get('/api/auth/config', (c) => c.json(external.frontendConfig));
     // As Better Auth answers it: null for a visitor.
-    app.get('/auth/get-session', (c) => {
+    app.get('/api/auth/get-session', (c) => {
       const user = c.get('user');
       if (!user) return c.json(null);
       const { twoFactor, ...given } = user;
@@ -181,8 +181,8 @@ function authFeatureRoutes(backend: FeatureContext): void {
     return headers;
   };
   authRoutes(app, auth, config);
-  // Everything else under /auth is Better Auth's (docs/auth/better-auth.md): its endpoints, its plugins' and the project's.
-  app.on(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/auth/*', async (c) => {
+  // Everything else under /api/auth is Better Auth's (docs/auth/better-auth.md): its endpoints, its plugins' and the project's.
+  app.on(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/api/auth/*', async (c) => {
     const headers = headersOf(c);
     // Read here, within the limit: Better Auth has none.
     const { url, method, signal } = c.req.raw;

@@ -7,7 +7,7 @@ SELECT ub.register_client(
     ARRAY['http://localhost:10300/'],
     ARRAY['http://localhost:10300/'],
     'http://localhost:10301',
-    backchannel_logout_uri => 'http://localhost:10301/auth/backchannel-logout'
+    backchannel_logout_uri => 'http://localhost:10301/api/auth/backchannel-logout'
 );
 
 -- The company's admin is an admin in the shop too: roles are per app.
@@ -21,7 +21,7 @@ SELECT ub.register_client(
     ARRAY['http://localhost:10400/'],
     ARRAY['http://localhost:10400/'],
     'http://localhost:10401',
-    backchannel_logout_uri => 'http://localhost:10401/auth/backchannel-logout'
+    backchannel_logout_uri => 'http://localhost:10401/api/auth/backchannel-logout'
 );
 
 SELECT ub.grant_role(id, 'agent', 'helpdesk') FROM ub.users WHERE email = 'admin@accounts.localhost';

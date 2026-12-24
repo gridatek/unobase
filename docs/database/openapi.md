@@ -2,7 +2,7 @@
 
 > Status: built (all three steps of the [implementation order](#implementation-order)): the fixed spec checked by the API tests, the function spec with Swagger UI in dev mode, and generated TypeScript types for the client.
 
-**Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /auth/sign-up/email` or `/auth/sign-in/email` in Swagger UI: the session cookie is set and the next calls are logged in.
+**Try it:** `unobase up`, then `nx run demo-backend:serve`, and open **http://localhost:10101/docs** (or the "API documentation" link in the demo app, `demo-frontend:serve`). Log in with `POST /api/auth/sign-up/email` or `/api/auth/sign-in/email` in Swagger UI: the session cookie is set and the next calls are logged in.
 
 Unobase describes its HTTP API with **OpenAPI 3.2** (3.1 with, among others, the `QUERY` method), and shows it with **Swagger UI**, in **dev mode only** ([Dev mode and environment](../get-started/configuration.md#dev-mode-and-environment)).
 
@@ -18,7 +18,7 @@ The API comes from places that are not route code, so the document comes from th
 
 | Part | Endpoints | Source |
 |---|---|---|
-| **Fixed** | `/auth/*`, `/storage/*`, `/realtime/*`, `/admin/api/*`, `/actuator/health` | A hand-written spec in the framework: `framework/packages/openapi/spec/openapi.yaml` |
+| **Fixed** | `/api/auth/*`, `/storage/*`, `/realtime/*`, `/admin/api/*`, `/actuator/health` | A hand-written spec in the framework: `framework/packages/openapi/spec/openapi.yaml` |
 | **Functions** | `POST /rpc/<name>`, one per exposed SQL function | Generated from the PostgreSQL catalog, per project |
 | **Custom endpoints** | The project's own routes, e.g. `/custom/...` | A hand-written spec in the backend: `backend/openapi.yaml` |
 
@@ -131,7 +131,7 @@ COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object",
 - **Why not in prod:** the list of functions and their arguments tells an attacker what to try. The API is still documented: in the repository (the fixed spec, the SQL files) and in dev.
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `unobase migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
 - **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
-- **Trying requests:** Swagger UI runs on the backend's origin, so `POST /auth/sign-in/email` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
+- **Trying requests:** Swagger UI runs on the backend's origin, so `POST /api/auth/sign-in/email` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).
 - **Swagger UI files:** loaded from a CDN, at a pinned version (5.36.0, which reads OpenAPI 3.2), by a small HTML page. No dependency in the backend, and only in dev mode. (The page needs internet access.)
 
 ## TypeScript types
@@ -172,7 +172,7 @@ components:
 - **What it may contain:** `paths`, `components.schemas`, `components.responses` and `tags`; anything else is an error. It may refer to the framework's components (`#/components/responses/Unauthorized`, `#/components/schemas/User`…) and to its own.
 - **Merged into `/openapi.json`** (dev mode), after the fixed spec and the functions. Read again on every request, like the functions: an edit shows after a reload of Swagger UI.
 - **Rules, checked when the backend starts (both modes) and the backend refuses to start otherwise:**
-  - Paths must not be the framework's: nothing under `/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
+  - Paths must not be the framework's: nothing under `/api/auth`, `/rpc`, `/storage`, `/realtime`, `/actuator`, nor `/openapi.json` or `/docs`. A path of the fixed spec can't be redefined.
   - Schema and response names must not be the framework's (`User`, `Error`, `Unauthorized`…) and must be simple names (`^[A-Za-z][A-Za-z0-9_]*$`), so they can't collide with the functions' row types (`public.projects`).
   - Every `$ref` must point to a component that exists (the project's or the framework's).
 - **Code and spec in step (dev mode):** at startup the backend compares its routes with the file and logs a warning for a route of the project the file doesn't describe, and for a described operation without a route. Only a warning: the file is the contract, the [check of the arguments](#arguments-checked) and the contract tests catch real differences.

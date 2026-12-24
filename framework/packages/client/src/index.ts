@@ -124,7 +124,7 @@ type EndpointBody<E extends Endpoints<E>, M extends HttpMethod, P extends string
  */
 export type AuthMode = 'cookie' | 'token' | 'external';
 
-/** How to log in to the backend (`GET /auth/config`): the forms and buttons to show. */
+/** How to log in to the backend (`GET /api/auth/config`): the forms and buttons to show. */
 export type AuthConfig =
   | {
       mode: 'default';
@@ -166,7 +166,7 @@ export interface ClientOptions {
    * elsewhere (a script, a test), used as is, without login or refresh.
    */
   token?: string | null;
-  /** External mode: the frontend's client at the login server. Default: the backend's (`GET /auth/config`). */
+  /** External mode: the frontend's client at the login server. Default: the backend's (`GET /api/auth/config`). */
   clientId?: string;
   /**
    * External mode: where the login server sends the browser back, registered at the login server. Default: the
@@ -286,7 +286,7 @@ export class UnobaseClient<
             clientId: options.clientId,
             redirectUri: options.redirectUri,
             token: options.token ?? null,
-            session: () => this.request<{ user: User } | null>('GET', '/auth/get-session'),
+            session: () => this.request<{ user: User } | null>('GET', '/api/auth/get-session'),
             changed: (change) => {
               if (change === 'token') this.realtime.tokenChanged();
               else this.realtime.sessionChanged(change === 'login');
@@ -327,7 +327,7 @@ export class UnobaseClient<
 
   /** How to log in to the backend: its own accounts, with the ways that are on, or a login server. */
   authConfig(): Promise<AuthConfig> {
-    return this.request<AuthConfig>('GET', '/auth/config');
+    return this.request<AuthConfig>('GET', '/api/auth/config');
   }
 
   /** The session Better Auth's client last got: another one is another login. */
@@ -349,14 +349,13 @@ export class UnobaseClient<
   get authOptions() {
     return {
       ...(this.backendUrl && { baseURL: this.backendUrl }),
-      basePath: '/auth',
       fetchOptions: {
         customFetchImpl: this.fetchFn,
         credentials: this.#credentials,
         auth: { type: 'Bearer' as const, token: async () => (await this.bearer()) ?? undefined },
         onSuccess: ({ request, response }: { request: { url: URL | string }; response: Response }): void => {
           const path = new URL(request.url, 'http://localhost').pathname;
-          if (path.endsWith('/auth/sign-out') || path.endsWith('/auth/delete-user')) this.setSession(null);
+          if (path.endsWith('/api/auth/sign-out') || path.endsWith('/api/auth/delete-user')) this.setSession(null);
           // Better Auth's bearer plugin: the session's token, each time it sets the cookie.
           const token = response.headers.get('set-auth-token');
           if (token) this.setSession(token);
@@ -473,9 +472,9 @@ export class UnobaseClient<
       body: payload,
       credentials: this.#credentials,
     });
-    // The backend refused the token (expired, or its session ended: docs/auth/authentication.md). /auth/* answers 401 for
+    // The backend refused the token (expired, or its session ended: docs/auth/authentication.md). /api/auth/* answers 401 for
     // other reasons: not a refused token.
-    if (response.status === 401 && bearer && !path.startsWith('/auth/')) {
+    if (response.status === 401 && bearer && !path.startsWith('/api/auth/')) {
       if (this.#external) {
         if (!retried && (await this.#external.refused(bearer))) return this.send(method, path, body, true);
       } else if (this.sessionToken === bearer) {
@@ -1333,7 +1332,7 @@ interface TokenSet {
   expiresAt: number;
 }
 
-/** The login server, from the backend's `/auth/config` and the server's discovery document. */
+/** The login server, from the backend's `/api/auth/config` and the server's discovery document. */
 interface LoginServer {
   clientId: string;
   audience: string;
@@ -1601,7 +1600,7 @@ class ExternalSession implements ExternalLogin {
         if (!response.ok) throw await toError(response);
         return (await response.json()) as Record<string, unknown>;
       };
-      const config = (await get(`${this.deps.backendUrl}/auth/config`)) as AuthConfig;
+      const config = (await get(`${this.deps.backendUrl}/api/auth/config`)) as AuthConfig;
       if (config.mode !== 'external') {
         throw new Error('Unobase client: the backend is not in external mode (auth: "external")');
       }

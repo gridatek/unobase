@@ -11,7 +11,7 @@
 -- trusted: the company's own app, logging users in without asking them. false (an app of another company): users
 -- are asked once, on the consent page, whether it may have their name and email address.
 -- backchannel_logout_uri: where the app's backend hears at once that a user's session ended here (its
--- /auth/backchannel-logout); null: the app notices when its token expires (5 minutes at most, or access_token_seconds).
+-- /api/auth/backchannel-logout); null: the app notices when its token expires (5 minutes at most, or access_token_seconds).
 -- access_token_seconds: how long its access tokens last, 10 to 300 (the default, 5 minutes); null: unchanged, so back
 -- to the default with 300. Its API's, the audience's: shared by the clients of one app. For an app without a
 -- back-channel logout, which keeps a user's token until it expires: a shorter time, after a logout or access taken back.

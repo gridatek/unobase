@@ -4,7 +4,7 @@
  * (the server's public keys, from its discovery document), issuer, audience and expiry. Its user gets a local copy in
  * `ub.users`, so the project's SQL (foreign keys, jobs, emails) works as in default mode.
  *
- * Back-channel logout: the login server tells `POST /auth/backchannel-logout` when one of its sessions ends. The session
+ * Back-channel logout: the login server tells `POST /api/auth/backchannel-logout` when one of its sessions ends. The session
  * (`sid`) is kept in `ub.ended_sessions`, every instance hears of it (NOTIFY), and its tokens are refused at once.
  */
 import { ApiError, type CurrentUser, type Db } from '@unobase/core';
@@ -120,7 +120,7 @@ export class ExternalAuth implements Sessions {
   }
 
   /**
-   * `POST /auth/backchannel-logout`: the login server's logout token, a JWT it signed for this app (`aud`: the client
+   * `POST /api/auth/backchannel-logout`: the login server's logout token, a JWT it signed for this app (`aud`: the client
    * id), naming the session that ended (`sid`) or the user (`sub`). Its tokens are refused from now on, by every
    * instance. 400 `invalid_request` when the token isn't one.
    */
@@ -215,13 +215,13 @@ export class ExternalAuth implements Sessions {
     return subject !== undefined && (payload.iat ?? 0) <= subject.endedAt;
   }
 
-  /** The tokens' issuer, as browsers reach the login server: for the frontend (`GET /auth/config`). */
+  /** The tokens' issuer, as browsers reach the login server: for the frontend (`GET /api/auth/config`). */
   get issuer(): string {
     if (this.#issuer === null) throw new Error('ExternalAuth: start() first');
     return this.#issuer;
   }
 
-  /** What the frontend needs to log in (`GET /auth/config`). */
+  /** What the frontend needs to log in (`GET /api/auth/config`). */
   get frontendConfig(): { mode: 'external'; issuer: string; clientId: string; audience: string; scope: string } {
     return {
       mode: 'external',

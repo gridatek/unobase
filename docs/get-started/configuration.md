@@ -84,7 +84,7 @@ db:
 auth:
   mode: external
   external:
-    issuer: https://accounts.company.com/auth
+    issuer: https://accounts.company.com/api/auth
     audience: https://shop.company.com
     client-id: shop
     scope: openid email profile
@@ -107,7 +107,7 @@ db:
   ssl: disable
 auth:
   external:
-    issuer: http://localhost:10201/auth
+    issuer: http://localhost:10201/api/auth
     audience: http://localhost:10301
 # … Mailpit, RustFS, services
 ```
@@ -224,9 +224,9 @@ The keys, and when each is required. Generated from the catalog in `@unobase/cor
 | `auth.rate-limit.enabled` | When auth.mode is default | Limits per address on logins, signups and the login server. false: on this machine and in tests only. |
 | `auth.rate-limit.login` | When auth.rate-limit.enabled is true | Login attempts (password, email code, passkey, two-factor code) a minute per address, each way its own count, e.g. 10. From 1 to 100000. |
 | `auth.rate-limit.signup` | When auth.rate-limit.enabled is true | Accounts made and emails asked (signup, email code, password reset, verification) a minute per address, e.g. 5. From 1 to 100000. |
-| `auth.rate-limit.authorize` | When auth.rate-limit.enabled is true | Apps' logins (/auth/oauth2/authorize) a minute per address, e.g. 30. From 1 to 100000. |
-| `auth.rate-limit.token` | When auth.rate-limit.enabled is true | Tokens made and refreshed (/auth/oauth2/token) a minute per address, e.g. 20. From 1 to 100000. |
-| `auth.rate-limit.userinfo` | When auth.rate-limit.enabled is true | The user read by apps (/auth/oauth2/userinfo) a minute per address, e.g. 60. From 1 to 100000. |
+| `auth.rate-limit.authorize` | When auth.rate-limit.enabled is true | Apps' logins (/api/auth/oauth2/authorize) a minute per address, e.g. 30. From 1 to 100000. |
+| `auth.rate-limit.token` | When auth.rate-limit.enabled is true | Tokens made and refreshed (/api/auth/oauth2/token) a minute per address, e.g. 20. From 1 to 100000. |
+| `auth.rate-limit.userinfo` | When auth.rate-limit.enabled is true | The user read by apps (/api/auth/oauth2/userinfo) a minute per address, e.g. 60. From 1 to 100000. |
 | `auth.password-login` | When auth.mode is default | Email and password login. |
 | `auth.require-verified-email` |  | No session before the email address is confirmed. Not written: off. |
 | `auth.email-login.enabled` |  | Login with a code sent by email (docs/auth/passwordless.md). Not written: off. |

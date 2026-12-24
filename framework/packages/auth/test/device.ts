@@ -23,7 +23,6 @@ export class Device {
     this.agent = agent;
     this.auth = createAuthClient({
       baseURL: base,
-      basePath: '/auth',
       fetchOptions: { customFetchImpl: (url, init) => this.fetch(String(url), init) },
       plugins: [twoFactorClient(), emailOTPClient()],
     });

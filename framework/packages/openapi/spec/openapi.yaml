@@ -14,7 +14,7 @@ info:
     Errors are always `{"error": code, "message": text}`, where `code` is stable (clients branch on it) and
     `message` is for people. Better Auth's are `{"code": CODE, "message": text}`.
 
-    Accounts and logins are Better Auth's own endpoints, under `/auth` (https://better-auth.com/docs): the ones every app
+    Accounts and logins are Better Auth's own endpoints, under `/api/auth` (https://better-auth.com/docs): the ones every app
     uses are here; the others (passkeys, two-factor, the account's settings, sessions…) are in its documentation. Signing
     up and logging in set an HttpOnly session cookie, and also give the token in the `set-auth-token` header. Send either
     the cookie (browsers) or `Authorization: Bearer <token>`.
@@ -62,7 +62,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
 
-  /auth/sign-up/email:
+  /api/auth/sign-up/email:
     post:
       tags: [auth]
       operationId: signUpEmail
@@ -99,14 +99,14 @@ paths:
         '422': { $ref: '#/components/responses/AuthRefused' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
-  /auth/sign-in/email:
+  /api/auth/sign-in/email:
     post:
       tags: [auth]
       operationId: signInEmail
       summary: Log in
       description: |
         With two-factor on, the answer is `{"twoFactorRedirect": true}` and no session is started yet: the code goes to
-        `POST /auth/two-factor/verify-totp` (docs/auth/two-factor.md).
+        `POST /api/auth/two-factor/verify-totp` (docs/auth/two-factor.md).
       security: []
       requestBody:
         required: true
@@ -147,7 +147,7 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
-  /auth/sign-out:
+  /api/auth/sign-out:
     post:
       tags: [auth]
       operationId: signOut
@@ -164,7 +164,7 @@ paths:
                 required: [success]
         '403': { $ref: '#/components/responses/AuthRefused' }
 
-  /auth/get-session:
+  /api/auth/get-session:
     get:
       tags: [auth]
       operationId: getSession
@@ -189,7 +189,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /auth/config:
+  /api/auth/config:
     get:
       tags: [auth]
       operationId: authConfig
@@ -197,8 +197,8 @@ paths:
       description: >-
         `default`: the app's own accounts, and the ways to log in that are on. `external`: a login server (Keycloak, any
         OpenID Connect provider) has the accounts (docs/auth/external-auth.md); the frontend logs in there and sends its
-        access token as a Bearer token. In external mode, the auth endpoints but this one, `GET /auth/get-session` and
-        `POST /auth/backchannel-logout` answer 404.
+        access token as a Bearer token. In external mode, the auth endpoints but this one, `GET /api/auth/get-session` and
+        `POST /api/auth/backchannel-logout` answer 404.
       security: []
       responses:
         '200':
@@ -221,7 +221,7 @@ paths:
                         items:
                           type: object
                           properties:
-                            id: { type: string, description: For `POST /auth/sign-in/social` }
+                            id: { type: string, description: For `POST /api/auth/sign-in/social` }
                             name: { type: string, description: For the button }
                           required: [id, name]
                           additionalProperties: false
@@ -238,7 +238,7 @@ paths:
                       scope: { type: string, examples: [openid email profile] }
                     additionalProperties: false
 
-  /auth/backchannel-logout:
+  /api/auth/backchannel-logout:
     post:
       tags: [auth]
       operationId: backchannelLogout
@@ -263,12 +263,12 @@ paths:
         '404': { description: Not in external mode }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
-  /auth/providers/{provider}/login:
+  /api/auth/providers/{provider}/login:
     get:
       tags: [auth]
       operationId: loginWithProvider
       summary: "Without cookies (a mobile app): starts a login with a provider, in the browser that opens it"
-      description: "With cookies: Better Auth's `POST /auth/sign-in/social` (docs/auth/social-login.md)."
+      description: "With cookies: Better Auth's `POST /api/auth/sign-in/social` (docs/auth/social-login.md)."
       security: []
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string } }
@@ -280,7 +280,7 @@ paths:
         '302': { description: To the provider's page }
         '404': { description: '`not_found`: no such provider, or it is off' }
 
-  /auth/providers/finish:
+  /api/auth/providers/finish:
     get:
       tags: [auth]
       operationId: finishProviderLogin
@@ -292,7 +292,7 @@ paths:
         '302':
           description: >-
             To the app's redirect path with ?login_code= (valid 1 minute, once), exchanged at `POST
-            /auth/one-time-token/verify`; or to /login?error=no_session
+            /api/auth/one-time-token/verify`; or to /login?error=no_session
 
   /rpc/{function}:
     post:
@@ -951,7 +951,7 @@ components:
       properties:
         user:
           type: object
-          description: The user, without their roles (`GET /auth/get-session` has them)
+          description: The user, without their roles (`GET /api/auth/get-session` has them)
           properties:
             id: { type: string, format: uuid }
             email: { type: string, format: email }

@@ -33,7 +33,7 @@ const house = {
   },
   // As captcha: it stops a request to one of Better Auth's paths.
   onRequest: async (request: Request) =>
-    new URL(request.url).pathname === '/auth/sign-in/email' && request.headers.get('x-robot')
+    new URL(request.url).pathname === '/api/auth/sign-in/email' && request.headers.get('x-robot')
       ? { response: Response.json({ code: 'ROBOT', message: 'No robots' }, { status: 400 }) }
       : undefined,
   // As admin with a banned user, or haveIBeenPwned: it refuses a session.
@@ -125,17 +125,17 @@ describe('the tables', () => {
 describe('the endpoints', () => {
   test('an organization: made, joined by invitation, read in SQL', async () => {
     const [ada, bob] = [await newUser(), await newUser()];
-    const made = await ada.browser.post('/auth/organization/create', { name: 'Acme', slug: `acme-${randomUUID()}` });
+    const made = await ada.browser.post('/api/auth/organization/create', { name: 'Acme', slug: `acme-${randomUUID()}` });
     assert.equal(made.status, 200, await made.clone().text());
     const { id } = await made.json();
-    const invited = await ada.browser.post('/auth/organization/invite-member', {
+    const invited = await ada.browser.post('/api/auth/organization/invite-member', {
       email: bob.email,
       role: 'member',
       organizationId: id,
     });
     assert.equal(invited.status, 200, await invited.clone().text());
     assert.equal((await bob.browser.post('/rpc/my_organizations', {})).status, 200);
-    const accepted = await bob.browser.post('/auth/organization/accept-invitation', { invitationId: invitations.at(-1) });
+    const accepted = await bob.browser.post('/api/auth/organization/accept-invitation', { invitationId: invitations.at(-1) });
     assert.equal(accepted.status, 200, await accepted.clone().text());
     assert.deepEqual(await (await bob.browser.post('/rpc/my_organizations', {})).json(), ['Acme']);
     const [row] = await db.owner`SELECT role FROM ub.members WHERE user_id = ${bob.id} AND organization_id = ${id}`;
@@ -144,23 +144,23 @@ describe('the endpoints', () => {
 
   test('with a parameter, and any method; a path of no plugin is not there', async () => {
     const { browser } = await newUser();
-    assert.deepEqual(await (await browser.get('/auth/house/ada/greet')).json(), { hello: 'ada' });
-    const replaced = await fetch(`${base}/auth/house/ada`, { method: 'PUT' });
+    assert.deepEqual(await (await browser.get('/api/auth/house/ada/greet')).json(), { hello: 'ada' });
+    const replaced = await fetch(`${base}/api/auth/house/ada`, { method: 'PUT' });
     assert.deepEqual(await replaced.json(), { replaced: 'ada' });
-    assert.equal((await browser.get('/auth/house/ada/other')).status, 404);
+    assert.equal((await browser.get('/api/auth/house/ada/other')).status, 404);
   });
 
   test('no session: Better Auth refuses; from another site too', async () => {
-    assert.equal((await fetch(`${base}/auth/organization/list`)).status, 401);
+    assert.equal((await fetch(`${base}/api/auth/organization/list`)).status, 401);
     const { browser } = await newUser();
-    const forged = await browser.post('/auth/organization/create', { name: 'X', slug: randomUUID() }, { Origin: 'https://evil.example' });
+    const forged = await browser.post('/api/auth/organization/create', { name: 'X', slug: randomUUID() }, { Origin: 'https://evil.example' });
     assert.equal(forged.status, 403);
   });
 
   test("Better Auth's own client, for its plugins", async () => {
     const { token, id } = await newUser();
     const client = createAuthClient({
-      baseURL: `${base}/auth`,
+      baseURL: `${base}/api/auth`,
       plugins: [organizationClient()],
       fetchOptions: { auth: { type: 'Bearer', token } },
     });
@@ -175,7 +175,7 @@ describe('the endpoints', () => {
 
 describe('what they change on the other endpoints', () => {
   test("a plugin's hook refuses", async () => {
-    const answer = await new Browser(base, base, APP).post('/auth/sign-up/email', {
+    const answer = await new Browser(base, base, APP).post('/api/auth/sign-up/email', {
       email: `banned-${randomUUID()}@example.com`,
       password: PASSWORD,
       name: '',
@@ -187,7 +187,7 @@ describe('what they change on the other endpoints', () => {
   test('a plugin guards the login (captcha)', async () => {
     const { email } = await newUser();
     const login = (headers: Record<string, string>) =>
-      new Browser(base, base, APP).post('/auth/sign-in/email', { email, password: PASSWORD }, headers);
+      new Browser(base, base, APP).post('/api/auth/sign-in/email', { email, password: PASSWORD }, headers);
     const robot = await login({ 'x-robot': 'yes' });
     assert.equal(robot.status, 400);
     assert.deepEqual(await robot.json(), { code: 'ROBOT', message: 'No robots' });
@@ -203,11 +203,11 @@ describe('what they change on the other endpoints', () => {
     await db.owner`UPDATE ub.users SET username = ${name} WHERE id = ${id}`;
 
     const browser = new Browser(base, base, APP);
-    const started = await browser.post('/auth/sign-in/username', { username: name, password: PASSWORD });
+    const started = await browser.post('/api/auth/sign-in/username', { username: name, password: PASSWORD });
     assert.equal(started.status, 200, await started.clone().text());
     assert.equal((await started.json()).twoFactorRedirect, true);
     assert.equal(await browser.user(), null);
-    const verified = await browser.post('/auth/two-factor/verify-totp', { code: totp(secret) });
+    const verified = await browser.post('/api/auth/two-factor/verify-totp', { code: totp(secret) });
     assert.equal(verified.status, 200, await verified.clone().text());
     assert.equal((await browser.user())?.id, id);
   });

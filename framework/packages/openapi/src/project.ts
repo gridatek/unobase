@@ -20,7 +20,7 @@ export function rpcOverrideName(path: string): string | null {
 }
 
 /** Paths of the framework: a project's spec can't describe them (except `/rpc/<name>`, see above). */
-const RESERVED_PREFIXES = ['/auth', '/rpc', '/storage', '/realtime', '/actuator'];
+const RESERVED_PREFIXES = ['/api/auth', '/rpc', '/storage', '/realtime', '/actuator'];
 const RESERVED_PATHS = ['/openapi.json', '/docs'];
 const ALLOWED_KEYS = ['paths', 'components', 'tags'];
 const ALLOWED_COMPONENTS = ['schemas', 'responses'];

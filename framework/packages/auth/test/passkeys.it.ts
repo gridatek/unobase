@@ -49,16 +49,16 @@ async function newUser(emailVerified = true): Promise<{ id: string; email: strin
 }
 
 async function add(browser: Device, authenticator: SoftAuthenticator, name?: string): Promise<Answer> {
-  const options = await browser.fetch('/auth/passkey/generate-register-options');
+  const options = await browser.fetch('/api/auth/passkey/generate-register-options');
   if (options.status !== 200) return options;
   const response = authenticator.create((await options.json()) as Parameters<SoftAuthenticator['create']>[0]);
-  return browser.post('/auth/passkey/verify-registration', { response, name });
+  return browser.post('/api/auth/passkey/verify-registration', { response, name });
 }
 
 async function login(browser: Device, authenticator: SoftAuthenticator, bend: Bend = {}): Promise<Answer> {
-  const options = await (await browser.fetch('/auth/passkey/generate-authenticate-options')).json();
+  const options = await (await browser.fetch('/api/auth/passkey/generate-authenticate-options')).json();
   const response = authenticator.get(options as Parameters<SoftAuthenticator['get']>[0], bend);
-  return browser.post('/auth/passkey/verify-authentication', { response });
+  return browser.post('/api/auth/passkey/verify-authentication', { response });
 }
 
 test('add one: an email says so; log in with it: a second step passed', async () => {

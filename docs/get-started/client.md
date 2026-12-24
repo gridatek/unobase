@@ -42,8 +42,8 @@ try {
 
 | API | Endpoint |
 |---|---|
-| `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/auth/*` |
-| `authConfig()` → the ways to log in that are on, for the login page | `GET /auth/config` |
+| `authOptions`: for Better Auth's client, on this client's session ([below](#logging-in-better-auths-client)) | `/api/auth/*` |
+| `authConfig()` → the ways to log in that are on, for the login page | `GET /api/auth/config` |
 | `onLoggedOut(handler)` → remover: the session ended without a logout here (a call answered 401 for a refused token: logged out on another device, or on the login server; a refused refresh). Token and external modes | — |
 | `external`: `login()`, `logout()`, `user()`, `loginError()` in [external mode](../auth/external-auth.md#the-client); else `null` | — |
 | `rpc(name, args?)` | `POST /rpc/<name>` |
@@ -85,7 +85,7 @@ await authClient.signOut();
 - It answers `{ data, error }` instead of throwing: `error.code`, `error.message`.
 - **A plugin per way to log in** that your backend has on: `emailOTPClient` and `passkeyClient` ([passwordless.md](../auth/passwordless.md)), `twoFactorClient` ([two-factor.md](../auth/two-factor.md)), `oauthProviderClient` ([login-server.md](../auth/login-server.md#the-login-page)), and [your backend's own](../auth/plugins.md).
 - **The user's roles** are in `session.user.roles`; Better Auth doesn't know their type: `session.user as User`, with `User` from `@unobase/client`.
-- **The pages ready made:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) for React, on this client (`projects/react`). Its pages are at `/auth/*` of your frontend: give the backend an address of its own then (`backend.url`), or a proxy forwarding `/auth` would take them.
+- **The pages ready made:** [Better Auth UI](https://github.com/better-auth-ui/better-auth-ui) for React, on this client (`projects/react`). Its pages are at `/auth/*` of your frontend, the backend's endpoints at `/api/auth/*`: both fit on one address.
 - Without cookies (token mode), a login that takes two calls needs a client that keeps cookies between them: two-factor and passkeys work in cookie mode.
 
 ## Runtime configuration (`config.json`)
@@ -119,7 +119,7 @@ const client = createClient({ backendUrl, storageUrl });
 
 To force a mode, pass `createClient({ auth: 'cookie' | 'token' })`. In token mode, a saved token can be reused with `createClient({ token })`, or read and changed with `client.token`.
 
-A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.external.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.authConfig()` (`GET /auth/config`) tells which mode the backend is in.
+A backend in [external mode](../auth/external-auth.md#the-client) (accounts on a login server such as Keycloak) takes a third mode, **`external`**: `client.external.login()` goes to the login server and back, and the client sends its access token as a Bearer token, refreshed before it expires. `client.authConfig()` (`GET /api/auth/config`) tells which mode the backend is in.
 
 ## Typed functions
 

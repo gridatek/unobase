@@ -12,7 +12,7 @@ Clients receive changes as they happen, without polling. Two transports, each fo
 | For | Data changes, notifications ("your export is ready", "new comment") | Chat messages in flight, typing, cursors, who's online (presence) |
 | Endpoint | `GET /realtime/events` | `GET /realtime/socket` |
 
-Requests and answers stay plain HTTP (`/rpc`, `/auth`, `/storage`): status codes, the OpenAPI spec and its contract tests, uploads. Realtime only carries realtime traffic.
+Requests and answers stay plain HTTP (`/rpc`, `/api/auth`, `/storage`): status codes, the OpenAPI spec and its contract tests, uploads. Realtime only carries realtime traffic.
 
 See also: [architecture.md](../contributing/architecture.md) · [authentication.md](../auth/authentication.md) · [backend.md](../get-started/backend.md) · [openapi.md](../database/openapi.md) · [client.md](../get-started/client.md)
 

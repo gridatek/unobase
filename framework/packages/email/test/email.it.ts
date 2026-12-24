@@ -142,7 +142,7 @@ test('auth templates render in the worker, including SQL-only notifications and 
   });
   t.after(() => server.close());
   const post = (path: string, body: object) =>
-    fetch(`http://localhost:${server.port}/auth/${path}`, {
+    fetch(`http://localhost:${server.port}/api/auth/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -172,7 +172,7 @@ test('auth templates render in the worker, including SQL-only notifications and 
     Export: 'Ready',
   });
   const html = messages.find((m) => m.Subject === 'Welcome')!.HTML.trim();
-  const match = /^<a href="(http:\/\/localhost:10100\/auth\/verify-email\?token=[^"]+)">Verify<\/a>$/.exec(html);
+  const match = /^<a href="(http:\/\/localhost:10100\/api\/auth\/verify-email\?token=[^"]+)">Verify<\/a>$/.exec(html);
   assert.ok(match);
   assert.equal(new URL(match[1]!.replaceAll('&amp;', '&')).searchParams.get('callbackURL'), 'http://localhost:10100/');
 

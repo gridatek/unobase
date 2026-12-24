@@ -36,7 +36,7 @@ for (const id of Object.keys(OAUTH_PROVIDERS)) {
     const started = await provider.createAuthorizationURL({
       state: 'the-state',
       codeVerifier: 'x'.repeat(64),
-      redirectURI: `https://api.example.com/auth/callback/${id}`,
+      redirectURI: `https://api.example.com/api/auth/callback/${id}`,
     });
     const url: URL = started instanceof URL ? started : started.url;
     assert.equal(url.protocol, 'https:');

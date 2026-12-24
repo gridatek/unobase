@@ -107,15 +107,15 @@ describe('sign up, sign in, sign out', () => {
   test("Unobase's own copies of these endpoints are gone", async () => {
     const { browser } = await newUser();
     for (const path of ['login', 'signup', 'logout', 'forgot-password', 'two-factor/setup', 'delete-account', 'email-login']) {
-      assert.equal((await browser.post(`/auth/${path}`)).status, 404, path);
+      assert.equal((await browser.post(`/api/auth/${path}`)).status, 404, path);
     }
-    assert.equal((await browser.fetch('/auth/me')).status, 404);
+    assert.equal((await browser.fetch('/api/auth/me')).status, 404);
   });
 
   test("Better Auth's endpoints that would send a login code for something else: not served", async () => {
     const { email, browser } = await newUser();
     for (const path of ['email-otp/request-password-reset', 'email-otp/verify-email', 'forget-password/email-otp']) {
-      assert.equal((await browser.post(`/auth/${path}`, { email })).status, 404, path);
+      assert.equal((await browser.post(`/api/auth/${path}`, { email })).status, 404, path);
     }
     const other = await browser.auth.emailOtp.sendVerificationOtp({ email, type: 'forget-password' });
     assert.equal(other.error?.code, 'OTP_TYPE_NOT_SUPPORTED');
@@ -153,11 +153,11 @@ describe('emails', () => {
   test('a forgotten password: the link leads to the frontend with a token; every session ends', async () => {
     const { email, browser } = await newUser();
     const visitor = device();
-    await visitor.auth.requestPasswordReset({ email, redirectTo: `${APP}/auth/reset-password` });
-    await visitor.auth.requestPasswordReset({ email, redirectTo: `${APP}/auth/reset-password` });
+    await visitor.auth.requestPasswordReset({ email, redirectTo: `${APP}/api/auth/reset-password` });
+    await visitor.auth.requestPasswordReset({ email, redirectTo: `${APP}/api/auth/reset-password` });
     assert.equal((await subjects(email)).filter((s) => s === 'Reset your password').length, 1);
     const page = new URL(await open(visitor, await lastLink(email, 'Reset your password')));
-    assert.equal(page.origin + page.pathname, `${APP}/auth/reset-password`);
+    assert.equal(page.origin + page.pathname, `${APP}/api/auth/reset-password`);
     const token = page.searchParams.get('token')!;
     assert.equal((await visitor.auth.resetPassword({ token, newPassword: NEW_PASSWORD })).error, null);
     assert.equal((await visitor.auth.resetPassword({ token, newPassword: PASSWORD })).error?.code, 'INVALID_TOKEN');

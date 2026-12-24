@@ -39,7 +39,7 @@ migrate:
 auth:
   mode: external
   external:
-    issuer: https://accounts.company.com/auth
+    issuer: https://accounts.company.com/api/auth
     audience: https://partner.company.com
     client-id: partner
     roles-claim: roles

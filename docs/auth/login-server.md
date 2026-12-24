@@ -18,20 +18,20 @@ The other apps don't know the difference: they run in external mode as with Keyc
 
 ## How it works
 
-1. The app's frontend sends the user to the login app's `/auth/oauth2/authorize` (authorization code with PKCE, its client and its API as `resource`).
+1. The app's frontend sends the user to the login app's `/api/auth/oauth2/authorize` (authorization code with PKCE, its client and its API as `resource`).
 2. Not logged in there: the login app sends the browser to its own frontend's **`/login`** page, with the request in the address (signed). The user logs in there, by any way the login app offers; Better Auth's client then sends the browser on, back to the app.
-3. Logged in: back to the app with a code, which its frontend exchanges for tokens at `/auth/oauth2/token`. Already logged in at the login app (another app logged in before): straight back, no page shown. That is single sign-on. An app of another company goes through the [consent page](#apps-of-other-companies-the-consent-page) first, once.
+3. Logged in: back to the app with a code, which its frontend exchanges for tokens at `/api/auth/oauth2/token`. Already logged in at the login app (another app logged in before): straight back, no page shown. That is single sign-on. An app of another company goes through the [consent page](#apps-of-other-companies-the-consent-page) first, once.
 4. The app's backend checks the access token as any external mode token ([external-auth.md](external-auth.md#how-a-request-is-authenticated)).
 
-| Endpoint (under the login app's `/auth`) | |
+| Endpoint (under the login app's `/api/auth`) | |
 |---|---|
-| `GET /auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`backend.url`, else `frontend.url`) + `/auth` |
-| `GET /auth/oauth2/authorize` | Opened by the browser: a code, or the login page |
-| `POST /auth/oauth2/token` | The code for tokens; a refresh |
-| `GET /auth/oauth2/userinfo` · `POST /auth/oauth2/revoke` | OpenID Connect's |
-| `GET /auth/oauth2/end-session` | Logging out (below) |
-| `GET /auth/jwks` | The public keys the apps check tokens with |
-| `/auth/oauth2/continue` · `/auth/oauth2/public-client` · `/auth/oauth2/consent` · `/auth/oauth2/get-consents` · `/auth/oauth2/delete-consent` | For the login app's own pages, by Better Auth's client: [the login page](#the-login-page), [the consent page](#apps-of-other-companies-the-consent-page) |
+| `GET /api/auth/.well-known/openid-configuration` | The discovery document. The issuer is the login app's backend URL (`backend.url`, else `frontend.url`) + `/api/auth` |
+| `GET /api/auth/oauth2/authorize` | Opened by the browser: a code, or the login page |
+| `POST /api/auth/oauth2/token` | The code for tokens; a refresh |
+| `GET /api/auth/oauth2/userinfo` · `POST /api/auth/oauth2/revoke` | OpenID Connect's |
+| `GET /api/auth/oauth2/end-session` | Logging out (below) |
+| `GET /api/auth/jwks` | The public keys the apps check tokens with |
+| `/api/auth/oauth2/continue` · `/api/auth/oauth2/public-client` · `/api/auth/oauth2/consent` · `/api/auth/oauth2/get-consents` · `/api/auth/oauth2/delete-consent` | For the login app's own pages, by Better Auth's client: [the login page](#the-login-page), [the consent page](#apps-of-other-companies-the-consent-page) |
 
 The endpoints the apps call from their own origin (discovery, token, userinfo, revoke, keys) answer any origin, without cookies. Dynamic client registration is off.
 
@@ -60,7 +60,7 @@ SELECT ub.register_client(
     ARRAY['https://shop.example.com/'],      -- where logging out comes back to
     'https://shop.example.com/api',          -- its API, an absolute URI: auth.external.audience in the shop app
     trusted => true,                         -- the company's own app (the default): no consent page
-    backchannel_logout_uri => 'https://shop-api.example.com/auth/backchannel-logout', -- told at once of a logout
+    backchannel_logout_uri => 'https://shop-api.example.com/api/auth/backchannel-logout', -- told at once of a logout
     app => NULL,                             -- whose roles its tokens carry: its own (the default), or an app's
     access_token_seconds => NULL             -- its API's tokens: 10 to 300 seconds (null: unchanged; back to the default: 300)
 );
@@ -69,7 +69,7 @@ SELECT ub.disable_client('shop');      -- no more logins; its refresh tokens sto
 
 - A public client (no secret: a frontend can't keep one), PKCE S256 required.
 - **`trusted`** (default `true`): the company's own app, which logs users in without asking. `false` for an app of another company: [the consent page](#apps-of-other-companies-the-consent-page).
-- **`backchannel_logout_uri`** (default none): the app's backend's `/auth/backchannel-logout`, to [cut its tokens at once](#logging-out) when a session ends. Without it, an app keeps a logged-out user until the token expires (5 minutes at most).
+- **`backchannel_logout_uri`** (default none): the app's backend's `/api/auth/backchannel-logout`, to [cut its tokens at once](#logging-out) when a session ends. Without it, an app keeps a logged-out user until the token expires (5 minutes at most).
 - **`app`** (default: its own client id): another client of an app carries that app's roles, such as its admin page with a client of its own (`app => 'shop'`, [admin.md](../features/admin.md)); the app is registered first.
 - **`access_token_seconds`** (default: unchanged, 5 minutes at first): how long the access tokens for its API (`audience`) last, 10 to 300 seconds. For an app without a back-channel logout, which keeps a logged-out user, or one whose access was taken back, until the token expires: a shorter time, such as 60. The API's, so shared by the clients of one app. Left out, it stays as stored: back to the default with 300.
 - Running it again updates the app.
@@ -112,7 +112,7 @@ The scopes an app can ask for: `openid`, `profile` (the name), `email`, `offline
 
 ## Logging out
 
-The app's client opens `/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Logging out on the login app's own page does the same. Every app is logged out:
+The app's client opens `/api/auth/oauth2/end-session` with its ID token: the login app's session ends (its cookie with it), and the browser comes back to the app. Logging out on the login app's own page does the same. Every app is logged out:
 
 - **An app with a back-channel logout URI: at once.** The login app sends its backend a logout token (a JWT it signs, OpenID Connect Back-Channel Logout) naming the session; the backend refuses that session's tokens from then on, and closes its realtime streams and sockets ([external-auth.md](external-auth.md#logging-out)).
 - **Any other app:** at its next refresh, or on its next page load; a token already issued works until it expires (5 minutes at most, or its API's `access_token_seconds`).
@@ -125,7 +125,7 @@ Limits:
 
 ## Settings
 
-**The login app:** `auth.login-server: true` (default mode only; the backend refuses it with `auth.mode: external`). Its frontend needs cookie mode on the backend's site: `/auth/oauth2/authorize` reads the session cookie.
+**The login app:** `auth.login-server: true` (default mode only; the backend refuses it with `auth.mode: external`). Its frontend needs cookie mode on the backend's site: `/api/auth/oauth2/authorize` reads the session cookie.
 
 **Each app** ([external-auth.md](external-auth.md#settings)):
 
@@ -133,14 +133,14 @@ Limits:
     auth:
       mode: external
       external:
-        issuer: https://login.example.com/auth       # the login app's backend URL + /auth
+        issuer: https://login.example.com/api/auth       # the login app's backend URL + /api/auth
         audience: https://shop.example.com/api       # as registered
         client-id: shop
         roles-claim: roles
         scope: openid email profile offline_access   # refresh tokens
 ```
 
-A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:3000/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `auth.external.issuer` instead.
+A backend that reaches the login app at another address than browsers (Docker: `http://login-backend:3000/api/auth`) gets its keys there too: the discovery document's `jwks_uri` is under the browsers' issuer, and the app reads it under `auth.external.issuer` instead.
 
 ## Limits per address
 
@@ -148,11 +148,11 @@ Logins, signups and the login server's endpoints are counted per browser address
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|
-| Login attempts: `/auth/sign-in/*`, `/auth/two-factor/*`, a passkey; the password asked again: `/auth/change-password`, `/auth/delete-user` | `auth.rate-limit.login` | 10 |
-| Accounts made and emails asked: `/auth/sign-up/*`, `/auth/request-password-reset`, `/auth/send-verification-email`, `/auth/email-otp/send-verification-otp`, `/auth/change-email` | `auth.rate-limit.signup` | 5 |
-| `/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
-| `/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
-| `/auth/oauth2/userinfo`: the user, read by an app | `auth.rate-limit.userinfo` | 60 |
+| Login attempts: `/api/auth/sign-in/*`, `/api/auth/two-factor/*`, a passkey; the password asked again: `/api/auth/change-password`, `/api/auth/delete-user` | `auth.rate-limit.login` | 10 |
+| Accounts made and emails asked: `/api/auth/sign-up/*`, `/api/auth/request-password-reset`, `/api/auth/send-verification-email`, `/api/auth/email-otp/send-verification-otp`, `/api/auth/change-email` | `auth.rate-limit.signup` | 5 |
+| `/api/auth/oauth2/authorize`: an app's login | `auth.rate-limit.authorize` | 30 |
+| `/api/auth/oauth2/token`: tokens made, and refreshed | `auth.rate-limit.token` | 20 |
+| `/api/auth/oauth2/userinfo`: the user, read by an app | `auth.rate-limit.userinfo` | 60 |
 
 ```yaml
 auth:

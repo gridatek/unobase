@@ -197,7 +197,7 @@ test('custom endpoints, typed by the backend spec (backend/openapi.yaml)', async
   expect((other as UnobaseError).code).toBe('not_found');
 
   // Paths not in the map: untyped, as before (a path the frontend's proxy forwards, as the tests may go through it).
-  const untyped = await client.get<{ user: { email: string } }>('/auth/get-session');
+  const untyped = await client.get<{ user: { email: string } }>('/api/auth/get-session');
   expect(untyped.user.email).toBe((await authClient(client).getSession()).data!.user.email);
 });
 

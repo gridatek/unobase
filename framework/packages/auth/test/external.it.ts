@@ -56,7 +56,7 @@ function call(path: string, { token, body }: { token?: string; body?: unknown } 
 }
 
 /** The user of a token, as Better Auth's client reads it; null for a visitor. */
-const userOf = async (token?: string) => (await (await call('/auth/get-session', { token })).json())?.user ?? null;
+const userOf = async (token?: string) => (await (await call('/api/auth/get-session', { token })).json())?.user ?? null;
 
 /** A login server user: its `sub` and the claims of its tokens. */
 function person(claims: Record<string, unknown> = {}): Record<string, unknown> {
@@ -65,8 +65,8 @@ function person(claims: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 describe('tokens', () => {
-  test('GET /auth/config: the login server for the frontend; in default mode, the ways to log in', async () => {
-    assert.deepEqual(await (await call('/auth/config')).json(), {
+  test('GET /api/auth/config: the login server for the frontend; in default mode, the ways to log in', async () => {
+    assert.deepEqual(await (await call('/api/auth/config')).json(), {
       mode: 'external',
       issuer: provider.issuer,
       clientId: 'demo-web',
@@ -75,7 +75,7 @@ describe('tokens', () => {
     });
     const plain = await start({ env: db.env() });
     try {
-      const answer = await fetch(`http://localhost:${plain.port}/auth/config`);
+      const answer = await fetch(`http://localhost:${plain.port}/api/auth/config`);
       assert.equal(((await answer.json()) as { mode: string }).mode, 'default');
     } finally {
       await plain.close();
@@ -183,13 +183,13 @@ describe('roles from the token', () => {
 test("default mode's auth endpoints answer 404, with or without a token", async () => {
   const token = provider.accessToken(person());
   for (const [path, body] of [
-    ['/auth/sign-in/email', { email: 'a@example.com', password: 'x' }],
-    ['/auth/sign-up/email', { email: 'a@example.com', password: 'x', name: '' }],
-    ['/auth/sign-out', {}],
-    ['/auth/providers/oidc/login', undefined],
-    ['/auth/two-factor/enable', {}],
-    ['/auth/sign-in/social', { provider: 'oidc' }],
-    ['/auth/list-accounts', undefined],
+    ['/api/auth/sign-in/email', { email: 'a@example.com', password: 'x' }],
+    ['/api/auth/sign-up/email', { email: 'a@example.com', password: 'x', name: '' }],
+    ['/api/auth/sign-out', {}],
+    ['/api/auth/providers/oidc/login', undefined],
+    ['/api/auth/two-factor/enable', {}],
+    ['/api/auth/sign-in/social', { provider: 'oidc' }],
+    ['/api/auth/list-accounts', undefined],
   ] as const) {
     assert.equal((await call(path, { body })).status, 404, path);
     assert.equal((await call(path, { body, token })).status, 404, `${path} with a token`);
