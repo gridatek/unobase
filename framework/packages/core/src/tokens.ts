@@ -1,12 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 import type { Context } from './http/context.ts';
 import { getCookie } from './http/cookie.ts';
-
-/** A new random token for a link sent by email: 32 random bytes, base64url without padding. */
-export function newToken(): string {
-  return randomBytes(32).toString('base64url');
-}
 
 /** The SHA-256 of a token, in lowercase hex. */
 export function hashToken(token: string): string {

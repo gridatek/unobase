@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import type { Router } from '@unobase/core/internal';
 
 /** Where the build is: `app/` next to `src/` (this repository) or `dist/` (the package). */
-export const APP_DIR = fileURLToPath(new URL('../app/', import.meta.url));
+const APP_DIR = fileURLToPath(new URL('../app/', import.meta.url));
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

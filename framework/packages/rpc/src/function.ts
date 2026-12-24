@@ -7,8 +7,6 @@ export interface RpcFunction {
   name: string;
   /** `RETURNS SETOF …` or `RETURNS TABLE (…)`. */
   returnsSet: boolean;
-  /** `pg_type.typtype` of the return type: `c` composite (row), `b` base, `p` pseudo… */
-  returnKind: string;
   /** For example `integer`, `public.projects`, `void`. */
   returnType: string;
   /** Input arguments, in order. */
@@ -119,12 +117,12 @@ function inQueryString(arg: RpcArg): boolean {
 }
 
 /** Quotes an identifier: `my"name` becomes `"my""name"`. */
-export function ident(name: string): string {
+function ident(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
 /** Quotes a string literal: `it's` becomes `'it''s'`. */
-export function literal(value: string): string {
+function literal(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
@@ -139,7 +137,7 @@ export function isVoid(fn: RpcFunction): boolean {
  * The SQL call, e.g. `fn."create_project"("project_name" => CAST(… AS text))`. Values are read from the JSON body.
  * Only provided arguments are passed, so SQL defaults apply to the others.
  */
-export function callSql(fn: RpcFunction, provided: ReadonlySet<string>): string {
+function callSql(fn: RpcFunction, provided: ReadonlySet<string>): string {
   const params = fn.args
     .filter((arg) => provided.has(arg.name))
     .map((arg) => `${ident(arg.name)} => ${valueExpression(arg)}`)

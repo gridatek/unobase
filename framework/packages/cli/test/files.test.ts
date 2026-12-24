@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 import { createFile, nextOrder, nextVersion, plan, slug } from '../src/files.ts';
-import { CliError, loadProject } from '../src/project.ts';
+import { CliError, findProject } from '../src/project.ts';
 
 test('names become snake_case', () => {
   assert.equal(slug('Add invoices'), 'add_invoices');
@@ -54,7 +54,7 @@ test('creates the file in the project, once per name', () => {
     mkdirSync(join(dir, 'unobase', 'db', 'migrations'), { recursive: true });
     writeFileSync(join(dir, 'unobase', 'unobase.yaml'), 'project: shop\n');
     writeFileSync(join(dir, 'unobase', 'db', 'migrations', 'V1__create_auth.sql'), '');
-    const project = loadProject(dir);
+    const project = findProject(join(dir, 'unobase'));
 
     assert.equal(createFile(project, 'migration', 'add invoices'), 'db/migrations/V2__add_invoices.sql');
     assert.equal(readFileSync(join(dir, 'unobase/db/migrations/V2__add_invoices.sql'), 'utf8'), '');
@@ -63,8 +63,8 @@ test('creates the file in the project, once per name', () => {
     assert.equal(createFile(project, 'seed', 'admins', 'staging'), 'db/seeds/staging/R__4_010_admins.sql');
     assert.match(readFileSync(join(dir, 'unobase', 'unobase-staging.yaml'), 'utf8'), /^# The staging environment/);
     assert.equal(readFileSync(join(dir, 'unobase', 'unobase.yaml'), 'utf8'), 'project: shop\n');
-    assert.deepEqual(loadProject(dir).config.sources, { staging: 'unobase-staging.yaml' });
-    createFile(loadProject(dir), 'seed', 'more admins', 'staging');
+    assert.deepEqual(findProject(join(dir, 'unobase')).config.sources, { staging: 'unobase-staging.yaml' });
+    createFile(findProject(join(dir, 'unobase')), 'seed', 'more admins', 'staging');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

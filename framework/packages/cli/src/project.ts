@@ -37,9 +37,6 @@ export interface Project {
   env: Record<string, string>;
 }
 
-/** The Unobase folder `unobase init` makes. Any name works: the folder with unobase.yaml is the one. */
-export const UNOBASE = 'unobase';
-
 const hasSettings = (dir: string) => CONFIG_FILES.some((name) => existsSync(join(dir, name)));
 
 /**
@@ -127,19 +124,7 @@ function sameFolder(a: string, b: string): boolean {
   return x.dev === y.dev && x.ino === y.ino;
 }
 
-/** The project in `dir`: its unobase.yaml read and checked, its local settings read. */
-export function loadProject(dir: string): Project {
-  const unobase = unobaseFolder(dir);
-  if (!unobase) {
-    throw new CliError(
-      `${dir}: unobase.yaml is missing: the project's settings, in its Unobase folder (unobase/ by default), next to ` +
-        'db/ (docs/get-started/configuration.md).',
-    );
-  }
-  return load(dir, unobase);
-}
-
-/** The project in `dir` whose Unobase folder is `unobase`. */
+/** The project in `dir` whose Unobase folder is `unobase`: its unobase.yaml read and checked, its local settings read. */
 function load(dir: string, unobase: string): Project {
   const config = readConfig(unobase);
   const db = join(unobase, 'db');

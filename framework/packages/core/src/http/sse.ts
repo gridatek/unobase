@@ -1,6 +1,6 @@
 import type { Context } from './context.ts';
 
-export interface SSEMessage {
+interface SSEMessage {
   data: string;
   event?: string;
   id?: string;
@@ -70,7 +70,7 @@ export function streamSSE(c: Context, run: (stream: SSEStream) => Promise<void>)
 }
 
 /** An event in the SSE format: `event:`, one `data:` line per line, `id:`, then a blank line. */
-export function formatSSE(message: SSEMessage): string {
+function formatSSE(message: SSEMessage): string {
   const lines: string[] = [];
   if (message.event) lines.push(`event: ${message.event}`);
   for (const line of message.data.split(/\r\n|\r|\n/)) lines.push(`data: ${line}`);

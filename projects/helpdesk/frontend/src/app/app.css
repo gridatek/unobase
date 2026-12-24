@@ -51,10 +51,6 @@ li {
   color: #1b5e20;
 }
 
-.warning {
-  background: #fff8e1;
-}
-
 button.link {
   border: none;
   background: none;
@@ -66,7 +62,6 @@ button.link {
 .muted {
   color: #777;
 }
-
 
 textarea {
   width: 100%;

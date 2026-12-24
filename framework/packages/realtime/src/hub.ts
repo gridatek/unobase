@@ -2,7 +2,7 @@ import type { Db } from '@unobase/core';
 import { comparePositions, type Position } from './position.ts';
 
 /** The notification `ub.publish()` sends at commit to wake the backends (it carries no data). */
-export const WAKE_CHANNEL = 'unobase_realtime';
+const WAKE_CHANNEL = 'unobase_realtime';
 const BATCH = 500;
 
 /** A stored event, as read from `ub.events`. */

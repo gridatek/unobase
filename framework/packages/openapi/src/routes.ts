@@ -10,7 +10,7 @@ import { loadProjectSpec, mergeProjectSpec } from './project.ts';
 /** This package's spec/ folder (docs/database/openapi.md), next to src/ (and dist/ in the npm package). */
 const SPEC_DIR = new URL('../spec/', import.meta.url);
 
-export function specFile(name: string): string {
+function specFile(name: string): string {
   return readFileSync(new URL(name, SPEC_DIR), 'utf8');
 }
 

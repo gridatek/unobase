@@ -22,13 +22,13 @@ import { parseDocument } from 'yaml';
 
 import { CliError } from './errors.ts';
 
-export { CONFIG_FILE, CONFIG_FILES, ENVIRONMENT_NAME, parseProjectText } from '@unobase/core/settings';
+export { CONFIG_FILES, parseProjectText } from '@unobase/core/settings';
 
 /** The project's configuration, as read. */
 export type Config = ProjectFile;
 
 /** The project's settings file in `unobase`: unobase.yaml or unobase.yml (a CliError if none, or both). */
-export function configFile(unobase: string): string {
+function configFile(unobase: string): string {
   const found = CONFIG_FILES.filter((name) => existsSync(join(unobase, name)));
   if (found.length > 1) {
     throw new CliError(`${unobase} has both ${found.join(' and ')}: keep one, the project's settings.`);

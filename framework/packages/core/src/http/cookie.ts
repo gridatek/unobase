@@ -1,7 +1,7 @@
 import type { UnobaseConfig } from '../config.ts';
 import type { Context } from './context.ts';
 
-export interface CookieOptions {
+interface CookieOptions {
   httpOnly?: boolean;
   secure?: boolean;
   sameSite?: 'Strict' | 'Lax' | 'None';
@@ -18,7 +18,7 @@ export function getCookie(c: Context, name: string): string | undefined {
 }
 
 /** The cookies of a `Cookie` header, decoded; the first of a repeated name. */
-export function parseCookies(header: string | undefined | null): Record<string, string> {
+function parseCookies(header: string | undefined | null): Record<string, string> {
   const cookies: Record<string, string> = {};
   for (const pair of (header ?? '').split(';')) {
     const at = pair.indexOf('=');
@@ -37,16 +37,16 @@ export function parseCookies(header: string | undefined | null): Record<string, 
 }
 
 /** Sets a cookie on the response. */
-export function setCookie(c: Context, name: string, value: string, options: CookieOptions = {}): void {
+function setCookie(c: Context, name: string, value: string, options: CookieOptions = {}): void {
   c.header('Set-Cookie', serializeCookie(name, value, options), { append: true });
 }
 
 /** Removes a cookie: the same name, path and domain, expired. */
-export function deleteCookie(c: Context, name: string, options: CookieOptions = {}): void {
+function deleteCookie(c: Context, name: string, options: CookieOptions = {}): void {
   setCookie(c, name, '', { ...options, maxAge: 0, expires: new Date(0) });
 }
 
-export function serializeCookie(name: string, value: string, options: CookieOptions = {}): string {
+function serializeCookie(name: string, value: string, options: CookieOptions = {}): string {
   let cookie = `${name}=${encodeURIComponent(value)}`;
   if (options.maxAge !== undefined) cookie += `; Max-Age=${Math.floor(options.maxAge)}`;
   if (options.domain) cookie += `; Domain=${options.domain}`;

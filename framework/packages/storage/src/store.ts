@@ -159,7 +159,7 @@ async function expectOk(response: Response, what: string): Promise<void> {
 }
 
 /** Anyone may read the bucket's files (GetObject), nothing else: what `createBucket` sets on the public bucket. */
-export function publicReadPolicy(bucket: string): string {
+function publicReadPolicy(bucket: string): string {
   return JSON.stringify({
     Version: '2012-10-17',
     Statement: [

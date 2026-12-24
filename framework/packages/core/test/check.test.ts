@@ -6,7 +6,7 @@ import { compareWithHistory, createdFunctions, publicFunctions } from '../../cor
 // The comparison with Flyway's history is tested on real ones (migrations.it.ts), but for a failed row: Flyway 13 keeps
 // none on PostgreSQL, where a failed migration stays pending.
 test('a failed row in the history', () => {
-  const row = { installed_rank: 1, version: '1', description: 'x', type: 'SQL', script: 'V1__x.sql', checksum: 1, success: false };
+  const row = { version: '1', description: 'x', type: 'SQL', script: 'V1__x.sql', checksum: 1, success: false };
   assert.deepEqual(compareWithHistory([], [row]), ['V1__x.sql: failed migration (fix it, then run the migrate step again)']);
 });
 

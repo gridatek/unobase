@@ -68,14 +68,14 @@ export function routeFor(file: string): string | null {
 }
 
 /** A heading's id, as GitHub makes it, so the docs' #links work on both: lower case, punctuation out, spaces to -. */
-export function slug(text: string): string {
+function slug(text: string): string {
   return text
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '')
     .replace(/ /g, '-');
 }
 
-export function escapeHtml(text: string): string {
+function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

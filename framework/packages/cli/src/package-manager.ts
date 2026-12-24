@@ -8,8 +8,8 @@ import { dirname, join, resolve } from 'node:path';
 
 import { resolveCommand } from 'package-manager-detector/commands';
 
-export const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun'] as const;
-export type PackageManagerName = (typeof PACKAGE_MANAGERS)[number];
+const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun'] as const;
+type PackageManagerName = (typeof PACKAGE_MANAGERS)[number];
 
 export interface PackageManager {
   name: PackageManagerName;
@@ -17,7 +17,7 @@ export interface PackageManager {
   version?: string;
 }
 
-export const NPM: PackageManager = { name: 'npm' };
+const NPM: PackageManager = { name: 'npm' };
 
 /** `name@version`, as package.json's `packageManager` has it (`pnpm@10.15.0`). */
 function parse(value: string | undefined): { name: string; version?: string } | null {

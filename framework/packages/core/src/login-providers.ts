@@ -5,7 +5,7 @@
  */
 
 /** A setting of one provider, besides its `client-id` and `client-secret`. */
-export interface ProviderSetting {
+interface ProviderSetting {
   /** In its settings, e.g. `user-pool-id`: `userPoolId` in {@link LoginProviders}. */
   key: string;
   description: string;
@@ -92,7 +92,7 @@ export const oauthProviders = (): [OAuthProviderId, OAuthProvider][] =>
 export const settingName = (key: string): string => key.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
 /** A provider's OAuth application: from its console. */
-export interface OAuthClient {
+interface OAuthClient {
   clientId: string;
   clientSecret: string;
 }

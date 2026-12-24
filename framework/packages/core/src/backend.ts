@@ -83,7 +83,7 @@ export interface Feature {
 }
 
 /** Sessions that end (logout, or the login server's notice), for whoever keeps connections open for them. */
-export class SessionEvents {
+class SessionEvents {
   readonly #logout = new Set<(sessionKey: string) => void>();
   readonly #ended = new Set<() => void>();
   readonly #userDelete = new Set<(userId: string) => Promise<() => Promise<void>>>();
@@ -162,7 +162,7 @@ const OPTIONS: Record<keyof UnobaseOptions, true> = {
 };
 
 /** Where a request goes: the framework's response, or the project's app with who is calling. */
-export type Handled =
+type Handled =
   | { response: Response }
   | {
       response: null;
@@ -173,7 +173,7 @@ export type Handled =
     };
 
 /** What the adapter knows of a request besides the request itself. */
-export interface RequestInfo {
+interface RequestInfo {
   /** The caller's IP address. */
   remoteAddress?: string;
   /** The address as it was sent (`/a/./b?c`), when the framework routes it so; the request's `URL` is cleaned. */

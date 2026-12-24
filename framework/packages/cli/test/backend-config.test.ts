@@ -15,7 +15,7 @@ import { parse, parseDocument } from 'yaml';
 import { fileSettings } from '@unobase/core/settings';
 
 import { adminConfig } from '../src/backend-config.ts';
-import { loadProject } from '../src/project.ts';
+import { findProject } from '../src/project.ts';
 
 const main = resolve(import.meta.dirname, '../src/main.ts');
 const dir = mkdtempSync(join(tmpdir(), 'backend-config-'));
@@ -153,7 +153,7 @@ test("unobase admin's file: the admin backend's config.yaml in data/admin/, its 
   const doc = parseDocument(readFileSync(join(folder, 'unobase.yaml'), 'utf8'));
   doc.deleteIn(['backend', 'config-dir']);
   writeFileSync(join(folder, 'unobase.yaml'), doc.toString());
-  const out = adminConfig(loadProject(join(dir, 'crm')));
+  const out = adminConfig(findProject(join(dir, 'crm', 'unobase')));
   assert.equal(out, join(folder, 'data', 'admin', 'config.yaml'));
   const config = parse(readFileSync(out, 'utf8'));
   const local = parse(readFileSync(join(folder, 'unobase-local.yaml'), 'utf8'));

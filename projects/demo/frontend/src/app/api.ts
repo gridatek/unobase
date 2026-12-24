@@ -14,8 +14,6 @@ export type {
   DemoFunctions,
   ProfileTypeRow,
   ProjectRow,
-  ProjectStats,
-  ProjectSummary,
 } from '../../../shared/types';
 
 /**

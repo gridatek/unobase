@@ -45,7 +45,7 @@ interface Feature {
 }
 
 /** The packages' version, as the home page says it: 0.8 on npm, never a stale one (it is read at build time). */
-export function onNpm(packages: string): string {
+function onNpm(packages: string): string {
   const [major, minor] = packages.split('.');
   return `${major}.${minor} on npm · MIT${major === '0' ? ' · not 1.0 yet' : ''}`;
 }

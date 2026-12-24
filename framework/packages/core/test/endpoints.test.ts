@@ -4,16 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { hashToken, newToken, sessionKey } from '../../core/src/tokens.ts';
+import { hashToken, sessionKey } from '../../core/src/tokens.ts';
 import { methodsOf, type RpcArg } from '../../rpc/src/function.ts';
 import { contentDisposition, isoTimestamp, mediaType } from '../../storage/src/routes.ts';
 import { LocalFileStore } from '../../storage/src/store.ts';
 
 // ---- Auth ----------------------------------------------------------------------------------------
 
-test('link tokens: 32 random bytes in base64url, stored as SHA-256 hex', () => {
-  assert.match(newToken(), /^[A-Za-z0-9_-]{43}$/);
-  assert.notEqual(newToken(), newToken());
+test('a token is hashed as SHA-256 hex', () => {
   assert.equal(hashToken('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
 

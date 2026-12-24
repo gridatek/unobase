@@ -141,7 +141,7 @@ export function realtimeRoutes(
 }
 
 /** The requested channels, without duplicates; 400 `invalid_channel` if malformed, too many, or `user:<id>`. */
-export function parseChannels(raw: string | undefined): string[] {
+function parseChannels(raw: string | undefined): string[] {
   const names = [...new Set((raw === undefined || raw.trim() === '' ? 'user' : raw).split(',').map((s) => s.trim()))];
   if (names.length > MAX_CHANNELS) {
     throw ApiError.badRequest('invalid_channel', `At most ${MAX_CHANNELS} channels per stream`);

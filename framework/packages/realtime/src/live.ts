@@ -17,12 +17,12 @@ import {
 } from './channels.ts';
 
 /** The notification that relays broadcasts between backend instances (it carries the message). */
-export const LIVE_CHANNEL = 'unobase_realtime_live';
-export const SOCKET_PATH = '/api/realtime/socket';
+const LIVE_CHANNEL = 'unobase_realtime_live';
+const SOCKET_PATH = '/api/realtime/socket';
 
 /** Closing codes (docs/features/realtime.md, "Live channels"). */
-export const CLOSE_UNAUTHORIZED = 4401;
-export const CLOSE_IDLE = 4408;
+const CLOSE_UNAUTHORIZED = 4401;
+const CLOSE_IDLE = 4408;
 /** Something failed on the server (WebSocket's own code): the client connects again. */
 const CLOSE_ERROR = 1011;
 

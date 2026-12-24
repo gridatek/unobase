@@ -26,7 +26,7 @@ export function locations(dbLocation: string, environment: string): string[] {
  * The seeds the environment runs: shared/, then its own. None in production (docs/database/database-structure.md,
  * "Seeds"): its database changes on its own, and the data it needs goes in migrations.
  */
-export function seedFolders(environment: string): string[] {
+function seedFolders(environment: string): string[] {
   return environment === 'production' ? [] : [join('seeds', 'shared'), join('seeds', environment)];
 }
 

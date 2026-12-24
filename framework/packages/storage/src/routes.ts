@@ -6,7 +6,7 @@ import { bodyLimit, requireUser, type Router } from '@unobase/core/internal';
 import type { FileStore } from './store.ts';
 
 /** Upload limits (storage.max-file-size-mb, storage.allowed-types). */
-export interface StorageLimits {
+interface StorageLimits {
   /** At most this many MB per file. */
   maxFileSizeMb: number;
   /** Accepted content types, `type/subtype` or `type/*`; empty: any. */
@@ -138,7 +138,7 @@ export function storageRoutes(app: Router, db: Db, { store, publicStore, limits 
  * deleted one may still be seen until then), never sniffed as another type, and sandboxed: an uploaded HTML or SVG
  * file can't run scripts on the backend's origin.
  */
-export const PUBLIC_HEADERS = {
+const PUBLIC_HEADERS = {
   'Cache-Control': 'public, max-age=86400',
   'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",

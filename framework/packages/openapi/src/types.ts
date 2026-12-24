@@ -49,7 +49,7 @@ interface Operation {
   description?: string;
   tags?: string[];
   parameters?: Parameter[];
-  requestBody?: { content: Content; required?: boolean };
+  requestBody?: { content: Content };
   responses: Record<string, Response>;
 }
 

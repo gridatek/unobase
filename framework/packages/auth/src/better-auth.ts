@@ -14,7 +14,7 @@ import { named, withNames } from './names.ts';
 import { type AuthEvents, authRules, RESET_PASSWORD_SECONDS } from './rules.ts';
 
 /** The generic OpenID Connect provider's id (`auth.providers.oidc.*`), used like the built-in ones: `provider: 'oidc'`. */
-export const OIDC_PROVIDER = 'oidc';
+const OIDC_PROVIDER = 'oidc';
 
 /** How long a login waits for its second step, in seconds (docs/auth/two-factor.md). */
 const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
@@ -23,7 +23,7 @@ const TWO_FACTOR_TICKET_SECONDS = 5 * 60;
  * The login server's access tokens live 5 minutes: the longest an app keeps a user after a logout, when it has no
  * back-channel logout.
  */
-export const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
+const LOGIN_SERVER_ACCESS_TOKEN_SECONDS = 5 * 60;
 
 /**
  * The browser's address, as the backend found it (`backend.client-address-header`, else the connection's), on each
@@ -329,7 +329,7 @@ export function socialProviders({ google, microsoft, tiktok, apple, oidc: _, ...
  * The login server's `http://localhost` redirect URIs: browsers reach apps over plain HTTP only on the developer's
  * machine, so in the local environment only. Dev mode elsewhere (debugging a deployment) doesn't loosen OAuth there.
  */
-export function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): ((url: URL) => boolean) | undefined {
+function localRedirectUris(config: Pick<UnobaseConfig, 'environment'>): ((url: URL) => boolean) | undefined {
   if (config.environment !== 'local') return undefined;
   return (url) => url.hostname === 'localhost' || url.hostname === '127.0.0.1';
 }

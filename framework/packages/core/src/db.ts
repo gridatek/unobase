@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import type { UnobaseConfig } from './config.ts';
 
 /** The values a query takes and gives besides postgres.js' own (`TYPES`, docs/database/types.md). */
-export type Types = {
+type Types = {
   instant: Temporal.Instant;
   dateTime: Temporal.PlainDateTime;
   date: Temporal.PlainDate;
@@ -127,7 +127,7 @@ function intervalText(value: unknown): string {
  * values (interval: with IntervalStyle iso_8601), bigint a number (an error past 2^53), numeric a string (postgres.js'
  * own: exact). Temporal values are parameters as they are (their ISO text); a Date still is one.
  */
-export const TYPES = {
+const TYPES = {
   instant: { to: 1184, from: [1184], serialize: isoText, parse: temporal((text) => Temporal.Instant.from(text)) },
   dateTime: { to: 1114, from: [1114], serialize: isoText, parse: temporal((text) => Temporal.PlainDateTime.from(text)) },
   date: { to: 1082, from: [1082], serialize: isoText, parse: temporal((text) => Temporal.PlainDate.from(text)) },

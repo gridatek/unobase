@@ -17,10 +17,10 @@ import { CONFIG_FILES, localSettings, urlPort } from './config.ts';
 import { CliError } from './errors.ts';
 
 export const FIRST_BLOCK = 10100;
-export const LAST_BLOCK = 65400;
+const LAST_BLOCK = 65400;
 
 /** The ports of a block the project's apps and services listen on: frontend +0 … admin +8. */
-export const BLOCK_PORTS = 9;
+const BLOCK_PORTS = 9;
 
 /** Which of these ports something listens on now. */
 export type PortsInUse = (ports: number[]) => number[];

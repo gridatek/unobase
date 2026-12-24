@@ -10,7 +10,7 @@ import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'be
 import { deleteSessionCookie } from 'better-auth/cookies';
 
 /** How long the links of the emails work, in seconds (docs/auth/authentication.md). */
-export const VERIFY_EMAIL_SECONDS = 24 * 60 * 60;
+const VERIFY_EMAIL_SECONDS = 24 * 60 * 60;
 export const RESET_PASSWORD_SECONDS = 60 * 60;
 /** At most one email of each kind per address in this time: no flooding someone's inbox. */
 const EMAIL_INTERVAL_SECONDS = 60;

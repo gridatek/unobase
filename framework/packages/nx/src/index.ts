@@ -131,6 +131,3 @@ export const createNodes: CreateNodes<UnobaseNxOptions> = [
   (files, options, context) =>
     createNodesFromFiles((file, opts, ctx) => unobaseProject(file, opts, ctx), files, options, context),
 ];
-
-/** The same, for Nx versions that read this name. */
-export const createNodesV2 = createNodes;

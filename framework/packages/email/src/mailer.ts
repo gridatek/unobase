@@ -70,7 +70,7 @@ export function sendEmailHandler(mailer: Mailer, templates?: EmailTemplates): Jo
 }
 
 /** Checks a `send_email` payload: ub.send_email() writes it, but a job can also be enqueued by hand. */
-export function emailMessage(payload: unknown): EmailMessage {
+function emailMessage(payload: unknown): EmailMessage {
   const { to, subject, text, html } = (payload ?? {}) as Record<string, unknown>;
   if (typeof to !== 'string' || typeof subject !== 'string' || typeof text !== 'string') {
     throw new Error('A send_email job needs "to", "subject" and "text" strings: enqueue it with ub.send_email()');

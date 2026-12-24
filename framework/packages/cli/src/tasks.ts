@@ -337,7 +337,7 @@ function migrationEnvironment(project: Project): { environment: string; settings
 }
 
 /** The seeds the environment runs: shared/, then its own; none in production (docs/database/database-structure.md, "Seeds"). */
-export function seedFolders(environment: string): string[] {
+function seedFolders(environment: string): string[] {
   return environment === 'production' ? [] : ['seeds/shared', `seeds/${environment}`];
 }
 

@@ -9,7 +9,7 @@ import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 
 import { initGenerator } from '../src/generators/init.ts';
 import { projectGenerator, unobaseInit } from '../src/generators/project.ts';
-import { createNodes, createNodesV2, type UnobaseNxOptions } from '../src/index.ts';
+import { createNodes, type UnobaseNxOptions } from '../src/index.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'unobase-nx-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -27,7 +27,6 @@ async function projects(files: string[], options?: UnobaseNxOptions) {
 
 test('each unobase.yaml: <project>-unobase, its targets the unobase commands in its folder', async () => {
   assert.equal(createNodes[0], '**/unobase.{yaml,yml}');
-  assert.equal(createNodesV2, createNodes);
   write('apps/shop/unobase/unobase.yaml', 'project: shop\nfrontend.url: https://shop.example.com\n');
   const found = await projects(['apps/shop/unobase/unobase.yaml']);
   const shop = found['apps/shop/unobase'];
