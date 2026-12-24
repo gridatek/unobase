@@ -22,6 +22,8 @@ info:
     name: MIT
     identifier: MIT
 
+# Each operation has one tag, its feature's name: /api/openapi.json leaves out those of a feature that isn't on, and those
+# of the other auth.mode (x-auth-mode).
 tags:
   - name: health
   - name: auth
@@ -65,6 +67,7 @@ paths:
   /api/auth/sign-up/email:
     post:
       tags: [auth]
+      x-auth-mode: default
       operationId: signUpEmail
       summary: Create an account and log in
       description: |
@@ -102,6 +105,7 @@ paths:
   /api/auth/sign-in/email:
     post:
       tags: [auth]
+      x-auth-mode: default
       operationId: signInEmail
       summary: Log in
       description: |
@@ -163,6 +167,7 @@ paths:
   /api/auth/sign-out:
     post:
       tags: [auth]
+      x-auth-mode: default
       operationId: signOut
       summary: End the current session, if any
       security: []
@@ -254,6 +259,7 @@ paths:
   /api/auth/backchannel-logout:
     post:
       tags: [auth]
+      x-auth-mode: external
       operationId: backchannelLogout
       summary: "External mode: the login server says one of its sessions ended (OpenID Connect Back-Channel Logout); its tokens are refused from now on"
       security: []
@@ -279,6 +285,7 @@ paths:
   /api/auth/providers/{provider}/login:
     get:
       tags: [auth]
+      x-auth-mode: default
       operationId: loginWithProvider
       summary: "Without cookies (a mobile app): starts a login with a provider, in the browser that opens it"
       description: "With cookies: Better Auth's `POST /api/auth/sign-in/social` (docs/auth/social-login.md)."
@@ -296,6 +303,7 @@ paths:
   /api/auth/providers/finish:
     get:
       tags: [auth]
+      x-auth-mode: default
       operationId: finishProviderLogin
       summary: After the provider's callback, the session becomes a one-time code
       security: []

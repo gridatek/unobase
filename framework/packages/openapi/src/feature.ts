@@ -22,8 +22,8 @@ export function openapi(): Feature {
       loadProjectSpec(backend.config.api.spec, fixedSpec());
       if (backend.config.devMode) backend.checkResult = resultsCheck(backend.db, backend.functions!);
     },
-    routes({ app, config, db, functions }) {
-      if (config.devMode) openApiRoutes(app, db, functions!, config.api.spec);
+    routes(backend) {
+      if (backend.config.devMode) openApiRoutes(backend);
     },
     last({ app, config }) {
       const framework = fixedSpec();

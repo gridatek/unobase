@@ -132,10 +132,11 @@ COMMENT ON FUNCTION fn.settings() IS E'The settings.\n@schema {"type": "object",
 
 | | Dev mode on | Dev mode off |
 |---|---|---|
-| `GET /api/openapi.json` | The fixed spec plus the function spec | 404 `not_found`, logged in or not |
+| `GET /api/openapi.json` | The fixed spec of the backend's features, plus the function spec | 404 `not_found`, logged in or not |
 | `GET /api/docs` | Swagger UI | 404 `not_found`, logged in or not |
 
 - **Why not in prod:** the list of functions and their arguments tells an attacker what to try. The API is still documented: in the repository (the fixed spec, the SQL files) and in dev.
+- **Only what the backend has:** the endpoints of a feature that isn't in its `features` are left out, and so are the auth endpoints of the other `auth.mode`.
 - **Up to date:** the document is built on every request, from the current function list, which dev mode reloads after `unobase migrate` (within a second). Reload the Swagger UI page to see a new or changed function.
 - **Open paths:** both paths need no login, so with dev mode off the backend answers 404 to everyone, rather than 401 to anonymous callers.
 - **Trying requests:** Swagger UI runs on the backend's origin, so `POST /api/auth/sign-in/email` from Swagger UI sets the session cookie and the next requests are logged in. Bearer tokens work too (`Authorization: Bearer …`).

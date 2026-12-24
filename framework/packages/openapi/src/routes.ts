@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import type { Db } from '@unobase/core';
-import type { Router } from '@unobase/core/internal';
+import type { Db, FeatureContext } from '@unobase/core';
 import type { FunctionRegistry } from '@unobase/rpc';
 import { parse } from 'yaml';
 
@@ -17,7 +16,7 @@ function specFile(name: string): string {
 interface Document {
   paths?: Record<string, unknown>;
   components?: Record<string, Record<string, unknown> | undefined>;
-  tags?: unknown[];
+  tags?: { name: string }[];
   [key: string]: unknown;
 }
 
@@ -26,24 +25,23 @@ export function fixedSpec(): Document {
   return parse(specFile('openapi.yaml')) as Document;
 }
 
+/** What a backend serves of the framework: its features, and how its users log in. */
+type Served = Pick<FeatureContext, 'features' | 'config'>;
+
 /**
- * The OpenAPI document: the framework's fixed spec (framework/packages/openapi/spec/openapi.yaml), one path per exposed SQL function,
- * built by framework/packages/openapi/spec/openapi-functions.sql, and the backend's own spec (its `openapi.yaml`, when it
- * exists).
- */
-/**
- * The API's document: the fixed spec, a path per exposed function, and the project spec's. With `allTypes` (unobase types,
- * docs/database/types.md), every table, view, composite type and enum of the project's schemas too, with the formats that
- * tell their values apart (openapi-functions.sql's $2).
+ * The API's document: the fixed spec (all of it, or what `served` has), a path per exposed function, and the project
+ * spec's. With `allTypes` (unobase types, docs/database/types.md), every table, view, composite type and enum of the
+ * project's schemas too, with the formats that tell their values apart (openapi-functions.sql's $2).
  */
 export async function openApiDocument(
   db: Db,
   functions: FunctionRegistry,
   backendSpec?: string,
-  options: { allTypes?: boolean } = {},
+  options: { allTypes?: boolean; served?: Served } = {},
 ): Promise<Document> {
   const document = fixedSpec();
   const project = backendSpec ? loadProjectSpec(backendSpec, document) : null;
+  if (options.served) leaveOut(document, options.served);
   // Each exposed function with its methods (@method), the main one first, and whether it is @public, its @max-body-size-kb.
   const exposed = Object.fromEntries(
     [...(await functions.all()).values()]
@@ -68,11 +66,35 @@ export async function openApiDocument(
   return document;
 }
 
+/** The tags of the fixed spec that aren't a feature's: always there. */
+const NOT_FEATURES = ['health', 'functions', 'docs'];
+
+/** Leaves out the endpoints this backend doesn't have. Not their schemas: the project's own spec may refer to them. */
+function leaveOut(document: Document, { features, config }: Served): void {
+  const isOn = (tag: string) => NOT_FEATURES.includes(tag) || features.has(tag);
+  document.tags = document.tags!.filter(({ name }) => isOn(name));
+  document.paths = Object.fromEntries(
+    Object.entries(document.paths as Record<string, Record<string, Operation>>).filter(([, item]) =>
+      Object.values(item).every(
+        ({ tags = [], 'x-auth-mode': mode = config.auth.mode }) => tags.every(isOn) && mode === config.auth.mode,
+      ),
+    ),
+  );
+}
+
+/** An operation of a path, or its `parameters`, which have neither. */
+interface Operation {
+  tags?: string[];
+  /** The only `auth.mode` that has it. */
+  'x-auth-mode'?: string;
+}
+
 /**
  * `GET /api/openapi.json` and `GET /api/docs` (Swagger UI). Registered in dev mode only, so otherwise the backend answers 404.
  * Built on every request: it always matches the current functions.
  */
-export function openApiRoutes(app: Router, db: Db, functions: FunctionRegistry, backendSpec: string): void {
-  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions, backendSpec)));
+export function openApiRoutes({ app, db, functions, config, features }: FeatureContext): void {
+  const served = { features, config };
+  app.get('/api/openapi.json', async (c) => c.json(await openApiDocument(db, functions!, config.api.spec, { served })));
   app.get('/api/docs', (c) => c.html(specFile('swagger-ui.html')));
 }

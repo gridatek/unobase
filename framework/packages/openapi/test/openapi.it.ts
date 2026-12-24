@@ -14,9 +14,15 @@ import { fileURLToPath } from 'node:url';
 import ajv2020 from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
 
+import { auth } from '@unobase/auth';
 import { CODE_KEYS } from '@unobase/core/settings';
+import { rpc } from '@unobase/rpc';
 import { type Database, type RunningServer, start, startDatabase } from '@unobase/testing';
 import { stringify } from 'yaml';
+
+import { FakeOidcProvider } from '../../auth/test/fake-oidc.ts';
+import { openapi } from '../src/index.ts';
+import { fixedSpec } from '../src/routes.ts';
 
 let db: Database;
 /** A logged-in user's: the functions need a login. */
@@ -100,8 +106,8 @@ const addFormats = ajvFormats.default;
 
 const url = (server: RunningServer, path: string) => `http://localhost:${server.port}${path}`;
 
-async function document(): Promise<any> {
-  const response = await fetch(url(dev, '/api/openapi.json'));
+async function document(server = dev): Promise<any> {
+  const response = await fetch(url(server, '/api/openapi.json'));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /^application\/json/);
   return response.json();
@@ -150,6 +156,61 @@ test('the fixed spec plus one path per exposed function, and nothing else', asyn
     '/api/rpc/settings',
     '/api/rpc/tagged',
   ]);
+});
+
+/** The framework's paths in a document, without the functions'; and its tags. */
+const framework = (doc: any) => ({
+  paths: Object.keys(doc.paths).filter((path) => path in fixedSpec().paths!),
+  tags: doc.tags.map((tag: { name: string }) => tag.name).filter((name: string) => fixedSpec().tags!.some((tag: any) => tag.name === name)),
+});
+
+test('every feature on: the whole fixed spec, but what is for external mode', async () => {
+  const { paths, tags } = framework(await document());
+  assert.deepEqual(paths, Object.keys(fixedSpec().paths!).filter((path) => path !== '/api/auth/backchannel-logout'));
+  assert.deepEqual(tags, fixedSpec().tags!.map((tag: any) => tag.name));
+});
+
+test("a feature that isn't on: none of its endpoints, nor its section", async () => {
+  const server = await start({ env: { ...db.env(), UB_DEV_MODE: 'true', 'openapi.file': DEMO_SPEC }, features: [auth(), rpc(), openapi()] });
+  try {
+    const doc = await document(server);
+    const { paths, tags } = framework(doc);
+    assert.deepEqual([...new Set(paths.map((path) => path.split('/').slice(0, 3).join('/')))], [
+      '/api/health',
+      '/api/auth',
+      '/api/rpc',
+      '/api/openapi.json',
+      '/api/docs',
+    ]);
+    assert.deepEqual(tags, ['health', 'auth', 'rpc', 'functions', 'docs']);
+    assert.ok(doc.paths['/api/project-stats'], "the project's own");
+  } finally {
+    await server.close();
+  }
+});
+
+test('external mode: only the auth endpoints it has', async () => {
+  const provider = new FakeOidcProvider();
+  await provider.start();
+  const external = {
+    'auth.mode': 'external',
+    'auth.external.issuer': provider.issuer,
+    'auth.external.audience': 'demo-api',
+    'auth.external.client-id': 'demo-web',
+    'auth.external.scope': 'openid email',
+  };
+  let server: RunningServer | undefined;
+  try {
+    server = await start({ env: { ...db.env(), ...external, UB_DEV_MODE: 'true' } });
+    const { paths } = framework(await document(server));
+    assert.deepEqual(
+      paths.filter((path) => path.startsWith('/api/auth/')),
+      ['/api/auth/get-session', '/api/auth/config', '/api/auth/backchannel-logout'],
+    );
+  } finally {
+    await server?.close();
+    await provider.stop();
+  }
 });
 
 test('hints in comments: @not-null and @schema, removed from the descriptions', async () => {
