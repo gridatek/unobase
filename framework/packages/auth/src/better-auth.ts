@@ -4,6 +4,7 @@ import type { Db, UnobaseConfig } from '@unobase/core';
 import type { DriverSql } from '@unobase/core/internal';
 import { type LoginProviders, oauthProviders } from '@unobase/core/internal';
 import { type AuthContext, betterAuth, type BetterAuthPlugin } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import type { SocialProviders } from 'better-auth/social-providers';
 import { admin, bearer, customSession, emailOTP, genericOAuth, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins';
 import { PostgresJSDialect } from 'kysely-postgres-js';
@@ -297,15 +298,18 @@ function loginServerPlugins(config: UnobaseConfig, db: Db) {
       ...(insecureRedirectUri && { allowInsecureRedirectUri: insecureRedirectUri }),
       // What an app's backend needs (docs/auth/external-auth.md): the address, and its roles (auth.external.roles-claim=roles): the
       // ones given in this app (metadata.app, its client id, set by ub.register_client), never the login server's.
-      customAccessTokenClaims: async ({ user, metadata }) =>
-        user
-          ? {
-              email: user.email,
-              email_verified: user.emailVerified,
-              name: user.name,
-              roles: typeof metadata?.['app'] === 'string' ? await appRoles(db, user.id, metadata['app']) : [],
-            }
-          : {},
+      customAccessTokenClaims: async ({ user, metadata }) => {
+        if (!user) return {};
+        // An app's refresh token outlives the sessions a ban ends.
+        const until = user['banExpires'] as Date | null;
+        if (user['banned'] && (!until || until > new Date())) throw new APIError('BAD_REQUEST', { error: 'invalid_grant' });
+        return {
+          email: user.email,
+          email_verified: user.emailVerified,
+          name: user.name,
+          roles: typeof metadata?.['app'] === 'string' ? await appRoles(db, user.id, metadata['app']) : [],
+        };
+      },
     }),
   ];
 }

@@ -60,6 +60,14 @@ A seed is plain SQL: the shop's registration on accounts (`register_client`) wri
 
 - **Out of scope:** the backend and the frontend are the project's own. The example apps share their scaffolding by copy.
 
+### An app's refresh token outlives the logout
+
+Logging out on accounts, or a new password, ends the sessions there, not the refresh tokens the apps hold: Better Auth keeps those asked with `offline_access`, for 30 days, renewed at each use. The tables are its own, so this is too.
+
+- **An app with Unobase's client:** nothing to do. The new token no longer names a session (`sid`), and the client logs its user out ([login-server.md](../auth/login-server.md#logging-out)).
+- **An app without it** (another company's, a mobile app) must do the same, or its user stays logged in. So does whoever copied a refresh token: a logout doesn't stop them.
+- **What does stop the token:** banning the user, taking the app's access back on the account page, `ub.disable_client`.
+
 ### Roles reach an app at its next token
 
 A role given on accounts reaches the shop when its next token is made: the user logs out and in, or waits up to 5 minutes. Documented ([login-server.md](../auth/login-server.md#roles-per-app)), but felt in the app: the admin page can't say "now".
