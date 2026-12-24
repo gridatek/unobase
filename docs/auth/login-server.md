@@ -88,7 +88,7 @@ SELECT ub.grant_role(id, 'support') FROM ub.users WHERE email = 'me@example.com'
 - The third argument is the app's client id; an unknown one is refused. Without it, the role is the login app's own ([authentication.md](authentication.md#roles)) and **never reaches the apps**: an admin of the login app is not an admin everywhere.
 - The roles are read when a token is made: a change reaches the app at its next token (5 minutes at most).
 - Removing an app (`DELETE FROM ub.oauth_clients`) removes its roles.
-- In `ub.user_roles`, the column `app` (null: the login app's own role).
+- In `ub.user_roles`, with the app's client id; the login app's own roles are in `ub.users.role`.
 
 ## Apps of other companies: the consent page
 

@@ -172,7 +172,8 @@ AS $$
                'this email.', link))
 $$;
 
--- Sent when the user changes their password, or sets a first one (docs/auth/account.md).
+-- Sent when the user changes their password, or sets a first one (docs/auth/account.md), or an admin sets it
+-- (docs/features/admin.md).
 CREATE OR REPLACE FUNCTION ub.send_password_changed_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -182,7 +183,7 @@ AS $$
         recipient,
         link,
         'Your password was changed',
-        format(E'Hello,\n\nThe password of your account was just changed, and your other devices were logged out.\n\n'
+        format(E'Hello,\n\nThe password of your account was just changed.\n\n'
                'If it wasn''t you, choose a new one now ("forgot password"):\n\n%s', link))
 $$;
 
@@ -203,7 +204,7 @@ AS $$
         NULL, jsonb_build_object('newEmail', new_email))
 $$;
 
--- Sent once the user deleted their account (docs/auth/account.md).
+-- Sent once the user deleted their account (docs/auth/account.md), or an admin did (docs/features/admin.md).
 CREATE OR REPLACE FUNCTION ub.send_account_deleted_email(recipient text, link text)
 RETURNS bigint
 LANGUAGE sql
@@ -213,7 +214,7 @@ AS $$
         recipient,
         link,
         'Your account was deleted',
-        format(E'Hello,\n\nYour account and its data were deleted, as you asked.\n\n%s', link))
+        format(E'Hello,\n\nYour account and its data were deleted.\n\n%s', link))
 $$;
 
 -- Turns a user's two-factor authentication off, for a lost phone without recovery codes (docs/auth/two-factor.md). From

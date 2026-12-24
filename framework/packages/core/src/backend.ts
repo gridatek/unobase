@@ -23,6 +23,8 @@ import { hasBearer, readToken } from './tokens.ts';
 export interface FeatureContext {
   config: UnobaseConfig;
   db: Db;
+  /** The names of the backend's features: what one serves may depend on another being there. */
+  features: ReadonlySet<string>;
   /**
    * Features register routes using standard requests and responses. The host app registers its own routes.
    */
@@ -257,6 +259,7 @@ export async function createRuntime(options: UnobaseOptions, projectRoutes: () =
   const backend: FeatureContext = {
     config,
     db,
+    features: new Set(features.map((feature) => feature.name)),
     app: new Router(),
     projectRoutes,
     sessions: NO_SESSIONS,

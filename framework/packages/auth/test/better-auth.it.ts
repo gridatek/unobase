@@ -79,7 +79,10 @@ describe('sign up, sign in, sign out', () => {
     const { data } = await browser.auth.getSession();
     assert.deepEqual(
       { ...data!.user, createdAt: 0, updatedAt: 0 },
-      { id, email, name: 'Ada', image: null, emailVerified: false, twoFactorEnabled: false, roles: ['editor'], createdAt: 0, updatedAt: 0 },
+      {
+        id, email, name: 'Ada', image: null, emailVerified: false, twoFactorEnabled: false,
+        role: 'editor', roles: ['editor'], banned: false, banReason: null, banExpires: null, createdAt: 0, updatedAt: 0,
+      },
     );
     assert.equal((await browser.post('/rpc/list_my_projects')).status, 200);
 

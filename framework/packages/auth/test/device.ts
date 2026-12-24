@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import type { Database } from '@unobase/testing';
 import { createAuthClient } from 'better-auth/client';
-import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
+import { adminClient, emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
 import { totp } from './totp.ts';
 
@@ -24,7 +24,7 @@ export class Device {
     this.auth = createAuthClient({
       baseURL: base,
       fetchOptions: { customFetchImpl: (url, init) => this.fetch(String(url), init) },
-      plugins: [twoFactorClient(), emailOTPClient()],
+      plugins: [twoFactorClient(), emailOTPClient(), adminClient()],
     });
   }
 

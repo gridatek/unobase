@@ -1,7 +1,7 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { Api } from './api';
+import { answer, Api } from './api';
 
 /**
  * The login of a project's user with the admin role (docs/features/admin.md): email and password, then two-factor if on; in
@@ -51,13 +51,14 @@ export class Login {
     try {
       // The page leaves for the login server, and comes back logged in.
       if (this.external) return await this.external.login();
-      const { data, error } = this.codeAsked()
-        ? await this.auth.twoFactor.verifyTotp({ code: this.code.trim() })
-        : await this.auth.signIn.email({ email: this.email.trim(), password: this.password });
-      if (error) throw new Error(error.message ?? error.statusText);
-      if ('twoFactorRedirect' in data) {
-        this.codeAsked.set(true);
-        return;
+      if (this.codeAsked()) {
+        await answer(this.auth.twoFactor.verifyTotp({ code: this.code.trim() }));
+      } else {
+        const login = await answer(this.auth.signIn.email({ email: this.email.trim(), password: this.password }));
+        if ('twoFactorRedirect' in login) {
+          this.codeAsked.set(true);
+          return;
+        }
       }
       this.loggedIn.emit();
     } catch (e) {

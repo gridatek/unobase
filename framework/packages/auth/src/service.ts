@@ -2,10 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 import type { CurrentUser, Db, UnobaseConfig } from '@unobase/core';
 import { createDriverPool, type DriverSql, type FoundSession, sessionKey, type Sessions } from '@unobase/core/internal';
-import type { BetterAuthPlugin } from 'better-auth';
 import { APIError } from 'better-auth/api';
 
-import { type BetterAuth, createBetterAuth } from './better-auth.ts';
+import { type BetterAuth, type BetterAuthParts, createBetterAuth } from './better-auth.ts';
 import { checkTables } from './plugins.ts';
 
 /**
@@ -22,7 +21,7 @@ export class AuthService implements Sessions {
   readonly #logoutListeners: ((key: string) => void)[] = [];
   #userDelete: (userId: string) => Promise<() => Promise<void>> = async () => async () => {};
 
-  constructor(db: Db, config: UnobaseConfig, plugins: readonly BetterAuthPlugin[] = []) {
+  constructor(db: Db, config: UnobaseConfig, parts: BetterAuthParts) {
     this.#db = db;
     this.#issuer = `${config.backendUrl}/api/auth`;
     this.#driver = createDriverPool(config.db);
@@ -33,7 +32,7 @@ export class AuthService implements Sessions {
       userDelete: (userId: string) => this.#userDelete(userId),
       consentWithdrawn: (userId: string, clientId: string) => this.#consentWithdrawn(userId, clientId),
     };
-    this.#auth = createBetterAuth(this.#driver, config, db, events, plugins);
+    this.#auth = createBetterAuth(this.#driver, config, db, events, parts);
   }
 
   /** No start without the tables of the project's plugins (docs/auth/plugins.md). */

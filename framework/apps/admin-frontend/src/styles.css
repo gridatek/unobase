@@ -154,6 +154,10 @@ button.action {
   cursor: pointer;
 }
 
+button.action.bad {
+  color: var(--bad);
+}
+
 button.action:hover {
   border-color: var(--accent);
 }

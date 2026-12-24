@@ -25,7 +25,7 @@ export interface User {
   name: string;
   /** Their picture's address, or null. */
   image: string | null;
-  /** The user's app roles (e.g. `admin`), sorted. Given from SQL only (docs/auth/authentication.md). */
+  /** The user's app roles (e.g. `admin`), sorted. Given in SQL or by an admin (docs/auth/authentication.md). */
   roles: string[];
   /** Two-factor authentication is on: logins ask for a code (docs/auth/two-factor.md). */
   twoFactorEnabled?: boolean;

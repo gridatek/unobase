@@ -70,7 +70,9 @@ describe('roles', () => {
     await grant(user.id, 'moderator');
     await grant(user.id, 'editor');
     await grant(user.id, 'editor'); // already has it: nothing
-    assert.deepEqual((await userOf(user.token)).roles, ['editor', 'moderator']);
+    const { role, roles } = await userOf(user.token);
+    assert.deepEqual(roles, ['editor', 'moderator']);
+    assert.equal(role, 'editor,moderator', "Better Auth's own field");
 
     assert.deepEqual((await userOf(await login(user.email))).roles, ['editor', 'moderator']);
 
@@ -140,9 +142,15 @@ describe('roles', () => {
       /permission denied/,
     );
     await assert.rejects(
-      server.db.asUser(user.id, (sql) => sql`INSERT INTO ub.user_roles VALUES (${user.id}, 'admin')`),
+      server.db.asUser(user.id, (sql) => sql`UPDATE ub.users SET role = 'admin' WHERE id = ${user.id}`),
       /permission denied/,
     );
+    // Nor through Better Auth's endpoints: the field isn't theirs to give.
+    assert.equal((await call('POST', '/api/auth/update-user', user.token, { role: 'admin' })).status, 400);
+    const signedUp = await call('POST', '/api/auth/sign-up/email', undefined, {
+      email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '', role: 'admin',
+    });
+    assert.equal(signedUp.status, 400);
     // Not exposed at /rpc either: only the fn schema is.
     assert.equal(
       (await call('POST', '/rpc/grant_role', user.token, { user_id: user.id, role_name: 'admin' })).status,
@@ -153,8 +161,15 @@ describe('roles', () => {
 
   test('role names are lowercase words', async () => {
     const user = await signup();
-    await assert.rejects(grant(user.id, 'Admin'), /user_roles_role_check/);
-    await assert.rejects(grant(user.id, ''), /user_roles_role_check/);
+    for (const name of ['Admin', '', 'editor,admin', null]) {
+      await assert.rejects(grant(user.id, name as string), { code: '22023', message: /^A role is a lowercase word/ }, String(name));
+    }
+    assert.deepEqual((await userOf(user.token)).roles, []);
+  });
+
+  test('a role for a user who is not there: an error, not nothing', async () => {
+    await assert.rejects(grant(randomUUID(), 'editor'), { code: 'P0002', message: /^No user / });
+    await assert.rejects(db.owner`SELECT ub.revoke_role(${randomUUID()}, 'editor')`, { code: 'P0002' });
   });
 
   test('requireRole in a project route: 401, 403, then allowed', async () => {
@@ -215,12 +230,5 @@ describe('roles', () => {
     assert.equal(nested!.email, null);
     const [unknown] = await server.db.asSystem((sql) => sql`SELECT ub.user_email(${randomUUID()}) AS email`);
     assert.equal(unknown!.email, null);
-  });
-
-  test('deleting a user deletes their roles', async () => {
-    const user = await signup();
-    await grant(user.id, 'moderator');
-    await db.owner`DELETE FROM ub.users WHERE id = ${user.id}`;
-    assert.deepEqual([...(await db.owner`SELECT 1 FROM ub.user_roles WHERE user_id = ${user.id}`)], []);
   });
 });

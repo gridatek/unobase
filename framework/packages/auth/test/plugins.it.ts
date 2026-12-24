@@ -13,10 +13,10 @@ import { type Database, type RunningServer, start, startDatabase } from '@unobas
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { createAuthClient } from 'better-auth/client';
 import { organizationClient } from 'better-auth/client/plugins';
-import { organization, twoFactor, username } from 'better-auth/plugins';
+import { admin, anonymous, organization, twoFactor, username } from 'better-auth/plugins';
 
 import { Browser } from './browser.ts';
-import { Device, enableTwoFactor } from './device.ts';
+import { Device, emailsTo, enableTwoFactor } from './device.ts';
 import { totp } from './totp.ts';
 
 const PASSWORD = 'correct-horse-battery';
@@ -59,6 +59,7 @@ const options: AuthOptions = {
   plugins: [
     organization({ sendInvitationEmail: async ({ id }) => void invitations.push(id) }),
     username(),
+    anonymous(),
     house,
   ],
 };
@@ -184,6 +185,16 @@ describe('what they change on the other endpoints', () => {
     assert.equal((await answer.json()).code, 'BANNED_USER');
   });
 
+  test('a visitor of the anonymous plugin signs up: the user made for the visit is deleted, without an email to it', async () => {
+    const browser = new Device(base, APP);
+    assert.equal((await browser.post('/api/auth/sign-in/anonymous')).status, 200);
+    const { user } = (await browser.auth.getSession()).data!;
+    const signedUp = await browser.auth.signUp.email({ email: `user-${randomUUID()}@example.com`, password: PASSWORD, name: '' });
+    assert.equal(signedUp.error, null);
+    assert.equal((await db.owner`SELECT 1 FROM ub.users WHERE id = ${user.id}`).length, 0);
+    assert.deepEqual(await emailsTo(db, user.email), []);
+  });
+
   test('a plugin guards the login (captcha)', async () => {
     const { email } = await newUser();
     const login = (headers: Record<string, string>) =>
@@ -222,6 +233,7 @@ describe('what auth() refuses', () => {
 
   test('a plugin that a setting turns on, the same one twice, an unknown option', async () => {
     assert.match(await refused({ plugins: [twoFactor()] }), /two-factor.*auth\.two-factor\.enabled/s);
+    assert.match(await refused({ plugins: [admin()] }), /admin.*always on/s);
     assert.match(await refused({ plugins: [house, house] }), /house.*twice/s);
     assert.match(await refused({ plugin: [] }), /unknown option "plugin"/);
   });

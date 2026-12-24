@@ -15,6 +15,7 @@ const OURS: Record<string, string> = {
   'oauth-provider': 'auth.login-server',
   jwt: 'auth.login-server',
   bearer: 'always on',
+  admin: 'always on',
   'custom-session': "always on: add to the session with your plugin's hooks",
   'one-time-token': 'always on',
 };
