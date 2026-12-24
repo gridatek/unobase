@@ -426,7 +426,7 @@ jobs:
       - name: Start its services, its backend, then its built frontend, which forwards /api to it
         run: |
           (cd projects/react/unobase && npx unobase up)
-          tools/start-backend.sh projects/react
+          UB_DEV_MODE=true tools/start-backend.sh projects/react
           npx nx run react-frontend:build
           (PROXY_URL=http://localhost:10601 \
             nohup node tools/serve-frontend.ts dist/projects/react/frontend 10600 > "$RUNNER_TEMP/react-frontend.log" 2>&1 &)
