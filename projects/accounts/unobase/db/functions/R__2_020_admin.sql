@@ -14,9 +14,9 @@ AS $$
 BEGIN
     PERFORM ub.require_role('admin');
     RETURN QUERY
-        SELECT c.client_id, coalesce(c.name, c.client_id), coalesce(c.skip_consent, false), coalesce(c.disabled, false)
-        FROM ub.oauth_clients c
-        ORDER BY lower(coalesce(c.name, c.client_id));
+        SELECT c."clientId", coalesce(c.name, c."clientId"), coalesce(c."skipConsent", false), coalesce(c.disabled, false)
+        FROM ub."oauthClient" c
+        ORDER BY lower(coalesce(c.name, c."clientId"));
 END;
 $$;
 
@@ -38,7 +38,7 @@ BEGIN
         SELECT u.id, u.email,
                coalesce((SELECT jsonb_agg(jsonb_build_object('app', r.app, 'role', r.role) ORDER BY r.app, r.role)
                          FROM ub.user_roles r WHERE r.user_id = u.id), '[]')
-        FROM ub.users u
+        FROM ub.user u
         WHERE coalesce(search, '') = '' OR u.email ILIKE '%' || search || '%'
         ORDER BY u.email
         LIMIT 50;

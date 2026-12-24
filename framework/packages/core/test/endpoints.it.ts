@@ -186,16 +186,16 @@ describe('auth', () => {
     assert.deepEqual(await (await new Client(token).get('/custom/whoami')).json(), { id: user.id });
   });
 
-  test('the password is a credential account (scrypt), the session in ub.sessions', async () => {
+  test('the password is a credential account (scrypt), the session in ub.session', async () => {
     const { email, token } = await signup();
-    const [user] = await db.owner`SELECT id FROM ub.users WHERE email = ${email}`;
-    const accounts = await db.owner`SELECT provider_id, password FROM ub.accounts WHERE user_id = ${user!.id}`;
+    const [user] = await db.owner`SELECT id FROM ub.user WHERE email = ${email}`;
+    const accounts = await db.owner`SELECT "providerId", password FROM ub.account WHERE "userId" = ${user!.id}`;
     assert.deepEqual(
-      accounts.map((a) => a.provider_id),
+      accounts.map((a) => a.providerId),
       ['credential'],
     );
     assert.match(accounts[0]!.password, /^[0-9a-f]{32}:[0-9a-f]{128}$/);
-    const sessions = await db.owner`SELECT token FROM ub.sessions WHERE user_id = ${user!.id}`;
+    const sessions = await db.owner`SELECT token FROM ub.session WHERE "userId" = ${user!.id}`;
     assert.deepEqual(
       sessions.map((s) => s.token),
       [token],

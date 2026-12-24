@@ -108,7 +108,7 @@ File records live in `ub.files`. Like the auth tables, it comes with the framewo
 | `ub.files` | |
 |---|---|
 | `id` | File identifier |
-| `owner_id` | → `ub.users.id` |
+| `owner_id` | → `ub.user.id` |
 | `name` | Original file name |
 | `path` | Where the file is stored: its key in the bucket, or its file name in the folder. Today its id. A public file's URL is `<storageUrl>/<path>` |
 | `size` | Size in bytes |

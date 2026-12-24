@@ -135,7 +135,7 @@ describe('the cookie', () => {
 
     // Two days later.
     await db.owner`
-      UPDATE ub.sessions SET expires_at = expires_at - interval '2 days', updated_at = updated_at - interval '2 days'
+      UPDATE ub.session SET "expiresAt" = "expiresAt" - interval '2 days', "updatedAt" = "updatedAt" - interval '2 days'
       WHERE token = ${token}`;
     const [cookie] = (await browser.post('/rpc/hello')).headers.getSetCookie();
     assert.match(cookie ?? '', /^unobase_session=/);
@@ -149,7 +149,7 @@ describe('the cookie', () => {
   test('is not set for a client that sends a Bearer token', async () => {
     const email = `user-${randomUUID()}@example.com`;
     const { token } = await new Browser(base).signUp(email, PASSWORD);
-    await db.owner`UPDATE ub.sessions SET expires_at = expires_at - interval '2 days' WHERE token = ${token}`;
+    await db.owner`UPDATE ub.session SET "expiresAt" = "expiresAt" - interval '2 days' WHERE token = ${token}`;
     const me = await new Browser(base).request('POST', '/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
     assert.equal(me.status, 200);
     assert.deepEqual(me.headers.getSetCookie(), []);
@@ -189,11 +189,11 @@ test("a database that doesn't answer is an error, not a logout", async () => {
   const email = `user-${randomUUID()}@example.com`;
   const { token } = await new Browser(base).signUp(email, PASSWORD);
   const me = () => new Browser(base).request('POST', '/rpc/list_my_projects', {}, { Authorization: `Bearer ${token}` });
-  await db.owner`ALTER TABLE ub.sessions RENAME TO sessions_away`;
+  await db.owner`ALTER TABLE ub.session RENAME TO session_away`;
   try {
     assert.equal((await me()).status, 500);
   } finally {
-    await db.owner`ALTER TABLE ub.sessions_away RENAME TO sessions`;
+    await db.owner`ALTER TABLE ub.session_away RENAME TO session`;
   }
   assert.equal((await me()).status, 200);
 });

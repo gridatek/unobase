@@ -43,28 +43,28 @@ Nothing is stored per request, and no Unobase session exists in this mode: the t
 
 ## The users table: a local copy
 
-`ub.users` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](../features/jobs.md)), `ub.send_email_to_user` finds the address ([email.md](../features/email.md)), SQL can list and join users.
+`ub.user` keeps a **copy** of the users who used the app, so the project's SQL works as in default mode: project tables reference users, jobs belong to a user ([jobs.md](../features/jobs.md)), `ub.send_email_to_user` finds the address ([email.md](../features/email.md)), SQL can list and join users.
 
-It uses the model of [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the accounts they log in with**. A login server's user is a `ub.users` row with one `ub.accounts` row: `provider_id = 'external'`, `account_id` = the token's `sub`.
+It uses the model of [social login](social-login.md#one-account-several-ways-to-log-in): **a user, and the accounts they log in with**. A login server's user is a `ub.user` row with one `ub.account` row: `"providerId" = 'external'`, `"accountId"` = the token's `sub`.
 
 | Column | From the token |
 |---|---|
-| `users.id` | The app's own UUID, made when the user first calls the app. Not the login server's id: `sub` can be any string |
-| `users.email`, `users.email_verified`, `users.name` | `email` (lowercased), `email_verified`, `name` |
-| `accounts.account_id` | `sub`: how the user is found again |
+| `id` of `ub.user` | The app's own UUID, made when the user first calls the app. Not the login server's id: `sub` can be any string |
+| `email`, `"emailVerified"`, `name` of `ub.user` | `email` (lowercased), `email_verified`, `name` |
+| `"accountId"` of `ub.account` | `sub`: how the user is found again |
 
 - **Made when the user first calls the app**, and updated when the token's email, name or verification differ from the copy.
 - **No database query per request** for a known user: each backend instance keeps the last 10,000 users it saw in memory, with their email and name. The database is read or written only for a new user or a change.
 - **A token without `email`** is refused (401): a user needs an address. Keycloak puts it in with the `email` scope (the client asks for it).
 - **An address that is already another user's here** (the login server moved it to another account): `409 email_taken`.
-- **The same person has a different user id in each app** (each app has its own database). Apps that need to talk about the same person use the email, or the login server's id in `accounts.account_id`.
+- **The same person has a different user id in each app** (each app has its own database). Apps that need to talk about the same person use the email, or the login server's id, `ub.account."accountId"`.
 - **Never deleted automatically**: a user disabled at the login server can't get tokens anymore, and their rows keep their history.
 
 ## Roles
 
 Roles come **from the token**, read on each request: `auth.external.roles-claim` names where, as a dotted path (`realm_access.roles` for Keycloak's realm roles, `groups`, `resource_access.shop.roles`). The backend passes them to SQL for the transaction (`app.roles`, a JSON array), and `ub.has_role('admin')` and `ub.roles()` read them, so functions and policies are the same in both modes ([authentication.md](authentication.md#roles)). `client.external.user()` shows them; `c.var.unobase.requireRole('admin')` checks them.
 
-- `ub.users.role` is not used, nor are bans ([admin.md](../features/admin.md#the-users)): ban the user at the login server.
+- `ub.user.role` is not used, nor are bans ([admin.md](../features/admin.md#the-users)): ban the user at the login server.
 - `ub.grant_role` and `revoke_role` refuse a login server's user ("change them there").
 - A role change applies at the next token (within 5 minutes).
 - From a Unobase login server: the roles given in this app (`grant_role(id, 'admin', '<client id>')` there), never the login server's own ([login-server.md](login-server.md#roles-per-app)).

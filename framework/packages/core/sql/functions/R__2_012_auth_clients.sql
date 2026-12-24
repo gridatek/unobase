@@ -64,41 +64,41 @@ BEGIN
     END IF;
 
     -- metadata.app: whose roles its tokens carry, the client id or its app (Better Auth gives the claims only the metadata).
-    INSERT INTO ub.oauth_clients AS c (
-        client_id, name, redirect_uris, post_logout_redirect_uris, disabled, skip_consent, enable_end_session,
-        backchannel_logout_uri, backchannel_logout_session_required, token_endpoint_auth_method, application_type,
-        grant_types, response_types, require_pkce, scopes, metadata
+    INSERT INTO ub."oauthClient" (
+        "clientId", name, "redirectUris", "postLogoutRedirectUris", disabled, "skipConsent", "enableEndSession",
+        "backchannelLogoutUri", "backchannelLogoutSessionRequired", "tokenEndpointAuthMethod", "applicationType",
+        "grantTypes", "responseTypes", "requirePKCE", scopes, metadata, "createdAt", "updatedAt"
     ) VALUES (
         register_client.client_id, register_client.name, to_jsonb(redirect_uris),
         to_jsonb(coalesce(post_logout_redirect_uris, ARRAY[]::text[])), false, coalesce(trusted, true), true,
         register_client.backchannel_logout_uri, register_client.backchannel_logout_uri IS NOT NULL,
         'none', 'web', '["authorization_code", "refresh_token"]', '["code"]', true,
         '["openid", "profile", "email", "offline_access"]',
-        jsonb_build_object('app', coalesce(register_client.app, register_client.client_id))
+        jsonb_build_object('app', coalesce(register_client.app, register_client.client_id)), now(), now()
     )
-    ON CONFLICT ON CONSTRAINT oauth_clients_client_id_key DO UPDATE SET
+    ON CONFLICT ("clientId") DO UPDATE SET
         name = excluded.name,
-        redirect_uris = excluded.redirect_uris,
-        post_logout_redirect_uris = excluded.post_logout_redirect_uris,
-        skip_consent = excluded.skip_consent,
-        backchannel_logout_uri = excluded.backchannel_logout_uri,
-        backchannel_logout_session_required = excluded.backchannel_logout_session_required,
+        "redirectUris" = excluded."redirectUris",
+        "postLogoutRedirectUris" = excluded."postLogoutRedirectUris",
+        "skipConsent" = excluded."skipConsent",
+        "backchannelLogoutUri" = excluded."backchannelLogoutUri",
+        "backchannelLogoutSessionRequired" = excluded."backchannelLogoutSessionRequired",
         metadata = excluded.metadata,
         disabled = false,
-        updated_at = now();
+        "updatedAt" = now();
 
-    INSERT INTO ub.oauth_resources (identifier, name)
-    VALUES (audience, audience)
+    INSERT INTO ub."oauthResource" (identifier, name, "createdAt", "updatedAt")
+    VALUES (audience, audience, now(), now())
     ON CONFLICT (identifier) DO NOTHING;
     IF access_token_seconds IS NOT NULL THEN
-        UPDATE ub.oauth_resources SET access_token_ttl = access_token_seconds WHERE identifier = audience;
+        UPDATE ub."oauthResource" SET "accessTokenTtl" = access_token_seconds WHERE identifier = audience;
     END IF;
 
-    DELETE FROM ub.oauth_client_resources r
-    WHERE r.client_id = register_client.client_id AND r.resource_id <> audience;
-    INSERT INTO ub.oauth_client_resources (client_id, resource_id)
-    VALUES (register_client.client_id, audience)
-    ON CONFLICT ON CONSTRAINT oauth_client_resources_client_id_resource_id_key DO NOTHING;
+    DELETE FROM ub."oauthClientResource" r
+    WHERE r."clientId" = register_client.client_id AND r."resourceId" <> audience;
+    INSERT INTO ub."oauthClientResource" ("clientId", "resourceId", "createdAt")
+    VALUES (register_client.client_id, audience, now())
+    ON CONFLICT ("clientId", "resourceId") DO NOTHING;
 END;
 $$;
 
@@ -110,11 +110,11 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-    UPDATE ub.oauth_clients c SET disabled = true, updated_at = now() WHERE c.client_id = disable_client.client_id;
+    UPDATE ub."oauthClient" c SET disabled = true, "updatedAt" = now() WHERE c."clientId" = disable_client.client_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No client %', client_id USING ERRCODE = 'P0002';
     END IF;
-    UPDATE ub.oauth_refresh_tokens t SET revoked = now()
-    WHERE t.client_id = disable_client.client_id AND t.revoked IS NULL;
+    UPDATE ub."oauthRefreshToken" t SET revoked = now()
+    WHERE t."clientId" = disable_client.client_id AND t.revoked IS NULL;
 END;
 $$;

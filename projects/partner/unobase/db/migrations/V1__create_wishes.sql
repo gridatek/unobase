@@ -1,6 +1,6 @@
 CREATE TABLE public.wishes (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id    uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
+    user_id    uuid        NOT NULL REFERENCES ub.user (id) ON DELETE CASCADE,
     wish       text        NOT NULL CHECK (length(trim(wish)) BETWEEN 1 AND 200),
     created_at timestamptz NOT NULL DEFAULT now()
 );

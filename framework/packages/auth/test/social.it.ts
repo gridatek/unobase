@@ -71,7 +71,7 @@ const person = (overrides: Partial<FakeUser> = {}): FakeUser => ({
 
 const signup = (email: string, browser = newBrowser()) => browser.signUp(email, PASSWORD);
 
-const verify = (id: string) => db.owner`UPDATE ub.users SET email_verified = true WHERE id = ${id}`;
+const verify = (id: string) => db.owner`UPDATE ub.user SET "emailVerified" = true WHERE id = ${id}`;
 
 describe('login providers', () => {
   test('GET /api/auth/config: the buttons to show', async () => {
@@ -137,9 +137,9 @@ describe('login providers', () => {
     const user = (await browser.user())!;
     assert.deepEqual([user.email, user.emailVerified, user.roles], [someone.email, true, ['user']]);
     const accounts = await db.owner`
-      SELECT provider_id, account_id FROM ub.accounts WHERE user_id = ${user.id}`;
+      SELECT "providerId", "accountId" FROM ub.account WHERE "userId" = ${user.id}`;
     assert.deepEqual(
-      accounts.map((a) => [a.provider_id, a.account_id]),
+      accounts.map((a) => [a.providerId, a.accountId]),
       [['oidc', someone.sub]],
     );
 
@@ -179,7 +179,7 @@ describe('login providers', () => {
     const user = person();
     const first = newBrowser();
     await loginWith(first, user);
-    await db.owner`UPDATE ub.users SET banned = true WHERE id = ${(await first.user())!.id}`;
+    await db.owner`UPDATE ub.user SET banned = true WHERE id = ${(await first.user())!.id}`;
     const browser = newBrowser();
     const back = await loginWith(browser, user);
     assert.equal(back.origin + back.pathname, `${APP}/login`);

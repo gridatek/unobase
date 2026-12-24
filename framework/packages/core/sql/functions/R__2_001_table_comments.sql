@@ -1,6 +1,12 @@
 -- What the framework's tables are, for whoever reads the database (psql's \d+). Here, not in the migrations: a
 -- migration is never edited once released, and these can be corrected.
 
+-- The auth tables are Better Auth's, as its own generator writes them (docs/auth/better-auth.md, "Database"), but these two:
+-- its own keep the token ("on delete set null").
+COMMENT ON COLUMN ub."oauthRefreshToken"."sessionId"
+    IS 'Deleted with the session: logging out of the login app logs the user out of every app. See docs/auth/login-server.md.';
+COMMENT ON COLUMN ub."oauthAccessToken"."sessionId" IS 'Deleted with the session, as the refresh tokens.';
+
 COMMENT ON COLUMN ub.files.public IS 'In the public store: anyone can read it, without logging in.';
 
 COMMENT ON TABLE ub.events

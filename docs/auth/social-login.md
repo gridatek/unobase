@@ -13,14 +13,14 @@ This is the **default mode**: the app owns its accounts. Internal apps that shar
 ## One account, several ways to log in
 
 ```text
-ub.users      id (the app's own UUID), email, name, email_verified
-ub.accounts   user_id → users, provider_id ('credential' for the password, 'google', 'oidc', …), account_id (the user's id there)
+ub.user      id (the app's own UUID), email, name, "emailVerified"
+ub.account   "userId" → ub.user, "providerId" ('credential' for the password, 'google', 'oidc', …), "accountId" (the user's id there)
 ```
 
-- **A password is one way to log in** (`provider_id = 'credential'`), a provider another. A user can have a password, Google, both, or Google and GitHub.
-- **Everything after login is unchanged:** a Unobase session (cookie or Bearer token), RLS, `ub.user_id()`, roles, project tables referencing `ub.users`.
-- A user is found again by `(provider_id, account_id)`, never by email: an email can change, or belong to someone else at another provider.
-- No new table: these are Better Auth's tables, created by framework migration V1. The login flows in progress are rows of `ub.verifications`.
+- **A password is one way to log in** (`"providerId" = 'credential'`), a provider another. A user can have a password, Google, both, or Google and GitHub.
+- **Everything after login is unchanged:** a Unobase session (cookie or Bearer token), RLS, `ub.user_id()`, roles, project tables referencing `ub.user`.
+- A user is found again by `("providerId", "accountId")`, never by email: an email can change, or belong to someone else at another provider.
+- No new table: these are Better Auth's tables, created by framework migration V1. The login flows in progress are rows of `ub.verification`.
 
 ## Providers
 
@@ -109,7 +109,7 @@ await authClient.signOut({ disableRedirect: true });    // out of this app only
 
 ## Finding or creating the user
 
-1. **The provider account is known** `(provider_id, account_id)`: that user.
+1. **The provider account is known** `("providerId", "accountId")`: that user.
 2. **Unknown, and a user has the same email:** see [Linking](#linking-accounts).
 3. **Unknown, no such user:** a new user, with the account.
    - The provider says the email is verified: the user starts verified.

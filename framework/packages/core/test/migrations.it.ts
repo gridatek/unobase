@@ -244,11 +244,11 @@ describe("the caller's role", () => {
       { name: APP_USER, login: true },
       { name: 'ub_caller', login: false },
     ]);
-    await db.owner.unsafe('CREATE FUNCTION fn.leak() RETURNS SETOF text LANGUAGE sql AS $$ SELECT password FROM ub.accounts $$');
+    await db.owner.unsafe('CREATE FUNCTION fn.leak() RETURNS SETOF text LANGUAGE sql AS $$ SELECT password FROM ub.account $$');
     const roles = dbFor(db.app);
     try {
       for (const userId of [null, '7b0c1a52-3f1e-4c55-9a59-2f7f4b0f6a01']) {
-        await assert.rejects(roles.asUser(userId, (tx) => tx`SELECT * FROM fn.leak()`), { code: '42501', message: 'permission denied for table accounts' });
+        await assert.rejects(roles.asUser(userId, (tx) => tx`SELECT * FROM fn.leak()`), { code: '42501', message: 'permission denied for table account' });
       }
     } finally {
       await db.owner`DROP FUNCTION fn.leak()`;
@@ -303,14 +303,14 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       await db.migrate(folder, settings);
       const where = await owner`
         SELECT schemaname || '.' || tablename AS name FROM pg_tables
-        WHERE tablename IN ('notes', 'invoices', 'before_unobase', 'users', 'flyway_schema_history') ORDER BY 1`;
+        WHERE tablename IN ('notes', 'invoices', 'before_unobase', 'user', 'flyway_schema_history') ORDER BY 1`;
       assert.deepEqual(where.map((row) => row.name), [
         'billing.invoices',
         'public.before_unobase',
         'public.flyway_schema_history',
         'public.notes',
         'ub.flyway_schema_history',
-        'ub.users',
+        'ub.user',
       ]);
       const schemas = await owner`
         SELECT nspname AS name FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' ORDER BY 1`;
@@ -324,7 +324,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
         return row!['allowed'];
       };
       for (const table of ['public.notes', 'billing.invoices']) assert.equal(await allowed(table), true, table);
-      for (const table of ['ub.users', 'ub.jobs', 'ub.files', 'ub.events', 'ub.flyway_schema_history', 'public.flyway_schema_history']) {
+      for (const table of ['ub.user', 'ub.jobs', 'ub.files', 'ub.events', 'ub.flyway_schema_history', 'public.flyway_schema_history']) {
         assert.equal(await allowed(table), false, table);
       }
       const open = await owner`
@@ -446,7 +446,7 @@ describe('the schemas (docs/database/database-structure.md)', () => {
       for (const project of [functionsOnly, withMigrations]) {
         await assert.rejects(db.migrate(project, settings), /another app's Flyway history is in public/);
         assert.equal(await theirs(), before);
-        const [row] = await owner`SELECT to_regclass('ub.users') AS made`;
+        const [row] = await owner`SELECT to_regclass('ub.user') AS made`;
         assert.equal(row!.made, null);
       }
     } finally {

@@ -487,7 +487,7 @@ export class LiveHub {
           FROM unnest(${mine.map((m) => m.stored)}::text[], ${mine.map((m) => m.key)}::uuid[],
                       ${mine.map((m) => m.user)}::uuid[], ${mine.map((m) => JSON.stringify(m.state))}::text[])
                AS t(channel, connection_id, user_id, state)
-          WHERE EXISTS (SELECT 1 FROM ub.users u WHERE u.id = t.user_id)
+          WHERE EXISTS (SELECT 1 FROM ub.user u WHERE u.id = t.user_id)
           ON CONFLICT (channel, connection_id) DO UPDATE SET seen_at = now()
           RETURNING channel, connection_id::text AS key, user_id::text AS user, state, (xmax = 0) AS inserted`;
         for (const row of added.filter((r) => (r as unknown as { inserted: boolean }).inserted)) {

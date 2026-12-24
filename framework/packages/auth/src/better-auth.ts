@@ -41,10 +41,9 @@ export interface BetterAuthParts {
 }
 
 /**
- * Better Auth (docs/auth/better-auth.md), configured on Unobase's tables: `ub.users`, `sessions`, `accounts`,
- * `verifications`, `rate_limits`, `passkeys`, `two_factors`, and the login server's `oauth_*` and `jwks`
- * (framework/packages/core/sql/migrations V1 and V7), with uuid ids, through the app's own postgres.js pool. Its endpoints are
- * served as they are, for its own clients; what Unobase adds to them is in rules.ts.
+ * Better Auth (docs/auth/better-auth.md), on its own tables, in the schema `ub` with uuid ids
+ * (framework/packages/core/sql/migrations V1 and V2), through the app's own postgres.js pool. Its endpoints are served
+ * as they are, for its own clients; what Unobase adds to them is in rules.ts.
  */
 export function createBetterAuth(
   sql: DriverSql,
@@ -59,12 +58,7 @@ export function createBetterAuth(
   const rules = authRules(db, config, events, context);
   const { login, signup } = auth.rateLimit;
   // The roles and bans, on every backend: a banned user logs in nowhere.
-  const adminPlugin = admin({
-    schema: {
-      user: { fields: { banReason: 'ban_reason', banExpires: 'ban_expires' } },
-      session: { fields: { impersonatedBy: 'impersonated_by' } },
-    },
-  });
+  const adminPlugin = admin();
   const adminPaths = Object.values(adminPlugin.endpoints).map((endpoint) => endpoint.path);
   const instance = betterAuth({
     baseURL: config.backendUrl,
@@ -98,56 +92,24 @@ export function createBetterAuth(
       },
     },
     session: {
-      modelName: 'sessions',
       expiresIn: auth.sessionDays * 24 * 60 * 60,
-      fields: {
-        expiresAt: 'expires_at',
-        createdAt: 'created_at',
-        updatedAt: 'updated_at',
-        ipAddress: 'ip_address',
-        userAgent: 'user_agent',
-        userId: 'user_id',
-      },
       // The session passed a second step (docs/auth/two-factor.md): set by rules.ts, never by a request.
       additionalFields: {
-        twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false, fieldName: 'two_factor' },
+        twoFactor: { type: 'boolean', required: false, defaultValue: false, input: false },
       },
     },
-    user: {
-      modelName: 'users',
-      fields: { emailVerified: 'email_verified', createdAt: 'created_at', updatedAt: 'updated_at' },
-      ...rules.user,
-    },
+    user: rules.user,
     account: {
-      modelName: 'accounts',
       // Linking a provider to an existing user with the same email: only when the provider vouches for the email and
       // the user's own email is verified (docs/auth/social-login.md, "Linking accounts"). The last way to log in can't be
       // removed. The provider's tokens are encrypted with auth.secret.
       accountLinking: { enabled: true, trustedProviders: [], allowDifferentEmails: false, allowUnlinkingAll: false },
       encryptOAuthTokens: true,
-      fields: {
-        accountId: 'account_id',
-        providerId: 'provider_id',
-        userId: 'user_id',
-        accessToken: 'access_token',
-        refreshToken: 'refresh_token',
-        idToken: 'id_token',
-        accessTokenExpiresAt: 'access_token_expires_at',
-        refreshTokenExpiresAt: 'refresh_token_expires_at',
-        createdAt: 'created_at',
-        updatedAt: 'updated_at',
-      },
-    },
-    verification: {
-      modelName: 'verifications',
-      fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
     },
     rateLimit: {
       // auth.rate-limit.enabled, outside the local environment: not Better Auth's default (NODE_ENV production).
       enabled: auth.rateLimit.enabled,
       storage: 'database',
-      modelName: 'rate_limits',
-      fields: { lastRequest: 'last_request' },
       // A minute per address (docs/auth/login-server.md, "Limits per address"), instead of Better Auth's own numbers.
       customRules: Object.fromEntries([
         ...LOGIN_PATHS.map((path) => [path, { window: 60, max: login }]),
@@ -208,19 +170,6 @@ export function createBetterAuth(
                   name: getAuthenticatorName(verification.registrationInfo?.aaguid) ?? 'Passkey',
                 }),
               },
-              schema: {
-                passkey: {
-                  modelName: 'passkeys',
-                  fields: {
-                    publicKey: 'public_key',
-                    userId: 'user_id',
-                    credentialID: 'credential_id',
-                    deviceType: 'device_type',
-                    backedUp: 'backed_up',
-                    createdAt: 'created_at',
-                  },
-                },
-              },
             }),
           ]
         : []),
@@ -234,18 +183,6 @@ export function createBetterAuth(
               twoFactorCookieMaxAge: TWO_FACTOR_TICKET_SECONDS,
               totpOptions: { digits: 6, period: 30 },
               backupCodeOptions: { amount: 10, length: 10 },
-              schema: {
-                user: { fields: { twoFactorEnabled: 'two_factor_enabled' } },
-                twoFactor: {
-                  modelName: 'two_factors',
-                  fields: {
-                    backupCodes: 'backup_codes',
-                    userId: 'user_id',
-                    failedVerificationCount: 'failed_verification_count',
-                    lockedUntil: 'locked_until',
-                  },
-                },
-              },
             })),
           ]
         : []),
@@ -339,21 +276,10 @@ function loginServerPlugins(config: UnobaseConfig, db: Db) {
     jwt({
       disableSettingJwtHeader: true,
       jwks: { keyPairConfig: { alg: 'RS256', modulusLength: 2048 } },
-      schema: {
-        jwks: {
-          modelName: 'jwks',
-          fields: {
-            publicKey: 'public_key',
-            privateKey: 'private_key',
-            createdAt: 'created_at',
-            expiresAt: 'expires_at',
-          },
-        },
-      },
     }),
     oauthProvider({
       loginPage: `${config.appUrl}/login`,
-      // Only for apps registered as not trusted (skip_consent false), once per user.
+      // Only for apps registered as not trusted (skipConsent false), once per user.
       consentPage: `${config.appUrl}/consent`,
       scopes: ['openid', 'profile', 'email', 'offline_access'],
       accessTokenExpiresIn: LOGIN_SERVER_ACCESS_TOKEN_SECONDS,
@@ -380,103 +306,6 @@ function loginServerPlugins(config: UnobaseConfig, db: Db) {
               roles: typeof metadata?.['app'] === 'string' ? await appRoles(db, user.id, metadata['app']) : [],
             }
           : {},
-      schema: {
-        oauthClient: {
-          modelName: 'oauth_clients',
-          fields: {
-            clientId: 'client_id',
-            clientSecret: 'client_secret',
-            clientDiscoveryId: 'client_discovery_id',
-            skipConsent: 'skip_consent',
-            enableEndSession: 'enable_end_session',
-            subjectType: 'subject_type',
-            clientCredentialsScopes: 'client_credentials_scopes',
-            userId: 'user_id',
-            createdAt: 'created_at',
-            updatedAt: 'updated_at',
-            softwareId: 'software_id',
-            softwareVersion: 'software_version',
-            softwareStatement: 'software_statement',
-            redirectUris: 'redirect_uris',
-            postLogoutRedirectUris: 'post_logout_redirect_uris',
-            backchannelLogoutUri: 'backchannel_logout_uri',
-            backchannelLogoutSessionRequired: 'backchannel_logout_session_required',
-            tokenEndpointAuthMethod: 'token_endpoint_auth_method',
-            applicationType: 'application_type',
-            jwksUri: 'jwks_uri',
-            grantTypes: 'grant_types',
-            responseTypes: 'response_types',
-            requirePKCE: 'require_pkce',
-            dpopBoundAccessTokens: 'dpop_bound_access_tokens',
-            referenceId: 'reference_id',
-          },
-        },
-        oauthResource: {
-          modelName: 'oauth_resources',
-          fields: {
-            accessTokenTtl: 'access_token_ttl',
-            refreshTokenTtl: 'refresh_token_ttl',
-            signingAlgorithm: 'signing_algorithm',
-            signingKeyId: 'signing_key_id',
-            allowedScopes: 'allowed_scopes',
-            customClaims: 'custom_claims',
-            dpopBoundAccessTokensRequired: 'dpop_bound_access_tokens_required',
-            createdAt: 'created_at',
-            updatedAt: 'updated_at',
-            policyVersion: 'policy_version',
-          },
-        },
-        oauthClientResource: {
-          modelName: 'oauth_client_resources',
-          fields: { clientId: 'client_id', resourceId: 'resource_id', createdAt: 'created_at' },
-        },
-        oauthRefreshToken: {
-          modelName: 'oauth_refresh_tokens',
-          fields: {
-            clientId: 'client_id',
-            sessionId: 'session_id',
-            userId: 'user_id',
-            referenceId: 'reference_id',
-            authorizationCodeId: 'authorization_code_id',
-            requestedUserInfoClaims: 'requested_user_info_claims',
-            expiresAt: 'expires_at',
-            createdAt: 'created_at',
-            rotatedAt: 'rotated_at',
-            rotationReplayResponse: 'rotation_replay_response',
-            rotationReplayExpiresAt: 'rotation_replay_expires_at',
-            authTime: 'auth_time',
-          },
-        },
-        oauthAccessToken: {
-          modelName: 'oauth_access_tokens',
-          fields: {
-            clientId: 'client_id',
-            sessionId: 'session_id',
-            userId: 'user_id',
-            referenceId: 'reference_id',
-            authorizationCodeId: 'authorization_code_id',
-            requestedUserInfoClaims: 'requested_user_info_claims',
-            refreshId: 'refresh_id',
-            expiresAt: 'expires_at',
-            createdAt: 'created_at',
-          },
-        },
-        oauthConsent: {
-          modelName: 'oauth_consents',
-          fields: {
-            clientId: 'client_id',
-            userId: 'user_id',
-            referenceId: 'reference_id',
-            requestedUserInfoClaims: 'requested_user_info_claims',
-            createdAt: 'created_at',
-            updatedAt: 'updated_at',
-          },
-        },
-        oauthClientAssertion: {
-          modelName: 'oauth_client_assertions',
-          fields: { expiresAt: 'expires_at' },
-        },
-      },
     }),
   ];
 }

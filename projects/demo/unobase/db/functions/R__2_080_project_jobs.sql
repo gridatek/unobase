@@ -45,13 +45,13 @@ END
 $$;
 
 -- A recurring job: every night at 03:00 UTC, run as system (the application account, without a user: RLS would
--- hide every project, but it can read ub.users).
+-- hide every project, but it can read ub.user).
 CREATE OR REPLACE FUNCTION ub.job_count_users(payload jsonb)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    RAISE LOG 'Demo: % users', (SELECT count(*) FROM ub.users);
+    RAISE LOG 'Demo: % users', (SELECT count(*) FROM ub.user);
 END
 $$;
 

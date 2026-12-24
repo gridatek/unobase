@@ -80,15 +80,15 @@ SELECT ub.disable_client('shop');      -- no more logins; its refresh tokens sto
 A role is given in one app: the app's tokens carry the user's roles in it, and only those.
 
 ```sql
-SELECT ub.grant_role(id, 'admin', 'shop') FROM ub.users WHERE email = 'me@example.com';   -- admin in the shop
-SELECT ub.revoke_role(id, 'admin', 'shop') FROM ub.users WHERE email = 'me@example.com';
-SELECT ub.grant_role(id, 'support') FROM ub.users WHERE email = 'me@example.com';         -- in the login app itself
+SELECT ub.grant_role(id, 'admin', 'shop') FROM ub.user WHERE email = 'me@example.com';   -- admin in the shop
+SELECT ub.revoke_role(id, 'admin', 'shop') FROM ub.user WHERE email = 'me@example.com';
+SELECT ub.grant_role(id, 'support') FROM ub.user WHERE email = 'me@example.com';         -- in the login app itself
 ```
 
 - The third argument is the app's client id; an unknown one is refused. Without it, the role is the login app's own ([authentication.md](authentication.md#roles)) and **never reaches the apps**: an admin of the login app is not an admin everywhere.
 - The roles are read when a token is made: a change reaches the app at its next token (5 minutes at most).
-- Removing an app (`DELETE FROM ub.oauth_clients`) removes its roles.
-- In `ub.user_roles`, with the app's client id; the login app's own roles are in `ub.users.role`.
+- Removing an app (`DELETE FROM ub."oauthClient"`) removes its roles.
+- In `ub.user_roles`, with the app's client id; the login app's own roles are in `ub.user.role`.
 
 ## Apps of other companies: the consent page
 
@@ -104,7 +104,7 @@ An app registered with `trusted => false` (a partner's site with "Log in with Yo
    await authClient.oauth2.consent({ accept: false });  // refused: back to the app with error=access_denied
    ```
 
-3. Allowed: remembered (`ub.oauth_consents`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.external.loginError()` answers `{ code: 'access_denied', … }`.
+3. Allowed: remembered (`ub."oauthConsent"`), so the page isn't shown again for that app. The app's frontend, on a refusal: `await client.external.loginError()` answers `{ code: 'access_denied', … }`.
 
 The user's list of these apps, and taking access back: `authClient.oauth2.getConsents()` and `authClient.oauth2.deleteConsent({ id })`. Withdrawn, the app asks again at the next login, and its refresh tokens stop working. An app with a back-channel logout URI is told at once: a logout token naming the user, whose tokens it refuses from then on ([logging out](#logging-out)). Any other app keeps its access token until it expires: 5 minutes, or its API's `access_token_seconds`. The company's own apps (trusted) aren't on the list: the user never chose them.
 
@@ -121,7 +121,7 @@ Limits:
 
 - The login app tells only the apps that have a **refresh token** in that session: Better Auth finds them by their stored tokens, and access tokens (JWTs) aren't stored. Ask for `offline_access` (`auth.external.scope`), as recommended.
 - The logout waits for the apps' answers, up to 5 seconds for one that doesn't answer. An app that missed it keeps the user until the token expires.
-- Sessions ended by SQL (`DELETE FROM ub.sessions`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
+- Sessions ended by SQL (`DELETE FROM ub.session`) tell nobody: only those ended through Better Auth's own calls (logout, end-session).
 
 ## Settings
 
@@ -144,7 +144,7 @@ A backend that reaches the login app at another address than browsers (Docker: `
 
 ## Limits per address
 
-Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit, with the seconds to wait in `X-Retry-After`. The counts are in `ub.rate_limits`, shared by every instance. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
+Logins, signups and the login server's endpoints are counted per browser address, each route apart, and answered `429` over their limit, with the seconds to wait in `X-Retry-After`. The counts are in `ub."rateLimit"`, shared by every instance. Requests a minute per address, each written in `unobase.yaml` when the limits are on (the backend has no value of its own); `unobase init` writes these:
 
 | Routes | Setting | `unobase init` writes |
 |---|---|---|

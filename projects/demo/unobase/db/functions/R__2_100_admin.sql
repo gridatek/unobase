@@ -13,7 +13,7 @@ AS $$
 BEGIN
     PERFORM ub.require_role('admin');
     RETURN jsonb_build_object(
-        'users', (SELECT count(*) FROM ub.users),
+        'users', (SELECT count(*) FROM ub.user),
         'projects', (SELECT count(*) FROM public.projects));
 END;
 $$;

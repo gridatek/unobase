@@ -11,7 +11,7 @@ SELECT ub.register_client(
 );
 
 -- The company's admin is an admin in the shop too: roles are per app.
-SELECT ub.grant_role(id, 'admin', 'shop') FROM ub.users WHERE email = 'admin@accounts.localhost';
+SELECT ub.grant_role(id, 'admin', 'shop') FROM ub.user WHERE email = 'admin@accounts.localhost';
 
 -- The helpdesk is projects/helpdesk (frontend 10400, backend 10401), the same way. Its agents are those given the agent
 -- role there: the company's admin is one.
@@ -24,7 +24,7 @@ SELECT ub.register_client(
     backchannel_logout_uri => 'http://localhost:10401/api/auth/backchannel-logout'
 );
 
-SELECT ub.grant_role(id, 'agent', 'helpdesk') FROM ub.users WHERE email = 'admin@accounts.localhost';
+SELECT ub.grant_role(id, 'agent', 'helpdesk') FROM ub.user WHERE email = 'admin@accounts.localhost';
 
 -- An app of another company: the partner, projects/partner (frontend 10500, backend 10501). Not trusted: each user
 -- allows it first, on the consent page here, and can take that back (docs/auth/login-server.md). No back-channel logout:
@@ -56,17 +56,13 @@ SELECT ub.register_client(
 
 -- The partner's admin, for the E2E tests: an admin there (the company's admin has no role at the partner). Log in as
 -- partner.admin@accounts.localhost with the company admin's password, correct-horse-battery.
-INSERT INTO ub.users (email, email_verified)
-VALUES ('partner.admin@accounts.localhost', true)
-ON CONFLICT (email) DO NOTHING;
+WITH made AS (
+    INSERT INTO ub.user (name, email, "emailVerified") VALUES ('Partner admin', 'partner.admin@accounts.localhost', true)
+    ON CONFLICT (email) DO NOTHING RETURNING id
+)
+INSERT INTO ub.account ("userId", "providerId", "accountId", password, "updatedAt")
+SELECT made.id, 'credential', made.id::text, a.password, now()
+FROM made, ub.account a JOIN ub.user admin ON admin.id = a."userId"
+WHERE a."providerId" = 'credential' AND admin.email = 'admin@accounts.localhost';
 
-INSERT INTO ub.accounts (user_id, provider_id, account_id, password)
-SELECT id, 'credential', id::text, a.password
-FROM ub.users,
-     (SELECT password FROM ub.accounts
-      WHERE provider_id = 'credential'
-        AND user_id = (SELECT id FROM ub.users WHERE email = 'admin@accounts.localhost')) AS a
-WHERE email = 'partner.admin@accounts.localhost'
-ON CONFLICT (provider_id, account_id) DO NOTHING;
-
-SELECT ub.grant_role(id, 'admin', 'partner') FROM ub.users WHERE email = 'partner.admin@accounts.localhost';
+SELECT ub.grant_role(id, 'admin', 'partner') FROM ub.user WHERE email = 'partner.admin@accounts.localhost';

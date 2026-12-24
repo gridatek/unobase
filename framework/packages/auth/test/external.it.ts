@@ -82,7 +82,7 @@ describe('tokens', () => {
     }
   });
 
-  test('a valid token: the user, copied into ub.users with its account', async () => {
+  test('a valid token: the user, copied into ub.user with its account', async () => {
     const claims = person({ email: 'Ada.Lovelace@Example.com' });
     const user = await userOf(provider.accessToken(claims));
     assert.deepEqual(
@@ -98,16 +98,16 @@ describe('tokens', () => {
       },
     );
     const [row] = await db.owner`
-      SELECT u.email, u.name, u.email_verified, a.provider_id, a.account_id
-      FROM ub.users u JOIN ub.accounts a ON a.user_id = u.id WHERE u.id = ${user.id}`;
+      SELECT u.email, u.name, u."emailVerified", a."providerId", a."accountId"
+      FROM ub.user u JOIN ub.account a ON a."userId" = u.id WHERE u.id = ${user.id}`;
     assert.deepEqual(
       { ...row },
       {
         email: 'ada.lovelace@example.com',
         name: 'Ada',
-        email_verified: true,
-        provider_id: 'external',
-        account_id: claims['sub'],
+        emailVerified: true,
+        providerId: 'external',
+        accountId: claims['sub'],
       },
     );
 
@@ -115,10 +115,10 @@ describe('tokens', () => {
     assert.equal((await userOf(provider.accessToken(claims))).id, user.id);
     const renamed = { ...claims, email: 'ada@example.org', name: 'Ada L.' };
     assert.equal((await userOf(provider.accessToken(renamed))).id, user.id);
-    const [updated] = await db.owner`SELECT email, name FROM ub.users WHERE id = ${user.id}`;
+    const [updated] = await db.owner`SELECT email, name FROM ub.user WHERE id = ${user.id}`;
     assert.deepEqual({ ...updated }, { email: 'ada@example.org', name: 'Ada L.' });
     const [count] =
-      await db.owner`SELECT count(*)::int AS n FROM ub.accounts WHERE account_id = ${claims['sub'] as string}`;
+      await db.owner`SELECT count(*)::int AS n FROM ub.account WHERE "accountId" = ${claims['sub'] as string}`;
     assert.equal(count!.n, 1);
   });
 

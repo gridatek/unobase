@@ -1,6 +1,6 @@
 CREATE TABLE ub.files (
     id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    owner_id     uuid        NOT NULL REFERENCES ub.users (id) ON DELETE CASCADE,
+    owner_id     uuid        NOT NULL REFERENCES ub.user (id) ON DELETE CASCADE,
     name         text        NOT NULL,
     path         text        NOT NULL,
     size         bigint      NOT NULL,
